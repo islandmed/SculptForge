@@ -789,7 +789,8 @@ void transferAttributes(const Mesh& source, Mesh& out) {
 }
 } // namespace
 
-Mesh voxelRemesh(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress) {
+Mesh voxelRemesh(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
+                 const std::vector<uint8_t>* keepTriangles) {
     VoxelGrid grid;
     // An open Part (a starter head's neck, an extracted shell): the flood fill would pour in through the opening and
     // leave only a thin, holed shell. Its borders are capped first, on a copy of just the positions and triangles.
@@ -872,7 +873,11 @@ Mesh voxelRemesh(const Mesh& source, int resolution, std::string* error, const s
     std::vector<float> field = insideDistanceField(mesh, grid, solid, kRemeshBand);
     std::vector<uint8_t>().swap(solid);
     if (!step(0.6f)) return {};
-    const float iso = g_denoise ? denoiseField(grid, field, kRemeshBand) : 0.0f;
+    // Keep Masked: the new surface is cut and stitched to the kept triangles along their edge (stitchKeptTriangles), and
+    // that match was built and tested on the unsmoothed field; the low-pass shifts the surface a fraction of a cell and
+    // tips a borderline join into a refusal (the lion's stripe at 300). The kept triangles keep their own detail anyway.
+    const bool keeping = keepTriangles && !keepTriangles->empty();
+    const float iso = g_denoise && !keeping ? denoiseField(grid, field, kRemeshBand) : 0.0f;
     Mesh out = meshFromField(grid, field, iso, 2);
     if (open) dropSpecks(out, 64); // (a few voxels: never detail at a remesh resolution)
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";

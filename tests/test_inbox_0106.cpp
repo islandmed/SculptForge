@@ -141,11 +141,13 @@ TEST(nightly_inbox0106_keep_masked_voxel_on_a_real_model) {
         [](const glm::vec3& q) { return glm::length(glm::vec2(q.x, q.y)) < 0.2f; }, // a disc right through
         [](const glm::vec3& q) { return q.z > 0.0f && std::abs(q.x) < 0.15f; },   // a stripe down the front
     };
-    for (const auto& masked : masks)
+    int maskIndex = 0;
+    for (const auto& masked : masks) {
+        ++maskIndex;
         for (double res : {128.0, 300.0}) {
             Document doc;
             const CommandResult r = lionKeepMasked(masked, res, doc);
-            if (!r.ok) std::printf("  res %.0f: %s\n", res, r.message.c_str());
+            if (!r.ok) std::printf("  mask %d, res %.0f: %s\n", maskIndex, res, r.message.c_str());
             CHECK(r.ok);
             if (!r.ok) continue;
             const TopologyReport t = topologyReport(doc.mesh);
@@ -155,6 +157,35 @@ TEST(nightly_inbox0106_keep_masked_voxel_on_a_real_model) {
             for (uint8_t k : keepMaskedTriangles(doc.mesh)) kept += k;
             CHECK(kept > 1000);
         }
+    }
+}
+
+// The nightly test above is the broad one (4 masks x 2 resolutions on the lion, ~10 s). This is its sharpest case in the
+// everyday run: the stripe at 300 was refused ("masked areas too close together") once the field low-pass shifted the
+// remeshed surface (0.13.1 candidate, pulled), and the stitch is borderline there with or without it. A Keep Masked
+// remesh makes the same surface as with the low-pass off (the stitch is tuned to that one).
+TEST(inbox0106_keep_masked_lion_stripe_at_300) {
+    const auto stripe = [](const glm::vec3& q) { return q.z > 0.0f && std::abs(q.x) < 0.15f; };
+    Document doc;
+    const CommandResult r = lionKeepMasked(stripe, 300.0, doc);
+    if (!r.ok) std::printf("  %s\n", r.message.c_str());
+    CHECK(r.ok);
+    // Same surface as the unsmoothed remesh, vertex for vertex.
+    Document plain;
+    CommandRegistry reg;
+    CHECK(reg.execute(plain, "open", {{"path", repoPath("assets/demo/lion-head.glb")}, {"subdivisions", 0.0}}).ok);
+    const AABB b = plain.mesh.bounds();
+    const glm::vec3 c = (b.min + b.max) * 0.5f, e = b.max - b.min;
+    auto& mask = plain.mesh.ensureMask();
+    for (size_t v = 0; v < mask.size(); ++v) mask[v] = stripe((plain.mesh.positions[v] - c) / e) ? 1.0f : 0.0f;
+    const std::vector<uint8_t> keep = keepMaskedTriangles(plain.mesh);
+    setVoxelDenoise(false);
+    const Mesh off = voxelRemesh(plain.mesh, 300);
+    setVoxelDenoise(true);
+    const Mesh kept = voxelRemesh(plain.mesh, 300, nullptr, {}, &keep);
+    CHECK(kept.triangleCount() > 1000);
+    CHECK(kept.positions == off.positions);
+    CHECK(kept.triangles == off.triangles);
 }
 
 TEST(inbox0106_keep_masked_tidies_awkward_masks) {

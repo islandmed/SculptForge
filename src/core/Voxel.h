@@ -89,7 +89,9 @@ void setVoxelDenoise(bool on);
 // quads are dropped and the result is all quads of its own. `progress` (0..1) returning false cancels (empty result).
 // Parallel and narrow-band throughout: well under a second at the default resolution; run it off the UI thread.
 // Resolutions 32-4096; a remesh that won't fit in the free memory gives an empty result and `error` says what it needs.
+// `keepTriangles` (Keep Masked, keepMaskedTriangles): the remesh is stitched to them afterwards, so the field low-pass is
+// skipped (the stitch is tuned to the unsmoothed surface; with it a borderline join, e.g. the lion's stripe at 300, is refused).
 Mesh voxelRemesh(const Mesh& mesh, int resolution, std::string* error = nullptr,
-                 const std::function<bool(float)>& progress = {});
+                 const std::function<bool(float)>& progress = {}, const std::vector<uint8_t>* keepTriangles = nullptr);
 
 } // namespace sf

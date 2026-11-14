@@ -418,7 +418,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
         *result = voxelRemesh(*source, res, error.get(), [&](float f) {
             progress->store(0.02f + remeshShare * f);
             return !cancel->load();
-        });
+        }, keep.empty() ? nullptr : &keep);
         bool ok = result->triangleCount() > 0;
         if (ok && !keep.empty()) { // Keep Masked: the masked part goes back in, joined to the new surface
             Mesh stitched;
