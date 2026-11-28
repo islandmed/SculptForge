@@ -1770,6 +1770,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tool > Reshape: Size, then the Stack, no duplicate sliders (tests/ui/deformation_ops.sfui, foirgairwolf on Discord).
     sculptforge_ui_test(deformation_ops_1024 deformation_ops --size 1024x768)
     sculptforge_ui_test(deformation_ops_1440 deformation_ops --size 1440x900)
+    # Stack buttons stay put as steps are added (tests/ui/stack_buttons_fixed.sfui, _wacom on Discord; narrow/ at 1024).
+    sculptforge_ui_test(stack_buttons_fixed_1440 stack_buttons_fixed --size 1440x900)
+    sculptforge_ui_test(stack_buttons_fixed_2880 stack_buttons_fixed --size 2880x1800)
+    sculptforge_ui_test(stack_buttons_fixed_1024 narrow/stack_buttons_fixed --size 1024x768)
     # The membership moments' card and the top bar's heart at 1440 and 1024 px (tests/ui/support/support_shots.sfui).
     sculptforge_ui_test(support_shots_1440 support/support_shots --size 1440x900)
     # Help > Support (the welcome screen) and the full membership card at 1440 px: the perk lines fit (100 % and 200 %).

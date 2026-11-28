@@ -105,6 +105,7 @@
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
+//   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare)
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
@@ -1006,6 +1007,12 @@ double Demo::query(const std::string& name, bool& known) const {
         for (int i = 1; i < 5; ++i)
             if (!(at[i - 1].y < at[i].y)) return 0.0;
         return 1.0;
+    }
+    if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0) { // item_y:Stack/Repeat: where the item's box starts (window px, -1: not drawn)
+        ImVec2 c;
+        ImVec4 r;
+        if (!findItem(name.substr(7), c, nullptr, nullptr, &r)) return -1.0;
+        return double(name[5] == 'x' ? r.x : r.y);
     }
     if (name == "tube_taper_end") return double(m.tube.taperEnd);
     if (name == "tube_parts") {

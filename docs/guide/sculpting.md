@@ -390,9 +390,10 @@ picks one; click a step to set its amount, its axes (**X Y Z**, any mix) and, wh
 **Soft** eases Bend, Twist, Taper and Shear toward the ends (a bend that curves most in the middle) and rounds
 Flatten's cut. Steps work about the Part's centre, or about the gizmo's pivot when you placed it.
 
-The checkbox beside a step switches it off without losing it; **Repeat** adds the selected step again; **Remove**
-takes it out. **Apply** keeps the result (one undo step) and starts a new stack, **Apply Selected** keeps only the
-selected step, and **Reset** takes the preview back off.
+The buttons stay in one place at the top of the Stack (greyed until there is a step to act on), and the list of steps
+scrolls below them, so they never move as you add steps. The checkbox beside a step switches it off without losing it;
+**Repeat** adds the selected step again; **Remove** takes it out. **Apply** keeps the result (one undo step) and starts
+a new stack, **Apply Selected** keeps only the selected step, and **Reset** takes the preview back off.
 
 The mask holds what it covers and hidden faces stay. For scripts and the AI: `deform_stack ops="bend 45 y soft; twist
 90 y; taper -30 y"`, or one step at a time with `deform_bend amount=45 axes=y soft=true direction=90`.
