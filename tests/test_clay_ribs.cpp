@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <initializer_list>
 #include <map>
 #include <cstring>
 
@@ -171,12 +172,13 @@ Ribs slotPasses(const Mesh& start, BrushType type, int passes, float radius, flo
 // are alike at every azimuth) may differ by a few percent of the peak, as Standard's does, not by the half it did (vertices
 // pulled to the plane next to vertices left behind). Clay Block is printed, not held: its flat top snaps a vertex to the plane in
 // one dab, a separate matter (the dab-edge folds on dense levels).
-TEST(clay_ribs_slot) {
-    for (float gap : {0.04f, 0.2f}) {
+namespace {
+void checkRibsSlot(std::initializer_list<float> gaps, std::initializer_list<BrushType> types, std::initializer_list<float> heights, std::initializer_list<float> spacings) {
+    for (float gap : gaps) {
         const Mesh slot = slotSphere(7, gap);
-        for (BrushType t : {BrushType::Clay, BrushType::ClayBlock, BrushType::Standard}) {
-            for (float y0 : {0.035f, 0.02f}) {
-                for (float sp : {0.1f, 0.25f}) {
+        for (BrushType t : types) {
+            for (float y0 : heights) {
+                for (float sp : spacings) {
                     const Ribs was = slotPasses(slot, t, 4, 0.2f, sp, y0, 0.5f, false, false, gap);
                     const Ribs now = slotPasses(slot, t, 4, 0.2f, sp, y0, 0.5f, true, false, gap);
                     std::printf("ribs gap %.2f %-9s y0 %.3f spacing %.2f: spread %.1f%% of peak was, %.1f%% now (peak %.3f)\n", gap, brushName(t), y0, sp,
@@ -188,6 +190,13 @@ TEST(clay_ribs_slot) {
         }
     }
 }
+} // namespace
+
+// clay_ribs_slot took 21 s on Actions, over the 20 s a test gets, so it runs in the nightly suite; clay_ribs_slot_small is its widest
+// slot (where the runaway is worst), Clay alone, at one height and one spacing.
+TEST(nightly_clay_ribs_slot) { checkRibsSlot({0.04f, 0.2f}, {BrushType::Clay, BrushType::ClayBlock, BrushType::Standard}, {0.035f, 0.02f}, {0.1f, 0.25f}); }
+
+TEST(clay_ribs_slot_small) { checkRibsSlot({0.2f}, {BrushType::Clay}, {0.035f}, {0.1f}); }
 
 // A stroke that spends its budget of kept start positions (a rough mesh, a big brush) starts afresh, and with none where one dab alone is
 // over it: every deep vertex of a dab is weighed alike, never a mix of kept and not. A budget under what a dab finds deep leaves the
