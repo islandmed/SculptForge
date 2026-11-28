@@ -524,6 +524,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/NativeDialog.cpp
     src/app/UiServe.cpp
     src/app/Ui.cpp
+    src/app/ItemNotes.cpp
     src/app/UserGlyphs.cpp
     src/app/Shell.cpp
     src/app/PanelWindows.cpp
@@ -1001,6 +1002,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     target_link_libraries(sculptforge_tests PRIVATE sculptforge_actions)
     target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_ACTIONS SF_TEST_IMGUI)
     target_link_libraries(sculptforge_tests PRIVATE imgui) # tests/test_hooks_off.cpp: a headless ImGui context, the item hook off
+    target_sources(sculptforge_tests PRIVATE src/app/ItemNotes.cpp) # (the item notes the patched ImGui calls, no hook needed)
   endif()
   if(MSVC)
     target_compile_options(sculptforge_tests PRIVATE /utf-8)
@@ -1410,6 +1412,8 @@ if(SCULPTFORGE_BUILD_TESTS)
       get_filename_component(name ${script} NAME_WE)
       sculptforge_ui_test(${name} ${name})
     endforeach()
+    sculptforge_ui_test(hover_rings_hook_off_1440 hover_rings_hook_off --size 1440x900) # the rings with the item hook off
+    sculptforge_ui_test(hover_rings_hook_off_2880 hover_rings_hook_off --size 2880x1800)
     sculptforge_ui_test(split_view_1440 split_view --size 1440x900) # View > Split view: both panes, the divider, the chips
     sculptforge_ui_test(split_view_2880 split_view --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points

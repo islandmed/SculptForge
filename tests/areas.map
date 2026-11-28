@@ -113,6 +113,7 @@ ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
 ui_hover_pop                render
+ui_hover_rings_hook_off*    render
 ui_surface_cursor           sculpt
 ui_air_strokes              sculpt
 ui_along_normal             sculpt
