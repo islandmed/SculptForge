@@ -38,6 +38,14 @@ expect_value "item_y:Stack/Apply Selected" == $selected_y
 expect_value item_y:Stack/Apply == $apply_y
 expect_value item_y:Stack/Reset == $reset_y
 shot stack-eight
+# Tapping a visible step selects it without scrolling the list (the step stays under the pen).
+remember "item_y:Stack/Taper 40 Y" taper_y
+click "Stack/Taper 40 Y"
+expect_value "item_y:Stack/Taper 40 Y" == $taper_y
+remember "item_y:Stack/Smooth 50" smooth_y
+click "Stack/Smooth 50"
+expect_value "item_y:Stack/Smooth 50" == $smooth_y
+expect_value item_y:Stack/Repeat == $repeat_y
 # Repeat and Remove work from the same spot, and the buttons still don't move.
 click "Stack/Repeat"
 expect_status "Deform stack (9 steps)"

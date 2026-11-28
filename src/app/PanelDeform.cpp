@@ -259,7 +259,10 @@ void App::drawDeformStack() {
                 }
                 ImGui::SameLine();
                 const std::string label = stepLabel(ds.steps[i]) + "##deform_step";
-                if (ImGui::Selectable(label.c_str(), ds.selected == int(i))) ds.selected = int(i);
+                if (ImGui::Selectable(label.c_str(), ds.selected == int(i))) {
+                    ds.selected = int(i);
+                    ds.revealed = ds.selected; // a click on a visible step never moves the list under the pen
+                }
                 // A step just added or repeated scrolls into view.
                 if (ds.selected == int(i) && ds.revealed != ds.selected) {
                     ImGui::SetScrollHereY();
