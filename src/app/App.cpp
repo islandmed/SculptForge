@@ -40,6 +40,7 @@
 #include "app/Demo.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
+#include "app/ItemNotes.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
@@ -314,6 +315,7 @@ bool App::init(const AppOptions& options) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
     if (const std::string pref = userDataDir(); !pref.empty()) {
         iniPath_ = pref + "imgui.ini";

@@ -5,6 +5,7 @@
 #include "app/App.h"
 #include "app/Demo.h"
 #include "app/ItemInfo.h"
+#include "app/ItemNotes.h"
 #include "app/UiServe.h"
 #include "app/I18n.h"
 #include "app/Shell.h"
@@ -76,16 +77,6 @@ struct Anim {
 };
 std::unordered_map<ImGuiID, Anim> g_anims;
 bool g_reduceMotion = false, g_animating = false, g_animatingLast = false;
-struct Seen {
-    ImGuiID id = 0;
-    ImRect bb, clip;
-    ImGuiWindow* window = nullptr;
-    bool labelled = false;
-};
-std::vector<Seen> g_seen;   // this frame: the items that are or were hovered or focused
-std::vector<ImGuiID> g_rings; // the ids with a ring showing or fading
-std::vector<ImGuiID> g_noRing;
-int g_seenFrame = -1;
 int g_ringsShown = 0, g_liftsShown = 0, g_liftsCounting = 0;
 
 float easeOut(float t) { return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t); }
@@ -419,12 +410,6 @@ PinnedControl g_pin;
 bool g_pinActive = false;
 bool g_inActionButton = false; // ActionButton's own HelpAction: the button is an "action:" entry already
 
-// The control drawn just before: a My Panel drag source while Alt is held; measured and movable while My Panel draws it.
-struct NotedItem {
-    ImGuiWindow* window = nullptr;
-    ImRect rect;
-};
-NotedItem g_lastItem, g_prevItem; // the last two items with an id (NoteItem)
 
 void pinLastItem(const std::string& key, const char* label) {
     const std::string& scope = !g_pinSection.empty() ? g_pinSection : g_pinPalette;
@@ -448,8 +433,9 @@ void pinLastItem(const std::string& key, const char* label) {
         // slider) keeps what is left of it on the line: its words. Narrow ones (a checkbox in a row) stay on their own.
         // Not when another control stands before it on the line (the right half of a row of two buttons): that one is not its words.
         const float lineStart = window->DC.CursorPos.x; // (ItemSize moved the cursor to the line's start)
-        const bool leftNeighbour = g_prevItem.window == window && g_prevItem.rect.Max.x <= g_pin.min.x + 1.0f &&
-                                   g_prevItem.rect.Min.y < g_pin.max.y && g_prevItem.rect.Max.y > g_pin.min.y;
+        const NotedItem& prev = itemNotes().prev; // (ItemNotes.h: the item drawn before this one)
+        const bool leftNeighbour = prev.window == window && prev.rect.Max.x <= g_pin.min.x + 1.0f &&
+                                   prev.rect.Min.y < g_pin.max.y && prev.rect.Max.y > g_pin.min.y;
         if (!leftNeighbour && g_pin.min.x > lineStart + 2.0f && g_pin.max.x >= window->WorkRect.Max.x - 2.0f) g_pin.min.x = lineStart;
         g_pin.lineX = std::min(lineStart, g_pin.min.x);
         if (g_pin.measuring) return;
@@ -806,7 +792,7 @@ float HoverAmount(ImGuiID id, bool on) {
 bool HoveredOrFocused(ImGuiID id) { return id && (ImGui::GetHoveredID() == id || focusedByKeyboard(id)); }
 
 void NoHoverRing(ImGuiID id) {
-    if (id) g_noRing.push_back(id);
+    if (id) itemNotes().noRing.push_back(id);
 }
 
 bool HoverAnimating() { return g_animating || g_animatingLast; }
@@ -814,46 +800,31 @@ bool ReduceMotion() { return g_reduceMotion; }
 int HoverRingsShown() { return g_ringsShown; }
 int HoverLiftsShown() { return g_liftsShown; }
 
-void NoteItem(ImGuiContext* ctx, ImGuiID id, const ImVec2& min, const ImVec2& max) {
-    if (!id || !ctx || !ctx->CurrentWindow) return;
-    g_prevItem = g_lastItem; // (pinLastItem asks what stood before the item it marks)
-    g_lastItem = {ctx->CurrentWindow, ImRect(min, max)};
-    if (g_audit.on && g_audit.frame != ctx->FrameCount) {
+namespace {
+// The item notes' audit callbacks (ItemNotes.h SetAuditNotes): set only while a UI test's pin audit is on.
+void auditNoteItem(ImGuiContext* ctx, ImGuiID id, const ImVec2& min, const ImVec2& max) {
+    if (!g_audit.on || !ctx->CurrentWindow) return;
+    if (g_audit.frame != ctx->FrameCount) {
         g_audit.frame = ctx->FrameCount;
         g_audit.items.clear();
         g_audit.marks.clear();
     }
-    if (g_audit.on && g_audit.root && ctx->CurrentWindow->RootWindow == g_audit.root && max.x > min.x && max.y > min.y)
+    if (g_audit.root && ctx->CurrentWindow->RootWindow == g_audit.root && max.x > min.x && max.y > min.y)
         g_audit.items.push_back({id, g_audit.root, ImRect(min, max), g_audit.palette + (g_audit.section.empty() ? "" : "/" + g_audit.section), {}});
-    if (g_seenFrame != ctx->FrameCount) {
-        g_seenFrame = ctx->FrameCount;
-        g_seen.clear();
-        g_noRing.clear();
-    }
-    // Cropped out of its window (a neighbour of a pinned control, PanelMyPanel.cpp drawPinnedControl): no ring, or the ring's
-    // margin would show as a sliver at the crop's edge.
-    if (!ctx->CurrentWindow->ClipRect.Overlaps(ImRect(min, max))) return;
-    bool want = id == ctx->HoveredIdPreviousFrame || id == ctx->HoveredId || id == ctx->NavId || id == ctx->ActiveId;
-    for (size_t i = 0; !want && i < g_rings.size(); ++i) want = g_rings[i] == id;
-    if (!want) return;
-    g_seen.push_back({id, ImRect(min, max), ctx->CurrentWindow->ClipRect, ctx->CurrentWindow, false});
 }
 
-void NoteItemLabel(ImGuiID id, const char* label) {
-    if (g_audit.on && label)
-        for (auto it = g_audit.items.rbegin(); it != g_audit.items.rend(); ++it)
-            if (it->id == id) {
-                if (it->label.empty()) it->label = label;
-                break;
-            }
-    for (auto it = g_seen.rbegin(); it != g_seen.rend(); ++it)
+void auditNoteLabel(ImGuiID id, const char* label) {
+    if (!g_audit.on || !label) return;
+    for (auto it = g_audit.items.rbegin(); it != g_audit.items.rend(); ++it)
         if (it->id == id) {
-            it->labelled = true;
-            return;
+            if (it->label.empty()) it->label = label;
+            break;
         }
 }
+} // namespace
 
 void PinAuditBegin() {
+    SetAuditNotes(auditNoteItem, auditNoteLabel);
     g_audit.on = true;
     g_audit.items.clear();
     g_audit.marks.clear();
@@ -880,6 +851,7 @@ std::vector<std::string> PinAuditGaps() {
 }
 
 void PinAuditEnd() {
+    SetAuditNotes(nullptr, nullptr);
     g_audit.on = false;
     g_audit.items.clear();
     g_audit.marks.clear();
@@ -988,12 +960,15 @@ void DrawHover(App& app) {
     g_liftsCounting = 0;
     g_ringsShown = 0;
     const ImGuiContext& g = *GImGui;
-    if (g_seenFrame != g.FrameCount) g_seen.clear(), g_noRing.clear(); // no items this frame
+    ItemNotes& notes = itemNotes();
+    if (notes.seenFrame != g.FrameCount) notes.seen.clear(), notes.noRing.clear(); // no items this frame
+    // (focused stays 0 in the desktop app: ImGui's keyboard and gamepad navigation are off there, so it forces NavCursorVisible false each
+    // frame; arrow keys, Space and Enter would fight the sculpting shortcuts. The focus ring waits for a design that doesn't steal those keys.)
     const ImGuiID hovered = g.HoveredId, focused = g.NavCursorVisible && g.NavWindow ? g.NavId : 0;
     const float fh = ImGui::GetFrameHeight();
-    auto find = [&](ImGuiID id) -> const Seen* {
-        if (!id || std::find(g_noRing.begin(), g_noRing.end(), id) != g_noRing.end()) return nullptr;
-        for (auto it = g_seen.rbegin(); it != g_seen.rend(); ++it)
+    auto find = [&](ImGuiID id) -> const SeenItem* {
+        if (!id || std::find(notes.noRing.begin(), notes.noRing.end(), id) != notes.noRing.end()) return nullptr;
+        for (auto it = notes.seen.rbegin(); it != notes.seen.rend(); ++it)
             if (it->id == id) {
                 // Only labelled widgets, and nothing as big as a view (the UV editor, the timeline's track).
                 if (!it->labelled || (it->bb.GetWidth() > 16.0f * fh && it->bb.GetHeight() > 4.0f * fh)) return nullptr;
@@ -1002,15 +977,15 @@ void DrawHover(App& app) {
         return nullptr;
     };
     for (ImGuiID id : {hovered, focused})
-        if (find(id) && std::find(g_rings.begin(), g_rings.end(), id) == g_rings.end()) g_rings.push_back(id);
-    for (size_t i = 0; i < g_rings.size();) {
-        const ImGuiID id = g_rings[i];
-        const Seen* at = find(id);
+        if (find(id) && std::find(notes.rings.begin(), notes.rings.end(), id) == notes.rings.end()) notes.rings.push_back(id);
+    for (size_t i = 0; i < notes.rings.size();) {
+        const ImGuiID id = notes.rings[i];
+        const SeenItem* at = find(id);
         const bool on = at && (id == hovered || id == focused);
         const float t = HoverAmount(id, on);
         if (!at || t <= 0.0f) { // gone (its window closed, or it draws its own hover now), or faded out
             g_anims.erase(id);
-            g_rings.erase(g_rings.begin() + std::ptrdiff_t(i));
+            notes.rings.erase(notes.rings.begin() + std::ptrdiff_t(i));
             continue;
         }
         ImDrawList* dl = at->window->DrawList;
@@ -1320,10 +1295,7 @@ void resetUiGlobals() {
     g_nextShelf = ShelfNone, g_nextIndex = -1;
     g_anims.clear();
     g_reduceMotion = g_animating = g_animatingLast = false;
-    g_seen.clear();
-    g_rings.clear();
-    g_noRing.clear();
-    g_seenFrame = -1;
+    ResetItemNotes();
     g_ringsShown = g_liftsShown = g_liftsCounting = 0;
     g_dragScrollWindow = 0;
     g_dragScrollButton = ImGuiMouseButton_Left;

@@ -472,6 +472,7 @@
 #include "app/HwProfileUi.h"
 #include "app/I18n.h"
 #include "app/Shell.h"
+#include "app/ItemNotes.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 
@@ -2472,7 +2473,7 @@ enum class StepVerb { None,
     DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
-    PalmGuard, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, MemberCard, MemberSignIn, Wait, WaitReal,
     WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
@@ -2542,6 +2543,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pixel_density", StepVerb::PixelDensity},
         {"logical_width", StepVerb::LogicalWidth},
         {"palm_guard", StepVerb::PalmGuard},
+        {"item_hook", StepVerb::ItemHook},
+        {"item_notes", StepVerb::ItemNotes},
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
@@ -4185,6 +4188,17 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.palm_.afterPen = hold;
             app_.palm_.silent = silent;
         });
+        break;
+    }
+    case StepVerb::ItemHook: { // item_hook on|off: the ImGui item hook (Demo.cpp: finds items by label), off as it is for every user. What follows
+        // (a hover, a ring, a shot) runs as a normal run does; verbs that look an item up by its label need it on.
+        if (!need(1)) return false;
+        run([on = w[1] != "off"] { ImGui::GetCurrentContext()->TestEngineHookItems = on; });
+        break;
+    }
+    case StepVerb::ItemNotes: { // item_notes on|off: ImGui's always-on item callbacks (ItemNotes.h; on in every run): off only to time a frame without them
+        if (!need(1)) return false;
+        run([on = w[1] != "off"] { on ? ui::InstallItemNotes() : ui::UninstallItemNotes(); });
         break;
     }
     case StepVerb::ClassicKeys: { // the Classic sculpting keys (style 0), as Preferences > Input sets them
@@ -6058,7 +6072,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
-                "touch_stroke", "touch_pinch", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "classic_keys", "input_style", "set_nav_drag"};
+                "touch_stroke", "touch_pinch", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
