@@ -5,14 +5,14 @@
 run ui_look look=classic layout=classic        # the Classic palette bar: its ids are the same in every language
 run new_sphere subdivisions=2
 
-# pt-BR (not shipped) and en-US: nothing switches, no bar.
-first_run_language os=pt-BR
+# sv-SE (not shipped) and en-US: nothing switches, no bar.
+first_run_language os=sv-SE
 expect_value language_bar_open == 0
 first_run_language os=en_US.UTF-8
 expect_value language_bar_open == 0
 expect_no_text "Idioma"
 
-# The welcome's language row: all seven names in their own script; one click switches the whole interface, live.
+# The welcome's language row: all nine names in their own script; one click switches the whole interface, live.
 key f3
 type "##Command palette" "welcome"
 key enter
@@ -25,6 +25,8 @@ expect "简体中文##welcome.language.zh-CN"
 expect "日本語##welcome.language.ja"
 expect "Français##welcome.language.fr"
 expect "Deutsch##welcome.language.de"
+expect "Italiano##welcome.language.it"
+expect "Português (Brasil)##welcome.language.pt-BR"
 shot first-run-language-row
 click "Español##welcome.language.es"
 wait 0.3
@@ -43,6 +45,14 @@ click "日本語##welcome.language.ja"
 wait 0.3
 expect_text "言語:"
 shot first-run-language-ja
+click "Italiano##welcome.language.it"
+wait 0.3
+expect_text "Lingua:"
+shot first-run-language-it
+click "Português (Brasil)##welcome.language.pt-BR"
+wait 0.3
+expect_text "Idioma:"
+shot first-run-language-pt
 click "English##welcome.language.en"
 wait 0.3
 expect_text "Language:"
@@ -85,7 +95,24 @@ expect_text "SculptForge is in Deutsch."
 shot first-run-language-bar-de
 click "Verstanden##languagebar"
 expect_value language_bar_open == 0
-click "Voreinstellungen##palette.preferences"
+# it-IT and pt-PT: Italian, and Brazilian Portuguese for every Portuguese computer; the bar in that language and in English.
+first_run_language os=it-IT
+wait 0.3
+expect_value language_bar_open == 1
+expect_text "SculptForge è in Italiano."
+expect_text "SculptForge is in Italiano."
+shot first-run-language-bar-it
+click "Ho capito##languagebar"
+expect_value language_bar_open == 0
+first_run_language os=pt-PT
+wait 0.3
+expect_value language_bar_open == 1
+expect_text "O SculptForge está em Português (Brasil)."
+expect_text "SculptForge is in Português (Brasil)."
+shot first-run-language-bar-pt
+click "Entendi##languagebar"
+expect_value language_bar_open == 0
+click "Preferências##palette.preferences"
 click "English##language.en"
 expect "Preferences##palette.preferences"
 key escape

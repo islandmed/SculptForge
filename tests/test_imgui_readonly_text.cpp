@@ -12,12 +12,7 @@
 
 #include "HooksOff.h"
 
-// The hook functions ImGui calls when TestEngineHookItems is on (src/app/Demo.cpp has the app's); never called here (the hook is off).
-// (tests/test_hooks_off.cpp defines the same stubs when it is in the tree: keep one set.)
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext*, ImGuiID, const ImRect&, const ImGuiLastItemData*) { ++sf::test::g_hookCalls; }
-void ImGuiTestEngineHook_ItemInfo(ImGuiContext*, ImGuiID, const char*, ImGuiItemStatusFlags) { ++sf::test::g_hookCalls; }
-void ImGuiTestEngineHook_Log(ImGuiContext*, const char*, ...) { ++sf::test::g_hookCalls; }
-const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext*, ImGuiID) { return nullptr; }
+// The hook stubs (never called here: the hook is off) are in tests/test_hooks_off.cpp, one set for the test binary.
 
 namespace {
 

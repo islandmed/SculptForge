@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The interface language (#44, app/I18n.h): exact lookups, the English fallback, labels whose "##id" must not
-// change, icon prefixes and printf tails, and Spanish, Traditional and Simplified Chinese tables that are safe to hand to printf
+// change, icon prefixes and printf tails, and Spanish, Chinese, Japanese, Italian and Portuguese tables that are safe to hand to printf
 // and that the UI fonts can draw.
 #include "TestHarness.h"
 
@@ -209,13 +209,27 @@ TEST(i18n_language_codes) {
     CHECK(std::string(languageName(Language::German)) == "Deutsch");
     CHECK(languageFromCode("frobnicate") == Language::English);
     CHECK(languageFromCode("deutsch") == Language::English); // only the code, not the name
+    CHECK(std::string(languageCode(Language::Italian)) == "it");
+    CHECK(languageFromCode("it") == Language::Italian);
+    CHECK(languageFromCode("it-IT") == Language::Italian);
+    CHECK(languageFromCode("it_CH") == Language::Italian);
+    CHECK(std::string(languageName(Language::Italian)) == "Italiano");
+    CHECK(std::string(languageCode(Language::BrazilianPortuguese)) == "pt-BR");
+    CHECK(languageFromCode("pt-BR") == Language::BrazilianPortuguese);
+    CHECK(languageFromCode("pt_BR") == Language::BrazilianPortuguese);
+    CHECK(languageFromCode("pt") == Language::BrazilianPortuguese);
+    CHECK(languageFromCode("pt-PT") == Language::BrazilianPortuguese);
+    CHECK(languageFromCode(languageCode(Language::BrazilianPortuguese)) == Language::BrazilianPortuguese);
+    CHECK(std::string(languageName(Language::BrazilianPortuguese)) == "Portugu\xc3\xaas (Brasil)");
+    CHECK(languageFromCode("itx") == Language::English);
+    CHECK(languageFromCode("ptolemaic") == Language::English);
 }
 
 // The first start (App::offerFirstRunLanguage): the OS's own tag -> a shipped language, from what Windows
 // (es-MX, zh-TW), macOS (zh-Hant-TW, es-419) and Linux (es_ES.UTF-8, zh_CN.UTF-8@x, C) hand over.
 TEST(i18n_os_locale_maps_to_a_shipped_language) {
     const Language es = Language::Spanish, tc = Language::TraditionalChinese, sc = Language::SimplifiedChinese,
-                   ja = Language::Japanese, en = Language::English;
+                   ja = Language::Japanese, it = Language::Italian, pt = Language::BrazilianPortuguese, en = Language::English;
     for (const char* tag : {"es", "es-ES", "es-MX", "es-419", "es_ES.UTF-8", "es_MX.UTF-8@euro", "ES-es", "es:en"})
         CHECK(languageFromOsLocale(tag) == es);
     for (const char* tag : {"zh-TW", "zh-HK", "zh-MO", "zh-Hant", "zh-Hant-TW", "zh-Hant-HK", "zh_TW.UTF-8", "zh_HK.utf8",
@@ -229,15 +243,20 @@ TEST(i18n_os_locale_maps_to_a_shipped_language) {
         CHECK(languageFromOsLocale(tag) == Language::French);
     for (const char* tag : {"de", "de-DE", "de-AT", "de-CH", "de_DE.UTF-8", "de_AT.UTF-8@euro", "DE-de", "deu", "de:en"})
         CHECK(languageFromOsLocale(tag) == Language::German);
+    for (const char* tag : {"it", "it-IT", "it_IT.UTF-8", "it-CH", "IT-it", "ita", "it:en", "it_IT.UTF-8@euro"})
+        CHECK(languageFromOsLocale(tag) == it);
+    // One Portuguese: Brazilian (pt-PT readers get it too, until a European table exists).
+    for (const char* tag : {"pt", "pt-BR", "pt_BR.UTF-8", "pt-PT", "pt_PT", "pt_PT.UTF-8@euro", "PT-br", "por", "pt:en"})
+        CHECK(languageFromOsLocale(tag) == pt);
     // Not shipped, English, or no language at all: English (the welcome's language row is the offer).
-    for (const char* tag : {"en-US", "en_GB.UTF-8", "pt-BR", "pt_PT", "frobnicate", "deutsch", "jam", "ko_KR.UTF-8", "esperanto",
-                            "est-EE", "et_EE.UTF-8", "C", "POSIX", "", ".UTF-8", "@euro"})
+    for (const char* tag : {"en-US", "en_GB.UTF-8", "frobnicate", "deutsch", "jam", "ko_KR.UTF-8", "esperanto", "est-EE", "et_EE.UTF-8",
+                            "itx", "ptx", "C", "POSIX", "", ".UTF-8", "@euro"})
         CHECK(languageFromOsLocale(tag) == en);
 }
 
 TEST(i18n_tables_are_well_formed) {
   for (const Language lang : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
-                              Language::French, Language::German}) {
+                              Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German}) {
     std::set<std::string_view> seen;
     int problems = 0;
     for (const i18n::Entry& e : i18n::table(lang)) {
@@ -269,7 +288,7 @@ TEST(i18n_latin_tables_fit_the_font) {
     // Lucide icons (U+E000-U+F8FF): every character of the table has to be in those, or it draws as "?".
     // (French and German too: no oe ligature, curly quotes or typographic dashes, which Latin-1 lacks.)
     int outside = 0;
-    for (const Language lang : {Language::Spanish, Language::French, Language::German}) {
+    for (const Language lang : {Language::Spanish, Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German}) {
         for (const i18n::Entry& e : i18n::table(lang))
             for (const unsigned cp : codepoints(e.translated))
                 if (!inLatinFont(cp)) {
@@ -319,6 +338,36 @@ TEST(i18n_chinese_lookup_keeps_ids_and_brush_names) {
     const std::string on = "On"; // a brush setting, not a brush: translated
     CHECK(std::string(trAction("brush.pen_size_on", on)) == "\u958b\u555f");
     CHECK(trPath("Tool > Geometry") == "\u5de5\u5177 > \u5e7e\u4f55");
+}
+
+TEST(i18n_italian_and_portuguese_lookup) {
+    {
+        LanguageScope scope(Language::Italian);
+        CHECK(std::string(tr("Undo")) == "Annulla");
+        CHECK(std::string(tr("Preferences##palette.preferences")).find("##palette.preferences") != std::string::npos);
+        CHECK(std::string(trAction("brush.move", std::string("Move"))) == "Move"); // brushes keep their names
+        CHECK(std::string(tr("Frobnicate")) == "Frobnicate");                      // no entry: English
+        CHECK(std::string(tr("Forge Spheres")) == "Forge Spheres");
+        CHECK(std::string(tr("Lit Sphere")) == "Lit Sphere");
+    }
+    {
+        LanguageScope scope(Language::BrazilianPortuguese);
+        CHECK(std::string(tr("Undo")) == "Desfazer");
+        CHECK(std::string(tr("Preferences##palette.preferences")).find("##palette.preferences") != std::string::npos);
+        CHECK(std::string(trAction("brush.move", std::string("Move"))) == "Move");
+        CHECK(std::string(tr("Frobnicate")) == "Frobnicate");
+        CHECK(std::string(tr("Forge Spheres")) == "Forge Spheres");
+        CHECK(std::string(tr("Lit Sphere")) == "Lit Sphere");
+    }
+    // European Portuguese words and Spanish leftovers must not creep into the Brazilian table (a quick tripwire).
+    int european = 0;
+    for (const i18n::Entry& e : i18n::brazilianPortugueseTable())
+        for (const char* pt : {"ecr\xc3\xa3", "Ficheiro", "ficheiro", "utilizador", "Utilizador", " a carregar"})
+            if (std::strstr(e.translated, pt) && !std::strstr(e.english, pt)) {
+                std::printf("  European Portuguese form in: \"%s\"\n", e.translated);
+                ++european;
+            }
+    CHECK(european == 0);
 }
 
 TEST(i18n_japanese_lookup) {
@@ -386,7 +435,8 @@ TEST(i18n_builtin_insert_sets_translated) {
         std::vector<std::string> names{b.name};
         for (const sf::InsertSetItem& it : items) names.push_back(it.name);
         for (const sf::Language l : {sf::Language::Spanish, sf::Language::TraditionalChinese, sf::Language::SimplifiedChinese,
-                                     sf::Language::Japanese, sf::Language::French, sf::Language::German})
+                                     sf::Language::Japanese, sf::Language::Italian, sf::Language::BrazilianPortuguese,
+                                     sf::Language::French, sf::Language::German})
             for (const std::string& n : names) {
                 if (!sf::i18n::lookup(l, n)) std::printf("  no %s translation for \"%s\"\n", sf::languageCode(l), n.c_str());
                 CHECK(sf::i18n::lookup(l, n) != nullptr);
@@ -408,7 +458,7 @@ TEST(i18n_nav_gesture_names_are_translated) {
             }
     CHECK(texts.size() >= 20);
     for (const Language language : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
-                                    Language::French, Language::German})
+                                    Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German})
         for (const std::string& t : texts) {
             const char* tr = i18n::lookup(language, t);
             if (!tr) std::printf("  %s has no translation of \"%s\"\n", languageCode(language), t.c_str());

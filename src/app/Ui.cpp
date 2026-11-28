@@ -4,6 +4,7 @@
 
 #include "app/App.h"
 #include "app/Demo.h"
+#include "app/ItemInfo.h"
 #include "app/UiServe.h"
 #include "app/I18n.h"
 #include "app/Shell.h"
@@ -246,9 +247,8 @@ void SameLineAt(float cursorPosX) {
 
 namespace {
 // Touch and pen without a keyboard (Ui.h TouchPin): a finger or the pen held still on an item for kLongPress opens a menu that
-// adds it to My Panel or a shelf, as an Alt-drag would. The press is taken from the item when it fires (its click and a
-// slider's drag are cancelled), a slider is read-only while the press is still (it does not jump to the finger before it is
-// known to be a hold), and a quick tap on one is replayed on release so tapping a slider still sets it.
+// adds it to My Panel or a shelf, as an Alt-drag would. The press is taken from the item when it fires (its click is
+// cancelled). Sliders and drag boxes never start one (ItemIsValueBox): their press is always a drag.
 constexpr double kLongPress = 0.5; // seconds
 struct TouchPinState {
     ImGuiID item = 0;        // the item the press in progress began on
@@ -268,6 +268,7 @@ struct TouchPinState {
     int pickTarget = HostMyPanel;
     int armedCount = 0;
 } g_touchPin;
+
 
 bool g_pointerPen = false; // the last mouse event was the pen's (the SDL backend tells a mouse from a finger, not from a pen)
 
@@ -292,28 +293,6 @@ bool touchPinWanted() {
     return wanted;
 }
 
-bool touchPressNear(const ImRect& r) { // the press (still down or just let go) began on r and has not moved
-    const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 d(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
-    const float slop = 8.0f * uiScale();
-    return r.Contains(io.MouseClickedPos[0]) && d.x * d.x + d.y * d.y <= slop * slop;
-}
-
-ImGuiID g_heldSlider = 0; // the slider SliderInside kept read-only under the press this frame
-
-bool touchArmedPress() { return g_touchPin.armed && g_touchPin.pressedAt == ImGui::GetIO().MouseClickedTime[0]; }
-
-// A finger or the pen is holding still on r: whatever is there keeps its value for now.
-bool touchHoldsOn(const ImRect& r) {
-    if (!touchPinWanted() || !ImGui::GetIO().MouseDown[0]) return false;
-    return touchPressNear(r);
-}
-
-// A finger or the pen just lifted from r after a tap that never moved (and was not a long press).
-bool touchTappedOn(const ImRect& r) {
-    if (!touchPinWanted() || !ImGui::GetIO().MouseReleased[0] || touchArmedPress()) return false;
-    return touchPressNear(r);
-}
 
 void openTouchPinMenu(const std::string& entry) {
     TouchPinState& t = g_touchPin;
@@ -382,7 +361,10 @@ void touchPinItem(const std::string& entry, const char* label) {
             t.rcPopups = g.OpenPopupStack.Size;
         }
         // A finger or the pen.
-        if (io.MouseClicked[0] && t.pressOnUi && ImGui::IsItemHovered()) {
+        // Not on a slider or a drag box (anything that takes a value from a drag or typing, ItemIsValueBox): a finger that rests on one while it
+        // thinks, or moves slowly, or whose moves this screen delivers late, would have its drag taken for a hold (member bug on an
+        // Android tablet, 11-27: the value froze half a second in and the menu opened). Those take the Alt-drag, or a right-click.
+        if (io.MouseClicked[0] && t.pressOnUi && ImGui::IsItemHovered() && !ItemIsValueBox()) {
             t.item = id;
             t.pressedAt = io.MouseClickedTime[0];
             t.at = io.MouseClickedPos[0];
@@ -396,9 +378,8 @@ void touchPinItem(const std::string& entry, const char* label) {
                 } else if (ImGui::GetTime() - t.pressedAt >= kLongPress) {
                     t.armed = true;
                     ++t.armedCount;
-                    // The press is ours: no click on release. A slider keeps it (read-only while the finger is still): a drag
-                    // that starts after the rest, past the slop, hands it back to the slider (the menu is dropped below).
-                    if (g_heldSlider != id) ImGui::ClearActiveID();
+                    // The press is ours: no click on release.
+                    ImGui::ClearActiveID();
                     // A choice opens its list on the press: close it again.
                     const ImGuiID combo = ImHashStr("##ComboPopup", 0, id);
                     for (int i = 0; i < g.OpenPopupStack.Size; ++i)
@@ -1255,19 +1236,7 @@ bool SliderInside(const char* id, float* v, float lo, float hi, const char* form
     // No grab over the label: the position shows as the fill and a thin accent bar along the bottom.
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0, 0, 0, 0));
-    // A finger or the pen holding still on it is maybe a long press (TouchPin): the value waits (until it moves, or lifts: a
-    // tap sets it, one frame late, as the press would have).
-    const ImRect where(p, ImVec2(p.x + w, p.y + h));
-    const bool held = touchHoldsOn(where);
-    const bool tapped = !held && touchTappedOn(where);
-    if (held) ImGui::PushItemFlag(ImGuiItemFlags_ReadOnly, true);
-    if (tapped) ImGui::GetIO().MouseDown[0] = true;
     const bool changed = ImGui::SliderFloat(id, v, lo, hi, format ? tr(format) : format, flags);
-    if (tapped) ImGui::GetIO().MouseDown[0] = false;
-    if (held) {
-        ImGui::PopItemFlag();
-        g_heldSlider = ImGui::GetItemID();
-    }
     if (format) { // the label inside, as drawn: wider than the slider is cut off
         char shown[128];
         ImFormatString(shown, sizeof(shown), tr(format), double(*v));

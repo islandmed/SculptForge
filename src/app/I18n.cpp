@@ -38,6 +38,8 @@ const Table* tableMap(Language language) {
     static const Table japanese = makeMap(i18n::japaneseTable());
     static const Table french = makeMap(i18n::frenchTable());
     static const Table german = makeMap(i18n::germanTable());
+    static const Table italian = makeMap(i18n::italianTable());
+    static const Table portuguese = makeMap(i18n::brazilianPortugueseTable());
     switch (language) {
     case Language::Spanish: return &spanish;
     case Language::TraditionalChinese: return &traditional;
@@ -45,6 +47,8 @@ const Table* tableMap(Language language) {
     case Language::Japanese: return &japanese;
     case Language::French: return &french;
     case Language::German: return &german;
+    case Language::Italian: return &italian;
+    case Language::BrazilianPortuguese: return &portuguese;
     default: return nullptr;
     }
 }
@@ -124,6 +128,8 @@ const char* languageCode(Language language) {
     case Language::Japanese: return "ja";
     case Language::French: return "fr";
     case Language::German: return "de";
+    case Language::Italian: return "it";
+    case Language::BrazilianPortuguese: return "pt-BR";
     default: return "en";
     }
 }
@@ -135,6 +141,8 @@ Language languageFromCode(std::string_view code) {
     if (is("ja")) return Language::Japanese;
     if (is("fr")) return Language::French;
     if (is("de")) return Language::German;
+    if (is("it")) return Language::Italian;
+    if (is("pt")) return Language::BrazilianPortuguese;
     // Traditional script: zh-TW, zh-HK, zh-MO and zh-Hant-*. Simplified: zh-CN, zh-SG, zh-Hans-* and a bare zh.
     if (is("zh-TW") || is("zh_TW") || is("zh-HK") || is("zh_HK") || is("zh-MO") || is("zh_MO") || is("zh-Hant") ||
         is("zh_Hant"))
@@ -158,6 +166,8 @@ Language languageFromOsLocale(std::string_view tag) {
     if (lang == "ja" || lang == "jpn") return Language::Japanese;
     if (lang == "fr" || lang == "fra" || lang == "fre") return Language::French;
     if (lang == "de" || lang == "deu" || lang == "ger") return Language::German;
+    if (lang == "it" || lang == "ita") return Language::Italian;
+    if (lang == "pt" || lang == "por") return Language::BrazilianPortuguese;
     if (lang == "zh" || lang == "zho" || lang == "chi") {
         if (has("-hans")) return Language::SimplifiedChinese;
         if (has("-hant") || has("-tw") || has("-hk") || has("-mo")) return Language::TraditionalChinese;
@@ -174,6 +184,8 @@ const char* languageName(Language language) {
     case Language::Japanese: return "日本語";
     case Language::French: return "Français";
     case Language::German: return "Deutsch";
+    case Language::Italian: return "Italiano";
+    case Language::BrazilianPortuguese: return "Português (Brasil)";
     default: return "English";
     }
 }
@@ -192,6 +204,8 @@ std::span<const Entry> table(Language language) {
     case Language::Japanese: return japaneseTable();
     case Language::French: return frenchTable();
     case Language::German: return germanTable();
+    case Language::Italian: return italianTable();
+    case Language::BrazilianPortuguese: return brazilianPortugueseTable();
     default: return {};
     }
 }

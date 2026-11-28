@@ -1,0 +1,25 @@
+// Downloads every dependency the Android build resolves (the plugins' classpath is fetched while Gradle configures; the app's
+// compile, runtime, lint and tool configurations here), so the later `assembleRelease` finds them in ~/.gradle cache.
+// Used by .github/workflows/android.yml ("Resolve Gradle dependencies"):  gradle -I android/resolve-all.init.gradle sfResolveAll
+// A dependency that cannot be fetched fails the task (the workflow asks again after a pause); a configuration Gradle cannot
+// resolve on its own is skipped with a line in the log. The test configurations are not part of the APK and are left out.
+allprojects {
+    tasks.register('sfResolveAll') {
+        doLast {
+            def failed = []
+            configurations.matching { it.canBeResolved && !it.name.contains('Test') }.each { c ->
+                try {
+                    def lenient = c.resolvedConfiguration.lenientConfiguration
+                    lenient.artifacts // fetches the files
+                    lenient.unresolvedModuleDependencies.each { failed << "Could not resolve ${it.selector}: ${it.problem.message}" }
+                } catch (Exception e) {
+                    def msg = (e.message ?: e.toString()).readLines().first()
+                    if (msg =~ /Could not (find|get|GET)|status code|timed out|Connection reset/) failed << "${c.name}: ${msg}"
+                    else println "sfResolveAll: skipped ${path}:${c.name} (${msg})"
+                }
+            }
+            if (failed) throw new GradleException("sfResolveAll: ${failed.unique().join('; ')}")
+            println "sfResolveAll: ${path} resolved"
+        }
+    }
+}
