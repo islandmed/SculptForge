@@ -407,7 +407,7 @@ constexpr Entry kFrench[] = {
     {"New Forge Sphere", "Nouvelle Forge Sphere"},
     {"Open", "Ouvrir"},
     {"Open Recent", "Ouvrir récents"},
-    {"Save", "Enregistrer"},
+    {"Save", "Enreg."},
     {"Save As", "Enregistrer sous"},
     {"Import", "Importer"},
     {"Export OBJ", "Exporter OBJ"},
@@ -661,7 +661,7 @@ constexpr Entry kFrench[] = {
     {"Levels", "Niveaux"},
     {"Cleanup", "Nettoyage"},
     {"Resolution (no levels)", "Résolution (sans niveaux)"},
-    {"No subdivision levels - Add Level adds them", "Aucun niveau de subdivision - Add Level en ajoute"},
+    {"No subdivision levels - Add Level adds them", "Aucun niveau: Ajouter un niveau"},
     {"Remove levels %d to %d and the detail sculpted on them?", "Supprimer les niveaux %d à %d et le détail sculpté sur ceux-ci?"},
     {"Remove levels 1 to %d? Level %d becomes the base mesh.", "Supprimer les niveaux 1 à %d? Le niveau %d devient le maillage de base."},
     {"Add Level", "Ajouter un niveau"},
@@ -713,7 +713,7 @@ constexpr Entry kFrench[] = {
     {"Size Variation", "Variation de taille"},
     {"Guide Strength", "Force des guides"},
     {"Guides", "Guides"},
-    {"Use Vertex Paint", "Utiliser la Peinture de sommets"},
+    {"Use Vertex Paint", "Peinture de sommets"},
     {"Keep Hard Edges", "Conserver les arêtes vives"},
     {"Quality Report", "Rapport de qualité"},
     {"no curves", "aucune courbe"},
@@ -775,7 +775,7 @@ constexpr Entry kFrench[] = {
     {"Threshold", "Seuil"},
     {"Clear Mask", "Effacer le masque"},
     {"Invert Mask", "Invertir le masque"},
-    {"Mask All", "Masquer tout"},
+    {"Mask All", "Masque total"},
     {"Mask brush", "Pinceau Masque"},
     {"Unmask everything (Mask Pen: Ctrl + drag background)", "Démasquez tout (Mask Pen: Ctrl + glisser sur l'arrière-plan)"},
     {"Ctrl + click background", "Ctrl + clic sur l'arrière-plan"},
@@ -1397,7 +1397,7 @@ constexpr Entry kFrench[] = {
     {"RGB while sculpting", "RVB pendant la sculpture"},
     {"Sculpt brushes also paint the colour", "Les pinceaux de sculpture peignent aussi la couleur"},
     {"Min Opacity", "Opacité min"},
-    {"+ Add", "+ Ajouter"},
+    {"+ Add", "+ Ajout"},
     {"Group %d", "Groupe %d"},
     {"Group", "Groupe"},
     {"(Ctrl paints, Ctrl+Alt erases)", "(Ctrl peint, Ctrl+Alt efface)"},
@@ -3922,7 +3922,7 @@ constexpr Entry kFrench[] = {
     {"Unwrapping...", "Dépliage..."},
     {"Unwrapping: %d%%", "Dépliage: %d%%"},
     {"Stop the Unwrap or Pack that is running; the UVs stay as they are.", "Arrêter le Dépliage ou l'Emballage en cours d'exécution; les UV restent tels quels."},
-    {"Mark Seam", "Marquer la couture"},
+    {"Mark Seam", "Marq. couture"},
     {"Mark the selected edges (or the border of the selected faces) as seams: Unwrap cuts there.",
      "Marquer les arêtes sélectionnées (ou la bordure des faces sélectionnées) comme coutures: "
      "Déplier découpe à cet endroit."},
@@ -3945,7 +3945,7 @@ constexpr Entry kFrench[] = {
      "Dessiner des coutures sur le modèle: faites glisser le long des arêtes que vous souhaitez "
      "couper (chaque tracé suit le chemin d'arêtes le plus court); Alt+glisser les efface. Les "
      "coutures s'affichent en rouge sur le modèle lorsque l'Éditeur UV est ouvert."},
-    {"Select in 3D", "Sélectionner en 3D"},
+    {"Select in 3D", "Sélect. en 3D"},
     {"Select on the model: click or drag over it to select faces, islands, vertices or edges (the UV Editor's mode); "
      "Alt removes. The selection shows in both views.",
      "Sélectionner sur le modèle: cliquez ou faites glisser dessus pour sélectionner des faces, des "
@@ -3976,13 +3976,13 @@ constexpr Entry kFrench[] = {
     {"Flip V", "Retourner V"},
     {"Mirror the selected islands (or all) top to bottom.",
      "Miroir des îlots sélectionnés (ou tous) de haut en bas."},
-    {"Rotate 90", "Pivoter de 90"},
+    {"Rotate 90", "Pivoter 90"},
     {"Turn the selection (or everything) a quarter turn counter-clockwise.",
      "Faire pivoter la sélection (ou tout) d'un quart de tour dans le sens antihoraire."},
     {"Set", "Définir"},
     {"Scale the selected islands (or all) to the target texel density.",
      "Mettre à l'échelle les îlots sélectionnés (ou tous) à la densité de texels cible."},
-    {"Match", "Faire correspondre"},
+    {"Match", "Associer"},
     {"Give the selected islands (or all) one texel density: their mean, so their sizes match on the surface.",
      "Donner aux îlots sélectionnés (ou tous) une densité de texels uniforme: leur moyenne, afin que "
      "leurs tailles correspondent sur la surface."},
@@ -4504,7 +4504,7 @@ constexpr Entry kFrench[] = {
      "Activé, vitesse 1, zone morte 8%, rien d'inversé, rotation libre, bloqué pendant les traits, "
      "tous les axes à la fois; bouton gauche Frame, bouton droit vue Front."},
     // --- StrokePopup.cpp (tools/i18n/coverage.py) ---
-    {"Stroke popup", "Fenêtre contextuelle de trait"},
+    {"Stroke popup", "Popup trait"},
     {"A grid at the cursor with the stroke types, the modifiers (Add / Sub, Smooth, Mask, Select) and the mask and "
      "Cut shapes. Hold the key, point at one and let go; or tap the key and click. Smooth, Mask, Select and the "
      "shapes stay on without holding Shift or Ctrl, until you pick them again or another brush.",
@@ -5432,7 +5432,7 @@ constexpr Entry kFrench[] = {
     {"Faces down",
      "Fait face vers le bas"},
     {"Faces the camera",
-     "Fait face à la caméra"},
+     "Face caméra"},
     {"Faces up",
      "Fait face vers le haut"},
     {"Fit",
@@ -6787,7 +6787,7 @@ constexpr Entry kFrench[] = {
     {"How sharp Crease makes the selected edges: 1 is fully sharp, lower values are softer.", "Niveau de netteté conféré aux arêtes sélectionnées par le pli: 1 est totalement net, les "
      "valeurs inférieures sont plus douces."},
     {"Remove the crease from the selected edges.", "Supprimer le pli des arêtes sélectionnées."},
-    {"Uncrease", "Déplier"},
+    {"Uncrease", "Retirer le pli"},
     {"creased", "plié"},
     {"Add every edge that touches a selected one.", "Ajoutez chaque arête qui touche une arête sélectionnée."},
     {"Add the open (border) edges: the rims of holes and of open surfaces.", "Ajoutez les arêtes ouvertes (de contour): le bord des trous et des surfaces ouvertes."},
