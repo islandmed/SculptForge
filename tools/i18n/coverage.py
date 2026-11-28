@@ -37,8 +37,10 @@ SRC = ROOT / "src" / "app"
 KEEP = Path(__file__).resolve().parent / "keep_english.txt"
 RAW_ALLOW = Path(__file__).resolve().parent / "raw_allow.txt"
 LANGS = {"es": SRC / "I18nSpanish.cpp", "zh-TW": SRC / "I18nTraditionalChinese.cpp",
-         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp"}
-SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp"}
+         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp",
+         "it": SRC / "I18nItalian.cpp", "pt-BR": SRC / "I18nBrazilianPortuguese.cpp"}
+SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp",
+              "I18nItalian.cpp", "I18nBrazilianPortuguese.cpp"}
 
 # tr() and trPath() translate their argument; every function or lambda that passes one of its parameters on to them
 # (or to another such function) is found in the sources (wrappers()): ui::Checkbox, ui::HelpText, hint()... A name
