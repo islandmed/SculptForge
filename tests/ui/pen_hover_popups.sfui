@@ -1,0 +1,75 @@
+# A pen hovering never closes a pop-up under the cursor (a member on a Wacom, macOS: "S opens the brush window but it
+# vanishes when the pen passes over it"). Only a click or tap outside, Esc or a pick closes one. For each pop-up: the pen
+# comes into range at the cursor, hovers over and across it, the pointer leaves the window and comes back, the window
+# loses and regains focus (a tablet driver can do that as the pen comes into range); then it is still open.
+run new_sphere subdivisions=4
+key f
+camera 0 0
+brush_size 60
+
+# The S slider (tapped open), and with the key held down while the pen moves; U works the same way.
+pen_enter 0.5 0.5
+key s
+expect_value size_popup_open == 1
+pen_move 0.52 0.5 0.1
+pen_move 0.45 0.52 0.2
+expect_value size_popup_open == 1
+mouse_leave
+pen_move 0.5 0.5 0.2
+window_focus 0
+window_focus 1
+expect_value size_popup_open == 1
+key escape
+expect_value size_popup_open == 0
+key_down s
+pen_move 0.6 0.5 0.3
+pen_move 0.3 0.5 0.3
+key_up s
+pen_move 0.5 0.6 0.2
+expect_value size_popup_open == 1
+key escape
+key u
+pen_move 0.55 0.5 0.2
+mouse_leave
+window_focus 0
+window_focus 1
+expect_value size_popup_open == 1
+key escape
+expect_value size_popup_open == 0
+
+# The Quick Menu (Space, tapped open): hover over it, leave and come back.
+pen_move 0.5 0.5 0.1
+key space
+expect_value quickmenu_open == 1
+pen_move 0.55 0.53 0.2
+mouse_leave
+pen_move 0.5 0.5 0.2
+window_focus 0
+window_focus 1
+expect_value quickmenu_open == 1
+key escape
+expect_value quickmenu_open == 0
+
+# The stroke popup (G, tapped open): hover, leave, come back; a pen tap on an item picks it and closes it.
+key g
+expect_value stroke_popup_open == 1
+pen_move 0.52 0.5 0.15
+pen_move 0.45 0.45 0.15
+mouse_leave
+pen_move 0.5 0.5 0.15
+expect_value stroke_popup_open == 1
+stroke_popup_item lazy pen click
+expect_value stroke_popup_open == 0
+wait 3
+
+# A radial menu (T, tapped open).
+pen_move 0.5 0.5 0.15
+key t
+expect_value radial_open == 1
+pen_move 0.55 0.5 0.15
+mouse_leave
+pen_move 0.5 0.5 0.15
+expect_value radial_open == 1
+key escape
+expect_value radial_open == 0
+pen_out
