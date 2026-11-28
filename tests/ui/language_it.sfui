@@ -1,0 +1,39 @@
+# Italiano: the picker shows the name as it is written, one click switches the whole interface live, accented letters draw from
+# the bundled UI font (the shots show no "?" boxes, no text running out of the trays), the "##" ids stay so the same clicks
+# work, and brush names stay in English. CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+expect "Italiano##language.it"
+click "Italiano##language.it"
+expect_text "Lingua"
+expect "Preferenze##palette.preferences"
+expect_value glyphs_missing == 0
+shot it-preferences
+click "Input##preferences.input"
+expect_value glyphs_missing == 0
+shot it-preferences-input   # wrapped help text: nothing cut off at the tray edge
+key escape
+
+expect "File##palette.file"
+expect "Strumento##palette.tool"
+expect "Clay Block##brush.clayblock"
+expect_value glyphs_missing == 0
+shot it-tool-panel
+click "Geometria##tool.geometry"
+expect_value glyphs_missing == 0
+shot it-geometry
+click "Remesh##tool.remesh"
+expect_value glyphs_missing == 0
+shot it-remesh   # the longest labels and checkboxes of the Tool panel
+click "Remesh##tool.remesh"
+click "Geometria##tool.geometry"
+
+# Back to English unchanged.
+click "Preferenze##palette.preferences"
+click "Interfaccia##preferences.interface"
+click "English##language.en"
+expect "Preferences##palette.preferences"
+expect_no_text "Lingua"
+key escape
