@@ -327,10 +327,10 @@ TEST(voxel_remesh_invariant_starter_head_stays_manifold) {
     }
 }
 
-// gh#240 at the reporter's size: Resolution 752 (the brick grid) on creases 2.5 and 4 voxels wide, 12 deep, straight and slanted:
-// one piece (no loose voxels along the rim), no pinched edge, near the source.
-TEST(voxel_remesh_invariant_creases_at_reporter_resolution) {
-    const int resolution = 752;
+namespace {
+// gh#240's crease slabs at `resolution`: creases 2.5 and 4 voxels wide, 12 deep, straight and slanted: one piece (no loose voxels
+// along the rim), no pinched edge, near the source.
+void checkCreaseSlabs(int resolution) {
     const float cell = kSize / float(resolution);
     for (float cells : {2.5f, 4.0f})
         for (bool wobble : {false, true}) {
@@ -340,12 +340,21 @@ TEST(voxel_remesh_invariant_creases_at_reporter_resolution) {
             CHECK_MSG(out.triangleCount() > 0, error);
             if (out.triangleCount() == 0) continue;
             const CreaseError e = measure(source, out, cell, 0.25f);
-            const std::string tag = "res 752 width " + std::to_string(cells) + " wobble " + std::to_string(int(wobble)) + ": ";
+            const std::string tag = "res " + std::to_string(resolution) + " width " + std::to_string(cells) + " wobble " + std::to_string(int(wobble)) + ": ";
             CHECK_MSG(e.pieces == 1, tag + std::to_string(e.pieces) + " pieces");
             CHECK_MSG(nonManifoldEdges(out) == 0, tag + std::to_string(nonManifoldEdges(out)) + " non-manifold edges");
             CHECK_MSG(e.worstOut < 2.1f, tag + std::to_string(e.worstOut) + " cells off the source");
         }
 }
+} // namespace
+
+// gh#240 at the reporter's size: Resolution 752 (the brick grid). 38 s on the PC, over the 20 s a test gets, so it runs in the nightly
+// voxel job; voxel_remesh_invariant_creases_small is the same slabs and checks at a size T0 can afford.
+TEST(nightly_voxel_remesh_creases_at_reporter_resolution) { checkCreaseSlabs(752); }
+
+// The same slabs and checks as the reporter-resolution nightly, at Resolution 160 (about 0.6 s here): without the gh#240 fixes the
+// slanted 2.5-voxel crease makes 7 pinched edges (the dense grid and the brick grid give the same mesh, so the dense one is used).
+TEST(voxel_remesh_invariant_creases_small) { checkCreaseSlabs(160); }
 
 // Dropping the loose bits of a rim must not drop real detail: a separate small sphere (2.2 voxels in radius, under the 64 voxels
 // of volume a speck is) beside the head is a shell of the source itself and survives the remesh at 200.
