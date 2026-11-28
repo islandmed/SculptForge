@@ -1,10 +1,28 @@
 # A click a driver sends beside a hovering pen does not close or confirm an open pop-up (a member on a Wacom, macOS: "S opens the
 # brush window but it vanishes when the pen passes over it"); the pen's own tap still does, even a quick one that is over
 # within a frame. Mouse clicks with the pen away work as always (popup_click_outside.sfui).
+run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 key f
 camera 0 0
 brush_size 60
+
+# The long-press Add to menu (a 1 s pen hold, opens as the tip lifts), the pen hovering on: it stays open; a pen tap picks.
+click "Viewport Look##tool.display"
+click "Geometry##tool.geometry"
+expect "Tool/Subdivide (removes levels)##geometry.subdivide"
+pen_hold "Tool/Subdivide (removes levels)##geometry.subdivide"
+expect_value touch_pin_menu == 1
+pen_move 0.7 0.5 0.2
+wait 0.3
+expect_value touch_pin_menu == 1
+pen_move 0.71 0.5 0.1
+click_here
+wait 0.2
+expect_value touch_pin_menu == 1
+pen_tap "Add to the right shelf"
+expect_value touch_pin_menu == 0
+pen_out
 
 # The S slider, the pen hovering: a mouse button down and up at the pen's place (outside the slider) leaves it open.
 pen_enter 0.5 0.5

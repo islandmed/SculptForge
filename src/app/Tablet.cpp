@@ -165,9 +165,9 @@ void App::keepImGuiOnPen() {
     flushPenMotion(); // (the scripted and recording loops: the frame's last pen motion)
     if (popuplog::enabled()) { // (opt-in pop-up log: when one opens and closes, and the pen's and the focus's state then)
         static int was = 0;
-        const int now = pickerOpen() ? 1 : quickMenu_.open ? 2 : strokePopup_.open ? 3 : radial_.menu >= 0 ? 4 : 0;
+        const int now = pickerOpen() ? 1 : quickMenu_.open ? 2 : strokePopup_.open ? 3 : radial_.menu >= 0 ? 4 : popupOpenNow() ? 5 : 0;
         if (now != was) {
-            static const char* const names[] = {"none", "size/intensity slider", "Quick Menu", "stroke popup", "radial menu"};
+            static const char* const names[] = {"none", "size/intensity slider", "Quick Menu", "stroke popup", "radial menu", "menu or list"};
             popuplog::note("pop-up %s %s (pen in range %d, touching %d, window focused %d)", now ? "opened:" : "closed:", names[now ? now : was],
                            int(penInProximity_), int(penTouching_), int(windowFocused_));
             was = now;
@@ -194,7 +194,10 @@ bool App::penHoveringNow() const {
     return !wintabPen_ && penInProximity_ && !penTouching_ && now - lastPenNs_ < 300000000ull && now - lastPenTouchNs_ >= 150000000ull;
 }
 
-bool App::popupOpenNow() const { return pickerOpen() || quickMenu_.open || strokePopup_.open || radial_.menu >= 0; }
+bool App::popupOpenNow() const {
+    return pickerOpen() || quickMenu_.open || strokePopup_.open || radial_.menu >= 0 ||
+           ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); // (context menus, combo lists, the long-press Add to menu)
+}
 
 // Mouse mode (Preferences > Tablet): the pen reports where it is on the tablet, but the cursor moves by how far it
 // moves, like a mouse: lifting it and putting it down elsewhere leaves the cursor where it was (#54). Every pen
