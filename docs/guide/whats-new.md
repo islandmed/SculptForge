@@ -38,6 +38,8 @@ action: guide:parts.md
 - **Each blur widens** (Tool > Masking): consecutive Blur clicks reach further each time. *Requested by a member*
 - **Quad Remesh**: **50%** and **200%** halve and double the Target Quads, click after click. *Requested by a member*
 - **Quick Menu in the Classic layout** has Quick Remesh, Quad Remesh and Remove Hidden too. *Requested by a member*
+- **Stack buttons stay put** (Tool > Reshape > Stack): Repeat, Remove and Apply sit at the top and the steps scroll
+  below them. *Requested by a member*
 - **Fixed**: the app no longer closes after typing a slider's number with Alt held over a palette, and **Fast
   Navigation** says when Turbo is what keeps the view light. Thanks @HG4Science (#184).
 
