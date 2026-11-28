@@ -452,7 +452,7 @@ target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sc
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
-    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
+    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
   if(ANDROID)
     target_link_libraries(sculptforge_appshared PUBLIC SDL3::SDL3) # (AndroidHttp.cpp: the activity's JNI)
@@ -487,6 +487,7 @@ if(SCULPTFORGE_BUILD_APP)
     fontCjk ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/NotoSansTC-UI.otf # Traditional Chinese (tools/i18n/subset_cjk_font.py)
     fontCjkSc ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/NotoSansSC-UI.otf # Simplified Chinese (the same tool)
     fontCjkJp ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/NotoSansJP-UI.otf # Japanese (the same tool)
+    fontCjkKo ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/NotoSansKR-UI.otf # Korean (the same tool)
     appIcon ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge-256.png # the cube app icon: window, title bar (BrandMark.cpp)
     appIconSmall ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge-32.png # its small cut (up to 32 px)
     splashWordmark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-wordmark.png # the start-up splash: wordmark and brand bust
@@ -1818,6 +1819,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(language_it_2880 language_it --size 2880x1800)
     sculptforge_ui_test(language_pt_1440 language_pt --size 1440x900)
     sculptforge_ui_test(language_pt_2880 language_pt --size 2880x1800)
+    # Russian and Korean (wave 1): the picker, Cyrillic from the UI font, Hangul from the KR subset, panels at 1440 and 2880 px.
+    sculptforge_ui_test(language_ru_1440 language_ru --size 1440x900)
+    sculptforge_ui_test(language_ru_2880 language_ru --size 2880x1800)
+    sculptforge_ui_test(language_ko_1440 language_ko --size 1440x900)
+    sculptforge_ui_test(language_ko_2880 language_ko --size 2880x1800)
     sculptforge_ui_test(save_visible_parts_1440 sizes/save_visible_parts --size 1440x900)
     sculptforge_ui_test(save_visible_parts_2880 sizes/save_visible_parts --size 2880x1800)
     sculptforge_ui_test(help_console_1080 help_console --size 1920x1080)

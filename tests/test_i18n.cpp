@@ -223,6 +223,20 @@ TEST(i18n_language_codes) {
     CHECK(std::string(languageName(Language::BrazilianPortuguese)) == "Portugu\xc3\xaas (Brasil)");
     CHECK(languageFromCode("itx") == Language::English);
     CHECK(languageFromCode("ptolemaic") == Language::English);
+    CHECK(std::string(languageCode(Language::Russian)) == "ru");
+    CHECK(languageFromCode("ru") == Language::Russian);
+    CHECK(languageFromCode("ru-RU") == Language::Russian);
+    CHECK(languageFromCode("ru_UA") == Language::Russian);
+    CHECK(languageFromCode(languageCode(Language::Russian)) == Language::Russian);
+    CHECK(std::string(languageName(Language::Russian)) == "\u0420\u0443\u0441\u0441\u043a\u0438\u0439"); // Русский
+    CHECK(std::string(languageCode(Language::Korean)) == "ko");
+    CHECK(languageFromCode("ko") == Language::Korean);
+    CHECK(languageFromCode("ko-KR") == Language::Korean);
+    CHECK(languageFromCode("ko_KR") == Language::Korean);
+    CHECK(languageFromCode(languageCode(Language::Korean)) == Language::Korean);
+    CHECK(std::string(languageName(Language::Korean)) == "\ud55c\uad6d\uc5b4"); // 한국어
+    CHECK(languageFromCode("rus") == Language::English);  // only the two-letter code, not ISO 639-2
+    CHECK(languageFromCode("kon") == Language::English);  // Kongo is not Korean
 }
 
 // The first start (App::offerFirstRunLanguage): the OS's own tag -> a shipped language, from what Windows
@@ -248,15 +262,19 @@ TEST(i18n_os_locale_maps_to_a_shipped_language) {
     // One Portuguese: Brazilian (pt-PT readers get it too, until a European table exists).
     for (const char* tag : {"pt", "pt-BR", "pt_BR.UTF-8", "pt-PT", "pt_PT", "pt_PT.UTF-8@euro", "PT-br", "por", "pt:en"})
         CHECK(languageFromOsLocale(tag) == pt);
+    for (const char* tag : {"ru", "ru-RU", "ru-UA", "ru_RU.UTF-8", "ru_RU.KOI8-R", "RU-ru", "rus", "ru:en", "ru-Cyrl-RU"})
+        CHECK(languageFromOsLocale(tag) == Language::Russian);
+    for (const char* tag : {"ko", "ko-KR", "ko_KR.UTF-8", "ko_KR.eucKR", "KO-kr", "kor", "ko:en", "ko-Kore-KR"})
+        CHECK(languageFromOsLocale(tag) == Language::Korean);
     // Not shipped, English, or no language at all: English (the welcome's language row is the offer).
-    for (const char* tag : {"en-US", "en_GB.UTF-8", "frobnicate", "deutsch", "jam", "ko_KR.UTF-8", "esperanto", "est-EE", "et_EE.UTF-8",
+    for (const char* tag : {"en-US", "en_GB.UTF-8", "frobnicate", "deutsch", "jam", "kok", "esperanto", "est-EE", "et_EE.UTF-8",
                             "itx", "ptx", "C", "POSIX", "", ".UTF-8", "@euro"})
         CHECK(languageFromOsLocale(tag) == en);
 }
 
 TEST(i18n_tables_are_well_formed) {
   for (const Language lang : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
-                              Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German}) {
+                              Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German, Language::Russian, Language::Korean}) {
     std::set<std::string_view> seen;
     int problems = 0;
     for (const i18n::Entry& e : i18n::table(lang)) {
@@ -313,7 +331,8 @@ TEST(i18n_cjk_table_fits_the_font) {
     };
     for (const Face face : {Face{Language::TraditionalChinese, "NotoSansTC-UI.otf"},
                             Face{Language::SimplifiedChinese, "NotoSansSC-UI.otf"},
-                            Face{Language::Japanese, "NotoSansJP-UI.otf"}}) {
+                            Face{Language::Japanese, "NotoSansJP-UI.otf"},
+                            Face{Language::Korean, "NotoSansKR-UI.otf"}}) {
         const std::set<unsigned> cjk = fontCodepoints(fonts + face.file);
         CHECK(cjk.size() > 500);
         std::set<unsigned> missing;
@@ -326,6 +345,26 @@ TEST(i18n_cjk_table_fits_the_font) {
             if (!cjk.count(cp)) missing.insert(cp);
         CHECK(missing.empty());
     }
+}
+
+TEST(i18n_russian_table_fits_the_font) {
+    // Russian is Inter (Cyrillic included), merged for U+0400-U+04FF by App::mergeCjkFont: every character of the table is
+    // Latin-1, an icon, or a Cyrillic letter both Inter faces (Regular, SemiBold for titles) have.
+    const std::string fonts = std::string(SF_TEST_DATA_DIR) + "/../../assets/fonts/";
+    const std::set<unsigned> regular = fontCodepoints(fonts + "Inter-Regular.ttf"), semibold = fontCodepoints(fonts + "Inter-SemiBold.ttf");
+    CHECK(regular.size() > 500);
+    CHECK(semibold.size() > 500);
+    int outside = 0;
+    auto check = [&](const char* text) {
+        for (const unsigned cp : codepoints(text))
+            if (!inLatinFont(cp) && !(cp >= 0x400 && cp <= 0x4FF && regular.count(cp) && semibold.count(cp))) {
+                std::printf("  U+%04X is not drawn in Russian: \"%s\"\n", cp, text);
+                ++outside;
+            }
+    };
+    for (const i18n::Entry& e : i18n::russianTable()) check(e.translated);
+    check(languageName(Language::Russian)); // (the Preferences button, in every language)
+    CHECK(outside == 0);
 }
 
 TEST(i18n_chinese_lookup_keeps_ids_and_brush_names) {
@@ -407,6 +446,37 @@ TEST(i18n_french_and_german_lookup) {
     }
 }
 
+TEST(i18n_russian_and_korean_lookup) {
+    {
+        LanguageScope scope(Language::Russian);
+        CHECK(std::string(tr("Preferences##palette.preferences")).find("##palette.preferences") != std::string::npos);
+        CHECK(std::string(tr("Preferences")) != "Preferences");
+        CHECK(std::string(trAction("brush.move", std::string("Move"))) == "Move"); // brushes keep their names
+        CHECK(std::string(tr("Frobnicate")) == "Frobnicate");                       // no entry: English
+        CHECK(std::string(tr("Forge Spheres")).find("Forge Spheres") != std::string::npos);
+        CHECK(std::string(tr("Quad Remesh")).find("Quad Remesh") != std::string::npos);
+    }
+    {
+        LanguageScope scope(Language::Korean);
+        CHECK(std::string(tr("Preferences##palette.preferences")).find("##palette.preferences") != std::string::npos);
+        CHECK(std::string(tr("Preferences")) != "Preferences");
+        CHECK(std::string(trAction("brush.move", std::string("Move"))) == "Move");
+        CHECK(std::string(tr("Frobnicate")) == "Frobnicate");
+        CHECK(std::string(tr("Forge Spheres")).find("Forge Spheres") != std::string::npos);
+        CHECK(std::string(tr("Quad Remesh")).find("Quad Remesh") != std::string::npos);
+        // Hangul only: no Chinese or Japanese forms slipped in (the font has Hangul and the punctuation, not Hanzi).
+        int hanzi = 0;
+        for (const i18n::Entry& e : i18n::koreanTable())
+            for (const unsigned cp : codepoints(e.translated))
+                if ((cp >= 0x3040 && cp <= 0x30FF) || (cp >= 0x4E00 && cp <= 0x9FFF)) {
+                    std::printf("  kana or Hanzi in: \"%s\"\n", e.translated);
+                    ++hanzi;
+                    break;
+                }
+        CHECK(hanzi == 0);
+    }
+}
+
 TEST(i18n_simplified_chinese_lookup) {
     LanguageScope scope(Language::SimplifiedChinese);
     CHECK(std::string(tr("Preferences##palette.preferences")) == "\u504f\u597d\u8bbe\u7f6e##palette.preferences"); // 偏好设置
@@ -436,7 +506,7 @@ TEST(i18n_builtin_insert_sets_translated) {
         for (const sf::InsertSetItem& it : items) names.push_back(it.name);
         for (const sf::Language l : {sf::Language::Spanish, sf::Language::TraditionalChinese, sf::Language::SimplifiedChinese,
                                      sf::Language::Japanese, sf::Language::Italian, sf::Language::BrazilianPortuguese,
-                                     sf::Language::French, sf::Language::German})
+                                     sf::Language::French, sf::Language::German, sf::Language::Russian, sf::Language::Korean})
             for (const std::string& n : names) {
                 if (!sf::i18n::lookup(l, n)) std::printf("  no %s translation for \"%s\"\n", sf::languageCode(l), n.c_str());
                 CHECK(sf::i18n::lookup(l, n) != nullptr);
@@ -458,7 +528,7 @@ TEST(i18n_nav_gesture_names_are_translated) {
             }
     CHECK(texts.size() >= 20);
     for (const Language language : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
-                                    Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German})
+                                    Language::Italian, Language::BrazilianPortuguese, Language::French, Language::German, Language::Russian, Language::Korean})
         for (const std::string& t : texts) {
             const char* tr = i18n::lookup(language, t);
             if (!tr) std::printf("  %s has no translation of \"%s\"\n", languageCode(language), t.c_str());

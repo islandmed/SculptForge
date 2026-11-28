@@ -1,0 +1,39 @@
+# Русский: the picker shows the name as it is written, one click switches the whole interface live, Cyrillic letters draw from
+# the bundled UI font (the shots show no "?" boxes, no text running out of the trays), the "##" ids stay so the same clicks
+# work, and brush names stay in English. CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+expect "Русский##language.ru"
+click "Русский##language.ru"
+expect_text "Язык"
+expect "Настройки##palette.preferences"
+expect_value glyphs_missing == 0
+shot ru-preferences
+click "Ввод##preferences.input"
+expect_value glyphs_missing == 0
+shot ru-preferences-input   # wrapped help text: nothing cut off at the tray edge
+key escape
+
+expect "Файл##palette.file"
+expect "Инструмент##palette.tool"
+expect "Clay Block##brush.clayblock"
+expect_value glyphs_missing == 0
+shot ru-tool-panel
+click "Геометрия##tool.geometry"
+expect_value glyphs_missing == 0
+shot ru-geometry
+click "Ремеш##tool.remesh"
+expect_value glyphs_missing == 0
+shot ru-remesh   # the longest labels and checkboxes of the Tool panel
+click "Ремеш##tool.remesh"
+click "Геометрия##tool.geometry"
+
+# Back to English unchanged.
+click "Настройки##palette.preferences"
+click "Интерфейс##preferences.interface"
+click "English##language.en"
+expect "Preferences##palette.preferences"
+expect_no_text "Язык"
+key escape
