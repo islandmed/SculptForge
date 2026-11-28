@@ -42,6 +42,8 @@ action: guide:parts.md
   below them. *Requested by a member*
 - **Fixed**: the app no longer closes after typing a slider's number with Alt held over a palette, and **Fast
   Navigation** says when Turbo is what keeps the view light. Thanks @HG4Science (#184).
+- **Fast Navigation** (Preferences > Performance) says when **Turbo** is what keeps the view light while it moves,
+  with a button to turn Turbo off.
 
 ## Version 0.14.4
 

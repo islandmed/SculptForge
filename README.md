@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.14.4:</strong> both sides of a mirrored Micro stroke shade as you sculpt, and Monochrome reaches the last orange corners (<a href="https://sculptforge.app/guide/performance.md">how it works</a>)
+  <strong>New in 0.14.5:</strong> voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider (<a href="https://sculptforge.app/guide/quick-tour.md#voxel-remesh">how it works</a>)
 </p>
 
 <p align="center">
