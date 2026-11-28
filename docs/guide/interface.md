@@ -686,7 +686,7 @@ layout saves itself.
 | Setting | Default | What it does |
 |---|---|---|
 | **Look**, **Outlines**, **Pop-up colours** and **Layout** | Forge Terminal, Neutral, Subtle, By role, SculptForge | See [Looks and layouts](#looks-and-layouts) |
-| **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese or **Japanese** (see below) |
+| **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese, **Japanese**, **Français** or **Deutsch** (see below) |
 | **Show startup splash** | On | The SculptForge logo and version at every start, for half a second or more while SculptForge loads, then it fades into the main window. Turn it off for an instant start. Applies at the next start |
 | **Ctrl+hover help** | On | Ctrl-hover help boxes |
 | **Help box opacity** | 0.97 | How solid the help box is |
@@ -711,11 +711,17 @@ usage and the brush and tool names in English; **Simplified Chinese** (the fourt
 simplified characters with mainland terms, drawn with mainland glyph shapes. The fifth button, **Japanese**, is Japanese
 with the same rules: names of tools and brushes stay in English, polite form in tooltips and help, Japanese glyph shapes.
 It is a first translation and a native speaker's review is welcome (tell us in #testers on Discord or open an issue).
+**Français** and **Deutsch** (the sixth and seventh buttons) follow the same rules: names of tools and brushes stay in
+English, the generic words are French or German (Pièce and Teil for Part, Groupe de faces and Flächengruppe for Face
+group, Bibliothèque and Bibliothek for Library), tooltips address you as *vous* in French and *du* in German. Both are
+a machine translation, checked with care, and a native speaker's review is welcome.
+**To report a bad translation**, say the language, the English text and the better wording in #testers on Discord, or
+open an issue on GitHub; the fix rides the next release.
 Anything not translated yet (most Ctrl-help descriptions, this guide) shows in English. Scripts and `sculptforge-cli`
 commands are the same in every language.
 
 **On the first start** SculptForge looks at the language your computer's interface is in (Windows display language,
-macOS preferred language, or `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux). If it is one of the five above it starts in
+macOS preferred language, or `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux). If it is one of the seven above it starts in
 it, with a small note along the bottom, *SculptForge is in Español. Change*, in that language and in English;
 **Change** opens Edit > Preferences > Interface.
 

@@ -195,6 +195,20 @@ TEST(i18n_language_codes) {
     CHECK(languageFromCode(languageCode(Language::Japanese)) == Language::Japanese);
     CHECK(std::string(languageName(Language::Japanese)) == "\u65e5\u672c\u8a9e"); // 日本語
     CHECK(languageFromCode("jam") == Language::English);                                // Jamaican Creole is not Japanese
+    CHECK(std::string(languageCode(Language::French)) == "fr");
+    CHECK(languageFromCode("fr") == Language::French);
+    CHECK(languageFromCode("fr-FR") == Language::French);
+    CHECK(languageFromCode("fr_CA") == Language::French);
+    CHECK(languageFromCode(languageCode(Language::French)) == Language::French);
+    CHECK(std::string(languageName(Language::French)) == "Fran\u00e7ais");
+    CHECK(std::string(languageCode(Language::German)) == "de");
+    CHECK(languageFromCode("de") == Language::German);
+    CHECK(languageFromCode("de-AT") == Language::German);
+    CHECK(languageFromCode("de_CH") == Language::German);
+    CHECK(languageFromCode(languageCode(Language::German)) == Language::German);
+    CHECK(std::string(languageName(Language::German)) == "Deutsch");
+    CHECK(languageFromCode("frobnicate") == Language::English);
+    CHECK(languageFromCode("deutsch") == Language::English); // only the code, not the name
 }
 
 // The first start (App::offerFirstRunLanguage): the OS's own tag -> a shipped language, from what Windows
@@ -211,14 +225,19 @@ TEST(i18n_os_locale_maps_to_a_shipped_language) {
         CHECK(languageFromOsLocale(tag) == sc);
     for (const char* tag : {"ja", "ja-JP", "ja_JP.UTF-8", "ja_JP.eucJP", "JA-jp", "jpn", "ja:en", "ja-JP-u-ca-japanese"})
         CHECK(languageFromOsLocale(tag) == ja);
+    for (const char* tag : {"fr", "fr-FR", "fr-CA", "fr_BE.UTF-8", "fr_CH.utf8", "FR-fr", "fra", "fr:en"})
+        CHECK(languageFromOsLocale(tag) == Language::French);
+    for (const char* tag : {"de", "de-DE", "de-AT", "de-CH", "de_DE.UTF-8", "de_AT.UTF-8@euro", "DE-de", "deu", "de:en"})
+        CHECK(languageFromOsLocale(tag) == Language::German);
     // Not shipped, English, or no language at all: English (the welcome's language row is the offer).
-    for (const char* tag : {"en-US", "en_GB.UTF-8", "pt-BR", "pt_PT", "fr-FR", "de", "jam", "ko_KR.UTF-8", "esperanto",
+    for (const char* tag : {"en-US", "en_GB.UTF-8", "pt-BR", "pt_PT", "frobnicate", "deutsch", "jam", "ko_KR.UTF-8", "esperanto",
                             "est-EE", "et_EE.UTF-8", "C", "POSIX", "", ".UTF-8", "@euro"})
         CHECK(languageFromOsLocale(tag) == en);
 }
 
 TEST(i18n_tables_are_well_formed) {
-  for (const Language lang : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese}) {
+  for (const Language lang : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
+                              Language::French, Language::German}) {
     std::set<std::string_view> seen;
     int problems = 0;
     for (const i18n::Entry& e : i18n::table(lang)) {
@@ -245,16 +264,21 @@ TEST(i18n_tables_are_well_formed) {
   }
 }
 
-TEST(i18n_spanish_table_fits_the_font) {
+TEST(i18n_latin_tables_fit_the_font) {
     // The UI font is Inter rasterised with ImGui's default ranges, Basic Latin + Latin-1 (U+0020-U+00FF), plus the
     // Lucide icons (U+E000-U+F8FF): every character of the table has to be in those, or it draws as "?".
+    // (French and German too: no oe ligature, curly quotes or typographic dashes, which Latin-1 lacks.)
     int outside = 0;
-    for (const i18n::Entry& e : i18n::spanishTable())
-        for (const unsigned cp : codepoints(e.translated))
-            if (!inLatinFont(cp)) {
-                std::printf("  U+%04X is not in the UI font: \"%s\"\n", cp, e.translated);
-                ++outside;
-            }
+    for (const Language lang : {Language::Spanish, Language::French, Language::German}) {
+        for (const i18n::Entry& e : i18n::table(lang))
+            for (const unsigned cp : codepoints(e.translated))
+                if (!inLatinFont(cp)) {
+                    std::printf("  U+%04X is not in the UI font: \"%s\"\n", cp, e.translated);
+                    ++outside;
+                }
+        for (const unsigned cp : codepoints(languageName(lang)))
+            if (!inLatinFont(cp)) ++outside;
+    }
     CHECK(outside == 0);
 }
 
@@ -315,6 +339,25 @@ TEST(i18n_japanese_lookup) {
     CHECK(rival == 0);
 }
 
+TEST(i18n_french_and_german_lookup) {
+    {
+        LanguageScope scope(Language::French);
+        CHECK(std::string(tr("Undo")) == "Annuler");
+        CHECK(std::string(tr("Preferences##palette.preferences")).find("##palette.preferences") != std::string::npos);
+        CHECK(std::string(trAction("brush.move", std::string("Move"))) == "Move"); // brushes keep their names
+        CHECK(std::string(tr("Frobnicate")) == "Frobnicate");                       // no entry: English
+        CHECK(std::string(tr("Forge Spheres")).find("Forge Spheres") != std::string::npos);
+    }
+    {
+        LanguageScope scope(Language::German);
+        CHECK(std::string(tr("Preferences##palette.preferences")).find("##palette.preferences") != std::string::npos);
+        CHECK(std::string(trAction("brush.move", std::string("Move"))) == "Move");
+        CHECK(std::string(tr("Frobnicate")) == "Frobnicate");
+        CHECK(std::string(tr("Forge Spheres")).find("Forge Spheres") != std::string::npos);
+        CHECK(std::string(tr("Quad Remesh")).find("Quad Remesh") != std::string::npos);
+    }
+}
+
 TEST(i18n_simplified_chinese_lookup) {
     LanguageScope scope(Language::SimplifiedChinese);
     CHECK(std::string(tr("Preferences##palette.preferences")) == "\u504f\u597d\u8bbe\u7f6e##palette.preferences"); // 偏好设置
@@ -343,7 +386,7 @@ TEST(i18n_builtin_insert_sets_translated) {
         std::vector<std::string> names{b.name};
         for (const sf::InsertSetItem& it : items) names.push_back(it.name);
         for (const sf::Language l : {sf::Language::Spanish, sf::Language::TraditionalChinese, sf::Language::SimplifiedChinese,
-                                     sf::Language::Japanese})
+                                     sf::Language::Japanese, sf::Language::French, sf::Language::German})
             for (const std::string& n : names) {
                 if (!sf::i18n::lookup(l, n)) std::printf("  no %s translation for \"%s\"\n", sf::languageCode(l), n.c_str());
                 CHECK(sf::i18n::lookup(l, n) != nullptr);
@@ -364,7 +407,8 @@ TEST(i18n_nav_gesture_names_are_translated) {
                 if (const char* t = navStyleGesture(style, d); t[0]) texts.insert(t);
             }
     CHECK(texts.size() >= 20);
-    for (const Language language : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese})
+    for (const Language language : {Language::Spanish, Language::TraditionalChinese, Language::SimplifiedChinese, Language::Japanese,
+                                    Language::French, Language::German})
         for (const std::string& t : texts) {
             const char* tr = i18n::lookup(language, t);
             if (!tr) std::printf("  %s has no translation of \"%s\"\n", languageCode(language), t.c_str());
