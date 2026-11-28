@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -158,14 +159,13 @@ CreaseError measure(const Mesh& source, const Mesh& out, float cell, float groov
 // The grooves' x offset (cells' worth of phase against the grid: a crease seen at a different place between samples).
 constexpr float kPhases[] = {0.0f, 0.0037f, -0.0061f};
 
-// Creases 1.5, 2.5 and 4 cells wide at the top, 12 cells deep, at Resolution 100 and 200, straight and slanted: the remesh
-// is one piece (no stray sheets or one-voxel bits along the crease) and stays near the source.
-TEST(voxel_remesh_invariant_creases_stay_one_piece) {
-    for (int resolution : {100, 200}) {
+namespace {
+void checkCreasesStayOnePiece(std::initializer_list<int> resolutions, std::initializer_list<float> phases) {
+    for (int resolution : resolutions) {
         const float cell = kSize / float(resolution);
         for (float cells : {1.5f, 2.5f, 4.0f})
             for (bool wobble : {false, true})
-                for (float phase : kPhases) {
+                for (float phase : phases) {
                     const Mesh source = creasedSlab(cells * cell, 12.0f * cell, wobble, phase);
                     std::string error;
                     const Mesh out = voxelRemesh(source, resolution, &error);
@@ -179,6 +179,15 @@ TEST(voxel_remesh_invariant_creases_stay_one_piece) {
                 }
     }
 }
+} // namespace
+
+// Creases 1.5, 2.5 and 4 cells wide at the top, 12 cells deep, at Resolution 100 and 200, straight and slanted: the remesh
+// is one piece (no stray sheets or one-voxel bits along the crease) and stays near the source. 21-27 s on Actions, over the 20 s a test
+// gets, so it runs in the nightly voxel job; voxel_remesh_invariant_creases_stay_one_piece_small is the same slabs at Resolution 120, one phase
+// (without the gh#240 fixes the slanted 4-cell crease breaks into 2 pieces there; Resolution 100 does not).
+TEST(nightly_voxel_remesh_creases_stay_one_piece) { checkCreasesStayOnePiece({100, 200}, {kPhases[0], kPhases[1], kPhases[2]}); }
+
+TEST(voxel_remesh_invariant_creases_stay_one_piece_small) { checkCreasesStayOnePiece({120}, {kPhases[1]}); }
 
 // How deep the remesh follows a V groove 24 cells deep, by its width at the top: it used to stop where the groove
 // narrowed to about 4 cells and fill the rest (a ridge above the groove); now it goes on to where the groove is ~1.6 cells wide.
@@ -384,8 +393,9 @@ TEST(voxel_remesh_invariant_small_separate_shell_survives) {
 // sculptforge-cli on the same recipe: at 752 28 pieces (27 stray) and 71 non-manifold edges, at 200 8 non-manifold edges (an 82k
 // sphere: 42 non-manifold edges at 752). Now: one piece, at most a dozen pinched edges (2 here, 8 on the Actions runner: the float order differs), and no point of the result more than 3 voxels
 // off the sculpted surface (sampled; crease floors under 2 voxels are off by up to 2 in the base as well).
-TEST(voxel_remesh_invariant_repeated_crease_strokes_stay_clean) {
-    Document doc = makeDoc(makeIcosphere(8, 1.0f));
+namespace {
+void checkRepeatedCreaseStrokes(int subdivisions, std::initializer_list<int> resolutions) {
+    Document doc = makeDoc(makeIcosphere(subdivisions, 1.0f));
     doc.mesh.recomputeAllNormals();
     PathStroke stroke;
     for (int i = 0; i <= 8; ++i) stroke.points.push_back(glm::normalize(glm::vec3(0.0f, -0.4f + 0.1f * float(i), 1.0f)) * 1.2f);
@@ -400,7 +410,7 @@ TEST(voxel_remesh_invariant_repeated_crease_strokes_stay_clean) {
     const Mesh source = doc.mesh;
     TriangleBVH bvh;
     bvh.build(source);
-    for (int resolution : {200, 752}) {
+    for (int resolution : resolutions) {
         const float cell = 2.0f / float(resolution);
         const Mesh out = voxelRemesh(source, resolution, &error);
         CHECK_MSG(out.triangleCount() > 0, error);
@@ -439,6 +449,12 @@ TEST(voxel_remesh_invariant_repeated_crease_strokes_stay_clean) {
                                                   " of " + std::to_string(nK));
     }
 }
+} // namespace
+
+TEST(nightly_voxel_remesh_repeated_crease_strokes_stay_clean) { checkRepeatedCreaseStrokes(8, {200, 752}); }
+
+// The reporter's repro on a smaller sphere and grid: 82k triangles (6 subdivisions, the nightly's has 8), Resolution 300. Without the gh#240 fixes: 18 non-manifold edges (the bound is 12); with them 0.
+TEST(voxel_remesh_invariant_repeated_crease_strokes_small) { checkRepeatedCreaseStrokes(6, {300}); }
 
 // The despeckle of the sign pass (a solid sample with at most 2 of 6 neighbours inside that the nearest triangle puts outside the
 // source) must not eat what is really thin: a fin one voxel thick and a square wire 1.2 voxels across, sticking out of a block, reach
