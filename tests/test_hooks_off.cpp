@@ -36,6 +36,11 @@ TEST(hooks_off_value_box_is_true_on_a_slider_a_drag_box_and_a_text_box) {
     CHECK(guardAfter([&] { ImGui::InputText("##text", text, sizeof text); }, isValueBox));
 }
 
+TEST(hooks_off_a_custom_drag_widget_marked_as_one_is_a_value_box) {
+    CHECK(guardAfter([] { ImGui::InvisibleButton("##pad", ImVec2(60, 60)); ui::MarkDragWidget(); }, isValueBox));
+    CHECK(!guardAfter([] { ImGui::InvisibleButton("##pad", ImVec2(60, 60)); }, isValueBox)); // (not marked: a button)
+}
+
 TEST(hooks_off_value_box_is_false_on_a_button_a_checkbox_and_a_label) {
     bool on = false;
     CHECK(!guardAfter([] { ImGui::Button("Go"); }, isValueBox));
