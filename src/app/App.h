@@ -2736,6 +2736,7 @@ private:
         std::vector<DeformStep> steps;
         std::vector<char> on;    // per step: runs in the stack
         int selected = -1;
+        int revealed = -1;       // the selected step the list last scrolled to
         int addOp = int(DeformOp::Bend);
         bool preview = true;
         bool previewed = false;  // the preview step is in the undo history
