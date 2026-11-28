@@ -61,6 +61,7 @@
 #include "core/Stroke.h"
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
+#include "core/Controller.h"
 #include "core/SpaceMouse.h"
 #include "core/TouchGesture.h"
 #include "core/Tablet.h"
@@ -194,6 +195,8 @@ public:
 
     ActionRegistry& actions() { return actions_; }
     UiLayout& layout() { return layout_; }
+    bool hasSavedLayout() const { return storedLayout_.isObject(); } // Save my layout ran (Preferences > Saving & Layouts)
+    double layoutSavedAt() const { return layoutSavedAt_; }
     // The menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts and > Render bridge, Brush > Contact facing): off in the Classic
     // layout (its menus keep their old rows) unless Preferences > Interface > Show newer menu rows says so; on in SculptForge.
     bool newerMenuRows() const { return uiPrefs_.newerMenuRows < 0 ? uiPrefs_.shellLayout == 1 : uiPrefs_.newerMenuRows != 0; }
@@ -284,6 +287,7 @@ private:
     // Dynamic on a Part with subdivision levels: Freeze Levels (one undo step), then Dynamic on.
     void freezeLevelsAndDynamic();
     void drawDynamicOffer(); // the pop-up setDynamic opens instead of a dead-end message
+    void drawResetConfirm(); // "This replaces your current layout..." before every Reset (Config.cpp)
     bool openDynamicOffer_ = false;
     // Remove Below / Remove Above from the interface: a confirmation naming the levels that go (scripts run directly).
     void confirmLevelDelete(const std::string& command);
@@ -1001,6 +1005,15 @@ private:
     bool strokeMask_ = false; // the current stroke edits the mask
     float maskStrength_ = 1.0f;
     int maskIterations_ = 1;
+    // Each blur widens (Tool > Masking, 1 = off): consecutive Blur clicks on one mask take more passes, so its radius
+    // grows `maskBlurGrowth_` times per click. A chain ends when the mask changes by anything but a blur (the undo
+    // history moved on) or after kMaskBlurChainSeconds.
+    float maskBlurGrowth_ = 1.0f;
+    int maskBlurStreak_ = 0;
+    int maskBlurLastPasses_ = 0;
+    uint64_t maskBlurSeq_ = 0; // the history position the last blur left
+    double maskBlurAt_ = 0.0;
+    void runMaskBlur(); // Blur (button, Ctrl+click on the model)
     float cavityThreshold_ = 0.02f;
     int maskGroup_ = 0;
     float maskColorTolerance_ = 0.15f; // Tool > Masking > By colour
@@ -1823,6 +1836,7 @@ private:
     struct RetopoSettings {
         int method = 0; // 0 = QRemesh 2 (QRemeshMethod::V2), 1 = Legacy
         int target = 5000;
+        bool targetSet = false; // the 50% / 200% steps start from the Part's polygon count until the Target has been set
         float adaptive = 0.5f;
         bool keepGroups = false, detectEdges = true, useVertexPaint = false, symmetry = true, keepOriginal = false;
         bool keepMasked = false; // Keep Masked (#43): the masked area stays as it is (core/KeepMasked.h)
@@ -2628,6 +2642,7 @@ private:
     void drawPalette_Material();
     void drawPalette_Preferences();
     void drawPalette_Render();
+    void drawSeeThroughSlider(const char* id); // X-Ray's strength (PanelParts.cpp), shared by the Parts panel and the Render palette
     void drawPalette_Script();
     void drawPalette_Splats();
     void drawPalette_Stroke();
@@ -2736,6 +2751,7 @@ private:
         std::vector<DeformStep> steps;
         std::vector<char> on;    // per step: runs in the stack
         int selected = -1;
+        int revealed = -1;       // the selected step the list last scrolled to
         int addOp = int(DeformOp::Bend);
         bool preview = true;
         bool previewed = false;  // the preview step is in the undo history
@@ -2903,10 +2919,25 @@ public:
     void restoreStandardUi();
     // Revert / Reset run at the top of the next frame (applyPendingLayoutOp, Shell.cpp), never inside the palette that
     // asked: they swap the layout, the shell mode, the preferences and the fonts under the frame being drawn.
-    int pendingLayoutOp_ = 0;            // 1 Revert to Saved Layout, 2 Reset Layout, 3 Reset Layout and Shortcuts, 4 import
+    int pendingLayoutOp_ = 0;            // 1 Restore my saved layout, 2 Reset panels and shelves, 3 Reset layout and shortcuts, 4 import,
+                                         // 5 Undo last reset, 6 Reset panel windows
     std::string pendingImportPath_;
     void queueLayoutOp(int op) { pendingLayoutOp_ = op; redrawIn(0.0); }
     void applyPendingLayoutOp();
+    // Every Reset (and Restore) keeps what it replaces first: ui.reset-backup.json in the settings folder (layout, saved layout's
+    // time aside, shortcuts, radial menus, panel windows), which Undo last reset puts back, also after a restart. Asked once first.
+    void askLayoutReset(int op) { resetConfirmOp_ = op; openResetConfirm_ = true; }
+    bool backUpBeforeReset(const char* what); // false: no backup could be written, so nothing is reset
+    void noteResetDone();                     // the backup learns what the reset left (a second Reset of that keeps the first backup)
+    void undoLastReset();
+    const Json& resetBackup();                // lazily read; null: none
+    std::string uiStateKey() const;           // layout, shortcuts, radial menus and panel windows in use
+    std::string resetBackupPath() const;
+    int resetConfirmOp_ = 0;
+    bool openResetConfirm_ = false;
+    Json resetBackup_;
+    bool resetBackupLoaded_ = false;
+    double layoutSavedAt_ = 0.0;              // when Save my layout last ran (unix seconds; 0: unknown or never)
     bool autosaveNow(); // an autosave right now if there is unsaved work (before a risky step); true if one was written
     void resetLayoutOnly();  // config.reset_layout: the built-in layout and every panel back in the main window; keys stay
     std::vector<std::string> missingShelfWidgets() const; // the standard shelves' widgets (colour picker, tiles...) no shelf holds now
@@ -3042,6 +3073,7 @@ private:
     std::string configDir_;           // <prefs>/ (ui.json, console_history.txt, recent_actions.txt)
     std::string capturingShortcut_;   // action id waiting for a key
     bool captureSequence_ = false;    // ...for two keys in a row (added to its other keys)
+    // (captureController_, with the controller block: ...for a controller button instead)
     std::string captureFirst_;        // the first key of that sequence, once pressed
     struct ShortcutConflict {
         std::string actionId, chord, holders; // the action being set, the key pressed, "Orbit left, Zoom in"
@@ -3810,6 +3842,37 @@ private:
     Uint64 spaceMouseReadNs_ = 0;
     bool spaceMouseEcho(const SDL_Event& e) const;
     // ---- end SpaceMouse ----
+    // ---- Controller buttons (Controller.cpp, core/Controller.h, docs/guide/shortcuts.md) ----
+    // Any button of a game controller (SDL's gamepad API: a trigger counts once pulled past half way) or of the
+    // SpaceMouse can be bound to any action in Preferences > Hotkeys (click the pad tile of the row, press the
+    // button), the way a key is: the action runs on the press. A pie menu, the Quick Menu and the stroke popup
+    // follow the button as they follow a key: held, point, let go; or tapped, they stay open. Buttons only (no
+    // sticks, no rumble); plug and unplug while running; nothing changes without a controller.
+    void controllerEvent(const SDL_Event& e);     // gamepad hot-plug, buttons, triggers
+    void controllerScan();                        // open every gamepad SDL lists
+    void controllerClose(SDL_JoystickID id);
+    void controllerCloseAll();
+    // A button went down or up (a gamepad's or the SpaceMouse's): true when the press was used (it bound the button
+    // being captured, or ran its action). SpaceMouse buttons not bound here fall back to Preferences > Input >
+    // SpaceMouse.
+    bool controllerPress(const std::string& button, bool down);
+    void beginControllerCapture(const std::string& actionId); // Hotkeys: the next button press becomes its button
+    bool controllerConnected() const { return !pads_.empty() || spaceMouse_ != nullptr; }
+    bool capturingController() const { return captureController_ && !capturingShortcut_.empty(); }
+    void drawControllerSection();                 // Preferences > Input > Controller
+    std::string controllerButtonText(const std::string& button) const; // the translated name
+    struct Pad {
+        SDL_JoystickID id = 0;
+        SDL_Gamepad* pad = nullptr;
+        std::string name;
+        std::array<bool, 2> trigger{}; // left, right: past the press threshold now
+    };
+    std::vector<Pad> pads_;
+    std::string controllerLast_;          // the button pressed last, for Preferences ("Pad A / Cross")
+    bool captureController_ = false;      // capturingShortcut_ waits for a controller button, not a key
+    SDL_Keycode controllerCode(const std::string& button) const; // the pseudo key a held pie menu waits on
+    std::vector<std::string> controllerHeld_; // buttons whose press ran an action, until they are let go
+    // ---- end Controller buttons ----
     // ---- Touch (Touch.cpp, core/TouchGesture.h, docs/guide/navigation.md) ----
     // Two fingers on a touch screen pan, pinch-zoom and twist the view; on a trackpad they pinch-zoom and twist
     // (their scroll stays the wheel). One finger on a touch screen still sculpts: its mouse press waits kTouchHold

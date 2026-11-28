@@ -74,11 +74,21 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
 - **Always green**: the job is `continue-on-error` and the script never fails, so a red T0 emails nobody. The verdict
   is the run summary and the artifact `t0-result` (`result.json`: green/red, stage, failed tests; `failed.txt`:
   LastTestsFailed + FAILED lines; `output.txt`: `ctest --output-on-failure` on the failed tests).
+- **Jobs** (11-27, T0 under 30 minutes): `build` (marks, gallery gate, the build, test selection, and the split of the tests over
+  runners by measured duration: `tools/ci/shard.py` with `tools/ci/test_costs.json`), then `test` (a matrix of N runners, sized by
+  the plan, each downloads the build as the artifact `t0-tree` and runs its share) and `iwyu` (iwyu_lite on the changed C++ files)
+  side by side, then `verdict` (`tools/ci/verdict.py` merges them into the artifact `t0-result`, the same `result.json` and
+  `summary.md` as before, plus `tests_run`, `shards` and `times.tsv`). A run with few tests plans one test job. A test job that
+  dies leaves no verdict (t0-ci.sh reruns the failed jobs once). Each job has its own `timeout-minutes`.
+  Refresh the costs after a full run: `python3 tools/ci/shard.py costs ~/Work/.sf/t0-ci/<wt>/times.tsv > /tmp/c && mv /tmp/c tools/ci/test_costs.json`
+  (t0-ci.sh keeps `times.tsv` in the results folder).
 - **Cache**: every push to main builds once and saves `ccache-t0-linux.<commit>` (main's own CI mostly reuses
-  staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). `t0/` runs only restore.
+  staging's run and builds nothing, and a `t0/` ref can only read its own and main's caches). A `t0/release/**` run (a release
+  batch's T0, repeated all day) also saves `ccache-t0rel-linux.<commit>` when its build missed more than 10% of the compiles, and
+  restores its own first, then main's. Other `t0/` runs only restore.
 - **Locked down** (`tools/release/check_workflows.py`): pushes to main and `t0/**` only, `contents: read`, no
   secrets, pinned actions; other branch-push workflows ignore `t0/**`.
-- A branch older than t0.yml gets it (and `tools/ci/t0.sh`) from origin/main in one extra commit, "t0-ci overlay";
+- A branch older than t0.yml gets it (and `tools/ci/t0.sh`, `shard.py`, `verdict.py`, `test_costs.json`) from origin/main in one extra commit, "t0-ci overlay";
   the tests are still picked from the branch's own files.
 - The PC stays for GPU-specific checks (it runs the D3D12 GPU path), T1 and release staging.
 
@@ -178,7 +188,8 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `SDL_` and GL driver variables. Script tests that nobody listed in `READS` hash every tracked file. A fingerprint
   that passed on the first try is skipped next time, so a rerun of the full suite runs only what changed. The cache
   is never used on CI, and the nightly run on the PC runs everything without it once.
-- **Flakes**: failed tests run once more. A test that passes on the rerun is logged as `flaky: name`, added to
+- **Flakes**: failed tests run once more. A test that passes on the rerun is logged as `flaky: name passed after retry (<its first failure line>)`
+  (the stage summary and `~/Work/.sf/logs/flaky.md` carry that reason), added to
   `tests/flaky.md` (by pc.sh, t0.sh and t1.sh), and doesn't fail the run. A test listed there twice gets the label
   `flaky`, and a failure then never blocks a release. Its owner fixes it or deletes it.
 - **Budget**: a test slower than `--budget` seconds fails the run. For the `sculptforge_tests` shards, each TEST
@@ -201,6 +212,17 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   Windows on ARM) remove the device on every run until 11-17 (BufferSubData into busy texture buffers;
   copies there: render/BufferUpload.h). A test that loses the device there is a bug to isolate, not a test to label away: the render
   matrix's cells fail by name when the context is gone after their frame.
+
+## The item hook is off for users
+
+UI tests run with the item hook on (`ImGuiContext::TestEngineHookItems`, src/app/App.cpp: only recordings and tests; the hook
+functions in src/app/Demo.cpp collect each item's rectangle, label and status flags); a behaviour that depends on item info
+must be proven with the hook off (the `hooks_off_*` tests, tests/test_hooks_off.cpp with the harness tests/HooksOff.h: no window, an ImGui context with
+the hook off; add a case per guard), and production code never reads hook state (the T0 check `test_hook_guard`,
+tools/ci/check_test_hook.py: the Demo accessors, the variables the hook functions fill, `TestEngineHookItems`, and status flags
+ImGui gives only to the hook; it names file:line, and `--self-test` runs its fixtures). A guard needing a flag ImGui hands only to
+the hook gets it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastItemData` (as `Inputable`).
+(fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users.)
 
 ## Modes and the monkey
 

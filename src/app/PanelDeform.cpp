@@ -34,6 +34,9 @@ const OpGroup kGroups[] = {
 // Above this many vertices the preview follows a slider when it is let go, not while it moves.
 constexpr size_t kLiveVertices = 1000000;
 
+// The step list shows this many rows, then scrolls.
+constexpr int kListRows = 6;
+
 // "Bend 45 Y Soft" for the list.
 std::string stepLabel(const DeformStep& st) {
     char amount[32];
@@ -189,6 +192,7 @@ void App::drawDeformStack() {
     DeformStackUi& ds = deformStack_;
     // Another undo step since the preview: it is part of the history now (kept, never undone behind your back).
     if (ds.previewed && (doc_.undo.revision() != ds.revision || doc_.activePartInfo().id != ds.part)) ds.previewed = false;
+    if (ds.selected < 0) ds.revealed = -1;
     Demo::pushScope("Stack");
     tray::GroupLabel(*this, "Stack");
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -223,22 +227,51 @@ void App::drawDeformStack() {
                  "exports like any change; Reset takes it back.",
                  "Tool > Reshape > Stack");
 
-    // The list: on/off and the step; click a step to edit it.
+    // The action buttons stay put at the top of the section (the list grows below them, in its own scrolling area, so a
+    // button never slides out from under the pen as steps are added). Greyed when there is nothing to act on.
+    ui::ActionButton(*this, "deformation.stack_repeat", ImVec2(half, 0));
+    ui::HelpAction(*this, "deformation.stack_repeat");
+    ImGui::SameLine();
+    ui::ActionButton(*this, "deformation.stack_remove", ImVec2(-1, 0));
+    ui::HelpAction(*this, "deformation.stack_remove");
+    ui::ActionButton(*this, "deformation.stack_apply_selected", ImVec2(-1, 0));
+    ui::HelpAction(*this, "deformation.stack_apply_selected");
+    ui::ActionButton(*this, "deformation.stack_apply", ImVec2(half, 0));
+    ui::HelpAction(*this, "deformation.stack_apply");
+    ImGui::SameLine();
+    ui::ActionButton(*this, "deformation.stack_reset", ImVec2(-1, 0));
+    ui::HelpAction(*this, "deformation.stack_reset");
+
+    // The list: on/off and the step; click a step to edit it. Up to kListRows rows tall, then it scrolls.
     if (ds.steps.empty()) {
         ImGui::TextDisabled("%s", tr("No steps yet: Add step"));
     } else {
-        for (size_t i = 0; i < ds.steps.size(); ++i) {
-            ImGui::PushID(int(i));
-            bool on = ds.on[i] != 0;
-            if (ui::Checkbox("##on", &on)) {
-                ds.on[i] = on;
-                deformStackRefresh();
+        const int rows = std::min(int(ds.steps.size()), kListRows);
+        const float h = float(rows) * ImGui::GetFrameHeight() + float(rows - 1) * style.ItemSpacing.y +
+                        style.WindowPadding.y * 2.0f;
+        if (ImGui::BeginChild("##deform_stack_list", ImVec2(-1, h), ImGuiChildFlags_Borders)) {
+            for (size_t i = 0; i < ds.steps.size(); ++i) {
+                ImGui::PushID(int(i));
+                bool on = ds.on[i] != 0;
+                if (ui::Checkbox("##on", &on)) {
+                    ds.on[i] = on;
+                    deformStackRefresh();
+                }
+                ImGui::SameLine();
+                const std::string label = stepLabel(ds.steps[i]) + "##deform_step";
+                if (ImGui::Selectable(label.c_str(), ds.selected == int(i))) {
+                    ds.selected = int(i);
+                    ds.revealed = ds.selected; // a click on a visible step never moves the list under the pen
+                }
+                // A step just added or repeated scrolls into view.
+                if (ds.selected == int(i) && ds.revealed != ds.selected) {
+                    ImGui::SetScrollHereY();
+                    ds.revealed = ds.selected;
+                }
+                ImGui::PopID();
             }
-            ImGui::SameLine();
-            const std::string label = stepLabel(ds.steps[i]) + "##deform_step";
-            if (ImGui::Selectable(label.c_str(), ds.selected == int(i))) ds.selected = int(i);
-            ImGui::PopID();
         }
+        ImGui::EndChild();
     }
 
     // The selected step's settings.
@@ -274,20 +307,7 @@ void App::drawDeformStack() {
         if (st.op == DeformOp::Smooth)
             changed |= ui::Checkbox((std::string(tr("Keep volume")) + "##deform_step_volume").c_str(), &st.options.keepVolume);
         if (changed) deformStackRefresh();
-        ui::ActionButton(*this, "deformation.stack_repeat", ImVec2(half, 0));
-        ui::HelpAction(*this, "deformation.stack_repeat");
-        ImGui::SameLine();
-        ui::ActionButton(*this, "deformation.stack_remove", ImVec2(-1, 0));
-        ui::HelpAction(*this, "deformation.stack_remove");
-        ui::ActionButton(*this, "deformation.stack_apply_selected", ImVec2(-1, 0));
-        ui::HelpAction(*this, "deformation.stack_apply_selected");
     }
-
-    ui::ActionButton(*this, "deformation.stack_apply", ImVec2(half, 0));
-    ui::HelpAction(*this, "deformation.stack_apply");
-    ImGui::SameLine();
-    ui::ActionButton(*this, "deformation.stack_reset", ImVec2(-1, 0));
-    ui::HelpAction(*this, "deformation.stack_reset");
     Demo::popScope();
 }
 

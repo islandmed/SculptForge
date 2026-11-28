@@ -5,6 +5,46 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.5
+
+```features
+date: 2026-11-28
+tagline: Voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider.
+highlight: Voxel Remesh follows deep, narrow creases and keeps them clean (#240)
+highlight: Project Detail no longer leaves shards along crevices or pinches a pocket into a star
+highlight: Game controller buttons as shortcuts (requested by a member)
+highlight: See-through strength for X-Ray (requested by a member)
+highlight: Resetting the layout can't wipe your setup any more
+title: Creases stay creases
+line: Voxel Remesh now follows deep, narrow creases (wrinkles, eye bags, folds) all the way down and keeps a closed lip line or fold as one clean seam.
+action: guide:quick-tour.md#voxel-remesh
+title: Controller buttons
+line: In Edit > Preferences > Hotkeys, click the controller button beside an action and press a button on a game controller or SpaceMouse; pie menus and the Quick Menu follow it as they follow a key.
+action: guide:shortcuts.md#controller-buttons
+title: See-through
+line: With X-Ray on, the See-through slider under Solo and X-Ray sets how much it lets through, from solid to a faint ghost.
+action: guide:parts.md
+```
+
+- **Voxel Remesh** follows deep, narrow creases all the way down, keeps a closed lip line or fold as one seam, and leaves
+  no dotted rim or loose bits of voxels along a crease (#240).
+- **Project Detail** no longer leaves shards and fins along crevices and plate borders, and a concave pocket no longer
+  pinches into a star. The default settings are clean now.
+- **Controller buttons**: any button of a game controller or SpaceMouse can run any action (**Edit > Preferences >
+  Hotkeys**). Nothing changes without a controller. *Requested by a member*
+- **See-through**: a slider under **Solo** and **X-Ray** (Parts panel, and View > Render) sets X-Ray's strength.
+  *Requested by a member*
+- **Saving & Layouts, safer**: every reset asks once and keeps what it replaces; **Undo last reset** puts it back.
+- **Each blur widens** (Tool > Masking): consecutive Blur clicks reach further each time. *Requested by a member*
+- **Quad Remesh**: **50%** and **200%** halve and double the Target Quads, click after click. *Requested by a member*
+- **Quick Menu in the Classic layout** has Quick Remesh, Quad Remesh and Remove Hidden too. *Requested by a member*
+- **Stack buttons stay put** (Tool > Reshape > Stack): Repeat, Remove and Apply sit at the top and the steps scroll
+  below them. *Requested by a member*
+- **Fixed**: the app no longer closes after typing a slider's number with Alt held over a palette, and **Fast
+  Navigation** says when Turbo is what keeps the view light. Thanks @HG4Science (#184).
+- **Fast Navigation** (Preferences > Performance) says when **Turbo** is what keeps the view light while it moves,
+  with a button to turn Turbo off.
+
 ## Version 0.14.4
 
 ```features

@@ -105,6 +105,7 @@
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
+//   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare)
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
@@ -162,7 +163,7 @@
 //                            micro_widen_deferrals (live strokes' range widens shown a frame late, MicroRenderer::sync),
 //                            moved (vertices moved since `snapshot`), moved_max / moved_sum (distance),
 //                            moved_raised (the most a vertex rose along its snapshot normal), moved_raised_plane (along the
-//                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), mask_soft (vertices partly masked),
+//                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
@@ -431,9 +432,19 @@
 //   spacemouse_unplug        unplug it
 //   expect_value spacemouse_connected (1 when the app opened it), spacemouse_moving (1 while it moves the view),
 //                            spacemouse_echo (1 while a mouse wheel would be dropped as the driver's echo)
+//
+// Simulated game controller: an SDL virtual gamepad (Controller.cpp; hot-plug included). BUTTON is an id of
+// core/Controller.h without "pad.": south, east, west, north, leftshoulder, dpad_up, start, back, ...
+//   gamepad_plug             plug it in (the app opens it); gamepad_unplug unplugs it, letting go of what was held
+//   gamepad_press BUTTON     press and let go (the frames between: a tap)
+//   gamepad_down BUTTON      press and hold until gamepad_up BUTTON
+//   gamepad_trigger left|right V   pull a trigger to V (0..1): a button once past 60 percent
+//   expect_value controller_connected (gamepads the app opened), controller_buttons (buttons bound),
+//                            controller_held (buttons whose press ran an action and are still down)
 //   start_view               the camera as a fresh start has it, then the first frame's fit into the view (a phone's narrow one)
 //   ui_scale PERCENT | auto  Preferences > Interface > UI scale (applied live, #87); display_scale PERCENT: the display's
 //                            content scale changes, with SDL's event (Windows DPI, another monitor); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
+//   expect_value reset_backup_file (1 when ui.reset-backup.json exists), ui_state_hash (layout, shortcuts, radial menus and panel windows in use: remember it, reset, undo, compare), saved_layout (1 after Save my layout)
 //   expect_value ui_scale (percent built now), font_height (default font, px), frame_height, panel_width (right
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
 //                            glyphs_merged (typed characters taken from other fonts: SF_FALLBACK_FONTS, the system's),
@@ -705,6 +716,37 @@ bool Demo::attachVirtualSpaceMouse() {
     return true;
 }
 
+bool Demo::attachVirtualPad() {
+    if (virtualPad_) return true;
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD; // (SDL maps a virtual gamepad's buttons and axes in SDL_GamepadButton's order)
+    desc.vendor_id = 0x1209;
+    desc.product_id = 0x5F01;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = "Controller (UI test)";
+    virtualPad_ = SDL_AttachVirtualJoystick(&desc);
+    if (!virtualPad_) return false;
+    virtualPadHandle_ = SDL_OpenJoystick(virtualPad_);
+    if (!virtualPadHandle_) {
+        SDL_DetachVirtualJoystick(virtualPad_);
+        virtualPad_ = 0;
+        return false;
+    }
+    for (SDL_GamepadAxis a : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) // triggers rest at their minimum
+        SDL_SetJoystickVirtualAxis(virtualPadHandle_, a, -32768);
+    return true;
+}
+
+void Demo::detachVirtualPad() {
+    if (!virtualPad_) return;
+    SDL_CloseJoystick(virtualPadHandle_);
+    SDL_DetachVirtualJoystick(virtualPad_);
+    virtualPad_ = 0;
+    virtualPadHandle_ = nullptr;
+}
+
 void Demo::detachVirtualSpaceMouse() {
     if (!virtualSpaceMouse_) return;
     SDL_CloseJoystick(virtualSpaceMouseHandle_);
@@ -965,6 +1007,12 @@ double Demo::query(const std::string& name, bool& known) const {
         for (int i = 1; i < 5; ++i)
             if (!(at[i - 1].y < at[i].y)) return 0.0;
         return 1.0;
+    }
+    if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0) { // item_y:Stack/Repeat: where the item's box starts (window px, -1: not drawn)
+        ImVec2 c;
+        ImVec4 r;
+        if (!findItem(name.substr(7), c, nullptr, nullptr, &r)) return -1.0;
+        return double(name[5] == 'x' ? r.x : r.y);
     }
     if (name == "tube_taper_end") return double(m.tube.taperEnd);
     if (name == "tube_parts") {
@@ -1438,6 +1486,13 @@ double Demo::query(const std::string& name, bool& known) const {
         const std::string p = app_.configDir_ + "ui.prev2.json";
         return !app_.configDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
+    if (name == "reset_backup_file") { // ui.reset-backup.json: what the last Reset / Restore replaced (Config.cpp backUpBeforeReset)
+        std::error_code ec;
+        const std::string p = app_.resetBackupPath();
+        return !p.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
+    }
+    if (name == "ui_state_hash") return double(std::hash<std::string>{}(app_.uiStateKey()) % 1000000000000ull); // layout + shortcuts + radial menus + panel windows
+    if (name == "saved_layout") return app_.hasSavedLayout() ? 1.0 : 0.0;
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
     if (name == "autosave_file" || name == "autosave_prev_file") { // the project autosave in the settings folder (PanelProject.cpp)
         std::error_code ec;
@@ -1708,6 +1763,8 @@ double Demo::query(const std::string& name, bool& known) const {
         for (float v : m.mask) n += v > 0.5f;
         return double(n);
     }
+    if (name == "mask_blur_passes") return double(app_.maskBlurLastPasses_); // the last Blur click's passes
+    if (name == "mask_blur_radius") return std::sqrt(double(app_.maskBlurLastPasses_)); // ... its reach (grows with sqrt passes)
     if (name == "micro_moved") { // micro grid points whose height changed since `snapshot` (-1: no micro level or snapshot)
         if (!m.micro || baseMicro_.size() != m.micro->disp.size()) return -1.0;
         size_t n = 0;
@@ -1967,6 +2024,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.renderer_.floorGridDrawn() ? 1.0 : 0.0;
     }
     if (name == "xray") return app_.renderSettings_.xray ? 1.0 : 0.0;
+    if (name == "xray_strength") return std::round((1.0 - double(app_.renderSettings_.xrayOpacity)) * 100.0); // See-through, in percent
     if (name == "view_ao") return app_.renderSettings_.ambientOcclusion ? 1.0 : 0.0;
     if (name == "view_shadows") return app_.renderSettings_.shadows ? 1.0 : 0.0;
     if (name == "occlusion_on") return app_.renderer_.occlusionWanted(app_.renderSettings_) ? 1.0 : 0.0; // shadows or AO shade the view
@@ -2231,6 +2289,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "touch_fingers") return double(app_.touch_.fingers());
     if (name == "tablet_palm_rejection") return app_.uiPrefs_.tablet.palmRejection ? 1.0 : 0.0;
     if (name == "palm_guard") return app_.palmGuard() ? 1.0 : 0.0;
+    if (name == "controller_connected") return double(app_.pads_.size());
+    if (name == "controller_buttons") return double(app_.uiPrefs_.controller.buttons.size());
+    if (name == "controller_held") return double(app_.controllerHeld_.size());
     if (name == "spacemouse_connected") return app_.spaceMouse_ ? 1.0 : 0.0;
     if (name == "spacemouse_moving") return app_.spaceMouseMoving() ? 1.0 : 0.0;
     if (name == "spacemouse_echo") { // a mouse's wheel turned now would be taken for the driver's echo
@@ -2416,7 +2477,7 @@ enum class StepVerb { None,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
-    SpacemouseButton, SpacemouseUnplug, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
+    SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
 static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
@@ -2544,6 +2605,9 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"spacemouse", StepVerb::Spacemouse}, {"spacemouse_hold", StepVerb::Spacemouse},
         {"spacemouse_button", StepVerb::SpacemouseButton},
         {"spacemouse_unplug", StepVerb::SpacemouseUnplug},
+        {"gamepad_plug", StepVerb::GamepadPlug}, {"gamepad_unplug", StepVerb::GamepadUnplug},
+        {"gamepad_press", StepVerb::GamepadButton}, {"gamepad_down", StepVerb::GamepadButton},
+        {"gamepad_up", StepVerb::GamepadButton}, {"gamepad_trigger", StepVerb::GamepadTrigger},
         {"tablet_plug", StepVerb::TabletPlug},
         {"tablet_unplug", StepVerb::TabletUnplug},
         {"pen_new", StepVerb::PenNew},
@@ -5350,6 +5414,74 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         wait(0.05f);
         run([this, button] { SDL_SetJoystickVirtualButton(virtualSpaceMouseHandle_, button, false); });
+        wait(0.1f);
+        break;
+    }
+    case StepVerb::GamepadPlug: {
+        steps_.push_back([this, line](float t) {
+            if (t == 0.0f && !attachVirtualPad()) {
+                fail(line, std::string("cannot attach a virtual gamepad: ") + SDL_GetError());
+                return true;
+            }
+            if (!app_.pads_.empty()) return true;
+            if (t > 2.0f) fail(line, "the app didn't open the virtual gamepad");
+            return t > 2.0f;
+        });
+        wait(0.05f);
+        break;
+    }
+    case StepVerb::GamepadUnplug: {
+        run([this] { detachVirtualPad(); });
+        wait(0.1f);
+        break;
+    }
+    case StepVerb::GamepadButton: {
+        if (!need(1)) return false;
+        // The button's index in SDL_GamepadButton (the virtual gamepad's button N is gamepad button N); SDL's own
+        // names ("a", "dpad_up", "leftshoulder") or the places ("south", "east", "west", "north").
+        int index = -1;
+        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) {
+            const char* name = SDL_GetGamepadStringForButton(SDL_GamepadButton(b));
+            if (name && w[1] == name) index = b;
+        }
+        if (w[1] == "south") index = SDL_GAMEPAD_BUTTON_SOUTH;
+        else if (w[1] == "east") index = SDL_GAMEPAD_BUTTON_EAST;
+        else if (w[1] == "west") index = SDL_GAMEPAD_BUTTON_WEST;
+        else if (w[1] == "north") index = SDL_GAMEPAD_BUTTON_NORTH;
+        if (index < 0) {
+            fail(line, "unknown gamepad button '" + w[1] + "'");
+            return false;
+        }
+        const bool press = verb != "gamepad_up";
+        steps_.push_back([this, line, press, index](float t) {
+            if (t == 0.0f && !attachVirtualPad()) {
+                fail(line, std::string("cannot attach a virtual gamepad: ") + SDL_GetError());
+                return true;
+            }
+            if (app_.pads_.empty()) {
+                if (t > 2.0f) fail(line, "the app didn't open the virtual gamepad");
+                return t > 2.0f;
+            }
+            SDL_SetJoystickVirtualButton(virtualPadHandle_, index, press);
+            return true;
+        });
+        wait(0.1f);
+        if (verb == "gamepad_press") {
+            run([this, index] { SDL_SetJoystickVirtualButton(virtualPadHandle_, index, false); });
+            wait(0.1f);
+        }
+        break;
+    }
+    case StepVerb::GamepadTrigger: {
+        if (!need(2)) return false;
+        const bool left = w[1] == "left";
+        const float v = std::clamp(num(2, 0), 0.0f, 1.0f);
+        run([this, left, v] {
+            if (!attachVirtualPad()) return;
+            // (a virtual gamepad's trigger axis runs the joystick's full range: SDL reads -32768 as 0 and 32767 as 1)
+            SDL_SetJoystickVirtualAxis(virtualPadHandle_, left ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
+                                       Sint16(std::lround(v * 65535.0f - 32768.0f)));
+        });
         wait(0.1f);
         break;
     }
