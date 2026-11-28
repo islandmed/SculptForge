@@ -188,10 +188,10 @@ bool App::penSoftCursor() const { return uiPrefs_.tablet.mouseMode && penInProxi
 
 // A pen moving in range, tip up, that has not touched in the last 0.15 s (a quick tap can be over before the frame that reads
 // its click): a pop-up is not closed or confirmed by what a driver sends beside a hovering pen (gh: the S pop-up closing on a
-// Wacom on macOS). Only a touch, a real click with the pen away, Esc or a pick closes one.
+// Wacom on macOS). Not with Windows Ink off (wintabPen_): there the pen's own tap is a mouse click. Only a touch, a real click with the pen away, Esc or a pick closes one.
 bool App::penHoveringNow() const {
     const Uint64 now = clickClockNs();
-    return penInProximity_ && !penTouching_ && now - lastPenNs_ < 300000000ull && now - lastPenTouchNs_ >= 150000000ull;
+    return !wintabPen_ && penInProximity_ && !penTouching_ && now - lastPenNs_ < 300000000ull && now - lastPenTouchNs_ >= 150000000ull;
 }
 
 bool App::popupOpenNow() const { return pickerOpen() || quickMenu_.open || strokePopup_.open || radial_.menu >= 0; }
