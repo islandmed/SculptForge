@@ -36,6 +36,8 @@ const Table* tableMap(Language language) {
     static const Table traditional = makeMap(i18n::traditionalChineseTable());
     static const Table simplified = makeMap(i18n::simplifiedChineseTable());
     static const Table japanese = makeMap(i18n::japaneseTable());
+    static const Table french = makeMap(i18n::frenchTable());
+    static const Table german = makeMap(i18n::germanTable());
     static const Table italian = makeMap(i18n::italianTable());
     static const Table portuguese = makeMap(i18n::brazilianPortugueseTable());
     switch (language) {
@@ -43,6 +45,8 @@ const Table* tableMap(Language language) {
     case Language::TraditionalChinese: return &traditional;
     case Language::SimplifiedChinese: return &simplified;
     case Language::Japanese: return &japanese;
+    case Language::French: return &french;
+    case Language::German: return &german;
     case Language::Italian: return &italian;
     case Language::BrazilianPortuguese: return &portuguese;
     default: return nullptr;
@@ -122,6 +126,8 @@ const char* languageCode(Language language) {
     case Language::TraditionalChinese: return "zh-TW";
     case Language::SimplifiedChinese: return "zh-CN";
     case Language::Japanese: return "ja";
+    case Language::French: return "fr";
+    case Language::German: return "de";
     case Language::Italian: return "it";
     case Language::BrazilianPortuguese: return "pt-BR";
     default: return "en";
@@ -133,6 +139,8 @@ Language languageFromCode(std::string_view code) {
                                                              (code[c.size()] == '-' || code[c.size()] == '_')); };
     if (is("es")) return Language::Spanish;
     if (is("ja")) return Language::Japanese;
+    if (is("fr")) return Language::French;
+    if (is("de")) return Language::German;
     if (is("it")) return Language::Italian;
     if (is("pt")) return Language::BrazilianPortuguese;
     // Traditional script: zh-TW, zh-HK, zh-MO and zh-Hant-*. Simplified: zh-CN, zh-SG, zh-Hans-* and a bare zh.
@@ -156,6 +164,8 @@ Language languageFromOsLocale(std::string_view tag) {
     auto has = [&](const char* part) { return rest.find(part) != std::string::npos; };
     if (lang == "es" || lang == "spa") return Language::Spanish;
     if (lang == "ja" || lang == "jpn") return Language::Japanese;
+    if (lang == "fr" || lang == "fra" || lang == "fre") return Language::French;
+    if (lang == "de" || lang == "deu" || lang == "ger") return Language::German;
     if (lang == "it" || lang == "ita") return Language::Italian;
     if (lang == "pt" || lang == "por") return Language::BrazilianPortuguese;
     if (lang == "zh" || lang == "zho" || lang == "chi") {
@@ -172,6 +182,8 @@ const char* languageName(Language language) {
     case Language::TraditionalChinese: return "繁體中文";
     case Language::SimplifiedChinese: return "简体中文";
     case Language::Japanese: return "日本語";
+    case Language::French: return "Français";
+    case Language::German: return "Deutsch";
     case Language::Italian: return "Italiano";
     case Language::BrazilianPortuguese: return "Português (Brasil)";
     default: return "English";
@@ -190,6 +202,8 @@ std::span<const Entry> table(Language language) {
     case Language::TraditionalChinese: return traditionalChineseTable();
     case Language::SimplifiedChinese: return simplifiedChineseTable();
     case Language::Japanese: return japaneseTable();
+    case Language::French: return frenchTable();
+    case Language::German: return germanTable();
     case Language::Italian: return italianTable();
     case Language::BrazilianPortuguese: return brazilianPortugueseTable();
     default: return {};
