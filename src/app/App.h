@@ -3689,6 +3689,8 @@ private:
     bool strayMouseMotion(const SDL_Event& e) const;  // a driver's mouse events beside the pen's (Tablet.cpp)
     void keepImGuiOnPen();                            // after ImGui_ImplSDL3_NewFrame (Tablet.cpp)
     bool penSoftCursor() const; // mouse mode with the pen: the arrow is drawn at the brush (Tablet.cpp)
+    bool penHoveringNow() const; // the pen is moving in range with its tip up (and did not just touch): no click of its own is coming (Tablet.cpp)
+    bool popupOpenNow() const;   // a size/intensity slider, the Quick Menu, the stroke popup or a radial menu is open (Tablet.cpp)
     void mapPenPosition(SDL_Event& e);                // mouse mode: the pen moves the cursor relatively (Tablet.cpp)
     // The system cursor (#73): ImGui's (resize handles, text fields, links) over the panels, a crosshair over the
     // 3D view where a brush acts (Preferences > Cursor > Viewport cursor). Called after each ImGui::Render.

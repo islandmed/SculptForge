@@ -9,6 +9,7 @@
 // like a mouse. The settings live in UiPrefs::tablet (saved automatically);
 // the math is in core/Tablet.h. User guide: docs/tablet.md.
 #include "app/App.h"
+#include "app/PopupLog.h"
 #include "app/OsModifiers.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
@@ -126,8 +127,10 @@ void App::penMouseEvents(const SDL_Event& e, bool before) {
             // A hovering pen presses nothing. Should the UI still hold a left button (a driver's press whose
             // release never came), let go of it: the pen's next tap is a click again.
             ImGuiIO& io = ImGui::GetIO();
-            if (io.MouseDown[ImGuiMouseButton_Left] && !(SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK))
+            if (io.MouseDown[ImGuiMouseButton_Left] && !(SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) {
+                if (popupOpenNow()) popuplog::note("a hovering pen lets go of a held left button");
                 io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            }
         }
         break;
     default:
@@ -160,6 +163,16 @@ bool App::strayMouseMotion(const SDL_Event& e) const {
 // somewhere else by design), so ImGui's mouse would jump between it and the pen each frame: put it back on the pen.
 void App::keepImGuiOnPen() {
     flushPenMotion(); // (the scripted and recording loops: the frame's last pen motion)
+    if (popuplog::enabled()) { // (opt-in pop-up log: when one opens and closes, and the pen's and the focus's state then)
+        static int was = 0;
+        const int now = pickerOpen() ? 1 : quickMenu_.open ? 2 : strokePopup_.open ? 3 : radial_.menu >= 0 ? 4 : 0;
+        if (now != was) {
+            static const char* const names[] = {"none", "size/intensity slider", "Quick Menu", "stroke popup", "radial menu"};
+            popuplog::note("pop-up %s %s (pen in range %d, touching %d, window focused %d)", now ? "opened:" : "closed:", names[now ? now : was],
+                           int(penInProximity_), int(penTouching_), int(windowFocused_));
+            was = now;
+        }
+    }
     ImGuiIO& io = ImGui::GetIO();
     const bool soft = penSoftCursor();
     io.MouseDrawCursor = soft && !viewportCursorWanted(); // over the view the brush ring is the cursor
@@ -172,6 +185,16 @@ void App::keepImGuiOnPen() {
 // the panels draw their arrow at the cursor instead, so the arrow, the brush and the clicks agree (#72). (A pen
 // resting still in range sends nothing, so this lasts until it leaves or the mouse moves, not a second.)
 bool App::penSoftCursor() const { return uiPrefs_.tablet.mouseMode && penInProximity_; }
+
+// A pen moving in range, tip up, that has not touched in the last 0.15 s (a quick tap can be over before the frame that reads
+// its click): a pop-up is not closed or confirmed by what a driver sends beside a hovering pen (gh: the S pop-up closing on a
+// Wacom on macOS). Only a touch, a real click with the pen away, Esc or a pick closes one.
+bool App::penHoveringNow() const {
+    const Uint64 now = clickClockNs();
+    return penInProximity_ && !penTouching_ && now - lastPenNs_ < 300000000ull && now - lastPenTouchNs_ >= 150000000ull;
+}
+
+bool App::popupOpenNow() const { return pickerOpen() || quickMenu_.open || strokePopup_.open || radial_.menu >= 0; }
 
 // Mouse mode (Preferences > Tablet): the pen reports where it is on the tablet, but the cursor moves by how far it
 // moves, like a mouse: lifting it and putting it down elsewhere leaves the cursor where it was (#54). Every pen

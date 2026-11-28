@@ -1,0 +1,39 @@
+# A click a driver sends beside a hovering pen does not close or confirm an open pop-up (a member on a Wacom, macOS: "S opens the
+# brush window but it vanishes when the pen passes over it"); the pen's own tap still does, even a quick one that is over
+# within a frame. Mouse clicks with the pen away work as always (popup_click_outside.sfui).
+run new_sphere subdivisions=4
+key f
+camera 0 0
+brush_size 60
+
+# The S slider, the pen hovering: a mouse button down and up at the pen's place (outside the slider) leaves it open.
+pen_enter 0.5 0.5
+key s
+expect_value size_popup_open == 1
+pen_move 0.75 0.75 0.1
+click_here
+expect_value size_popup_open == 1
+pen_move 0.7 0.8 0.1
+click_here
+expect_value size_popup_open == 1
+# A quick pen tap on the slider's knob is a press and release (it closes on release, as before).
+pen_tap "##cursorvalue" enter
+expect_value size_popup_open == 0
+
+# A pen tap on another control cancels it, even a tap that is over within one frame.
+key s
+expect_value size_popup_open == 1
+pen_move 0.6 0.6 0.1
+pen_tap "Wire" enter
+expect_value size_popup_open == 0
+
+# The Quick Menu: a stray click beside the hovering pen leaves it open; Esc closes it.
+pen_move 0.5 0.5 0.1
+key space
+expect_value quickmenu_open == 1
+pen_move 0.8 0.8 0.1
+click_here
+expect_value quickmenu_open == 1
+key escape
+expect_value quickmenu_open == 0
+pen_out
