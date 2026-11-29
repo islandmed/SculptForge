@@ -47,10 +47,10 @@ struct AppealLayout {
     float buttonHeight = 56.0f;
     float secondarySize = 16.0f; // Visit the shop, Maybe later
     float secondaryHeight = 42.0f;
-    float priceSize = 13.0f;
+    float priceSize = 14.5f;     // under the button
     float captionSize = 14.0f;   // the share line
     float shareButton = 34.0f;   // the round share buttons
-    float linkSize = 12.5f;      // I'm already a member, Terms & refunds
+    float linkSize = 13.5f;      // I'm already a member, Terms & refunds
     float closeSize = 32.0f;
     float backdrop = 0.80f;      // the app dimmed behind it
     float fadeSeconds = 0.12f;   // opening only: one click closes it at once
