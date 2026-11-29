@@ -5,6 +5,43 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.6
+
+```features
+date: 2026-11-29
+tagline: Six new interface languages, steadier Dynamic topology, and pen drags that stay smooth on sliders and colour pickers.
+highlight: Six new interface languages: Italian, Brazilian Portuguese, French, German, Russian and Korean
+highlight: Dynamic topology no longer squeezes a spike into needles or freezes the brush (#244)
+highlight: Slow pen and finger drags on sliders, the light ball and colour pickers work again
+highlight: Mirror can flip every visible Part together, and Transform with symmetry moves each side on its own
+highlight: No GitHub? A member key from the welcome mail turns membership asks off
+title: Six new languages
+line: Edit > Preferences > Interface > Language now has Italian, Brazilian Portuguese, French, German, Russian and Korean. They are machine translations: native speakers are welcome to suggest better words in #testers on Discord or in an issue.
+action: guide:interface.md
+title: Steadier Dynamic topology
+line: Smooth over a thin spike no longer splits it into ever longer needles, and a fine stroke no longer knots into a star of thin triangles or freezes the brush.
+action: guide:dynamic-topology.md
+title: Member key
+line: Members without a GitHub account can paste the member key from their welcome mail under I'm already a member; it is checked on the computer, with nothing sent.
+action: guide:support.md
+```
+
+- **Six new interface languages**: Italian, Brazilian Portuguese, French, German, Russian and Korean, in **Edit >
+  Preferences > Interface > Language**; a computer set to one of them starts in it. They are machine translations, and
+  native speakers are welcome to review them (#testers on Discord, or an issue).
+- **Dynamic topology** no longer squeezes a spike into a long needle that Smooth can't remove, no longer knots a fine
+  stroke into a star of thin triangles, and no longer freezes the brush on either (#244).
+- **Pen and touch**: slow drags on sliders, the light ball, the colour square and hue strip and the Vertex Paint wheel
+  work again, and a pen drag on a detached panel's scroll bar scrolls it.
+- **Symmetry**: Mirror can flip every visible Part together, so the Eyes follow the head; Transform with symmetry moves
+  each side on its own; symmetry follows a Part's turned axes.
+- **Wireframe** (Shift+F): layered Parts no longer flicker into each other.
+- **Member key**: paste the key from your welcome mail and membership asks stop on that computer. A membership appeal
+  now opens at start for anyone who isn't a member; one click closes it.
+- **Blender add-on**: Carry seams and UV maps keeps an object's seams and other UV maps when SculptForge remeshes it.
+- **Fixed**: quitting during a network request no longer crashes, and a faint cavity seam along cluster borders after a
+  stroke is gone. Damaged PNG, PLY splat, USDZ and project files open safely.
+
 ## Version 0.14.5
 
 ```features
