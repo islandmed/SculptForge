@@ -79,14 +79,13 @@ expect_status "Make Symmetric X"
 shot head-mirror-weld
 
 # --- Symmetry > Mirror (beside Make Symmetric) flips it (undoable); the axis toggles pick the axes.
-# (The head has its Eyes inside it: Mirror starts on Visible Parts and takes both.)
 expect "Symmetry/Mirror"
 click "Symmetry/Mirror"
-expect_status "Mirrored 2 Parts across X"
+expect_status "Mirrored across X"
 shot symmetry-mirror
 click "Symmetry/Y##deformation.mirror_y"
 click "Symmetry/Mirror"
-expect_status "Mirrored 2 Parts across XY"
+expect_status "Mirrored across XY"
 key ctrl+z
 key ctrl+z
 expect_value can_undo == 1

@@ -520,8 +520,7 @@ void App::addHelpFonts(float scale) {
 }
 
 bool App::mirrorVisibleParts() const {
-    if (mirrorPartsPick_ >= 0 && mirrorPartsFor_ == doc_.activePartInfo().id) return mirrorPartsPick_ == 1;
-    return mirrorDefaultsToVisibleParts(doc_);
+    return mirrorPartsPick_ == 1 && mirrorPartsFor_ == doc_.activePartInfo().id; // (This Part until chosen otherwise)
 }
 
 void App::initActions() {
@@ -718,16 +717,14 @@ void App::initActions() {
             mirrorPartsFor_ = doc_.activePartInfo().id;
         },
         nullptr, nullptr, [this] { return !mirrorVisibleParts(); }, nullptr,
-        "Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible "
-        "Parts is the default for a Part with linked copies, a folder or Parts inside it.");
+        "Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.");
     add("deformation.mirror_visible", "Visible Parts", "Tool > Geometry", nullptr,
         [this] {
             mirrorPartsPick_ = 1;
             mirrorPartsFor_ = doc_.activePartInfo().id;
         },
         nullptr, nullptr, [this] { return mirrorVisibleParts(); }, nullptr,
-        "Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible "
-        "Parts is the default for a Part with linked copies, a folder or Parts inside it.");
+        "Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.");
     for (int k = 0; k < 3; ++k) {
         static const char* const kWeldIds[3] = {"geometry.mirror_weld_x", "geometry.mirror_weld_y", "geometry.mirror_weld_z"};
         static const char* const kMirrorIds[3] = {"deformation.mirror_x", "deformation.mirror_y", "deformation.mirror_z"};

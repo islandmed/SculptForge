@@ -1372,8 +1372,10 @@ constexpr Entry kSimplifiedChinese[] = {
      "沿所选轴将部件的 + 侧镜像到 - 侧，并将接缝焊接成一个封闭网格。面组与顶点绘制也会一并处理。若要保留另一侧，请"
      "先使用对称 > 镜像。"},
     {"Visible Parts", "可见部件"},
-    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible Parts is the default for a Part with linked copies, a folder or Parts inside it.",
-     "镜像只翻转此部件，或将所有可见部件沿同一平面一起翻转，让眼睛跟着头部。若部件有链接副本、位于文件夹中或内含其他部件，默认为“可见部件”。"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.",
+     "镜像只翻转此部件，或将所有可见部件沿同一平面一起翻转，让眼睛跟着头部。"},
+    {"Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too.",
+     "其他部件与此部件相关（眼睛、链接副本）：选择“可见部件”可一并镜像。"},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "沿所选轴经由原点翻转部件（对称与使对称所用的平面）。"},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "使对称所沿的轴（多个时：按序处理）。"},
     {"An axis Mirror flips along (several: one after the other).", "镜像翻转所沿的轴（多个时：按序处理）。"},

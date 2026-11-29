@@ -13,15 +13,18 @@ expect "Symmetry/Mirror"
 expect "Symmetry/This Part"
 expect "Symmetry/Visible Parts"
 expect_value parts == 2
-# The Head has the Eyes inside its bounds: the choice starts on Visible Parts.
-expect_value mirror_visible_parts == 1
+# The default stays This Part (what Mirror always did); the Eyes inside the Head only bring a hint.
+expect_value mirror_visible_parts == 0
+expect_text "Other Parts go with this one"
 remember part_z_mm head_z
 run part_select index=1
 remember part_z_mm eyes_z
 run part_select index=0
 shot mirror-parts-before
 
-# Z off X on: pick Z only, then Mirror.
+# Visible Parts, Z only, then Mirror: the hint is gone once the choice is made.
+click "Symmetry/Visible Parts"
+expect_value mirror_visible_parts == 1
 click "Symmetry/X##deformation.mirror_x"
 click "Symmetry/Z##deformation.mirror_z"
 click "Symmetry/Mirror"
@@ -49,7 +52,7 @@ run part_select index=1
 expect_value part_z_mm == $eyes_z
 run part_select index=0
 
-# This Part leaves the Eyes where they were (the choice is kept while the Head is active).
+# This Part leaves the Eyes where they were.
 click "Symmetry/This Part"
 expect_value mirror_visible_parts == 0
 click "Symmetry/Mirror"

@@ -4,6 +4,7 @@
 // Extract (Tool > Part), Make Symmetric and Mirror (Tool > Geometry > Symmetry) and the whole-Part operations
 // (Tool > Reshape). The work is done by the extract / mirror_and_weld / mirror commands (core/ExtractMirror.h).
 #include "app/App.h"
+#include "core/ExtractMirror.h"
 #include "app/Demo.h"
 #include "app/I18n.h"
 #include "app/Palettes.h"
@@ -117,6 +118,11 @@ void App::drawSymmetryContents() {
     ImGui::SameLine();
     ui::Segmented(*this, {"deformation.mirror_x", "deformation.mirror_y", "deformation.mirror_z"}, -1.0f);
     ui::Segmented(*this, {"deformation.mirror_this", "deformation.mirror_visible"}, -1.0f);
+    if (!mirrorVisibleParts() && mirrorSuggestsVisibleParts(doc_)) { // (the default stays This Part: only a hint)
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", tr("Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too."));
+        ImGui::PopTextWrapPos();
+    }
     Demo::popScope();
 }
 

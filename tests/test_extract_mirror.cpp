@@ -320,6 +320,27 @@ TEST(mirror_parts_active_leaves_the_others_and_hidden_parts_wait_for_all) {
     CHECK(!reg.execute(doc, "mirror", {{"parts", std::string("some")}}).ok);
 }
 
+TEST(mirror_visible_parts_with_a_hidden_active_part_undoes_as_one_step) {
+    // The Head is hidden and active, the Eyes visible: only the Eyes flip, and Undo / Redo from the active Part take that one
+    // step (not the Head's own last one). Each Part gets a step of its own first, so a wrong undo would be seen.
+    Document doc = headAndEyes();
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "mask_all").ok);   // an earlier step on the Head
+    doc.parts[0].visible = false;
+    const AABB eyes0 = boundsOf(doc, 1);
+    const size_t steps = doc.undo.undoCount();
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("z")}, {"parts", std::string("visible")}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(std::abs(boundsOf(doc, 1).max.z + eyes0.min.z) < 1e-5f);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.activePart == 0);
+    CHECK(std::abs(boundsOf(doc, 1).min.z - eyes0.min.z) < 1e-6f); // the Eyes are back
+    CHECK(doc.undo.undoCount() == steps);                          // and the Head's mask step was not taken
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(std::abs(boundsOf(doc, 1).max.z + eyes0.min.z) < 1e-5f);
+    CHECK(doc.activePart == 0);
+}
+
 TEST(mirror_all_parts_with_the_eyes_active_and_a_moved_linked_copy) {
     Document doc = headAndEyes();
     CommandRegistry reg;

@@ -524,7 +524,7 @@ Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
     return out;
 }
 
-bool mirrorDefaultsToVisibleParts(const Document& doc) {
+bool mirrorSuggestsVisibleParts(const Document& doc) {
     const int a = doc.activePart;
     if (doc.linkCount(a) > 1) return true;
     const Part& active = doc.parts[size_t(a)];
@@ -583,6 +583,7 @@ bool mirrorSeveralParts(Document& doc, bool visibleOnly, const std::vector<int>&
     if (!combined.valid()) return false;
     const glm::vec3 c = combined.center();
     flipped = 0;
+    bool activeFlipped = false;
     UndoBatchScope batch;
     for (const Group& g : groups) {
         if (!g.chosen) continue;
@@ -603,6 +604,13 @@ bool mirrorSeveralParts(Document& doc, bool visibleOnly, const std::vector<int>&
         if (moved)
             for (size_t k = 0; k < g.parts.size(); ++k) doc.setPartTransform(g.parts[k], placed[k], "Mirror");
         flipped += int(g.parts.size());
+        if (std::find(g.parts.begin(), g.parts.end(), doc.activePart) != g.parts.end()) activeFlipped = true;
+    }
+    if (!activeFlipped) { // a hidden (or empty) active Part: it still gets a step in the batch, or its Undo would take its own last one
+        UndoRecord mark;
+        mark.label = "Mirror";
+        mark.axes = std::make_unique<glm::mat3>(doc.mesh.localAxes); // (undo and redo swap it with itself: nothing changes)
+        doc.undo.push(std::move(mark));
     }
     return true;
 }

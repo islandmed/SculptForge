@@ -50,10 +50,10 @@ Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& e
 // The mesh flipped across the plane `axis` through `pivot` (winding reversed, so it stays outward-facing).
 Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot);
 
-// Whether Mirror should default to the visible Parts for the active Part (Tool > Geometry > Symmetry > Mirror): it has
-// linked copies, shares a folder with another Part, or another visible Part sits inside its bounds (the Eyes in a head,
-// a helmet on it): flipping the head alone would leave those behind. False for a Part on its own.
-bool mirrorDefaultsToVisibleParts(const Document& doc);
+// Whether Mirror should point out Visible Parts for the active Part (Tool > Geometry > Symmetry > Mirror shows a hint, the
+// default stays This Part): it has linked copies, shares a folder with another Part, or another visible Part sits inside
+// its bounds (the Eyes in a head, a helmet on it): flipping the head alone would leave those behind. False for a Part on its own.
+bool mirrorSuggestsVisibleParts(const Document& doc);
 
 // extract, extract_accept, extract_cancel, mirror_and_weld, mirror.
 void registerExtractMirrorCommands(CommandRegistry& registry);
