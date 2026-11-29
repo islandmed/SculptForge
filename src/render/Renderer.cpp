@@ -1322,27 +1322,15 @@ bool Renderer::init(std::string& error) {
 }
 
 const Renderer::MeshProgram* Renderer::meshProgram(int features) {
-    if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
-    // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-    if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
-    MeshProgram& p = programs_[features & 255];
+    features = meshProgramKey(features);
+    MeshProgram& p = programs_[features];
     if (p.id) return &p;
     const auto simpler = [&]() -> const MeshProgram* {
         const int next = simplerMeshFeatures(features);
         return next == features ? nullptr : meshProgram(next);
     };
     if (p.failed) return simpler(); // (not every frame again)
-    std::string prefix = "#version 330 core\n";
-    if (features & kMicro)
-        prefix += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
-    if ((features & kMicro) && (features & kWide)) prefix += "#define WIDE\n";
-    else if (features & kPaint) prefix += "#define PAINT\n";
-    if ((features & kPrim) && !(features & kMicro)) prefix += "#define PRIM\n";
-    if (features & kTextured) prefix += "#define TEXTURED\n";
-    if (features & kNormalMap) prefix += "#define NORMALMAP\n";
-    if (features & kFlat) prefix += "#define FLAT\n";
-    if ((features & kGhost) && !(features & kMicro)) prefix += "#define GHOST\n";
-    if (features & kPbr) prefix += "#define PBR\n";
+    const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
     const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : kMeshVS), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
