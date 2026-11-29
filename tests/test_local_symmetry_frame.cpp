@@ -65,7 +65,7 @@ Document turnedDoc(int level = 4) {
 
 } // namespace
 
-TEST(local_frame_whole_turn_updates_axes_and_mirrors_true_counterpart) {
+TEST(local_frame_invariant_whole_turn_mirrors_true_counterpart) {
     Document d = makeDoc(ellipsoid(3));
     CHECK(isIdentity(d.mesh.localAxes));
     CHECK(registry().execute(d, "transform", {{"rotate", std::string("5,15,0")}}).ok);
@@ -215,7 +215,7 @@ TEST(local_frame_identity_matches_todays_copies) {
     CHECK(symmetryPivot(makeIcosphere(2, 1.0f)) == symmetryPivot(makeIcosphere(2, 1.0f)));
 }
 
-TEST(local_frame_sculpt_mask_and_paint_follow_the_turn) {
+TEST(local_frame_invariant_sculpt_mask_paint_symmetry_holds_on_a_turned_part) {
     Document d = turnedDoc(4);
     const Symmetry s = localX(d.mesh);
     const SymCopy mirror = Sculptor::copies(s)[1];
@@ -287,7 +287,7 @@ TEST(local_frame_command_symmetry_args_carry_the_turn) {
     CHECK(copies[1].pivot == glm::vec3(0.0f)); // (world mode: the origin)
 }
 
-TEST(local_frame_masked_transform_mirror_follows_the_turn) {
+TEST(local_frame_invariant_masked_transform_mirror_follows_the_turn) {
     // Two caps of the turned ellipsoid are unmasked, the middle slab masked: move the +x' cap along x' and the
     // other cap moves mirrored (the other way along x'), where the world planes would send it off sideways.
     Document d = turnedDoc(4);
