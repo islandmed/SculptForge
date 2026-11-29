@@ -12,7 +12,7 @@ first_run_language os=en_US.UTF-8
 expect_value language_bar_open == 0
 expect_no_text "Idioma"
 
-# The welcome's language row: all nine names in their own script; one click switches the whole interface, live.
+# The welcome's language row: all eleven names in their own script; one click switches the whole interface, live.
 key f3
 type "##Command palette" "welcome"
 key enter
@@ -27,6 +27,8 @@ expect "Français##welcome.language.fr"
 expect "Deutsch##welcome.language.de"
 expect "Italiano##welcome.language.it"
 expect "Português (Brasil)##welcome.language.pt-BR"
+expect "Русский##welcome.language.ru"
+expect "한국어##welcome.language.ko"
 shot first-run-language-row
 click "Español##welcome.language.es"
 wait 0.3
@@ -53,6 +55,16 @@ click "Português (Brasil)##welcome.language.pt-BR"
 wait 0.3
 expect_text "Idioma:"
 shot first-run-language-pt
+click "Русский##welcome.language.ru"
+wait 0.3
+expect_text "Язык:"
+expect_value glyphs_missing == 0
+shot first-run-language-ru
+click "한국어##welcome.language.ko"
+wait 0.3
+expect_text "언어:"
+expect_value glyphs_missing == 0
+shot first-run-language-ko
 click "English##welcome.language.en"
 wait 0.3
 expect_text "Language:"
@@ -113,6 +125,28 @@ shot first-run-language-bar-pt
 click "Entendi##languagebar"
 expect_value language_bar_open == 0
 click "Preferências##palette.preferences"
+click "English##language.en"
+expect "Preferences##palette.preferences"
+key escape
+
+# ru-RU and ko-KR: Russian and Korean; the bar in that language and in English.
+first_run_language os=ru-RU
+wait 0.3
+expect_value language_bar_open == 1
+expect_text "Язык SculptForge: Русский."
+expect_text "SculptForge is in Русский."
+shot first-run-language-bar-ru
+click "Понятно##languagebar"
+expect_value language_bar_open == 0
+first_run_language os=ko-KR
+wait 0.3
+expect_value language_bar_open == 1
+expect_text "SculptForge 언어: 한국어."
+expect_text "SculptForge is in 한국어."
+shot first-run-language-bar-ko
+click "확인##languagebar"
+expect_value language_bar_open == 0
+click "환경설정##palette.preferences"
 click "English##language.en"
 expect "Preferences##palette.preferences"
 key escape

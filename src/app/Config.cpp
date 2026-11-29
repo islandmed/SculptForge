@@ -511,7 +511,7 @@ void App::addHelpFonts(float scale) {
     icons.GlyphOffset = ImVec2(0, 2.0f * scale);
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size), 15.0f * scale,
                                    &icons, kUsedIconRanges);
-    mergeCjkFont(15.0f * scale);
+    mergeCjkFont(15.0f * scale, true);
     // ProggyClean (ships inside Dear ImGui) is a pixel font: keep it at whole multiples of 13 px.
     ImFontConfig mono;
     mono.SizePixels = 13.0f * std::max(1.0f, std::floor(scale + 0.25f));
