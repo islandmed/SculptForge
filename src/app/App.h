@@ -1456,6 +1456,11 @@ private:
     void drawBackgroundControls(const char* idSuffix); // Preferences > Display and the Render palette
     void drawShadingControls();     // Material palette and Tool > Viewport Look: Smooth | Flat, and the Part's own
     void drawViewportShadingControls(); // Material palette: Lit Sphere | PBR and the environment
+    // Material > Material sets (PanelMaterialSets.cpp): the material library grid, import, the worn set's sliders; the
+    // pop-ups (import, a tile dragged onto a Part) every frame.
+    void drawMaterialSetLibrary();
+    void drawMaterialSetPopups();
+    void applyMaterialSetTo(const std::string& id, int part); // -1 = the active Part; switches to the PBR view
     // The HDRIs added with Add HDRI... (core/EnvironmentMath.h): paths in <prefs>/hdri.json, never in ui.json, so a
     // shared layout can't make the app read a file. UI tests neither read nor write it.
     void addHdriDialog();

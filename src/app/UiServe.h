@@ -27,6 +27,7 @@ void syncSdlEnvironment();
 void resetConfigGlobals(); // Config.cpp: filter fields, pending file dialogs
 void resetDemoGlobals();   // Demo.cpp: the items drawn last frame
 void resetPickerGlobals(); // Pickers.cpp: recent brushes, the palette filter
+void resetMaterialSetGlobals(); // PanelMaterialSets.cpp: the library list (rescanned), its decoded images, the grid's state
 namespace ui {
 void resetUiGlobals(); // Ui.cpp: hover rings, animations, drag scrolling
 }

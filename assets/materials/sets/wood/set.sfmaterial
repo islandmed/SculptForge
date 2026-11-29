@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "wood",
+  "name": "Wood",
+  "description": "Oak with a clear, straight grain.",
+  "source": "https://polyhaven.com/a/oak_veneer_01",
+  "license": "CC0 1.0",
+  "set": {
+    "images": {
+      "base_color": "basecolor.png",
+      "normal": "normal_gl.png",
+      "roughness": "roughness.png"
+    },
+    "tile_scale": 1.0,
+    "normal_green": "up"
+  }
+}

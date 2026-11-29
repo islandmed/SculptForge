@@ -1,0 +1,21 @@
+# Material > Material sets in the SculptForge layout: the Render menu's Material palette carries the same grid as the
+# Classic tray (material_library.sfui); a set picked there and applied with Apply to Part is worn by the active Part,
+# and Remove takes it off. CMake runs it at 1440 and 2880 px wide.
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=4
+click "Render##menu.render"
+click "Materials##section.material"
+click "Material sets##material.sets"
+expect_value material_sets == 12
+expect "##matset_worn_stone"
+wait_idle
+shot menu-material-library
+click "##matset_worn_stone"
+click "Apply to Part##matset.apply"
+expect_value material_set_worn == 3
+wait 0.3
+expect_value material_sets_gpu == 1
+wait_idle
+shot menu-material-library-applied
+click "Remove##matset.remove"
+expect_value material_set_worn == 0

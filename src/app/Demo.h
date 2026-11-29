@@ -178,6 +178,8 @@ private:
 
     // World -> screen in window coordinates.
     ImVec2 project(const glm::vec3& p) const;
+    // A point of Part `index` on screen, nearest (U, V) of its on-screen bounds, that no panel covers (UiTest.cpp).
+    bool partScreenPoint(int index, float u, float v, ImVec2& out);
     // A point on the model, given as a fraction of its on-screen bounds (nudged until it hits the surface).
     ImVec2 onModel(float u, float v) const;
 

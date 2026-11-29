@@ -24,6 +24,7 @@ licenses require.
 | [Noto Sans CJK TC, SC, JP and KR](https://github.com/notofonts/noto-cjk) | 2.004 | SIL Open Font License 1.1 | The Chinese, Japanese and Korean glyphs of the Traditional Chinese, Simplified Chinese, Japanese and Korean interfaces: one subset per language with only the characters the translation uses (tools/i18n/subset_cjk_font.py), embedded in the desktop app. Vendored in assets/fonts (NotoSansTC-UI.otf, NotoSansSC-UI.otf, NotoSansJP-UI.otf, NotoSansKR-UI.otf, license NotoSansCJK-OFL.txt). |
 | Colour schemes of the Forge Terminal look: [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme), [Catppuccin](https://github.com/catppuccin/catppuccin) (Mocha), [Gruvbox](https://github.com/morhetz/gruvbox) (dark), [Nord](https://github.com/nordtheme/nord), [Rosé Pine](https://github.com/rose-pine/rose-pine-theme), [Kanagawa](https://github.com/rebelot/kanagawa.nvim), [Everforest](https://github.com/sainnhe/everforest) (dark) | colour values only | MIT License (each) | The published colour values of each scheme, as data in src/app/LookSchemes.cpp. No code from these projects is included. Credited with thanks below. |
 | [Poly Haven](https://polyhaven.com) HDRIs: Brown Photostudio 02, Studio Small 09 (Sergej Majboroda), Kloofendal 48d Partly Cloudy (Pure Sky) (Greg Zaal, sky edits by Jarod Guest) | 1K files, downsampled to 512 x 256 | CC0 1.0 (public domain) | Image-based lighting of the PBR viewport (Material > Viewport Shading). Vendored in assets/hdri and embedded. |
+| Bundled material sets: [Poly Haven](https://polyhaven.com) Clay Plaster, Rusty Metal 03 (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Brown Leather, Bark Brown 02 (Rob Tuytel), Oak Veneer 01 (Jenelle van Heerden), Rough Linen (colormass, Rico Cilliers); [ambientCG](https://ambientcg.com) Metal 013, Marble 012, Metal 048 C, Granite 002 A, Glazed Terracotta 001 | 1K PNG files, reduced to 512 x 512 | CC0 1.0 (public domain) | The twelve bundled sets of the material library (Render > Materials > Material sets), built by tools/materials/build_bundled_sets.py (a dev-only tool: pinned downloads checked by SHA-256; only the committed PNGs are built in). Vendored in assets/materials/sets (sources per set in assets/materials/sets/SOURCES.md) and embedded. |
 | [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh hm08 and shape targets | commit a8bc2d5 (makehuman/data/3dobjs/base.obj, SHA-256 8e761e66...; 53 makehuman/data/targets/*.target files, tools/starter/makehuman-targets.sha256; licence text third_party/makehuman/LICENSE.ASSETS.md) | CC0 1.0 (public domain) | The human starter meshes (head, bust, full body, Human (male), hand, foot, ear, stylised head, torso), cut and reshaped by tools/starter/build_starter_meshes.py into assets/starter (embedded). Only the CC0 mesh asset is used, no MakeHuman code (AGPL). See docs/starter-meshes.md. |
 | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) (ICT Face Model Light) | commit on master, 2020 | MIT License | The template head of Generate Facial Shapes (Tool > Facial Shapes): its neutral skin, mouth and eye sockets and its 53 ARKit-style expression shapes, converted by tools/face/build_ict_template.py into assets/face/ict-arkit.sfface (embedded). Not the separately licensed full ICT Face Model. |
 | [libcurl](https://curl.se) | system library | curl License (MIT/X derivate) | HTTPS for optional AI features on Linux and macOS. Linked dynamically from the operating system; Windows uses the built-in WinHTTP instead. |
@@ -843,6 +844,15 @@ assets/hdri/brown_photostudio_02.hdr and assets/hdri/studio_small_09.hdr (by Ser
 assets/hdri/kloofendal_48d_partly_cloudy_puresky.hdr (by Greg Zaal, sky edits by Jarod Guest) are the 1K Radiance files from Poly Haven,
 downsampled to 512 x 256. CC0 needs no attribution; it is given here as thanks. No other environment is bundled:
 the "Studio" environment is generated in code (src/core/EnvironmentMath.cpp).
+
+## Bundled material sets
+
+CC0 1.0 Universal (public domain dedication), https://creativecommons.org/publicdomain/zero/1.0/legalcode.
+From Poly Haven (https://polyhaven.com/license): Clay Plaster and Rusty Metal 03 (by Amal Kumar), Rock Boulder Dry
+(Dimitrios Savva, Rico Cilliers), Brown Leather and Bark Brown 02 (Rob Tuytel), Oak Veneer 01 (Jenelle van Heerden), Rough Linen (colormass, Rico Cilliers).
+From ambientCG (https://docs.ambientcg.com/license/): Metal 013, Marble 012, Metal 048 C, Granite 002 A and Glazed Terracotta 001. Downloaded 2026-11-28 as 1K PNGs and
+reduced to 512 x 512 in assets/materials/sets; the source URL of each set is in assets/materials/sets/SOURCES.md.
+CC0 needs no attribution; it is given here as thanks.
 
 ## MakeHuman base mesh
 

@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "leather",
+  "name": "Leather",
+  "description": "Brown leather with a pebbled grain.",
+  "source": "https://polyhaven.com/a/brown_leather",
+  "license": "CC0 1.0",
+  "set": {
+    "images": {
+      "base_color": "basecolor.png",
+      "normal": "normal_gl.png",
+      "roughness": "roughness.png"
+    },
+    "tile_scale": 0.5,
+    "normal_green": "up"
+  }
+}

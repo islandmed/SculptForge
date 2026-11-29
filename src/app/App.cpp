@@ -4123,6 +4123,7 @@ void App::drawUi() {
     drawRadialMenu(); // radial menus (RadialMenu.cpp)
     drawStrokePopup(); // the stroke popup and a latched modifier's label at the cursor (StrokePopup.cpp)
     drawPartPopups();
+    drawMaterialSetPopups(); // Material > Material sets: import, a tile dragged onto a Part (PanelMaterialSets.cpp)
     if (!cleanView_) { // Clean view hides the floating windows and strips (they come back as they were)
         if (showBrushLab_) drawBrushLab();
         drawBrushGallery();

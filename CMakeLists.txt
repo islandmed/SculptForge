@@ -192,6 +192,7 @@ add_library(sculptforge_core STATIC
   src/core/MaterialSetImport.cpp
   src/core/MaterialSetCommands.cpp
   src/core/MaterialSetBuiltins.cpp
+  src/core/MaterialSetPreview.cpp
   src/core/TextureProjection.cpp
   src/core/TextureChannels.cpp
   src/core/TextureChannelCommands.cpp
@@ -314,6 +315,60 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp sf::assets
   recipeWax ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/wax.sfmaterial
   recipeOilStain ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/oil_stain.sfmaterial)
 target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp)
+# The bundled material sets (core/MaterialSetBuiltins.cpp): CC0 texture sets, 512 px, built by
+# tools/materials/build_bundled_sets.py (assets/materials/sets/SOURCES.md).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedMaterialSets.cpp sf::assets
+  matsetClayRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/clay/set.sfmaterial
+  matsetClayBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/clay/basecolor.png
+  matsetClayNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/clay/normal_gl.png
+  matsetClayRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/clay/roughness.png
+  matsetBronzeRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bronze/set.sfmaterial
+  matsetBronzeBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bronze/basecolor.png
+  matsetBronzeNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bronze/normal_gl.png
+  matsetBronzeRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bronze/roughness.png
+  matsetBronzeMetallic ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bronze/metallic.png
+  matsetWornStoneRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/worn_stone/set.sfmaterial
+  matsetWornStoneBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/worn_stone/basecolor.png
+  matsetWornStoneNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/worn_stone/normal_gl.png
+  matsetWornStoneRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/worn_stone/roughness.png
+  matsetMarbleRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/marble/set.sfmaterial
+  matsetMarbleBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/marble/basecolor.png
+  matsetMarbleNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/marble/normal_gl.png
+  matsetMarbleRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/marble/roughness.png
+  matsetWoodRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/wood/set.sfmaterial
+  matsetWoodBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/wood/basecolor.png
+  matsetWoodNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/wood/normal_gl.png
+  matsetWoodRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/wood/roughness.png
+  matsetLeatherRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/set.sfmaterial
+  matsetLeatherBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/basecolor.png
+  matsetLeatherNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/normal_gl.png
+  matsetLeatherRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/leather/roughness.png
+  matsetRustyMetalRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/set.sfmaterial
+  matsetRustyMetalBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/basecolor.png
+  matsetRustyMetalNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/normal_gl.png
+  matsetRustyMetalRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/rusty_metal/roughness.png
+  matsetLinenRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/set.sfmaterial
+  matsetLinenBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/basecolor.png
+  matsetLinenNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/normal_gl.png
+  matsetLinenRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/linen/roughness.png
+  matsetGoldRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/set.sfmaterial
+  matsetGoldBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/basecolor.png
+  matsetGoldNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/normal_gl.png
+  matsetGoldRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/roughness.png
+  matsetGoldMetallic ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/gold/metallic.png
+  matsetGraniteRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/set.sfmaterial
+  matsetGraniteBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/basecolor.png
+  matsetGraniteNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/normal_gl.png
+  matsetGraniteRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/granite/roughness.png
+  matsetTerracottaRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/set.sfmaterial
+  matsetTerracottaBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/basecolor.png
+  matsetTerracottaNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/normal_gl.png
+  matsetTerracottaRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/terracotta/roughness.png
+  matsetBarkRecipe ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/set.sfmaterial
+  matsetBarkBaseColor ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/basecolor.png
+  matsetBarkNormal ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/normal_gl.png
+  matsetBarkRoughness ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/sets/bark/roughness.png)
+target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedMaterialSets.cpp)
 # The built-in insert sets (core/Parts.h builtinInsertSets): Creature bones (#154), original pieces made by
 # tools/creature-bones/build.sh, a zlib-compressed multi-object OBJ.
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedInsertSets.cpp sf::assets
@@ -587,6 +642,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelUvEditor.cpp
     src/app/PanelPbr.cpp
     src/app/PanelFill.cpp
+    src/app/PanelMaterialSets.cpp
     src/app/PanelGeometry.cpp
     src/app/PanelEdges.cpp
     src/app/PanelPolygon.cpp
@@ -1437,6 +1493,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/material_library(_menu)?\\.sfui$") # (only at 1440 and 2880, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -1484,6 +1541,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(color_panel_layers_menu_2880 color_panel_layers_menu --size 2880x1800)
     sculptforge_ui_test(color_panel_layers_classic_1440 color_panel_layers_classic --size 1440x900) # off in the Classic layout
     sculptforge_ui_test(color_panel_layers_classic_2880 color_panel_layers_classic --size 2880x1800)
+    sculptforge_ui_test(material_library_1440 material_library --size 1440x900) # Material > Material sets: grid, import, apply, bake
+    sculptforge_ui_test(material_library_2880 material_library --size 2880x1800)
+    sculptforge_ui_test(material_library_menu_1440 material_library_menu --size 1440x900) # ... in the SculptForge layout's Render menu
+    sculptforge_ui_test(material_library_menu_2880 material_library_menu --size 2880x1800)
     sculptforge_ui_test(fill_effect_slider_keeps_1440 fill_effect_slider_keeps --size 1440x900)
     sculptforge_ui_test(fill_effect_slider_keeps_2880 fill_effect_slider_keeps --size 2880x1800)
     sculptforge_ui_test(scatter_1440 scatter --size 1440x900) # Tool > Scatter, its live redo and Separate Parts over 500

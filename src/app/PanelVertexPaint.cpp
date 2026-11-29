@@ -696,6 +696,11 @@ void App::drawPalette_Material() {
                  "Material");
     ImGui::ColorEdit3(tr("Base colour"), &renderSettings_.baseColor.x, ImGuiColorEditFlags_NoInputs);
     ui::HelpText("Base colour", nullptr, "Colour of the Studio material (the clay colour).", "Material");
+    // The material library, beside the Lit Sphere materials (PanelMaterialSets.cpp; its sets show in the PBR view).
+    if (subpalette("material.sets", "Material sets")) {
+        tray::Section section;
+        drawMaterialSetLibrary();
+    }
     drawShadingControls();
     drawViewportShadingControls();
     drawLightControls(); // PanelView.cpp

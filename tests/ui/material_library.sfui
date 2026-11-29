@@ -1,0 +1,99 @@
+# Material > Material sets (src/app/PanelMaterialSets.cpp) in the Classic layout's tray: the grid of bundled sets, each a
+# sphere the app renders; search by name; Import set... from a folder (the pop-up lists which file is which channel and
+# what was left out, and asks how the normal map's green goes when its name doesn't say); double-click and a tile
+# dragged onto the Part put a set on it (the PBR view comes on); Pattern size live with one undo step on release; Bake to
+# texture (a Fill layer); saved with the project; Remove from library. CMake runs it at 1440 and 2880 px wide.
+# The file dialog never opens in a test: dialog_answer queues the pick (src/app/NativeDialog.h).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+click "Material##palette.material"
+click "Material sets##material.sets"
+expect_value material_sets == 12
+expect "##matset_clay"
+expect "##matset_linen"
+expect_value material_set_worn == 0
+wait_idle
+shot material-library-grid
+
+# Search by name: only the matching tiles.
+type "##matsetfilter" mar
+expect "##matset_marble"
+expect_not "##matset_clay"
+key backspace
+key backspace
+key backspace
+expect "##matset_clay"
+
+# Import set...: the folder's PNGs by name, the packed map and the text file left out, the normal map's style asked.
+dialog_answer ../data/material_set_import
+click "Import set...##matset.import"
+expect "Import##matset.import_go"
+expect_text "Base Color"
+expect_text "Roughness"
+expect_text "OpenGL (green up)"
+expect_value dialogs_requested == 1
+shot material-library-import
+click "Import##matset.import_go"
+expect_value material_sets == 13
+# (the Material menu closed when the pop-up took the click: open it again, the new set is picked and in view)
+click "Material##palette.material"
+expect "##matset_material_set_import"
+wait_idle
+
+# Double-click a tile: the active Part wears it, in the PBR view.
+double_click "##matset_marble"
+expect_value material_set_worn == 4
+wait 0.3
+expect_value material_sets_gpu == 1
+wait_idle
+shot material-library-marble
+
+# Pattern size: live while dragging, one undo step when let go, the Part's value back on undo (dragged to the left end:
+# a press jumps to the click point, so only the end is below every default).
+remember undo_steps u0
+remember material_set_tile t0
+drag_item "##matsettile" -2000 0
+expect_value material_set_tile < $t0
+expect_value undo_steps == $u0+1
+run undo
+expect_value material_set_tile == $t0
+run redo
+expect_value material_set_tile < $t0
+run undo
+
+# A tile dragged onto the Part in the view: that Part wears it.
+click "Remove##matset.remove"
+expect_value material_set_worn == 0
+drag_item_to "##matset_bronze" part:Sphere
+expect_value material_set_worn == 2
+wait 0.3
+wait_idle
+shot material-library-bronze
+
+# Saved with the project and read back.
+run save_project path=sf_ui_material_library.sfproj
+run new_sphere subdivisions=2
+expect_value material_set_worn == 0
+run open_project path=sf_ui_material_library.sfproj
+expect_value material_set_worn == 2
+
+# Bake to texture: UVs and a texture first; the set becomes a Fill layer and leaves the Part, one undo step.
+run uv_auto resolution=1024
+wait_value auto_uv_running == 0 120
+run texture_create size=1024
+expect_value fill_layers == 0
+click "Bake to texture##matset.bake"
+expect_status "Baked"
+expect_value fill_layers == 1
+expect_value material_set_worn == 0
+wait_value mesh_maps_busy == 0 300
+run undo
+expect_value fill_layers == 0
+expect_value material_set_worn == 2
+run redo
+expect_value fill_layers == 1
+
+# Remove from library: only an imported set has it (right-click), the bundled ones stay.
+right_click "##matset_material_set_import"
+click "Remove from library"
+expect_value material_sets == 12

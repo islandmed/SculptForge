@@ -2374,7 +2374,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "dialogs_requested") return double(dialogs::requested());
     if (name == "dialog_kind") return double(int(dialogs::lastKind()));
-    if (name == "render_coverage" || name == "matset_error_mean" || name == "matset_error_p99" || name == "material_sets_gpu")
+    if (name == "render_coverage" || name == "matset_error_mean" || name == "matset_error_p99" || name.rfind("material_set", 0) == 0)
         return queryRender(name, known); // (UiTestRender.cpp)
     return queryModes(name, known); // latched, sculpted ... (UiTestModes.cpp); sets known
 }
@@ -3231,36 +3231,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 fail(line, "no Part named \"" + name + "\"");
                 return true;
             }
-            // The point of its on-screen bounds nearest (U, V) where it's the front Part and no panel covers it.
-            const AABB b = app_.doc_.partBounds(index);
-            ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
-            for (int i = 0; i < 8; ++i) {
-                const ImVec2 p = project(glm::vec3((i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y,
-                                                   (i & 4) ? b.max.z : b.min.z));
-                lo = ImVec2(std::min(lo.x, p.x), std::min(lo.y, p.y));
-                hi = ImVec2(std::max(hi.x, p.x), std::max(hi.y, p.y));
-            }
-            const ImVec2 want(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v);
-            auto covered = [](ImVec2 q) {
-                for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
-                    if (w->WasActive && !w->Hidden && w->Rect().Contains(q)) return true;
-                return false;
-            };
             ImVec2 p;
-            bool found = false;
-            float best = 1e30f;
-            constexpr int kGrid = 16;
-            for (int gy = 0; gy <= kGrid; ++gy) {
-                for (int gx = 0; gx <= kGrid; ++gx) {
-                    const ImVec2 q(lo.x + (hi.x - lo.x) * float(gx) / kGrid, lo.y + (hi.y - lo.y) * float(gy) / kGrid);
-                    const float d = (q.x - want.x) * (q.x - want.x) + (q.y - want.y) * (q.y - want.y);
-                    if (d >= best || covered(q) || app_.pickPart(q.x, q.y) != index) continue;
-                    p = q;
-                    best = d;
-                    found = true;
-                }
-            }
-            if (!found) {
+            if (!partScreenPoint(index, u, v, p)) {
                 fail(line, "Part \"" + name + "\" can't be clicked (hidden, covered or off screen)");
                 return true;
             }
@@ -5914,7 +5886,41 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     return true;
 }
 
+// The point of Part `index`'s on-screen bounds nearest (U, V) where it's the front Part and no panel covers it (click_part,
+// drag_item_to part:NAME). False when there is none (hidden, covered or off screen).
+bool Demo::partScreenPoint(int index, float u, float v, ImVec2& p) {
+    const AABB b = app_.doc_.partBounds(index);
+    ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
+    for (int i = 0; i < 8; ++i) {
+        const ImVec2 q = project(glm::vec3((i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y, (i & 4) ? b.max.z : b.min.z));
+        lo = ImVec2(std::min(lo.x, q.x), std::min(lo.y, q.y));
+        hi = ImVec2(std::max(hi.x, q.x), std::max(hi.y, q.y));
+    }
+    const ImVec2 want(lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v);
+    auto covered = [](ImVec2 q) {
+        for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+            if (w->WasActive && !w->Hidden && w->Rect().Contains(q)) return true;
+        return false;
+    };
+    bool found = false;
+    float best = 1e30f;
+    constexpr int kGrid = 16;
+    for (int gy = 0; gy <= kGrid; ++gy) {
+        for (int gx = 0; gx <= kGrid; ++gx) {
+            const ImVec2 q(lo.x + (hi.x - lo.x) * float(gx) / kGrid, lo.y + (hi.y - lo.y) * float(gy) / kGrid);
+            const float d = (q.x - want.x) * (q.x - want.x) + (q.y - want.y) * (q.y - want.y);
+            if (d >= best || covered(q) || app_.pickPart(q.x, q.y) != index) continue;
+            p = q;
+            best = d;
+            found = true;
+        }
+    }
+    return found;
+}
+
 // drag_item_to LABEL TARGET [S] [keep]: its own function (a parseStep case would do as well; it predates the verb table).
+// TARGET part:NAME is the point of that Part nearest its middle that no panel covers (a material set tile dropped on a Part): no ImGui drag payload
+// is expected then, the panel follows the pointer itself.
 bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::string& error) {
     if (w.size() < 3) {
         error = "'drag_item_to' needs 2 arguments";
@@ -5935,8 +5941,19 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
     });
     wait(0.15f); // hover first, as a person does
     steps_.push_back([this, line, label, target, to, from, seconds, keep, press](float t) {
+        const bool toPart = target.rfind("part:", 0) == 0;
         if (t == 0.0f) {
-            if (!findItem(target, *to)) {
+            if (toPart) {
+                const int index = app_.doc_.findPart(target.substr(5));
+                if (index < 0) {
+                    fail(line, "no Part named \"" + target.substr(5) + "\"");
+                    return true;
+                }
+                if (!partScreenPoint(index, 0.5f, 0.5f, *to)) {
+                    fail(line, "Part \"" + target.substr(5) + "\" can't be reached (hidden, covered or off screen)");
+                    return true;
+                }
+            } else if (!findItem(target, *to)) {
                 fail(line, notFound(target));
                 return true;
             }
@@ -5955,7 +5972,7 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
         mouseMotion(from->x + (to->x - from->x) * u, from->y + (to->y - from->y) * u);
         if (t >= seconds) {
             const ImGuiPayload* payload = ImGui::GetDragDropPayload();
-            if (!payload || !payload->IsDataType(ui::kUiItemPayload)) {
+            if (!toPart && (!payload || !payload->IsDataType(ui::kUiItemPayload))) {
                 ImGuiContext& g = *ImGui::GetCurrentContext();
                 fail(line, "no drag began from \"" + label + "\": " + *press + "drag active " + (g.DragDropActive ? "yes" : "no") +
                                ", active id " + std::to_string(g.ActiveId) + ", mouse " + std::to_string(int(g.IO.MousePos.x)) + "," +

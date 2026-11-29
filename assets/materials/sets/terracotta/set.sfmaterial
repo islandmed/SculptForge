@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "terracotta",
+  "name": "Glazed terracotta",
+  "description": "Orange terracotta under a glossy glaze.",
+  "source": "https://ambientcg.com/view?id=GlazedTerracotta001",
+  "license": "CC0 1.0",
+  "set": {
+    "images": {
+      "base_color": "basecolor.png",
+      "normal": "normal_gl.png",
+      "roughness": "roughness.png"
+    },
+    "tile_scale": 1.0,
+    "normal_green": "up"
+  }
+}

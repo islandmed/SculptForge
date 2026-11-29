@@ -54,6 +54,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 17. [UV Editor](uv-editor.md)
 18. [Material painting (PBR)](pbr-painting.md)
     - [Fill layers, Mesh Maps and Material Recipes](fill-layers.md)
+    - [Material library: texture sets on any sculpt](material-library.md)
 19. [Sculpt layers and blend shapes](layers.md)
 20. [Facial shapes and live face](facial-shapes.md)
 21. [Subdivision levels](subdivision-levels.md)

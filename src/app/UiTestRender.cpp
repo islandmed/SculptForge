@@ -31,7 +31,9 @@
 //                            under F (default 3/255) and the 99th percentile under F (default 12/255), else the step fails and
 //                            names both. The seams the blend could leave show up as big errors along the planes' borders.
 // Values: render_coverage (the last cell's share, 0-1), matset_error_mean / matset_error_p99 (the last check's, 0-255),
-// material_sets_gpu (sets on the GPU now).
+// material_sets_gpu (sets on the GPU now), material_sets (sets listed), material_set_worn (the active Part's set: its
+// place in material_sets + 1, 0 = none), material_set_tile / material_set_rotation (its values),
+// material_set_part_size (the active Part's mesh diagonal).
 #include "app/App.h"
 #include "app/Demo.h"
 #include "app/RenderCoverage.h"
@@ -258,6 +260,20 @@ double Demo::queryRender(const std::string& name, bool& known) const {
     if (name == "matset_error_mean") return matsetErrorMean_;
     if (name == "matset_error_p99") return matsetErrorP99_;
     if (name == "material_sets_gpu") return app_.renderer_.materialSetsOnGpu();
+    if (name == "material_sets") return double(materialSets().size());
+    if (name == "material_set_worn") { // the active Part's set: its place in the list + 1 (0 = none)
+        const std::string& id = app_.doc_.activePartInfo().materialSet.id;
+        const auto& sets = materialSets();
+        for (size_t i = 0; i < sets.size(); ++i)
+            if (sets[i].id == id) return double(i + 1);
+        return 0.0;
+    }
+    if (name == "material_set_tile") return double(app_.doc_.activePartInfo().materialSet.tileScale);
+    if (name == "material_set_rotation") return double(app_.doc_.activePartInfo().materialSet.rotation);
+    if (name == "material_set_part_size") { // the active Part's mesh bounds diagonal: what the default pattern size scales by
+        const AABB b = app_.doc_.partMesh(app_.doc_.activePart).bounds();
+        return b.valid() ? double(glm::length(b.max - b.min)) : 0.0;
+    }
     known = false;
     return 0.0;
 }

@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "linen",
+  "name": "Linen",
+  "description": "Rough woven linen in natural flax.",
+  "source": "https://polyhaven.com/a/rough_linen",
+  "license": "CC0 1.0",
+  "set": {
+    "images": {
+      "base_color": "basecolor.png",
+      "normal": "normal_gl.png",
+      "roughness": "roughness.png"
+    },
+    "tile_scale": 0.6,
+    "normal_green": "up"
+  }
+}

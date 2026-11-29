@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "clay",
+  "name": "Clay",
+  "description": "Smooth modelling clay with fine tool marks.",
+  "source": "https://polyhaven.com/a/clay_plaster",
+  "license": "CC0 1.0",
+  "set": {
+    "images": {
+      "base_color": "basecolor.png",
+      "normal": "normal_gl.png",
+      "roughness": "roughness.png"
+    },
+    "tile_scale": 1.0,
+    "normal_green": "up"
+  }
+}

@@ -7,6 +7,7 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/LitSphere.h"
+#include "core/MaterialSetPreview.h"
 #include "core/Parts.h"
 #include "core/PathStroke.h"
 #include "core/Primitives.h"
@@ -22,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <system_error>
 
 namespace sf {
@@ -326,6 +328,45 @@ ImTextureID ThumbnailCache::primitive(int primitive) {
                 r.mesh = std::make_unique<Mesh>(makeIcosphere(5, 1.0f));
                 break;
             }
+            return r;
+        },
+        true);
+}
+
+ImTextureID ThumbnailCache::materialSet(const MaterialSet& set) {
+    // The recipe (name, values, image names) and each image's bytes: embedded size, or the file's size and time.
+    uint64_t h = fnv1a64("matset|" + set.id + "|" + set.folder + "|" + materialSetText(set));
+    for (int c = 0; c < kChannelCount; ++c) {
+        const MaterialSetImage& im = set.images[size_t(c)];
+        if (!im.present()) continue;
+        std::string sig = std::to_string(c) + ":" + std::to_string(im.size);
+        if (!im.data && !set.folder.empty()) {
+            const Stat& st = stat(set.folder + "/" + im.file);
+            sig += ":" + std::to_string(st.size) + ":" + std::to_string(st.mtime);
+        }
+        h = fnv1a64(sig, h);
+    }
+    return request(
+        "matset|" + hex64(h) + "|1",
+        [set] {
+            // One Photo Studio light for every preview, prefiltered by the first worker that needs it.
+            static MaterialPreviewLight light;
+            static std::once_flag once;
+            std::call_once(once, [] {
+                std::string err;
+                if (!buildMaterialPreviewLight(light, err)) SDL_Log("material set previews: %s", err.c_str());
+            });
+            Result r;
+            MaterialSetPlanes planes;
+            std::string err;
+            if (!packMaterialSetPlanes(set, planes, err)) {
+                SDL_Log("material set %s: %s", set.id.c_str(), err.c_str());
+                r.store = false;
+                return r;
+            }
+            r.image.width = r.image.height = kPixels;
+            renderMaterialSetSphere(planes, set.params, light, kPixels, r.image.rgba);
+            r.label = "matset " + set.id;
             return r;
         },
         true);

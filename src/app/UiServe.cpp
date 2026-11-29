@@ -116,6 +116,7 @@ void resetGlobals() {
     resetConfigGlobals();
     resetDemoGlobals();
     resetPickerGlobals();
+    resetMaterialSetGlobals();
     ui::resetUiGlobals();
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
     SDL_ClearClipboardData(); // a new process owns no clipboard (CMakeLists: clipboard scripts run serially)

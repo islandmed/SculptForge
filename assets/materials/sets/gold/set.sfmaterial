@@ -1,0 +1,19 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "gold",
+  "name": "Gold",
+  "description": "Hammered gold with a soft satin shine.",
+  "source": "https://ambientcg.com/view?id=Metal048C",
+  "license": "CC0 1.0",
+  "set": {
+    "images": {
+      "base_color": "basecolor.png",
+      "normal": "normal_gl.png",
+      "roughness": "roughness.png",
+      "metallic": "metallic.png"
+    },
+    "tile_scale": 1.0,
+    "normal_green": "up"
+  }
+}

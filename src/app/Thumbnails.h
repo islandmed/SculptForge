@@ -16,6 +16,7 @@
 #include "core/BrushSettings.h"
 #include "core/Image.h"
 #include "core/LitSphere.h"
+#include "core/MaterialSet.h"
 #include "core/Mesh.h"
 #include "core/Vdm.h"
 
@@ -59,6 +60,9 @@ public:
     ImTextureID alpha(const BrushAlpha& alpha);
     ImTextureID vdm(const std::shared_ptr<const VectorDisplacement>& vdm); // one stamp of the map on a plane
     ImTextureID material(int litsphere);     // -1 = Studio
+    // A material set on a sphere (core/MaterialSetPreview.h), keyed by its recipe and image files: an import or a
+    // changed file makes a new one.
+    ImTextureID materialSet(const MaterialSet& set);
     ImTextureID primitive(int primitive); // Primitive (AssetLibrary.h)
     // Projects (their embedded thumbnail.png, else rendered once), meshes and images.
     ImTextureID file(const std::string& path);
