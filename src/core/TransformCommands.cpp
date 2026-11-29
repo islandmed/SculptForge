@@ -104,6 +104,17 @@ CommandResult runOriginMove(Document& doc, const Args& a, bool floorOnly) {
 CommandResult runCenterOnOrigin(Document& doc, const Args& a) { return runOriginMove(doc, a, false); }
 CommandResult runDropToFloor(Document& doc, const Args& a) { return runOriginMove(doc, a, true); }
 
+// Local symmetry's axes back to the world's (Mesh::localAxes): one undo step on the active Part.
+CommandResult runResetLocalAxes(Document& doc, const Args&) {
+    if (doc.mesh.localAxes == glm::mat3(1.0f)) return {true, "The local axes already follow the world axes"};
+    UndoRecord r;
+    r.label = "Reset local axes";
+    r.axes = std::make_unique<glm::mat3>(doc.mesh.localAxes); // (undo swaps it back)
+    doc.mesh.localAxes = glm::mat3(1.0f);
+    doc.undo.push(std::move(r));
+    return {true, "Local axes reset to the world axes"};
+}
+
 CommandResult runTransform(Document& doc, const Args& a) {
     std::string err;
     glm::vec3 translate(0.0f), rotate(0.0f), scale(1.0f), orient(0.0f);
@@ -117,6 +128,7 @@ CommandResult runTransform(Document& doc, const Args& a) {
     const bool all = argBool(a, "all", false);
     const uint32_t folder = argBool(a, "folder", false) ? doc.activePartInfo().folder : 0; // #96
     Symmetry sym{false, false, false};
+    sym.local = argBool(a, "local", false);
     for (char c : lower(argString(a, "symmetry"))) {
         if (c == 'x') sym.x = true;
         else if (c == 'y') sym.y = true;
@@ -191,6 +203,11 @@ void registerTransformCommands(CommandRegistry& reg) {
              {{"all", T::Bool, "Drop every visible Part together. Default false.", false},
               {"folder", T::Bool, "Drop the visible Parts in the active Part's folder together. Default false.", false}},
              runDropToFloor});
+    reg.add({"reset_local_axes",
+             "Local symmetry follows the active Part's turn (a whole-Part rotation turns its axes); this sets those axes "
+             "back to the world's X, Y and Z. One undo step.",
+             {},
+             runResetLocalAxes});
     reg.add({"transform",
              "Move, rotate and scale the active Part, or only its unmasked part (the Gizmo as a command): "
              "p' = pivot + translate + R * S * (p - pivot). Masked vertices stay, partly masked ones move partly; "
@@ -213,6 +230,10 @@ void registerTransformCommands(CommandRegistry& reg) {
               {"symmetry", T::String,
                "Mirror a masked transform across these planes through the origin, e.g. x: the unmasked part on the "
                "other side of the plane takes the mirrored transform (both arms pose together).",
+               false},
+              {"local", T::Bool,
+               "With symmetry: the mirror planes go through each Part's centre, turned with the Part's own axes, "
+               "instead of the world's (default false).",
                false},
               {"all", T::Bool, "Transform every visible Part. Default false.", false},
               {"folder", T::Bool, "Transform the visible Parts in the active Part's folder together. Default false.",

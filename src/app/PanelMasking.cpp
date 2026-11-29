@@ -46,6 +46,7 @@ void App::refreshSymmetryPivot() {
     if (key == symmetryPivotKey_) return;
     symmetryPivotKey_ = key;
     symmetry_.pivot = symmetryPivot(doc_.mesh);
+    symmetry_.frame = doc_.mesh.localAxes;
 }
 
 Args App::withSymmetryArgs(Args args) {
