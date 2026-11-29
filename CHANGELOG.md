@@ -6,6 +6,103 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-11-28
+
+### Added
+- **Quick Menu in the Classic layout**: the Quick Menu's last row (Quick Remesh, Quad Remesh, Remove Hidden) is no
+  longer SculptForge-layout only; the same commands, undo steps and dialogs in both layouts. The **Quick Remesh**
+  button works in Classic even with the Quick Remesh keys off (Tool > Remesh > Quick Remesh), which stays the switch
+  for Shift+R and N.
+- **Controller buttons** (Edit > Preferences > Hotkeys, Input > Controller): a game controller's buttons and triggers,
+  and the SpaceMouse's buttons, bind to any action the way keys do (click the controller button beside the action,
+  press the button; Esc cancels, Backspace clears). The action runs on the press; a pie menu, the Quick Menu and the
+  Stroke popup follow the button as they follow a key (hold, point, let go; or tap and click), in Clean view as well.
+  Plug and unplug while running; buttons only, no sticks or rumble; nothing changes without a controller.
+- **Each blur widens** (Tool > Masking, next to Passes): consecutive Blur clicks (the button or Ctrl+click on the
+  model) on the same mask reach this many times further each click (1x to 3x; default 1x, so every click blurs the
+  same as before). The chain ends when the mask changes by anything but a blur, after an undo, or after about 2
+  seconds without a click. Dense Parts cap the reach so each click stays quick. Every click is still one undo step.
+- **Quad Remesh Target steps**: the 50% and 200% buttons act on the Target Quads value itself (halve, double), so
+  repeated clicks keep going; the first click, before the Target has been set, starts from the Part's polygon count as
+  before. The target stops at 100 and 2,000,000 with a note in the status line. 100% still sets it to the Part's
+  polygon count.
+- **See-through** (Parts panel, View > Render): X-Ray's strength, 0-100% (default 70%, the look X-Ray always had).
+  Display only: never the Part or an export; brushes, masks and picking work on the visible front surface. Saved with
+  the project (the X-Ray state too). A lone Part now draws only its nearest back and front faces, so a dense Part
+  reads as a clean ghost. The `xray` command takes `strength`.
+
+### Changed
+- **Developer tooling**: the pre-merge test run builds once and splits the tests over several runners by measured
+  duration, so a full run takes about 8 to 20 minutes instead of 40 to 60.
+- **Test flow**: T0 and the test suite now refuse production code that reads what only the interface test hook
+  collects (it is off in a normal run, so such a guard passes the UI tests and does nothing for people);
+  `docs/testing-flow.md` has the rule.
+- UI test harness (src/app/UiTestRender.cpp, tools/test): the render matrix's splat pre-pass check compares the colour
+  channels only (one pixel's opacity wobbles by up to 4 between identical draws on OpenGL over D3D12, the colour never
+  by more than 1), and a test that passed on its retry is listed with the line it failed on.
+
+### Fixed
+- **Fast Navigation seemed to stay on after turning it off** (GitHub #184, thanks @HG4Science): View > Turbo,
+  remembered on the computer, draws the lighter view (no antialiasing, 75% resolution) while the view moves, whatever
+  Fast Navigation says. The Fast Navigation row now says so while Turbo is on, with a **Turn Turbo off** button; its
+  help and the status line name Turbo.
+- **Saving & Layouts**: a member who tried to get their custom interface back ended up resetting it. The page is
+  grouped into **My layout** (**Save my layout**, **Restore my saved layout** with the save time, greyed with "Nothing
+  saved yet" until you have saved one), **Share** (**Export layout file...**, **Import layout file...**) and **Start
+  over** (**Reset panels and shelves**, **Reset layout and shortcuts**, **Reset panel windows**). Each reset asks
+  "This replaces your current layout. Your current one is kept as a backup." and writes the backup
+  (`ui.reset-backup.json`) before it changes anything, and **Undo last reset** restores exactly that: layout,
+  shortcuts, radial menus and panel windows, also after a restart. Pressing Reset twice keeps the first backup.
+  **Restore my saved layout** and **Import layout file...** keep what they replace too. Commands and shortcut bindings
+  keep their ids.
+- **Project Detail** (Part > Project Detail): a vertex next to a crevice could jump across to the opposite wall (the
+  nearest hit along its normal faced the other way), and the vertices of a plate border that reached a neighbouring
+  plate frayed into hair-like fins; Mean averaged the two walls and was worse. A hit now counts only when its surface
+  faces the way the vertex does, a vertex whose offset differs from its neighbours' median by more than two edge
+  lengths takes that median instead, and a vertex whose nearest source point lies more than 45 degrees off its normal
+  follows its neighbours instead of collapsing onto that point (many vertices of a concave pocket shared one, a
+  star-shaped pinch). On a 7.6M-triangle test sculpt the spiked vertices at the default Dist go from 2477 to 0.
+- **Tool > Reshape > Stack**: the Repeat, Remove, Apply Selected, Apply and Reset buttons moved down as the step list
+  grew, out from under the pen. They now stay in one place at the top of the section (greyed while there is nothing to
+  act on) and the step list scrolls in its own area below them, in both layouts.
+- **Brush size slider**: the app no longer closes when the typed number of a slider (double-click it to type an exact
+  value) was opened while Alt was held over a palette and then Alt was let go (#184, thanks @HG4Science for the crash
+  log). ImGui keeps no text for a read-only field and then read that missing text; such a field now closes instead,
+  and the Alt check that closes it runs for everyone, not only in UI tests. The same sequence of Remove Above, Micro
+  divide, strokes and Undo / Redo is covered by a new test and runs clean.
+- **Voxel Remesh left a dotted rim along the edge of a deep crease** (#240). Where a crease was cut deep with repeated
+  Crease strokes, the remesh at Resolution 752 put a line of extra voxels along its edge: points that stood out from
+  the original as small bumps in a row. A voxel next to the surface that the sign test counted as inside while the
+  triangle under it faced out is now turned out. On the test box with a deep crease, points more than 0.7 voxel off
+  the original along the crease went from 159 to 0 (more than a voxel: 19 to 0). The rim is a short, faint dashed line
+  now, not a row of dots, and the one-voxel grain along a very sharp crease stays; that is the Resolution's own grain.
+  Reported by @nino3thd.
+- **Voxel Remesh filled narrow creases and left speckled bits along them** (#240). On a sculpt with deep, narrow
+  creases (face wrinkles, eye bags, nasolabial folds, especially a decimated mesh), the remesh rebuilt a crease only
+  down to where its two walls came within about four voxels of each other, then filled the rest and left stray sheets
+  and one-voxel bits along it, at any Resolution. The remesh now follows the crease on down to where it is under a
+  voxel wide. On a test slab with V-shaped creases 24 voxels deep it now reaches the tip at Resolution 200 (it stopped
+  4 to 24 voxels short before) and makes one clean surface (it left up to 85 loose pieces), and a smooth or bumpy
+  surface comes out as before. With the crease cleaning of 0.14.1, the test sphere with creases 1.6 voxels wide at the
+  default Resolution (200) measures: depth variation along the crease 40% lower than without the cleaning, its sides
+  tilted 44 to 24 degrees off, its cross-section 41% closer to the original. Where two sides of a crease or a closed
+  lip line touch, the surface is now two sheets instead of one pinched seam (the starter head at Resolution 200 and
+  400 had 20 and 6 pinched edges, now none), and the loose voxels that seam used to hide along a rim are dropped: on a
+  head with deep creases at Resolution 752, points of the result more than a voxel off the original along the face
+  went from 1311 to 368. Reported by @nino3thd.
+
+## [0.14.4] - 2026-11-27
+
+### Fixed
+- **Micro levels: both sides of a stroke show while you sculpt**. When a stroke changed more patches per frame than
+  the shading budget takes, the budget always went to the same patches first, so with X symmetry one side showed live
+  and the other only once you lifted the pen. The budget now moves through the changed patches in turn, so every one
+  is shaded within a few frames and both sides update together; the total shading per frame is the same. Reported by
+  @HG4Science.
+- Monochrome: the Command palette's frame and highlighted row, the shortcut boxes, the radial menu's highlight, the
+  corner gizmo's hover dot, the guide's search highlight and selected text in a field were still orange. They take the
+  white accent now, and the Library's selected page button keeps a light fill when hovered so its dark text reads.
+
 ## [0.14.3] - 2026-11-27
 
 ### Added

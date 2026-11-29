@@ -52,6 +52,29 @@ add the strings `LeftOptionIsAlt` and `RightOptionIsAlt` set to `y` (Option beco
 `RightCommandIsCtrl` set to `y` (Cmd becomes Ctrl). Restart SculptForge. The setting belongs to the bottle, so a new
 bottle needs it again.
 
+### Controller buttons
+
+Any button of a game controller, or of a SpaceMouse, can run any action, the way a key does. Plug the controller in
+and open **Edit > Preferences > Hotkeys**: a small controller button appears at the right of each action's key. Click
+it, then press the button you want. <kbd>Esc</kbd> cancels and <kbd>Backspace</kbd> frees the action's buttons. A
+button that ran something else moves to the new action (the status bar says what it ran before). The controller
+button is lit when the action has one, and its tip names it. **Edit > Preferences > Input > Controller** lists every
+bound button, with the controller's name, the last button you pressed and a cross to free one.
+
+- The action runs when the button goes down. A pie menu (see [Radial menus](sculpting.md#radial-menus)), the **Quick
+  Menu** and the **Stroke popup** follow the button as they follow their key: hold it, point with the pen or mouse and
+  let go to pick, or tap it and click; tap it again to close. That works in
+  [Clean view](interface.md#fullscreen-hiding-panels-and-the-camera-notch) too, so you can summon a brush picker from the controller with nothing else on screen.
+- The face buttons, bumpers, the d-pad, Start, Back, the stick clicks and the paddles can be bound, and each trigger
+  counts as a button once you pull it past half way. Buttons only: the sticks do nothing here, and nothing rumbles.
+- Controllers plug in and out while SculptForge runs. Unplug one while a pie menu is held on its button and the menu lets go.
+- A button does nothing while you type in a text field. **Use controller buttons** in **Edit > Preferences > Input > Controller**
+  turns them all off.
+- A SpaceMouse button bound here wins over the same button's setting in **Edit > Preferences > Input > SpaceMouse**, which
+  keeps its short list for the buttons you leave alone.
+- Nothing changes if you have no controller: the controller button in Hotkeys shows only while one is plugged in (or the
+  action already has a button).
+
 ## Keyboard shortcuts
 
 The table lists the default shortcut of every action in the SculptForge style, grouped by palette. It is
@@ -148,8 +171,8 @@ generated from SculptForge's action registry, the same source as the Controls wi
 
 | Action | Keys | What it does |
 |---|---|---|
-| Export Interface... | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Save the layout, shortcuts and interface preferences to a file you can share. |
-| Import Interface... | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Load a layout and shortcuts file someone shared (or you saved with Export Interface). |
+| Export layout file... | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Save the layout, shortcuts and interface preferences to a file you can share. |
+| Import layout file... | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Load a layout and shortcuts file someone shared (or you saved with Export layout file). |
 | Radial menu 1: Brushes | <kbd>T</kbd> | Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences > Input > Radial Menus. |
 | Radial menu 2: Masking | <kbd>Y</kbd> | Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences > Input > Radial Menus. |
 | Radial menu 3: Strokes | <kbd>J</kbd> | Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences > Input > Radial Menus. |
@@ -434,7 +457,7 @@ Sculpt keymaps, the keys of every action it has an equivalent for: the views, th
 strength, the mask, hiding, subdivision levels, undo and redo. Mouse buttons and keys for things SculptForge doesn't
 have are left alone; the status bar says how many keys it took.
 
-The file is read as text and never run. The keys save themselves; **Reset Layout and Shortcuts** goes back to the
+The file is read as text and never run. The keys save themselves; **Reset layout and shortcuts** goes back to the
 defaults.
 
 ## Classic sculpting keys that work differently

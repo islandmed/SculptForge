@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Feature queue - SculptForge</title>
   <meta name="description" content="Every SculptForge feature idea in one public queue: what's being built, what's queued and what shipped.">
   <meta name="theme-color" content="#111114">
@@ -18,7 +18,7 @@
   <link rel="canonical" href="https://sculptforge.app/queue.html">
   <meta name="twitter:card" content="summary_large_image">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=44">
+  <link rel="stylesheet" href="style.css?v=45">
   <script src="motion.js?v=15" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <style>
@@ -106,8 +106,7 @@
             <li><span class="badge">Member request</span><span class="idea">📦 Files &amp; Pipeline: SculptForge for Android in the F-Droid app store (he shows other open-source apps listed there; screenshot viewed 11-26)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: A real full-screen mode with a shortcut (for example Alt+F11) that also hides the menu bar, leaving only the model (picture viewed 11-27; today F11 fills the screen and Tab hides the shelves and trays)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🎨 Paint &amp; Materials: Glass material (transparent, with IOR, Fresnel and reflection controls, so it can be glass, water or diamond)</span><span class="st">Queued</span></li>
-            <li><span class="badge">Member request</span><span class="idea">🔷 Topology: Quick Menu (right click / Space): show Quick Remesh, Quad Remesh and Remove Hidden in the Classic layout too, not only the SculptForge layout</span><span class="st">Queued</span></li>
-            <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: Adjustable mesh transparency (a slider) to see the reference image behind while sculpting; X-Ray is too all-or-nothing (picture viewed 11-27)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🔷 Topology: Relax Surface brush: even out pinched polygons only where you paint, keeping the shape, with a stored shape as the target (Relax, Stack &gt; Surface and Project Detail from a duplicate do it today)</span><span class="st">Queued</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Become a member</a></p>
       </div>
@@ -240,6 +239,10 @@
             <tr><td>🔷 Topology: Polygon Extrude on a plane (open mesh) should close the mesh: add the bottom face so the result is solid (clip viewed 11-27)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Polygon mode quick menu on a key or click: a ring to pick Vertex / Edge / Face / Group, then a list of selection (all, deselect, invert, shorter path) and actions for that mode (extrude, bevel, bridge, slice, split, inset, flip, mask, crease, collapse, delete...) (picture viewed 11-27)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Console: make the text selectable, or a button to copy all of it (script errors and warnings are left out of the copy today)</td><td class="st">Queued</td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Add your own materials (texture sets with colour, roughness, normal, height) as swatches in the Material panel, like downloaded material libraries (picture viewed 11-28; today: built-in swatches and Load Lit Sphere...)</td><td class="st">Queued</td></tr>
+            <tr><td>⌨️ Interface: One key to drop a picture of the current view next to the model, to compare angles and share with a team</td><td class="st">Queued</td></tr>
+            <tr><td>🖌️ Brushes: Pose brush: move or pose parts of a mesh interactively, with no armature to build (a quick temporary rig), or pins placed on the mesh that move, rotate, bend, twist, inflate or scale it; the brush finds a joint under the cursor, turns the limb with falloff, has a segment count and an adjustable pivot, and face groups or topology keep neighbours still (clip viewed 11-28)</td><td class="st">Queued</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Gizmo pivot options: centre of mass, centre of the masked zone, centre of the mask border (the unmasked centre is the default today)</td><td class="st">Queued</td></tr>
             <tr><td>Edge crease for subdivision + select edges by angle; creases through the Blender Bridge both ways <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.0</span></td></tr>
             <tr><td>Multi-object gizmo <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.11.16</span></td></tr>
             <tr><td>⌨️ Interface: Detachable panels (Member Request, November) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.1</span></td></tr>
@@ -264,6 +267,12 @@
             <tr><td>⌨️ Interface: A touch-only way to put controls on a shelf or into My Panel (the drag needs the Alt key, which a tablet without a keyboard doesn&#x27;t have) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.2</span></td></tr>
             <tr><td>🎨 Paint &amp; Materials: A compact layer list in the Color panel, above the PBR channels: visibility, opacity, blend mode and mask for each layer, so you stay in one place while painting (today layers live in Tool &gt; Paint Layers) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
             <tr><td>🎨 Paint &amp; Materials: Wax and Oil Material Recipes: wax with height and rounded edges or drips, semi-glossy with varying roughness and a little translucency; oil as a darker or more saturated stain with a soft edge, glossy in the middle and rougher towards the edge <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
+            <tr><td>🔷 Topology: Quick Menu (right click / Space): show Quick Remesh, Quad Remesh and Remove Hidden in the Classic layout too, not only the SculptForge layout <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
+            <tr><td>⌨️ Interface: Adjustable mesh transparency (a slider) to see the reference image behind while sculpting; X-Ray is too all-or-nothing (picture viewed 11-27) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Progressive mask softening: each successive Ctrl-click blurs with a wider radius than the last (roughly doubling), for broad smooth transitions in fewer clicks (clip viewed 11-28) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
+            <tr><td>⌨️ Interface: Bind any game controller button to any command, including opening a radial menu or the Quick Menu, also in Clean view (only a SpaceMouse is read today) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
+            <tr><td>🔷 Topology: Quad Remesh Target buttons 50% and 200%: every click halves or doubles the Target (today they set it from the Part&#x27;s current polygon count) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
+            <tr><td>⌨️ Interface: Reshape Stack: keep Repeat, Remove, Apply Selected, Apply and Reset in a fixed place (move the Add step list below them) so they don&#x27;t slide down as steps are added (clip and picture viewed 11-28) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
             <tr><td>🧭 Navigation: Center view on the mouse cursor (keeps the zoom; Alt+Middle Mouse suggested)</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
             <tr><td>Deformation panel expansion</td><td class="st">Shipped<span class="detail">in 0.11.14</span></td></tr>
@@ -301,6 +310,7 @@
             <tr><td>📦 Files &amp; Pipeline: Environment variable search path for Python scripts (like SCULPTFORGE_BRUSH_PATH), so scripts can live in shared folders</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
             <tr><td>🎨 Painting: Smooth colour (Shift with the Paint brush) also when painting into a texture, as it does for vertex paint</td><td class="st">Shipped<span class="detail">in 0.13.11</span></td></tr>
             <tr><td>👁️ View &amp; Camera: Hold one key of your choice and drag to pan, another to zoom (single rebindable hold-and-drag camera keys; today Hold Space and drag, and Ctrl+drag zooms)</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
+            <tr><td>⌨️ Interface: Saving &amp; Layouts made safe: grouped as My layout / Share / Start over, every Reset asks first and keeps a backup, plus Undo last reset (restoring a custom UI ended up deleting it)</td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
             <tr><td>Constant detail for dynamic topology</td><td class="st">Already in the app<span class="detail">Draw &amp; Tablet &gt; Constant detail</span></td></tr>

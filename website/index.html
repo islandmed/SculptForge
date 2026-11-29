@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SculptForge - the free, open-source sculpting app for VFX, animation and games</title>
   <meta name="description" content="SculptForge is a free, open-source sculpting app for VFX, animation and game studios: VFX Reference Platform CY2026 and CY2027 builds, OpenUSD, a Python API, Send to Unreal, Gaussian splats, quad retopology and texture painting, on Linux, macOS and Windows, shaped by its members and community.">
   <meta name="theme-color" content="#111114">
@@ -19,13 +19,13 @@
   <meta property="og:url" content="https://sculptforge.app/">
   <link rel="canonical" href="https://sculptforge.app/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.14.3", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=5", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.14.5", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=5", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=44">
-  <link rel="stylesheet" href="home.css?v=2">
+  <link rel="stylesheet" href="style.css?v=45">
+  <link rel="stylesheet" href="home.css?v=3">
   <link rel="preload" as="image" type="image/avif" imagesrcset="media/home-lion-gold-640.avif 640w, media/home-lion-gold-960.avif 960w, media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="motion.js?v=15" defer></script>
   <script src="testimonials.js?v=2" defer></script>
@@ -55,9 +55,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.14.3" aria-label="Latest release">
+    <aside class="news-bar" data-version="0.14.5" aria-label="Latest release">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="guide/whats-new.html#version-0143"><span class="news-pill">New</span><span class="news-bar-text">SculptForge on Android as a free early build, HDRIs of your own, a Clean view, Monochrome colours and Focus Detail on Windows</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="guide/whats-new.html#version-0145"><span class="news-pill">New</span><span class="news-bar-text">Voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Dismiss this announcement">&times;</button>
       </div>
     </aside>
@@ -113,12 +113,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="guide/whats-new.html">Everything that changed</a> &middot; <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0143"><div class="wn-card-body"><h3>SculptForge on Android (early test build, free), Add your own HDRIs, and Clean view <small>new in 0.14.3</small></h3><ul><li>SculptForge on Android</li><li>Your own HDRIs</li><li>Clean view</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0142"><div class="wn-card-body"><h3>Dynamic keeps a painted Part&#x27;s texture, Add any control to a shelf or My Panel by touch <small>new in 0.14.2</small></h3><p>Dynamic keeps your painted texture, pinching cuts hold smooth walls, and dense Micro levels shade closer behind the brush.</p><ul><li>Dynamic keeps your paint</li><li>Smooth walls on repeated cuts</li><li>Add to a shelf by touch</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0141"><div class="wn-card-body"><h3>Any control on any shelf, Navigation bindings <small>new in 0.14.1</small></h3><p>Up to four lights of your own with a shadow strength, any control on any shelf, and one place for the camera&#x27;s navigation bindings.</p><ul><li>Lights of your own</li><li>Any control on any shelf</li><li>Navigation bindings</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-0145"><div class="wn-card-body"><h3>Creases stay creases, Controller buttons, See-through <small>new in 0.14.5</small></h3><ul><li>Creases stay creases</li><li>Controller buttons</li><li>See-through</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-0144"><div class="wn-card-body"><h3>Micro levels, Monochrome <small>new in 0.14.4</small></h3><p>Both sides of a mirrored Micro stroke shade as you sculpt, and Monochrome reaches the last orange corners.</p><ul><li>Both sides shade live</li><li>Monochrome everywhere</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-0143"><div class="wn-card-body"><h3>SculptForge on Android (early test build, free), Add your own HDRIs, and Clean view <small>new in 0.14.3</small></h3><p>SculptForge on Android as a free early build, HDRIs of your own, a Clean view, Monochrome colours and Focus Detail on Windows.</p><ul><li>SculptForge on Android</li><li>Your own HDRIs</li><li>Clean view</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="guide/whats-new.html#versions-0140"><h3>0.14.0</h3><ul><li>Polygon mode</li><li>An orientation widget in the canvas corner</li><li>Remesh one click away</li><li>Generate 3D</li></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-0140-to-0142"><h3>0.14.0 to 0.14.2</h3><ul><li>Dynamic keeps a painted Part&#x27;s texture</li><li>Any control on any shelf</li><li>Polygon mode</li></ul><span>All changes &rarr;</span></a>
           <a class="wn-home-group" href="guide/whats-new.html#versions-013x"><h3>0.13.x</h3><ul></ul><span>All changes &rarr;</span></a>
           <a class="wn-home-group" href="guide/whats-new.html#versions-012-and-earlier"><h3>0.12 and earlier</h3><ul><li>Booleans between Parts</li><li>Pan and zoom keys work again</li><li>Garments and cloth</li></ul><span>All changes &rarr;</span></a>
         </div>
@@ -154,10 +154,6 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <figure class="voice">
             <blockquote><p>With SculptForge I am immediately at home with the basic UI. It was actually fun to use rather than a chore to learn it.</p></blockquote>
             <figcaption><span class="voice-name">Richard (MakIt3D)</span><span class="voice-role">environment artist</span></figcaption>
-          </figure>
-          <figure class="voice">
-            <blockquote><p>I am an environment artist creating high and low poly assets for several projects including the game Wayward Realms. After fighting several other apps and spending too much money SculptForge fits like a hand-made glove. While there is much to love about this software I am glad I found something that actually makes sense.</p></blockquote>
-            <figcaption><span class="voice-name">Richard Throgmorton (MakIt3D)</span><span class="voice-role">environment artist</span></figcaption>
           </figure>
           <figure class="voice">
             <blockquote><p>After years of struggling with expensive software subscriptions, finding SculptForge felt like a breath of fresh air. It is evolving fast, with new improvements arriving regularly, and I genuinely believe it has a bright future. What excites me most is how it is made: artists steering and agents building is a monumental change in how software gets developed. My advice as a Senior Lead Character &amp; Creature Artist and mentor: don't chase millions of polygons. Plan your models, build your forms intelligently, and add detail when needed. I strongly recommend every artist give it a try.</p></blockquote>
@@ -309,7 +305,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Download</h2>
-        <p class="section-lede">Version 0.14.3. All builds come from the
+        <p class="section-lede">Version 0.14.5. All builds come from the
           <a href="https://github.com/islandmed/SculptForge/releases/latest">latest GitHub release</a>, with
           SHA-256 checksums. Free forever; <a href="support.html">membership</a> adds early builds (from SculptForge 2027, each release about two weeks early), plus Member Requests, a roadmap vote and credits.</p>
         <div class="downloads">
