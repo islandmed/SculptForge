@@ -29,6 +29,9 @@ TEST(store_build_refuses_payment_links) {
 TEST(store_build_blocks_every_membership_ask) {
     // No one sees a membership ask: not the cards, the appeal or What's New's line (App::pleaBlocked).
     CHECK(pleaBlockedFor(false, false, false));
+    SupportCardPrefs p; // (no member key either: a junk one counts as none)
+    restoreMemberKey(p, "SFMK-junk", 331);
+    CHECK(!memberByPrefs(p) && pleaBlockedFor(memberByPrefs(p), false, false));
     LaunchAppealGate g;
     g.blocked = pleaBlockedFor(false, false, false);
     CHECK(!launchAppealDue(g));

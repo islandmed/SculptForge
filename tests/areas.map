@@ -238,6 +238,7 @@ test_process_signals        ai
 test_video_encoder          ai
 test_update_check           ai
 test_self_update            ai
+test_member_key             ai
 test_splat_train            ai
 test_studio_*               ai
 test_i18n                   site
@@ -398,6 +399,7 @@ src/core/DiscordPresence*          ai
 src/core/MemberBuilds*             ai
 src/core/Keychain*                 ai
 src/core/Ed25519*                  ai
+src/core/MemberKey*                ai
 src/core/Sha256*                   ai
 src/core/Guide*                    site
 src/core/WhatsNew*                 site
