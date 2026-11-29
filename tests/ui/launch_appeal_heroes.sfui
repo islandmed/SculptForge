@@ -1,5 +1,5 @@
 # The launch appeal's two pictures take turns, one per launch it opens in (Support.h nextAppealHero, the pref appeal_hero):
-# the silver lion first, then fxrtst's Cyclops with his credit on it, then the lion again. Classic look; CMake runs it at
+# the silver lion first, then fxrtst's Cyclops with their credit on it, then the lion again. Classic look; CMake runs it at
 # 1280 and on a tablet (2560 x 1600).
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3

@@ -644,7 +644,7 @@ TEST(launch_appeal_heroes_take_turns_per_launch) {
         CHECK(hero == launch % 2);
         last = hero;
     }
-    // The credit is on fxrtst's picture only, word for word (his consent covers this panel).
+    // The credit is on fxrtst's picture only, word for word (their consent covers this panel).
     CHECK(std::string(kCyclopsCaption) == "Cyclops by fxrtst");
     const AppealLayout& l = appealLayout();
     CHECK(!l.heroes[0].caption && !l.heroes[1].caption); // (the app sets the pictures and the credit; tests see none)

@@ -176,7 +176,7 @@ const AppealLayout& appLayout() {
         AppealLayout x = appealLayout();
         x.heroes[0].bytes = assets::appealHero; // the silver lion (our render)
         x.heroes[0].size = size_t(assets::appealHero_size);
-        x.heroes[1].bytes = assets::appealHeroCyclops; // fxrtst's Cyclops, with his credit (his consent: this panel only)
+        x.heroes[1].bytes = assets::appealHeroCyclops; // fxrtst's Cyclops, with their credit (their consent: this panel only)
         x.heroes[1].size = size_t(assets::appealHeroCyclops_size);
         x.heroes[1].caption = kCyclopsCaption;
         return x;

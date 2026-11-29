@@ -498,7 +498,7 @@ if(SCULPTFORGE_BUILD_APP)
     splashWordmark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-wordmark.png # the start-up splash: wordmark and brand bust
     splashBust ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-bust.png # (StartupSplashWindow.cpp; the bust is website/press/sculptforge-bust-1024.png at 576 px, 256 colours)
     appealHero ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-lion.png # the launch appeal's picture (PanelLaunchAppeal.cpp; <= 300 KB, LaunchAppeal.h)
-    appealHeroCyclops ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-cyclops.png # its other picture, in turn: fxrtst's Cyclops (his consent: this panel only)
+    appealHeroCyclops ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-cyclops.png # its other picture, in turn: fxrtst's Cyclops (their consent: this panel only)
     bustMark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/bust/bust-256.png # the illustration: About, What's New, support card
     socialIcons ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/social/social-icons.png # the community icon strip (Welcome; tools/brand/make_social_icons.py)
     supporters ${CMAKE_CURRENT_SOURCE_DIR}/docs/supporters.txt # Help > About (never empty: it starts with comments)

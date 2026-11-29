@@ -343,7 +343,7 @@ inline const LaunchAppealCopy& launchAppealCopy(int variant) {
 inline constexpr const char* kLaunchAppealCloseTip = "Closes this. It opens again the next time you start SculptForge.";
 // The two pictures take turns, one per launch the appeal opens in: the last one shown is kept in the prefs (appeal_hero),
 // never shown yet = the silver lion first (owner 11-29). 0: the silver lion (our render); 1: fxrtst's Cyclops, shown with
-// his credit on it (his written consent covers this panel only: never the website or socials).
+// their credit on it (their written consent covers this panel only: never the website or socials).
 inline constexpr int kAppealHeroCount = 2;
 inline int nextAppealHero(int lastShown) { return lastShown == 0 ? 1 : 0; }
 inline constexpr const char* kCyclopsCaption = "Cyclops by fxrtst";
