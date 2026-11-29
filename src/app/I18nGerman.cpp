@@ -707,7 +707,7 @@ constexpr Entry kGerman[] = {
     {"Size Variation", "Größenvariation"},
     {"Guide Strength", "Führungsstärke"},
     {"Guides", "Führungen"},
-    {"Use Vertex Paint", "Vertex-Malen nutzen"},
+    {"Use Vertex Paint", "Mit Vertex-Malen"},
     {"Keep Hard Edges", "Harte Kanten behalten"},
     {"Quality Report", "Qualitätsbericht"},
     {"no curves", "keine Kurven"},

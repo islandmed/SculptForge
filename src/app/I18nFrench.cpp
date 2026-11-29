@@ -713,7 +713,7 @@ constexpr Entry kFrench[] = {
     {"Size Variation", "Variation de taille"},
     {"Guide Strength", "Force des guides"},
     {"Guides", "Guides"},
-    {"Use Vertex Paint", "Peinture de sommets"},
+    {"Use Vertex Paint", "Peinture sommets"},
     {"Keep Hard Edges", "Conserver les arêtes vives"},
     {"Quality Report", "Rapport de qualité"},
     {"no curves", "aucune courbe"},
