@@ -321,6 +321,7 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
     case SDL_EVENT_PEN_MOTION: // SDL's pen-to-mouse is off (#95): the pen is a mouse to the panel's ImGui
         io.AddMouseSourceEvent(ImGuiMouseSource_Pen);
         io.AddMousePosEvent(e.pmotion.x, e.pmotion.y);
+        p->pen.note(e.pmotion.x, e.pmotion.y, p->pen.touching, SDL_GetTicksNS());
         if (io.MouseDown[0]) result = PanelEvent::Main;
         break;
     case SDL_EVENT_PEN_DOWN:
@@ -328,7 +329,11 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
         io.AddMouseSourceEvent(ImGuiMouseSource_Pen);
         io.AddMousePosEvent(e.ptouch.x, e.ptouch.y);
         io.AddMouseButtonEvent(0, e.type == SDL_EVENT_PEN_DOWN);
+        p->pen.note(e.ptouch.x, e.ptouch.y, e.type == SDL_EVENT_PEN_DOWN, SDL_GetTicksNS());
         result = PanelEvent::Main;
+        break;
+    case SDL_EVENT_PEN_PROXIMITY_OUT: // out of range: no press is coming up
+        p->pen.release();
         break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
@@ -338,6 +343,7 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
         result = PanelEvent::Main;
         break;
     case SDL_EVENT_MOUSE_MOTION:
+        if (e.motion.which != SDL_PEN_MOUSEID) p->pen.release(); // (the mouse is the pointer again)
         ImGui_ImplSDL3_ProcessEvent(&e);
         if (e.motion.state) result = PanelEvent::Main; // a slider dragged: the view may show it (brush size)
         break;
@@ -345,6 +351,8 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_BUTTON_UP:
     case SDL_EVENT_MOUSE_WHEEL:
     case SDL_EVENT_TEXT_INPUT:
+        if ((e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) && e.button.which != SDL_PEN_MOUSEID)
+            p->pen.release();
         ImGui_ImplSDL3_ProcessEvent(&e);
         result = PanelEvent::Main;
         break;
@@ -408,6 +416,12 @@ void App::drawPanelWindow(PanelWindow& p) {
     ImGui::GetStyle() = style;
     ImGui::GetIO().FontDefault = font;
     ImGui_ImplSDL3_NewFrame();
+    // The backend just read the system cursor, which a pen isn't at: ImGui's mouse stays on the pen (UiLayout.h, PanelPen).
+    if (p.pen.owns(SDL_GetTicksNS())) {
+        ImGuiIO& pio = ImGui::GetIO();
+        pio.AddMouseSourceEvent(ImGuiMouseSource_Pen);
+        pio.AddMousePosEvent(p.pen.x, p.pen.y);
+    }
     ImGui::NewFrame();
     panelHost_ = &p;
     const float s = uiScale_;

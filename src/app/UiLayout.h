@@ -8,6 +8,7 @@
 
 #include "core/Json.h"
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -111,5 +112,20 @@ struct DisplayRect {
     int x = 0, y = 0, w = 0, h = 0;
 };
 bool panelOnDisplays(const PanelPlacement& p, const std::vector<DisplayRect>& displays);
+
+// The pen in a panel window. ImGui's SDL backend reads the system cursor at the start of every frame while it counts
+// no mouse button held, and a pen's press never reaches that count (it is no mouse button to SDL here, #95): so a pen
+// dragging a scroll bar or a slider had its position put back on the system cursor each frame, and the item was held
+// but never moved (a detached My Panel's scroll bar). The panel puts ImGui's mouse back on the pen, as the main
+// window does (keepImGuiOnPen), while the pen touches or moved a moment ago; a mouse event hands the pointer back.
+struct PanelPen {
+    float x = 0.0f, y = 0.0f;
+    bool touching = false;
+    bool seen = false;
+    uint64_t lastNs = 0;
+    void note(float px, float py, bool touch, uint64_t nowNs);
+    void release() { *this = PanelPen(); }
+    bool owns(uint64_t nowNs) const;
+};
 
 } // namespace sf
