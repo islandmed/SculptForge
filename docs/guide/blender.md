@@ -89,8 +89,8 @@ In the SculptForge tab:
   instead of resetting them. Each new face corner takes the UVs of the old surface just under it, and a new edge
   becomes a seam when it runs along an old one, so both follow the new faces only roughly: transferred UVs can stretch
   where the new faces are much bigger or smaller than the old ones, or split across new edges, and a seam can be a
-  row of edges wider or thinner than it was. Check the UV Editor after a remesh. A big mesh takes a few seconds
-  longer to receive (it is a search per face corner). Material per face and shape keys are not carried.
+  row of edges wider or thinner than it was. Check the UV Editor after a remesh. It adds about 5 seconds per million
+  face corners to the receive (a search per corner: a million quads is about 20 seconds). Material per face and shape keys are not carried.
 
 In SculptForge's **File > Blender**:
 

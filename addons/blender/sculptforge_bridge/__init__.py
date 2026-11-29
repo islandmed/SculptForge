@@ -974,7 +974,7 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
         description="When SculptForge changes an object's topology (a remesh, Add Level, Subdivide...), copy its seams "
                     "and its other UV maps onto the new faces from the closest point of the old surface, instead of "
                     "resetting them. Transferred UVs can stretch, or split across new edges, and a seam follows the "
-                    "new edges only roughly; a big mesh takes a few seconds longer to receive. Off: they are reset",
+                    "new edges only roughly; it adds about 5 s per million face corners to the receive. Off: they are reset",
         default=False)
     classic_keys: BoolProperty(
         name="Classic sculpting keys in Sculpt Mode",
