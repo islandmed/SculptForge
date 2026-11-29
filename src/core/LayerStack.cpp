@@ -412,9 +412,17 @@ void projectedTexel(const EvalContext& c, const FillProjection& proj, const Mate
     // where the neighbour belongs to another chart: the Position map there is another place on the surface), made
     // orthogonal to the geometric normal; the bitangent's side from the +v neighbour.
     const auto in = [&](int px, int py) { return px >= 0 && py >= 0 && px < c.tex.width && py < c.tex.height && c.tex.covered(px, py); };
+    // (a covered neighbour can still belong to another chart laid right beside this one: a step much longer than the
+    // other side's is a jump across the surface, and that side is left out)
+    const auto step = [&](int x0, int y0, int x1, int y1) {
+        glm::vec3 d = c.point(x1, y1) - c.point(x0, y0), e = c.point(x0, y0) - c.point(2 * x0 - x1, 2 * y0 - y1);
+        const bool otherIn = in(2 * x0 - x1, 2 * y0 - y1);
+        if (otherIn && glm::length(d) > 3.0f * glm::length(e) + 1e-12f) return e; // the far side jumped: use the near side
+        return d;
+    };
     const int xl = in(x - 1, y) ? x - 1 : x, xr = in(x + 1, y) ? x + 1 : x, yd = in(x, y - 1) ? y - 1 : y, yu = in(x, y + 1) ? y + 1 : y;
-    glm::vec3 t = c.point(xr, y) - c.point(xl, y);
-    glm::vec3 bv = c.point(x, yu) - c.point(x, yd);
+    glm::vec3 t = xr != x && xl != x ? step(x, y, xr, y) : c.point(xr, y) - c.point(xl, y);
+    glm::vec3 bv = yu != y && yd != y ? step(x, y, x, yu) : c.point(x, yu) - c.point(x, yd);
     t -= n * glm::dot(n, t);
     const float tl = glm::length(t);
     glm::vec3 T, B;
@@ -496,7 +504,7 @@ void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std
                     for (const Target& t : targets) {
                         const size_t li = size_t(ly) * kTileImageTile + size_t(lx);
                         const float maxv = t.bits == 16 ? 65535.0f : 255.0f;
-                        const std::array<float, 4>& value = planes ? projected[t.c] : t.value;
+                        const std::array<float, 4>& value = planes && x < tex.width && y < tex.height ? projected[t.c] : t.value;
                         for (int i = 0; i < t.comps; ++i) {
                             const float v = i == t.comps - 1 ? a : value[size_t(i)];
                             const uint32_t u = uint32_t(std::lround(std::clamp(v, 0.0f, 1.0f) * maxv));

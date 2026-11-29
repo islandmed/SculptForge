@@ -43,7 +43,9 @@ bool validId(const std::string& id) {
 // An image file name as the recipe may name it: a plain file name in the set's folder, nothing else.
 bool validImageName(const std::string& f) {
     if (f.empty() || f.size() > 128) return false;
-    if (f.find('/') != std::string::npos || f.find('\\') != std::string::npos || f.find("..") != std::string::npos) return false;
+    if (f.find('/') != std::string::npos || f.find('\\') != std::string::npos || f.find("..") != std::string::npos ||
+        f.find(':') != std::string::npos)
+        return false;
     if (f[0] == '.') return false;
     return true;
 }
@@ -350,8 +352,9 @@ bool removeMaterialSet(const std::string& id, std::string& error) {
         return false;
     }
     const std::string folder = set->folder, setId = set->id;
-    const fs::path lib = fs::absolute(utf8Path(materialLibraryDir()));
-    const fs::path target = fs::absolute(utf8Path(folder));
+    std::error_code cec;
+    const fs::path lib = fs::weakly_canonical(utf8Path(materialLibraryDir()), cec);
+    const fs::path target = fs::weakly_canonical(utf8Path(folder), cec);
     // Only a folder directly inside the library goes: nothing a stray recipe could point elsewhere.
     if (target.parent_path() != lib || pathString(target.filename()) != setId) {
         error = "The set's folder is not in the material library";
