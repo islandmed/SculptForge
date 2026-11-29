@@ -18,6 +18,8 @@
 #include <SDL3/SDL.h>
 
 #include <chrono>
+#include <fstream>
+#include <iterator>
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
@@ -82,14 +84,24 @@ int runAppBenchmark(BenchCommandLine cl) {
         // when the model is not in the picture (render_matrix's check on the real hardware: nightly).
         const bool renderCheck = std::getenv("SF_BENCH_RENDER_CHECK") && std::string(std::getenv("SF_BENCH_RENDER_CHECK")) == "1";
         bool checkPbr = false, checkWire = false, checkFlat = false, renderCheckFailed = false;
-        // SF_BENCH_MATSET=<set id>: the mesh wears that material set (core/MaterialSet.h, the library's or a built-in) and the
-        // orbit frames draw in the PBR view, so the cost of the triplanar material shows against a run without it.
+        // SF_BENCH_MATSET=<set id or a set's folder>: the mesh wears that material set (core/MaterialSet.h: the library's, a
+        // built-in, or a folder holding set.sfmaterial and its PNGs, which needs no library) and the orbit frames draw in the
+        // PBR view, so the cost of the triplanar material shows against a run without it.
         const char* matSetEnv = std::getenv("SF_BENCH_MATSET");
         const std::string matSetId = matSetEnv ? matSetEnv : "";
         std::shared_ptr<const MaterialSetPlanes> matSetPlanes;
         if (!matSetId.empty()) {
             std::string err;
-            matSetPlanes = materialSetPlanes(matSetId, err);
+            if (matSetId.find('/') != std::string::npos || matSetId.find('\\') != std::string::npos) {
+                std::ifstream f(matSetId + "/" + kMaterialSetFile, std::ios::binary);
+                const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+                MaterialSet set;
+                auto planes = std::make_shared<MaterialSetPlanes>();
+                if (f && parseMaterialSet(text, matSetId, set, err) && packMaterialSetPlanes(set, *planes, err)) matSetPlanes = planes;
+                else if (err.empty()) err = "cannot read " + matSetId + "/" + kMaterialSetFile;
+            } else {
+                matSetPlanes = materialSetPlanes(matSetId, err);
+            }
             if (!matSetPlanes) std::fprintf(stderr, "SF_BENCH_MATSET: %s\n", err.c_str());
         }
         auto scene = [&flat, &checkPbr, &checkWire, &checkFlat, &matSetPlanes](Mesh& m) {
