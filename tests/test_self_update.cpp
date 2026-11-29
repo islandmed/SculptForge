@@ -1234,19 +1234,25 @@ TEST(self_update_mac_real_flow) {
     CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
     CHECK(!fs::exists(d.staged) && !fs::exists(s.note));
 
-    // 6. A quarantined image (a browser download put in the cache by hand; the app's own download never is, step 2):
-    //    hdiutil marks the mounted files and ditto keeps the mark, so the installed bundle carries it and Gatekeeper
-    //    would ask at its first start. The install itself runs the same checks and goes through. (Measured on the
-    //    macos-15 runner 11-29; if a macOS release stops passing it on, this line says so.)
+    // 6. A quarantined image (a browser download put in the cache by hand; the app's own download never is, step 2).
+    //    DELIBERATE (cto 11-29): the updater never strips com.apple.quarantine. It is the user's Gatekeeper protection and
+    //    an update must not launder it: hdiutil marks the mounted files and ditto keeps the mark (measured on the
+    //    macos-15 runner), so either the install is refused with the old version untouched, or the new bundle carries
+    //    the mark and Gatekeeper asks at its first start. Never an unmarked bundle out of a marked image.
     stageAgain();
     const std::string q = "0083;00000000;Safari;";
     CHECK(::setxattr(d.staged.c_str(), kQuarantine, q.data(), q.size(), 0, 0) == 0 && hasXattr(d.staged, kQuarantine));
-    CHECK(installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && error.empty());
-    CHECK(marker(s.install.target) == "new version");
-    const bool carried = hasXattr(s.install.target, kQuarantine) || hasXattr(exe, kQuarantine);
-    if (!carried) std::fprintf(stderr, "self_update_mac_real_flow: a quarantined image no longer quarantines the installed bundle\n");
-    CHECK(carried);
-    confirmStarted(s.note);
+    const bool installed = installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error);
+    std::fprintf(stderr, "self_update_mac_real_flow: from a quarantined image: %s%s\n", installed ? "installed" : "refused: ",
+                 installed ? "" : error.c_str());
+    if (installed) {
+        CHECK(marker(s.install.target) == "new version");
+        CHECK(hasXattr(s.install.target, kQuarantine) || hasXattr(exe, kQuarantine)); // the mark went with it
+        confirmStarted(s.note);
+    } else {
+        CHECK(!error.empty() && marker(s.install.target) == "old version" && !fs::exists(s.install.target + ".new"));
+        CHECK(!fs::exists(d.staged) && !fs::exists(s.note) && !fs::exists(mountPath(s.install, "99.0.0")));
+    }
     CHECK(!fs::exists(s.note) && s.applications() == std::vector<std::string>({"SculptForge.app"}));
 }
 #endif
