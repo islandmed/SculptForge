@@ -281,11 +281,8 @@ struct TrackedRequest {
     TrackedRequest& operator=(const TrackedRequest&) = delete;
 };
 
-} // namespace
-
-HttpResponse httpRequestStream(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
-                               const std::string& body, int timeoutSeconds,
-                               const std::function<bool(const char*, size_t)>& onData) {
+HttpResponse streamWin(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
+                       const std::string& body, int timeoutSeconds, const std::function<bool(const char*, size_t)>& onData) {
     HttpResponse r;
     if (refused(url, r)) return r;
     ++gRequests;
@@ -352,6 +349,17 @@ HttpResponse httpRequestStream(const std::string& method, const std::string& url
     return r;
 }
 
+} // namespace
+
+// A request ended by cancelling (its handle closed under it) says so, not the transport error it ran into.
+HttpResponse httpRequestStream(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
+                               const std::string& body, int timeoutSeconds,
+                               const std::function<bool(const char*, size_t)>& onData) {
+    HttpResponse r = streamWin(method, url, headers, body, timeoutSeconds, onData);
+    if (cancelled()) r.error = "cancelled";
+    return r;
+}
+
 namespace {
 
 std::string narrow(const std::wstring& w) {
@@ -362,9 +370,9 @@ std::string narrow(const std::wstring& w) {
     return s;
 }
 
-HttpResponse getOnce(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
-                     const std::string& body, int stallSeconds, const std::function<bool(const char*, size_t)>& onData,
-                     const std::function<bool(uint64_t, uint64_t)>& onProgress, std::string& location) {
+HttpResponse getOnceWin(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
+                        const std::string& body, int stallSeconds, const std::function<bool(const char*, size_t)>& onData,
+                        const std::function<bool(uint64_t, uint64_t)>& onProgress, std::string& location) {
     if (HttpResponse no; refused(url, no)) return no; // studio mode: every hop of a redirect chain is checked
     ++gRequests;
     HttpResponse r;
@@ -457,6 +465,14 @@ HttpResponse getOnce(const std::string& method, const std::string& url, const st
             break;
         }
     }
+    return r;
+}
+
+HttpResponse getOnce(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
+                     const std::string& body, int stallSeconds, const std::function<bool(const char*, size_t)>& onData,
+                     const std::function<bool(uint64_t, uint64_t)>& onProgress, std::string& location) {
+    HttpResponse r = getOnceWin(method, url, headers, body, stallSeconds, onData, onProgress, location);
+    if (cancelled()) r.error = "cancelled", location.clear();
     return r;
 }
 
