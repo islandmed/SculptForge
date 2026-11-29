@@ -1,0 +1,58 @@
+name: Probe
+
+on:
+  push:
+    branches: [ci/mac-focus-probe-before]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+      CCACHE_DEPEND: 'true'
+      SF_DEPS_CACHE: .deps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-ci-macos.${{ github.sha }}
+          restore-keys: ccache-ci-macos.
+      - run: |
+          tar xzf "$(tools/ci/fetch.sh https://github.com/ccache/ccache/releases/download/v4.14.2/ccache-4.14.2-darwin.tar.gz \
+            cf240009630b605b775c7c5c7b7105a3b196c79f31af322c1557969aa28003fc)" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/ccache-4.14.2-darwin" >> "$GITHUB_PATH"
+      - run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --config Release --parallel 4 --target sculptforge
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-ci-macos.${{ github.sha }}
+      - name: Render matrix + Micro 4 strokes (Cocoa + Apple Software Renderer)
+        run: |
+          set +e
+          app=build/SculptForge.app/Contents/MacOS/SculptForge
+          for s in tests/render_matrix/matrix.sfui tests/ui/micro4_clay_move.sfui; do
+            n=$(basename $s .sfui); echo "===== $n"
+            SF_NO_UPDATE_CHECK=1 perl -e 'alarm 900; exec @ARGV' "$app" --ui-test "$PWD/$s" --ui-out "$PWD/shots/$n" > run-$n.log 2>&1
+            echo "exit $?"
+            grep -E "render_cell|view_stale|FAIL|PASS|failed to build|Mesh shader|OpenGL|GL vendor" run-$n.log | head -150
+          done
+          true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-qremesh
+          path: |
+            run-*.log
+            sample-*.txt
+            shots
+          retention-days: 7
