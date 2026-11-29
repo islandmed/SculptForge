@@ -1,0 +1,24 @@
+# A vertex in several GPU clusters has several slots; after a background stroke every copy carries the same cavity bits
+# (a batch packs whole blocks, clean neighbours included: they go up with the bits they already have).
+# ctest sets SF_BACKGROUND_DABS.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+camera 0 0
+key f
+wait_idle 30
+brush_size 60
+snapshot
+wait_value gpu_cavity_copy_mismatches > -1 20000
+expect_value gpu_cavity_copy_mismatches == 0
+
+stroke 0.30 0.40 0.60 0.45 0.5
+wait_idle 30
+wait_value moved > 100 20000
+wait_value gpu_cavity_copy_mismatches > -1 20000
+expect_value gpu_cavity_copy_mismatches == 0
+
+stroke 0.30 0.60 0.60 0.65 0.5
+wait_idle 30
+wait_value gpu_cavity_copy_mismatches > -1 20000
+expect_value gpu_cavity_copy_mismatches == 0
