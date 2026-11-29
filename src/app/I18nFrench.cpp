@@ -1765,6 +1765,11 @@ constexpr Entry kFrench[] = {
      "Appliquez le côté + de la Pièce en miroir sur le côté - selon l'axe choisi et soudez la "
      "jonction en un maillage étanche. Les groupes de faces et la peinture de sommets sont conservés. "
      "Pour conserver l'autre côté, utilisez d'abord Symétrie > Symétrie."},
+    {"Visible Parts", "Pièces visibles"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.",
+     "Miroir ne retourne que cette Pièce, ou toutes les Pièces visibles autour du même plan pour que les yeux suivent la tête."},
+    {"Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too.",
+     "D'autres Pièces vont avec celle-ci (yeux, copies liées) : choisissez Pièces visibles pour les retourner aussi."},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "Retournez la Pièce selon l'axe choisi, en passant par l'origine (le plan utilisé par la "
      "symétrie et Rendre symétrique)."},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "Axe selon lequel Rendre symétrique applique le miroir (plusieurs: l'un après l'autre)."},

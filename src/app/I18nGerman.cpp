@@ -1749,6 +1749,11 @@ constexpr Entry kGerman[] = {
      "Spiegle die +-Seite des Teils über die gewählte Achse auf die --Seite und verschweiße die Naht "
      "zu einem wasserdichten Netz. Flächengruppen und Vertex-Malen werden übernommen. Um die andere "
      "Seite zu behalten, zuerst Symmetrie > Spiegeln verwenden."},
+    {"Visible Parts", "Sichtbare Teile"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.",
+     "Spiegeln dreht nur dieses Teil oder alle sichtbaren Teile an derselben Ebene, damit die Augen dem Kopf folgen."},
+    {"Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too.",
+     "Andere Teile gehören zu diesem (Augen, verknüpfte Kopien): Wähle Sichtbare Teile, um sie mitzuspiegeln."},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "Spiegle das Teil über die gewählte Achse durch den Ursprung (die Ebene, die Symmetrie und Make "
      "Symmetric verwenden)."},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "Eine Achse, über die Make Symmetric spiegelt (mehrere: nacheinander)."},

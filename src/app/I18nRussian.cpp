@@ -1687,6 +1687,11 @@ constexpr Entry kRussian[] = {
      "Отразить сторону + Части на сторону - относительно выбранной оси и сшить шов в единую "
      "герметичную сетку. Группы граней и покраска вершин переносятся вместе с ней. Чтобы сохранить "
      "другую сторону, сначала выберите Симметрия > Mirror."},
+    {"Visible Parts", "Видимые Части"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.",
+     "Отражение переворачивает только эту Часть или все видимые Части относительно одной плоскости, чтобы глаза следовали за головой."},
+    {"Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too.",
+     "Другие Части связаны с этой (глаза, связанные копии): выберите «Видимые Части», чтобы отразить и их."},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "Отразить Часть относительно выбранной оси через начало координат (плоскость, которую используют "
      "симметрия и Make Symmetric)."},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "Ось, относительно которой функция Make Symmetric выполняет отражение (если несколько: одну за "

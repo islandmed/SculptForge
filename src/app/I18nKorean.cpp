@@ -1561,6 +1561,11 @@ constexpr Entry kKorean[] = {
      "mesh. Face Groups and vertex paint come along. To keep the other side, Symmetry > Mirror first.",
      "선택한 축을 기준으로 파트의 + 쪽을 - 쪽으로 미러링하고 솔기를 웰드하여 하나의 닫힌 메시로 만듭니다. 페이스 그룹과 버텍스 페인트도 함께 반영됩니다. 반대쪽을 "
      "유지하려면 먼저 대칭 > Mirror를 사용하세요."},
+    {"Visible Parts", "표시된 파트"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.",
+     "미러는 이 파트만 뒤집거나, 표시된 모든 파트를 같은 평면 기준으로 뒤집어 눈이 머리를 따라가게 합니다."},
+    {"Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too.",
+     "이 파트와 함께 움직이는 다른 파트(눈, 연결된 복사본)가 있습니다. '표시된 파트'를 선택하면 함께 미러합니다."},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "원점을 통과하는 선택한 축을 기준으로 파트를 뒤집습니다(대칭 평면 및 Make Symmetric이 사용하는 평면)."},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "Make Symmetric이 대칭 복사할 기준 축(여러 개: 순차적으로 적용)."},
     {"An axis Mirror flips along (several: one after the other).",
