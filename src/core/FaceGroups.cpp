@@ -344,6 +344,7 @@ Mesh rebuildTriangles(const Mesh& mesh, const std::vector<uint8_t>& keep, const 
     std::vector<uint32_t> remap(ids, kUnassigned);
     std::vector<uint32_t> kept; // the source vertex of each new vertex
     Mesh out;
+    out.frame = mesh.frame; // a piece of a Part sits where the Part sits
     bool anyHidden = false;
     std::vector<uint32_t> newTriangle(mesh.hasQuads() ? nt : 0, Mesh::kNoQuad);
     for (uint32_t t = 0; t < nt; ++t) {

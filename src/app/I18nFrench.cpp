@@ -4422,6 +4422,9 @@ constexpr Entry kFrench[] = {
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Symétrie locale: symétriser et faire tourner les traits autour du centre de la Pièce active au "
      "lieu de l'origine du monde."},
+    {"Set local axes from gizmo", "Définir les axes locaux d'après le gizmo"},
+    {"Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it (Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror planes of Local symmetry take the gizmo's axes. One undo step; saved with the project.",
+     "Symétrie locale pour une tête déjà tournée (dans son fichier, ou importée tournée) : tournez le gizmo pour l'aligner (Orientation > Surface, puis Alt+glisser un anneau de rotation : le gizmo tourne, pas le modèle), puis cliquez ici. Les plans de miroir de la symétrie locale prennent les axes du gizmo. Une seule étape d'annulation ; enregistré avec le projet."},
     {"Reset local axes", "Réinitialiser les axes locaux"},
     {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
      "La symétrie locale suit la position et la rotation de la Pièce active (faire tourner toute la Pièce fait tourner ses axes) : remet ses axes sur les X, Y et Z du monde. Une seule étape d'annulation."},

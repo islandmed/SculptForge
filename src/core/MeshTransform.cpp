@@ -273,8 +273,8 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
     layer_ = layer >= 0 && layer < int(mesh.layers.size()) ? layer : -1;
     if (layer_ >= 0) invWeight_ = 1.0f / mesh.layers[size_t(layer_)].weight;
     whole_ = verts_.size() == nv && mirrors_.size() == 1 && std::all_of(level_.begin(), level_.end(), [](uint16_t l) { return l == kLevels; });
-    turnsAxes_ = whole_ && layer_ < 0;
-    axes0_ = mesh.localAxes;
+    turnsFrame_ = whole_ && layer_ < 0;
+    frame0_ = mesh.frame;
     // Recording into a layer starts from the shape as shown; otherwise from the base.
     const auto& src = layer_ >= 0 ? mesh.positions : mesh.basePositions();
     base_.resize(verts_.size());
@@ -297,12 +297,21 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
     return true;
 }
 
-// `axes` turned by `q` (about any pivot: only the turn matters), kept orthonormal over many turns.
-static glm::mat3 turnedAxes(const glm::mat3& axes, const glm::quat& q) {
-    const glm::mat3 m = glm::mat3_cast(glm::normalize(q)) * axes;
-    glm::vec3 x = glm::normalize(m[0]);
-    glm::vec3 z = glm::normalize(glm::cross(x, m[1]));
-    return glm::mat3(x, glm::cross(z, x), z);
+// `frame` after the whole Part took transform `t`: its origin goes where any point of the Part goes (a turn or scale about the
+// pivot included), the axes turn by t's rotation (kept orthonormal over many turns), the scale grows by the cube root of the
+// volume change (exactly 1 for no scaling).
+static PartFrame movedFrame(const PartFrame& frame, const MeshTransform& t) {
+    PartFrame out = frame;
+    if (t.rotate != glm::quat(1, 0, 0, 0)) {
+        const glm::mat3 m = glm::mat3_cast(glm::normalize(t.rotate)) * frame.axes;
+        const glm::vec3 x = glm::normalize(m[0]);
+        const glm::vec3 z = glm::normalize(glm::cross(x, m[1]));
+        out.axes = glm::mat3(x, glm::cross(z, x), z);
+    }
+    out.origin = t.apply(frame.origin);
+    const float volume = std::abs(t.scale.x * t.scale.y * t.scale.z);
+    if (volume != 1.0f && std::isfinite(volume) && volume > 0.0f) out.scale = frame.scale * std::cbrt(volume);
+    return out;
 }
 
 void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
@@ -367,7 +376,7 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
         }
     });
     last_ = t;
-    if (turnsAxes_) mesh.localAxes = t.rotate == glm::quat(1, 0, 0, 0) ? axes0_ : turnedAxes(axes0_, t.rotate);
+    if (turnsFrame_) mesh.frame = t.identity() ? frame0_ : movedFrame(frame0_, t);
     if (layered_) mesh.evaluate(verts_);
     // Rigidly moved normals just turn (above); recompute them only where neighbours move differently.
     if (!boundary_.empty()) mesh.updateNormals(boundary_);
@@ -376,7 +385,7 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
 }
 
 void TransformSession::writeBack(Mesh& mesh) {
-    if (turnsAxes_) mesh.localAxes = axes0_;
+    if (turnsFrame_) mesh.frame = frame0_;
     if (layer_ >= 0) {
         std::vector<glm::vec3>& d = mesh.layers[size_t(layer_)].delta;
         for (size_t i = 0; i < verts_.size(); ++i) d[verts_[i]] = deltas_[0][i];
@@ -413,7 +422,7 @@ UndoRecord TransformSession::finish(Mesh& mesh, BVH& bvh, std::string label) {
     else bvh.refit(mesh, verts_);
     r.label = std::move(label);
     r.positions.indices = verts_;
-    if (turnsAxes_ && mesh.localAxes != axes0_) r.axes = std::make_unique<glm::mat3>(axes0_);
+    if (turnsFrame_ && mesh.frame != frame0_) r.frame = std::make_unique<PartFrame>(frame0_);
     if (keepOp_) {
         auto op = std::make_shared<TransformOp>();
         op->transform = last_;
@@ -475,7 +484,7 @@ size_t transformPart(Document& doc, int index, const MeshTransform& t, bool useM
     const MeshTransform local = part.moved() ? t.inSpaceOf(part.transform) : t;
     if (mirror.local) { // the planes through this Part's centre, turned with its axes
         mirror.pivot = symmetryPivot(mesh);
-        mirror.frame = mesh.localAxes;
+        mirror.frame = mesh.frame.axes;
     }
     BVH& bvh = doc.partBvh(index);
     UndoStack& undo = doc.partUndo(index);

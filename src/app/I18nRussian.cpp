@@ -4213,6 +4213,9 @@ constexpr Entry kRussian[] = {
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Локальная симметрия: отражать и поворачивать мазки относительно центра активной Части, а не "
      "начала координат."},
+    {"Set local axes from gizmo", "Задать локальные оси по гизмо"},
+    {"Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it (Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror planes of Local symmetry take the gizmo's axes. One undo step; saved with the project.",
+     "Локальная симметрия для головы, которая уже повёрнута (в файле или при импорте): поверните гизмо по ней (Ориентация > Поверхность, затем Alt+перетаскивание кольца вращения: поворачивается гизмо, а не модель) и нажмите это. Плоскости зеркала локальной симметрии примут оси гизмо. Один шаг отмены; сохраняется в проекте."},
     {"Reset local axes", "Сбросить локальные оси"},
     {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
      "Локальная симметрия следует за положением и поворотом активной Части (поворот всей Части поворачивает и её оси): возвращает её оси к мировым X, Y и Z. Один шаг отмены."},

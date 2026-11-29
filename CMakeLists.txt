@@ -1425,6 +1425,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(color_panel_layers_2880 color_panel_layers --size 2880x1800)
     sculptforge_ui_test(local_symmetry_turned_1440 local_symmetry_turned --size 1440x900) # Local symmetry on a turned head: counts and the Reset button
     sculptforge_ui_test(local_symmetry_turned_2880 local_symmetry_turned --size 2880x1800)
+    sculptforge_ui_test(local_axes_pre_turned_1440 local_axes_pre_turned --size 1440x900) # a head already turned: Set local axes, and the saved axes
+    sculptforge_ui_test(local_axes_pre_turned_2880 local_axes_pre_turned --size 2880x1800)
     sculptforge_ui_test(color_panel_layers_menu_1440 color_panel_layers_menu --size 1440x900)
     sculptforge_ui_test(color_panel_layers_menu_2880 color_panel_layers_menu --size 2880x1800)
     sculptforge_ui_test(color_panel_layers_classic_1440 color_panel_layers_classic --size 1440x900) # off in the Classic layout

@@ -1213,6 +1213,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const Mesh& a0 = partPlacedMesh(doc, i, placedA);
                  const Mesh& b0 = partPlacedMesh(doc, i + 1, placedB);
                  Mesh merged = mergeMeshes({&a0, &b0});
+                 merged.frame = doc.mesh.frame; // (the active Part's frame: the merged Part is that Part, bigger)
                  const std::string texture = carryMergedTexturesNote({&a0, &b0}, merged, argBool(a, "keep_texture", true));
                  for (int k : {i, i + 1}) notePartLevelsDropped(doc, k); // merged at their current levels
                  const std::string name = doc.parts[size_t(i)].name, below = doc.parts[size_t(i + 1)].name;
@@ -1232,6 +1233,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (doc.parts[size_t(i)].visible) visible.push_back(i);
                  if (visible.size() < 2) return {false, "Show at least two Parts to merge"};
                  Mesh merged = mergedVisibleMesh(doc);
+                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)

@@ -445,8 +445,8 @@ glm::vec3 symmetryPivot(const Mesh& mesh) {
     if (n == 0) return glm::vec3(0.0f);
     // The box is taken in the Part's own axes (a turned Part's centre is the middle of the box round it, not round
     // its world-aligned shadow); the identity frame is the plain world box.
-    const bool turned = mesh.localAxes != glm::mat3(1.0f);
-    const glm::mat3 toFrame = glm::transpose(mesh.localAxes);
+    const bool turned = mesh.frame.axes != glm::mat3(1.0f);
+    const glm::mat3 toFrame = glm::transpose(mesh.frame.axes);
     constexpr size_t kBlock = 1 << 16;
     std::vector<AABB> boxes((n + kBlock - 1) / kBlock);
     poolFor(n, [&](size_t b, size_t e) {
@@ -459,7 +459,7 @@ glm::vec3 symmetryPivot(const Mesh& mesh) {
         all.expand(b.min);
         all.expand(b.max);
     }
-    return turned ? mesh.localAxes * all.center() : all.center();
+    return turned ? mesh.frame.axes * all.center() : all.center();
 }
 
 std::vector<size_t> symmetryInverses(std::span<const SymCopy> copies) {

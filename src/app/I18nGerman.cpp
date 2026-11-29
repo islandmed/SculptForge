@@ -4328,6 +4328,9 @@ constexpr Entry kGerman[] = {
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Lokale Symmetrie: Striche um den Mittelpunkt des aktiven Teils spiegeln und drehen statt um den "
      "Weltursprung."},
+    {"Set local axes from gizmo", "Lokale Achsen vom Gizmo übernehmen"},
+    {"Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it (Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror planes of Local symmetry take the gizmo's axes. One undo step; saved with the project.",
+     "Lokale Symmetrie für einen Kopf, der schon gedreht ist (in seiner Datei oder gedreht importiert): Drehen Sie das Gizmo passend (Ausrichtung > Oberfläche, dann Alt+Ziehen an einem Drehring: das Gizmo dreht sich, das Modell nicht) und klicken Sie hier. Die Spiegelebenen der lokalen Symmetrie übernehmen die Achsen des Gizmos. Ein Rückgängig-Schritt; wird mit dem Projekt gespeichert."},
     {"Reset local axes", "Lokale Achsen zurücksetzen"},
     {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
      "Die lokale Symmetrie folgt Position und Drehung des aktiven Teils (wird das ganze Teil gedreht, drehen sich seine Achsen mit): setzt seine Achsen auf die Welt-Achsen X, Y und Z zurück. Ein Rückgängig-Schritt."},

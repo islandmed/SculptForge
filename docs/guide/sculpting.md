@@ -947,7 +947,10 @@ isn't centred on the origin, such as a button on a jacket or a wheel on a car. T
 worked out again when you switch Parts or after an edit. Local also follows the Part's turn: when you rotate the
 whole Part (the Gizmo or `transform`, nothing masked), its mirror planes and radial axis turn with it, so a turned head
 still mirrors onto the right feature. **Reset local axes** (under **Local**) puts the planes back on the world's X, Y and
-Z, as one undo step. The turn is kept while the project is open.
+Z, as one undo step. Projects save the turn with each Part. For a head that is already turned when it reaches you (imported,
+or saved by an older version), set the planes yourself: in the Gizmo panel pick **Surface** under the orientation buttons,
+Alt+drag a rotate ring until the gizmo's axes line up with the head (the gizmo turns, the model stays), then click **Set
+local axes from gizmo** (under **Local**). It is one undo step too.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands
