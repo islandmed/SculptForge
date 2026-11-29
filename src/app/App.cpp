@@ -205,13 +205,16 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
+    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
         if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
         else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
+        timer.step("joystick, SpaceMouse");
         // Game controllers for their buttons (Controller.cpp); also not fatal.
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
+        timer.step("gamepad");
     }
 
     glWindowAttributes();
