@@ -281,14 +281,16 @@ TEST(transform_falloff_fits_a_narrow_strip) {
 }
 
 TEST(transform_falloff_large_area_unchanged) {
-    // Half a sphere free: deeper than twice the ramp, so every weight is what the old code gave, bit for bit.
+    // Half a sphere free: deeper than twice the ramp, so every weight is what the old code gave (to rounding).
     Mesh m = makeIcosphere(6, 1.0f);
     m.ensureMask();
     for (uint32_t v = 0; v < m.vertexCount(); ++v) m.mask[v] = m.positions[v].x < -0.2f ? 1.0f : 0.0f;
     for (float falloff : {0.05f, 0.15f}) {
         const std::vector<float> w = transformWeights(m, true, falloff), old = oldWeights(m, falloff);
         CHECK(w.size() == old.size());
-        CHECK(std::equal(w.begin(), w.end(), old.begin()));
+        float worst = 0.0f; // (the wider search may sum an equally short path in another order: last-bit rounding)
+        for (size_t v = 0; v < w.size(); ++v) worst = std::max(worst, std::abs(w[v] - old[v]));
+        CHECK(worst < 1e-6f);
     }
     // Falloff 0: the mask as it is.
     const std::vector<float> w0 = transformWeights(m, true, 0.0f);

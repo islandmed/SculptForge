@@ -157,13 +157,14 @@ std::vector<float> transformWeights(const Mesh& mesh, bool useMask, float fallof
                 }
             }
         }
-        // The free areas (flood fill over unmasked neighbours) and each one's ramp length.
+        // The free areas within reach of the mask (flood fill over visited unmasked neighbours) and each one's ramp:
+        // an area with an unvisited vertex is deep (beyond 2 * reach), so the fill never walks its far side.
         constexpr uint32_t kNone = std::numeric_limits<uint32_t>::max();
         std::vector<uint32_t> area(nv, kNone);
         std::vector<float> band;
         std::vector<uint32_t> stack;
         for (uint32_t s = 0; s < nv; ++s) {
-            if (mesh.mask[s] >= 0.5f || area[s] != kNone) continue;
+            if (mesh.mask[s] >= 0.5f || dist[s] == kFar || area[s] != kNone) continue;
             const uint32_t id = uint32_t(band.size());
             float depth = 0.0f;
             area[s] = id;
@@ -171,12 +172,16 @@ std::vector<float> transformWeights(const Mesh& mesh, bool useMask, float fallof
             while (!stack.empty()) {
                 const uint32_t v = stack.back();
                 stack.pop_back();
-                depth = std::max(depth, dist[v]); // kFar when unvisited: deep
-                for (uint32_t n : mesh.neighbors(v))
-                    if (mesh.mask[n] < 0.5f && area[n] == kNone) {
-                        area[n] = id;
-                        stack.push_back(n);
+                depth = std::max(depth, dist[v]);
+                for (uint32_t n : mesh.neighbors(v)) {
+                    if (mesh.mask[n] >= 0.5f || area[n] != kNone) continue;
+                    if (dist[n] == kFar) {
+                        depth = kFar;
+                        continue;
                     }
+                    area[n] = id;
+                    stack.push_back(n);
+                }
             }
             band.push_back(std::min(reach, 0.5f * depth));
         }
