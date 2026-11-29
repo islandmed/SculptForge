@@ -35,7 +35,8 @@ expect_value member_key_ok == 1
 expect_value member_key_refused == 0
 expect_value plea_blocked == 1
 expect_value member_card_verifying == 0
-expect_status Thanks, test-member-7! No more membership asks.
+expect_status Thanks, test-member-7!
+shot member_key_thanks
 expect_value supporter == 0
 launch_appeal new_launch start starts=4
 wait 0.3

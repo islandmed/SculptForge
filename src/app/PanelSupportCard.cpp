@@ -564,12 +564,18 @@ void App::drawSupportPrefs() {
 void App::drawMemberKeyField(const char* id) {
     ImGui::TextDisabled("%s", tr("No GitHub? Paste your member key from the welcome mail:"));
     const std::string field = std::string("##member_key.") + id;
-    ImGui::SetNextItemWidth(std::max(120.0f * uiScale_, ImGui::GetContentRegionAvail().x - 110.0f * uiScale_));
+    // The button beside the field, measured from its label (German and Russian run long); under it when the field would
+    // get too narrow.
+    const std::string button = std::string(tr("Use key")) + "##member_key.use." + id;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float buttonW = ImGui::CalcTextSize(button.c_str(), nullptr, true).x + style.FramePadding.x * 2.0f;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const bool beside = avail - buttonW - style.ItemSpacing.x >= 200.0f * uiScale_;
+    ImGui::SetNextItemWidth(beside ? avail - buttonW - style.ItemSpacing.x : avail);
     bool use = ImGui::InputTextWithHint(field.c_str(), tr("SFMK-..."), memberKeyInput_, sizeof memberKeyInput_,
                                         ImGuiInputTextFlags_EnterReturnsTrue);
     if (ImGui::IsItemEdited()) memberKeyError_.clear(); // (the refusal goes as soon as the key is changed)
-    ImGui::SameLine();
-    const std::string button = std::string(tr("Use key")) + "##member_key.use." + id;
+    if (beside) ImGui::SameLine();
     use = ImGui::Button(button.c_str()) || use;
     if (use && memberKeyInput_[0]) useMemberKey(memberKeyInput_);
     if (!memberKeyError_.empty()) {
@@ -599,7 +605,7 @@ bool App::useMemberKey(const char* text) {
     memberMomentPending_ = MemberMoment::None;
     supportCardQueued_ = false;
     char line[160];
-    std::snprintf(line, sizeof line, tr("Thanks, %s! No more membership asks."), supportCardPrefs_.memberKeyCode.c_str());
+    std::snprintf(line, sizeof line, tr("Thanks, %s!"), supportCardPrefs_.memberKeyCode.c_str());
     status_ = line;
     saveProjectPrefs();
     redrawIn(0.0);
