@@ -22,7 +22,10 @@ fi
 rc=0
 for apk in "$@"; do
   out=$("$signer" verify --print-certs "$apk" 2>&1) || { echo "android-verify: $apk does not verify: $out" >&2; rc=1; continue; }
-  got=$(printf '%s\n' "$out" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: *//p' | tr -d ' :' | tr 'A-F' 'a-f')
+  # (apksigner 37 prints "V3.0 Signer: certificate SHA-256 digest: <hex>" for our v3-only APKs, "V2 Signer: ..." for v2 and "Signer #1
+  # certificate SHA-256 digest: ..." for v1. Every line that names a certificate digest, in whatever block or format, is collected, and
+  # every one must be the pin: a second signer or a rotated lineage is refused, a format we do not know yields no line and is refused.)
+  got=$(printf '%s\n' "$out" | sed -En 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f: ]+)$/\1/p' | tr -d ' :' | tr 'A-F' 'a-f')
   [ -n "$got" ] || { echo "android-verify: $apk: no signer certificate in apksigner's output" >&2; rc=1; continue; }
   # (every signer must be ours: an APK with an extra signer is not ours)
   if [ "$(printf '%s\n' "$got" | grep -vxc "$pin")" -ne 0 ]; then

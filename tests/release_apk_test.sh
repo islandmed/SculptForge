@@ -169,28 +169,43 @@ reset; printf '%s\n' "$APKS" > "$S/rel/pri_insiders"
 release_apk >/dev/null || fail "failed when already uploaded"
 [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "looked again though the APKs are on the release"
 
-# 7b. scripts/android-verify.sh against a stand-in apksigner: our certificate passes; another one, an extra signer, an unsigned APK, no apksigner do not
+# 7b. scripts/android-verify.sh against a stand-in apksigner. The lines are apksigner 37.0.0's real output, copied from the dry run
+#     of the signing job with a throwaway key (11-29, run 46320285964; the digest is swapped for the pin): our APKs are v3-only and print
+#     "V3.0 Signer: certificate ...", never "Signer #1". Our certificate passes in each format; another one, an extra signer in any
+#     block (made by repeating the real line: apksigner would not sign two keys without a lineage there), an unsigned APK, a format
+#     without a digest line and no apksigner do not.
 cat > "$S/apksigner" <<'SH'
 #!/bin/sh
 [ "$1" = verify ] && [ "$2" = --print-certs ] || exit 9
+OTHER=$(printf 'ab%.0s' $(seq 1 32))
+v3() { echo "V3.0 Signer: certificate DN: CN=throwaway dry run"; echo "V3.0 Signer: certificate SHA-256 digest: $1"
+       echo "V3.0 Signer: certificate SHA-1 digest: dd641047b417a47a9211631410e77df8f03bf8f8"
+       echo "V3.0 Signer: certificate MD5 digest: 551c4f583462153f800be4a4e26c9725"; }
 case "$3" in
-  *unsigned*) echo "DOES NOT VERIFY" >&2; exit 1 ;;
-  *other*) echo "Signer #1 certificate SHA-256 digest: $(printf 'ab%.0s' $(seq 1 32))" ;;
-  *two*) echo "Signer #1 certificate SHA-256 digest: $PIN"; echo "Signer #2 certificate SHA-256 digest: $(printf 'ab%.0s' $(seq 1 32))" ;;
-  *) echo "Signer #1 certificate SHA-256 digest: $PIN" ;;
+  *unsigned*) echo "DOES NOT VERIFY" >&2; echo "ERROR: Missing META-INF/MANIFEST.MF" >&2; exit 1 ;;
+  *other*) v3 "$OTHER" ;;
+  *two*) v3 "$PIN"; v3 "$OTHER" ;;
+  *dupe*) v3 "$PIN"; v3 "$PIN" ;;
+  *v2*) echo "V2 Signer: certificate DN: CN=throwaway old"; echo "V2 Signer: certificate SHA-256 digest: $PIN" ;;
+  *v1*) echo "Signer #1 certificate DN: CN=old"; echo "Signer #1 certificate SHA-256 digest: $PIN" ;;
+  *nocert*) echo "Verifies" ;;
+  *) v3 "$PIN" ;;
 esac
 SH
 chmod +x "$S/apksigner"
 export PIN; PIN=$(tr -d ' :\n' < "$ROOT/scripts/android-cert.sha256" | tr 'A-F' 'a-f')
 [ "${#PIN}" -eq 64 ] || fail "scripts/android-cert.sha256 is not a SHA-256"
-: > "$S/ours.apk"; : > "$S/other.apk"; : > "$S/two.apk"; : > "$S/unsigned.apk"
+: > "$S/ours.apk"; : > "$S/v1.apk"; : > "$S/v2.apk"; : > "$S/nocert.apk"; : > "$S/dupe.apk"; : > "$S/other.apk"; : > "$S/two.apk"; : > "$S/unsigned.apk"
 v() { APKSIGNER=$S/apksigner "$ROOT/scripts/android-verify.sh" "$@" 2>&1; }
-v "$S/ours.apk" >/dev/null || fail "our key was refused"
+v "$S/ours.apk" >/dev/null || fail "our key was refused (v3 format)"
+v "$S/v2.apk" "$S/v1.apk" "$S/dupe.apk" >/dev/null || fail "our key was refused in the v2 / v1 / repeated-block format"
+v "$S/nocert.apk" >/dev/null && fail "an APK without a digest line passed"
 v "$S/ours.apk" "$S/other.apk" >/dev/null && fail "another key passed"
 v "$S/two.apk" >/dev/null && fail "an extra signer passed"
 v "$S/unsigned.apk" >/dev/null && fail "an unsigned APK passed"
 (PATH=/usr/bin:/bin ANDROID_HOME= APKSIGNER= "$ROOT/scripts/android-verify.sh" "$S/ours.apk" >/dev/null 2>&1) && fail "passed without apksigner"
 { v "$S/other.apk" || true; } | grep -q "NOT signed with the SculptForge Android key" || fail "no clear message on a mismatch"
+{ v "$S/two.apk" || true; } | grep -q "NOT signed with the SculptForge Android key" || fail "no clear message on a second signer"
 
 # 8. release_ready (just before release_apk): a beta's files carry the base version's names, which the desktop install
 #    scripts' check would refuse; a beta skips that check (0.12.13-beta.1 stopped there), a stable release still runs it.

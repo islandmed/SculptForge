@@ -68,7 +68,7 @@ and you can compare it with the one in the APK on a computer that has the Androi
 apksigner verify --print-certs SculptForge-android.apk
 ```
 
-The line `Signer #1 certificate SHA-256 digest` must match the fingerprint above, without the colons. If it doesn't, don't
+The line `V3.0 Signer: certificate SHA-256 digest` must match the fingerprint above, without the colons. If it doesn't, don't
 install the file and tell us on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
 The app checks once a day whether a newer version is out and, if so, shows a banner with a link to this download page;
