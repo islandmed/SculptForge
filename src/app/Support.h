@@ -10,6 +10,7 @@
 #pragma once
 
 #include "core/Json.h"
+#include "core/MemberKey.h"
 #include "core/UpdateCheck.h"
 
 #include <algorithm>
@@ -235,7 +236,36 @@ struct SupportCardPrefs {
     int64_t appealHiddenUntil = 0; // "I'm already a member" without a sign-in: no launch appeal before this (0: none)
     bool updateOwed = false;     // the appeal took the update card's place: that small card shows at the next start
     SupportFeed feed;            // the last update check's "support" block (the card's honest line)
+    std::string memberKey;       // the pasted member key's text ("member_key"; kept as it is, re-verified at each start)
+    std::string memberKeyCode;   // its member code once verified this run ("": no genuine key). Never saved, never sent.
 };
+
+// --- The offline member key (core/MemberKey.h): a member without a GitHub sign-in pastes the key from the welcome mail ---
+// A genuine key makes this computer a member's for good (App::pleaBlocked), checked again at every start, so a stored key
+// edited to anything else counts as no key. "" when `text` is a genuine key (stored in its canonical form), else why not;
+// a refused key changes nothing.
+// (`publicKey` null: the compiled-in key; UI tests and unit tests pass a throwaway one.)
+inline std::string verifyMemberKey(std::string_view text, int today, const uint8_t* publicKey, memberkey::MemberKey& k) {
+    return publicKey ? memberkey::verify(text, today, publicKey, k) : memberkey::verify(text, today, k);
+}
+inline std::string acceptMemberKey(SupportCardPrefs& p, std::string_view text, int today, const uint8_t* publicKey = nullptr) {
+    memberkey::MemberKey k;
+    if (std::string err = verifyMemberKey(text, today, publicKey, k); !err.empty()) return err;
+    std::vector<uint8_t> bytes;
+    memberkey::decodeText(text, bytes);
+    p.memberKey = memberkey::encodeText(bytes);
+    p.memberKeyCode = k.code;
+    return "";
+}
+// The stored key at start: counts only when it still verifies. The text is kept either way (a computer whose date is
+// wrong today keeps a genuine key for when it is right), up to the parser's limit.
+inline void restoreMemberKey(SupportCardPrefs& p, std::string_view stored, int today, const uint8_t* publicKey = nullptr) {
+    p.memberKey = stored.size() <= memberkey::kMemberKeyMaxText ? std::string(stored) : std::string();
+    memberkey::MemberKey k;
+    p.memberKeyCode = verifyMemberKey(p.memberKey, today, publicKey, k).empty() ? k.code : std::string();
+}
+// A member on this computer: a verified sign-in (supporter) or a genuine member key.
+inline bool memberByPrefs(const SupportCardPrefs& p) { return p.supporter || !p.memberKeyCode.empty(); }
 
 // The appeal card: one short note at startup, once per app version, from the second start on. Never for a member or a
 // Studio build, with update checks off (a package manager's build, the policy, SF_NO_UPDATE_CHECK, an app-store build) or

@@ -162,6 +162,7 @@ add_library(sculptforge_core STATIC
   src/core/PathStroke.cpp
   src/core/Sha256.cpp
   src/core/Ed25519.cpp
+  src/core/MemberKey.cpp
   src/core/SelfUpdate.cpp
   src/core/MemberBuilds.cpp
   src/core/Keychain.cpp

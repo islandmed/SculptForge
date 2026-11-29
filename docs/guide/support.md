@@ -44,6 +44,11 @@ browser, for you to edit, send or cancel.
 Members never see it. **I'm already a member** signs in with GitHub (as member builds do) and hides it for good. If
 the sign-in doesn't go through (cancelled, or the account isn't on the member list yet), it stays away for 30 days.
 
+No GitHub account? Your welcome mail has a **member key** (it starts with SFMK-). Click **I'm already a member**, paste
+the key into the field under the sign-in and click **Use key**: SculptForge thanks you by your member code and no
+membership ask shows again on that computer. The key is checked on your computer, with nothing sent, and it is also in
+**Edit > Preferences > Support**. If a key doesn't work, paste the whole key from the mail, or reply to that mail.
+
 It also stays away for half an hour after SculptForge closed unexpectedly, so you can get your work back first. The
 app counts nothing about it and sends nothing.
 

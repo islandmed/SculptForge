@@ -7350,6 +7350,19 @@ constexpr Entry kJapanese[] = {
      "これを閉じます。次回 SculptForge を起動したときに再度開きます。"},
     {"A membership panel opens each time you start SculptForge. Members never see it: if you have joined, use I'm already a member.",
      "SculptForge を起動するたびにメンバーシップ パネルが開きます。メンバーには表示されません。すでにご登録済みの場合は、すでにメンバーですを使用してください。"},
+    // The offline member key (PanelSupportCard.cpp drawMemberKeyField)
+    {"No GitHub? Paste your member key from the welcome mail:",
+     "GitHub がない場合は、ウェルカムメールのメンバーキーを貼り付けてください:"},
+    {"Use key",
+     "キーを使用"},
+    {"Thanks, %s! No more membership asks.",
+     "%s さん、ありがとうございます！メンバーシップの通知はもう表示されません。"},
+    {"Thanks, %s! Your member key is on this computer: no membership asks show.",
+     "%s さん、ありがとうございます！このコンピュータにメンバーキーがあるため、メンバーシップの通知は表示されません。"},
+    {"That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.",
+     "キーが無効です。ウェルカムメールのキーをすべて貼り付けるか、そのメールに返信してください。"},
+    {"That key is dated after today: check this computer's date.",
+     "キーの日付が今日より後です。このコンピュータの日付を確認してください。"},
 };
 
 } // namespace

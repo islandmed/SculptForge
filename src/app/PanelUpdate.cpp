@@ -674,6 +674,13 @@ void App::finishMemberSignInForTest(member::SignInResult result) {
     memberSignIn_->done = true;
 }
 
+// Ends a sign-in in progress without its answer (a member key was pasted meanwhile: nothing left to ask GitHub).
+void App::dropMemberSignIn() {
+    memberSignInDone_ = nullptr;
+    if (memberSignIn_) memberSignIn_->cancel = true;
+    memberSignIn_.reset();
+}
+
 void App::memberSignOut() {
     if (memberSignIn_) memberSignIn_->cancel = true;
     memberSignIn_.reset();

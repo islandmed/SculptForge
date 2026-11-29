@@ -6140,6 +6140,19 @@ constexpr Entry kTraditionalChinese[] = {
      "關閉此視窗。下次啟動 SculptForge 時會再次開啟。"},
     {"A membership panel opens each time you start SculptForge. Members never see it: if you have joined, use I'm already a member.",
      "每次啟動 SculptForge 時都會開啟會員面板。會員永遠不會看到它：如果您已經加入，請使用我已經是會員。"},
+    // The offline member key (PanelSupportCard.cpp drawMemberKeyField)
+    {"No GitHub? Paste your member key from the welcome mail:",
+     "沒有 GitHub？請貼上歡迎信中的會員金鑰："},
+    {"Use key",
+     "使用金鑰"},
+    {"Thanks, %s! No more membership asks.",
+     "謝謝，%s！不會再顯示會員提示。"},
+    {"Thanks, %s! Your member key is on this computer: no membership asks show.",
+     "謝謝，%s！這台電腦上已有你的會員金鑰：不會顯示會員提示。"},
+    {"That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.",
+     "該金鑰無效。請貼上歡迎信中的完整金鑰，或直接回覆該信件。"},
+    {"That key is dated after today: check this computer's date.",
+     "該金鑰的日期在今天之後：請檢查這台電腦的日期。"},
 };
 
 } // namespace

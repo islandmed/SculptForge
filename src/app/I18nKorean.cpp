@@ -6506,6 +6506,19 @@ constexpr Entry kKorean[] = {
      "이 창을 닫습니다. 다음에 SculptForge를 시작할 때 다시 열립니다."},
     {"A membership panel opens each time you start SculptForge. Members never see it: if you have joined, use I'm already a member.",
      "SculptForge를 시작할 때마다 멤버십 패널이 열립니다. 멤버에게는 표시되지 않습니다. 이미 가입하셨다면 이미 멤버입니다를 사용하세요."},
+    // The offline member key (PanelSupportCard.cpp drawMemberKeyField)
+    {"No GitHub? Paste your member key from the welcome mail:",
+     "GitHub이 없나요? 환영 이메일의 멤버 키를 붙여넣으세요:"},
+    {"Use key",
+     "키 사용"},
+    {"Thanks, %s! No more membership asks.",
+     "감사합니다, %s님! 더 이상 멤버십 알림이 없습니다."},
+    {"Thanks, %s! Your member key is on this computer: no membership asks show.",
+     "감사합니다, %s님! 이 컴퓨터에 멤버 키가 있어 멤버십 알림이 표시되지 않습니다."},
+    {"That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.",
+     "키가 작동하지 않았습니다. 환영 이메일의 키 전체를 붙여넣거나 그 이메일에 답장하세요."},
+    {"That key is dated after today: check this computer's date.",
+     "키 날짜가 오늘 이후입니다. 이 컴퓨터의 날짜를 확인하세요."},
 };
 
 } // namespace

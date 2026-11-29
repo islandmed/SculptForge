@@ -6634,6 +6634,19 @@ constexpr Entry kSpanish[] = {
      "Cierra esto. Se volverá a abrir la próxima vez que inicies SculptForge."},
     {"A membership panel opens each time you start SculptForge. Members never see it: if you have joined, use I'm already a member.",
      "Un panel de membresía se abre cada vez que inicias SculptForge. Los miembros nunca lo ven: si ya te has unido, usa Ya soy miembro."},
+    // The offline member key (PanelSupportCard.cpp drawMemberKeyField)
+    {"No GitHub? Paste your member key from the welcome mail:",
+     "¿No tienes GitHub? Pega tu clave de miembro del correo de bienvenida:"},
+    {"Use key",
+     "Usar clave"},
+    {"Thanks, %s! No more membership asks.",
+     "¡Gracias, %s! No habrá más avisos de membresía."},
+    {"Thanks, %s! Your member key is on this computer: no membership asks show.",
+     "¡Gracias, %s! Tu clave de miembro está en este ordenador: no se muestran avisos de membresía."},
+    {"That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.",
+     "Esa clave no funcionó. Pega la clave completa del correo de bienvenida o responde a ese correo."},
+    {"That key is dated after today: check this computer's date.",
+     "Esa clave tiene una fecha posterior a hoy: revisa la fecha de este ordenador."},
 };
 
 } // namespace

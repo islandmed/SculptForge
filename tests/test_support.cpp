@@ -542,6 +542,15 @@ TEST(launch_appeal_gate_variant_and_crash_skip) {
     // Members never: verified, signed in for member builds, a Studio build.
     CHECK(pleaBlockedFor(true, false, false) && pleaBlockedFor(false, true, false) && pleaBlockedFor(false, false, true));
     CHECK(pleaBlockedFor(false, false, false) == !kExternalPaymentLinks);
+    // A member key verified this run counts as a member (memberByPrefs, App::pleaBlocked); a stored text alone doesn't.
+    SupportCardPrefs keyed;
+    keyed.memberKey = "SFMK-anything";
+    CHECK(!memberByPrefs(keyed));
+    keyed.memberKeyCode = "a-member";
+    CHECK(memberByPrefs(keyed));
+    LaunchAppealGate k;
+    k.blocked = pleaBlockedFor(memberByPrefs(keyed), false, false);
+    CHECK(!launchAppealDue(k));
     // The copy takes turns with the starts counted on this computer.
     CHECK(launchAppealVariant(0) == 0 && launchAppealVariant(1) == 1 && launchAppealVariant(2) == 2 && launchAppealVariant(3) == 0);
     CHECK(launchAppealVariant(-1) == 2 && launchAppealVariant(100000000) == 100000000 % 3);

@@ -92,6 +92,9 @@
 //                            the member preference; `crash_recent` a crash under half an hour ago; `new_launch` forgets
 //                            that it showed (the next launch); days=N the clock N days on. support_card and member_card test the cards it replaces
 //                            (they turn it off)
+//   member_key test_key=HEX | stored=TEXT | restart   the offline member key (core/MemberKey.h): `test_key` checks keys
+//                            against a throwaway public key instead of ours; `stored` sets the saved key text as an edited
+//                            preference would; `restart` verifies the saved text again as a start does
 //   member_card appeal starts=N      the appeal card's startup check (once per version, from the 2nd start)
 //   member_card update_appeal starts=N   the same start after an update: the update moment, then the appeal check
 //   member_card restart              the next start: the update moment (owed since the appeal) and the appeal check again
@@ -124,7 +127,8 @@
 //                            whats_new_contents / whats_new_expanded (its guide chapter: contents entries, open sections),
 //                            custom_brush_active (a custom brush is the active one),
 //                            member_card_open / member_card_pending / member_card_verifying / member_signed_in /
-//                            supporter (the membership cards, Support.h),
+//                            supporter (the membership cards, Support.h), member_key_ok / member_key_refused (a genuine
+//                            member key verified; the field's refusal showing), plea_blocked (no membership ask at all),
 //                            featured_shown / featured_watch_requests (the welcome's featured creator card has an entry; Watch clicks),
 //                            model_screen_x / model_screen_y (px of the scene's centre from the canvas's top-left),
 //                            last_stroke_x / last_stroke_y (window px of where the last stroke landed; -1: none),
@@ -1692,6 +1696,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_expanded") return double(app_.guide_.whatsNewExpanded());
     if (name == "custom_brush_active") return app_.doc_.activeBrush >= 0 && !app_.paintMode_ ? 1.0 : 0.0;
     if (name == "supporter") return app_.supportCardPrefs_.supporter ? 1.0 : 0.0;
+    // The offline member key: a genuine one verified this run (1), the field's refusal showing (1), the plea blocked.
+    if (name == "member_key_ok") return app_.supportCardPrefs_.memberKeyCode.empty() ? 0.0 : 1.0;
+    if (name == "member_key_refused") return app_.memberKeyError_.empty() ? 0.0 : 1.0;
+    if (name == "plea_blocked") return app_.pleaBlocked() ? 1.0 : 0.0;
     // The small membership card (Support.h): open (1), the sign-in running from it, member builds signed in.
     if (name == "member_card_open") return app_.memberCard_ != MemberMoment::None ? 1.0 : 0.0;
     if (name == "appeal_open") return app_.appealOpen_ ? 1.0 : 0.0;
@@ -2491,7 +2499,7 @@ enum class StepVerb { None,
     Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
-    GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, Wait, WaitReal,
+    GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -2579,6 +2587,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"launch_appeal", StepVerb::LaunchAppeal},
         {"member_card", StepVerb::MemberCard},
         {"member_sign_in", StepVerb::MemberSignIn},
+        {"member_key", StepVerb::MemberKey},
         {"wait", StepVerb::Wait},
         {"wait_real", StepVerb::WaitReal},
         {"wait_idle", StepVerb::WaitIdle},
@@ -4561,6 +4570,36 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 return;
             }
             app_.finishMemberSignInForTest(result);
+        });
+        break;
+    }
+    case StepVerb::MemberKey: {
+        if (!need(1)) return false;
+        std::vector<uint8_t> key;
+        std::string stored;
+        bool setStored = false, restart = false;
+        for (size_t i = 1; i < w.size(); ++i) {
+            if (w[i].rfind("test_key=", 0) == 0) {
+                key.resize(32);
+                if (!update::parseHexKey(w[i].substr(9), key.data())) {
+                    error = "member_key: test_key needs 64 hex digits";
+                    return false;
+                }
+            } else if (w[i].rfind("stored=", 0) == 0) {
+                stored = w[i].substr(7), setStored = true;
+            } else if (w[i] == "restart") {
+                restart = true;
+            } else {
+                error = "member_key: unknown option '" + w[i] + "'";
+                return false;
+            }
+        }
+        run([this, key, stored, setStored, restart] {
+            if (!key.empty()) app_.memberKeyTestPublic_ = key;
+            if (setStored) app_.supportCardPrefs_.memberKey = stored;
+            if (restart || setStored)
+                restoreMemberKey(app_.supportCardPrefs_, app_.supportCardPrefs_.memberKey,
+                                 memberkey::dayFromUnix(app_.memberClock()), app_.memberKeyPublic());
         });
         break;
     }
