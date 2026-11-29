@@ -3993,6 +3993,7 @@ void App::syncScene() {
             std::string err;
             scene.back().materialPlanes = materialSetPlanes(s.materialSet.id, err);
             scene.back().materialParams = {s.materialSet.tileScale, s.materialSet.rotation, s.materialSet.blendSharpness};
+            scene.back().materialFrame = mesh->frame;
             if (!scene.back().materialPlanes && materialSetWarned_ != s.materialSet.id) {
                 status_ = "Material set " + s.materialSet.id + " on " + s.name + ": " + err;
                 materialSetWarned_ = s.materialSet.id;

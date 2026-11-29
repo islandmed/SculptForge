@@ -26,6 +26,11 @@ run material_set action=apply name=fixture_set tile_scale=1.5
 wait 0.3
 matset_check mean=3 p99=12
 shot material-set-cube
+# Moved and turned as a whole (the transform command, as the Gizmo does): the set follows the Part's frame, and the
+# shader still matches the reference, which reads the same frame.
+run transform translate=0.3,0.1,-0.2 rotate=0,45,20
+wait 0.3
+matset_check mean=3 p99=12
 run part_visibility index=0 visible=true
 
 # apply / set / remove: one undo step each, the GPU copy stays while any Part wears the set.
@@ -47,7 +52,8 @@ wait 0.3
 expect_value material_sets_gpu == 0
 run material_set action=apply name=fixture_set
 
-# Saved with the project, read back.
+# Saved with the project (the Part's frame too, a moved sphere), read back.
+run transform translate=0.25,0,0.1
 run save_project path=sf_ui_material_set.sfproj
 run new_sphere subdivisions=2
 wait 0.3
@@ -55,6 +61,7 @@ expect_value material_sets_gpu == 0
 run open_project path=sf_ui_material_set.sfproj
 wait 0.3
 expect_value material_sets_gpu == 1
+matset_check mean=3 p99=12
 
 # Bake to texture: UVs and a texture first; the set becomes a Fill layer and leaves the Part.
 run uv_auto resolution=1024

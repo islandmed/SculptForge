@@ -22,6 +22,8 @@
 #include "core/TextureProjection.h"
 #include "core/UndoBatch.h"
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -449,4 +451,46 @@ TEST(material_set_bake_round_trip) {
     // Undo brings the set back and takes the layer away; redo the other way.
     CHECK(undoStepOrBatch(doc) && part.materialSet == worn && doc.mesh.texture->layers.empty());
     CHECK(redoStepOrBatch(doc) && part.materialSet.empty() && doc.mesh.texture->layers.size() == 1);
+}
+
+TEST(material_set_frame_follows_the_part_invariant) {
+    // Sampling in a Part frame (turned, moved, scaled) at the carried point and normal gives the identity frame's sample
+    // at the original point, with the normal carried the same way: a moved or turned Part keeps its material.
+    MaterialSetPlanes planes;
+    planes.width = planes.height = 16;
+    const size_t n = 16 * 16 * 4;
+    planes.color.resize(n), planes.orm.resize(n), planes.normal.resize(n);
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) {
+            const size_t i = (size_t(y) * 16 + size_t(x)) * 4;
+            planes.color[i] = uint8_t(std::lround(127.5 + 127.5 * std::sin(2.0 * 3.14159265 * (x + 0.5) / 16.0)));
+            planes.color[i + 1] = uint8_t(std::lround(127.5 + 127.5 * std::sin(2.0 * 3.14159265 * (y + 0.5) / 16.0)));
+            planes.color[i + 2] = 100, planes.color[i + 3] = 255;
+            planes.orm[i] = 255, planes.orm[i + 1] = 80, planes.orm[i + 2] = 0, planes.orm[i + 3] = 255;
+            planes.normal[i] = 204, planes.normal[i + 1] = 128, planes.normal[i + 2] = 229, planes.normal[i + 3] = 255; // tilted
+        }
+    const TriplanarParams params{0.7f, 15.0f, 5.0f};
+    PartFrame f;
+    f.axes = glm::mat3_cast(glm::angleAxis(glm::radians(40.0f), glm::normalize(glm::vec3(0.3f, 1.0f, 0.2f))));
+    f.origin = glm::vec3(0.4f, -0.2f, 0.9f);
+    f.scale = 1.7f;
+    CHECK(!f.identity() && PartFrame().identity());
+    const Mesh sphere = makeIcosphere(3);
+    float maxColor = 0.0f, maxNormal = 0.0f, maxOrm = 0.0f;
+    for (size_t v = 0; v < sphere.vertexCount(); v += 3) {
+        const glm::vec3 p = sphere.positions[v] * 0.8f, nn = glm::normalize(sphere.positions[v]);
+        const ProjectedMaterial a = sampleTriplanar(planes, params, p, nn);
+        const glm::vec3 pc = f.axes * (p * f.scale) + f.origin, nc = f.axes * nn; // the Part carried by the frame
+        const ProjectedMaterial b = sampleTriplanar(planes, params, pc, nc, &f);
+        maxColor = std::max(maxColor, glm::length(a.color - b.color));
+        maxOrm = std::max(maxOrm, std::abs(a.roughness - b.roughness));
+        maxNormal = std::max(maxNormal, glm::length(f.axes * a.normal - b.normal));
+    }
+    std::printf("  frame follow: colour %.5f, roughness %.5f, normal %.5f\n", maxColor, maxOrm, maxNormal);
+    CHECK(maxColor < 2e-4f && maxOrm < 1e-5f && maxNormal < 1e-4f);
+    // The local matrix the shader gets agrees with the sampler's arithmetic.
+    const glm::mat4 local = projectionLocalMatrix(f);
+    const glm::vec3 q(0.3f, 1.2f, -0.4f);
+    const glm::vec3 viaMatrix = glm::vec3(local * glm::vec4(q, 1.0f)), direct = glm::transpose(f.axes) * (q - f.origin) / f.scale;
+    CHECK(glm::length(viaMatrix - direct) < 1e-5f);
 }

@@ -400,7 +400,7 @@ void projectedTexel(const EvalContext& c, const FillProjection& proj, const Mate
     const float nl = glm::length(n);
     n = nl > 1e-6f ? n / nl : glm::vec3(0, 1, 0);
     const TriplanarParams params{proj.tileScale, proj.rotation, proj.blendSharpness};
-    const ProjectedMaterial m = sampleTriplanar(planes, params, p, n);
+    const ProjectedMaterial m = sampleTriplanar(planes, params, p, n, &proj.frame);
     BrushMaterial b;
     b.color = m.color;
     b.roughness = m.roughness;
@@ -714,6 +714,16 @@ Json fillLayerJson(const FillLayer& f) {
         pr.set("tile_scale", double(f.projection->tileScale));
         pr.set("rotation", double(f.projection->rotation));
         pr.set("blend_sharpness", double(f.projection->blendSharpness));
+        if (!f.projection->frame.identity()) { // (as the project's Part "frame": axes by columns, origin, scale)
+            Json fr = Json::object(), axes = Json::array(), origin = Json::array();
+            for (int c = 0; c < 3; ++c)
+                for (int r = 0; r < 3; ++r) axes.push(double(f.projection->frame.axes[c][r]));
+            for (int i = 0; i < 3; ++i) origin.push(double(f.projection->frame.origin[i]));
+            fr.set("axes", std::move(axes));
+            fr.set("origin", std::move(origin));
+            fr.set("scale", double(f.projection->frame.scale));
+            pr.set("frame", std::move(fr));
+        }
         j.set("projection", std::move(pr));
     }
     return j;
@@ -773,6 +783,30 @@ bool fillLayerFromJson(const Json& j, FillLayer& out, std::string& error) {
         p->tileScale = num(pr, "tile_scale", 1.0f, 0.001f, 1000.0f);
         p->rotation = num(pr, "rotation", 0.0f, -360.0f, 360.0f);
         p->blendSharpness = num(pr, "blend_sharpness", 4.0f, 1.0f, 16.0f);
+        if (const Json& fr = pr["frame"]; fr.isObject()) { // (a bad frame reads as the identity: the layer still evaluates)
+            PartFrame f;
+            bool ok = fr["axes"].isArray() && fr["axes"].size() == 9 && fr["origin"].isArray() && fr["origin"].size() == 3;
+            for (size_t i = 0; ok && i < 9; ++i) {
+                const Json& v = fr["axes"][i];
+                ok = v.isNumber() && std::isfinite(v.asNumber());
+                if (ok) f.axes[int(i / 3)][int(i % 3)] = float(v.asNumber());
+            }
+            for (size_t i = 0; ok && i < 3; ++i) {
+                const Json& v = fr["origin"][i];
+                ok = v.isNumber() && std::isfinite(v.asNumber());
+                if (ok) f.origin[int(i)] = float(v.asNumber());
+            }
+            const double sc = fr["scale"].asNumber(1.0);
+            ok = ok && std::isfinite(sc) && sc > 0.0 && sc < 1e6;
+            if (ok) {
+                f.scale = float(sc);
+                const glm::mat3 g = glm::transpose(f.axes) * f.axes;
+                for (int c = 0; c < 3 && ok; ++c)
+                    for (int r = 0; r < 3 && ok; ++r) ok = std::abs(g[c][r] - (c == r ? 1.0f : 0.0f)) < 1e-3f;
+                ok = ok && glm::determinant(f.axes) > 0.0f;
+            }
+            if (ok) p->frame = f;
+        }
         out.projection = std::move(p);
     }
     return true;

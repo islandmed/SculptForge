@@ -22,6 +22,7 @@
 // updated after sculpting (live), a painted mask (updateFillLayers, once a frame), or a setting (every tile).
 #pragma once
 
+#include "core/Mesh.h"
 #include "core/TextureChannels.h"
 
 #include <glm/glm.hpp>
@@ -92,6 +93,7 @@ struct FillProjection {
     uint8_t kind = 0;    // ProjectionKind (Triplanar is the only one evaluated)
     std::string setId;   // MaterialSet::id
     float tileScale = 1.0f, rotation = 0.0f, blendSharpness = 4.0f; // TriplanarParams
+    PartFrame frame; // the Part's frame the projection is in (Mesh::frame when baked)
 };
 
 struct FillLayer {

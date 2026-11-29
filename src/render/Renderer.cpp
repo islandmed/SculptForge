@@ -1,6 +1,8 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/Renderer.h"
+
+#include "core/TextureProjection.h"
 #include "render/MicroRenderer.h"
 
 #include "core/LitSphere.h"
@@ -658,6 +660,8 @@ uniform sampler2D uSetNormal;   // tangent space, green up
 uniform sampler2D uSetEmissive; // sRGB
 uniform vec4 uSetParams;        // 1 / tile scale, cos(rotation), sin(rotation), blend sharpness
 uniform int uSetHasEmissive;
+uniform mat4 uSetLocal;         // mesh space -> the Part's own frame (axes^T (p - origin) / scale): the set follows the Part
+uniform mat3 uSetAxes;          // the frame's axes (columns): the sampled normal back into mesh space
 uniform mat4 uView;             // (the vertex shader's: view x the Part's placement)
 struct SetSample {
     vec3 color;
@@ -747,9 +751,9 @@ void main() {
     // The set in mesh space: uView carries the view and the Part's placement (a rotation and an even scale), so its
     // transpose turns the view-space normal back; the sampled normal goes the other way.
     vec3 nObj = normalize(transpose(mat3(uView)) * n);
-    SetSample setS = sampleSet(vObjPos, nObj);
+    SetSample setS = sampleSet((uSetLocal * vec4(vObjPos, 1.0)).xyz, normalize(transpose(uSetAxes) * nObj));
     if (uGroups == 0 && uChecker == 0) albedo = tint = (uPaint == 1 ? V_COLOR : vec3(1.0)) * setS.color;
-    n = normalize(mat3(uView) * setS.normal);
+    n = normalize(mat3(uView) * (uSetAxes * setS.normal));
 #endif
     gShadeN = n;
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
@@ -1506,6 +1510,8 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uSetNormal"), 13);
     p.setParams = at("uSetParams");
     p.setHasEmissive = at("uSetHasEmissive");
+    p.setLocal = at("uSetLocal");
+    p.setAxes = at("uSetAxes");
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
     // different types on one unit fail every draw, and a micro mesh in the PBR view drew nothing at all. Its program has
     // no UVs or painted texture, so the environment and BRDF table go on their units (3, 4) there.
@@ -2226,6 +2232,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             if (const MaterialSetGpu* g = ensureMaterialSet(*m.materialPlanes)) {
                 drawList_.back().matSerial = g->serial;
                 drawList_.back().matParams = m.materialParams;
+                drawList_.back().matFrame = m.materialFrame;
             }
     }
     freeMaterialSets(true); // (a set nobody listed wears any more leaves the GPU)
@@ -2248,6 +2255,7 @@ glm::mat3 Renderer::normalFixFor(const glm::mat3& m) {
 void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings) {
     frameMat_ = nullptr;
     frameMatParams_ = item.matParams;
+    frameMatFrame_ = item.matFrame;
     if (item.matSerial)
         for (const MaterialSetGpu& g : matSets_)
             if (g.serial == item.matSerial) frameMat_ = &g;
@@ -4866,6 +4874,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
                                   std::clamp(frameMatParams_.blendSharpness, 1.0f, 16.0f));
         gl::Uniform4fv(p->setParams, 1, glm::value_ptr(setParams));
         gl::Uniform1i(p->setHasEmissive, matSet->emissive ? 1 : 0);
+        const glm::mat4 local = projectionLocalMatrix(frameMatFrame_);
+        gl::UniformMatrix4fv(p->setLocal, 1, GL_FALSE, glm::value_ptr(local));
+        gl::UniformMatrix3fv(p->setAxes, 1, GL_FALSE, glm::value_ptr(frameMatFrame_.axes));
     }
     gl::ActiveTexture(kTexture7);
     gl::BindTexture(GL_TEXTURE_BUFFER, s.primTexture);

@@ -414,7 +414,7 @@ bool Demo::parseMatsetCheck(int line, const std::vector<std::string>& w, std::st
                 n /= nl;
                 const size_t i = size_t(y) * size_t(size) + size_t(x);
                 hitN[i] = n;
-                const glm::vec3 c = sampleTriplanar(*planes, params, hit.position, n).color;
+                const glm::vec3 c = sampleTriplanar(*planes, params, hit.position, n, &mesh.frame).color;
                 ref[i] = glm::pow(glm::clamp(c, 0.0f, 1.0f), glm::vec3(1.0f / 2.2f)) * 255.0f;
             }
         std::vector<double> errors;

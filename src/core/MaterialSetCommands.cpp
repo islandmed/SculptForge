@@ -10,6 +10,7 @@
 #include "core/TextureProjection.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <sstream>
 
 namespace sf {
@@ -29,6 +30,9 @@ int partArg(Document& doc, const Args& a, std::string& error) {
     }
     for (int i = 0; i < doc.partCount(); ++i)
         if (doc.parts[size_t(i)].name == text) return i;
+    char* end = nullptr; // a number as text ("2" from a script): the index
+    const long n = std::strtol(text.c_str(), &end, 10);
+    if (end && *end == '\0' && !text.empty() && n >= 0 && n < doc.partCount()) return int(n);
     error = "No Part named '" + text + "'";
     return -1;
 }

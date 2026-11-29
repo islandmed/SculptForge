@@ -15,6 +15,7 @@
 #pragma once
 
 #include "core/MaterialSet.h"
+#include "core/Mesh.h"
 
 #include <glm/glm.hpp>
 
@@ -48,10 +49,14 @@ struct TriplanarCoords {
 };
 TriplanarCoords triplanarCoords(const TriplanarParams& params, const glm::vec3& p, const glm::vec3& n);
 
-// Samples `planes` by triplanar projection at object-space point `p` with unit surface normal `n` (bilinear at the
-// finest level, as the GPU samples up close). `n` must be unit; the result's normal is unit.
+// Samples `planes` by triplanar projection at mesh-space point `p` with unit surface normal `n` (bilinear at the
+// finest level, as the GPU samples up close). `n` must be unit; the result's normal is unit, in mesh space. With `frame`
+// (the Part's own frame, Mesh::frame: a whole-Part move, turn or scale carries it) the projection happens in that
+// frame: local = axes^T (p - origin) / scale, so the material follows the Part; null = the identity frame.
 ProjectedMaterial sampleTriplanar(const MaterialSetPlanes& planes, const TriplanarParams& params, const glm::vec3& p,
-                                  const glm::vec3& n);
+                                  const glm::vec3& n, const PartFrame* frame = nullptr);
+// The matrix of that frame's local coordinates (p_local = m * p), for the shader.
+glm::mat4 projectionLocalMatrix(const PartFrame& frame);
 
 // The object-space normal `n` as a tangent-space normal for a texel whose surface frame is (tangent, bitangent, geometric
 // normal), the frame the Normal channel is read back with (render/Renderer.cpp NORMALMAP: n = tn.x T + tn.y B + tn.z N).

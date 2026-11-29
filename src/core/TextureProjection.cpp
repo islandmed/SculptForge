@@ -76,9 +76,22 @@ TriplanarCoords triplanarCoords(const TriplanarParams& params, const glm::vec3& 
     return c;
 }
 
-ProjectedMaterial sampleTriplanar(const MaterialSetPlanes& planes, const TriplanarParams& params, const glm::vec3& p,
-                                  const glm::vec3& n) {
+glm::mat4 projectionLocalMatrix(const PartFrame& f) {
+    const float inv = 1.0f / std::max(f.scale, 1e-9f);
+    const glm::mat3 at = glm::transpose(f.axes) * inv;
+    glm::mat4 m(at);
+    m[3] = glm::vec4(-(at * f.origin), 1.0f);
+    return m;
+}
+
+ProjectedMaterial sampleTriplanar(const MaterialSetPlanes& planes, const TriplanarParams& params, const glm::vec3& pIn,
+                                  const glm::vec3& nIn, const PartFrame* frame) {
     ProjectedMaterial m;
+    glm::vec3 p = pIn, n = nIn;
+    if (frame && !frame->identity()) {
+        p = glm::transpose(frame->axes) * (pIn - frame->origin) / std::max(frame->scale, 1e-9f);
+        n = glm::normalize(glm::transpose(frame->axes) * nIn);
+    }
     const TriplanarCoords c = triplanarCoords(params, p, n);
     PlaneFrame f[3];
     planeFrames(c.sign, f);
@@ -108,6 +121,7 @@ ProjectedMaterial sampleTriplanar(const MaterialSetPlanes& planes, const Triplan
     m.emissive = emissive;
     const float len = glm::length(normal);
     m.normal = len > 1e-6f ? normal / len : n;
+    if (frame && !frame->identity()) m.normal = glm::normalize(frame->axes * m.normal);
     return m;
 }
 
@@ -162,6 +176,7 @@ bool bakeMaterialSet(Document& doc, int part, std::string& message) {
     proj->tileScale = p.materialSet.tileScale;
     proj->rotation = p.materialSet.rotation;
     proj->blendSharpness = p.materialSet.blendSharpness;
+    proj->frame = m.frame; // (the Part's frame at bake time: a later move leaves the baked texture as it was)
     f->projection = proj;
     for (int c = 1; c < kChannelCount; ++c)
         if (f->material.channels & (1u << c)) setChannelEnabled(t, Channel(c), true);

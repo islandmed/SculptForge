@@ -197,6 +197,7 @@ struct SceneMesh {
     // planes (uploaded once per set, kept while a listed mesh wears it) and the Part's projection values. Null: none.
     std::shared_ptr<const MaterialSetPlanes> materialPlanes;
     TriplanarParams materialParams;
+    PartFrame materialFrame; // the Part's frame (Mesh::frame): the projection lives in it and follows the Part
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -766,6 +767,7 @@ private:
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
               pbrCavity = -1, viewToEnv = -1, sh = -1;
         GLint setParams = -1, setHasEmissive = -1; // MATSET: 1 / tile scale, cos and sin of the rotation, blend sharpness
+        GLint setLocal = -1, setAxes = -1;         // MATSET: mesh -> the Part's frame (mat4), and its axes (mat3)
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
@@ -791,6 +793,7 @@ private:
         glm::mat4 model{1.0f};
         uint64_t matSerial = 0;  // the material set it wears (MaterialSetPlanes::serial, matSets_), 0 = none
         TriplanarParams matParams{};
+        PartFrame matFrame{};
     };
     // One material set on the GPU: the four planes as textures (colour and emissive sRGB, repeat wrap, mipmapped).
     struct MaterialSetGpu {
@@ -802,6 +805,7 @@ private:
     std::vector<MaterialSetGpu> matSets_;
     const MaterialSetGpu* frameMat_ = nullptr; // the set the item being drawn wears (drawItem), for drawSlot
     TriplanarParams frameMatParams_;
+    PartFrame frameMatFrame_;
     const MaterialSetGpu* ensureMaterialSet(const MaterialSetPlanes& planes); // uploaded on first sight
     void freeMaterialSets(bool unusedOnly);
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
