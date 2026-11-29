@@ -106,3 +106,10 @@
 @media (max-width: 760px) { .hb-grid { grid-template-columns: 1fr; padding-block: 40px; } }
 .hb-end { padding-block: 64px 80px; }
 .hb-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+
+/* Help keep it going: a slim money moment under the download card (11-28). */
+.ha-help { background: #121216; border-block: 1px solid rgba(255, 255, 255, 0.07); }
+.ha-help-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; padding-block: 30px; }
+.ha-help h2 { margin: 0 0 6px; font-size: clamp(1.3rem, 2.4vw, 1.7rem); line-height: 1.2; color: #fff; }
+.ha-help p { margin: 0; color: #b9b9c2; max-width: 34em; }
+.ha-help-btns { display: flex; flex-wrap: wrap; gap: 12px; }
