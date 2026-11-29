@@ -1780,17 +1780,21 @@ void App::toastInViewport(const std::string& text, double seconds) {
 
 void App::drawViewportToast() {
     // Clean view hides the status bar, the only place a background job's progress shows: a Quad Remesh started from the
-    // Quick Menu there showed no % at all (a member, 0.14.5). The toast carries the job's status while it runs, then
-    // its result for a few seconds.
+    // Quick Menu there showed no % at all (a member, 0.14.5). The job's status gets a line of its own under the note
+    // while it runs, then its result for a few seconds; a note of a key (C on nothing) still shows above it.
+    const double now = ImGui::GetTime();
     const bool job = qremesh_ || voxelRemesh_ || autoUv_ || bakeBusy() || meshMapsBusy();
-    if (cleanView_ && (job || cleanViewJob_) && !status_.empty())
-        toastInViewport(status_, job ? 1.0 : 4.0);
-    cleanViewJob_ = cleanView_ && job;
-    if (viewportToast_.empty()) return;
-    if (ImGui::GetTime() >= viewportToastUntil_) {
-        viewportToast_.clear();
-        return;
+    if (cleanView_ && (job || cleanViewJob_) && !status_.empty()) {
+        if (status_ != jobToast_) ++viewportToastTexts_;
+        jobToast_ = status_;
+        jobToastUntil_ = now + (job ? 1.0 : 4.0);
+        if (!job) redrawIn(4.1); // (the result goes by itself)
     }
+    cleanViewJob_ = cleanView_ && job;
+    if (!viewportToast_.empty() && now >= viewportToastUntil_) viewportToast_.clear();
+    if (!jobToast_.empty() && (now >= jobToastUntil_ || !cleanView_)) jobToast_.clear();
+    const bool note = !viewportToast_.empty() && viewportToast_ != jobToast_; // (a job's own status: one line)
+    if (!note && jobToast_.empty()) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + timelineTopInset_ + 8.0f * s), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
@@ -1802,11 +1806,18 @@ void App::drawViewportToast() {
                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoInputs;
     if (ImGui::Begin("##viewport.toast", nullptr, flags)) {
-        ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
         ImGui::PushTextWrapPos(c.w * 0.6f); // (a job's result line is long: wrapped, not off the side of a narrow view)
-        ImGui::TextUnformatted(tr(viewportToast_.c_str()));
+        if (note) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
+            ImGui::TextUnformatted(tr(viewportToast_.c_str()));
+            ImGui::PopStyleColor();
+        }
+        if (!jobToast_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, note ? theme::text : theme::textBright);
+            ImGui::TextUnformatted(tr(jobToast_.c_str()));
+            ImGui::PopStyleColor();
+        }
         ImGui::PopTextWrapPos();
-        ImGui::PopStyleColor();
     }
     ImGui::End();
     ImGui::PopStyleVar(3);

@@ -1,6 +1,7 @@
 # Quad Remesh's % must show however it is started (a member, 0.14.5: "the percentage no longer shows at all"). Clean view
 # (Shift+F11) hides the status bar, the only place it showed, so a Quad Remesh from the Quick Menu there had no progress
-# anywhere. Now the 3D view's toast carries the job's status while it runs, then its result.
+# anywhere. Now the job's status has a line of its own in the 3D view's note while it runs, then its result,
+# under any key's note (C on nothing).
 run ui_look look=forge layout=sculptforge
 run new_sphere subdivisions=7
 key f
@@ -27,6 +28,13 @@ wait_real 0.3
 expect_text Quad Remesh:
 expect_text %
 shot clean_view_progress
+# A key's note still reads during the job (C off the model), the % on its own line under it.
+mouse_by -400 -300
+key c
+expect_text Nothing to pick
+expect_text Quad Remesh:
+expect_value qremesh_running == 1
+shot clean_view_note_and_progress
 wait_idle 120
 expect_text quads from
 expect_value toast_texts >= $before+3
