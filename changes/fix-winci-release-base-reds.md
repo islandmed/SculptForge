@@ -1,3 +1,4 @@
 ---
+changed: Nothing a user sees: four automatic tests now pass on the Windows test machines (a line-ending difference, a thread that started late on a busy machine, a test window that needed a graphics library the machine lacks, and a panel that took longer than 10 s to settle).
 ---
-Tests only (Windows/macOS CI runners): the stb patch test reads CRLF checkouts; the HTTP stop-cap test waits for its quick worker to run before timing; the quit-during-request test uses the window driver on Windows (offscreen needs EGL); the cloth panel test waits up to 30 s for idle. No app change.
+Tests only (tests/test_stb_patch.cpp, tests/test_http_quit.cpp, tests/quit_during_request.py, tests/ui/cloth_panel.sfui); no app change.
