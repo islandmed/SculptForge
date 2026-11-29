@@ -6601,6 +6601,22 @@ constexpr Entry kSpanish[] = {
      "Deshacer el último restablecimiento (Preferencias > Guardado y diseños) lo recupera, también tras reiniciar."},
     {"Replace your layout?",
      "¿Reemplazar tu diseño?"},
+    {"Face group brush: a stroke gives the triangles under the brush a face group (a new group each stroke, or the one you picked with Shift+click). Respects the mask, hidden parts and symmetry. Alt+drag takes the group you press on back to its neighbour.",
+     "Pincel de grupo de caras: un trazo asigna a los triángulos bajo el pincel un grupo de caras (un grupo nuevo en cada trazo, o el que elegiste con Shift+clic). Respeta la máscara, las partes ocultas y la simetría. Alt+arrastrar devuelve el grupo sobre el que pulsas a su vecino."},
+    {"New group each stroke",
+     "Grupo nuevo en cada trazo"},
+    {"On: every stroke of the Face group brush makes a new face group. Off: strokes paint with the picked group (Shift+click a group on the model, or press C over it).",
+     "Activado: cada trazo del pincel de grupo de caras crea un grupo de caras nuevo. Desactivado: los trazos pintan con el grupo elegido (Shift+clic en un grupo del modelo, o pulsa C sobre él)."},
+    {"Paint with the face group under the cursor (with the Face group brush: Shift+click it, or press C over it).",
+     "Pintar con el grupo de caras bajo el cursor (con el pincel de grupo de caras: Shift+clic en él, o pulsa C sobre él)."},
+    {"Painting with group %u",
+     "Pintando con el grupo %u"},
+    {"Pick group",
+     "Elegir grupo"},
+    {"The Face group brush: a stroke on the model gives the triangles under the brush a face group (a new group each stroke, or the one you picked). Mask, hidden parts and symmetry are respected. Alt+drag takes the group you press on back to its neighbour; Shift+click, or C over the model, picks a group to paint with. Pick any brush to sculpt again.",
+     "El pincel de grupo de caras: un trazo en el modelo asigna a los triángulos bajo el pincel un grupo de caras (un grupo nuevo en cada trazo, o el que elegiste). Se respetan la máscara, las partes ocultas y la simetría. Alt+arrastrar devuelve el grupo sobre el que pulsas a su vecino; Shift+clic, o C sobre el modelo, elige un grupo con el que pintar. Elige cualquier pincel para volver a esculpir."},
+    {"The next stroke makes a new group",
+     "El siguiente trazo crea un grupo nuevo"},
 };
 
 } // namespace

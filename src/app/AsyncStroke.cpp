@@ -236,7 +236,7 @@ bool App::asyncStrokeAllowed() const {
     // Sculpt strokes of queued dabs only: Move, Tendril and the drag strokes work in strokeTo itself; painting,
     // masking and dynamic topology (which changes the layout the renderer packs for) stay in the frame loop.
     const bool recipe = strokeRecipe() != nullptr;
-    return interactiveStrokes_ && (predictiveStrokes() || backgroundDabs()) && strokeSculpt_ && !strokePaint_ && !strokeMask_ &&
+    return interactiveStrokes_ && (predictiveStrokes() || backgroundDabs()) && strokeSculpt_ && !strokePaint_ && !strokeMask_ && !strokeFaceGroup_ &&
            !doc_.sculptor.dyntopo.enabled && previewLod_ < 0 && !faceTakePlaying_ &&
            !doc_.mesh.micro && // (a micro level is sculpted and drawn by core/MicroSculpt and the MicroRenderer)
            (recipe || (strokeBrush_ != BrushType::Move && strokeBrush_ != BrushType::Tendril)) &&
@@ -504,6 +504,7 @@ void App::finishStrokeNow() {
     renderer_.setGhost(0, GhostStroke());
     ghostHeadValid_ = false;
     strokeMask_ = false;
+    strokeFaceGroup_ = false;
     maskClickPending_ = false;
     firstDabPending_ = false;
     // Preferences > Performance shows what the stroke cost (and Help > Record a performance trace writes it).
@@ -555,6 +556,8 @@ App::DabSettings App::dabSettings() const {
     st.contactFacing = uiPrefs_.contactFacing;
     st.facingAngle = uiPrefs_.facingAngle;
     st.mask = strokeMask_;
+    st.faceGroup = strokeFaceGroup_;
+    st.faceGroupId = strokeFaceGroupId_;
     st.paint = strokePaint_;
     st.sculpt = strokeSculpt_;
     st.visible = doc_.activePartInfo().visible;

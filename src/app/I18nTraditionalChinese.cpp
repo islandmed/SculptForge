@@ -6107,6 +6107,22 @@ constexpr Entry kTraditionalChinese[] = {
      "「復原上次重設」（偏好設定 > 儲存與版面）可以恢復，重新啟動後也可以。"},
     {"Replace your layout?",
      "取代你的版面配置？"},
+    {"Face group brush: a stroke gives the triangles under the brush a face group (a new group each stroke, or the one you picked with Shift+click). Respects the mask, hidden parts and symmetry. Alt+drag takes the group you press on back to its neighbour.",
+     "面群組筆刷：一筆劃會為筆刷下的三角形指定面群組（每筆劃一個新群組，或透過 Shift+按一下選取的群組）。遵循遮罩、隱藏部分與對稱。Alt+拖曳會將按下的群組還原為其相鄰群組。"},
+    {"New group each stroke",
+     "每筆劃新群組"},
+    {"On: every stroke of the Face group brush makes a new face group. Off: strokes paint with the picked group (Shift+click a group on the model, or press C over it).",
+     "開：面群組筆刷的每筆劃都會建立一個新的面群組。關：筆劃使用選取的群組繪製（在模型上 Shift+按一下群組，或在其上方按 C）。"},
+    {"Paint with the face group under the cursor (with the Face group brush: Shift+click it, or press C over it).",
+     "使用游標下的面群組繪製（使用面群組筆刷：Shift+按一下該群組，或在其上方按 C）。"},
+    {"Painting with group %u",
+     "正在使用群組 %u 繪製"},
+    {"Pick group",
+     "選取群組"},
+    {"The Face group brush: a stroke on the model gives the triangles under the brush a face group (a new group each stroke, or the one you picked). Mask, hidden parts and symmetry are respected. Alt+drag takes the group you press on back to its neighbour; Shift+click, or C over the model, picks a group to paint with. Pick any brush to sculpt again.",
+     "面群組筆刷：在模型上繪製一筆劃會為筆刷下的三角形指定面群組（每筆劃一個新群組，或您選取的群組）。遵循遮罩、隱藏部分與對稱。Alt+拖曳會將按下的群組還原為其相鄰群組；Shift+按一下或在模型上方按 C 可選取要繪製的群組。選取任意筆刷即可重新雕刻。"},
+    {"The next stroke makes a new group",
+     "下一個筆劃建立新群組"},
 };
 
 } // namespace

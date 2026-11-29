@@ -941,6 +941,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "guides_mode") return app_.guidesMode_ ? 1.0 : 0.0;
+    if (name == "facegroup_mode") return app_.faceGroupMode_ ? 1.0 : 0.0; // the Face group brush (PanelFaceGroupBrush.cpp)
+    if (name == "facegroup_current") return double(app_.faceGroupCurrent_); // the picked group, or the one the last stroke made
+    if (name == "facegroup_shown") return double(app_.faceGroupShown()); // the group the next stroke paints (the brush card's colour)
+    if (name == "facegroup_new_per_stroke") return app_.faceGroupNewPerStroke_ ? 1.0 : 0.0;
+    if (name == "facegroup_of_triangle_0") return double(app_.doc_.mesh.facegroupAt(0));
     if (name == "edges_mode") return app_.edgesMode_ ? 1.0 : 0.0; // Geometry > Edges (PanelEdges.cpp)
     if (name == "edges_selected") return double(app_.doc_.edgeSelection.count);
     if (name == "edges_total") return app_.doc_.edgeSelection.topo ? double(app_.doc_.edgeSelection.topo->edgeCount()) : 0.0;

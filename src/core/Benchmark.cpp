@@ -9,6 +9,7 @@
 #include "core/Micro.h"
 #include "core/FocusDetail.h"
 #include "core/Multires.h"
+#include "core/FaceGroups.h"
 #include "core/VertexPaint.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
@@ -320,7 +321,7 @@ using Clock = std::chrono::steady_clock;
 
 double msSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
-enum class Kind { Brush, Recipe, Move, Mask, Paint };
+enum class Kind { Brush, Recipe, Move, Mask, Paint, FaceGroup };
 
 struct BenchBrush {
     std::string name;
@@ -348,6 +349,7 @@ StrokeStats runStroke(Document& doc, const BenchBrush& b, int dabs, const BenchG
         if (r.pattern != BrushRecipe::Pattern::None && r.origin.pack.empty()) recipe = &r; // (the classic seven)
     if (!recipe && !recipes.empty()) recipe = &recipes.front();
     if (b.kind == Kind::Paint) m.ensureColors();
+    if (b.kind == Kind::FaceGroup) m.ensureFaceGroups(); // (the app does it with the first press)
     sc.beginStroke(m, b.name);
     sc.timings = {};
     Symmetry sym; // X on, as in the app
@@ -382,6 +384,7 @@ StrokeStats runStroke(Document& doc, const BenchBrush& b, int dabs, const BenchG
             break;
         case Kind::Mask: sc.dabMask(m, doc.bvh, p, sym); break;
         case Kind::Paint: paintDab(sc, m, doc.bvh, p, glm::vec3(0.6f, 0.1f, 0.1f), sym); break;
+        case Kind::FaceGroup: faceGroupDab(sc, m, doc.bvh, p, 7, false, sym); break;
         }
         // What a partial upload of this dab sends (as the renderer finds it), then the upload itself.
         order.dirtyRuns(m, runs);
@@ -832,6 +835,7 @@ std::string runBenchmark(const BenchOptions& o, const BenchGpu* gpu) {
         {"Recipe (pattern)", Kind::Recipe},
         {"Mask", Kind::Mask},
         {"Paint", Kind::Paint},
+        {"Face Group", Kind::FaceGroup},
     };
 
     for (double sizeM : o.sizesMillions) {

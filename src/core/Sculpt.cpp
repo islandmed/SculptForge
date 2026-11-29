@@ -497,6 +497,7 @@ void Sculptor::clearRecorded() {
     clearBits(touched_, record_.positions.indices);
     clearBits(masked_, record_.mask.indices);
     clearBits(colored_, record_.colors.indices);
+    clearBits(grouped_, record_.facegroups.indices);
 }
 
 bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
@@ -513,6 +514,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
         masked_.assign(words, 0);
         colored_.assign(words, 0);
     }
+    if (const size_t triWords = (mesh.triangleCount() + 63) / 64; grouped_.size() != triWords) grouped_.assign(triWords, 0);
     ++strokeId_;
     nonFiniteDabs = 0;
     draft_ = draftStrokes && !dyntopo.enabled;
@@ -926,6 +928,13 @@ void Sculptor::recordMask(const Mesh& mesh, uint32_t v) {
         return;
     }
     record_.mask.add(v, mesh.maskAt(v));
+}
+
+void Sculptor::recordFaceGroup(const Mesh& mesh, uint32_t t) {
+    if (!active_) return;
+    if (grouped_.size() * 64 <= t) grouped_.resize(size_t(t >> 6) + 1, 0);
+    if (!markBit(grouped_, t)) return;
+    record_.facegroups.add(t, mesh.facegroupAt(t));
 }
 
 void Sculptor::recordColor(const Mesh& mesh, uint32_t v) {

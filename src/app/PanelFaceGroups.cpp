@@ -58,6 +58,7 @@ void App::facegroupMouseUp() {
 }
 
 void App::drawFaceGroupsSection() {
+    drawFaceGroupBrushControls(); // the Face group brush (PanelFaceGroupBrush.cpp)
     ImGui::Checkbox(tr("Show face groups"), &renderSettings_.showFaceGroups);
     ui::PinControl("Show face groups");
     ImGui::SameLine();

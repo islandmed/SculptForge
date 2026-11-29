@@ -492,6 +492,8 @@ private:
         bool connectedOnly = false, viewFalloff = false, contactFacing = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
         bool mask = false, paint = false, sculpt = true, visible = true;
+        bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
+        uint32_t faceGroupId = 0;
         AlphaOptions alphaOptions; // Follow stroke direction, Angle, Angle jitter, Scale / Position jitter (#76; Tile is the alpha's own)
         BrushType brush = BrushType::Standard;
         StrokeType strokeType = StrokeType::Dots;
@@ -1727,6 +1729,7 @@ private:
     double sculptableTestValue(const std::string& name);     // NaN for names it doesn't know
     std::shared_ptr<struct SculptableUiState> sculptable_;
     // Geometry > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
+    void registerFaceGroupBrushActions(); // the Face group brush, New group each stroke, Pick group (PanelFaceGroupBrush.cpp)
     void registerRetopoUiActions();
     void registerEdgeUiActions(); // Geometry > Edges (PanelEdges.cpp)
     void drawQRemeshContents();
@@ -1861,6 +1864,23 @@ private:
     void drawQRemeshGuideControls();                          // Geometry > QRemesh > Guides
     int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
     bool guidesMode_ = false;
+    // The Face group brush (PanelFaceGroupBrush.cpp, core/FaceGroups.h faceGroupDab): a stroke gives the triangles under
+    // the brush a face group. A mode beside the brushes, as Guides: picking any other brush (or the Gizmo) leaves it.
+    void setFaceGroupMode(bool on);
+    std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
+    void syncFaceGroupMode();     // leaves the mode when another brush was picked
+    void beginFaceGroupStroke(float x, float y, const RayHit& hit);
+    void pickFaceGroup(uint32_t group);        // paint with this group from now on (Shift+click, C)
+    void pickFaceGroupUnderCursor();
+    uint32_t faceGroupShown();                 // the group the next stroke paints with (its colour is the brush card's)
+    void drawFaceGroupBrushControls();         // Tool > Face Groups: the brush's swatch, New group, the picked group
+    bool faceGroupMode_ = false;
+    bool faceGroupNewPerStroke_ = true;        // each stroke starts a new group; off: strokes paint with faceGroupCurrent_
+    uint32_t faceGroupCurrent_ = 1;            // the picked group (and the one the last stroke made)
+    bool strokeFaceGroup_ = false;             // the current stroke assigns face groups
+    uint32_t strokeFaceGroupId_ = 0;           // ... to this group (with Alt: the one it takes back)
+    std::array<uint64_t, 4> faceGroupShownKey_{};
+    uint32_t faceGroupShown_ = 1;
     // Edges mode (PanelEdges.cpp, core/EdgeSelect.h): clicks on the model select edges of the base level. Picking a
     // brush or the Gizmo leaves it.
     void setEdgesMode(bool on);
@@ -1887,7 +1907,7 @@ private:
         BrushType brush = BrushType::Standard;
         int recipe = -1;
         bool paint = false;
-    } guidesFrom_, edgesFrom_, polyFrom_;
+    } guidesFrom_, edgesFrom_, polyFrom_, faceGroupFrom_;
     // Polygon mode (PanelPolygon.cpp, core/PolyMode.h, core/PolyOps.h): clicks and box drags on the model select
     // points, edges or faces of the active Part; the Transform gizmo moves the selection; the operations (Tool >
     // Polygon) run on it. Picking a brush or Esc leaves it; the gizmo works inside it.

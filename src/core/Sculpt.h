@@ -321,6 +321,9 @@ public:
     // the stroke's undo step restores them. Each vertex is recorded once per stroke.
     void recordMask(const Mesh& mesh, uint32_t v);
     void recordColor(const Mesh& mesh, uint32_t v);
+    // The Face group brush (core/FaceGroups.h faceGroupDab) calls this before writing mesh.facegroups[t] (after
+    // ensureFaceGroups()). Each triangle is recorded once per stroke.
+    void recordFaceGroup(const Mesh& mesh, uint32_t t);
 
     UndoRecord endStroke();
     bool strokeActive() const { return active_; }
@@ -687,6 +690,7 @@ private:
     UndoRecord record_;
     // A bit per vertex: recorded in record_'s positions / mask / colours (cleared from those lists).
     std::vector<uint64_t> touched_, masked_, colored_;
+    std::vector<uint64_t> grouped_; // a bit per triangle: recorded in record_.facegroups
     uint64_t strokeId_ = 0;
     // Trim on a thin Part (shell, wing, Extract sheet; Sculpt.cpp partThinness): decided once per Part (this mesh, this many
     // triangles), not per stroke: a solid form folded by rough strokes (a huge brush with Front faces only) reads thin by volume.

@@ -340,7 +340,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     const std::string id = label + "##" + a.id;
     const float s = app.uiScale_;
     const int type = brushTypeOfAction(a.id);
-    const int look = type >= 0 || a.id == "draw.paint" ? 3 : 2; // picture tile, or icon over caption
+    const int look = type >= 0 || a.id == "draw.paint" || a.id == "brush.facegroup" ? 3 : 2; // picture tile, or icon over caption
     // Icon over a caption (right shelf) and thumbnail tiles (left and bottom shelves).
     if (size.x <= 0.0f) size.x = 44.0f * s;
     if (size.y <= 0.0f) size.y = 40.0f * s;
@@ -403,6 +403,10 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
                             ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)), theme::rounding(4.0f * s));
     } else if (type >= 0) {
         drawBrushIcon(dl, ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, type);
+    } else if (a.id == "brush.facegroup") { // the Face group brush: a disc in the colour of the group it paints next
+        const glm::vec3 gc = linearToSrgb(facegroupColor(app.faceGroupShown()));
+        dl->AddCircleFilled(ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, theme::u32(ImVec4(gc.x, gc.y, gc.z, 1.0f), alpha), 32);
+        centredText(dl, app.fontIcons_, q0, q1, IM_COL32(40, 40, 40, int(230 * alpha)), a.icon ? a.icon : "?");
     } else {
         dl->AddCircleFilled(ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, theme::u32(theme::tile), 32);
         centredText(dl, app.fontIcons_, q0, q1, theme::u32(on ? theme::accent : theme::text, alpha), a.icon ? a.icon : "?");
@@ -501,13 +505,14 @@ void App::registerShellActions() {
             paintMode_ = false;
             const std::string guides = leaveGuides(); // leaves the QRemesh Guides brush
             edgesMode_ = false;  // and Edges mode
+            faceGroupMode_ = false; // and the Face group brush
             if (polyMode_) setPolyMode(false); // and Polygon mode (PanelPolygon.cpp)
             maskBrush_.on = false;
             // and Draw Tube / Append > Insert, the same brush picked again too; the status says what was left
             if (leaveDrawModesStatus().empty() && !guides.empty()) status_ = "Left " + guides + ": brushes sculpt again";
             if (gizmoActive()) setGizmoMode(GizmoMode::Off); // and the gizmo: the brush sculpts again
         };
-        a.checked = [this, type] { return brush_ == type && doc_.activeBrush < 0 && !paintMode_ && !guidesMode_; };
+        a.checked = [this, type] { return brush_ == type && doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_; };
         add(std::move(a));
     }
     add({"draw.sculpt", "Sculpt", nullptr,
@@ -3853,12 +3858,12 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         return;
     }
     const BrushRecipe* recipe = activeRecipe();
-    const std::string name = guidesMode_ ? "Quad Remesh Guides" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
+    const std::string name = guidesMode_ ? "Quad Remesh Guides" : faceGroupMode_ ? "Face Group" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
     ImVec2 a, b;
     ui::TileLiftScope lift;
     const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, name, s, a, b);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImTextureID tex = paintMode_ || guidesMode_ ? ImTextureID(0) : recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
+    ImTextureID tex = paintMode_ || guidesMode_ || faceGroupMode_ ? ImTextureID(0) : recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
     const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
     const float r = (b.x - a.x) * 0.36f;
     if (tex) {
@@ -3868,6 +3873,10 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
     } else if (guidesMode_) { // QRemesh Guides (PanelRetopo.cpp)
         dl->AddCircleFilled(c, r, theme::u32(theme::tile), 32);
         centredText(dl, fontIcons_, a, b, theme::ink(IM_COL32(255, 196, 64, 255)), ICON_LC_SPLINE);
+    } else if (faceGroupMode_) { // the Face group brush: the group's colour (PanelFaceGroupBrush.cpp)
+        const glm::vec3 gc = linearToSrgb(facegroupColor(faceGroupShown()));
+        dl->AddCircleFilled(c, r, theme::u32(ImVec4(gc.x, gc.y, gc.z, 1.0f)), 32);
+        centredText(dl, fontIcons_, a, b, IM_COL32(40, 40, 40, 230), ICON_LC_SHAPES);
     } else if (paintMode_) {
         const glm::vec3 pc = linearToSrgb(doc_.paintColor);
         dl->AddCircleFilled(c, r, theme::u32(ImVec4(pc.x, pc.y, pc.z, 1.0f)), 32);

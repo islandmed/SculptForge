@@ -8,6 +8,7 @@
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/BufferUpload.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
@@ -548,6 +549,8 @@ private:
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
+        bool groupsSmall = false;             // groupData holds 16-bit ids (R16UI)
+        std::vector<uint32_t> groupChunk;     // per chunk of UploadOrder::kChunkTriangles mesh triangles: its first drawn index (updateGroups)
         bool fresh = true; // nothing uploaded yet
         bool regrid = false; // a stroke's vertex left the position grid (prepareStrokeUpload): the next sync re-sends everything
         bool outOfMemory = false; // the last full upload ran out of GPU memory: not drawn
@@ -668,6 +671,10 @@ private:
     // `indicesDone`: the index buffer and drawCount are already written (a full upload writes them while
     // building the layout).
     void uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone = false);
+    // The Face group brush's strokes: re-sends the groups of the triangles Mesh::groupChanged lists, a chunk at a time (a few
+    // hundred bytes), where uploadFaces would rebuild the whole per-triangle state. False when it can't (hidden triangles,
+    // patches, quads, a new id past 16 bits, no group buffer yet): the caller then does the full upload.
+    bool updateGroups(MeshSlot& s, const Mesh& mesh);
     void uploadIndices(MeshSlot& s, const Mesh& mesh);
     // Dynamic topology patches: notePatches marks what Mesh::changedTriangles touched, preparePatches rebuilds
     // the stale ones on the CPU (each false when a full upload is due instead: too many, or a patch too big),
@@ -780,6 +787,7 @@ private:
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order
+    BufferUpload upload_;                 // updateGroups' partial updates, as GPU copies where BufferSubData is unsafe (render/BufferUpload.h)
     std::vector<uint32_t> visibleGroups_; // scratch for uploadFaces
     std::vector<glm::vec2> visibleUvs_;   // scratch for uploadFaces
     std::vector<GLuint> litsphereTextures_; // one per lit sphere (core/Lit Sphere.h): the built-ins, then custom ones

@@ -2328,12 +2328,14 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
             for (size_t i = b; i < e; ++i) visibleGroups_[i] = overlay ? s.overlay->colors[drawnTris[i]] : mesh.facegroups[drawnTris[i]];
         }, 1 << 16);
     s.hasGroups = groups && !visibleGroups_.empty() && visibleGroups_.size() <= size_t(std::max(maxTexels, 0));
+    std::vector<uint32_t>().swap(s.groupChunk); // (built again by the next updateGroups)
     s.overlayColors = overlay && s.hasGroups;
     s.overlaySerial = s.overlay ? s.overlay->serial : 0;
     s.bytes[5] = 0;
     if (s.hasGroups) {
         // 16 bits per triangle when every id fits (nearly always).
         const bool small = !overlay && *std::max_element(visibleGroups_.begin(), visibleGroups_.end()) <= 0xFFFFu;
+        s.groupsSmall = small;
         gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
         if (small) {
             std::vector<uint16_t> ids(visibleGroups_.size());
@@ -2401,6 +2403,59 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     if (visibleUvs_.capacity() > (size_t(1) << 16)) std::vector<glm::vec2>().swap(visibleUvs_);
     // Scratch only: don't keep a big mesh's copy around.
     if (visibleGroups_.capacity() > (size_t(1) << 16)) std::vector<uint32_t>().swap(visibleGroups_);
+}
+
+bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    if (!s.hasGroups || s.overlayColors || s.anyHidden || !s.patches.empty() || mesh.facegroups.size() != nt || nt == 0 ||
+        mesh.hasQuads() || s.drawnTriangles != nt || s.outOfMemory)
+        return false;
+    constexpr uint32_t kChunk = UploadOrder::kChunkTriangles;
+    const size_t chunks = (nt + kChunk - 1) / kChunk;
+    if (s.groupChunk.size() != chunks) { // (the draw order's position of each chunk's first triangle)
+        s.groupChunk.assign(chunks, ~0u);
+        const size_t nc = s.order.clusters().size();
+        for (size_t c = 0; c < nc; ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); i += kChunk) {
+                const uint32_t chunk = s.order.triangle(uint32_t(c), i) / kChunk;
+                if (chunk >= chunks || s.drawCount[c] == 0) return std::vector<uint32_t>().swap(s.groupChunk), false;
+                s.groupChunk[chunk] = s.primBase[c] + i;
+            }
+    }
+    static thread_local std::vector<uint32_t> changed;
+    changed.assign(mesh.groupChanged.begin(), mesh.groupChanged.end());
+    for (uint32_t& t : changed) t /= kChunk;
+    std::sort(changed.begin(), changed.end());
+    changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
+    const size_t bytesPerId = s.groupsSmall ? 2 : 4;
+    static thread_local std::vector<uint8_t> staging;
+    staging.clear();
+    for (uint32_t chunk : changed) {
+        if (chunk >= chunks || s.groupChunk[chunk] == ~0u) return false;
+        const uint32_t first = chunk * kChunk, count = uint32_t(std::min<size_t>(kChunk, nt - first));
+        const size_t at = staging.size();
+        staging.resize(at + count * bytesPerId);
+        for (uint32_t j = 0; j < count; ++j) {
+            const uint32_t g = mesh.facegroups[first + j];
+            if (s.groupsSmall) {
+                if (g > 0xFFFFu) return false; // (the buffer holds 16 bits: a full upload widens it)
+                const uint16_t id = uint16_t(g);
+                std::memcpy(staging.data() + at + j * 2, &id, 2);
+            } else {
+                std::memcpy(staging.data() + at + j * 4, &g, 4);
+            }
+        }
+    }
+    if (staging.empty()) return true;
+    upload_.stage(staging.data(), staging.size()); // (render/BufferUpload.h: copies on the GPU where BufferSubData loses the device)
+    size_t from = 0;
+    for (uint32_t chunk : changed) {
+        const uint32_t count = uint32_t(std::min<size_t>(kChunk, nt - size_t(chunk) * kChunk));
+        upload_.copy(s.groupData, from, size_t(s.groupChunk[chunk]) * bytesPerId, count * bytesPerId);
+        from += count * bytesPerId;
+    }
+    BufferUpload::done();
+    return true;
 }
 
 // The wireframe's edges, each once (from the lowest-numbered drawn triangle using it), without quad diagonals;
@@ -3018,6 +3073,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         }
     }
     if (!full && (mesh.facesDirty || wantUvs != s.uvsWanted || overlayChanged)) uploadFaces(s, mesh, wantUvs);
+    else if (!full && !mesh.groupChanged.empty() && !updateGroups(s, mesh)) uploadFaces(s, mesh, wantUvs); // (Face group brush)
     if (wireframe && !s.linesValid && !s.outOfMemory) buildLines(s, mesh);
     // Small meshes draw in full while the view moves too (their proxy would save little).
     constexpr size_t kProxyMinTriangles = size_t(1) << 18;

@@ -6,9 +6,12 @@
 #include "core/Masking.h"
 #include "core/Micro.h"
 #include "core/ScreenSelect.h"
+#include "core/SurfaceQuery.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <string>
 
@@ -165,6 +168,120 @@ std::vector<uint8_t> hiddenByShape(const Mesh& mesh, const glm::mat4& viewProj, 
 }
 
 } // namespace
+
+// --- The Face group brush ---
+
+namespace {
+
+// A triangle the mask protects: its corners' mask averages kMaskedThreshold or more (the rule From mask and Delete
+// masked use); on a micro level with its own mask, when most of its grid points are masked at least half.
+bool triangleMasked(const Mesh& m, uint32_t t, bool microMask) {
+    if (microMask) {
+        const MicroMesh& mm = *m.micro;
+        const uint8_t* g = mm.tileMask(t);
+        const uint32_t S = mm.tileSamples(t);
+        if (2 * uint32_t(std::count_if(g, g + S, [](uint8_t v) { return v >= 128; })) > S) return true;
+    }
+    if (!m.hasMask()) return false;
+    const glm::uvec3& tri = m.triangles[t];
+    return (m.maskAt(tri.x) + m.maskAt(tri.y) + m.maskAt(tri.z)) / 3.0f >= kMaskedThreshold;
+}
+
+} // namespace
+
+size_t faceGroupDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabParams& p, uint32_t group, bool erase,
+                    Symmetry sym) {
+    if (!sculptor.strokeActive() || mesh.triangleCount() == 0 || !(p.radius > 0.0f)) return 0;
+    const bool microMask = mesh.micro && mesh.micro->hasMask() && microMatches(mesh);
+    static thread_local std::vector<uint32_t> candidates, region, seen;
+    static thread_local std::vector<uint32_t> queue;
+    auto clock = std::chrono::steady_clock::now();
+    size_t changed = 0;
+    auto set = [&](uint32_t t, uint32_t g) {
+        if (mesh.facegroupAt(t) == g) return;
+        mesh.ensureFaceGroups();
+        sculptor.recordFaceGroup(mesh, t);
+        mesh.facegroups[t] = g;
+        mesh.groupChanged.push_back(t);
+        ++changed;
+    };
+    for (const SymCopy& copy : Sculptor::copies(sym)) {
+        const glm::vec3 center = copy.point(p.center), viewDir = copy.dir(p.viewDir);
+        // A micro level's surface lies off the base by its displacement: reach a little further for the base triangle
+        // under the cursor, so a small brush on a big base triangle still finds it.
+        bvh.queryTriangles(mesh, center, mesh.micro ? p.radius * 2.0f : p.radius, candidates);
+        region.clear();
+        float nearest = std::numeric_limits<float>::max();
+        uint32_t nearestTri = ~0u;
+        for (uint32_t t : candidates) {
+            if (mesh.triangleHidden(t)) continue;
+            const glm::uvec3& tri = mesh.triangles[t];
+            glm::vec3 bary;
+            const glm::vec3 q = closestPointOnTriangle(center, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], bary);
+            const float d = glm::distance(q, center);
+            if (d < nearest && (!p.frontFacesOnly || glm::dot(faceNormal(mesh, t), viewDir) <= 0.0f)) nearest = d, nearestTri = t;
+            if (d > p.radius) continue;
+            if (p.frontFacesOnly && glm::dot(faceNormal(mesh, t), viewDir) > 0.0f) continue;
+            region.push_back(t);
+        }
+        if (region.empty() && nearestTri != ~0u && mesh.micro) region.push_back(nearestTri); // (the base triangle under the dab)
+        // A quad goes whole: its other half joins when it is visible too.
+        if (mesh.hasQuads()) {
+            const size_t n = region.size();
+            for (size_t i = 0; i < n; ++i) {
+                const uint32_t u = mesh.quadPartners[region[i]];
+                if (u < mesh.triangleCount() && !mesh.triangleHidden(u)) region.push_back(u);
+            }
+            std::sort(region.begin(), region.end());
+            region.erase(std::unique(region.begin(), region.end()), region.end());
+        }
+        std::erase_if(region, [&](uint32_t t) { return triangleMasked(mesh, t, microMask); });
+        if (!erase) {
+            for (uint32_t t : region) set(t, group);
+            continue;
+        }
+        // Erase: the triangles of `group` under the brush take the group of the nearest triangle along the surface that
+        // is not in it, found by a flood from the border (a drag along a border moves it back). A piece with no
+        // outside group in reach stays as it is.
+        std::vector<uint32_t>& mine = seen;
+        mine.clear();
+        for (uint32_t t : region)
+            if (mesh.facegroupAt(t) == group) mine.push_back(t);
+        if (mine.empty()) continue;
+        std::sort(mine.begin(), mine.end());
+        auto isMine = [&](uint32_t t) { return std::binary_search(mine.begin(), mine.end(), t); };
+        std::vector<uint32_t> take(mine.size(), kUnassigned); // the group each takes (parallel to `mine`)
+        queue.clear();
+        auto indexOf = [&](uint32_t t) { return size_t(std::lower_bound(mine.begin(), mine.end(), t) - mine.begin()); };
+        for (size_t i = 0; i < mine.size(); ++i)
+            forEachEdgeNeighbor(mesh, mine[i], [&](uint32_t u) {
+                if (take[i] != kUnassigned || mesh.triangleHidden(u) || mesh.facegroupAt(u) == group) return;
+                take[i] = mesh.facegroupAt(u);
+                queue.push_back(uint32_t(i));
+            });
+        for (size_t head = 0; head < queue.size(); ++head) {
+            const uint32_t i = queue[head];
+            forEachEdgeNeighbor(mesh, mine[i], [&](uint32_t u) {
+                if (!isMine(u)) return;
+                const size_t j = indexOf(u);
+                if (take[j] != kUnassigned) return;
+                take[j] = take[i];
+                queue.push_back(uint32_t(j));
+            });
+        }
+        for (size_t i = 0; i < mine.size(); ++i)
+            if (take[i] != kUnassigned) set(mine[i], take[i]);
+    }
+    // A micro level's renderer re-sends its base triangles' records whole; so does a big change (a renderer sends a few
+    // thousand triangles' groups, not a share of the mesh).
+    if (changed && (mesh.micro || mesh.groupChanged.size() > std::max<size_t>(4096, mesh.triangleCount() / 16))) {
+        mesh.facesDirty = true;
+        mesh.groupChanged.clear();
+    }
+    sculptor.timings.kernelMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count();
+    ++sculptor.timings.dabs;
+    return changed;
+}
 
 uint32_t nextFaceGroupId(const Mesh& mesh) {
     if (mesh.triangleCount() == 0) return 0;

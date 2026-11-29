@@ -175,7 +175,11 @@ void App::registerGizmoActions() {
     auto mode = [this](GizmoMode m) {
         return [this, m] {
             if (drag_ == Drag::Guide) return;
-            const std::string guides = leaveGuides(); // (the buttons and keys, not setGizmoMode: Guides calls that itself)
+            std::string guides = leaveGuides(); // (the buttons and keys, not setGizmoMode: Guides calls that itself)
+            if (m == GizmoMode::Off) { // Draw: the brushes sculpt again, so the Face group brush ends (the gizmo modes end it in syncFaceGroupMode)
+                const std::string faceGroup = leaveFaceGroup();
+                if (!faceGroup.empty()) guides += guides.empty() ? faceGroup : " and " + faceGroup;
+            }
             setGizmoMode(gizmo_.mode == m && m != GizmoMode::Off ? GizmoMode::Off : m);
             if (!guides.empty()) status_ = "Left " + guides + ". " + status_;
         };

@@ -6109,6 +6109,22 @@ constexpr Entry kSimplifiedChinese[] = {
      "“撤销上次重置”（偏好设置 > 保存与布局）可以恢复，重启后也可以。"},
     {"Replace your layout?",
      "替换你的布局？"},
+    {"Face group brush: a stroke gives the triangles under the brush a face group (a new group each stroke, or the one you picked with Shift+click). Respects the mask, hidden parts and symmetry. Alt+drag takes the group you press on back to its neighbour.",
+     "面组笔刷：一笔画会为笔刷下的三角形指定面组（每笔画一个新组，或通过 Shift+单击选取的组）。遵循遮罩、隐藏部分和对称。Alt+拖动将按下的组恢复为其相邻组。"},
+    {"New group each stroke",
+     "每笔画新组"},
+    {"On: every stroke of the Face group brush makes a new face group. Off: strokes paint with the picked group (Shift+click a group on the model, or press C over it).",
+     "开：面组笔刷的每笔画都会创建一个新的面组。关：笔画使用选取的组绘制（在模型上 Shift+单击组，或在其上方按 C）。"},
+    {"Paint with the face group under the cursor (with the Face group brush: Shift+click it, or press C over it).",
+     "使用光标下的面组绘制（使用面组笔刷：Shift+单击该组，或在其上方按 C）。"},
+    {"Painting with group %u",
+     "正在使用组 %u 绘制"},
+    {"Pick group",
+     "选取组"},
+    {"The Face group brush: a stroke on the model gives the triangles under the brush a face group (a new group each stroke, or the one you picked). Mask, hidden parts and symmetry are respected. Alt+drag takes the group you press on back to its neighbour; Shift+click, or C over the model, picks a group to paint with. Pick any brush to sculpt again.",
+     "面组笔刷：在模型上一笔画会为笔刷下的三角形指定面组（每笔画一个新组，或您选取的组）。遵循遮罩、隐藏部分和对称。Alt+拖动将按下的组恢复为其相邻组；Shift+单击或在模型上方按 C 可选取要绘制的组。选取任意笔刷即可重新雕刻。"},
+    {"The next stroke makes a new group",
+     "下一笔画创建新组"},
 };
 
 } // namespace

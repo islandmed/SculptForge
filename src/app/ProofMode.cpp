@@ -866,6 +866,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         if (spec.radiusPx > 0) {
             brush_ = spec.brush;
             doc_.activeBrush = -1;
+            bool benchPaint = false, benchFaceGroup = false;
             // SF_BENCH_BRUSH=Flatten (a built-in brush) or =CrispFlatten (a custom or pack brush, spaces and case
             // ignored): the Clay phases sculpt with it instead, to measure one brush against another (BASE_ENV and
             // SHA_ENV in bench.sh).
@@ -876,7 +877,9 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     return t;
                 };
                 BrushType t;
-                if (brushFromName(bb, t)) brush_ = t;
+                if (key(bb) == "paint") benchPaint = true; // (=Paint: the Paint brush; =FaceGroup: the Face group brush)
+                else if (key(bb) == "facegroup") benchFaceGroup = true;
+                else if (brushFromName(bb, t)) brush_ = t;
                 else
                     for (size_t i = 0; i < doc_.brushes.size(); ++i)
                         if (key(doc_.brushes[i].name) == key(bb)) doc_.activeBrush = int(i);
@@ -884,7 +887,9 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     std::fprintf(stderr, "bench brush: %s\n", doc_.activeBrush >= 0 ? doc_.brushes[doc_.activeBrush].name.c_str()
                                                                                    : brushName(brush_));
             }
-            paintMode_ = false;
+            paintMode_ = benchPaint;
+            if (benchFaceGroup) setFaceGroupMode(true);
+            else leaveFaceGroup();
             radiusPx_ = r.phases.back().radiusPx;
             strength_ = spec.strength;
             p.cx = c.x + c.w * 0.5f;
