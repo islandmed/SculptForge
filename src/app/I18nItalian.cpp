@@ -1385,7 +1385,13 @@ constexpr Entry kItalian[] = {
     {"Transform the visible Parts in the active Part's folder together (Parts list folders). Each Part gets its own undo step.", "Trasforma insieme le Parti visibili nella cartella della Parte attiva (cartelle dell'elenco Parti). Ogni Parte riceve il proprio passaggio di annullamento."},
     {"Transform every visible Part together. Each Part gets its own undo step.", "Trasforma tutte le Parti visibili insieme. Ciascuna Parte riceve il proprio passaggio di annullamento."},
     {"Where the gizmo sits: rotation and scaling turn about this point. It follows the centre of what moves until you place it: Alt+drag the gizmo, Alt+click the model, To Surface, or type here.", "Dove si trova il gizmo: rotazione e scalatura avvengono attorno a questo punto. Segue il centro di ciò che si muove finché non lo posizioni: Alt+trascina il gizmo, Alt+clic sul modello, Su superficie, oppure digita qui."},
-    {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.", "Un'articolazione morbida per la posa: il movimento si attenua su questa distanza dalla parte mascherata (una quota della dimensione della Parte), così un bordo rigido della maschera si piega dolcemente anziché incresparsi. 0: la maschera così com'è."},
+    {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Un'articolazione morbida per la posa: il movimento si attenua su questa distanza dalla parte mascherata "
+     "(una quota della dimensione della Parte), così un bordo rigido della maschera si piega dolcemente anziché "
+     "incresparsi. Raggiunge al massimo la metà di ciascuna area libera, così che una piccola continui a muoversi "
+     "completamente al suo centro. 0: la maschera così com'è."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.", "Distanza di spostamento lungo X, Y e Z (gli assi del gizmo) quando premi Applica."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.", "Gradi di rotazione attorno a X, poi Y, poi Z (gli assi del gizmo, attraverso il perno) quando premi Applica."},
     {"Size to scale to about the pivot when you press Apply (100% = unchanged).", "Dimensione a cui scalare attorno al perno quando premi Applica (100% = invariata)."},

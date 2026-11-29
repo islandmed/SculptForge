@@ -1,0 +1,7 @@
+---
+fixed: A masked Gizmo move, turn or scale with symmetry on now mirrors per side even when the pivot sits on the mirror plane: mask the head, leave the jaw free on both sides and drag, and each half of the jaw moves its own mirrored way instead of the far half being pulled along. Points on the plane only slide along it, so the middle never tears. The side you drag toward (or the side of the ring you grab) leads.
+fixed: The Gizmo's Falloff no longer eats small free areas: it reaches at most half of each unmasked area, so an eye or a thin strip of jaw still moves all the way in its middle at 50%. Large areas bend exactly as before.
+testers:
+  - Anyone: with X symmetry on, mask a head's jaw, invert the mask, press W and drag the X arrow: both jaw halves widen together and the chin's middle stays in place. Undo is one step. Then raise Falloff to 50% and move a small free area (an eye): its middle moves all the way.
+---
+Branch fix/sym-transform-per-side (after fix/local-symmetry-frame). TransformSession sorts each moving vertex per plane into + / - / on-plane (kPlaneEps of the Part's size): the reference side takes T, the other M T M, the plane p + P(Tp - p). The reference side is the pivot's; on the plane it comes from towards() (a ring's grab), else the first apply that moves across the plane, else + for a turn or scale; TransformOp keeps it for Figure Pose replays. transformWeights caps each free area's ramp at half its depth (Dijkstra bounded at 2 x reach + one flood fill).

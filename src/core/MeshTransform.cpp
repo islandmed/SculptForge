@@ -7,6 +7,7 @@
 #include "core/FigurePose.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <queue>
@@ -127,8 +128,11 @@ std::vector<float> transformWeights(const Mesh& mesh, bool useMask, float fallof
     const float reach = masked && falloff > 0.0f ? falloff * glm::length(mesh.bounds().extent()) : 0.0f;
     if (reach > 0.0f) {
         // Distance along the edges from the masked part (multi-source Dijkstra from its border, stopping at
-        // `reach`), then a smoothstep ramp: only the band next to the mask is visited.
+        // 2 * `reach`), then a smoothstep ramp. The ramp of each free (unmasked, connected) area is at most half
+        // that area's depth (its farthest vertex from the mask), so the core of a small area (an eye, a strip of
+        // jaw) still moves all the way; an area deeper than 2 * reach (a vertex left unvisited) keeps `reach`.
         constexpr float kFar = std::numeric_limits<float>::max();
+        const float limit = 2.0f * reach;
         std::vector<float> dist(nv, kFar);
         using Item = std::pair<float, uint32_t>;
         std::priority_queue<Item, std::vector<Item>, std::greater<Item>> heap;
@@ -147,15 +151,48 @@ std::vector<float> transformWeights(const Mesh& mesh, bool useMask, float fallof
             if (d > dist[v]) continue;
             for (uint32_t n : mesh.neighbors(v)) {
                 const float nd = d + glm::length(mesh.positions[n] - mesh.positions[v]);
-                if (nd < dist[n] && nd < reach) {
+                if (nd < dist[n] && nd < limit) {
                     dist[n] = nd;
                     heap.push({nd, n});
                 }
             }
         }
+        // The free areas within reach of the mask (flood fill over visited unmasked neighbours) and each one's ramp:
+        // an area with an unvisited vertex is deep (beyond 2 * reach), so the fill never walks its far side.
+        constexpr uint32_t kNone = std::numeric_limits<uint32_t>::max();
+        std::vector<uint32_t> area(nv, kNone);
+        std::vector<float> band;
+        std::vector<uint32_t> stack;
+        for (uint32_t s = 0; s < nv; ++s) {
+            if (mesh.mask[s] >= 0.5f || dist[s] == kFar || area[s] != kNone) continue;
+            const uint32_t id = uint32_t(band.size());
+            float depth = 0.0f;
+            area[s] = id;
+            stack.assign(1, s);
+            while (!stack.empty()) {
+                const uint32_t v = stack.back();
+                stack.pop_back();
+                depth = std::max(depth, dist[v]);
+                for (uint32_t n : mesh.neighbors(v)) {
+                    if (mesh.mask[n] >= 0.5f || area[n] != kNone) continue;
+                    if (dist[n] == kFar) {
+                        depth = kFar;
+                        continue;
+                    }
+                    area[n] = id;
+                    stack.push_back(n);
+                }
+            }
+            band.push_back(std::min(reach, 0.5f * depth));
+        }
         for (size_t v = 0; v < nv; ++v) {
             if (dist[v] == kFar) continue;
-            const float t = std::clamp(dist[v] / reach, 0.0f, 1.0f);
+            if (area[v] == kNone) { // the masked part stays still
+                w[v] = 0.0f;
+                continue;
+            }
+            const float b = band[area[v]];
+            const float t = b > 0.0f ? std::clamp(dist[v] / b, 0.0f, 1.0f) : 1.0f;
             w[v] *= t * t * (3.0f - 2.0f * t);
         }
     }
@@ -221,6 +258,11 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
 
     // Symmetry only makes sense for a part of the mesh, on a side of the plane. The planes go through the origin, or
     // with Local through the Part's centre, turned with the Part's axes (`centre_`, `frame_`).
+    // Per vertex and plane: on the reference side the transform T, on the other side M T M (M the mirror), ON the
+    // plane (within kPlaneEps of the Part's size) T's motion along the plane only, so the middle never tears or
+    // overlaps. The reference side is the pivot's; with the pivot on the plane it is decided by the drag: the side
+    // it starts toward (towards(): the grabbed point of a ring), else the first move with a part across the plane
+    // (a move along the plane needs no mirror: M T M = T), else a turn or scale takes the + side (apply).
     centre_ = glm::vec3(0.0f);
     frame_ = glm::mat3(1.0f);
     if (mirror.local) {
@@ -228,30 +270,49 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
         frame_ = mirror.frame;
     }
     turnedMirror_ = frame_ != glm::mat3(1.0f) || centre_ != glm::vec3(0.0f);
-    const bool turned = turnedMirror_;
-    const glm::vec3 pivotSide = glm::transpose(frame_) * (pivot - centre_); // (the transform's pivot, in the planes' axes)
-    Symmetry sym{false, false, false};
-    if (weighted) {
-        constexpr float eps = 1e-5f;
-        sym.x = mirror.x && std::abs(pivotSide.x) > eps;
-        sym.y = mirror.y && std::abs(pivotSide.y) > eps;
-        sym.z = mirror.z && std::abs(pivotSide.z) > eps;
-    }
-    mirrors_ = Sculptor::mirrors(sym);
+    const bool on[3] = {weighted && mirror.x, weighted && mirror.y, weighted && mirror.z};
     side_.assign(verts_.size(), 0);
-    std::vector<uint8_t> sideOf(mirrors_.size() > 1 ? nv : 0, 0);
-    if (mirrors_.size() > 1) {
-        const bool on[3] = {sym.x, sym.y, sym.z};
+    codes_.assign(1, 0);
+    std::vector<uint8_t> sideOf(on[0] || on[1] || on[2] ? nv : 0, 0);
+    if (!sideOf.empty()) {
+        std::vector<AABB> parts(parallelThreads() + 1);
+        std::atomic<size_t> next{0};
+        parallelRange(nv, [&](size_t b, size_t e) { // the Part's size, in parallel (a 28M press)
+            AABB& box = parts[std::min(next++, parts.size() - 1)];
+            for (size_t v = b; v < e; ++v) box.expand(mesh.positions[v]);
+        });
+        AABB box;
+        for (const AABB& p : parts)
+            if (p.valid()) box.expand(p.min), box.expand(p.max);
+        const float eps = kPlaneEps * std::max(glm::length(box.extent()), 1e-6f);
         const glm::mat3 toFrame = glm::transpose(frame_);
-        for (size_t i = 0; i < verts_.size(); ++i) {
-            const glm::vec3& p = turned ? toFrame * (mesh.positions[verts_[i]] - centre_) : mesh.positions[verts_[i]];
-            glm::vec3 s(1.0f);
-            for (int a = 0; a < 3; ++a)
-                if (on[a] && p[a] * pivotSide[a] < 0.0f) s[a] = -1.0f;
-            for (size_t m = 0; m < mirrors_.size(); ++m)
-                if (mirrors_[m] == s) side_[i] = uint8_t(m);
-            sideOf[verts_[i]] = side_[i];
+        const glm::vec3 pivotSide = toFrame * (pivot - centre_); // (the transform's pivot, in the planes' axes)
+        for (int a = 0; a < 3; ++a) {
+            mirrorAxis_[a] = on[a];
+            refSign_[a] = on[a] && std::abs(pivotSide[a]) > eps ? (pivotSide[a] > 0.0f ? 1.0f : -1.0f) : 0.0f;
         }
+        std::atomic<uint32_t> present{0}; // which of the 27 codes occur
+        parallelRange(verts_.size(), [&](size_t b, size_t e) {
+            uint32_t seen = 0;
+            for (size_t i = b; i < e; ++i) {
+                const glm::vec3 p = toFrame * (mesh.positions[verts_[i]] - centre_);
+                int code = 0;
+                for (int a = 2; a >= 0; --a) // base 3, per plane: 0 + side, 1 - side, 2 on the plane
+                    code = code * 3 + (!on[a] ? 0 : std::abs(p[a]) <= eps ? 2 : p[a] < 0.0f ? 1 : 0);
+                side_[i] = uint8_t(code);
+                seen |= 1u << code;
+            }
+            present |= seen;
+        });
+        uint8_t slot[27] = {};
+        for (int c = 1; c < 27; ++c)
+            if (present & (1u << c)) {
+                slot[c] = uint8_t(codes_.size());
+                codes_.push_back(uint8_t(c));
+            }
+        parallelRange(verts_.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) sideOf[verts_[i]] = side_[i] = slot[side_[i]];
+        });
     }
 
     // Normals of a rigidly moved vertex just turn; where neighbours move differently they are recomputed.
@@ -263,6 +324,8 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
                 if (edge) break;
                 edge = full[n] != level_[i] || (!sideOf.empty() && sideOf[n] != side_[i]);
             }
+            if (!edge && !codes_.empty()) // on a plane: its normal is recomputed (the motion there is projected)
+                for (int a = 0, c = codes_[side_[i]]; a < 3 && !edge; ++a, c /= 3) edge = c % 3 == 2;
             if (edge) boundary_.push_back(v);
         }
     }
@@ -272,7 +335,7 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
     layered_ = !mesh.layers.empty();
     layer_ = layer >= 0 && layer < int(mesh.layers.size()) ? layer : -1;
     if (layer_ >= 0) invWeight_ = 1.0f / mesh.layers[size_t(layer_)].weight;
-    whole_ = verts_.size() == nv && mirrors_.size() == 1 && std::all_of(level_.begin(), level_.end(), [](uint16_t l) { return l == kLevels; });
+    whole_ = verts_.size() == nv && codes_.size() == 1 && codes_[0] == 0 && std::all_of(level_.begin(), level_.end(), [](uint16_t l) { return l == kLevels; });
     turnsAxes_ = whole_ && layer_ < 0;
     axes0_ = mesh.localAxes;
     // Recording into a layer starts from the shape as shown; otherwise from the base.
@@ -305,13 +368,37 @@ static glm::mat3 turnedAxes(const glm::mat3& axes, const glm::quat& q) {
     return glm::mat3(x, glm::cross(z, x), z);
 }
 
+void TransformSession::towards(const glm::vec3& dir) {
+    if (!active_) return;
+    const glm::vec3 f = glm::transpose(frame_) * dir;
+    for (int a = 0; a < 3; ++a)
+        if (mirrorAxis_[a] && refSign_[a] == 0.0f && std::abs(f[a]) > 1e-3f * glm::length(dir))
+            refSign_[a] = f[a] > 0.0f ? 1.0f : -1.0f;
+}
+
 void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
     if (!active_) return;
+    // A plane through the pivot takes its reference side from the first transform that is not its own mirror image
+    // there (begin): a move across it goes toward that side, a turn or scale takes the + side.
+    const bool plainMove = t.scale == glm::vec3(1.0f) && t.rotate.x == 0.0f && t.rotate.y == 0.0f && t.rotate.z == 0.0f;
+    const glm::vec3 across = glm::transpose(frame_) * t.translate;
+    for (int a = 0; a < 3; ++a) {
+        if (!mirrorAxis_[a] || refSign_[a] != 0.0f) continue;
+        if (!plainMove) refSign_[a] = 1.0f;
+        else if (std::abs(across[a]) > 1e-6f * glm::length(t.translate)) refSign_[a] = across[a] > 0.0f ? 1.0f : -1.0f;
+    }
     const size_t stride = size_t(kLevels) + 1;
-    table_.resize(mirrors_.size() * stride);
-    for (size_t m = 0; m < mirrors_.size(); ++m) {
-        const glm::vec3 d = mirrors_[m];
+    table_.resize(codes_.size() * stride);
+    for (size_t m = 0; m < codes_.size(); ++m) {
+        glm::vec3 d(1.0f);   // the mirror's signs
+        glm::mat3 Q(0.0f);   // the projection onto the normals of the planes the vertices lie on
+        for (int a = 0, c = codes_[m]; a < 3; ++a, c /= 3) {
+            if (c % 3 == 2) Q += glm::outerProduct(frame_[a], frame_[a]);
+            else if ((c % 3 == 1) != (refSign_[a] < 0.0f)) d[a] = -1.0f;
+        }
+        const bool mirrored = d != glm::vec3(1.0f), onPlane = Q != glm::mat3(0.0f);
         const glm::mat3 D(glm::vec3(d.x, 0, 0), glm::vec3(0, d.y, 0), glm::vec3(0, 0, d.z));
+        const glm::mat3 P = glm::mat3(1.0f) - Q;
         for (int l = 0; l <= kLevels; ++l) {
             if (!usedLevels_[size_t(l)]) continue;
             const float w = l == kLevels ? 1.0f : float(l) / float(kLevels);
@@ -319,7 +406,7 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
             t.at(w, e.linear, e.offset);
             e.translateOnly = e.linear == glm::mat3(1.0f);
             if (e.translateOnly) e.offset = w * t.translate; // exact: p + w * t
-            if (m > 0 && turnedMirror_) { // M = F D F^T about the centre c: M T M = (M L M) p + o'
+            if (mirrored && turnedMirror_) { // M = F D F^T about the centre c: M T M = (M L M) p + o'
                 const glm::mat3 M = frame_ * D * glm::transpose(frame_);
                 if (e.translateOnly) { // (a plain move stays one: its linear part is exactly I)
                     e.offset = M * e.offset;
@@ -328,11 +415,15 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
                     e.offset = centre_ + M * (e.linear * centre_ + e.offset - centre_) - linear * centre_;
                     e.linear = linear;
                 }
-            } else if (m > 0) {
+            } else if (mirrored) {
                 e.linear = D * e.linear * D;
                 e.offset = d * e.offset;
             }
             e.normal = e.translateOnly ? glm::mat3(1.0f) : glm::transpose(glm::inverse(e.linear));
+            if (onPlane) { // p + P (T p - p) = (P L + Q) p + P o: the motion along the plane (normals recomputed)
+                if (!e.translateOnly) e.linear = P * e.linear + Q;
+                e.offset = P * e.offset;
+            }
         }
     }
     std::vector<glm::vec3>& target = layered_ ? mesh.base : mesh.positions;
@@ -418,6 +509,7 @@ UndoRecord TransformSession::finish(Mesh& mesh, BVH& bvh, std::string label) {
         auto op = std::make_shared<TransformOp>();
         op->transform = last_;
         op->mirror = mirror_;
+        op->towards = frame_ * glm::vec3(refSign_[0], refSign_[1], refSign_[2]);
         op->verts = verts_;
         op->levels = level_;
         r.transformOp = std::move(op);

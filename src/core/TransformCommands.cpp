@@ -229,7 +229,8 @@ void registerTransformCommands(CommandRegistry& reg) {
                false},
               {"symmetry", T::String,
                "Mirror a masked transform across these planes through the origin, e.g. x: the unmasked part on the "
-               "other side of the plane takes the mirrored transform (both arms pose together).",
+               "other side of the plane takes the mirrored transform (both arms pose together; with the pivot on the "
+               "plane, the side translate goes toward, else the + side, leads).",
                false},
               {"local", T::Bool,
                "With symmetry: the mirror planes go through each Part's centre, turned with the Part's own axes, "

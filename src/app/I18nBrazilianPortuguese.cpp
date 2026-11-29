@@ -1385,7 +1385,13 @@ constexpr Entry kPortuguese[] = {
     {"Transform the visible Parts in the active Part's folder together (Parts list folders). Each Part gets its own undo step.", "Transforme juntas as Peças visíveis na pasta da Peça ativa (pastas da lista de Peças). Cada Peça recebe seu próprio passo de desfazer."},
     {"Transform every visible Part together. Each Part gets its own undo step.", "Transforme todas as Peças visíveis juntas. Cada Peça recebe seu próprio passo de desfazer."},
     {"Where the gizmo sits: rotation and scaling turn about this point. It follows the centre of what moves until you place it: Alt+drag the gizmo, Alt+click the model, To Surface, or type here.", "Onde o gizmo fica: rotação e escala giram em torno deste ponto. Ele acompanha o centro do que se move até você posicioná-lo: Alt+arraste o gizmo, Alt+clique no modelo, Para a superfície ou digite aqui."},
-    {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.", "Uma articulação suave para posar: o movimento entra suavemente ao longo desta distância a partir da parte com máscara (uma fração do tamanho da Peça), para que uma borda rígida de máscara dobre suavemente em vez de vincar. 0: a máscara como está."},
+    {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Uma articulação suave para posar: o movimento entra suavemente ao longo desta distância a partir da "
+     "parte com máscara (uma fração do tamanho da Peça), para que uma borda rígida de máscara dobre suavemente "
+     "em vez de vincar. Alcança no máximo metade de cada área livre, de modo que uma pequena ainda se mova "
+     "totalmente em seu centro. 0: a máscara como está."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.", "Distância para mover em X, Y e Z (os eixos do gizmo) ao pressionar Aplicar."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.", "Graus para girar em torno de X, depois Y e depois Z (os eixos do gizmo, através do pivô) ao pressionar Aplicar."},
     {"Size to scale to about the pivot when you press Apply (100% = unchanged).", "Tamanho para dimensionar em torno do pivô ao pressionar Aplicar (100% = inalterado)."},

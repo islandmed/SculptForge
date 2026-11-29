@@ -1835,9 +1835,12 @@ constexpr Entry kKorean[] = {
      "기즈모가 위치하는 곳입니다. 회전 및 크기 조절은 이 점을 중심으로 회전합니다. 배치하기 전까지는 이동 대상의 중심을 따릅니다: 기즈모 Alt+드래그, 모델 Alt+클릭, "
      "To Surface, 또는 여기에 입력."},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "포즈 지정을 위한 부드러운 관절: 마스크된 부분으로부터 이 거리(파트 크기의 비율)에 걸쳐 움직임이 부드럽게 완화되므로 딱딱한 마스크 가장자리가 주름지지 않고 부드럽게 "
-     "구부러집니다. 0: 마스크 그대로 적용."},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "포즈 지정을 위한 부드러운 관절: 마스크된 부분으로부터 이 거리(파트 크기의 비율"
+     ")에 걸쳐 움직임이 부드럽게 완화되므로 딱딱한 마스크 가장자리가 주름지지 않고 부"
+     "드럽게 구부러집니다. 각 여유 영역의 최대 절반까지만 도달하므로, 작은 영역도 그"
+     " 중심에서는 여전히 완전히 움직입니다. 0: 마스크 그대로 적용."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "적용을 눌렀을 때 X, Y, Z(기즈모 축)를 따라 이동할 거리입니다."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",

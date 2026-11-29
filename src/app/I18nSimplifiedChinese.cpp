@@ -1640,9 +1640,11 @@ constexpr Entry kSimplifiedChinese[] = {
      "操纵器所在的位置：旋转与缩放以此点为中心。在你放置它之前，它会跟随移动对象的中心：Alt+拖动操纵器、Alt+单击模"
      "型、“到表面”，或在此输入。"},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "摆姿势用的柔和关节：移动会在距遮罩部分这段距离内逐渐生效（以部件大小的比例表示），让生硬的遮罩边缘平顺弯曲而不"
-     "生成折痕。0：维持遮罩原样。"},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "摆姿势用的柔和关节：移动会在距遮罩部分这段距离内逐渐生效（以部件大小的比例表示），让生硬的"
+     "遮罩边缘平顺弯曲而不生成折痕。它最多延伸至每个未遮罩区域的一半，因此较小的区域在其中心仍能"
+     "完全移动。0：维持遮罩原样。"},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "按“应用”时沿 X、Y、Z（操纵器的轴）移动的距离。"},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",
