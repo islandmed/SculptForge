@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/App.h"
+#include "app/ItemNotes.h"
 #include "app/UiServe.h"
 #include "app/Ui.h"
 
@@ -279,12 +280,29 @@ bool Demo::load(const std::string& name, std::string& error) {
     return true;
 }
 
+// A UI test fails on an ID that two items of one frame share (the popup ImGui shows a person who hovers one: tpqz.draw, 0.14.5).
+// SF_ID_CONFLICTS_LIST=1 (a developer's sweep): list every one in the log and go on.
+void Demo::reportIdConflicts() {
+    const std::vector<std::string> found = ui::TakeIdConflicts();
+    static const bool listOnly = std::getenv("SF_ID_CONFLICTS_LIST") != nullptr;
+    std::string names;
+    for (const std::string& f : found) {
+        if (!idConflictsSeen_.insert(f).second) continue;
+        std::fprintf(stderr, "id conflict: %s\n", f.c_str());
+        names += (names.empty() ? "" : ", ") + f;
+    }
+    if (!names.empty() && !listOnly)
+        fail(step_ < stepLines_.size() ? stepLines_[step_] : 0,
+             "two items share an ID (add ##suffix to one label, or PushID a scope): " + names);
+}
+
 void Demo::update(float dt) {
     clock_ += dt;
     if (ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab"); w && std::getenv("SF_DEMO_TRACE"))
         SDL_Log("t=%.2f step=%zu brushlab=(%.0f,%.0f) mouse=(%.0f,%.0f) down=%d", clock_, step_, w->Pos.x, w->Pos.y, mouse_.x,
                 mouse_.y, int(buttonDown_));
     stride_ = 1;
+    reportIdConflicts();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
     {

@@ -631,7 +631,9 @@ void App::drawPalette_Color() {
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", tr("Paint into"));
             ImGui::SameLine();
+            ImGui::PushID("paint_into_vertex"); // (the panels share a tray: one ID scope each)
             ui::Segmented(*this, {"draw.paint_vertex", "draw.paint_texture"});
+            ImGui::PopID();
         } else {
             // No texture yet: one click starts texture painting (Auto UV first when there are no UVs).
             ui::ActionButton(*this, "draw.new_texture", ImVec2(-1, 0));

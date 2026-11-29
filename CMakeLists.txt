@@ -1442,6 +1442,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
@@ -1993,6 +1994,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Panels in windows of their own (Founding Member #1's request), for the look review at 1440 px, 100 % and 200 %.
     sculptforge_ui_test(detach_panels_1440 sizes/detach_panels --size 1440x900)
     sculptforge_ui_test(detach_panels_1440_200 sizes/detach_panels --size 2880x1800)
+    # No two items share an ID (tpqz.draw, 0.14.5): the recipe editor beside the brush panel, and every palette and floating panel.
+    sculptforge_ui_test(brush_recipe_ids_1440 sizes/brush_recipe_ids --size 1440x900)
+    sculptforge_ui_test(brush_recipe_ids_1440_200 sizes/brush_recipe_ids --size 2880x1800)
+    sculptforge_ui_test(sweep_ids_1440 sweep_ids --size 1440x900)
     # My Panel (Member Request), for the look review at 1440 px, 100 % and 200 %.
     sculptforge_ui_test(my_panel_1440 sizes/my_panel --size 1440x900)
     sculptforge_ui_test(my_panel_1440_200 sizes/my_panel --size 2880x1800)
