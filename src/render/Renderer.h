@@ -150,6 +150,10 @@ struct RenderSettings {
     // display only: no material, mesh or export reads it.
     bool xray = false;
     float xrayOpacity = 0.3f;
+    // Glass Parts (core/PartGlass.h) show the opaque scene behind them bent by their index (screen-space refraction: one copy
+    // of the colour target per frame while a glass Part is visible, mipmapped when one is frosted). Off: the scene behind is
+    // seen straight, as slice 1 drew it (the Preferences > Performance switch for the floor tier).
+    bool glassRefraction = true;
     // The 3D view's resolution as a share of the window's (#80): lower draws fewer pixels on slow GPUs and scales
     // the picture up (Renderer::drawView). 1 = full resolution.
     float resolutionScale = 1.0f;
@@ -288,6 +292,9 @@ public:
     // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
     bool glassDrawn() const { return glassDrawnLast_; }
     bool glassThickness() const { return backDepthReady_; }
+    // ... and whether it bent the scene behind it (false: the setting is off, SF_GLASS_NO_REFRACTION is set, or the copy
+    // of the colour target failed on this driver: the scene behind is then seen straight).
+    bool glassRefraction() const { return glassRefractionLast_; }
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
     bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
@@ -758,9 +765,11 @@ private:
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
               lightCols = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
-              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1;
-        // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).
+              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1, refract = -1, invProj = -1;
+        // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15), and the
+        // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
+        GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
         GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
@@ -792,6 +801,21 @@ private:
     void setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const;
     bool ensureBackDepth(int width, int height);
     void freeBackDepth();
+    // Screen-space refraction: the opaque scene (what the frame holds before the glass pass) copied into a texture the glass
+    // shaders sample where the refracted view ray lands; its mip chain is the frosted blur. One copy per frame, only while a
+    // glass Part is visible; freed with the back-depth target when the last one goes.
+    bool copySceneColor(GLuint readFbo, int width, int height, bool mips);
+    void freeSceneColor();
+    GLuint sceneColorTex_ = 0, sceneColorFbo_ = 0;
+    // ... and the opaque scene's depth beside it (its own target: a depth texture), so a refracted ray that lands on
+    // something in front of the glass is not shown through it; without it (a driver that won't copy the depth) the
+    // colour alone refracts.
+    GLuint sceneDepthTex_ = 0, sceneDepthFbo_ = 0, sceneDepthRb_ = 0;
+    int sceneColorW_ = 0, sceneColorH_ = 0, sceneColorFailedW_ = 0, sceneColorFailedH_ = 0;
+    GLuint sceneColorFailedFbo_ = 0;   // (the failure is remembered per target: the window may refuse what the view target gives)
+    bool sceneColorReady_ = false;     // this frame's copy is there (the glass pass samples it)
+    bool sceneDepthReady_ = false;     // ... with the depth
+    bool glassRefractionLast_ = false; // ... was, at the last glass pass
     int glassPass_ = 0;
     PartGlass glassCur_;
     float glassScale_ = 1.0f; // the drawn Part's model scale (view-space lengths)

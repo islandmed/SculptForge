@@ -1089,14 +1089,16 @@ void registerPartCommands(CommandRegistry& reg) {
 
     reg.add({"part_glass",
              "Make a Part glass, water or diamond (or ordinary again): how see-through it is, its index of refraction, "
-             "and the tint it takes on through its thickness. The view draws it clear with the edges reflecting the "
-             "environment more (Fresnel) and thicker glass tinted deeper; it does not bend what is behind it, and "
-             "dispersion and caustics belong to the Render Bridge. Saved in the project and in glTF.",
+             "the tint it takes on through its thickness and how frosted it is. The view draws the opaque scene behind it "
+             "shifted by the refracted view ray (screen space: only what is on screen can show through bent) and blurred by "
+             "the roughness, the edges reflecting the environment more (Fresnel) and thicker glass tinted deeper; nothing is "
+             "ray traced, and dispersion and caustics belong to the Render Bridge. Saved in the project and in glTF.",
              {{"preset", T::String, "water, glass or diamond (sets the whole look first), or none to make the Part ordinary.", false},
               {"transmission", T::Number, "0-1: 0 is an ordinary Part, 1 clear glass.", false},
               {"ior", T::Number, "Index of refraction, 1-2.5 (water 1.33, glass 1.5, diamond 2.42).", false},
               {"tint", T::String, "The colour at full depth (#rrggbb, r,g,b or a name); white is clear.", false},
               {"depth", T::Number, "How much glass gives the full tint, in quarter-sizes of the Part (0.05-8, default 1).", false},
+              {"roughness", T::Number, "0-1: 0 polished, the scene behind shows sharp; higher is frosted (the view behind blurred, Frosted Glass 0.4).", false},
               indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
@@ -1117,6 +1119,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (a.contains("transmission")) g.transmission = float(argNumber(a, "transmission", g.transmission)), given = true;
                  if (a.contains("ior")) g.ior = float(argNumber(a, "ior", g.ior)), given = true;
                  if (a.contains("depth")) g.depth = float(argNumber(a, "depth", g.depth)), given = true;
+                 if (a.contains("roughness")) g.roughness = float(argNumber(a, "roughness", g.roughness)), given = true;
                  if (a.contains("tint")) {
                      if (!parseColor(argString(a, "tint"), g.tint)) return {false, "Unknown colour '" + argString(a, "tint") + "'"};
                      given = true;
@@ -1128,8 +1131,8 @@ void registerPartCommands(CommandRegistry& reg) {
                  doc.setPartGlass(i, g, "Glass");
                  char buf[160];
                  if (!g.active()) return {true, s.name + " is an ordinary Part"};
-                 std::snprintf(buf, sizeof buf, " is glass: transmission %.2f, ior %.2f, depth %.2f", double(g.transmission),
-                               double(g.ior), double(g.depth));
+                 std::snprintf(buf, sizeof buf, " is glass: transmission %.2f, ior %.2f, depth %.2f, roughness %.2f", double(g.transmission),
+                               double(g.ior), double(g.depth), double(g.roughness));
                  return {true, s.name + buf};
              }});
 

@@ -358,24 +358,34 @@ with **Edit > Preferences > Interface > Show newer menu rows**, and always on a 
 | Control | What it does |
 |---|---|
 | **Transmission** | How see-through the Part is: 1 is clear; less lets the Part's own surface (its colour and paint) show through |
-| **Index** | The index of refraction: water 1.33, glass 1.5, diamond 2.42. The higher it is, the more strongly the edges mirror the environment |
+| **Index** | The index of refraction: water 1.33, glass 1.5, diamond 2.42. The higher it is, the more the scene behind the Part bends and the more strongly the edges mirror the environment |
+| **Roughness** | How frosted the glass is: 0 shows the scene behind sharp, higher blurs it and softens the reflections. Frosted Glass is 0.4 |
 | **Depth** | How much glass gives the full tint, in quarter-sizes of the Part. Thick parts are tinted deeper than thin ones |
 | **Tint** | The colour the glass takes on at full depth; white is clear. Water starts with a faint blue-green |
+| **Glass recipe** | A ready-made look: **Clear Glass**, **Water**, **Diamond** or **Frosted Glass** ([Material Recipes](fill-layers.md#lay-a-material-recipe) with a material; they need no texture) |
 
-What you see: the Part is drawn after the opaque ones, its far side and then its near side, with the edges reflecting
-the environment more (Fresnel, from the index) and the tint deepening where the glass is thick. Several glass Parts draw
-farthest first, which is right for Parts that don't pass through each other. It works in every shading: the Lit Sphere
-view uses the sphere's light, the PBR view the environment.
+What you see: the Part is drawn after the opaque ones, its far side and then its near side. The scene behind it is
+seen through the view ray bent by the index (Snell's law, one bend per Part, worked out in screen space from a copy of
+the frame made just before the glass is drawn), the edges reflect the environment more (Fresnel, from the index), the
+tint deepens where the glass is thick, and a frosted Part blurs what shows through it. Several glass Parts draw farthest
+first, which is right for Parts that don't pass through each other. It works in every shading: the Lit Sphere view uses
+the sphere's light, the PBR view the environment. A Part with Adaptive Detail levels is glass like any other.
 
-What it is not: the view does **not** bend the scene behind the glass (it is seen straight through, as through a
-pane), and nothing is ray traced. Fire (dispersion) and caustics are not drawn at all; send the scene to the
-[Render Bridge](render-bridge.md) for those. A Part with Adaptive Detail levels is drawn opaque. On a graphics chip that
-can't make the depth target the tint needs, glass is drawn clear and the panel says so.
+What it is not: nothing is ray traced. Only what is on screen can show through bent: where the bent ray would leave the
+view, the glass shows what is straight behind it, as through a pane, and one glass Part seen through another shows the
+opaque scene behind both. Fire (dispersion) and caustics are not drawn at all; send the scene to the
+[Render Bridge](render-bridge.md) for those. On a graphics chip that can't make the depth target the tint needs, glass is
+drawn clear and the panel says so; on one that can't copy the frame, the scene behind is seen straight.
+**Edit > Preferences > Performance > Glass Refraction** turns the bending off on a slow GPU (the copy of the frame is
+made only while a glass Part is on screen; scenes without glass are unaffected either way).
 
 Glass is saved in the project, is one undo step, and is copied with the Part. In **glTF / GLB** it is written as
 `KHR_materials_transmission`, `KHR_materials_ior` and `KHR_materials_volume` on the Part's material (listed as used, never
-required, so a viewer without them shows the Part opaque) and read back from the same three. From a script:
-`part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=99ccff depth=2`.
+required, so a viewer without them shows the Part opaque) and read back from the same three. In **USD** the Part's
+material carries the index as `ior` (UsdPreviewSurface) and its roughness, with `opacity` left at 1: USD's opacity is a
+cut-out, not glass, so set your renderer's transmission from the index (Blender: Transmission 1 on the imported
+material; Omniverse and Houdini read `ior` on UsdPreviewSurface; Apple's AR Quick Look shows the Part opaque). From a
+script: `part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=99ccff depth=2 roughness=0.3`.
 
 ## Delete a Part
 
@@ -425,7 +435,8 @@ used.
 | `part_split_groups` / `part_split_parts` | Split |
 | `part_split_hidden` / `part_split_masked` / `part_split_unmasked` | Split off into a new Part (undoable; `keep=true` copies and leaves the source as it is) |
 | `part_shading mode=flat` | Shade a Part `default` (as the scene), `smooth` or `flat` |
-| `part_glass preset=glass` | Make a Part `water`, `glass` or `diamond` (`none`: ordinary again); `transmission=`, `ior=`, `tint=`, `depth=` set the look |
+| `part_glass preset=glass` | Make a Part `water`, `glass` or `diamond` (`none`: ordinary again); `transmission=`, `ior=`, `tint=`, `depth=`, `roughness=` set the look |
+| `material_recipe name=frosted_glass` | Lay a glass look from a Material Recipe: `clear_glass`, `water`, `diamond`, `frosted_glass` |
 | `part_boolean name=Bolt mode=subtract` | Set a Part's Boolean: `none`, `add`, `subtract` or `intersect` |
 | `make_boolean_mesh` | Make Boolean Mesh; `weld=`, `keep_groups=`, `cut_group=` (all `true` by default); `voxel_fallback=false` fails instead of using voxels; `resolution=` (32-512, default 256) for the voxels |
 | `boolean_parts op=subtract a=Body b=Bolt` | The Boolean of two Parts into a new Part, whatever their marks (`union`, `subtract`, `intersect`; `a` and `b` are names or list indices); the same options |

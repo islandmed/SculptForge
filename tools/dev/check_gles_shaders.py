@@ -29,12 +29,16 @@ ES_HEADER = ("#version 320 es\n"
              "precision highp usamplerBuffer;\nprecision highp isamplerBuffer;\n")
 
 # Renderer::meshProgram's feature bits, as #defines
-MESH_FEATURES = ["PAINT", "PRIM", "TEXTURED", "NORMALMAP", "FLAT", "GHOST", "PBR"]
+MESH_FEATURES = ["PAINT", "PRIM", "TEXTURED", "NORMALMAP", "FLAT", "GHOST", "PBR", "GLASS"]
 # the combinations the renderer asks for (per-triangle data comes with TEXTURED and NORMALMAP: meshProgram adds PRIM)
 MESH_SETS = [[], ["PAINT"], ["PRIM"], ["FLAT"], ["GHOST"], ["PBR"], ["PAINT", "PBR"], ["TEXTURED"], ["TEXTURED", "PAINT"],
              ["TEXTURED", "FLAT"], ["TEXTURED", "PBR"], ["TEXTURED", "NORMALMAP"], ["TEXTURED", "NORMALMAP", "PAINT", "PBR"],
              ["TEXTURED", "NORMALMAP", "PAINT", "PBR", "FLAT"], ["TEXTURED", "PAINT", "FLAT"]]
-MICRO_SETS = [["MICRO"], ["MICRO", "FOCUS"], ["MICRO", "TILES"], ["MICRO", "PBR"], ["MICRO", "FLAT"]]
+# the glass pass (core/PartGlass.h): the same programs with GLASS, as drawGlassParts asks for them
+MESH_SETS += [["GLASS"], ["PAINT", "GLASS"], ["PBR", "GLASS"], ["PAINT", "PBR", "GLASS"], ["FLAT", "GLASS"], ["TEXTURED", "PBR", "GLASS"],
+              ["TEXTURED", "NORMALMAP", "PAINT", "PBR", "GLASS"]]
+MICRO_SETS = [["MICRO"], ["MICRO", "FOCUS"], ["MICRO", "TILES"], ["MICRO", "PBR"], ["MICRO", "FLAT"],
+              ["MICRO", "GLASS"], ["MICRO", "PBR", "GLASS"], ["MICRO", "TILES", "GLASS"], ["MICRO", "FOCUS", "PBR", "GLASS"]]
 # (WIDE: a base mesh past a small GPU's buffer-texture limit, the per-slot tables are 2D textures: render/TexelStore.h)
 MICRO_SETS += [[*s, "WIDE"] for s in MICRO_SETS]
 

@@ -306,6 +306,7 @@
     "antialiasing": 4,
     "fastNavigation": true,
     "viewResolution": 100,
+    "glassRefraction": true,
     "splitView": "off",
     "splitLensFirst": "free",
     "splitLensSecond": "front",

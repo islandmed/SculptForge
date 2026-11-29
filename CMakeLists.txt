@@ -303,7 +303,11 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp sf::assets
   recipeDirtAndDust ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/dirt_and_dust.sfmaterial
   recipeRustedIron ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/rusted_iron.sfmaterial
   recipeWax ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/wax.sfmaterial
-  recipeOilStain ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/oil_stain.sfmaterial)
+  recipeOilStain ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/oil_stain.sfmaterial
+  recipeClearGlass ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/clear_glass.sfmaterial
+  recipeWater ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/water.sfmaterial
+  recipeDiamond ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/diamond.sfmaterial
+  recipeFrostedGlass ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/frosted_glass.sfmaterial)
 target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp)
 # The built-in insert sets (core/Parts.h builtinInsertSets): Creature bones (#154), original pieces made by
 # tools/creature-bones/build.sh, a zlib-compressed multi-object OBJ.

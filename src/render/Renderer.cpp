@@ -553,33 +553,44 @@ vec3 viewRay() {
 }
 )"
 R"(#ifdef GLASS
-// Glass (core/PartGlass.h): clear, Fresnel-weighted, tinted deeper where it is thicker. Not refraction: what is behind
-// is seen straight, as through a pane. uGlass = transmission, F0, the length of full tint in view units (0 = none) and
-// 1 when the back faces' depth (uBackDepth) is there for the thickness; uProjZ = the projection's [2][2], [3][2] and
-// 1 for an orthographic view.
+// Glass (core/PartGlass.h): Fresnel-weighted, tinted deeper where it is thicker, and the opaque scene behind it seen
+// through the refracted view ray (screen space: a copy of the frame before the glass pass, uSceneColor, mipmapped so a
+// frosted Part blurs it). Where that ray leaves the view there is no data: the pixel's own unbent view stays, as a pane.
+// uGlass = transmission, F0, the length of full tint in view units (0 = none) and 1 when the back faces' depth
+// (uBackDepth) is there for the thickness; uProjZ = the projection's [2][2], [3][2] and 1 for an orthographic view;
+// uRefract = 1 when uSceneColor holds this frame, the thickness to assume where no back face is behind (view units),
+// the roughness, and 1 / ior (uRefract.x = 2 when uSceneDepth holds the frame's depth too).
 uniform vec4 uGlass;
 uniform vec3 uGlassTint;
 uniform vec3 uProjZ;
+uniform vec4 uRefract;
+uniform mat4 uProj;
+uniform mat4 uInvProj;
 uniform sampler2D uBackDepth;
+uniform sampler2D uSceneColor;
+uniform sampler2D uSceneDepth; // the opaque scene's depth (uRefract.x = 2: there; 1: the colour alone)
+float gGlassThick = -1.0; // the glass behind this pixel along the view axis (-1: no back face found)
 float eyeDistance(float zw) {
     float zn = zw * 2.0 - 1.0;
     return uProjZ.z > 0.5 ? (uProjZ.y - zn) / uProjZ.x : uProjZ.y / (zn + uProjZ.x);
 }
 // n faces the viewer. base: the Part's own surface (its weight is 1 - transmission), refl: the light the surface
-// mirrors, body: the light the tint catches inside. Returns the colour (linear, not premultiplied) and its cover.
+// mirrors, body: the light the tint catches inside. Returns the colour (linear, not premultiplied) and its cover; the
+// rest of the pixel is what is behind the glass (glassCompose).
 vec4 glassOut(vec3 n, vec3 v, vec3 base, vec3 refl, vec3 body) {
     float k = 1.0 - max(dot(n, v), 1e-4);
     float F = uGlass.y + (1.0 - uGlass.y) * k * k * k * k * k;
     if (!gl_FrontFacing) F *= 0.5; // (the far side seen from inside: a fainter mirror)
     float absorbed = 0.0;
-    if (gl_FrontFacing && uGlass.z > 0.0 && uGlass.w > 0.5) {
+    if (gl_FrontFacing && uGlass.w > 0.5) {
         float back = texelFetch(uBackDepth, ivec2(gl_FragCoord.xy), 0).r;
-        if (back < 0.99999) { // (no back face behind: an open sheet has no thickness)
-            float thick = max(eyeDistance(back) - eyeDistance(gl_FragCoord.z), 0.0);
-            vec3 att = -log(max(uGlassTint, vec3(0.002)));
-            // (never fully opaque: tinted glass gets darker where it is thick, but what is behind it still shows)
-            absorbed = min(1.0 - dot(exp(-att * (thick / uGlass.z)), vec3(1.0 / 3.0)), 0.7);
-        }
+        // (no back face behind: an open sheet has no thickness)
+        if (back < 0.99999) gGlassThick = max(eyeDistance(back) - eyeDistance(gl_FragCoord.z), 0.0);
+    }
+    if (gGlassThick > 0.0 && uGlass.z > 0.0) {
+        vec3 att = -log(max(uGlassTint, vec3(0.002)));
+        // (never fully opaque: tinted glass gets darker where it is thick, but what is behind it still shows)
+        absorbed = min(1.0 - dot(exp(-att * (gGlassThick / uGlass.z)), vec3(1.0 / 3.0)), 0.7);
     }
     float a = F + (1.0 - F) * absorbed;
     vec3 rgb = F * refl + (1.0 - F) * absorbed * body;
@@ -596,6 +607,48 @@ vec4 glassFinish(vec3 c, float cover) {
         cover = mix(cover, 1.0, k);
     }
     return vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), cover);
+}
+)" // (two literals: MSVC stops at ~16K characters a literal, C2026; tools/dev/check_literals.py)
+R"(// The opaque scene where the view ray, bent by the index at this surface (Snell: refract with 1 / ior), leaves the
+// glass (gGlassThick behind the point, or uRefract.y where no back face was found), blurred by the roughness. False
+// where that lands outside the view. The CPU twin is sf::glassRefractShift (core/PartGlass.cpp).
+bool refractedScene(vec3 n, vec3 v, out vec3 scene) {
+    vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec4 ph = uInvProj * vec4(ndc, gl_FragCoord.z * 2.0 - 1.0, 1.0);
+    vec3 p = ph.xyz / ph.w;
+    vec3 r = refract(-v, n, uRefract.w);
+    if (dot(r, r) < 1e-6) r = -v;
+    vec4 q = uProj * vec4(p + r * (gGlassThick >= 0.0 ? gGlassThick : uRefract.y), 1.0);
+    if (q.w <= 1e-6) return false;
+    vec2 px = uViewport.xy + (q.xy / q.w * 0.5 + 0.5) * uViewport.zw;
+    if (any(lessThan(px, uViewport.xy + 0.5)) || any(greaterThan(px, uViewport.xy + uViewport.zw - 0.5))) return false;
+    // What is there must be behind this surface: a Part standing in front of the glass must not be bent onto it.
+    if (uRefract.x > 1.5 && texelFetch(uSceneDepth, ivec2(px), 0).r < gl_FragCoord.z - 1e-5) return false;
+    vec2 size = vec2(textureSize(uSceneColor, 0));
+    float rough = uRefract.z;
+    vec3 c;
+    if (rough > 0.01) {
+        // Frosted: the mip level the roughness picks (scaled with the view's height, so the frost looks the same on a 4K
+        // monitor as at 1080p), four taps half a level's texel apart so one level's blocks don't show.
+        float lod = clamp(rough * 7.0 + log2(max(uViewport.w, 1.0) / 1000.0), 0.0, log2(max(size.x, size.y)));
+        vec2 uv = px / size, d = exp2(lod) * 0.5 / size;
+        c = (textureLod(uSceneColor, uv + d, lod).rgb + textureLod(uSceneColor, uv - d, lod).rgb +
+             textureLod(uSceneColor, uv + vec2(d.x, -d.y), lod).rgb + textureLod(uSceneColor, uv + vec2(-d.x, d.y), lod).rgb) * 0.25;
+    } else {
+        c = texelFetch(uSceneColor, ivec2(px), 0).rgb;
+    }
+    scene = pow(c, vec3(2.2)); // (the frame is display-encoded: finish() and glassFinish() gamma)
+    return true;
+}
+// The glass colour `c` (display-linear, the tone map done) with its cover over what is behind it: the refracted scene
+// where there is one (the pixel is then replaced), else the frame's own pixel, through blending.
+vec4 glassCompose(vec3 n, vec3 v, vec3 c, float cover) {
+    vec3 scene;
+    if (gl_FrontFacing && uRefract.x > 0.5 && refractedScene(n, v, scene)) {
+        c = c * cover + scene * (1.0 - cover);
+        cover = 1.0;
+    }
+    return glassFinish(c, cover);
 }
 #endif
 #ifdef PBR
@@ -757,8 +810,8 @@ void main() {
         {
             float ex = exp2(uExposure);
             vec3 base = uGlass.x < 0.999 ? pbrShade(albedo, n, v, rough, metal, ao, curvature, emissive) : vec3(0.0);
-            vec4 g = glassOut(n, v, base, envSample(reflect(-v, n), 0.04 * uEnvLevels) * ex, uGlassTint * shIrradiance(n) * ex);
-            fragColor = glassFinish(toneMapped(g.rgb), g.a);
+            vec4 g = glassOut(n, v, base, envSample(reflect(-v, n), mix(0.04, 0.8, uRefract.z) * uEnvLevels) * ex, uGlassTint * shIrradiance(n) * ex);
+            fragColor = glassCompose(n, v, toneMapped(g.rgb), g.a);
             return;
         }
 #endif
@@ -784,7 +837,7 @@ void main() {
 #ifdef GLASS
         {
             vec4 g = glassOut(n, v, c, mc, mc * uGlassTint);
-            fragColor = glassFinish(g.rgb, g.a);
+            fragColor = glassCompose(n, v, g.rgb, g.a);
             return;
         }
 #endif
@@ -815,7 +868,7 @@ void main() {
     {
         vec3 lit = vec3(0.12 * hemi + 0.95 * diff * diff + fillL) * uLightLevels.x + vec3(uLightLevels.y * 0.6);
         vec4 g = glassOut(n, v, c, lit + vec3(spec * 2.0), lit * uGlassTint);
-        fragColor = glassFinish(g.rgb, g.a);
+        fragColor = glassCompose(n, v, g.rgb, g.a);
         return;
     }
 #endif
@@ -1152,7 +1205,7 @@ constexpr GLenum kTexture5 = 0x84C5; // kTexture5 (baked normal map)
 constexpr GLenum kTexture6 = 0x84C6; // kTexture6 (its tangents)
 constexpr GLenum kRgb = 0x1907, kRgb8 = 0x8051; // GL_RGB, GL_RGB8
 // PBR view: ORM 8, emissive 9, environment 10, BRDF table 11.
-constexpr GLenum kTexture13 = 0x84CD; // (glass: the back faces' depth)
+constexpr GLenum kTexture13 = 0x84CD, kTexture14 = 0x84CE, kTexture15 = 0x84CF; // (glass: the back faces' depth, the scene colour and depth; a micro level's program: 6, 7, 5)
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
 
@@ -1366,7 +1419,7 @@ bool Renderer::init(std::string& error) {
 const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
     // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-    if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
+    if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | ((features & kFocus) ? kFocus : kTiles);
     MeshProgram& p = programs_[features & 511];
     if (p.id) return &p;
     const auto simpler = [&]() -> const MeshProgram* {
@@ -1458,6 +1511,8 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.glass = at("uGlass");
     p.glassTint = at("uGlassTint");
     p.projZ = at("uProjZ");
+    p.refract = at("uRefract");
+    p.invProj = at("uInvProj");
     // Texture units: groups 1, lit sphere 2, UVs 3, painted texture 4, normal map 5, tangents 6, cluster table 7.
     gl::UseProgram(p.id);
     gl::Uniform1i(at("uGroupIds"), 1);
@@ -1471,13 +1526,19 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uClusterPrims"), 7);
     gl::Uniform1i(at("uOrmTex"), 8);
     gl::Uniform1i(at("uEmissiveTex"), 9);
-    gl::Uniform1i(at("uBackDepth"), 13); // (glass: this Part's back faces' depth)
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
     // different types on one unit fail every draw, and a micro mesh in the PBR view drew nothing at all. Its program has
-    // no UVs or painted texture, so the environment and BRDF table go on their units (3, 4) there.
+    // no UVs, painted texture, normal map, tangents or cluster table, so the environment and BRDF table go on their units
+    // (3, 4) there, and the glass pass's back-face depth and scene colour on 6 and 7 (13 and 14 in the plain programs).
     const bool micro = (features & kMicro) != 0;
     p.envUnit = micro ? GL_TEXTURE3 : kTexture10;
     p.brdfUnit = micro ? GL_TEXTURE4 : kTexture11;
+    p.backDepthUnit = micro ? kTexture6 : kTexture13;
+    p.sceneUnit = micro ? kTexture7 : kTexture14;
+    p.sceneDepthUnit = micro ? kTexture5 : kTexture15;
+    gl::Uniform1i(at("uBackDepth"), GLint(p.backDepthUnit - GL_TEXTURE0));   // (glass: this Part's back faces' depth)
+    gl::Uniform1i(at("uSceneColor"), GLint(p.sceneUnit - GL_TEXTURE0));      // (glass: the opaque scene, for the refraction)
+    gl::Uniform1i(at("uSceneDepth"), GLint(p.sceneDepthUnit - GL_TEXTURE0)); // (glass: ... and its depth)
     gl::Uniform1i(at("uEnvTex"), GLint(p.envUnit - GL_TEXTURE0));
     gl::Uniform1i(at("uBrdfLut"), GLint(p.brdfUnit - GL_TEXTURE0));
     gl::UseProgram(0);
@@ -2228,6 +2289,127 @@ bool Renderer::ensureBackDepth(int width, int height) {
     return true;
 }
 
+void Renderer::freeSceneColor() {
+    if (sceneColorFbo_) gl::DeleteFramebuffers(1, &sceneColorFbo_);
+    if (sceneColorTex_) gl::DeleteTextures(1, &sceneColorTex_);
+    if (sceneDepthFbo_) gl::DeleteFramebuffers(1, &sceneDepthFbo_);
+    if (sceneDepthRb_) gl::DeleteRenderbuffers(1, &sceneDepthRb_);
+    if (sceneDepthTex_) gl::DeleteTextures(1, &sceneDepthTex_);
+    sceneColorFbo_ = sceneColorTex_ = sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
+    sceneColorW_ = sceneColorH_ = 0;
+    sceneColorReady_ = sceneDepthReady_ = false;
+}
+
+// The opaque scene for the refraction: the frame so far (readFbo, the target draw() is drawing into, multisampled or
+// not) copied into an RGBA8 texture the size of the target, the view's rectangle only; with `mips` (a frosted Part is
+// visible) its mip chain is built for the blur. Made when glass first shows, freed when the last glass Part goes.
+// False when the driver can't (SF_GLASS_NO_REFRACTION=1 tries that path): the scene behind is then seen straight.
+bool Renderer::copySceneColor(GLuint readFbo, int width, int height, bool mips) {
+    const char* off = std::getenv("SF_GLASS_NO_REFRACTION"); // =1: the look without refraction (tests, a chip that can't copy)
+    if (off && *off && *off != '0') {
+        if (sceneColorTex_) freeSceneColor();
+        return false;
+    }
+    if (width == sceneColorFailedW_ && height == sceneColorFailedH_ && readFbo == sceneColorFailedFbo_) return false; // (not every frame again)
+    if (!sceneColorTex_ || width != sceneColorW_ || height != sceneColorH_) {
+        freeSceneColor();
+        if (width <= 0 || height <= 0) return false;
+        gl::ActiveTexture(kTexture14);
+        gl::GenTextures(1, &sceneColorTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneColorTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR_MIPMAP_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::GenerateMipmap(GL_TEXTURE_2D); // (allocates the chain: a sample at a level never built reads nothing)
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenFramebuffers(1, &sceneColorFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneColorFbo_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneColorTex_, 0);
+        const bool ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, readFbo);
+        if (!ok) {
+            freeSceneColor();
+            sceneColorFailedW_ = width;
+            sceneColorFailedH_ = height;
+            sceneColorFailedFbo_ = readFbo;
+            SDL_Log("Glass: no colour target for the refraction on this graphics chip; the scene behind glass is seen straight");
+            return false;
+        }
+        sceneColorW_ = width;
+        sceneColorH_ = height;
+        // The depth beside it (the same shape as the back-face depth target); optional: without it the colour alone refracts.
+        gl::ActiveTexture(kTexture15);
+        gl::GenTextures(1, &sceneDepthTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneDepthTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenRenderbuffers(1, &sceneDepthRb_);
+        gl::BindRenderbuffer(GL_RENDERBUFFER, sceneDepthRb_);
+        gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
+        gl::GenFramebuffers(1, &sceneDepthFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+        gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sceneDepthRb_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepthTex_, 0);
+        const bool depthOk = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, readFbo);
+        if (!depthOk) {
+            if (sceneDepthFbo_) gl::DeleteFramebuffers(1, &sceneDepthFbo_);
+            if (sceneDepthRb_) gl::DeleteRenderbuffers(1, &sceneDepthRb_);
+            if (sceneDepthTex_) gl::DeleteTextures(1, &sceneDepthTex_);
+            sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
+            SDL_Log("Glass: no depth target beside the refraction's colour copy; a Part in front of glass may show through it bent");
+        }
+    }
+    // The view's rectangle, same size both sides (a multisampled frame resolves in the copy).
+    const int x = int(frameViewport_.x), y = int(frameViewport_.y), w = int(frameViewport_.z), h = int(frameViewport_.w);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneColorFbo_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BlitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    const GLenum e = gl::GetError();
+    sceneDepthReady_ = false;
+    if (e == GL_NO_ERROR && sceneDepthTex_) {
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+        gl::BlitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        sceneDepthReady_ = gl::GetError() == GL_NO_ERROR; // (a depth the driver won't copy, the window's say: the colour alone)
+        if (!sceneDepthReady_) {
+            gl::DeleteFramebuffers(1, &sceneDepthFbo_);
+            gl::DeleteRenderbuffers(1, &sceneDepthRb_);
+            gl::DeleteTextures(1, &sceneDepthTex_);
+            sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
+            SDL_Log("Glass: copying the frame's depth for the refraction failed; a Part in front of glass may show through it bent");
+        }
+    }
+    gl::BindFramebuffer(GL_FRAMEBUFFER, readFbo);
+    if (frameViewport_.z < float(width) || frameViewport_.w < float(height)) gl::Enable(GL_SCISSOR_TEST); // (draw(): an inset view keeps its scissor)
+    if (e != GL_NO_ERROR) { // (a window target whose format the driver won't resolve into a texture: as slice 1 drew it)
+        freeSceneColor();
+        sceneColorFailedW_ = width;
+        sceneColorFailedH_ = height;
+        sceneColorFailedFbo_ = readFbo;
+        SDL_Log("Glass: copying the frame for the refraction failed (GL error 0x%04x); the scene behind glass is seen straight", unsigned(e));
+        return false;
+    }
+    if (mips) {
+        gl::ActiveTexture(kTexture14);
+        gl::BindTexture(GL_TEXTURE_2D, sceneColorTex_);
+        gl::GenerateMipmap(GL_TEXTURE_2D);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+    }
+    sceneColorFailedW_ = sceneColorFailedH_ = 0;
+    sceneColorFailedFbo_ = 0;
+    return true;
+}
+
 void Renderer::setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const {
     const PartGlass& g = glassCur_;
     const float size = s.box.valid() ? glm::length(s.box.max - s.box.min) : 1.0f;
@@ -2238,8 +2420,18 @@ void Renderer::setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const {
     gl::Uniform3fv(p.glassTint, 1, glm::value_ptr(g.tint));
     const bool orthographic = frameProj_[3][3] == 1.0f;
     gl::Uniform3fv(p.projZ, 1, glm::value_ptr(glm::vec3(frameProj_[2][2], frameProj_[3][2], orthographic ? 1.0f : 0.0f)));
-    gl::ActiveTexture(kTexture13);
+    // The refraction: the scene copy is there, the thickness to assume where no back face is behind (a wall's worth of
+    // this Part), the roughness, and 1 / ior for refract().
+    const bool refraction = glassPass_ == 1 && sceneColorReady_;
+    gl::Uniform4fv(p.refract, 1, glm::value_ptr(glm::vec4(refraction ? (sceneDepthReady_ ? 2.0f : 1.0f) : 0.0f, kGlassWallFraction * size * glassScale_,
+                                                          std::clamp(g.roughness, 0.0f, 1.0f), 1.0f / std::max(g.ior, 1.0f))));
+    gl::UniformMatrix4fv(p.invProj, 1, GL_FALSE, glm::value_ptr(glm::inverse(frameProj_)));
+    gl::ActiveTexture(p.backDepthUnit);
     gl::BindTexture(GL_TEXTURE_2D, thickness ? backDepthTex_ : 0);
+    gl::ActiveTexture(p.sceneUnit);
+    gl::BindTexture(GL_TEXTURE_2D, refraction ? sceneColorTex_ : 0);
+    gl::ActiveTexture(p.sceneDepthUnit);
+    gl::BindTexture(GL_TEXTURE_2D, refraction && sceneDepthReady_ ? sceneDepthTex_ : 0);
     gl::ActiveTexture(GL_TEXTURE0);
 }
 
@@ -2263,6 +2455,16 @@ void Renderer::drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, in
     GLint previous = 0;
     gl::GetIntegerv(kDrawFramebufferBinding, &previous);
     backDepthReady_ = ensureBackDepth(targetWidth, targetHeight);
+    // The opaque scene so far, once, for every glass Part's refraction (a glass Part seen through another shows the
+    // opaque scene behind both: no glass through glass); its mips only when a frosted one is visible.
+    bool frosted = false;
+    for (const DrawItem* item : items) frosted = frosted || item->glass.roughness > 0.01f;
+    sceneColorReady_ = settings.glassRefraction && !thumbnailPass_ && copySceneColor(GLuint(previous), targetWidth, targetHeight, frosted);
+    if (!settings.glassRefraction && sceneColorTex_) freeSceneColor();
+    glassRefractionLast_ = sceneColorReady_;
+    if (static const bool log = std::getenv("SF_GLASS_LOG") != nullptr; log) // SF_GLASS_LOG=1: what each glass pass did
+        SDL_Log("glass pass: %zu Parts, refraction setting %d, frame copy %d (depth %d), frosted %d, thumbnail %d", items.size(),
+                int(settings.glassRefraction), int(sceneColorReady_), int(sceneDepthReady_), int(frosted), int(thumbnailPass_));
     keepBackfaces_ = true;
     for (const size_t k : glassDrawOrder(distance)) {
         const DrawItem& item = *items[k];
@@ -2299,8 +2501,11 @@ void Renderer::drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, in
     gl::DepthMask(GL_TRUE);
     gl::Disable(GL_BLEND);
     gl::CullFace(GL_BACK);
-    gl::ActiveTexture(kTexture13);
-    gl::BindTexture(GL_TEXTURE_2D, 0);
+    sceneColorReady_ = sceneDepthReady_ = false; // (the copy is this frame's)
+    for (GLenum unit : {kTexture15, kTexture14, kTexture13, kTexture7, kTexture6, kTexture5}) {
+        gl::ActiveTexture(unit);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+    }
     gl::ActiveTexture(GL_TEXTURE0);
 }
 
@@ -3900,7 +4105,10 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && settings.litsphere >= 0 && !settings.pbr() && !settings.unlit;
     // ... and so do the view's shadows and AO (they read its depth).
     const bool occlusion = occlusionWanted(settings);
-    if (samples <= 1 && !((screen || occlusion) && viewTarget(width, height, 1))) {
+    // ... and a glass Part's refraction copies the frame (core/PartGlass.h): from the view target, whose format the copy
+    // always matches (the window's may not: last frame's glass decides, one frame late at most).
+    const bool glass = glassDrawnLast_ && settings.glassRefraction;
+    if (samples <= 1 && !((screen || occlusion || glass) && viewTarget(width, height, 1))) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
         draw(camera, width, height, settings, viewport);
         logViewFrame("window", width, height, 1, 1.0f, lastDrawn_, false);
@@ -4228,17 +4436,21 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.active) others = true;
     auto seeThrough = [&](const DrawItem& item) { return xray && (others ? !item.active : true); };
     drawAlpha_ = 1.0f;
-    // Glass Parts (core/PartGlass.h) wait for their own pass after the opaque ones (and a micro-displaced Part, whose
-    // levels draw through their own program, stays opaque); a thumbnail shows the Part as it is, not see-through.
+    // Glass Parts (core/PartGlass.h) wait for their own pass after the opaque ones (a micro-displaced Part too: drawMicro
+    // takes the pass's cull and program); a thumbnail shows the Part as it is, not see-through.
     std::vector<DrawItem*> glassItems;
     for (DrawItem& item : drawList_) {
         const MeshSlot* s = thumbnailPass_ || !item.glass.active() ? nullptr : findSlot(item.id);
-        item.glassDraw = s && s->drawnTriangles > 0 && !s->micro;
+        item.glassDraw = s && s->drawnTriangles > 0;
         if (item.glassDraw) glassItems.push_back(&item);
     }
     if (!thumbnailPass_) { // (a Part thumbnail's draw has no glass: it must not end the view's)
         glassDrawnLast_ = !glassItems.empty();
-        if (glassItems.empty() && backDepthTex_) freeBackDepth(); // (no glass: nothing of it stays in memory)
+        if (glassItems.empty()) { // (no glass: nothing of it stays in memory)
+            if (backDepthTex_) freeBackDepth();
+            if (sceneColorTex_) freeSceneColor();
+            glassRefractionLast_ = false;
+        }
     }
     for (const DrawItem& item : drawList_)
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item))
@@ -4301,7 +4513,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
     }
-    for (GLenum unit : {kTexture13, kTexture11, kTexture10, kTexture9, kTexture8, kTexture5, GL_TEXTURE4, GL_TEXTURE3, kTexture2}) {
+    for (GLenum unit : {kTexture15, kTexture14, kTexture13, kTexture11, kTexture10, kTexture9, kTexture8, kTexture7, kTexture6, kTexture5, GL_TEXTURE4, GL_TEXTURE3, kTexture2}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_2D, 0);
     }
@@ -4717,10 +4929,12 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
 
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
-                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0));
+                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
+                                       (glassPass_ == 1 ? kGlass : 0));
     if (!p) return;
     gl::UseProgram(p->id);
     setPbrUniforms(*p, settings, false, s);
+    if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
     gl::UniformMatrix4fv(p->view, 1, GL_FALSE, glm::value_ptr(frameView_));
     gl::UniformMatrix3fv(p->normalFix, 1, GL_FALSE, glm::value_ptr(frameNormalFix_));
     gl::UniformMatrix4fv(p->proj, 1, GL_FALSE, glm::value_ptr(frameProj_));
@@ -4748,7 +4962,14 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const Render
     const float target = settings.microTargetPx * (moving ? 2.0f : 1.0f);
     // (the budget is shared by the micro Parts on screen: each gets it whole; one is the usual case)
     s.micro->flatShading = flat; // (flat shading draws the stored grid, nothing above it: MicroRenderer::maxDrawLevel)
+    // The glass pass draws the back faces' depth, the back faces, then the front faces: its cull (the micro draw turns
+    // culling on only for a closed level, and off after; it leaves the face it culls to the caller).
+    if (xrayCull_) {
+        gl::Enable(GL_CULL_FACE);
+        gl::CullFace(xrayCull_);
+    }
     const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, frameCull_, frameProj_, frameViewport_, budget, target);
+    if (xrayCull_) gl::CullFace(GL_BACK);
     lastDrawn_ += s.microDrawn;
 }
 
