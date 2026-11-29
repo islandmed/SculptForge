@@ -1582,6 +1582,9 @@ constexpr Entry kSpanish[] = {
      "Refleja el lado + de la Pieza sobre el lado - en el eje elegido y suelda la costura en una sola malla estanca. "
      "Los grupos de caras y la pintura de vértices también pasan. Para conservar el otro lado, usa antes Simetría "
      "> Reflejar."},
+    {"Visible Parts", "Piezas visibles"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible Parts is the default for a Part with linked copies, a folder or Parts inside it.",
+     "Reflejar solo esta pieza, o todas las piezas visibles sobre el mismo plano para que los ojos sigan a la cabeza. Piezas visibles es lo predeterminado para una pieza con copias enlazadas, una carpeta o piezas en su interior."},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "Voltea la Pieza en el eje elegido, a través del origen (el plano que usan la simetría y Hacer simétrico)."},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "Un eje en el que refleja Hacer simétrico (varios: uno tras otro)."},
     {"An axis Mirror flips along (several: one after the other).",

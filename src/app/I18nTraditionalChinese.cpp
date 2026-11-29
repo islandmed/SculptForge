@@ -1371,6 +1371,9 @@ constexpr Entry kTraditionalChinese[] = {
      "mesh. Face Groups and vertex paint come along. To keep the other side, Symmetry > Mirror first.",
      "沿所選軸將部件的 + 側鏡像到 - 側，並將接縫焊接成一個封閉網格。面群組與頂點繪製也會一併處理。若要保留另一側，請"
      "先使用對稱 > 鏡像。"},
+    {"Visible Parts", "可見部件"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible Parts is the default for a Part with linked copies, a folder or Parts inside it.",
+     "鏡像只翻轉此部件，或將所有可見部件沿同一平面一起翻轉，讓眼睛跟著頭部。若部件有連結複本、位於資料夾中或內含其他部件，預設為「可見部件」。"},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "沿所選軸經由原點翻轉部件（對稱與使對稱所用的平面）。"},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "使對稱所沿的軸（多個時：依序處理）。"},
     {"An axis Mirror flips along (several: one after the other).", "鏡像翻轉所沿的軸（多個時：依序處理）。"},

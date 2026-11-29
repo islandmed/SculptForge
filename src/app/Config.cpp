@@ -21,6 +21,7 @@
 #include "app/Ui.h"
 #include "app/I18n.h"
 #include "app/UserData.h"
+#include "core/ExtractMirror.h"
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/Bake.h"
@@ -518,6 +519,11 @@ void App::addHelpFonts(float scale) {
     fontConsole_ = io.Fonts->AddFontDefault(&mono);
 }
 
+bool App::mirrorVisibleParts() const {
+    if (mirrorPartsPick_ >= 0 && mirrorPartsFor_ == doc_.activePartInfo().id) return mirrorPartsPick_ == 1;
+    return mirrorDefaultsToVisibleParts(doc_);
+}
+
 void App::initActions() {
     for (int i = 0; i < kUiFileKinds; ++i) g_requests[i] = {this, i};
     auto add = [&](const char* id, const char* label, const char* palette, const char* shortcut, std::function<void()> run,
@@ -701,9 +707,27 @@ void App::initActions() {
         "Mirror the + side of the Part onto the - side across the chosen axis and weld the seam into one "
         "watertight mesh. Face Groups and vertex paint come along. To keep the other side, Symmetry > Mirror first.");
     add("deformation.mirror", "Mirror", "Tool > Geometry", nullptr,
-        [this] { runCommand("mirror", {{"axis", axesText(mirrorAxes_)}}); }, nullptr, "mirror", nullptr,
-        [this] { return !axesText(mirrorAxes_).empty() && doc_.mesh.vertexCount() > 0; },
+        [this] {
+            runCommand("mirror", {{"axis", axesText(mirrorAxes_)}, {"parts", std::string(mirrorVisibleParts() ? "visible" : "active")}});
+        },
+        nullptr, "mirror", nullptr, [this] { return !axesText(mirrorAxes_).empty() && doc_.mesh.vertexCount() > 0; },
         "Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).");
+    add("deformation.mirror_this", "This Part", "Tool > Geometry", nullptr,
+        [this] {
+            mirrorPartsPick_ = 0;
+            mirrorPartsFor_ = doc_.activePartInfo().id;
+        },
+        nullptr, nullptr, [this] { return !mirrorVisibleParts(); }, nullptr,
+        "Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible "
+        "Parts is the default for a Part with linked copies, a folder or Parts inside it.");
+    add("deformation.mirror_visible", "Visible Parts", "Tool > Geometry", nullptr,
+        [this] {
+            mirrorPartsPick_ = 1;
+            mirrorPartsFor_ = doc_.activePartInfo().id;
+        },
+        nullptr, nullptr, [this] { return mirrorVisibleParts(); }, nullptr,
+        "Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head. Visible "
+        "Parts is the default for a Part with linked copies, a folder or Parts inside it.");
     for (int k = 0; k < 3; ++k) {
         static const char* const kWeldIds[3] = {"geometry.mirror_weld_x", "geometry.mirror_weld_y", "geometry.mirror_weld_z"};
         static const char* const kMirrorIds[3] = {"deformation.mirror_x", "deformation.mirror_y", "deformation.mirror_z"};

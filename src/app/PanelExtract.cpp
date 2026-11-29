@@ -116,6 +116,7 @@ void App::drawSymmetryContents() {
     ui::HelpAction(*this, "deformation.mirror");
     ImGui::SameLine();
     ui::Segmented(*this, {"deformation.mirror_x", "deformation.mirror_y", "deformation.mirror_z"}, -1.0f);
+    ui::Segmented(*this, {"deformation.mirror_this", "deformation.mirror_visible"}, -1.0f);
     Demo::popScope();
 }
 

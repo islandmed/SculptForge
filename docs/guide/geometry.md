@@ -249,6 +249,13 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 surface still facing outward. Face Groups, vertex paint, UVs and layers come along; subdivision levels are removed
 (undo restores them). `mirror pivot=center` flips it in place about its own centre instead.
 
+Beside the axes, **This Part** flips only the active Part and **Visible Parts** flips every shown Part about the same
+plane, so a head's Eyes turn with it and stay in their sockets (one undo step puts them all back). Mirror starts on
+Visible Parts when the Part has linked copies, shares a folder with another Part, or has another Part inside it, and on
+This Part otherwise; the choice you make stays until you select another Part. Linked copies flip with their mesh and
+keep their place in the scene; a hidden Part stays put. Scripts use `mirror parts=active` (the default), `visible` or
+`all`.
+
 ## Merge by Distance
 
 **Tool > Geometry > Merge by Distance** merges the points of the active Part that are closer together than the
