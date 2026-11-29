@@ -406,6 +406,7 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
     const glm::vec3 pivot = sym.local ? sym.pivot : glm::vec3(0.0f);
     const int n = sym.radialOn() ? std::clamp(sym.radial, 1, Symmetry::kMaxRadial) : 1;
     const int axis = std::clamp(sym.radialAxis, 0, 2);
+    const bool turned = sym.local && sym.frame != glm::mat3(1.0f);
     std::vector<SymCopy> out;
     for (const glm::vec3& s : Sculptor::mirrors(sym))
         for (int k = 0; k < n; ++k) {
@@ -426,6 +427,7 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
             }
             SymCopy copy;
             copy.m = glm::mat3(glm::vec3(s.x, 0, 0), glm::vec3(0, s.y, 0), glm::vec3(0, 0, s.z)) * r;
+            if (turned) copy.m = sym.frame * copy.m * glm::transpose(sym.frame); // the Part's own axes
             copy.pivot = pivot;
             bool repeated = false;
             for (const SymCopy& o : out) {
@@ -441,11 +443,15 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
 glm::vec3 symmetryPivot(const Mesh& mesh) {
     const size_t n = mesh.positions.size();
     if (n == 0) return glm::vec3(0.0f);
+    // The box is taken in the Part's own axes (a turned Part's centre is the middle of the box round it, not round
+    // its world-aligned shadow); the identity frame is the plain world box.
+    const bool turned = mesh.localAxes != glm::mat3(1.0f);
+    const glm::mat3 toFrame = glm::transpose(mesh.localAxes);
     constexpr size_t kBlock = 1 << 16;
     std::vector<AABB> boxes((n + kBlock - 1) / kBlock);
     poolFor(n, [&](size_t b, size_t e) {
         AABB box;
-        for (size_t i = b; i < e; ++i) box.expand(mesh.positions[i]);
+        for (size_t i = b; i < e; ++i) box.expand(turned ? toFrame * mesh.positions[i] : mesh.positions[i]);
         boxes[b / kBlock] = box;
     }, kBlock);
     AABB all;
@@ -453,7 +459,7 @@ glm::vec3 symmetryPivot(const Mesh& mesh) {
         all.expand(b.min);
         all.expand(b.max);
     }
-    return all.center();
+    return turned ? mesh.localAxes * all.center() : all.center();
 }
 
 std::vector<size_t> symmetryInverses(std::span<const SymCopy> copies) {

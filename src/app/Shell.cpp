@@ -616,6 +616,11 @@ void App::registerShellActions() {
          "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
          "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
+    add({"transform.reset_local_axes", "Reset local axes", nullptr,
+         "Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its "
+         "axes back to the world's X, Y and Z. One undo step.",
+         "Transform", "", "reset_local_axes", [this] { runCommand("reset_local_axes", {}); }, nullptr,
+         [this] { return doc_.mesh.localAxes != glm::mat3(1.0f); }});
     for (int axis = 0; axis < 3; ++axis) { // the axis radial copies turn around
         Action a;
         a.id = std::string("transform.radial_axis_") + char('x' + axis);

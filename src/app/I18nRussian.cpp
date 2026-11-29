@@ -4213,6 +4213,9 @@ constexpr Entry kRussian[] = {
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Локальная симметрия: отражать и поворачивать мазки относительно центра активной Части, а не "
      "начала координат."},
+    {"Reset local axes", "Сбросить локальные оси"},
+    {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
+     "Локальная симметрия следует за положением и поворотом активной Части (поворот всей Части поворачивает и её оси): возвращает её оси к мировым X, Y и Z. Один шаг отмены."},
     {"Browse, search and install brushes other sculptors shared.",
      "Просматривайте, ищите и устанавливайте кисти других скульпторов."},
     {"Wire", "Каркас"},

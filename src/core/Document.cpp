@@ -473,6 +473,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
+    if (m.localAxes == glm::mat3(1.0f)) m.localAxes = mesh.localAxes; // and its turn (a remesh keeps Local symmetry's axes)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.

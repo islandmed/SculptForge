@@ -88,7 +88,8 @@ struct TransformOp {
 class TransformSession {
 public:
     // `weights` as from transformWeights (empty = all). `mirror`: with a mask, the parts on the far side of
-    // each enabled symmetry plane (through the origin, as for brushes) from the pivot take the mirrored
+    // each enabled symmetry plane (through the origin, as for brushes; with Local through the Part's centre, turned
+    // with the Part's axes: Symmetry::pivot, frame) from the pivot take the mirrored
     // transform, so both arms pose together. Ignored for unmasked transforms and pivots on the plane.
     // `layer`: the sculpt layer the transform records into (-1 = Base mesh: move the base and every layer).
     // False (and nothing to do) when no vertex can move or `layer`'s weight is 0 (see layerWeightZero).
@@ -135,6 +136,13 @@ private:
     bool moved_ = false;
     bool keepOp_ = false;
     bool whole_ = false; // every vertex at full weight, one mirror (begin)
+    // A whole, unmasked turn of the base mesh also turns Mesh::localAxes (Local symmetry follows the Part): `axes0_` is
+    // what they were at begin; the step keeps it for undo.
+    bool turnsAxes_ = false;
+    glm::vec3 centre_{0.0f};     // the mirror planes' point and axes (Local symmetry: the Part's centre and turn)
+    glm::mat3 frame_{1.0f};
+    bool turnedMirror_ = false;  // them not the world's (begin)
+    glm::mat3 axes0_{1.0f};
     Symmetry mirror_{false, false, false}; // as asked for in begin
     MeshTransform last_;                   // the last transform applied
 
