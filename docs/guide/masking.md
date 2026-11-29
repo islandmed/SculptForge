@@ -41,6 +41,8 @@ is on). How much each stroke masks is set by **Mask Strength** in **Tool > Maski
 lower values build up a soft, partial mask over several strokes. Mask strokes always use a round tip, whatever
 alpha you have selected, and a **Drag Stamp** stroke masks with dabs along the path instead of one stamp.
 
+With **X** symmetry on, mask strokes are mirrored too: turn **X** off first to mask one side only. For a hard edge, use a lasso or rectangle mask, or paint the mask and click **Sharpen** in the Masking panel.
+
 On macOS, <kbd>Cmd</kbd> works wherever this guide says <kbd>Ctrl</kbd>.
 
 ## Mask with a lasso, rectangle or circle
