@@ -80,7 +80,7 @@ expect_value part_glass_roughness == 0.65
 run part_glass preset=glass
 run part_append type=cube size=0.08
 run center_on_origin
-run transform translate=-0.1,0,0.55
+run transform translate=-0.1,0,0.8
 run paint_fill color=40,90,200 area=all
 run part_select index=2
 camera 0 0

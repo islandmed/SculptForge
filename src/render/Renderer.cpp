@@ -624,12 +624,17 @@ bool refractedScene(vec3 n, vec3 v, out vec3 scene) {
     if (q.w <= 1e-6) return false;
     vec2 px = uViewport.xy + (q.xy / q.w * 0.5 + 0.5) * uViewport.zw;
     if (any(lessThan(px, uViewport.xy + 0.5)) || any(greaterThan(px, uViewport.xy + uViewport.zw - 0.5))) return false;
-    // What is there must be behind the point where the ray leaves the glass: a Part standing in front of the glass, or
-    // beside it nearer than its far side, must not be bent onto it (compared at the exit, not the entry: a Part's receding
-    // side face can sit within a hair of the entry's depth).
-    gSampleDepth = texelFetch(uSceneDepth, ivec2(px), 0).r;
-    float exitDepth = max(q.z / q.w * 0.5 + 0.5, gl_FragCoord.z);
-    if (uRefract.x > 1.5 && gSampleDepth < exitDepth - 1e-5) { gDebug = 1.0; return false; }
+    // What is there must be behind this surface: a Part standing in front of the glass must not be bent onto it (a Part
+    // inside the glass, or a backdrop the glass reaches into, is seen bent: compared at the entry, not the exit). The
+    // neighbouring texels too: the colour copy is a multisample resolve, so a pixel just outside a Part's silhouette
+    // carries a trace of its colour while its own depth is the background's (the "fin" of 11-29).
+    if (uRefract.x > 1.5) {
+        ivec2 ip = ivec2(px);
+        gSampleDepth = min(min(texelFetch(uSceneDepth, ip, 0).r, texelFetch(uSceneDepth, ip + ivec2(1, 0), 0).r),
+                           min(min(texelFetch(uSceneDepth, ip - ivec2(1, 0), 0).r, texelFetch(uSceneDepth, ip + ivec2(0, 1), 0).r),
+                               texelFetch(uSceneDepth, ip - ivec2(0, 1), 0).r));
+        if (gSampleDepth < gl_FragCoord.z - 1e-5) { gDebug = 1.0; return false; }
+    }
     vec2 size = vec2(textureSize(uSceneColor, 0));
     float rough = uRefract.z;
     vec3 c;
@@ -653,7 +658,7 @@ vec4 glassCompose(vec3 n, vec3 v, vec3 c, float cover) {
     if (gl_FrontFacing && uRefract.x > 0.5 && refractedScene(n, v, scene)) {
         c = c * cover + scene * (1.0 - cover);
         cover = 1.0;
-        if (uRefract.x > 2.5) c = vec3(clamp((gSampleDepth - gl_FragCoord.z) * 2000.0 + 0.5, 0.0, 1.0), clamp((gl_FragCoord.z - 0.985) * 100.0, 0.0, 1.0), clamp((gSampleDepth - 0.985) * 100.0, 0.0, 1.0)); // (debug: refracted; R = scene depth minus the fragment's, 0.5 = equal; G = the fragment's depth, B = the sample's)
+        if (uRefract.x > 2.5) c = mix(c, vec3(0.0, 1.0, 0.0), 0.3); // (debug: refracted)
     } else if (uRefract.x > 2.5 && gDebug > 0.5) {
         c = vec3(1.0, 0.0, 1.0); // (debug: the depth check turned it down)
         cover = 1.0;
