@@ -1441,6 +1441,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     endforeach()
     sculptforge_ui_test(hover_rings_hook_off_1440 hover_rings_hook_off --size 1440x900) # the rings with the item hook off
     sculptforge_ui_test(hover_rings_hook_off_2880 hover_rings_hook_off --size 2880x1800)
+    sculptforge_ui_test(network_offline_1440 network_offline --size 1440x900) # UI tests' update check: "offline", no network
+    sculptforge_ui_test(network_offline_2880 network_offline --size 2880x1800)
     # Quitting while the update check waits on a stalled local server, 10 times (the 50-run check under ASan is
     # `tests/quit_during_request.py --runs 50 --tls`): no crash, out within the 2 s network wait. Only with a
     # transport (a build without libcurl fails every request at once: nothing is ever in flight).

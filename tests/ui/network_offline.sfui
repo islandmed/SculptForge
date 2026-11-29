@@ -9,3 +9,4 @@ click "Check for updates##help.check_updates"
 wait_idle 20
 expect_status "Couldn't check for updates: offline: UI tests use no network"
 expect_value http_requests == 0
+shot update-offline

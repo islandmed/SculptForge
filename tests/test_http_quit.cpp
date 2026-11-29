@@ -133,6 +133,7 @@ TEST(http_test_offline_reaches_only_this_machine) {
     CHECK(ai::isLocalUrl("https://127.0.0.1"));
     CHECK(!ai::isLocalUrl("https://sculptforge.app/latest.json") && !ai::isLocalUrl("https://api.github.com/user"));
     CHECK(!ai::isLocalUrl("http://127.0.0.1@example.com/") && !ai::isLocalUrl("http://localhost.example.com/"));
+    CHECK(!ai::isLocalUrl("http://127.example.com/") && ai::isLocalUrl("http://127.0.0.2:8080/"));
     CHECK(!ai::isLocalUrl("127.0.0.1") && !ai::isLocalUrl(""));
 
     ai::resumeHttp();

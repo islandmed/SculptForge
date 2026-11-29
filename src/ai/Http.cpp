@@ -88,6 +88,8 @@ bool isLocalUrl(const std::string& url) {
     } else {
         host = authority.substr(0, authority.find(':'));
     }
+    if (host.rfind("127.", 0) == 0) // an address, not a name that starts like one ("127.example.com")
+        return host.find_first_not_of("0123456789.") == std::string::npos;
     return net::isLoopbackAddress(host);
 }
 
