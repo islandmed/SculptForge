@@ -1665,6 +1665,7 @@ static void stbi__skip(stbi__context *s, int n)
 #else
 static int stbi__getn(stbi__context *s, stbi_uc *buffer, int n)
 {
+   if (n == 0) return 1; // SculptForge patch (third_party/stb/SOURCE.txt): no memcpy(NULL, src, 0) for an empty first PNG IDAT
    if (s->io.read) {
       int blen = (int) (s->img_buffer_end - s->img_buffer);
       if (blen < n) {

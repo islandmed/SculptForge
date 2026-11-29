@@ -10,7 +10,7 @@ licenses require.
 | [SDL 3](https://libsdl.org) | 3.2.30 (Windows, macOS), 3.4.18 (Linux), or the system's SDL3 | zlib License | Desktop app: windows, input, OpenGL context. Linked dynamically. |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.91.9 | MIT License | Desktop app user interface. |
 | [GLM](https://github.com/g-truc/glm) | 1.0.1 | MIT License (or The Happy Bunny License) | Vector and matrix math. |
-| [stb_image / stb_image_write](https://github.com/nothings/stb) | commit 013ac3be | MIT License or Public Domain (Unlicense), at your choice | Image loading and PNG writing. Vendored in third_party/stb. |
+| [stb_image / stb_image_write](https://github.com/nothings/stb) | commit 013ac3be | MIT License or Public Domain (Unlicense), at your choice | Image loading and PNG writing. Vendored in third_party/stb, with one small local change (third_party/stb/SOURCE.txt). |
 | [ufbx](https://github.com/ufbx/ufbx) | 0.23.1 (commit 5955c5c) | MIT License or Public Domain (Unlicense), at your choice | FBX import. Vendored in third_party/ufbx. |
 | [xatlas](https://github.com/jpcy/xatlas) | commit f700c77 (two local fixes, see third_party/xatlas/SOURCE.txt) | MIT License | Automatic UV unwrapping (UV > Auto UV) for texture painting. Vendored in third_party/xatlas. |
 | [MikkTSpace](https://github.com/mmikk/MikkTSpace) | commit 3e895b4 | zlib License | Tangent frames for baked tangent-space normal maps (Tool > Bake), matching Blender, Unreal, Unity and Godot. Vendored in third_party/mikktspace. |
