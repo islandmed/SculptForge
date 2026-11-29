@@ -6,6 +6,218 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-11-28
+
+### Added
+- **Quick Menu in the Classic layout**: the Quick Menu's last row (Quick Remesh, Quad Remesh, Remove Hidden) is no
+  longer SculptForge-layout only; the same commands, undo steps and dialogs in both layouts. The **Quick Remesh**
+  button works in Classic even with the Quick Remesh keys off (Tool > Remesh > Quick Remesh), which stays the switch
+  for Shift+R and N.
+- **Controller buttons** (Edit > Preferences > Hotkeys, Input > Controller): a game controller's buttons and triggers,
+  and the SpaceMouse's buttons, bind to any action the way keys do (click the controller button beside the action,
+  press the button; Esc cancels, Backspace clears). The action runs on the press; a pie menu, the Quick Menu and the
+  Stroke popup follow the button as they follow a key (hold, point, let go; or tap and click), in Clean view as well.
+  Plug and unplug while running; buttons only, no sticks or rumble; nothing changes without a controller.
+- **Each blur widens** (Tool > Masking, next to Passes): consecutive Blur clicks (the button or Ctrl+click on the
+  model) on the same mask reach this many times further each click (1x to 3x; default 1x, so every click blurs the
+  same as before). The chain ends when the mask changes by anything but a blur, after an undo, or after about 2
+  seconds without a click. Dense Parts cap the reach so each click stays quick. Every click is still one undo step.
+- **Quad Remesh Target steps**: the 50% and 200% buttons act on the Target Quads value itself (halve, double), so
+  repeated clicks keep going; the first click, before the Target has been set, starts from the Part's polygon count as
+  before. The target stops at 100 and 2,000,000 with a note in the status line. 100% still sets it to the Part's
+  polygon count.
+- **See-through** (Parts panel, View > Render): X-Ray's strength, 0-100% (default 70%, the look X-Ray always had).
+  Display only: never the Part or an export; brushes, masks and picking work on the visible front surface. Saved with
+  the project (the X-Ray state too). A lone Part now draws only its nearest back and front faces, so a dense Part
+  reads as a clean ghost. The `xray` command takes `strength`.
+
+### Changed
+- **Developer tooling**: the pre-merge test run builds once and splits the tests over several runners by measured
+  duration, so a full run takes about 8 to 20 minutes instead of 40 to 60.
+- **Test flow**: T0 and the test suite now refuse production code that reads what only the interface test hook
+  collects (it is off in a normal run, so such a guard passes the UI tests and does nothing for people);
+  `docs/testing-flow.md` has the rule.
+- UI test harness (src/app/UiTestRender.cpp, tools/test): the render matrix's splat pre-pass check compares the colour
+  channels only (one pixel's opacity wobbles by up to 4 between identical draws on OpenGL over D3D12, the colour never
+  by more than 1), and a test that passed on its retry is listed with the line it failed on.
+
+### Fixed
+- **Fast Navigation seemed to stay on after turning it off** (GitHub #184, thanks @HG4Science): View > Turbo,
+  remembered on the computer, draws the lighter view (no antialiasing, 75% resolution) while the view moves, whatever
+  Fast Navigation says. The Fast Navigation row now says so while Turbo is on, with a **Turn Turbo off** button; its
+  help and the status line name Turbo.
+- **Saving & Layouts**: a member who tried to get their custom interface back ended up resetting it. The page is
+  grouped into **My layout** (**Save my layout**, **Restore my saved layout** with the save time, greyed with "Nothing
+  saved yet" until you have saved one), **Share** (**Export layout file...**, **Import layout file...**) and **Start
+  over** (**Reset panels and shelves**, **Reset layout and shortcuts**, **Reset panel windows**). Each reset asks
+  "This replaces your current layout. Your current one is kept as a backup." and writes the backup
+  (`ui.reset-backup.json`) before it changes anything, and **Undo last reset** restores exactly that: layout,
+  shortcuts, radial menus and panel windows, also after a restart. Pressing Reset twice keeps the first backup.
+  **Restore my saved layout** and **Import layout file...** keep what they replace too. Commands and shortcut bindings
+  keep their ids.
+- **Project Detail** (Part > Project Detail): a vertex next to a crevice could jump across to the opposite wall (the
+  nearest hit along its normal faced the other way), and the vertices of a plate border that reached a neighbouring
+  plate frayed into hair-like fins; Mean averaged the two walls and was worse. A hit now counts only when its surface
+  faces the way the vertex does, a vertex whose offset differs from its neighbours' median by more than two edge
+  lengths takes that median instead, and a vertex whose nearest source point lies more than 45 degrees off its normal
+  follows its neighbours instead of collapsing onto that point (many vertices of a concave pocket shared one, a
+  star-shaped pinch). On a 7.6M-triangle test sculpt the spiked vertices at the default Dist go from 2477 to 0.
+- **Tool > Reshape > Stack**: the Repeat, Remove, Apply Selected, Apply and Reset buttons moved down as the step list
+  grew, out from under the pen. They now stay in one place at the top of the section (greyed while there is nothing to
+  act on) and the step list scrolls in its own area below them, in both layouts.
+- **Brush size slider**: the app no longer closes when the typed number of a slider (double-click it to type an exact
+  value) was opened while Alt was held over a palette and then Alt was let go (#184, thanks @HG4Science for the crash
+  log). ImGui keeps no text for a read-only field and then read that missing text; such a field now closes instead,
+  and the Alt check that closes it runs for everyone, not only in UI tests. The same sequence of Remove Above, Micro
+  divide, strokes and Undo / Redo is covered by a new test and runs clean.
+- **Voxel Remesh left a dotted rim along the edge of a deep crease** (#240). Where a crease was cut deep with repeated
+  Crease strokes, the remesh at Resolution 752 put a line of extra voxels along its edge: points that stood out from
+  the original as small bumps in a row. A voxel next to the surface that the sign test counted as inside while the
+  triangle under it faced out is now turned out. On the test box with a deep crease, points more than 0.7 voxel off
+  the original along the crease went from 159 to 0 (more than a voxel: 19 to 0). The rim is a short, faint dashed line
+  now, not a row of dots, and the one-voxel grain along a very sharp crease stays; that is the Resolution's own grain.
+  Reported by @nino3thd.
+- **Voxel Remesh filled narrow creases and left speckled bits along them** (#240). On a sculpt with deep, narrow
+  creases (face wrinkles, eye bags, nasolabial folds, especially a decimated mesh), the remesh rebuilt a crease only
+  down to where its two walls came within about four voxels of each other, then filled the rest and left stray sheets
+  and one-voxel bits along it, at any Resolution. The remesh now follows the crease on down to where it is under a
+  voxel wide. On a test slab with V-shaped creases 24 voxels deep it now reaches the tip at Resolution 200 (it stopped
+  4 to 24 voxels short before) and makes one clean surface (it left up to 85 loose pieces), and a smooth or bumpy
+  surface comes out as before. With the crease cleaning of 0.14.1, the test sphere with creases 1.6 voxels wide at the
+  default Resolution (200) measures: depth variation along the crease 40% lower than without the cleaning, its sides
+  tilted 44 to 24 degrees off, its cross-section 41% closer to the original. Where two sides of a crease or a closed
+  lip line touch, the surface is now two sheets instead of one pinched seam (the starter head at Resolution 200 and
+  400 had 20 and 6 pinched edges, now none), and the loose voxels that seam used to hide along a rim are dropped: on a
+  head with deep creases at Resolution 752, points of the result more than a voxel off the original along the face
+  went from 1311 to 368. Reported by @nino3thd.
+
+## [0.14.4] - 2026-11-27
+
+### Fixed
+- **Micro levels: both sides of a stroke show while you sculpt**. When a stroke changed more patches per frame than
+  the shading budget takes, the budget always went to the same patches first, so with X symmetry one side showed live
+  and the other only once you lifted the pen. The budget now moves through the changed patches in turn, so every one
+  is shaded within a few frames and both sides update together; the total shading per frame is the same. Reported by
+  @HG4Science.
+- Monochrome: the Command palette's frame and highlighted row, the shortcut boxes, the radial menu's highlight, the
+  corner gizmo's hover dot, the guide's search highlight and selected text in a field were still orange. They take the
+  white accent now, and the Library's selected page button keeps a light fill when hovered so its dark text reads.
+
+## [0.14.3] - 2026-11-27
+
+### Added
+- **Update check on Android**: once a day at most, the sideloaded APK fetches latest.json from sculptforge.app (then
+  its GitHub copy), the same file as the desktop app: no query, no ids, nothing about you or the device. A newer
+  version shows the update banner with a link to the download page (the APK is not installed from the app). Off with
+  **Edit > Preferences > Updates** or the welcome window's switch. Needs Android's `INTERNET` permission, the only
+  one. Store builds can leave it out (`SCULPTFORGE_ANDROID_UPDATE_CHECK=OFF`).
+- **Clean view** (View > Clean view, Shift+F11, rebindable): goes fullscreen and hides the menu bar, shelves, trays,
+  floating windows and status bar so only the 3D view is on screen; a 2 second note names the key. Sculpting,
+  navigation, the brush ring and the right-click menu keep working. The key again, or Esc once nothing else uses it,
+  leaves and restores the window and layout exactly.
+- **Paint > Layers** (the Color palette in the Classic layout): the Part's paint (or texture) layers in a compact
+  list, above the material channels: select a layer, show or hide it, set its blend mode and opacity, add a layer. It
+  is the same stack as Tool > Paint Layers (same data, order and undo). Opens and closes, remembered; in the Classic
+  layout it appears with Show newer menu rows.
+- Windows: Focus Detail streams very dense Micro levels from a .sfdetail file beside the project, as on Linux and
+  macOS: full detail loads where you look and sculpt, saves write only what changed.
+- **Add HDRI...** in the PBR view's Environment list: pick a `.hdr` or `.exr` file of your own once and it is listed
+  and remembered (by its path; the file is not copied). A file that goes missing greys its entry out instead of
+  failing, and **Remove from list** takes it out again. Images up to 8192 x 4096 are read, and `.exr` files must be
+  uncompressed.
+- **Environment: Fixed in the world / Follows the view** (Material > Viewport Shading): fixed in the world (as before)
+  the environment's highlights and background stay where they are while you orbit; following the view they stay still
+  on screen while the model turns, as the Lit Sphere view does (the lights you add already follow the view). The
+  Rotation slider works in both, and the choice is saved with the project.
+- **Monochrome** colour scheme for Forge Terminal (Preferences > Interface > Look > Colours, next to Neutral): every
+  panel, text and accent colour is a pure grey and the accent is white, so the current tool, the switches that are on,
+  the focus and selected text read by lightness (7:1 or better against idle controls). Deletes and errors keep their
+  red; masks, face groups and paint stay coloured. The Library's active tab underline and page buttons, the Packs
+  notes, the Mask icons and the Lazy Stroke dot are white too. `ui_look scheme=monochrome`. The default is unchanged.
+- **Wax and Oil Stain Material Recipes** (Tool > Paint Layers > Material Recipe): Wax is a warm, semi-glossy body
+  whose roughness varies, with a soft uneven build-up (height) and glossier edges; SculptForge renders no
+  translucency, so thin parts and edges get a lighter, warmer tint as a stand-in. Oil Stain lays patches of darker,
+  more saturated amber with a soft edge, glossy in the middle and rougher toward the rim. Both are Fill layers you can
+  edit, and they work with `material_recipe name=wax` / `name=oil_stain`.
+- **What's New membership line**: after an update, What's New's footer carries one quiet line (no price) and a link to
+  the membership page (utm_campaign=whats-new, never a checkout). It is this version's one ask, so the start-up note
+  does not also show; Close ends it. Not shown to members, Studio builds, with update checks off, in tests, or in the
+  Android APK.
+- **Show hidden selection** (Tool > Polygon): the selection on the far side of the surface is drawn dimmer and thinner
+  than the visible part, so you can see what is selected without orbiting. The visible selection looks as before,
+  unselected elements behind the surface stay hidden. On by default; saved in the preferences.
+- Focus Detail on very dense Micro levels keeps up while you sculpt and orbit: after a stroke or a camera move the
+  detail you left goes back to its coarse form in parallel and in small batches that fit the frame, instead of one
+  long frame, so the pause after a big brush is gone.
+
+### Changed
+- **Windows builds** are made with clang-cl 20.1.8 instead of MSVC. The heavy brush and mesh loops run faster on the
+  same hardware; strokes produce the same results (no fused multiply-adds, no fast-math), and the installer, zip and
+  signing steps are unchanged.
+- The Android APKs (arm64-v8a for phones and tablets, x86_64 for emulators) are attached to each public release too,
+  with SHA256SUMS-android.txt; members still get them first on their own release. The release script counts the files
+  on both releases and stops with an error if one is missing.
+- Guide: the Android early build is free for everyone, installed from the public latest release; the
+  members-repository step is gone. Early builds as a membership perk now read "the next version before everyone else".
+- Polygon mode, Extrude **Inset** is a fraction of the selected region's narrowest width (per separate region; same 0
+  to 0.25 range, same `inset` parameter for poly_op and MCP) instead of a fraction of the Part's size, so 0.1 takes a
+  tenth off each side of one cell of a grid and the cap no longer collapses into a stub. Scripts that passed a larger
+  inset for big regions get proportionally more inset on small cells and less on large regions.
+- The membership card no longer says early builds are "like SculptForge for Android today" (Android is free for
+  everyone). Its Member perks now read what members get today: one Member Request a month built first, the monthly
+  feature vote, the members' channel on Discord and your name in the credits. The Become a member button opens the
+  membership page (both prices, the terms) instead of the checkout, and the small update card says the same.
+  Translated in all interface languages.
+- **Third-party notices**: Help > About names every library, font, icon set and data set SculptForge ships (the Lucide
+  icons, the Noto Sans CJK fonts, the face template, the starter meshes, the environment maps, the plugin runtime and
+  the Python runtime were missing). The Android app now carries the licence and the full notices inside the app: the
+  About buttons open them offline.
+- **Third-party notices** (installed with the app): the notices file now holds the licence texts of the libraries
+  inside the bundled Python (OpenSSL, SQLite, expat, libffi, zlib, bzip2, xz, mpdecimal, libedit, ncurses, libuuid,
+  Berkeley DB), and `CRATE_NOTICES.md` beside it holds those of the Rust crates inside the plugin runtime. The logging
+  library's notice no longer carries another project's copyright line.
+
+### Fixed
+- The Android APK build no longer fails when Maven Central refuses the CI runner's dependency downloads (the 0.14.1
+  and 0.14.2 members' releases came out without APKs until the job was rerun): the Gradle dependencies are cached,
+  resolution is retried, and a release that still ends up without its APKs now stops the release script with an error.
+- Focus Detail files saved on Linux open on Windows and macOS too (every platform reads every detail file).
+- EXR files with damaged headers are rejected safely.
+- Polygon mode, Bevel with Faces picked bevelled every edge inside the selection (one side of a 4x4 cage box turned
+  into a waffle, all faces into a mess). It now bevels the selection's border only; a selection with no border (all
+  faces of a closed Part) bevels the sharp edges (over 30 degrees), so a gridded box rounds its 12 box edges. A smooth
+  Part with everything selected says there is no edge to round.
+- **A shape or modifier left latched from the stroke popup broke the Gizmo and the next Ctrl+Shift drag** (macOS
+  report, artist-qa): after Cut Line (or Select, Mask, Smooth) was latched from the stroke popup, switching to the
+  Gizmo left it on, so a drag on a handle moved nothing and on release cut the Part. Choosing the Gizmo (any mode) or
+  another tool that takes the drags now ends the latch, and a handle drag never cuts, selects or masks. One Esc ends a
+  latch even while it closes the popup (G or a click beside it closes the popup and keeps the latch), and with a Cut
+  Polyline latched one Esc drops its points and ends the latch (Enter only finishes the polyline). A Cut Line used
+  through the popup no longer stays on the Ctrl+Shift drag: ending the latch brings back the shape the Visibility and
+  Cut panels had, Select Rectangle at first, and a shape picked on a panel meanwhile stays.
+- **A latched shape could not be switched off** (macOS report, all systems): after Cut Line, Lasso or Rectangle (Mask,
+  Select or Cut) was picked in the stroke popup, plain drags kept using it, and the tool panel's shape buttons only
+  changed the shape and never ended it. Esc now ends a latch (Smooth, Mask, Select or a shape), the panel button of
+  the latched shape ends it, and a label stays in the corner of the canvas while one is on.
+- **Remove Hidden** (Tool > Visibility) and some 45 other controls (Show all, Invert visible, Delete masked, the Face
+  Groups buttons, the Masking sliders, the Parts buttons, Fill, Cavity, the colour picker, the LOD and Unreal export
+  controls, Autosave, the hint switches and more) could not be added to a shelf or My Panel. They can now; a shelf
+  copy of Remove Hidden does the same as the button, undo included. A UI test (`shelf_every_control`) now opens every
+  palette and fails on any control that cannot be added, so a new one cannot slip through; the few left out on purpose
+  (lists, text boxes, presets, menu rows) are listed with their reasons.
+- Holding **Alt** and clicking a text box in a palette (for example Tool > Selection Sets > Set name) closed the app
+  when Alt was let go; the box now just closes.
+- **A Threads setting above 16 capped at a stale count** (#184, thanks @HG4Science): the computer's thread count saved
+  in the hardware profile was trusted over the live one, so a profile written while the app was limited (a restricted
+  start, a container, a copied profile) held **Preferences > Performance > Threads** at that count for good. The count
+  is now read again at every start, and on Windows it covers every processor group.
+- **Voxel Remesh: vertex paint edges came out in blocks** when the new surface is denser than the old one, because
+  each new vertex copied the colour of the nearest old vertex. When the new surface has more triangles than the old
+  one, each new vertex now takes the colour at the closest point of the old surface, interpolated across its triangle
+  (a denser Part keeps the nearest-vertex copy, which needs no extra memory). When the result has fewer vertices than
+  the Part had, the status line says that paint finer than the new vertices is softened and that a higher Resolution
+  keeps it. Reported by a member.
+
 ## [0.14.2] - 2026-11-26
 
 ### Added
@@ -409,7 +621,7 @@ All notable changes to SculptForge are listed here. The format follows
 
 ### Known issues
 - Sculpting with Dynamic on a painted Part can still erase its texture; workaround: turn Dynamic off
-  on painted Parts or save first. A fix follows in a later release.
+  on painted Parts or save first. Fixed in 0.14.2.
 
 ## [0.13.13] - 2026-11-23
 
@@ -1525,7 +1737,7 @@ All notable changes to SculptForge are listed here. The format follows
 - **Braid** strands are now flat ribbons that pass over and under each other instead of three round strands like a
   rope. A saved braid keeps its stored mesh until the tube is edited, then it is rebuilt in the new look. Requested by
   Artizmo on Discord.
-- The membership links in the app (Become a member, the yearly Member checkout, Founding Studio) carry a source tag,
+- The membership links in the app (Become a member, the yearly Member checkout, Studio) carry a source tag,
   `client_reference_id=app-card`, so a checkout started in the app is attributed to it. Nothing else is sent; no
   tracking, no new preferences.
 
@@ -1758,7 +1970,7 @@ All notable changes to SculptForge are listed here. The format follows
   it and a drag on its rim resizes it (the cursor and a tag beside it say which); each drag is one undo step. Move and
   Scale work as before, and Drag places child (or Ctrl+drag) still grows and places a new sphere in one drag. Thanks
   @tristratos (#167)
-- **Founding Studio** is now for the first 5 studios (was 10): a flat $150 a month, locked, on the Help > Support
+- **Founding Studio** is now for the first 5 studios (was 10): a personal quote, on the Help > Support
   card, the user guide's Studio membership and docs/studios.md.
 - **Keyboard and mouse** guide: Option is Alt on macOS, and how to make Option Alt and Cmd Ctrl when the Windows
   version runs under CrossOver or Wine on a Mac (their Mac driver sends Cmd as Alt by default; thanks @fenixpoints).
@@ -2274,9 +2486,8 @@ All notable changes to SculptForge are listed here. The format follows
   table, the Flatpak section and the press kit's platform list say so.
 - Site: our email address is no longer in any public page; the Studios page's "Start a Studio membership" and "email
   us" links build it when clicked (Discord without JavaScript), and the guide points to the SculptForge Discord.
-- Studio membership is now a flat $300 a month for the whole studio, any number of artists (no per-artist charge);
-  Founding Studio is a flat $150 a month for the first 10 studios. The Studios and Membership pages get a direct
-  "Studio: $300 / month" checkout button.
+- Studio membership is now a personal quote for the whole studio, any number of artists (no per-artist charge);
+  Founding Studio is for the first 10 studios. The Studios and Membership pages get a direct Studio button.
 
 ### Fixed
 - Text people type (Part, folder, layer and brush-set names, file names, Library items, pasted text) with a character
@@ -2802,15 +3013,14 @@ All notable changes to SculptForge are listed here. The format follows
   during a job. **Become a member**, **Not now** (a week) and **I'm already a member**, which signs in with GitHub
   like member builds: a member never sees it again (and gets member builds); no sign-in hides it for three months.
   Signed-in members never see it. The 10-hour reminder and the old "Maybe later" are gone.
-- Memberships: Member ($5 / month or $48 / year) and Studio ($150 / month, up to 10 artists) replace Supporter,
+- Memberships: Member ($5 / month or $48 / year) and Studio (a personal quote, up to 10 artists) replace Supporter,
   Insider, Studio and the one-time payment, on the website, in the support card, the Quick tour, the welcome note, the
   update banner ("Members get betas early") and the guide.
 - Betas are a member perk: `X.Y.Z-beta.N` is published in the private members' repository and posted in
 - **Release packages on staging**: the merge batch builds the release packages on the `staging` branch beside CI, and
   main reuses them. A release batch carries the version bump, so the release promotes packages that were already built
   and tested for the exact tagged commit: tag to published takes about 5 minutes instead of about 25.
-- **Studio membership**: $300 a month for up to 10 artists (+$25 per extra artist; Founding Studio $150 for the first
-  10 studios), now with the studio's own isolated build, a pinned version with security fixes, an offline signed
+- **Studio membership**: a personal quote for up to 10 artists (Founding Studio for the first 10 studios), now with the studio's own isolated build, a pinned version with security fixes, an offline signed
   installer and up to 3 custom items a month.
 - **Testing flow** (docs/testing-flow.md): each change is tested once per tier instead of four times. T0 is
   `tools/test/impacted.py`, the tests a change can break, from the build graph. T1 is the whole suite once per merge

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Subdivide, remesh, decimate and LODs - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/geometry.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -137,7 +137,10 @@ it runs in the background with a progress bar that moves through every stage; <s
 Sculpt layers are baked into the surface: the result has no layers.
 </li>
 <li>
-Mask and vertex paint are transferred from the nearest original vertex.
+Mask is transferred from the nearest original vertex. Vertex paint too, unless the result has more triangles than the Part had: then it takes the colour at the closest point of the original surface, blended across its triangle, so a paint edge stays smooth. Paint lives on the vertices, so a result with fewer vertices than the Part had softens paint finer than that (the status line says so): raise the Resolution to keep it, or paint into a <a href="texture-painting.html#uvs-and-geometry">texture</a>, which Keep Texture carries.
+</li>
+<li>
+The Part&#x27;s materials are not touched: the Lit Sphere is the scene&#x27;s (<strong>Material</strong> shelf tile), and a Part&#x27;s PBR material channels travel with its texture (Keep Texture, below).
 </li>
 <li>
 Hidden faces and UVs are reset (everything becomes visible). Hidden parts are remeshed too.

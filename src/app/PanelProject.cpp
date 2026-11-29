@@ -243,8 +243,9 @@ void App::initProject() {
 #if SF_UPDATE_CHECK
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     applyUpdatePolicy();
-    if (checkUpdates_ && options_.uiTest.empty() && options_.benchmarkScript.empty() && // (a take: local only)
-        !std::getenv("SF_NO_UPDATE_CHECK") && updateCheckDue(updateCheckedAt_, now))
+    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr,
+                          !options_.uiTest.empty() || !options_.benchmarkScript.empty(), // (a take: local only)
+                          updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
     launchAppeal(); // (after the update policy: a studio's update lock counts)
@@ -490,6 +491,8 @@ void App::storeProjectSettings() {
 
     Json render = Json::object();
     render.set("wireframe", renderSettings_.wireframe);
+    render.set("xray", renderSettings_.xray); // (display only: see-through, with its strength)
+    render.set("xray_opacity", double(renderSettings_.xrayOpacity));
     render.set("base_color", vec3Json(renderSettings_.baseColor));
     render.set("show_vertexpaint", renderSettings_.showVertexPaint);
     render.set("color_tints_material", renderSettings_.colorTintsMaterial);
@@ -533,6 +536,7 @@ void App::storeProjectSettings() {
         pbr.set("shading", std::string(v.pbr() ? "pbr" : "lit_sphere"));
         pbr.set("environment", environments()[size_t(std::clamp(v.environment, 0, environmentCount() - 1))].id);
         pbr.set("rotation", double(v.environmentRotation));
+        pbr.set("environment_fixed", std::string(v.environmentFixedToView ? "view" : "world"));
         pbr.set("exposure", double(v.exposure));
         pbr.set("tone_map", std::string(toneMapId(v.toneMap)));
         pbr.set("background", v.environmentBackground);
@@ -646,6 +650,9 @@ void App::applyProjectSettings() {
         }
     if (const Json& r = s["render"]; r.isObject()) {
         readBool(r, "wireframe", renderSettings_.wireframe);
+        renderSettings_.xray = r["xray"].asBool(false); // (per scene: projects from before it open solid, at the default strength)
+        renderSettings_.xrayOpacity = float(r["xray_opacity"].asNumber(RenderSettings().xrayOpacity));
+        renderSettings_.xrayOpacity = std::clamp(renderSettings_.xrayOpacity, kXrayMinOpacity, 1.0f);
         readVec3(r["base_color"], renderSettings_.baseColor);
         readBool(r, "show_vertexpaint", renderSettings_.showVertexPaint);
         readBool(r, "color_tints_material", renderSettings_.colorTintsMaterial);
@@ -672,6 +679,9 @@ void App::applyProjectSettings() {
             const int env = pbr.isObject() && pbr["environment"].isString() ? findEnvironment(pbr["environment"].asString()) : -1;
             v.environment = env >= 0 ? env : 0;
             v.environmentRotation = num("rotation", defaults.environmentRotation, -360.0f, 360.0f);
+            v.environmentFixedToView = pbr.isObject() && pbr["environment_fixed"].isString()
+                                           ? pbr["environment_fixed"].asString() == "view"
+                                           : defaults.environmentFixedToView;
             v.exposure = num("exposure", defaults.exposure, -10.0f, 10.0f);
             v.toneMap = defaults.toneMap;
             if (pbr.isObject() && pbr["tone_map"].isString()) parseToneMap(pbr["tone_map"].asString(), v.toneMap);
@@ -886,6 +896,7 @@ void App::drawFileMenuProjectItems() {
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
     ImGui::SetNextItemWidth(120.0f * uiScale_);
     ImGui::SliderInt(tr("Autosave (min)"), &autosaveMinutes_, 0, 60, tr(autosaveMinutes_ ? "%d" : "off"));
+    ui::PinControl("Autosave (min)");
     if (ImGui::IsItemDeactivatedAfterEdit()) saveProjectPrefs();
 }
 
@@ -1017,7 +1028,11 @@ void App::startUpdateCheck(bool manual) {
     const std::shared_ptr<MemberAuth> member =
         memberBuilds_ && options_.uiTest.empty() && !studioMode().active ? memberAuth_ : nullptr;
     // The featured creator card's feed rides along on the public feed only (never a studio's own channel).
+#ifdef __ANDROID__
+    const bool featuredToo = false; // Android fetches latest.json only (app/AndroidHttp.h)
+#else
     const bool featuredToo = !studioMode().active && policy::current().updateFeed.empty() && policy::current().updateMirror.empty();
+#endif
     const std::string featuredDir = prefDir_;
     std::thread([job, source, fallback, channel, member, featuredToo, featuredDir] {
         std::string body;
@@ -1102,7 +1117,11 @@ void App::drawUpdateBanner() {
         ImGui::TextDisabled(tr("(you have %s)"), appVersionLabel().c_str());
         for (const auto& h : u.highlights) ImGui::BulletText("%s", h.c_str());
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // wrapped: the sentence is long
+#ifdef __ANDROID__
+        ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
+#else
         ImGui::TextWrapped("%s %s", kFreeReleaseNote, tr("Members get early builds, like SculptForge for Android today.")); // memberships (Support.h)
+#endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();
         ImGui::Spacing();
@@ -1153,9 +1172,11 @@ void App::drawUpdatesSection() {
     ImGui::TextUnformatted(tr("Update channel"));
     int channel = updateChannel_ == UpdateChannel::Preview ? 1 : 0;
     ImGui::BeginDisabled(channelLocked);
+    ImGui::BeginGroup(); // (both buttons are the one control the help below names)
     bool changed = ImGui::RadioButton((std::string(tr("Stable")) + "##prefs.update_stable").c_str(), &channel, 0);
     ImGui::SameLine();
     changed |= ImGui::RadioButton((std::string(tr("Preview (early builds)")) + "##prefs.update_preview").c_str(), &channel, 1);
+    ImGui::EndGroup();
     ImGui::EndDisabled();
     if (channelLocked) ui::ManagedBadge();
     ui::HelpText("Update channel", nullptr,
@@ -1172,7 +1193,7 @@ void App::drawUpdatesSection() {
     ui::ActionButton(*this, "help.check_updates", ImVec2(-1, 0));
     if (updateJob_) ImGui::TextDisabled("%s", tr("Checking..."));
     else if (!updateStatus_.empty()) ImGui::TextWrapped("%s", updateStatus_.c_str());
-#if SF_UPDATE_CHECK
+#if SF_UPDATE_CHECK && !defined(__ANDROID__) // (no GitHub sign-in on Android: its builds come from the download page)
     drawMemberBuildsSection(); // (PanelUpdate.cpp)
 #endif
 }

@@ -7,19 +7,19 @@
 
 
 <p align="center">
-  <strong>New in 0.14.2:</strong> dynamic keeps your painted texture, pinching cuts hold smooth walls, and dense Micro levels shade closer behind the brush (<a href="https://sculptforge.app/guide/dynamic-topology.md">how it works</a>)
+  <strong>New in 0.14.5:</strong> voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider (<a href="https://sculptforge.app/guide/quick-tour.md#voxel-remesh">how it works</a>)
 </p>
 
 <p align="center">
   <a href="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/islandmed/SculptForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/islandmed/SculptForge?color=f28c3c"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(early)-555">
 </p>
 
 **Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account.
 
-- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows.
+- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, with an Android early test build, free for everyone.
 - **Free AI, built in:** describe a brush and Brush Lab builds it, or turn a sketch or a description into a sculptable model.
 - **Made for pipelines:** LOD chains, blend shapes, Send to Unreal, Blender, OpenUSD, FBX and glTF.
 
@@ -38,6 +38,12 @@
 **[Download for Windows](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe)** ·
 **[Download for macOS](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg)** ·
 **[Download for Linux](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage)** (AppImage, x86_64)
+
+**[Download for Android](https://github.com/islandmed/SculptForge/releases/latest)** (early test build, free)
+
+- Tablets, phones and Chromebooks, Android 9 or later, with touch and pen; not in an app store, so you sideload the `.apk`.
+- Take the `.apk` from the latest release: `arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD. Check it against `SHA256SUMS-android.txt`.
+- Each test build is signed with a new key for now: save your sculpts outside the app, uninstall the old SculptForge, then install the new APK. A stable key is coming.
 
 Every link gets the newest version straight from GitHub. **[install/](install/README.md)** lists every package (.deb, .rpm, ARM64, portable .zip, Arch). Or install with one command:
 
@@ -69,24 +75,26 @@ Video review by [askNK](https://www.youtube.com/watch?v=8oMCKB_7TRs). If sculptf
 
 ## Privacy
 
-SculptForge has no telemetry, no account and no servers of its own. AI features are optional and talk directly to the service you choose; [what is sent where](docs/ai-services.md).
+SculptForge has no telemetry, no account and no servers of its own. Once a day it can check whether a newer version is out (a small file from the website; nothing about you is sent, and Preferences > Updates turns it off). AI features are optional and talk directly to the service you choose; [what is sent where](docs/ai-services.md).
 
 ## Membership
 
 SculptForge is free, and nothing in the app is ever paywalled. Every release stays free for everyone; bug-fix and security releases go out to all the same day.
 
-- **[Member](https://sculptforge.app/support.html?utm_campaign=github)** ($5 / month or $48 / year):
-  - Early builds (from SculptForge 2027, each release about two weeks early), and the monthly feature vote
-  - One Member Request a month, built first and credited to you
-  - #members on Discord and your name in the [credits](https://sculptforge.app/supporters.html)
-  - The first 100 are Founding Members, price locked for good
-- **[Studio](https://sculptforge.app/studios.html?utm_campaign=github#membership)** ($300 / month flat, any number of artists; Founding Studio $150 for the first 5): your own isolated build with your assets built in, a pinned version with security fixes, an offline signed installer, support and a private channel.
+- **[Member](https://sculptforge.app/support.html?utm_campaign=github)** ($5 / month or $48 / year, cancel anytime):
+  - Early builds: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
+  - The monthly feature vote: pick what we build next
+  - Member Requests: one guaranteed request a month, built first and credited to you
+  - A personal 20% code for the shop, the #members channel on Discord, and your name in the [credits](https://sculptforge.app/supporters.html)
+  - The first 100 members are Founding Members: the Founder role on Discord for good, their name in the credits and their price locked for as long as they stay
+- **[Studio](https://sculptforge.app/studios.html?utm_campaign=github#membership)** (a personal quote for the whole studio, any number of artists; [get in touch](https://sculptforge.app/studios.html?utm_campaign=github#membership)): your own isolated build with your assets built in, a pinned version with security fixes, an offline signed installer, support and a private channel.
 
 <!-- Studio members' logos go here. -->
 
 ## Contributing
 
-Contributions are welcome: bug reports, brushes, docs and code. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+Contributions are welcome: bug reports, brushes, docs and code. Read [CONTRIBUTING.md](CONTRIBUTING.md) (outside pull requests need a one-time
+[Contributor Licence Agreement](docs/CLA.md) comment)
 and the [Code of Conduct](CODE_OF_CONDUCT.md). For questions, tips and showing your work, join the
 [SculptForge Discord](https://discord.gg/gWrYkEmQhH); bugs and feature requests go to [GitHub issues](https://github.com/islandmed/SculptForge/issues). Please report security issues privately (see
 [SECURITY.md](SECURITY.md)).

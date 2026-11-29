@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Keyboard and mouse - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/shortcuts.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -84,6 +84,28 @@ Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 <p>On macOS, <kbd>Cmd</kbd> works wherever a shortcut says <kbd>Ctrl</kbd>, and <kbd>Option</kbd> wherever it says <kbd>Alt</kbd>. Single-letter shortcuts don&#x27;t fire while you type in a text field.</p>
 <p>Running the Windows version on a Mac through CrossOver or Wine? Their Mac driver sends <kbd>Cmd</kbd> as <kbd>Alt</kbd> and leaves <kbd>Option</kbd> unused. The macOS version needs none of this.</p>
 <p>To keep the Windows one, open the bottle&#x27;s Registry Editor and, under <code>HKEY_CURRENT_USER\Software\Wine\Mac Driver</code>, add the strings <code>LeftOptionIsAlt</code> and <code>RightOptionIsAlt</code> set to <code>y</code> (Option becomes Alt), and <code>LeftCommandIsCtrl</code> and <code>RightCommandIsCtrl</code> set to <code>y</code> (Cmd becomes Ctrl). Restart SculptForge. The setting belongs to the bottle, so a new bottle needs it again.</p>
+<h3 id="controller-buttons">Controller buttons<a class="anchor" href="#controller-buttons" aria-label="Link to this section">#</a></h3>
+<p>Any button of a game controller, or of a SpaceMouse, can run any action, the way a key does. Plug the controller in and open <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Hotkeys</span></span>: a small controller button appears at the right of each action&#x27;s key. Click it, then press the button you want. <kbd>Esc</kbd> cancels and <kbd>Backspace</kbd> frees the action&#x27;s buttons. A button that ran something else moves to the new action (the status bar says what it ran before). The controller button is lit when the action has one, and its tip names it. <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Input</span><i>&#8250;</i><span>Controller</span></span> lists every bound button, with the controller&#x27;s name, the last button you pressed and a cross to free one.</p>
+<ul>
+<li>
+The action runs when the button goes down. A pie menu (see <a href="sculpting.html#radial-menus">Radial menus</a>), the <strong>Quick Menu</strong> and the <strong>Stroke popup</strong> follow the button as they follow their key: hold it, point with the pen or mouse and let go to pick, or tap it and click; tap it again to close. That works in <a href="interface.html#fullscreen-hiding-panels-and-the-camera-notch">Clean view</a> too, so you can summon a brush picker from the controller with nothing else on screen.
+</li>
+<li>
+The face buttons, bumpers, the d-pad, Start, Back, the stick clicks and the paddles can be bound, and each trigger counts as a button once you pull it past half way. Buttons only: the sticks do nothing here, and nothing rumbles.
+</li>
+<li>
+Controllers plug in and out while SculptForge runs. Unplug one while a pie menu is held on its button and the menu lets go.
+</li>
+<li>
+A button does nothing while you type in a text field. <strong>Use controller buttons</strong> in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Input</span><i>&#8250;</i><span>Controller</span></span> turns them all off.
+</li>
+<li>
+A SpaceMouse button bound here wins over the same button&#x27;s setting in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Input</span><i>&#8250;</i><span>SpaceMouse</span></span>, which keeps its short list for the buttons you leave alone.
+</li>
+<li>
+Nothing changes if you have no controller: the controller button in Hotkeys shows only while one is plugged in (or the action already has a button).
+</li>
+</ul>
 <h2 id="keyboard-shortcuts">Keyboard shortcuts<a class="anchor" href="#keyboard-shortcuts" aria-label="Link to this section">#</a></h2>
 <p>The table lists the default shortcut of every action in the SculptForge style, grouped by palette. It is generated from SculptForge&#x27;s action registry, the same source as the Controls window.</p>
 <h3 id="brush">Brush<a class="anchor" href="#brush" aria-label="Link to this section">#</a></h3>
@@ -105,9 +127,9 @@ Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 <h3 id="palettes">Palettes<a class="anchor" href="#palettes" aria-label="Link to this section">#</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Action</th><th>Keys</th><th>What it does</th></tr></thead><tbody><tr><td>Preferences</td><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Open the Preferences palette (click its tray icon to keep it in a tray).</td></tr></tbody></table></div>
 <h3 id="preferences">Preferences<a class="anchor" href="#preferences" aria-label="Link to this section">#</a></h3>
-<div class="table-wrap"><table><thead><tr><th>Action</th><th>Keys</th><th>What it does</th></tr></thead><tbody><tr><td>Export Interface...</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd></td><td>Save the layout, shortcuts and interface preferences to a file you can share.</td></tr><tr><td>Import Interface...</td><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Load a layout and shortcuts file someone shared (or you saved with Export Interface).</td></tr><tr><td>Radial menu 1: Brushes</td><td><kbd>T</kbd></td><td>Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences &gt; Input &gt; Radial Menus.</td></tr><tr><td>Radial menu 2: Masking</td><td><kbd>Y</kbd></td><td>Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences &gt; Input &gt; Radial Menus.</td></tr><tr><td>Radial menu 3: Strokes</td><td><kbd>J</kbd></td><td>Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences &gt; Input &gt; Radial Menus.</td></tr><tr><td>Shelves</td><td><kbd>Tab</kbd></td><td>Hide or show the shelves and trays around the canvas.</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Action</th><th>Keys</th><th>What it does</th></tr></thead><tbody><tr><td>Export layout file...</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd></td><td>Save the layout, shortcuts and interface preferences to a file you can share.</td></tr><tr><td>Import layout file...</td><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Load a layout and shortcuts file someone shared (or you saved with Export layout file).</td></tr><tr><td>Radial menu 1: Brushes</td><td><kbd>T</kbd></td><td>Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences &gt; Input &gt; Radial Menus.</td></tr><tr><td>Radial menu 2: Masking</td><td><kbd>Y</kbd></td><td>Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences &gt; Input &gt; Radial Menus.</td></tr><tr><td>Radial menu 3: Strokes</td><td><kbd>J</kbd></td><td>Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences &gt; Input &gt; Radial Menus.</td></tr><tr><td>Shelves</td><td><kbd>Tab</kbd></td><td>Hide or show the shelves and trays around the canvas.</td></tr></tbody></table></div>
 <h3 id="render">Render<a class="anchor" href="#render" aria-label="Link to this section">#</a></h3>
-<div class="table-wrap"><table><thead><tr><th>Action</th><th>Keys</th><th>What it does</th></tr></thead><tbody><tr><td>Fullscreen</td><td><kbd>F11</kbd></td><td>Fill the screen with SculptForge (again: back to a window).</td></tr><tr><td>Mask</td><td><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td>Show or hide the mask (masked areas drawn darker). Hiding it keeps the mask: masked areas stay protected from brushes until you clear it.</td></tr><tr><td>Unlit</td><td><kbd>Alt</kbd>+<kbd>L</kbd></td><td>Unlit view (on): the base colour alone, with no lighting, Lit Sphere or PBR shading, so painted colour reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still draw. Saved with the project.</td></tr><tr><td>Wireframe</td><td><kbd>Shift</kbd>+<kbd>F</kbd></td><td>Show the mesh&#x27;s polygons (quads and triangles) over the surface.</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Action</th><th>Keys</th><th>What it does</th></tr></thead><tbody><tr><td>Clean view</td><td><kbd>Shift</kbd>+<kbd>F11</kbd></td><td>Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).</td></tr><tr><td>Fullscreen</td><td><kbd>F11</kbd></td><td>Fill the screen with SculptForge (again: back to a window).</td></tr><tr><td>Mask</td><td><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td>Show or hide the mask (masked areas drawn darker). Hiding it keeps the mask: masked areas stay protected from brushes until you clear it.</td></tr><tr><td>Unlit</td><td><kbd>Alt</kbd>+<kbd>L</kbd></td><td>Unlit view (on): the base colour alone, with no lighting, Lit Sphere or PBR shading, so painted colour reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still draw. Saved with the project.</td></tr><tr><td>Wireframe</td><td><kbd>Shift</kbd>+<kbd>F</kbd></td><td>Show the mesh&#x27;s polygons (quads and triangles) over the surface.</td></tr></tbody></table></div>
 <h3 id="script">Script<a class="anchor" href="#script" aria-label="Link to this section">#</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Action</th><th>Keys</th><th>What it does</th></tr></thead><tbody><tr><td>Console</td><td><kbd>`</kbd></td><td>The script console: every command you run appears as a script line, and you can type commands yourself.</td></tr></tbody></table></div>
 <h3 id="stroke">Stroke<a class="anchor" href="#stroke" aria-label="Link to this section">#</a></h3>
@@ -154,7 +176,7 @@ Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 <p>The numpad views (<kbd>Numpad 1</kbd>, <kbd>3</kbd>, <kbd>7</kbd>, <kbd>5</kbd> ...) work in every style.</p>
 <h3 id="your-own-blender-keymap">Your own Blender keymap<a class="anchor" href="#your-own-blender-keymap" aria-label="Link to this section">#</a></h3>
 <p>If you changed Blender&#x27;s keys, export them in Blender (<span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Keymap</span></span>, the <strong>Export...</strong> button next to the keymap name) and in SculptForge choose <strong>Import Blender keymap...</strong> under <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Input</span></span> or at the top of the Controls window. SculptForge switches to the Blender style and takes, from the file&#x27;s 3D View and Sculpt keymaps, the keys of every action it has an equivalent for: the views, the brushes above, the radius and strength, the mask, hiding, subdivision levels, undo and redo. Mouse buttons and keys for things SculptForge doesn&#x27;t have are left alone; the status bar says how many keys it took.</p>
-<p>The file is read as text and never run. The keys save themselves; <strong>Reset Layout and Shortcuts</strong> goes back to the defaults.</p>
+<p>The file is read as text and never run. The keys save themselves; <strong>Reset layout and shortcuts</strong> goes back to the defaults.</p>
 <h2 id="classic-sculpting-keys-that-work-differently">Classic sculpting keys that work differently<a class="anchor" href="#classic-sculpting-keys-that-work-differently" aria-label="Link to this section">#</a></h2>
 <p>Most classic sculpting keys and gestures work in SculptForge with the <a href="#classic-sculpting-keys">Classic sculpting keys</a>. The few that differ even then, because the feature works differently or doesn&#x27;t exist yet:</p>
 <div class="table-wrap"><table><thead><tr><th>Classic key</th><th>SculptForge</th></tr></thead><tbody><tr><td><kbd>P</kbd> (perspective)</td><td><kbd>P</kbd> is the Paint brush; <kbd>Numpad 5</kbd> switches to an orthographic view</td></tr><tr><td><kbd>T</kbd> (Edit mode)</td><td>Always in Edit mode: there is no 2.5D canvas</td></tr><tr><td><kbd>W</kbd> / <kbd>E</kbd> / <kbd>R</kbd> (move, scale and rotate line)</td><td>The Gizmo (see <a href="gizmo.html">Gizmo</a>)</td></tr><tr><td><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> (replay and record strokes)</td><td>Not yet</td></tr><tr><td><kbd>N</kbd> (list the Parts)</td><td><span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span></span> in the right tray</td></tr><tr><td><kbd>F1</kbd> to <kbd>F6</kbd> (pop-ups)</td><td><kbd>F1</kbd> is the Controls window, <kbd>F3</kbd> the command palette; <kbd>B</kbd>, <kbd>M</kbd> and the left-shelf tiles pop up brushes, strokes, alphas and materials</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd> (edge loop), <kbd>Ctrl</kbd>+<kbd>U</kbd> (reload script)</td><td>Export GLB and Send to Unreal</td></tr><tr><td><kbd>H</kbd> (hide the script window)</td><td><kbd>`</kbd> toggles the console</td></tr></tbody></table></div>

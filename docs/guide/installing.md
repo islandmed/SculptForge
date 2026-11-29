@@ -48,10 +48,9 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 ### Android (early)
 
 An early test build for Android 9 or later: tablets, phones and Chromebooks (arm64 and x86_64), with touch and pen.
-It is not in an app store. Members get it today; it is free for everyone on 26 November.
+It is not in an app store, and members get builds first.
 
-1. **Members:** accepting the invitation to the member repository (it comes with [membership](https://sculptforge.app/support.html))
-   lets you open its releases on GitHub. Download the `.apk` for your device from the newest member release
+1. Download the `.apk` for your device from the [latest release](https://github.com/islandmed/SculptForge/releases/latest)
    (`arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD) and check it against
    `SHA256SUMS-android.txt`.
 2. Open it from your browser or file manager and allow installs from that app when Android asks.
@@ -70,6 +69,9 @@ apksigner verify --print-certs SculptForge-android.apk
 
 The line `Signer #1 certificate SHA-256 digest` must match the fingerprint above, without the colons. If it doesn't, don't
 install the file and tell us on [GitHub](https://github.com/islandmed/SculptForge/issues).
+
+The app checks once a day whether a newer version is out and, if so, shows a banner with a link to this download page;
+it does not install the APK for you. See [Updating](#updating-and-uninstalling) for what the check sends.
 
 It is early: expect rough edges, and report bugs on [GitHub](https://github.com/islandmed/SculptForge/issues) or Discord.
 
@@ -305,6 +307,10 @@ that names the newest version; if yours is older, a banner at the top of the 3D 
 Nothing about you or your computer is sent. **Help > Check for updates** asks right away, and
 **Edit > Preferences > Updates** turns the daily check off (and picks the update channel: **Stable**, or **Preview**
 for early builds).
+
+**On Android** it is the same file and the same switch (**Edit > Preferences > Updates**, also on the welcome window
+the first time), and the only network request the Android app makes: no ids, nothing about you or your device. The banner
+has **Download**, which opens this page; you install the new APK yourself.
 
 **One-click update.** The Linux AppImage, the Windows installer and portable zip, and the macOS app also get an
 **Update** button on the banner (on a Mac from the moment the project switches it on for everyone; until then the banner

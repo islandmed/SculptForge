@@ -282,9 +282,10 @@ make it **Always** (no key needed, handy with a pen) or **Never**.
 ## The Quick Menu
 
 Press <kbd>Space</kbd> for the Quick Menu under the cursor: the Brush, Stroke, Alpha and Material tiles,
-Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry, and (in the
-SculptForge layout) **Quick Remesh**, **Quad Remesh** and **Remove Hidden**, so a remesh mid-sculpt is one right click
-away (see [Quick Remesh](geometry.md#quick-remesh)). Hold
+Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry, and (in the Classic
+and the SculptForge layout alike) a last row with **Quick Remesh**, **Quad Remesh** and **Remove Hidden**, so a remesh
+mid-sculpt is one right click away (see [Quick Remesh](geometry.md#quick-remesh)). The **Quick Remesh** button works even
+where the Quick Remesh keys are off (the Classic default). Hold
 <kbd>Space</kbd> and let go to close it again (it stays while the pointer is on it), or tap <kbd>Space</kbd> to
 keep it open until you click elsewhere or press <kbd>Esc</kbd>. Clicking a tile opens its picker.
 
@@ -326,6 +327,10 @@ Make your own in **Edit > Preferences > Input > Radial Menus** (up to 8 menus of
 - **Export...** saves the menu as a small `.json` file to share; **Import...** loads one. A menu file holds only
   action names, never anything that runs: names this version doesn't know are left out.
 - **Restore default menus** brings back Brushes and Masking.
+
+A game controller's button can open a pie menu too: bind it to **Radial menu 1** (or any menu) in
+**Edit > Preferences > Hotkeys** (see [Controller buttons](shortcuts.md#controller-buttons)). Hold the button, point with
+the pen or mouse, let go. It works in Clean view.
 
 Your menus save themselves.
 
@@ -385,9 +390,10 @@ picks one; click a step to set its amount, its axes (**X Y Z**, any mix) and, wh
 **Soft** eases Bend, Twist, Taper and Shear toward the ends (a bend that curves most in the middle) and rounds
 Flatten's cut. Steps work about the Part's centre, or about the gizmo's pivot when you placed it.
 
-The checkbox beside a step switches it off without losing it; **Repeat** adds the selected step again; **Remove**
-takes it out. **Apply** keeps the result (one undo step) and starts a new stack, **Apply Selected** keeps only the
-selected step, and **Reset** takes the preview back off.
+The buttons stay in one place at the top of the Stack (greyed until there is a step to act on), and the list of steps
+scrolls below them, so they never move as you add steps. The checkbox beside a step switches it off without losing it;
+**Repeat** adds the selected step again; **Remove** takes it out. **Apply** keeps the result (one undo step) and starts
+a new stack, **Apply Selected** keeps only the selected step, and **Reset** takes the preview back off.
 
 The mask holds what it covers and hidden faces stay. For scripts and the AI: `deform_stack ops="bend 45 y soft; twist
 90 y; taper -30 y"`, or one step at a time with `deform_bend amount=45 axes=y soft=true direction=90`.
@@ -1006,8 +1012,8 @@ Move, Smooth, Inflate, Pinch, Flatten, Crease, Trim, Tendril, Layer, Nudge and P
   tile to a new place.
 - **Change a brush's key**: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click its tile, then press the new key.
 
-Shelf changes save themselves. **Edit > Preferences > Saving & Layouts > Save Layout** marks the layout that
-**Revert to Saved Layout** returns to. See [The interface](interface.md) for more on customizing.
+Shelf changes save themselves. **Edit > Preferences > Saving & Layouts > Save my layout** marks the layout that
+**Restore my saved layout** returns to. See [The interface](interface.md) for more on customizing.
 
 ## Sculpt from a script
 

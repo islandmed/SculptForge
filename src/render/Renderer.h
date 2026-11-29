@@ -37,6 +37,7 @@ struct ViewLight {
     bool shadows = false;          // the view's cast shadows come from this light (one light at most; a Key starts so)
 };
 constexpr int kMaxViewLights = 4;
+constexpr float kXrayMinOpacity = 0.03f; // X-Ray at 100% See-through still leaves a faint ghost (never an invisible Part)
 // What a light of that role starts as: the key from the upper left front, a cool fill from the right, a rim from
 // behind and above. The names are what the interface shows.
 ViewLight viewLightPreset(ViewLight::Role role);
@@ -112,6 +113,7 @@ struct RenderSettings {
     Shading shading = Shading::LitSphere;
     int environment = 0;              // index into environments()
     float environmentRotation = 0.0f; // degrees about the up axis
+    bool environmentFixedToView = false; // false: fixed in the world while the camera orbits; true: it turns with the view
     float exposure = 0.0f;            // stops
     ToneMap toneMap = ToneMap::Aces;
     bool environmentBackground = false; // show the environment behind the model (blurred by backgroundBlur)
@@ -142,7 +144,9 @@ struct RenderSettings {
     float lightYaw = 0.0f, lightPitch = 0.0f;
     float lightIntensity = 1.0f, lightAmbient = 0.0f;
     // X-Ray (#80, #91): the other visible Parts are drawn see-through (only their nearest surface, at
-    // xrayOpacity), so the active Part shows through them; with no other Part shown, the active one is see-through.
+    // xrayOpacity), so the active Part shows through them; with no other Part shown, the active one is see-through
+    // (its nearest back and front faces). The "See-through" strength is 1 - xrayOpacity (the default 70% = today's look);
+    // display only: no material, mesh or export reads it.
     bool xray = false;
     float xrayOpacity = 0.3f;
     // The 3D view's resolution as a share of the window's (#80): lower draws fewer pixels on slow GPUs and scales
@@ -265,6 +269,10 @@ public:
     // PBR view: an environment's lighting is being built (the view shows the previous one meanwhile). `wake` is
     // called from the worker thread when it is ready (the app redraws then).
     bool environmentPending() const;
+    // Why environment `index` could not be loaded, "" when it can or has not been tried.
+    std::string environmentError(int index) const { return index == envErrorIndex_ ? envError_ : std::string(); }
+    // The direction in the environment that the centre of the view looks at (UI tests: the lock keeps it moving with the orbit).
+    glm::vec3 environmentLookDirection() const { return envLookDirection_; }
     // The PBR planes Part `id` has on the GPU (pbrViewPlanes bits: 1 ORM, 2 normal, 4 emissive), for tests.
     uint32_t pbrPlanes(uint32_t id) const;
     void setEnvironmentWake(std::function<void()> wake) { envWake_ = std::move(wake); }
@@ -356,6 +364,7 @@ public:
     size_t gpuBytes() const;
     // Micro grid points whose shading still waits for a frame's budget (MicroRenderer::pendingShading, all slots).
     size_t microPendingShading() const;
+    size_t microSideCount(bool shaded, int side) const; // (tests: MicroRenderer's SF_MICRO_COUNT_SIDES counts; side 0 x >= 0, 1 x < 0)
     size_t microPendingCoarse() const; // (MicroRenderer::pendingCoarse, all slots)
     size_t microWidenDeferrals() const; // (MicroRenderer::widenDeferrals, all slots)
     size_t microPendingPages() const;  // (MicroRenderer::pendingPages, all slots)
@@ -691,8 +700,12 @@ private:
     std::shared_ptr<EnvJob> envJob_;
     std::function<void()> envWake_;
     int envIndex_ = -1, envFailedIndex_ = -1;
+    std::string envError_; // why environment envErrorIndex_ could not be loaded (the view shows Studio instead)
+    int envErrorIndex_ = -1;
+    uint32_t envRevision_ = 0; // environmentsRevision() when envIndex_ was chosen
     SH9 envSh_;
     glm::mat3 frameViewToEnv_{1.0f};
+    glm::vec3 envLookDirection_{0.0f, 0.0f, -1.0f}; // the main view's (frameViewToEnv_ is the last pass drawn)
     // The clusters of `s` to draw this frame: in full (drawClusters_), and with `proxy` as their motion proxy
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);

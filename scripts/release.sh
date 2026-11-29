@@ -20,7 +20,7 @@
 #                     RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh uses it before its own staging run)
 #   scripts/release.sh X.Y.Z-beta.N --yes  a beta (also -rc.N): a members-only pre-release in the private repository
 #                     sculptforge/sculptforge-insiders, announced in #members (see "Betas" below and docs/releasing.md)
-#   HIGHLIGHTS=file   the update feed's 3-5 highlight lines, one per line (default: the version's highlight: lines in
+#   HIGHLIGHTS=file   the update feed's 3-5 highlight lines (1-5 for a point release X.Y.Z, Z>0), one per line (default: the version's highlight: lines in
 #                     What's New and the note fragments, tools/release/assemble_notes.py X.Y.Z --highlights)
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
 #   version's ```features block, its tagline and pictures; CARD is no longer used)
@@ -415,14 +415,16 @@ headline_check() {
     return 0
 }
 prerelease_is() { grep -qx "set(SCULPTFORGE_PRERELEASE \"$1\")" CMakeLists.txt; }
-# HIGHLIGHTS names a file of 3-5 non-empty lines.
+# HIGHLIGHTS names a file of 3-5 non-empty lines; a point release (X.Y.Z, Z>0) may have 1-2 (retro 0.14.4: a one-fix extra
+# train had to be padded to 3).
+highlights_min() { [ "${BASE##*.}" = 0 ] && echo 3 || echo 1; }
 highlights_ok() {
     local n
     [ -n "${HIGHLIGHTS:-}" ] && [ -f "$HIGHLIGHTS" ] || return 1
     n=$(grep -c '[^[:space:]]' "$HIGHLIGHTS" || true)
-    [ "$n" -ge 3 ] && [ "$n" -le 5 ]
+    [ "$n" -ge "$(highlights_min)" ] && [ "$n" -le 5 ]
 }
-highlights_fix="write 3-5 one-line highlights (what users get) to a file and run again with HIGHLIGHTS=that-file"
+highlights_fix="write $(highlights_min)-5 one-line highlights (what users get) to a file and run again with HIGHLIGHTS=that-file"
 # The words people write for What's New: the guide section and (after step bump wrote it) the UI test's pin to it.
 words_ok() {
     python3 tools/check_marks_media.py >/dev/null 2>&1 || die "an image or video shows a mark: $(python3 tools/check_marks_media.py 2>/dev/null | grep -v '^check_marks_media:' | head -3)" "swap in a clean capture from current main (python3 tools/check_marks_media.py lists them), commit, push main"
@@ -545,7 +547,7 @@ preflight() {
             python3 tools/release/assemble_notes.py "$BASE" --highlights >"$HIGHLIGHTS"
             highlights_ok || HIGHLIGHTS=
         fi
-        highlights_ok || die "HIGHLIGHTS must name a file with 3-5 highlight lines for the update feed (now: '${HIGHLIGHTS:-unset}')" "$highlights_fix"
+        highlights_ok || die "HIGHLIGHTS must name a file with $(highlights_min)-5 highlight lines for the update feed (now: '${HIGHLIGHTS:-unset}')" "$highlights_fix"
         # Every credit in them is copied from a note of the batch (a credit typed from memory names the wrong person).
         out=$(python3 tools/release/check_credits.py --highlights "$HIGHLIGHTS" --version "$BASE" 2>&1) ||
             die "$out" "write each credit exactly as that branch's changes/ note does (or fix the note), run again"
@@ -813,7 +815,10 @@ step_stage() {
     export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
     SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${with:+--with "$with"} "$sha" || mq_rc=$?
-    for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do flaky_note "$t" "PC suite, ctest --rerun-failed"; done
+    local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
+    for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
+        why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
+        flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
     ok "main is the staged ${sha:0:8} ($V); packages.yml is building its packages on the staging push"
@@ -990,27 +995,46 @@ step_release() {
     release_apk
 }
 
-# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the permanent Android key by android.yml's job
-# android-release-sign, which waits for the owner's approval of the android-release deployment) go onto the
-# PRIVATE Insiders release, from the android.yml run of the tag. Never the public release: a beta's own release on
-# $INSIDERS_REPO, or for a stable release a members-only release $T made there (Android stays members-only, owner 11-13). Every APK is checked
-# against the pin in scripts/android-cert.sha256 (scripts/android-verify.sh) before anything is uploaded: a mismatch uploads nothing.
-# Fails soft: no run, a failed run, a run still waiting for the approval, an expired artifact or a failed upload is a WARNING, and the
-# beta ships without APKs (scripts/release.sh $V --from release adds them later). SHA256SUMS.txt (signed) is left alone;
-# the APKs' sums are SHA256SUMS-android.txt.
+# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the permanent Android key by android.yml's job android-release-sign,
+# which waits for the owner's approval of the android-release deployment: scripts/android-verify.sh checks every APK against the pin in
+# scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing) go onto the
+# release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
+# $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
+# release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
+# release ships without APKs (scripts/release.sh $V --from release adds them later). A red Android run gets one rerun of its failed
+# jobs (infra_retry: Maven Central answers shared CI IPs with 429 now and then, 0.14.1 and 0.14.2). Every case that ships without APKs
+# is LOUD: red, marked in $work/apk-missing, repeated by step_status, and the script exits 1 after its last step (the rest of the
+# train still runs: the release itself is fine). The last thing it does is count: each target release must list both APKs and
+# SHA256SUMS-android.txt, else the same loud stop. SHA256SUMS.txt (signed) is left alone; the APKs' sums are SHA256SUMS-android.txt.
+apk_missing() {
+    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release))"
+    printf '%s\n' "$*" >> "$work/apk-missing"
+}
+# apk_lacks REPO: the Android assets release $T on REPO still lacks, one per line (nothing = complete: both APKs and the sums).
+apk_lacks() {
+    local names
+    names=$(gh release view "$T" -R "$1" --json assets -q '.assets[].name' 2>/dev/null || true)
+    grep -qE '^SculptForge-.*-android-arm64-v8a.*\.apk$' <<<"$names" || echo "the arm64-v8a APK"
+    grep -qE '^SculptForge-.*-android-x86_64.*\.apk$' <<<"$names" || echo "the x86_64 APK"
+    grep -qx 'SHA256SUMS-android.txt' <<<"$names" || echo "SHA256SUMS-android.txt"
+}
 release_apk() {
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
-    local sha id c dir="$work/apk" abi f n=0 sums
-    if [ -z "$PRE" ]; then # stable: Android stays members-only, on its own $INSIDERS_REPO release (owner 11-13)
+    local sha id c dir="$work/apk" abi f n=0 sums r lack targets=() todo=()
+    rm -f "$work/apk-missing"
+    if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing) and the public one
         if ! gh release view "$T" -R "$INSIDERS_REPO" >/dev/null 2>&1; then
             gh release create "$T" -R "$INSIDERS_REPO" --title "SculptForge $V for Android (members)" \
                 --notes "SculptForge $V for Android, for members: the arm64-v8a APK for phones and tablets, x86_64 for emulators. Please report problems in #members." >/dev/null 2>&1 ||
-                { printf '   WARNING: could not create %s on %s: %s ships without Android APKs; %s\n' "$T" "$INSIDERS_REPO" "$V" "$(resume release)"; return 0; }
+                { apk_missing "could not create $T on $INSIDERS_REPO: $V ships without Android APKs there"; }
         fi
-        gh release view "$T" -R "$INSIDERS_REPO" --json assets -q '.assets[].name' > "$work/assets-android" 2>/dev/null || : > "$work/assets-android"
-        if grep -qE '^SculptForge-.*-android-.*\.apk$' "$work/assets-android"; then ok "the Android APKs are already on $INSIDERS_REPO $T"; return 0; fi
-    elif grep -qE '^SculptForge-.*-android-.*\.apk$' "$work/assets"; then ok "the Android APKs are already on $T"; return 0; fi
-    sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { printf '   WARNING: no APKs on %s: %s is not a commit here\n' "$T" "$T"; return 0; }
+        targets=("$INSIDERS_REPO" "$RELEASE_REPO")
+    else
+        targets=("$RELEASE_REPO")
+    fi
+    for r in "${targets[@]}"; do [ -z "$(apk_lacks "$r")" ] || todo+=("$r"); done
+    if [ "${#todo[@]}" -eq 0 ]; then ok "the Android APKs are already on ${targets[*]} $T"; return 0; fi
+    sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { apk_missing "no APKs on $T: $T is not a commit here"; return 0; }
     id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     if [ -z "$id" ]; then # (0.13.1: a re-stage made a commit no Android run had built; the members' release came out empty)
         echo "   no Android run for ${sha:0:8}: starting android.yml on $T ..."
@@ -1021,8 +1045,7 @@ release_apk() {
             sleep "${SF_APK_POLL_S:-10}"
         done
         if [ -z "$id" ]; then
-            printf '   WARNING: no Android run for %s even after starting one: the release ships without APKs; gh workflow run android.yml -R %s --ref %s, then %s\n' \
-                "${sha:0:8}" "$REPO" "$T" "$(resume release)"
+            apk_missing "no Android run for ${sha:0:8} even after starting one: the release ships without APKs; gh workflow run android.yml -R $REPO --ref $T"
             return 0
         fi
     fi
@@ -1030,35 +1053,49 @@ release_apk() {
     for _ in $(seq 1 ${SF_APK_RUN_POLLS:-40}); do
         [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" = completed ] && break
         if [ "$(gh run view "$id" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Sign the release APKs" and .status == "waiting")] | length' 2>/dev/null || echo 0)" != 0 ]; then
-            printf '   WARNING: no Android APKs yet: the android-release deployment of run %s waits for the owner'"'"'s approval (https://github.com/%s/actions/runs/%s); then %s\n' "$id" "$REPO" "$id" "$(resume release)"
+            apk_missing "the android-release deployment of run $id waits for the owner's approval (https://github.com/$REPO/actions/runs/$id): approve it, then the release adds the APKs"
             return 0
         fi
         sleep "${SF_APK_RUN_S:-30}"
     done
     c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    if [ "$c" != success ] && [ "$c" != cancelled ] && declare -F infra_retry >/dev/null; then # (a dependency download refused: one rerun, like every other CI run here)
+        echo "   the Android run $id is \"${c:-unknown}\": rerunning its failed jobs once ..."
+        infra_retry "$id" || true
+        c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    fi
     if [ "$c" != success ]; then
-        printf '   WARNING: the Android run %s is "%s": the release ships without APKs (https://github.com/%s/actions/runs/%s)\n' "$id" "${c:-unknown}" "$REPO" "$id"
+        apk_missing "the Android run $id is \"${c:-unknown}\" after its rerun: the release ships without APKs (https://github.com/$REPO/actions/runs/$id)"
         return 0
     fi
     mkdir -p "$dir"
     gh run download "$id" -R "$REPO" -n sculptforge-android-release -D "$dir/release" >/dev/null 2>&1 ||
-        printf '   WARNING: no signed APKs from run %s (an artifact expires after 14 days)\n' "$id"
+        apk_missing "no signed APKs from run $id (an artifact expires after 14 days)"
     local files=()
     while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.apk' | sort)
-    [ "${#files[@]}" -gt 0 ] || { printf '   WARNING: no APK files from run %s: the release ships without them\n' "$id"; return 0; }
+    [ "${#files[@]}" -gt 0 ] || { apk_missing "no APK files from run $id: the release ships without them"; return 0; }
     if ! "${SF_ANDROID_VERIFY:-$PWD/scripts/android-verify.sh}" "${files[@]}"; then
-        printf '   REFUSED: the Android APKs of run %s are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded. Look at the run before anything else.\n' "$id"
+        apk_missing "REFUSED: the Android APKs of run $id are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded; look at the run before anything else"
         return 0
     fi
     sums="$dir/SHA256SUMS-android.txt"
     : > "$sums"
     for f in "${files[@]}"; do printf '%s  %s\n' "$(sha256 "$f")" "$(basename "$f")" >> "$sums"; n=$((n + 1)); done
-    if gh release upload "$T" -R "$INSIDERS_REPO" --clobber "${files[@]}" "$sums" >/dev/null 2>&1; then
-        ok "$n Android APK(s) from run $id on $INSIDERS_REPO $T (private; SHA256SUMS-android.txt)"
+    for r in "${todo[@]}"; do
+        if gh release upload "$T" -R "$r" --clobber "${files[@]}" "$sums" >/dev/null 2>&1; then
+            ok "$n Android APK(s) from run $id on $r $T (SHA256SUMS-android.txt)"
+        else
+            apk_missing "the APK upload to $r $T failed: that release ships without them"
+        fi
+    done
+    # The count: every target release lists both APKs and the sums (an upload that "worked" but left a release short is caught here).
+    for r in "${targets[@]}"; do
+        lack=$(apk_lacks "$r" | paste -sd, - | sed 's/,/, /g')
+        [ -z "$lack" ] || apk_missing "release $T on $r is missing $lack"
+    done
+    if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T (arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
-    else
-        printf '   WARNING: the APK upload to %s %s failed: the beta ships without them; %s\n' "$INSIDERS_REPO" "$T" "$(resume release)"
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up (members first, free for everyone: https://github.com/$RELEASE_REPO/releases/tag/$T; arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }
@@ -1160,12 +1197,12 @@ step_site() {
         highlights_ok || die "the update feed needs this release's highlights" "$highlights_fix --from site"
         card_ok || die "website/index.html has no 'new in $V' card and announcement bar" "$card_fix"
         python3 -I scripts/ai3d-health.py --write >/dev/null 2>&1 || true # (the free Spaces' health note rides the feed: no block = all up)
-        python3 - "$V" "$HIGHLIGHTS" "$(member_requests_file)" <<'PY'
+        python3 - "$V" "$HIGHLIGHTS" "$(member_requests_file)" "$(highlights_min)" <<'PY'
 import json, os, sys
-v, notes, mr_file = sys.argv[1], sys.argv[2], sys.argv[3]
+v, notes, mr_file, lo = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 lines = [l.strip() for l in open(notes, encoding="utf-8") if l.strip()]
-if not 3 <= len(lines) <= 5:
-    sys.exit(f"{notes}: want 3-5 highlight lines, found {len(lines)}")
+if not lo <= len(lines) <= 5:
+    sys.exit(f"{notes}: want {lo}-5 highlight lines, found {len(lines)}")
 with open("website/latest.json", encoding="utf-8") as f:
     feed = json.load(f)
 feed["version"], feed["highlights"] = v, lines
@@ -1527,6 +1564,10 @@ release_signing_note() {
     esac
 }
 step_status() {
+    if [ -s "$work/apk-missing" ]; then
+        red "   ANDROID APKs MISSING on $INSIDERS_REPO $T: $(tr '\n' ';' < "$work/apk-missing")"
+        red "             fix: $(resume release)"
+    fi
     if [ -n "$PRE" ]; then
         echo "   Beta:     https://github.com/$INSIDERS_REPO/releases/tag/$T (members only; nothing public)"
         echo "   Discord:  release.yml posted it in #members (DISCORD_MEMBERS_WEBHOOK)"
@@ -1568,3 +1609,5 @@ done
 say "SculptForge $V: done"
 # The promote ran through its last step (the release is published and checked): main is free again.
 [ -n "$ONLY" ] || [ $MODE = stage ] || [ -n "$STAGED" ] || [ -n "$PRE" ] || hold_main_lift
+# The release is out, but a release without its Android APKs is not done: the exit code says so (the promote's caller sees it).
+[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release)"; exit 1; }

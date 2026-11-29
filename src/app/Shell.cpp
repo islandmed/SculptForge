@@ -552,7 +552,14 @@ void App::registerShellActions() {
     auto shape = [this](std::string id, std::string label, std::string palette, SelectShape* target, SelectShape value,
                         std::string description) {
         actions_.add({std::move(id), std::move(label), nullptr, std::move(description), std::move(palette), "", "",
-                      [target, value] { *target = value; }, [target, value] { return *target == value; }, nullptr});
+                      [this, target, value] {
+                          // Its button again while the stroke popup latched this very shape: off (users press what they turned on)
+                          const StrokeLatch latch = strokeLatch();
+                          if (*target == value && latch == (target == &maskShape_ ? StrokeLatch::Mask : StrokeLatch::Select))
+                              setStrokeLatch(StrokeLatch::None);
+                          *target = value;
+                      },
+                      [target, value] { return *target == value; }, nullptr});
     };
     shape("mask.pen", "Mask Pen", "Tool > Masking", &maskShape_, SelectShape::Pen,
           "Ctrl+drag paints the mask with the brush; Ctrl+Alt+drag erases it. Ctrl+drag on the background clears it.");
@@ -725,8 +732,24 @@ void App::registerShellActions() {
     flag("view.mesh", "Show Mesh", ICON_LC_BOX, "Render", "", &renderSettings_.showMesh, "Draw the sculpt.");
     add({"view.fullscreen", "Fullscreen", ICON_LC_MAXIMIZE, "Fill the screen with SculptForge (again: back to a window).",
          "Render", "F11", "",
-         [this] { SDL_SetWindowFullscreen(window_, !(SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN)); },
+         [this] {
+             if (cleanView_) { // F11 in Clean view leaves both: a window without its menu bar would be a trap
+                 cleanViewWasFullscreen_ = false;
+                 setCleanView(false);
+                 return;
+             }
+             SDL_SetWindowFullscreen(window_, !(SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN));
+         },
          [this] { return (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0; }, nullptr});
+    add({"view.clean", "Clean view", ICON_LC_SCAN, "Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).",
+         "Render", "Shift+F11", "", [this] { setCleanView(!cleanView_); }, [this] { return cleanView_; },
+         [] {
+#ifdef __ANDROID__
+             return false; // (the touch layout stays as it is)
+#else
+             return true;
+#endif
+         }});
     add({"view.splats", "Splats", ICON_LC_SPARKLE, "Show the Gaussian splat capture.", "Render", "", "",
          [this] { renderSettings_.showSplats = !renderSettings_.showSplats; },
          [this] { return renderSettings_.showSplats; }, [this] { return !doc_.splats.empty(); }});
@@ -779,7 +802,7 @@ void App::registerShellActions() {
          "Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
          "Tool > Remesh", "Shift+R", "",
          [this] {
-             if (quickRemeshOn()) quickRemesh(RemeshTrigger::Quick);
+             if (quickRemeshOn() || quickMenu_.open) quickRemesh(RemeshTrigger::Quick); // (the Quick Menu's button always works)
              else status_ = "Quick Remesh is off: turn it on in Tool > Remesh";
          },
          nullptr, nullptr});
@@ -1257,6 +1280,7 @@ void App::drawShell() {
         statusSince_ = ImGui::GetTime();
         if (!lastCommandOk_) redrawIn(6.05); // the error colour below goes after 6 s, idle or not
     }
+    if (cleanView_) return; // Clean view: only the 3D view (the pop-ups and overlays are drawn by the caller)
     drawLookChrome();
     drawCanvasFrame();
     if (sculptForgeLayout()) drawStatusBar(shell_);
@@ -1609,10 +1633,40 @@ void App::drawPaletteBar(const ShellGeometry& g) {
 // Looks and the SculptForge layout (Preferences > Interface > Look)
 // ---------------------------------------------------------------------------
 
+// Clean view: fullscreen, then the shell draws nothing but the 3D view (shellMetrics, drawShell). Leaving puts the window
+// back as it was; the trays, shelves and menu bar were never changed. Esc leaves too (App::onKey, after every other use of it).
+void App::setCleanView(bool on) {
+    if (on == cleanView_) return;
+    cleanView_ = on;
+    const bool full = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (on) {
+        cleanViewWasFullscreen_ = full;
+        if (!full) SDL_SetWindowFullscreen(window_, true);
+        dropdown_.clear(); // (a menu open under the bar goes with it)
+        openDropdown_ = false;
+        std::string key = "Esc";
+        const std::vector<Chord> chords = parseChords(actions_.shortcutText("view.clean"));
+        if (!chords.empty()) key = chordText(chords.front());
+        std::string hint = tr("Press %s to leave Clean view");
+        if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
+        toastInViewport(hint, 2.0);
+    } else {
+        viewportToast_.clear(); // (the "Press ... to leave" note goes with it)
+        if (!cleanViewWasFullscreen_ && full) SDL_SetWindowFullscreen(window_, false);
+    }
+    updateCameraAspect();
+    redrawIn(0.0);
+}
+
 ShellMetrics App::shellMetrics() const {
     const float gap = theme::look.tiled ? theme::look.gap : 0.0f;
-    if (sculptForgeLayout()) return sculptForgeMetrics(gap);
+    if (sculptForgeLayout()) {
+        ShellMetrics m = sculptForgeMetrics(gap);
+        m.bare = cleanView_;
+        return m;
+    }
     ShellMetrics m;
+    m.bare = cleanView_;
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
     return m;
@@ -2576,9 +2630,11 @@ void App::drawPaletteBody(const std::string& id) {
     if (!def) return;
     ImGui::PushID(def->id);
     ui::PinPalette(def->id); // its controls are My Panel entries (Ui.h)
+    if (pinAuditOpenAll_) ImGui::PushClipRect(ImVec2(-1e5f, -1e5f), ImVec2(1e5f, 1e5f), false); // (audit_pins: nothing is scrolled out of sight)
     const bool readOnly = ui::BeginPaletteItems();
     (this->*(def->draw))();
     ui::EndPaletteItems(readOnly);
+    if (pinAuditOpenAll_) ImGui::PopClipRect();
     ui::PinPalette("");
     ImGui::PopID();
 }
@@ -3811,7 +3867,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         dl->AddImageRounded(tex, p0, p1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, theme::rounding(4.0f * s));
     } else if (guidesMode_) { // QRemesh Guides (PanelRetopo.cpp)
         dl->AddCircleFilled(c, r, theme::u32(theme::tile), 32);
-        centredText(dl, fontIcons_, a, b, IM_COL32(255, 196, 64, 255), ICON_LC_SPLINE);
+        centredText(dl, fontIcons_, a, b, theme::ink(IM_COL32(255, 196, 64, 255)), ICON_LC_SPLINE);
     } else if (paintMode_) {
         const glm::vec3 pc = linearToSrgb(doc_.paintColor);
         dl->AddCircleFilled(c, r, theme::u32(ImVec4(pc.x, pc.y, pc.z, 1.0f)), 32);
@@ -3867,8 +3923,8 @@ void App::drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type) {
             pts[i] = at(0.16f + 0.62f * u, 0.62f - 0.3f * std::sin(u * 3.0f));
         }
         dl->AddPolyline(pts, 16, col, 0, 2.0f * s);
-        dl->AddLine(pts[15], at(0.86f, 0.24f), IM_COL32(240, 136, 46, 220), 1.0f * s);
-        dl->AddCircleFilled(at(0.86f, 0.24f), 3.0f * s, IM_COL32(240, 136, 46, 255));
+        dl->AddLine(pts[15], at(0.86f, 0.24f), theme::ink(IM_COL32(240, 136, 46, 220)), 1.0f * s); // (Monochrome: white)
+        dl->AddCircleFilled(at(0.86f, 0.24f), 3.0f * s, theme::ink(IM_COL32(240, 136, 46, 255)));
         break;
     }
     default: break;

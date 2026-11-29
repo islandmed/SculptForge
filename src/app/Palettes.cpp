@@ -292,7 +292,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     }
     const char* title = tr(englishTitle); // the interface language (I18n.h); the id keeps the item's identity
     auto& open = layout_.openSubpalettes;
-    bool isOpen = std::find(open.begin(), open.end(), id) != open.end();
+    bool isOpen = pinAuditOpenAll_ || std::find(open.begin(), open.end(), id) != open.end();
     const float s = uiScale_;
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -862,6 +862,7 @@ void App::drawPalette_Render() {
     bool xray = renderSettings_.xray;
     if (ui::Checkbox("X-Ray##render", &xray)) runCommand("xray", {{"on", xray}});
     ui::HelpAction(*this, "view.xray");
+    drawSeeThroughSlider("##seethrough_render");
     ImGui::BeginDisabled(doc_.splats.empty());
     ImGui::Checkbox(tr("Show Splats"), &renderSettings_.showSplats);
     ImGui::EndDisabled();
@@ -878,6 +879,7 @@ void App::drawPalette_Render() {
     drawSplitViewSection(); // View > Split view (SplitView.cpp)
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
+    actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
 }
 

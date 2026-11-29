@@ -79,6 +79,7 @@
 //   key_nav_speed X          the pan and zoom key speed (Preferences > Input), 0.1 to 5
 //   input_style STYLE        classic, sculptforge (the default), blender or maya, as Preferences > Input sets it
 //   set_nav_drag MOVE GESTURE  Preferences > Navigation's drag gesture for orbit, pan or zoom, e.g. set_nav_drag zoom Shift+Middle (none clears)
+//   delete_file PATH         delete a file of the working directory (a test that makes a path go missing, e.g. an added HDRI)
 //   copy SRC DST             copy a file or folder (SRC relative to the script's folder, DST to the working
 //                            directory), e.g. to stage what another program would write (the Blender bridge);
 //                            $LIBRARY in DST (and in env values) is the test's Library library folder; a
@@ -104,6 +105,7 @@
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
+//   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare)
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
@@ -142,7 +144,7 @@
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
 //                            poly_mode (Tool > Polygon on), poly_element (0 Points, 1 Edges, 2 Faces), poly_selected / poly_total
-//                            (of that kind), poly_shown (drawn facing the camera), poly_hovered (the element under the cursor, -1 none),
+//                            (of that kind), poly_shown (drawn facing the camera), poly_drawn_front / poly_drawn_hidden (the selected elements the overlay drew last frame: facing the camera / dimmed on the far side), poly_hovered (the element under the cursor, -1 none),
 //                            poly_ops (operations in the registry), poly_preview (1 while an op's live preview is drawn),
 //                            poly_selected_min_edge (the shortest edge of the selected faces, scene units: a sliver check after Inset),
 //                            edited_parts (Parts with undo history), user_brushes (brushes in the
@@ -156,11 +158,12 @@
 //                            view_stale (gh#184: the view vs the same mesh sent up whole again, mean pixel difference 0-255),
 //                            view_vs_mark (mean pixel difference to mark_view's view), view_nearer_mark (that, less the same to mark_view other's),
 //                            micro_pending_coarse (Focus Detail: tiles whose coarse shading still waits for a frame),
+//                            micro_side_dirty_pos/neg and micro_side_shaded_pos/neg (patches a stroke changed / shaded on the x >= 0 / x < 0 side while env SF_MICRO_COUNT_SIDES is 1: #184),
 //                            micro_pending_shading (a micro level without Focus Detail: patches whose shading still waits),
 //                            micro_widen_deferrals (live strokes' range widens shown a frame late, MicroRenderer::sync),
 //                            moved (vertices moved since `snapshot`), moved_max / moved_sum (distance),
 //                            moved_raised (the most a vertex rose along its snapshot normal), moved_raised_plane (along the
-//                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), mask_soft (vertices partly masked),
+//                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
@@ -209,6 +212,8 @@
 //                            axis), camera_distance, camera_pan (target offset);
 //                            N may be $NAME or $NAME*K for a value kept by `remember`
 //                            paint_layers (paint layers above Base), active_paint_layer (-1 = Base),
+//                            paint_layers_visible (those that show), active_paint_layer_opacity (0..1; Base 1) /
+//                            active_paint_layer_blend (BlendMode index; Base 0),
 //                            paint_mean_r / paint_mean_g / paint_mean_b (mean displayed vertex paint, sRGB 0-255),
 //                            paint_rough (how uneven the vertex paint is: the mean distance, sRGB 0-255, between a vertex's colour
 //                            and its neighbours' average; Shift with the Paint brush lowers it),
@@ -233,7 +238,7 @@
 //                            qremesh_guides (guide curves on the active Part), qremesh_guide_loops (closed ones),
 //                            guides_mode (1 while the QRemesh Guides brush is picked),
 //                            quads (quad pairs in the active Part), quad_percent (quads among its polygons)
-//                            mask_shape (0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle), hide_shape (1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle)
+//                            mask_shape (0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle), hide_shape (1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle), cut_polyline_points, held_tile (the shape the left tray's tiles show while Ctrl / Ctrl+Shift is held: same numbers, -1 none)
 //                            subdiv_level (the current subdivision level, 1 = base; 0 without levels), sdiv_levels (0 = none)
 //                            antialiasing (Preferences > Performance: 1, 2, 4, 8), view_samples (what the interactive
 //                            view draws with now: 1 while Fast Navigation moves a big scene), multithreading (1 on), threads (the shared pool's size), profile_threads (the saved profile's, for the next start),
@@ -248,7 +253,7 @@
 //                            size_popup_open (the S / U / I / O slider), size_knob_x / size_knob_y (its knob, pixels),
 //                            quickmenu_open, right_click_menu, space_camera, space_held, air_strokes, radial_open / radial_menu (-1 none) / radial_held /
 //                            radial_hover / radial_ran (radial menus: open, the menu, held by its key or button, the
-//                            slot pointed at, the slot run last), radial_menus, radial_slots_N, stroke_popup_open / stroke_popup_held / stroke_popup_hover / stroke_popup_picked (the stroke popup: items are strokes 0-4, then Add, Sub, Smooth, Mask, Select, then the shapes 10-16), stroke_latch (0 none, 1 Smooth, 2 Mask, 3 Select), invert_toggle, sculpt_mods (the held keys as sculpting reads them: Shift 1, Ctrl 2, Alt 4), lazy_mouse (the Lazy Stroke type),
+//                            slot pointed at, the slot run last), radial_menus, radial_slots_N, stroke_popup_open / stroke_popup_held / stroke_popup_hover / stroke_popup_picked (the stroke popup: items are strokes 0-4, then Add, Sub, Smooth, Mask, Select, then the shapes 10-16), stroke_latch (0 none, 1 Smooth, 2 Mask, 3 Select), stroke_latch_badge (1: the "on, Esc turns it off" label is drawn in the corner of the canvas), invert_toggle, sculpt_mods (the held keys as sculpting reads them: Shift 1, Ctrl 2, Alt 4), lazy_mouse (the Lazy Stroke type),
 //                            steady_stroke (Steady Stroke on, any type), steady_lag (px from the pointer to the brush on
 //                            its string), steady_catch_up, world_size, world_radius_mm, draw_size_exact (px, unrounded),
 //                            precision_active (Shift+Alt mid-stroke), precision_lag (px from the pointer to the brush),
@@ -301,6 +306,10 @@
 //                            order (the label##id of each), the shelves, the trays with their panels open or collapsed, the colour
 //                            cells, and the Preferences > Interface values. With GOLDEN (relative to the script) the dump must equal
 //                            that file: a Classic default that moved fails; SF_UI_GOLDEN_UPDATE=1 rewrites it (on purpose, reviewed)
+//   audit_pins NAME EXCLUDED  open every palette with all its sections, and list each control that can't be dragged onto a shelf or My
+//                            Panel ("palette/section/label") in --ui-out/NAME. EXCLUDED (relative to the script) lists the ones that
+//                            may not be, "palette/section/label  # reason" per line: a gap not listed fails
+//                            (tests/ui/shelf_every_control.sfui)
 //   action ID                run a registry action as its key, shelf tile or the command palette would
 //   dialog_answer PATH|cancel   what the next file or folder dialog answers (none ever opens from a script:
 //                            NativeDialog.h; PATH relative to the script); values dialogs_requested (dialogs and URLs
@@ -423,9 +432,19 @@
 //   spacemouse_unplug        unplug it
 //   expect_value spacemouse_connected (1 when the app opened it), spacemouse_moving (1 while it moves the view),
 //                            spacemouse_echo (1 while a mouse wheel would be dropped as the driver's echo)
+//
+// Simulated game controller: an SDL virtual gamepad (Controller.cpp; hot-plug included). BUTTON is an id of
+// core/Controller.h without "pad.": south, east, west, north, leftshoulder, dpad_up, start, back, ...
+//   gamepad_plug             plug it in (the app opens it); gamepad_unplug unplugs it, letting go of what was held
+//   gamepad_press BUTTON     press and let go (the frames between: a tap)
+//   gamepad_down BUTTON      press and hold until gamepad_up BUTTON
+//   gamepad_trigger left|right V   pull a trigger to V (0..1): a button once past 60 percent
+//   expect_value controller_connected (gamepads the app opened), controller_buttons (buttons bound),
+//                            controller_held (buttons whose press ran an action and are still down)
 //   start_view               the camera as a fresh start has it, then the first frame's fit into the view (a phone's narrow one)
 //   ui_scale PERCENT | auto  Preferences > Interface > UI scale (applied live, #87); display_scale PERCENT: the display's
 //                            content scale changes, with SDL's event (Windows DPI, another monitor); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
+//   expect_value reset_backup_file (1 when ui.reset-backup.json exists), ui_state_hash (layout, shortcuts, radial menus and panel windows in use: remember it, reset, undo, compare), saved_layout (1 after Save my layout)
 //   expect_value ui_scale (percent built now), font_height (default font, px), frame_height, panel_width (right
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
 //                            glyphs_merged (typed characters taken from other fonts: SF_FALLBACK_FONTS, the system's),
@@ -697,6 +716,37 @@ bool Demo::attachVirtualSpaceMouse() {
     return true;
 }
 
+bool Demo::attachVirtualPad() {
+    if (virtualPad_) return true;
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD; // (SDL maps a virtual gamepad's buttons and axes in SDL_GamepadButton's order)
+    desc.vendor_id = 0x1209;
+    desc.product_id = 0x5F01;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = "Controller (UI test)";
+    virtualPad_ = SDL_AttachVirtualJoystick(&desc);
+    if (!virtualPad_) return false;
+    virtualPadHandle_ = SDL_OpenJoystick(virtualPad_);
+    if (!virtualPadHandle_) {
+        SDL_DetachVirtualJoystick(virtualPad_);
+        virtualPad_ = 0;
+        return false;
+    }
+    for (SDL_GamepadAxis a : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) // triggers rest at their minimum
+        SDL_SetJoystickVirtualAxis(virtualPadHandle_, a, -32768);
+    return true;
+}
+
+void Demo::detachVirtualPad() {
+    if (!virtualPad_) return;
+    SDL_CloseJoystick(virtualPadHandle_);
+    SDL_DetachVirtualJoystick(virtualPad_);
+    virtualPad_ = 0;
+    virtualPadHandle_ = nullptr;
+}
+
 void Demo::detachVirtualSpaceMouse() {
     if (!virtualSpaceMouse_) return;
     SDL_CloseJoystick(virtualSpaceMouseHandle_);
@@ -745,6 +795,23 @@ double Demo::query(const std::string& name, bool& known) const {
         const int y = std::clamp(int(fy * float(lastShotH_)), 0, lastShotH_ - 1);
         return double(lastShot_[size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4 + size_t(k)]);
     }
+    if (name.rfind("tint@", 0) == 0) { // tint@X0,Y0,X1,Y1: pixels of the last shot there with a hue (channels spread by more than 40)
+        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+        if (std::sscanf(name.c_str() + 5, "%f,%f,%f,%f", &x0, &y0, &x1, &y1) != 4) {
+            known = false;
+            return 0.0;
+        }
+        if (lastShot_.empty()) return -1.0;
+        const int ax = std::clamp(int(x0 * float(lastShotW_)), 0, lastShotW_ - 1), bx = std::clamp(int(x1 * float(lastShotW_)), ax, lastShotW_);
+        const int ay = std::clamp(int(y0 * float(lastShotH_)), 0, lastShotH_ - 1), by = std::clamp(int(y1 * float(lastShotH_)), ay, lastShotH_);
+        double n = 0.0;
+        for (int y = ay; y < by; ++y)
+            for (int x = ax; x < bx; ++x) {
+                const uint8_t* px = &lastShot_[size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4];
+                n += std::max({px[0], px[1], px[2]}) - std::min({px[0], px[1], px[2]}) > 40;
+            }
+        return n;
+    }
     if (name.rfind("edges@", 0) == 0) { // edges@X0,Y0,X1,Y1: mean luma step between neighbouring pixels of the last shot there
         float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
         if (std::sscanf(name.c_str() + 6, "%f,%f,%f,%f", &x0, &y0, &x1, &y1) != 4) {
@@ -770,6 +837,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "micro_tile_pages") return double(app_.renderer_.microTilePages());
     if (name == "micro_widen_deferrals") return double(app_.renderer_.microWidenDeferrals()); // (a stroke's range widen shown a frame late)
     if (name == "micro_pending_coarse") return double(app_.renderer_.microPendingCoarse()); // (Focus Detail: tiles whose coarse shading waits for a frame)
+    // Patches a stroke dirtied / shaded on each side of the mesh (x >= 0: pos, x < 0: neg) while env SF_MICRO_COUNT_SIDES is 1 (without Focus Detail)
+    if (name == "micro_side_dirty_pos" || name == "micro_side_dirty_neg" || name == "micro_side_shaded_pos" || name == "micro_side_shaded_neg")
+        return double(app_.renderer_.microSideCount(name.starts_with("micro_side_shaded"), name.ends_with("neg") ? 1 : 0));
     if (name == "micro_pending_shading") return double(app_.renderer_.microPendingShading()); // (without Focus Detail: pending + stale patches)
     if (name == "full_uploads") return double(app_.renderer_.fullUploads());
     if (name == "vertices") return double(m.vertexCount());
@@ -778,6 +848,17 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "colored") return m.hasColors() ? 1.0 : 0.0;
     if (name == "paint_layers") return double(m.paintLayers.size());
     if (name == "active_paint_layer") return m.paintLayers.empty() ? -1.0 : double(m.activePaintLayer);
+    if (name == "paint_layers_visible") { // layers above Base that show (the Color palette's list and Tool > Paint Layers)
+        double n = 0.0;
+        for (const PaintLayer& l : m.paintLayers) n += l.visible ? 1.0 : 0.0;
+        return n;
+    }
+    if (name == "active_paint_layer_opacity" || name == "active_paint_layer_blend") { // 0..1 / the BlendMode index; Base 1 / 0
+        const bool on = !m.paintLayers.empty() && m.activePaintLayer >= 0 && m.activePaintLayer < int(m.paintLayers.size());
+        const PaintLayer* l = on ? &m.paintLayers[size_t(m.activePaintLayer)] : nullptr;
+        if (name == "active_paint_layer_blend") return l ? double(int(l->blend)) : 0.0;
+        return l ? double(l->opacity) : 1.0;
+    }
     if (name == "paint_mean_r" || name == "paint_mean_g" || name == "paint_mean_b") {
         if (!m.hasColors()) return 255.0;
         const int k = name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2;
@@ -880,6 +961,9 @@ double Demo::query(const std::string& name, bool& known) const {
         for (uint8_t v : app_.polyOverlay_.visible) n += v;
         return double(n);
     }
+    // The selected elements the overlay drew last frame: facing the camera, and on the far side (dimmer; Show hidden selection)
+    if (name == "poly_drawn_front") return double(app_.polyOverlay_.drawnFront);
+    if (name == "poly_drawn_hidden") return double(app_.polyOverlay_.drawnHidden);
     if (name == "poly_hovered") return app_.polyOverlay_.hovered == ~0u ? -1.0 : double(app_.polyOverlay_.hovered);
     if (name == "poly_ops") return double(PolyOpRegistry::instance().all().size());
     if (name == "poly_preview") return app_.polyOverlay_.previewOk ? 1.0 : 0.0;
@@ -923,6 +1007,12 @@ double Demo::query(const std::string& name, bool& known) const {
         for (int i = 1; i < 5; ++i)
             if (!(at[i - 1].y < at[i].y)) return 0.0;
         return 1.0;
+    }
+    if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0) { // item_y:Stack/Repeat: where the item's box starts (window px, -1: not drawn)
+        ImVec2 c;
+        ImVec4 r;
+        if (!findItem(name.substr(7), c, nullptr, nullptr, &r)) return -1.0;
+        return double(name[5] == 'x' ? r.x : r.y);
     }
     if (name == "tube_taper_end") return double(m.tube.taperEnd);
     if (name == "tube_parts") {
@@ -1076,6 +1166,21 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "look_outline_opacity") return double(std::lround(app_.uiPrefs_.look.outlineOpacity * 100.0f)); // percent
     if (name == "look_outlines") return double(app_.uiPrefs_.look.outlines); // 0 off, 1 subtle, 2 on
     if (name == "look_neutral") return app_.uiPrefs_.look.scheme == "neutral" ? 1.0 : 0.0; // Forge Terminal's Neutral colours
+    if (name == "look_monochrome") return app_.uiPrefs_.look.scheme == "monochrome" ? 1.0 : 0.0; // Forge Terminal's grey-only colours
+    if (name == "style_accent_chroma") { // 0 when the accent has no hue (Monochrome), else the spread of its channels in 0-255
+        const ImVec4& a = theme::accent;
+        return std::round(std::max({a.x, a.y, a.z}) * 255.0f - std::min({a.x, a.y, a.z}) * 255.0f);
+    }
+    if (name == "style_active_contrast" || name == "style_on_contrast" || name == "style_text_contrast" || name == "style_on_text_contrast") { // WCAG ratio x10
+        auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+        auto lum = [&](const ImVec4& c) { return 0.2126f * lin(c.x) + 0.7152f * lin(c.y) + 0.0722f * lin(c.z); };
+        auto ratio = [&](const ImVec4& a, const ImVec4& b) { return (std::max(lum(a), lum(b)) + 0.05f) / (std::min(lum(a), lum(b)) + 0.05f); };
+        const double r = name == "style_active_contrast" ? ratio(theme::accent, theme::button)       // current tool against an idle button
+                         : name == "style_on_contrast"   ? ratio(theme::toggleOn, theme::toggleOff) // an on switch against an off one
+                         : name == "style_on_text_contrast" ? std::min(ratio(theme::textBright, theme::toggleOn), ratio(theme::textBright, theme::toggleOnHover)) // its label
+                                                         : ratio(theme::textOnAccent, theme::accent); // the label on the accent fill
+        return std::round(r * 10.0);
+    }
     if (name == "look") return double(app_.uiPrefs_.look.look); // 0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint
     if (name == "hover_rings") return double(ui::HoverRingsShown()); // hover and focus rings drawn last frame
     if (name == "hover_lifts") return double(ui::HoverLiftsShown()); // tiles lifted last frame
@@ -1097,6 +1202,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_popup_hover") return double(app_.strokePopup_.hover); // item: strokes 0-4, Add 5 ... Select 9
     if (name == "stroke_popup_picked") return double(app_.strokePopup_.picked); // -1: none yet
     if (name == "stroke_latch") return double(int(app_.strokeLatch())); // 0 none, 1 Smooth, 2 Mask, 3 Select
+    if (name == "stroke_latch_badge")
+        return app_.strokeLatch() != StrokeLatch::None && !app_.strokePopup_.open && app_.radial_.menu < 0 && !app_.quickMenu_.open ? 1.0 : 0.0;
     if (name == "invert_toggle") return app_.invertToggle_ ? 1.0 : 0.0;
     if (name == "sculpt_mods") { // the held keys as the sculpting reads them (the classic meanings): Shift 1 + Ctrl 2 + Alt 4
         const SDL_Keymod k = app_.keyMods();
@@ -1231,6 +1338,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "undo_ai") return app_.doc_.undo.canUndo() && app_.doc_.undo.undoLabel().rfind("AI: ", 0) == 0 ? 1.0 : 0.0;
     if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle
     if (name == "hide_shape") return double(int(app_.hideShape_)); // 1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle
+    if (name == "cut_polyline_points") return double(app_.cutPolyline_.size()); // the points of a Cut Polyline being placed
+    if (name == "held_tile") { // the shape the left tray's Brush / Stroke tiles show while Ctrl or Ctrl+Shift is held (-1: not showing one)
+        const App::HeldBrushItem* it = app_.heldBrushCurrent(app_.heldBrush());
+        return it ? double(int(it->shape)) : -1.0;
+    }
     if (name.rfind("phone_", 0) == 0) {
         const bool on = app_.phone_ && app_.phone_->running();
         const link::PhoneLinkStatus st = on ? app_.phone_->status() : link::PhoneLinkStatus{};
@@ -1335,6 +1447,22 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "background_r" || name == "background_g" || name == "background_b") // 0-255, display values
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
+    if (name == "clean_view") return app_.cleanView_ ? 1.0 : 0.0;
+    // Everything the shell draws around the 3D view, in px squared (0 in Clean view): bars, shelves, trays, console.
+    if (name == "chrome_area") {
+        double a = 0.0;
+        for (const CanvasRect* r : {&app_.shell_.title, &app_.shell_.paletteBar, &app_.shell_.topShelf, &app_.shell_.leftShelf,
+                                    &app_.shell_.rightShelf, &app_.shell_.bottomShelf, &app_.shell_.console,
+                                    &app_.shell_.leftTray, &app_.shell_.rightTray})
+            a += double(r->w) * double(r->h);
+        return a;
+    }
+    if (name == "canvas_fills_window") { // the 3D view covers the window below the notch band
+        int w = 0, h = 0;
+        SDL_GetWindowSize(app_.window_, &w, &h);
+        const CanvasRect c = app_.canvasRect();
+        return std::abs(c.w - float(w)) < 1.0f && std::abs(c.y + c.h - float(h)) < 1.0f ? 1.0 : 0.0;
+    }
     if (name == "shelves") return app_.layout_.shelvesVisible ? 1.0 : 0.0;
     if (name == "left_tray") return app_.layout_.leftTrayOpen ? double(app_.layout_.leftTray.size()) : -1.0;
     if (name == "right_tray") return app_.layout_.rightTrayOpen ? double(app_.layout_.rightTray.size()) : -1.0;
@@ -1358,6 +1486,13 @@ double Demo::query(const std::string& name, bool& known) const {
         const std::string p = app_.configDir_ + "ui.prev2.json";
         return !app_.configDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
     }
+    if (name == "reset_backup_file") { // ui.reset-backup.json: what the last Reset / Restore replaced (Config.cpp backUpBeforeReset)
+        std::error_code ec;
+        const std::string p = app_.resetBackupPath();
+        return !p.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
+    }
+    if (name == "ui_state_hash") return double(std::hash<std::string>{}(app_.uiStateKey()) % 1000000000000ull); // layout + shortcuts + radial menus + panel windows
+    if (name == "saved_layout") return app_.hasSavedLayout() ? 1.0 : 0.0;
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
     if (name == "autosave_file" || name == "autosave_prev_file") { // the project autosave in the settings folder (PanelProject.cpp)
         std::error_code ec;
@@ -1535,6 +1670,7 @@ double Demo::query(const std::string& name, bool& known) const {
     // entries (versions in full, then groups) and its open sections.
     if (name == "whats_new_open") return app_.whatsNewOpen() ? 1.0 : 0.0;
     if (name == "whats_new_cards") return app_.whatsNewVersion() ? double(app_.whatsNewVersion()->cards.size()) : 0.0;
+    if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;
     if (name == "whats_new_more") return double(app_.whatsNewMore());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
@@ -1627,6 +1763,8 @@ double Demo::query(const std::string& name, bool& known) const {
         for (float v : m.mask) n += v > 0.5f;
         return double(n);
     }
+    if (name == "mask_blur_passes") return double(app_.maskBlurLastPasses_); // the last Blur click's passes
+    if (name == "mask_blur_radius") return std::sqrt(double(app_.maskBlurLastPasses_)); // ... its reach (grows with sqrt passes)
     if (name == "micro_moved") { // micro grid points whose height changed since `snapshot` (-1: no micro level or snapshot)
         if (!m.micro || baseMicro_.size() != m.micro->disp.size()) return -1.0;
         size_t n = 0;
@@ -1886,6 +2024,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.renderer_.floorGridDrawn() ? 1.0 : 0.0;
     }
     if (name == "xray") return app_.renderSettings_.xray ? 1.0 : 0.0;
+    if (name == "xray_strength") return std::round((1.0 - double(app_.renderSettings_.xrayOpacity)) * 100.0); // See-through, in percent
     if (name == "view_ao") return app_.renderSettings_.ambientOcclusion ? 1.0 : 0.0;
     if (name == "view_shadows") return app_.renderSettings_.shadows ? 1.0 : 0.0;
     if (name == "occlusion_on") return app_.renderer_.occlusionWanted(app_.renderSettings_) ? 1.0 : 0.0; // shadows or AO shade the view
@@ -2150,6 +2289,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "touch_fingers") return double(app_.touch_.fingers());
     if (name == "tablet_palm_rejection") return app_.uiPrefs_.tablet.palmRejection ? 1.0 : 0.0;
     if (name == "palm_guard") return app_.palmGuard() ? 1.0 : 0.0;
+    if (name == "controller_connected") return double(app_.pads_.size());
+    if (name == "controller_buttons") return double(app_.uiPrefs_.controller.buttons.size());
+    if (name == "controller_held") return double(app_.controllerHeld_.size());
     if (name == "spacemouse_connected") return app_.spaceMouse_ ? 1.0 : 0.0;
     if (name == "spacemouse_moving") return app_.spaceMouseMoving() ? 1.0 : 0.0;
     if (name == "spacemouse_echo") { // a mouse's wheel turned now would be taken for the driver's echo
@@ -2328,14 +2470,14 @@ enum class StepVerb { None,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
     DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
-    AnswerDialog, RadialImport, Copy, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
+    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, MemberCard, MemberSignIn, Wait, WaitReal,
     WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
-    SpacemouseButton, SpacemouseUnplug, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
+    SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
 static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
@@ -2391,6 +2533,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"answer_dialog", StepVerb::AnswerDialog},
         {"radial_import", StepVerb::RadialImport}, {"radial_export", StepVerb::RadialImport},
         {"copy", StepVerb::Copy},
+        {"delete_file", StepVerb::DeleteFile},
         {"ai_client", StepVerb::AiClient}, {"deck_message", StepVerb::DeckMessage},
         {"phone_upload", StepVerb::PhoneUpload}, {"phone_face", StepVerb::PhoneUpload}, {"phone_request", StepVerb::PhoneUpload},
         {"ui_scale", StepVerb::UiScale},
@@ -2432,6 +2575,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"expect_guide", StepVerb::ExpectGuide},
         {"dump_shortcuts", StepVerb::DumpShortcuts},
         {"dump_ui", StepVerb::DumpUi},
+        {"audit_pins", StepVerb::AuditPins},
         {"snapshot", StepVerb::Snapshot},
         {"interactive_strokes", StepVerb::InteractiveStrokes},
         {"mark_view", StepVerb::MarkView},
@@ -2461,6 +2605,9 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"spacemouse", StepVerb::Spacemouse}, {"spacemouse_hold", StepVerb::Spacemouse},
         {"spacemouse_button", StepVerb::SpacemouseButton},
         {"spacemouse_unplug", StepVerb::SpacemouseUnplug},
+        {"gamepad_plug", StepVerb::GamepadPlug}, {"gamepad_unplug", StepVerb::GamepadUnplug},
+        {"gamepad_press", StepVerb::GamepadButton}, {"gamepad_down", StepVerb::GamepadButton},
+        {"gamepad_up", StepVerb::GamepadButton}, {"gamepad_trigger", StepVerb::GamepadTrigger},
         {"tablet_plug", StepVerb::TabletPlug},
         {"tablet_unplug", StepVerb::TabletUnplug},
         {"pen_new", StepVerb::PenNew},
@@ -3806,6 +3953,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::DeleteFile: {
+        if (!need(1)) return false;
+        run([to = w[1]] {
+            std::error_code ec;
+            std::filesystem::remove(std::filesystem::path(std::u8string(to.begin(), to.end())), ec);
+            if (ec) SDL_Log("delete_file %s: %s", to.c_str(), ec.message().c_str());
+        });
+        break;
+    }
     case StepVerb::AiClient: {
         if (!need(1)) return false;
         const std::string what = w[1];
@@ -4580,6 +4736,73 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::AuditPins: {
+        if (!need(2)) return false;
+        const std::string name = w[1], excluded = w[2];
+        // One palette per few frames (its drop-down, every section open); what the last frame drew and nothing offered as an entry.
+        auto st = std::make_shared<std::pair<size_t, int>>(0, -1);
+        auto order = std::make_shared<std::vector<std::string>>();
+        auto gaps = std::make_shared<std::set<std::string>>();
+        steps_.push_back([this, line, name, excluded, st, order, gaps](float) {
+            if (order->empty()) {
+                int count = 0;
+                const PaletteDef* list = palettes(count);
+                for (int i = 0; i < count; ++i)
+                    if (std::string(list[i].id) != "mypanel") order->push_back(list[i].id); // (My Panel draws the others' controls)
+                ui::PinAuditBegin();
+                app_.pinAuditOpenAll_ = true;
+            }
+            if (st->first < order->size()) {
+                const std::string& id = (*order)[st->first];
+                if (st->second < 0) {
+                    app_.removePaletteFromTrays(id); // (a palette in a tray is not drawn in its drop-down)
+                    app_.dropdown_ = id;
+                    app_.openDropdown_ = true;
+                    st->second = 0;
+                    return false;
+                }
+                if (++st->second < 4) return false;
+                std::set<std::string> here;
+                for (const std::string& g : ui::PinAuditGaps()) here.insert(g);
+                const bool shown = app_.dropdown_ == id;
+                if (!shown) fail(line, "the drop-down of palette " + id + " did not open");
+                gaps->insert(here.begin(), here.end());
+                app_.dropdown_.clear();
+                st->first++;
+                st->second = -1;
+                return false;
+            }
+            ui::PinAuditEnd();
+            app_.pinAuditOpenAll_ = false;
+            const std::filesystem::path dir(std::u8string(shotDir_.begin(), shotDir_.end()));
+            std::filesystem::create_directories(dir);
+            std::ofstream f(dir / name, std::ios::binary);
+            for (const std::string& g : *gaps) f << g << "\n";
+            f.close();
+            std::filesystem::path file(std::u8string(excluded.begin(), excluded.end()));
+            if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
+            std::set<std::string> allowed;
+            std::ifstream in(file, std::ios::binary);
+            if (!in) fail(line, "can't read " + file.string());
+            for (std::string row; std::getline(in, row);) {
+                if (const size_t hash = row.find("  #"); hash != std::string::npos) row.resize(hash);
+                while (!row.empty() && (row.back() == ' ' || row.back() == '\r')) row.pop_back();
+                if (!row.empty() && row[0] != '#') allowed.insert(row);
+            }
+            // A row ending in * excludes every gap that starts with the rest (a list of installed brushes, a table's rows).
+            auto covers = [](const std::string& rule, const std::string& gap) {
+                return !rule.empty() && rule.back() == '*' ? gap.compare(0, rule.size() - 1, rule, 0, rule.size() - 1) == 0 : rule == gap;
+            };
+            std::string bad;
+            for (const std::string& g : *gaps)
+                if (std::none_of(allowed.begin(), allowed.end(), [&](const std::string& r) { return covers(r, g); }))
+                    bad += "\n  not draggable: " + g;
+            // (A listed control that is no gap any more is no failure: some are drawn only at some window sizes.)
+            if (!bad.empty()) fail(line, "controls that can't go on a shelf or My Panel:" + bad);
+            return true;
+        });
+        break;
+    }
     case StepVerb::DumpUi: {
         if (!need(1)) return false;
         const std::string name = w[1], golden = w.size() > 2 ? w[2] : std::string();
@@ -5194,6 +5417,74 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.1f);
         break;
     }
+    case StepVerb::GamepadPlug: {
+        steps_.push_back([this, line](float t) {
+            if (t == 0.0f && !attachVirtualPad()) {
+                fail(line, std::string("cannot attach a virtual gamepad: ") + SDL_GetError());
+                return true;
+            }
+            if (!app_.pads_.empty()) return true;
+            if (t > 2.0f) fail(line, "the app didn't open the virtual gamepad");
+            return t > 2.0f;
+        });
+        wait(0.05f);
+        break;
+    }
+    case StepVerb::GamepadUnplug: {
+        run([this] { detachVirtualPad(); });
+        wait(0.1f);
+        break;
+    }
+    case StepVerb::GamepadButton: {
+        if (!need(1)) return false;
+        // The button's index in SDL_GamepadButton (the virtual gamepad's button N is gamepad button N); SDL's own
+        // names ("a", "dpad_up", "leftshoulder") or the places ("south", "east", "west", "north").
+        int index = -1;
+        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) {
+            const char* name = SDL_GetGamepadStringForButton(SDL_GamepadButton(b));
+            if (name && w[1] == name) index = b;
+        }
+        if (w[1] == "south") index = SDL_GAMEPAD_BUTTON_SOUTH;
+        else if (w[1] == "east") index = SDL_GAMEPAD_BUTTON_EAST;
+        else if (w[1] == "west") index = SDL_GAMEPAD_BUTTON_WEST;
+        else if (w[1] == "north") index = SDL_GAMEPAD_BUTTON_NORTH;
+        if (index < 0) {
+            fail(line, "unknown gamepad button '" + w[1] + "'");
+            return false;
+        }
+        const bool press = verb != "gamepad_up";
+        steps_.push_back([this, line, press, index](float t) {
+            if (t == 0.0f && !attachVirtualPad()) {
+                fail(line, std::string("cannot attach a virtual gamepad: ") + SDL_GetError());
+                return true;
+            }
+            if (app_.pads_.empty()) {
+                if (t > 2.0f) fail(line, "the app didn't open the virtual gamepad");
+                return t > 2.0f;
+            }
+            SDL_SetJoystickVirtualButton(virtualPadHandle_, index, press);
+            return true;
+        });
+        wait(0.1f);
+        if (verb == "gamepad_press") {
+            run([this, index] { SDL_SetJoystickVirtualButton(virtualPadHandle_, index, false); });
+            wait(0.1f);
+        }
+        break;
+    }
+    case StepVerb::GamepadTrigger: {
+        if (!need(2)) return false;
+        const bool left = w[1] == "left";
+        const float v = std::clamp(num(2, 0), 0.0f, 1.0f);
+        run([this, left, v] {
+            if (!attachVirtualPad()) return;
+            // (a virtual gamepad's trigger axis runs the joystick's full range: SDL reads -32768 as 0 and 32767 as 1)
+            SDL_SetJoystickVirtualAxis(virtualPadHandle_, left ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
+                                       Sint16(std::lround(v * 65535.0f - 32768.0f)));
+        });
+        wait(0.1f);
+        break;
+    }
     case StepVerb::SpacemouseUnplug: {
         run([this] { detachVirtualSpaceMouse(); });
         wait(0.1f);
@@ -5752,7 +6043,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         lineText_ = line;
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
-            static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui"};
+            static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins"};
             if (skipped.count(verb) || verb.rfind("expect", 0) == 0) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;

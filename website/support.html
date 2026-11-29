@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Membership</title>
   <meta name="description" content="SculptForge membership: $5 a month or $48 a year for a vote on what we build, your requests first, #members and your name in the credits. Studio: a personalized quote for the whole studio, any number of artists, with its own isolated build. Every release stays free for everyone.">
   <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
@@ -19,7 +19,7 @@
   <link rel="canonical" href="https://sculptforge.app/support.html">
   <meta name="twitter:card" content="summary_large_image">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=44">
+  <link rel="stylesheet" href="style.css?v=45">
   <style>
     /* The first screen: a calm stage (words, a warm glow, a faint grid) with the memberships rising onto it.
        It follows the system's light or dark setting like the rest of the page. */
@@ -180,7 +180,7 @@
       .support-page .footer { background: var(--bg-alt); }
     }
   </style>
-  <script src="motion.js?v=15" defer></script>
+  <script src="motion.js?v=16" defer></script>
   <script src="testimonials.js?v=2" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   </head>
@@ -188,7 +188,7 @@
   <div class="scroll-progress" aria-hidden="true"></div>
   <header class="nav">
     <div class="wrap nav-inner">
-      <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
+      <a class="brand" href="index.html"><picture><source media="(prefers-color-scheme: light)" srcset="img/logo-wordmark-light.svg"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"></picture><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
       <nav aria-label="Main">
         <a href="index.html#features">Features</a>
         <a href="index.html#demos">Demos</a>
@@ -245,7 +245,7 @@ Credit: the name for the credits</pre>
           <h1 id="support-title">Membership: <span class="accent">more for the artists who use it.</span></h1>
           <p class="lede">SculptForge itself stays free, with no ads, no accounts and no telemetry, and nothing in the
             app is ever paywalled. Members get the next version first, a say in what gets built, their requests
-            built first, and their name in the credits.</p>
+            built first (most ship within days), and their name in the credits.</p>
           <p class="promise">Every release stays free for everyone; bug-fix and security releases go out to everyone the same day.</p>
         </div>
       </div>
@@ -265,7 +265,6 @@ Credit: the name for the credits</pre>
             <p class="price"><span data-price class="now">$5</span><span data-per>/ month</span></p>
             <p class="per-year" data-alt hidden>or $48 a year</p>
             <ul class="perks">
-              <li><strong>Android builds first</strong>: the early test build for tablets and Chromebooks (Android 9+, touch and pen) reaches members before everyone else; it is free for everyone too.</li>
               <li><strong>Early builds</strong>: the next version before everyone else (from SculptForge 2027, each release about two weeks early)</li>
               <li>The <strong>monthly feature vote</strong>: pick what we build next</li>
               <li><strong>Member Requests</strong>: one guaranteed request a month, built first and credited to you
@@ -300,8 +299,8 @@ Credit: the name for the credits</pre>
           <p class="voices-title" id="voices-title">What artists say</p>
           <div class="voices-list voices-many" data-testimonials="2">
           <figure class="voice">
-            <blockquote><p>I am an environment artist creating high and low poly assets for several projects including the game Wayward Realms. After fighting several other apps and spending too much money SculptForge fits like a hand-made glove. While there is much to love about this software I am glad I found something that actually makes sense.</p></blockquote>
-            <figcaption><span class="voice-name">Richard Throgmorton (MakIt3D)</span><span class="voice-role">environment artist</span></figcaption>
+            <blockquote><p>With SculptForge I am immediately at home with the basic UI. It was actually fun to use rather than a chore to learn it.</p></blockquote>
+            <figcaption><span class="voice-name">Richard (MakIt3D)</span><span class="voice-role">environment artist</span></figcaption>
           </figure>
           <figure class="voice">
             <blockquote><p>After years of struggling with expensive software subscriptions, finding SculptForge felt like a breath of fresh air. It is evolving fast, with new improvements arriving regularly, and I genuinely believe it has a bright future. What excites me most is how it is made: artists steering and agents building is a monumental change in how software gets developed. My advice as a Senior Lead Character &amp; Creature Artist and mentor: don't chase millions of polygons. Plan your models, build your forms intelligently, and add detail when needed. I strongly recommend every artist give it a try.</p></blockquote>
@@ -371,7 +370,7 @@ Credit: the name for the credits</pre>
   <footer class="footer">
     <div class="wrap footer-grid">
       <div>
-        <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
+        <a class="brand" href="index.html"><picture><source media="(prefers-color-scheme: light)" srcset="img/logo-wordmark-light.svg"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"></picture><img class="brand-cube" src="img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
         <p class="fine">Copyright © 2026 The SculptForge contributors. SculptForge is licensed under the
           <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 or later</a>.</p>
       </div>

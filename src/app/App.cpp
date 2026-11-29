@@ -209,6 +209,9 @@ bool App::init(const AppOptions& options) {
     if (!headless || !options.uiTest.empty()) {
         if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
         else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
+        // Game controllers for their buttons (Controller.cpp); also not fatal.
+        if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
+        else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
     }
 
     glWindowAttributes();
@@ -451,6 +454,7 @@ void App::shutdown() {
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
+    controllerCloseAll();
     shutdownHardwareProfile(); // its timer queries need the GL context
     waitLastFrame();
     if (refTexture_) gl::DeleteTextures(1, &refTexture_);
@@ -694,6 +698,7 @@ int App::runUiTest(int w, int h, int fps) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) // the script provides all input (its SpaceMouse is a virtual joystick)
             if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_GAMEPAD_AXIS_MOTION) spaceMouseEvent(e);
+            else if (e.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && e.type <= SDL_EVENT_GAMEPAD_REMAPPED) controllerEvent(e);
         if (demo_->finished()) {
             if (finalFrame) break;
             finalFrame = true; // one more frame, for a failure screenshot
@@ -1237,8 +1242,11 @@ int App::run() {
             if (ev.type == SDL_EVENT_KEYMAP_CHANGED || ev.type == SDL_EVENT_KEYBOARD_ADDED ||
                 ev.type == SDL_EVENT_KEYBOARD_REMOVED || ev.type == SDL_EVENT_MOUSE_ADDED ||
                 ev.type == SDL_EVENT_MOUSE_REMOVED || ev.type == SDL_EVENT_CLIPBOARD_UPDATE ||
-                (ev.type == SDL_EVENT_JOYSTICK_AXIS_MOTION && !spaceMouseDeflected()))
-                return; // nothing on screen changes (a hand resting on a SpaceMouse: inside its dead zone)
+                (ev.type == SDL_EVENT_JOYSTICK_AXIS_MOTION && !spaceMouseDeflected()) ||
+                ev.type == SDL_EVENT_JOYSTICK_UPDATE_COMPLETE || ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
+                ev.type == SDL_EVENT_GAMEPAD_UPDATE_COMPLETE)
+                return; // nothing on screen changes (a hand resting on a SpaceMouse: inside its dead zone; a pad's sticks:
+                        // its buttons and triggers ask for their frame themselves, controllerPress)
             // A mouse motion event that doesn't move the mouse: what a window system sends when the cursor's shape
             // changes or the window is refocused under a still pointer (the crosshair over the view, #73). Not input,
             // and nothing to draw: counting it would make setting the cursor wake the idle loop.
@@ -1253,6 +1261,7 @@ int App::run() {
             const bool input = (ev.type >= SDL_EVENT_KEY_DOWN && ev.type < SDL_EVENT_JOYSTICK_AXIS_MOTION) ||
                                (ev.type >= SDL_EVENT_FINGER_DOWN && ev.type <= SDL_EVENT_FINGER_CANCELED) ||
                                (ev.type >= SDL_EVENT_PEN_PROXIMITY_IN && ev.type <= SDL_EVENT_PEN_AXIS) ||
+                               ev.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
                                ev.type == SDL_EVENT_DROP_FILE;
             const double t = seconds();
             activeUntil_ = std::max(activeUntil_, t + (input ? std::max(0.75, double(uiPrefs_.tooltipDelay) + 0.5) : 0.1));
@@ -2013,7 +2022,15 @@ void App::dispatchEvent(const SDL_Event& event) {
     case SDL_EVENT_JOYSTICK_REMOVED:
     case SDL_EVENT_JOYSTICK_AXIS_MOTION:
     case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_UP:
         spaceMouseEvent(e); // a SpaceMouse (SpaceMouse.cpp)
+        break;
+    case SDL_EVENT_GAMEPAD_ADDED:
+    case SDL_EVENT_GAMEPAD_REMOVED:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        controllerEvent(e); // a game controller's buttons (Controller.cpp)
         break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
         windowFocused_ = true;
@@ -2889,8 +2906,13 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         closeRadialMenu();
         return;
     }
-    if (key == SDLK_ESCAPE && strokePopup_.open) {
+    if (key == SDLK_ESCAPE && strokePopup_.open) { // one Esc: the popup closes and a latch it left on ends with it
         closeStrokePopup();
+        if (strokeLatch() != StrokeLatch::None) setStrokeLatch(StrokeLatch::None);
+        return;
+    }
+    if (key == SDLK_ESCAPE && strokeLatch() != StrokeLatch::None && drag_ == Drag::None) { // a latched Smooth / Mask / Select / shape off
+        setStrokeLatch(StrokeLatch::None);
         return;
     }
     if (const int step = brushSizeStep(actions_.actionForKey(key, mod)); step && insertSetActive()) {
@@ -2928,6 +2950,15 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     if (libraryKey(key, mod)) return;        // , Library, B / M pickers, S / I pop-ups (Library.cpp)
     if (key == SDLK_ESCAPE && gizmoActive() && drag_ != Drag::Gizmo) { // Esc leaves Move / Scale / Rotate / All
         setGizmoMode(GizmoMode::Off);
+        return;
+    }
+    // Esc leaves Clean view once nothing else wants it: no drag, and no menu, pop-up, picker or text field (each closes
+    // itself on this same Esc when it is drawn, a frame later; the Quick Menu and the pickers are windows, not pop-ups).
+    const bool escBusy = quickMenu_.open || pickerOpen() || palette_.isOpen() || zsMenu_.open ||
+                         ui::TextFieldFocused() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (key == SDLK_ESCAPE && cleanView_ && !(mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) &&
+        drag_ == Drag::None && !escBusy && !actions_.actionForKey(key, mod)) {
+        setCleanView(false);
         return;
     }
     // Blender's Emulate Numpad: the number row works as the numpad, unless the key itself has an action.
@@ -4027,6 +4058,7 @@ void App::drawUi() {
     if (doc_.extractPreview.id && !doc_.sculptor.strokeActive()) doc_.dropExtractPreview(true);
     drawProjectPopups();
     drawDynamicOffer();
+    drawResetConfirm();
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();
@@ -4035,14 +4067,16 @@ void App::drawUi() {
     drawRadialMenu(); // radial menus (RadialMenu.cpp)
     drawStrokePopup(); // the stroke popup and a latched modifier's label at the cursor (StrokePopup.cpp)
     drawPartPopups();
-    if (showBrushLab_) drawBrushLab();
-    drawBrushGallery();
-    if (showImageTo3D_ && ai::aiEnabled()) drawImageTo3D(); // (closed when AI goes off; never drawn while it is)
-    drawPhoneWindow(); // File > Capture from phone (PanelPhone.cpp)
-    drawDeckWindow();  // File > Forge Deck (PanelDeck.cpp)
-    drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
-    drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
-    drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+    if (!cleanView_) { // Clean view hides the floating windows and strips (they come back as they were)
+        if (showBrushLab_) drawBrushLab();
+        drawBrushGallery();
+        if (showImageTo3D_ && ai::aiEnabled()) drawImageTo3D(); // (closed when AI goes off; never drawn while it is)
+        drawPhoneWindow(); // File > Capture from phone (PanelPhone.cpp)
+        drawDeckWindow();  // File > Forge Deck (PanelDeck.cpp)
+        drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
+        drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
+        drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+    }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
     pollStencilFile();
@@ -4081,9 +4115,9 @@ void App::drawUi() {
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
-    if (uiPrefs_.showAxes) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
+    if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
-    if (uiPrefs_.showViewFigure) drawViewFigure();
+    if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawViewportToast();
     if (drag_ == Drag::Insert) { // the size the insert will get
@@ -4113,6 +4147,16 @@ void App::drawUi() {
     drawBrushLibraryPopups();
     autosaveBrush();
 
+    if (!legalText_.empty()) { // the licence text, scrolling (long lines scroll sideways: no wrapping of a 200 KB text each frame)
+        const ImVec2 size = ImGui::GetMainViewport()->Size;
+        ImGui::SetNextWindowSize(ImVec2(size.x * 0.92f, size.y * 0.88f), ImGuiCond_Appearing);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        bool open = true;
+        if (ImGui::Begin(legalTitle_.c_str(), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_HorizontalScrollbar))
+            ImGui::TextUnformatted(legalText_.c_str(), legalText_.c_str() + legalText_.size());
+        ImGui::End();
+        if (!open) std::string().swap(legalText_);
+    }
     if (showAbout_) {
         ImGui::SetNextWindowSize(ImVec2(460 * uiScale_, 0), ImGuiCond_Always);
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -4150,18 +4194,33 @@ void App::drawUi() {
                                "redistribute it and/or modify it under the terms of the GNU General Public License, "
                                "version 3 or later. It comes with ABSOLUTELY NO WARRANTY."));
             ImGui::Spacing();
-            ImGui::TextWrapped("%s", tr("Built with SDL 3 (zlib), Dear ImGui (MIT), GLM (MIT), stb (MIT/public domain), ufbx "
-                               "(MIT/public domain), xatlas (MIT), MikkTSpace (zlib), the Inter and JetBrains Mono typefaces "
-                               "(SIL OFL 1.1) and the MIT-licensed colours of the Forge Terminal look's schemes. Quad Remesh "
-                               "follows Instant Meshes "
-                               "(BSD-3-Clause). The phone link uses QR Code generator (MIT), libdatachannel and libjuice (MPL-2.0), usrsctp "
-                               "(BSD-3-Clause) and Mbed TLS (Apache-2.0). Uses libcurl (curl license) "
-                               "where available."));
+            ImGui::TextWrapped("%s", tr("Built with SDL 3 (zlib), Dear ImGui (MIT), GLM (MIT), stb (MIT/public domain), ufbx (MIT/public "
+                               "domain), xatlas (MIT), MikkTSpace (zlib), tinyexr (BSD-3-Clause), TweetNaCl (public domain), the "
+                               "Lucide icons (ISC), the Inter, JetBrains Mono and Noto Sans CJK typefaces (SIL OFL 1.1) and the MIT-"
+                               "licensed colours of the Forge Terminal look's schemes. Starter meshes: MakeHuman (CC0). Face "
+                               "template: ICT-FaceKit (MIT). Environments: Poly Haven (CC0). Quad Remesh follows Instant Meshes "
+                               "(BSD-3-Clause). The phone link uses QR Code generator (MIT), libdatachannel and libjuice (MPL-2.0), "
+                               "usrsctp (BSD-3-Clause) and Mbed TLS (Apache-2.0). Plugins run in Wasmtime (Apache-2.0 with LLVM "
+                               "exception) and scripts in CPython (PSF). Uses libcurl (curl license) where available."));
             ImGui::Spacing();
-            if (ImGui::Button(tr("License"))) sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/LICENSE");
+            // Android has the files in the APK (scripts/android-build.sh): read offline, in a window of our own. Elsewhere they
+            // are the web page's.
+            const auto legal = [&](const char* label, const char* file) {
+                if (!ImGui::Button(label)) return;
+#ifdef __ANDROID__
+                size_t size = 0;
+                if (void* data = SDL_LoadFile(file, &size)) {
+                    legalTitle_ = label;
+                    legalText_.assign(static_cast<const char*>(data), size);
+                    SDL_free(data);
+                    return;
+                }
+#endif
+                sf::dialogs::openUrl((std::string("https://github.com/islandmed/SculptForge/blob/main/") + file).c_str());
+            };
+            legal(tr("License"), "LICENSE");
             ImGui::SameLine();
-            if (ImGui::Button(tr("Third-party notices")))
-                sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/THIRD_PARTY_NOTICES.md");
+            legal(tr("Third-party notices"), "THIRD_PARTY_NOTICES.md");
             ImGui::SameLine();
             if (ImGui::Button(tr("AI services & privacy")))
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
@@ -4288,9 +4347,12 @@ void App::pollUnreal() {
 void App::drawGameExportContents() {
     ImGui::PushItemWidth(-ImGui::CalcTextSize("Reduction").x - ImGui::GetStyle().ItemInnerSpacing.x);
     if (ImGui::SliderInt(tr("LODs"), &lodLevels_, 2, 6)) clearLods();
+    ui::PinControl("LODs");
     if (ImGui::SliderFloat(tr("Reduction"), &lodRatio_, 0.1f, 0.9f, tr("x%.2f / level"))) clearLods();
+    ui::PinControl("Reduction");
     ImGui::PopItemWidth();
     if (ImGui::Button(tr(lods_.empty() ? "Generate LOD chain" : "Regenerate"), ImVec2(-1, 0))) generateLods();
+    ui::PinControl("Generate LOD chain");
 
     if (!lods_.empty()) {
         if (ImGui::BeginTable("lods", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -4330,11 +4392,13 @@ void App::drawGameExportContents() {
     ImGui::InputText(tr("Folder"), unrealDestination_, sizeof unrealDestination_);
     if (unrealHeightCm_ <= 0.0f) unrealHeightCm_ = std::max(1.0f, doc_.mesh.bounds().extent().y * 100.0f);
     ImGui::DragFloat(tr("Height"), &unrealHeightCm_, 1.0f, 1.0f, 100000.0f, "%.0f cm");
+    ui::PinControl("Unreal height");
     ImGui::PopItemWidth();
     ImGui::Checkbox(tr("Unreal is on another computer"), &unrealNetwork_);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", tr("In Unreal: Project Settings > Plugins > Python > Advanced:\nMulticast Time-To-Live = 1, "
                           "Multicast Bind Address = 0.0.0.0"));
+    ui::PinControl("Unreal is on another computer");
     if (pendingUnreal_.valid()) {
         ImGui::ProgressBar(-1.0f * float(ImGui::GetTime()), ImVec2(-1, 0), tr("Sending to Unreal..."));
     } else if (ImGui::Button(tr("Send to Unreal"), ImVec2(-1, 0))) {
@@ -4343,7 +4407,9 @@ void App::drawGameExportContents() {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", tr("Imports (or updates) the asset in the open Unreal Editor.\nNeeds the Python Editor Script "
                           "Plugin and Project Settings > Python > Enable Remote Execution."));
+    ui::PinControl("Send to Unreal");
     if (ImGui::Button(tr("Export FBX for Unreal..."), ImVec2(-1, 0))) saveFileDialog(FileAction::ExportUnreal);
+    ui::PinControl("Export FBX for Unreal...");
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (doc_.mesh.layers.empty()) ImGui::TextWrapped(tr("Static mesh with %d LODs."), lodLevels_);
     else ImGui::TextWrapped(tr("Skeletal mesh with %zu morph targets."), doc_.mesh.layers.size());
@@ -4351,7 +4417,9 @@ void App::drawGameExportContents() {
 
     ImGui::SeparatorText(tr("Export"));
     if (ImGui::Button(tr("GLB + blend shapes"), ImVec2(-1, 0))) saveFileDialog(FileAction::ExportGlb);
+    ui::PinControl("GLB + blend shapes");
     if (ImGui::Button(tr("LOD chain (GLB per level)"), ImVec2(-1, 0))) saveFileDialog(FileAction::ExportLods);
+    ui::PinControl("LOD chain (GLB per level)");
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", tr("Unreal, Unity, Godot, Blender, three.js"));
     ImGui::PopStyleColor();
@@ -4611,6 +4679,7 @@ void App::drawAiSettings() {
                                                                                      : "AI settings saved";
         storeAiKeys();
     }
+    ui::PinControl("Save settings");
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (aiSettings_.provider == P::Free)
         ImGui::TextWrapped("%s", tr("Rate limited to a request every few seconds; if it can't be reached, a running "
@@ -4977,6 +5046,7 @@ void App::drawImageTo3D() {
         if (aiSettings_.generatorService == serviceIds[i]) service = i;
     ImGui::SetNextItemWidth(-1);
     if (ImGui::Combo("##service", &service, services, kServices)) aiSettings_.generatorService = serviceIds[service];
+    ui::PinControl("Image to 3D service");
     const std::string serviceId = serviceIds[service];
     if (std::string why; serviceId != "inflate" && !policy::aiProviderAllowed(serviceId, &why)) { // (studio policy)
         ui::ManagedBadge();
@@ -5182,6 +5252,7 @@ void App::drawImageTo3D() {
                                                                                         : "Save failed " + err;
         storeAiKeys();
     }
+    ui::PinControl("Save settings");
     drawGeneratedCandidates(); // PanelGenerate3D.cpp
     if (serviceId != "inflate") drawSculptingBase();
 
@@ -5238,6 +5309,7 @@ void App::drawPalette_Splats() {
         ImGui::TextWrapped("%s", tr("Open or drop a .ply capture (Polycam, Luma, Postshot, Scaniverse...) to sculpt against it."));
         ImGui::PopStyleColor();
         if (ImGui::Button(tr("Sculpt to splats"), ImVec2(-1, 0))) runCommand("mesh_to_splats");
+        ui::PinControl("Sculpt to splats");
         if (ImGui::Button(tr("Try a test head##splats"), ImVec2(-1, 0))) runCommand("splat_test_capture", {{"kind", std::string("head")}});
         ui::HelpText("Try a test head", nullptr,
                      "Load a built-in test capture (a stylised head as Gaussian splats, with a few floaters) to try Make "
