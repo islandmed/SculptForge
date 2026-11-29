@@ -28,6 +28,9 @@ click "Géométrie##tool.geometry"
 expect_value glyphs_missing == 0
 shot fr-geometry
 click "Géométrie##tool.geometry"
+click "Remailler##tool.remesh"
+shot fr-remesh   # "Peinture sommets" fits beside Symétrie
+click "Remailler##tool.remesh"
 
 # Deutsch (the longest words: tray widths)
 click "Préférences##palette.preferences"
@@ -50,6 +53,9 @@ click "Geometrie##tool.geometry"
 expect_value glyphs_missing == 0
 shot de-geometry
 click "Geometrie##tool.geometry"
+click "Remesh##tool.remesh"
+shot de-remesh   # "Mit Vertex-Malen" fits beside Symmetrie
+click "Remesh##tool.remesh"
 
 # Back to English unchanged; the CJK languages still draw next to them.
 click "Voreinstellungen##palette.preferences"
