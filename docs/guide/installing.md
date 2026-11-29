@@ -54,8 +54,9 @@ It is not in an app store, and members get builds first.
    (`arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD) and check it against
    `SHA256SUMS-android.txt`.
 2. Open it from your browser or file manager and allow installs from that app when Android asks.
-3. **One-time note:** builds from 0.14.3 on update in place, because they are signed with a stable key. Coming from an
-   earlier build, uninstall it once more first (save or export your project before: its Projects folder goes with it).
+3. **One-time note:** from the first release signed with the key below, updates install in place. Coming from an
+   earlier build (signed with a different key), uninstall it once more first (save or export your project before: its
+   Projects folder goes with it).
 
 **Check the signature.** Every release APK is signed with the same certificate. Its SHA-256 fingerprint is
 
