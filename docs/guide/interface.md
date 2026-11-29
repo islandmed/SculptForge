@@ -726,7 +726,8 @@ issue on GitHub; the fix rides the next release.
 **Russian** (the tenth button) and **Korean** (the eleventh) are the same: machine translations, native review welcome,
 names of tools and brushes in English, and Part, Library and Face group in the words Russian and Korean artists use.
 Russian has no plural forms in the tables, so a count is worded without agreement. Korean is drawn with a small Hangul
-font subset.
+font subset. If a Russian or Korean label looks cut off, say the window width and the panel in your report (Russian words run long, so
+some labels are short forms).
 Anything not translated yet (most Ctrl-help descriptions, this guide) shows in English. Scripts and `sculptforge-cli`
 commands are the same in every language.
 

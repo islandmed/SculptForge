@@ -4,8 +4,9 @@
 // The membership cards (Support.h). The full card: a full-window card over the app on a calm stage (a warm glow and a
 // faint grid, drawn here, no picture), the cube mark and the promise, the two memberships (Member and Studio) with
 // their perks, in the current look's colours (Theme.h); on the first start only, and from Help > Support. The small
-// card: one line along the bottom of the canvas at a good moment (memberMoment), at most once a week, until someone
-// becomes a member. Never mid-stroke or during a job, never for a member, never in tests, renders, demos or CI.
+// card (off while the launch appeal is on, PanelLaunchAppeal.cpp): one line along the bottom of the canvas at a good
+// moment (memberMoment), at most once a week, until someone becomes a member. Never mid-stroke or during a job, never for
+// a member, never in tests, renders, demos or CI.
 // The top bar's quiet heart opens Help > Support SculptForge (a member sees a small badge instead).
 // No countdowns, no guilt, nothing pre-selected; Close is always there. Every button only opens one of the fixed
 // links in Support.h in the browser, except "I'm already a member", which is the member builds' GitHub sign-in.
@@ -123,16 +124,14 @@ bool App::supportCardTestMode() const {
 bool App::supportCardOpen() const { return supportCard_ && !supportCard_->closing; }
 
 
-// The plea (the full card, the small cards, the appeal) never shows to a member: signed in for member builds, verified, a
-// Studio build, or Android while its APKs are members-only (kAndroidMembersOnly, Support.h).
+// The plea (the full card, the small cards, the appeals) never shows to a member: signed in for member builds, verified, or a
+// Studio build; nor in a build without external payment links (kExternalPaymentLinks, Support.h: a store build).
 bool App::pleaBlocked() const {
-#ifdef __ANDROID__
-    if (kAndroidMembersOnly) return true;
-#endif
-    return supportCardPrefs_.supporter || memberSignedIn() || studioMembership();
+    return pleaBlockedFor(supportCardPrefs_.supporter, memberSignedIn(), studioMembership());
 }
 
 void App::launchSupportCard(bool firstRun, int64_t now, bool testMode) {
+    if (launchAppealOn()) return; // (the launch appeal takes the first start's place too)
     const SupportCardReason reason = pleaBlocked() ? SupportCardReason::None : supportCardDue(supportCardPrefs_, firstRun, testMode);
     if (reason == SupportCardReason::None) return;
     supportCardPrefs_.shownAt = now; // (the week before a small card may show starts now)
@@ -142,6 +141,7 @@ void App::launchSupportCard(bool firstRun, int64_t now, bool testMode) {
 
 // The queued full card opens once the first-run boxes are away, so the one on top is always the one that answers.
 void App::tickSupportCardQueue() {
+    tickLaunchAppeal(); // (the launch appeal waits for the same boxes: PanelLaunchAppeal.cpp)
     if (!supportCardQueued_ || supportCard_) return;
     if (pleaBlocked()) { supportCardQueued_ = false; return; }
     if (showWelcome_ || whatsNewOpen() || quickTourOpen_ || hardwareCalibrating() || (hwProfile_ && hwProfile_->tierCard)) return;
@@ -175,7 +175,7 @@ void App::openSupportLink(const char* url) {
 }
 
 bool App::supportCardEvent(const SDL_Event& event) {
-    if (!supportCard_) return false;
+    if (!supportCard_ && !launchAppealOpen_) return false; // (the launch appeal too: PanelLaunchAppeal.cpp)
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -501,7 +501,7 @@ void App::drawSupportCard() {
         const ImVec2 c0(b.x - pad - ls.x - 44.0f * k, fy - 19.0f * k);
         const auto [hot, hit] = pill(label, "Not now##card.later", c0, 0.0f);
         later = hit;
-        if (hot) ImGui::SetTooltip("%s", tr("Nothing about memberships for a week."));
+        if (hot) ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
         const char* already = "I'm already a member";
         const ImVec2 as = paint.measure(bodyFont, 15.0f, already);
         supporter = link(already, "I'm already a member##card.supporter_already",
@@ -538,9 +538,13 @@ void App::drawSupportPrefs() {
     if (supportCardPrefs_.supporter || memberSignedIn()) {
         ImGui::TextWrapped("%s", "Thank you for being a member! No membership cards show.");
     } else {
-        ImGui::TextWrapped("%s", "A small membership card shows at most once a week, at a good moment (never mid-stroke), "
-                                 "until you become a member. After a third Not now it waits a month; after a sixth it "
-                                 "only comes with an update.");
+        if (launchAppealOn())
+            ImGui::TextWrapped("%s", tr("A membership panel opens each time you start SculptForge. Members never see it: if you "
+                                        "have joined, use I'm already a member."));
+        else
+            ImGui::TextWrapped("%s", "A small membership card shows at most once a week, at a good moment (never mid-stroke), "
+                                     "until you become a member. After a third Not now it waits a month; after a sixth it "
+                                     "only comes with an update.");
         if (ImGui::Button(tr("I'm already a member##prefs.member_verify"), ImVec2(-1, 0))) verifyMember();
         ui::HelpText("I'm already a member", nullptr,
                      "Signs in with GitHub, as member builds do (Preferences > Updates): no more membership cards, "
@@ -556,6 +560,7 @@ int64_t App::memberClock() const { return int64_t(std::time(nullptr)) + memberCl
 
 void App::memberMoment(MemberMoment m) {
     const bool testMode = supportCardTestMode() && !memberCardTestMode_;
+    if (launchAppealOn()) return; // (the launch appeal is the one ask while it is on)
     if (m == MemberMoment::None || memberCard_ != MemberMoment::None || memberVerifying_ || appealPending_ || appealOpen_) return;
     if (pleaBlocked() || !memberMomentAllowed(supportCardPrefs_, memberSignedIn(), memberClock(), testMode, m)) return;
     memberMomentPending_ = m; // (the latest moment's words)
@@ -640,6 +645,10 @@ void App::startupUpdateMoment() {
 }
 
 void App::launchAppeal() {
+    if (launchAppealOn()) { // the launch appeal replaces the once-per-version card
+        queueLaunchAppeal();
+        return;
+    }
     const bool testMode = supportCardTestMode() && !memberCardTestMode_;
     if (pleaBlocked() || !appealDue(supportCardPrefs_, appVersionLabel(), memberSignedIn(), studioMembership(), appealUpdateCheckOff(), testMode)) return;
     if (showWhatsNew_) return; // an update's What's New carries this version's one ask (its footer line, takeWhatsNewNote)
@@ -668,7 +677,7 @@ void App::memberCardChoice(MemberCardChoice c) {
     applyMemberCardChoice(supportCardPrefs_, c, memberClock());
     if (c == MemberCardChoice::SignedIn) status_ = "Thank you for being a member! No more membership cards.";
     if (c == MemberCardChoice::NoSignIn)
-        status_ = "No member sign-in: no membership cards for three months (Preferences > Support signs in later).";
+        status_ = "No member sign-in: no membership cards for 30 days (Preferences > Support signs in later).";
     memberCard_ = MemberMoment::None;
     saveProjectPrefs();
 }
@@ -686,7 +695,7 @@ void App::verifyMember() {
 
 void App::memberSignInFinished(bool member) {
     memberVerifying_ = false;
-    // A member: gone for good (and member builds are on). Not signed in (cancelled, declined, no access): 3 months.
+    // A member: gone for good (and member builds are on). Not signed in (cancelled, declined, no access): 30 days.
     memberCardChoice(member ? MemberCardChoice::SignedIn : MemberCardChoice::NoSignIn);
 }
 
@@ -760,7 +769,8 @@ void App::drawMemberCard() {
             ImGui::PopStyleColor(3);
             ImGui::SameLine();
             const bool notNow = ImGui::Button(tr("Not now##member_card.not_now"));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Nothing about memberships for a week."));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
             ImGui::SameLine();
             const bool already = ImGui::Button(tr("I'm already a member##member_card.already"));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Sign in with GitHub (the member builds' sign-in): no more cards."));

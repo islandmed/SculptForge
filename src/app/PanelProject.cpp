@@ -160,6 +160,7 @@ void App::initProject() {
         supportCardPrefs_.updateOwed = prefs["update_card_owed"].asBool(false);
         if (prefs["appeal_version"].isString()) supportCardPrefs_.appealVersion = prefs["appeal_version"].asString().substr(0, 40);
         supportCardPrefs_.hiddenUntil = int64_t(prefs["member_card_hidden_until"].asNumber(0));
+        supportCardPrefs_.appealHiddenUntil = int64_t(prefs["appeal_hidden_until"].asNumber(0));
         if (prefs["member_card_challenge"].isString())
             supportCardPrefs_.challengeSeen = prefs["member_card_challenge"].asString().substr(0, 32);
         { // the backoff and the milestones' counts (this computer only: never sent)
@@ -248,6 +249,20 @@ void App::initProject() {
                           updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
+    { // The launch appeal waits half an hour after a crash (recovery first): the crash log's marker (CrashLog.h
+      // previousCrashed) and the time of its last line (the previous log's last write).
+        const int64_t nowSec =
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        int64_t crashedAt = 0;
+        std::error_code ec;
+        if (crashlog::previousCrashed() && !crashlog::previousPath().empty()) {
+            const auto written = std::filesystem::last_write_time(fsPath(crashlog::previousPath()), ec);
+            if (!ec)
+                crashedAt = nowSec - int64_t(std::chrono::duration_cast<std::chrono::seconds>(
+                                                 std::filesystem::file_time_type::clock::now() - written).count());
+        }
+        launchAppealCrashRecent_ = crashRestartRecent(crashlog::previousCrashed(), crashedAt, nowSec);
+    }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
     // An autosave newer than the last clean exit means the previous session ended unexpectedly.
@@ -297,6 +312,7 @@ void App::saveProjectPrefs() {
     if (!supportCardPrefs_.appealVersion.empty()) prefs.set("appeal_version", supportCardPrefs_.appealVersion);
     if (supportCardPrefs_.updateOwed) prefs.set("update_card_owed", true);
     prefs.set("member_card_hidden_until", double(supportCardPrefs_.hiddenUntil));
+    if (supportCardPrefs_.appealHiddenUntil > 0) prefs.set("appeal_hidden_until", double(supportCardPrefs_.appealHiddenUntil));
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {
         const SupportCardPrefs& c = supportCardPrefs_;

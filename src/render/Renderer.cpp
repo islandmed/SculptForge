@@ -753,17 +753,47 @@ void main() {
 }
 )";
 
-// The wireframe: positions only. Every edge is drawn once; the old overlay drew each edge twice (once per
-// triangle) at 0.35 opacity, which this alpha matches.
+// The wireframe. Every edge is drawn once; the old overlay drew each edge twice (once per triangle) at 0.35 opacity,
+// which this alpha matches. The lines win the depth test against the fills (their own Part's and near-coplanar Parts')
+// by moving toward the eye in depth by a slope-aware bias: pixel size in the world * (0.3 px * tan(angle between the
+// normal and the view direction) + 0.1 px), measured against the old fill offset on a thin rod and a head at 1440. A constant
+// bias or glDepthRange fails at grazing angles (lines vanish into the fill, or shine through it at silhouettes), so the
+// slope is clamped and the bias fades to zero at the silhouette.
 const char* kWireVS = R"(#version 330 core
 layout(location = 0) in uvec2 aPos;
+layout(location = 1) in uint aNormal;
 uniform mat4 uView;
 uniform mat4 uProj;
 uniform vec3 uGridOrigin;
 uniform float uGridStep;
+uniform vec2 uViewportPx;
+vec3 decodeNormal(uint a) {
+    vec2 e = vec2(float(int(a & 2047u) - 1024), float(int((a >> 11) & 2047u) - 1024)) / 1023.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(n);
+}
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
-    gl_Position = uProj * (uView * vec4(uGridOrigin + vec3(q) * uGridStep, 1.0));
+    vec4 p = uView * vec4(uGridOrigin + vec3(q) * uGridStep, 1.0);
+    bool ortho = uProj[3][3] > 0.5;
+    vec3 n = mat3(uView) * decodeNormal(aNormal);
+    vec3 v = ortho ? vec3(0.0, 0.0, 1.0) : normalize(-p.xyz);
+    float facing = dot(n, v);
+    float c = abs(facing);
+    float slope = min(sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-3), 4.0);
+    float w = ortho ? 1.0 : max(-p.z, 1e-6);
+    float pixel = 2.0 * w / (uProj[1][1] * max(uViewportPx.y, 1.0)); // world size of a pixel at this depth
+    // Front faces take the whole bias. Back faces a quarter: a Part's inside (an open mesh, a cut neck) still shows its
+    // lines, but the far side of a thin form (lips, eyelids, a rod's back) doesn't shine through.
+    float side = facing > 0.0 ? smoothstep(0.0, 0.12, facing) : 0.25 * smoothstep(0.0, 0.12, -facing);
+    float bias = pixel * (0.3 * slope + 0.1) * side;
+    bias = ortho ? bias : min(bias, 0.5 * w); // never past the eye
+    vec4 clip = uProj * p;
+    clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
+    gl_Position = clip;
 }
 )";
 
@@ -1507,12 +1537,12 @@ Renderer::MeshSlot& Renderer::slot(uint32_t id) {
         gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
         gl::EnableVertexAttribArray(0);
         gl::VertexAttribIPointer(0, 2, GL_UNSIGNED_INT, sizeof(PackedVertex), nullptr);
+        gl::EnableVertexAttribArray(1); // (the wire's lines take the normal too: their depth bias)
+        gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
         if (vao == s.lineVao) {
             gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, s.lineBuffer);
             continue;
         }
-        gl::EnableVertexAttribArray(1);
-        gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
         // Colour (2) and mask (3) arrays are only enabled while the mesh has them.
         gl::BindBuffer(GL_ARRAY_BUFFER, s.colorBuffer);
         gl::VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, nullptr);
@@ -2662,12 +2692,12 @@ void Renderer::uploadPatches(MeshSlot& s, const Mesh& mesh, bool wireframe) {
             gl::BindBuffer(GL_ARRAY_BUFFER, s.patchVertices);
             gl::EnableVertexAttribArray(0);
             gl::VertexAttribIPointer(0, 2, GL_UNSIGNED_INT, sizeof(PackedVertex), nullptr);
+            gl::EnableVertexAttribArray(1);
+            gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
             if (vao == s.patchLineVao) {
                 gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, s.patchLines);
                 continue;
             }
-            gl::EnableVertexAttribArray(1);
-            gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
             gl::BindBuffer(GL_ARRAY_BUFFER, s.patchColors);
             gl::VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, nullptr);
             gl::BindBuffer(GL_ARRAY_BUFFER, s.patchMask);
@@ -3994,11 +4024,8 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     gl::ActiveTexture(kTexture2);
     gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(settings.litsphere));
     gl::ActiveTexture(GL_TEXTURE0);
-    // The fills step back (by their slope) only under the wireframe, so its lines win over their own triangles. Always
-    // on, each Part stepped back by its own triangles' slope: a garment or a copy 0.5-2% off the body fought it at rest.
-    const bool offsetFills = settings.wireframe;
-    if (offsetFills) gl::Enable(GL_POLYGON_OFFSET_FILL);
-    gl::PolygonOffset(1.0f, 1.0f);
+    // (No polygon offset on the fills: under the wireframe its lines move toward the eye instead, kWireVS. Stepping every
+    // Part back by its own triangles' slope made a garment or a copy 0.5-2% off the body fight at rest.)
     // X-Ray (#80, #91): the other Parts are see-through, or the active one when it is the only one shown.
     const bool xray = settings.xray && !thumbnailPass_;
     bool others = false;
@@ -4011,9 +4038,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             drawItem(*s, item, settings);
     drawMark(2);
     if (!references_.empty()) { // In the scene: behind or in front of the opaque Parts, under the see-through ones
-        gl::Disable(GL_POLYGON_OFFSET_FILL);
         drawReferences(false, view, proj, camera.ortho, viewAspect);
-        if (offsetFills) gl::Enable(GL_POLYGON_OFFSET_FILL);
     }
     if (xray) {
         gl::Enable(GL_BLEND);
@@ -4061,7 +4086,6 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::Disable(GL_BLEND);
     }
     proxyUsed_ = settings.motionProxy;
-    gl::Disable(GL_POLYGON_OFFSET_FILL);
     for (GLenum unit : {kTexture7, kTexture6, GL_TEXTURE3, GL_TEXTURE1}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
@@ -4081,8 +4105,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::UniformMatrix4fv(gl::GetUniformLocation(prog, "uProj"), 1, GL_FALSE, glm::value_ptr(proj));
             gl::Uniform3fv(gl::GetUniformLocation(prog, "uGridOrigin"), 1, glm::value_ptr(slot.grid.origin));
             gl::Uniform1f(gl::GetUniformLocation(prog, "uGridStep"), slot.grid.step);
-            if (prog == wireLineProgram_)
-                gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
+            gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
             return prog;
         };
         gl::Enable(GL_BLEND);
@@ -5009,7 +5032,9 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
                 PackedVertex pv{};
                 if (v < nv) {
                     float c = curvature ? curvature[v] : curvatureAt(mesh, v);
-                    const bool keep = std::isnan(c);
+                    // (strokeCurvature is exact for the vertices the stroke marked only: a clean vertex sharing a block with
+                    // them goes up with the bits it already has, all its copies the same.)
+                    const bool keep = std::isnan(c) || (curvature && sent && !mesh.vertexDirty(v));
                     if (keep && !sent) c = curvatureAt(mesh, v);
                     inside &= packVertex(grid, mesh.positions[v], mesh.normals[v], keep && sent ? 0.0f : c, pv);
                     if (sent) {
@@ -5161,6 +5186,28 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
 }
 
 void Renderer::setDraftNormals(uint32_t id) { draftId_ = id; }
+
+long long Renderer::cavityCopyMismatches(uint32_t id, const Mesh& mesh) {
+    MeshSlot* found = nullptr;
+    for (MeshSlot& s : slots_)
+        if (s.id == id) found = &s;
+    if (!found || found->micro || found->fresh || !found->patches.empty() || !found->vertexBuffer) return -1;
+    MeshSlot& s = *found;
+    const size_t ns = s.order.size(), nv = mesh.vertexCount();
+    std::vector<PackedVertex> slots(ns);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
+    gl::GetBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(ns * sizeof(PackedVertex)), slots.data());
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    const std::span<const uint32_t> order = s.order.fromGpu();
+    long long bad = 0;
+    for (size_t i = 0; i < ns; ++i) {
+        const uint32_t v = order[i];
+        if (v >= nv || s.order.toGpu(v) == i) continue;
+        bad += (slots[i].normal >> 22) != (slots[s.order.toGpu(v)].normal >> 22);
+    }
+    if (bad) SDL_Log("cavity bits: %lld slots differ from their vertex's first slot", bad);
+    return bad;
+}
 
 bool Renderer::persistentUpload() const {
     static const int env = [] {

@@ -86,6 +86,12 @@
 //                            Bridge file stored with the fixture header gets the format's bytes back (the
 //                            repository never holds them, docs/legal/trademarks.md)
 //   support_card first_run [test_mode]   the full membership card's launch decision (Support.h)
+//   launch_appeal [start] [starts=N] [supporter] [crash_recent] [new_launch] [test_mode]   the launch appeal (Support.h
+//                            kLaunchAppeal): `start` makes the startup decision as a start on a screen would (`test_mode`:
+//                            as a UI test, CI or offscreen start does); starts=N picks the copy (N mod 3); `supporter` sets
+//                            the member preference; `crash_recent` a crash under half an hour ago; `new_launch` forgets
+//                            that it showed (the next launch); days=N the clock N days on. support_card and member_card test the cards it replaces
+//                            (they turn it off)
 //   member_card appeal starts=N      the appeal card's startup check (once per version, from the 2nd start)
 //   member_card update_appeal starts=N   the same start after an update: the update moment, then the appeal check
 //   member_card restart              the next start: the update moment (owed since the appeal) and the appeal check again
@@ -1407,6 +1413,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "newer_menu_rows") return app_.newerMenuRows() ? 1.0 : 0.0; // File > Render with... and the two Preferences rows shown
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
+    // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while
+    // a stroke is going, or the Part is drawn another way).
+    if (name == "gpu_cavity_copy_mismatches")
+        return app_.solverBusy() || app_.doc_.sculptor.strokeActive()
+                   ? -1.0
+                   : double(app_.renderer_.cavityCopyMismatches(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
     if (name == "can_undo") return app_.doc_.undo.canUndo() ? 1.0 : 0.0;
     if (name == "can_redo") return app_.doc_.undo.canRedo() ? 1.0 : 0.0;
     if (name == "typing") return GImGui->TempInputId != 0 && GImGui->TempInputId == GImGui->ActiveId ? 1.0 : 0.0; // a slider's number is being typed
@@ -1683,6 +1695,11 @@ double Demo::query(const std::string& name, bool& known) const {
     // The small membership card (Support.h): open (1), the sign-in running from it, member builds signed in.
     if (name == "member_card_open") return app_.memberCard_ != MemberMoment::None ? 1.0 : 0.0;
     if (name == "appeal_open") return app_.appealOpen_ ? 1.0 : 0.0;
+    // The launch appeal (Support.h kLaunchAppeal): queued at startup, showing, its copy variant (0..2), shown this launch.
+    if (name == "launch_appeal_queued") return app_.launchAppealQueued_ ? 1.0 : 0.0;
+    if (name == "launch_appeal_open") return app_.launchAppealOpen_ ? 1.0 : 0.0;
+    if (name == "launch_appeal_variant") return double(app_.launchAppealVariant_);
+    if (name == "launch_appeal_shown") return app_.launchAppealShown_ ? 1.0 : 0.0;
     if (name == "update_card_owed") return app_.supportCardPrefs_.updateOwed ? 1.0 : 0.0;
     if (name == "appeal_pending") return app_.appealPending_ ? 1.0 : 0.0;
     if (name == "member_card_pending") return app_.memberMomentPending_ != MemberMoment::None ? 1.0 : 0.0;
@@ -2494,7 +2511,7 @@ enum class StepVerb { None,
     Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
-    GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, MemberCard, MemberSignIn, Wait, WaitReal,
+    GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, Wait, WaitReal,
     WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -2579,6 +2596,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"run_fails", StepVerb::RunFails}, {"python_startup", StepVerb::PythonStartup},
         {"first_run_language", StepVerb::FirstRunLanguage},
         {"support_card", StepVerb::SupportCard},
+        {"launch_appeal", StepVerb::LaunchAppeal},
         {"member_card", StepVerb::MemberCard},
         {"member_sign_in", StepVerb::MemberSignIn},
         {"wait", StepVerb::Wait},
@@ -4450,8 +4468,38 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             }
         }
         run([this, firstRun, testMode] {
+            app_.launchAppealOff_ = true; // (the card the launch appeal replaces)
             app_.launchSupportCard(firstRun, app_.memberClock(), testMode);
             app_.tickSupportCardQueue(); // (a start's next frame: it opens now unless a first-run box is up)
+        });
+        break;
+    }
+    case StepVerb::LaunchAppeal: {
+        bool start = false, supporter = false, crash = false, newLaunch = false, testMode = false;
+        int starts = -1;
+        double days = -1.0;
+        for (size_t i = 1; i < w.size(); ++i) {
+            if (w[i] == "start") start = true;
+            else if (w[i] == "supporter") supporter = true;
+            else if (w[i] == "crash_recent") crash = true;
+            else if (w[i] == "new_launch") newLaunch = true;
+            else if (w[i] == "test_mode") testMode = true;
+            else if (w[i].rfind("starts=", 0) == 0) starts = std::atoi(w[i].c_str() + 7);
+            else if (w[i].rfind("days=", 0) == 0) days = std::atof(w[i].c_str() + 5);
+            else {
+                error = "launch_appeal: unknown option '" + w[i] + "'";
+                return false;
+            }
+        }
+        run([this, start, supporter, crash, newLaunch, testMode, starts, days] {
+            if (days >= 0.0) app_.memberClockOffset_ = int64_t(days * 86400.0);
+            app_.launchAppealOff_ = false;
+            app_.launchAppealTestMode_ = !testMode;
+            if (starts >= 0) app_.supportCardPrefs_.starts = starts;
+            if (supporter) app_.supportCardPrefs_.supporter = true;
+            app_.launchAppealCrashRecent_ = crash;
+            if (newLaunch) app_.launchAppealShown_ = app_.launchAppealQueued_ = app_.launchAppealOpen_ = false;
+            if (start) app_.queueLaunchAppeal();
         });
         break;
     }
@@ -4490,6 +4538,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         }
         run([this, moment, days, sculpt, milestone, appeal, restart, updateAppeal, hours, starts, saves] {
             app_.memberCardTestMode_ = true;
+            app_.launchAppealOff_ = true; // (the cards the launch appeal replaces)
             if (days >= 0.0) app_.memberClockOffset_ = int64_t(days * 86400.0);
             if (sculpt >= 0.0) app_.sessionSculptSeconds_ = sculpt;
             if (hours >= 0.0) app_.supportCardPrefs_.sculptSeconds = hours * 3600.0;

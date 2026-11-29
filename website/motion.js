@@ -136,7 +136,22 @@
   // tag is never empty and organic traffic is told apart from the links we post ourselves. ---
   const given = (new URLSearchParams(location.search).get("utm_campaign") || "")
     .toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 200);
-  const ref = given || "site";
+  // A member's share link (sculptforge.app/?ref=<6 letters/digits>, a random code that says nothing about the member) is
+  // remembered in this browser's local storage for 30 days and tags the checkout as ref-<code>; the code only counts if
+  // it is in the members' private list, so an invented one counts for nothing. The site sends it nowhere else. A tagged
+  // link of ours (utm_campaign) on this visit wins over a stored code.
+  const shareCode = (() => {
+    const ok = (c) => typeof c === "string" && /^[a-z0-9]{6}$/.test(c);
+    try {
+      const q = (new URLSearchParams(location.search).get("ref") || "").toLowerCase();
+      if (ok(q)) { localStorage.setItem("sf-share", JSON.stringify({ c: q, t: Date.now() })); return q; }
+      const v = JSON.parse(localStorage.getItem("sf-share") || "null");
+      if (v && ok(v.c) && Date.now() - v.t < 30 * 864e5) return v.c;
+      if (v) localStorage.removeItem("sf-share");
+    } catch (e) { /* storage blocked: the visit simply isn't tagged */ }
+    return "";
+  })();
+  const ref = given || (shareCode ? "ref-" + shareCode : "site");
   const buy = 'a[href^="https://buy.stripe.com/"]';
   const tag = (u) => {
     if (!ref || !u) return u;

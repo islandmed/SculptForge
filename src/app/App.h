@@ -676,7 +676,8 @@ private:
     int discordRequests_ = 0;           // UI tests: how often the Discord invite was asked for
     int supportPageRequests_ = 0;       // UI tests: how often the page was asked for (only opened when interactive)
     // The membership cards (Support.h, PanelSupportCard.cpp): the full card on the first start (and from Help >
-    // Support), and the small card at good moments, at most once a week, until someone becomes a member.
+    // Support), and the small card at good moments, at most once a week, until someone becomes a member (both off while the
+    // launch appeal is on: kLaunchAppeal).
     struct SupportCard; // the full card's animation state
     struct SupportCardDelete { void operator()(SupportCard* c) const; }; // (defined where SupportCard is)
     std::unique_ptr<SupportCard, SupportCardDelete> supportCard_;
@@ -687,7 +688,7 @@ private:
     void showSupportCard(SupportCardReason reason); // (also Help > Support and the welcome)
     void closeSupportCard();
     bool supportCardOpen() const;
-    bool pleaBlocked() const;          // a member (or Android: members-only APKs): no membership card of any kind
+    bool pleaBlocked() const;          // a member, a Studio build or no external payment links: no membership ask of any kind
     void tickSupportCardQueue();       // opens the queued first-run card once the other first-run boxes are away
     bool supportCardEvent(const SDL_Event& e); // input while it's open goes to it, not the canvas or shortcuts
     void drawSupportCard();
@@ -744,6 +745,22 @@ private:
     bool discordAgentRun() const;                // agent or offscreen run: never (discord::agentRun)
     void drawIntegrationsPrefs();                // Preferences > Integrations
     bool supportCardQueued_ = false;            // the first start's full card waits for the welcome and the tier card
+    // The launch appeal (Support.h kLaunchAppeal, PanelLaunchAppeal.cpp): once per launch for anyone who isn't a member.
+    bool launchAppealOn() const;                // kLaunchAppeal (UI tests of the older cards run with it off)
+    bool launchAppealOff_ = false;              // UI tests: `support_card` and `member_card` test the cards it replaces
+    bool launchAppealTestMode_ = false;         // UI tests: `launch_appeal` lets it through, as a start on a screen
+    bool launchAppealCrashRecent_ = false;      // startup: the last session crashed within kLaunchAppealAfterCrashSeconds
+    bool launchAppealQueued_ = false;           // due at startup, waiting for the first-run boxes and a calm frame
+    bool launchAppealShown_ = false;            // shown in this launch (never twice)
+    bool launchAppealOpen_ = false;
+    int launchAppealVariant_ = 0;               // the copy (Support.h launchAppealVariant)
+    double launchAppealOpenedAt_ = 0.0;         // seconds (ImGui clock): the fade in
+    double shareCopiedAt_ = -1.0;               // seconds (ImGui clock): "Link copied" for kShareCopiedSeconds
+    LaunchAppealGate launchAppealGate() const;
+    void queueLaunchAppeal();                   // startup: due -> queued
+    void tickLaunchAppeal();                    // opens the queued appeal on a calm frame (every frame, drawSupportUi)
+    void launchAppealClick(LaunchAppealAction a);
+    void drawLaunchAppeal();                    // over everything (PanelLaunchAppeal.cpp)
     // What's New (WhatsNewPopup.cpp): the newest version's feature cards from docs/guide/whats-new.md, once after an
     // update and from Help > What's New; each Try it runs the card's action (runWhatsNewAction).
     struct WhatsNewPopup;

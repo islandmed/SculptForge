@@ -47,6 +47,7 @@ const FoundingMembers& foundingMembers() {
 }
 
 void App::openSupportPage(const char* source) {
+    if (!kExternalPaymentLinks) return; // (a store build: no membership page; Support.h)
     ++supportPageRequests_;
     const std::string url = supportPageUrl(source);
     if (!interactive()) { // UI tests, renders and demos never start a browser
