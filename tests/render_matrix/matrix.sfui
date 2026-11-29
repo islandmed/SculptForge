@@ -33,7 +33,8 @@ run mask_clear
 render_cell "face groups x small" mode=groups
 
 # --- view shadows and ambient occlusion: the cell draws in the 4x multisample target and compares with the same view without
-# them (a driver whose multisample depth blit copies nothing, 1.0 everywhere with no GL error, would darken nothing)
+# them (a driver whose multisample depth blit copies nothing, 1.0 everywhere with no GL error, would darken nothing).
+# Measured 11-29: 5.1% of the head's box darkened on the laptop's Mesa (M1) and on the PC's (RTX 3060, D3D12); floor 2%.
 run new_head
 wait 0.3
 render_cell "PBR x AO and shadows, multisample depth" mode=pbr occlusion=0.02
