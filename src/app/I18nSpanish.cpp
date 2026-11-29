@@ -1879,10 +1879,12 @@ constexpr Entry kSpanish[] = {
      "Dónde está el gizmo: la rotación y el escalado giran alrededor de este punto. Sigue el centro de lo que se "
      "mueve hasta que lo colocas: Alt+arrastra el gizmo, Alt+clic en el modelo, A la superficie, o escríbelo aquí."},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "Una articulación suave para posar: el movimiento entra poco a poco en esta distancia desde lo enmascarado (una "
-     "fracción del tamaño de la Pieza), para que un borde de máscara duro se doble suave en vez de hacer pliegue. 0: "
-     "la máscara tal cual."},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Una articulación suave para posar: el movimiento entra poco a poco en esta distancia desde lo enmascarado "
+     "(una fracción del tamaño de la Pieza), para que un borde de máscara duro se doble suave en vez de hacer "
+     "pliegue. Llega como máximo a la mitad de cada área libre, de modo que una pequeña se siga moviendo completamente "
+     "en su centro. 0: la máscara tal cual."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "Distancia a mover en X, Y y Z (los ejes del gizmo) al pulsar Aplicar."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",

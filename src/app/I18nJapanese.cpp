@@ -2562,8 +2562,13 @@ constexpr Entry kJapanese[] = {
      "すべての表示パーツを一括でトランスフォームします。各パーツに個別の「元に戻す」ステップが作成されます。"},
     {"Where the gizmo sits: rotation and scaling turn about this point. It follows the centre of what moves until you place it: Alt+drag the gizmo, Alt+click the model, To Surface, or type here.",
      "ギズモが配置される位置です：回転やスケーリングはこの点を中心に行われます。配置するまでは移動対象の中心に従います：ギズモをAlt+ドラッグ、モデルをAlt+クリック、「サーフェスへ」、またはここに数値を入力します。"},
-    {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "ポージング用のソフトジョイント：マスクされた部分からのこの距離（パーツのサイズに対する割合）にかけて動きが緩やかになり、くっきりしたマスクのエッジが折れ曲がらずに滑らかに曲がります。0：マスクそのまま。"},
+    {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "ポージング用のソフトジョイント：マスクされた部分からのこの距離（パーツのサイズに対する割合"
+     "）にかけて動きが緩やかになり、くっきりしたマスクのエッジが折れ曲がらずに滑らかに曲がります"
+     "。各フリー領域の最大半分までしか及ばないため、小さな領域でもその中央は完全に動きます。0："
+     "マスクそのまま。"},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "「適用」を押したときにX、Y、Z（ギズモの軸）に沿って移動する距離です。"},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",

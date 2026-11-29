@@ -163,7 +163,7 @@
 //                            micro_widen_deferrals (live strokes' range widens shown a frame late, MicroRenderer::sync),
 //                            moved (vertices moved since `snapshot`), moved_max / moved_sum (distance),
 //                            moved_raised (the most a vertex rose along its snapshot normal), moved_raised_plane (along the
-//                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
+//                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), moved_mirror_x (the worst gap between a vertex's move and its X mirror twin's, mirrored: 0 = the move kept X symmetry), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
@@ -1948,6 +1948,25 @@ double Demo::query(const std::string& name, bool& known) const {
             up = std::max(up, double(std::min(glm::dot(d, n), glm::dot(d, mirrored))));
         }
         return up;
+    }
+    if (name == "moved_mirror_x") { // the worst gap between a vertex's move since `snapshot` and its X mirror twin's, mirrored
+        if (basePositions_.size() != m.vertexCount()) return -1.0;
+        auto key = [](glm::vec3 p) {
+            const auto q = [](float x) { return uint64_t(std::llround(double(x) * 1e5)) & 0x1fffff; };
+            return q(p.x) | q(p.y) << 21 | q(p.z) << 42;
+        };
+        std::unordered_map<uint64_t, uint32_t> at;
+        at.reserve(basePositions_.size());
+        for (size_t v = 0; v < basePositions_.size(); ++v) at.emplace(key(basePositions_[v]), uint32_t(v));
+        double worst = 0.0;
+        for (size_t v = 0; v < basePositions_.size(); ++v) {
+            const glm::vec3 b = basePositions_[v];
+            const auto it = at.find(key(glm::vec3(-b.x, b.y, b.z)));
+            if (it == at.end()) continue;
+            const glm::vec3 d = m.positions[v] - b, e = m.positions[it->second] - basePositions_[it->second];
+            worst = std::max(worst, double(glm::length(d - glm::vec3(-e.x, e.y, e.z))));
+        }
+        return worst;
     }
     if (name == "moved_masked") { // masked vertices (mask >= 0.5) that moved since `snapshot`
         if (basePositions_.size() != m.vertexCount()) return -1.0;

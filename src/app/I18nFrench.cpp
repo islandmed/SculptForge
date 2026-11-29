@@ -2106,10 +2106,12 @@ constexpr Entry kFrench[] = {
      "le centre de ce qui se déplace jusqu'à ce que vous le placiez: Alt+glisser sur le gizmo, "
      "Alt+clic sur le modèle, Vers la surface, ou saisissez ici."},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "Une articulation douce pour la pose: le mouvement s'amorce progressivement sur cette distance "
-     "depuis la partie masquée (une fraction de la taille de la Pièce), de sorte qu'un bord de masque "
-     "net s'infléchit en douceur au lieu de former un pli. 0: le masque tel quel."},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Une articulation douce pour la pose: le mouvement s'amorce progressivement sur cette distance depuis "
+     "la partie masquée (une fraction de la taille de la Pièce), de sorte qu'un bord de masque net s'infléchit "
+     "en douceur au lieu de former un pli. Il s'étend au maximum jusqu'à la moitié de chaque zone libre, afin "
+     "qu'une petite zone continue de bouger pleinement en son centre. 0: le masque tel quel."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "Distance de déplacement le long de X, Y et Z (les axes du gizmo) lorsque vous appuyez sur Appliquer."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",

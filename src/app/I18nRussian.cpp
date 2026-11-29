@@ -2023,10 +2023,12 @@ constexpr Entry kRussian[] = {
      "центром перемещаемого объекта, пока вы не разместите его: Alt+перетаскивание гизмо, Alt+клик по "
      "модели, To Surface или ввод значений здесь."},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "Мягкий сустав для позирования: движение плавно затухает на этом расстоянии от маскированной "
-     "части (доля от размера Части), поэтому жесткий край маски плавно сгибается без складок. 0: "
-     "маска как есть."},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Мягкий сустав для позирования: движение плавно затухает на этом расстоянии от маскированной части (доля "
+     "от размера Части), поэтому жесткий край маски плавно сгибается без складок. Оно распространяется максимум "
+     "на половину каждой свободной области, поэтому маленькая область все равно полностью перемещается в своем "
+     "центре. 0: маска как есть."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "Расстояние перемещения вдоль X, Y и Z (осей гизмо) при нажатии кнопки «Применить»."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",

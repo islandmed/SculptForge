@@ -2086,10 +2086,12 @@ constexpr Entry kGerman[] = {
      "der Bewegung, bis du es platzierst: Alt+Ziehen am Gizmo, Alt+Klick auf das Modell, To Surface "
      "oder hier eintippen."},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "Ein weiches Gelenk zum Posieren: Die Bewegung blendet über diesen Abstand vom maskierten Teil "
-     "weich ein (ein Anteil der Größe des Teils), sodass sich eine harte Maskenkante weich biegt "
-     "statt zu knicken. 0: die Maske wie sie ist."},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Ein weiches Gelenk zum Posieren: Die Bewegung blendet über diesen Abstand vom maskierten Teil weich "
+     "ein (ein Anteil der Größe des Teils), sodass sich eine harte Maskenkante weich biegt statt zu knicken. "
+     "Sie reicht höchstens bis zur Hälfte jedes freien Bereichs, sodass sich ein kleiner Bereich in seiner "
+     "Mitte immer noch voll bewegt. 0: die Maske wie sie ist."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "Entlang von X, Y und Z (den Achsen des Gizmos) zu verschiebender Abstand beim Drücken von Anwenden."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",
