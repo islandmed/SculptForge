@@ -1855,6 +1855,7 @@ private:
         std::shared_ptr<std::atomic<bool>> cancel;
         std::shared_ptr<Mesh> result;
         std::shared_ptr<QRemeshStats> stats;
+        std::shared_ptr<std::atomic<int>> passes = std::make_shared<std::atomic<int>>(0); // retries so far (QRemeshOptions::passes)
         std::shared_ptr<std::string> error;
         uint32_t part = 0;  // Part id it remeshes
         size_t triangles = 0;  // the mesh must still have this many triangles when it finishes

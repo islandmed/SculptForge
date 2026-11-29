@@ -32,7 +32,9 @@
 #include "core/Mesh.h"
 #include "core/QRemeshGuides.h"
 
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace sf {
@@ -52,6 +54,7 @@ struct QRemeshOptions {
     bool keepGroups = false; // edge loops along face group borders; the result keeps the groups
     bool detectEdges = true; // hard edges (faces meeting at more than 50 degrees) get an edge loop
     bool useVertexPaint = false; // red vertex paint: up to 4x the density, blue: down to 1/4
+    std::shared_ptr<std::atomic<int>> passes; // optional: +1 each time a piece starts over (a retry), for the status line
     int symmetryAxis = -1;   // -1 none, 0 X, 1 Y, 2 Z
     // The mirror plane's position along the axis. symmetryAuto: the plane is found from the model (the world
     // origin's plane when the model is symmetric about it, else the model's own middle, as for an off-centre

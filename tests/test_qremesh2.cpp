@@ -16,6 +16,7 @@
 #include "core/QRemesh.h"
 #include "core/SurfaceQuery.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -31,6 +32,8 @@
 using namespace sf;
 
 namespace {
+
+constexpr double kHornsVsSphere = 40.0; // (qremesh2_pulled_horns_stay_fast: 13.8x with the cap, 142x without, 11-29)
 
 float diag(const Mesh& m) { return glm::length(m.bounds().extent()); }
 
@@ -187,6 +190,73 @@ TEST(qremesh2_thin_horn_stays_clean) {
     CHECK(r.st.quality.measured && r.st.quality.hausdorff < 2.0f);
     CHECK(r.st.quality.poles < 600);
     CHECK(ms < 30000.0); // "takes an eternity" guard only: CI machines differ
+}
+
+// Long thin horns pulled out of a ~20k-triangle sphere with Move (a member, 0.14.5: "stalls at 70%", minutes on a
+// small model): the sharp-tip passes and Size Variation grew the proxy to 13x the even one (266k triangles) and the grid
+// map solve to minutes. The proxy's growth is capped (QRemesh2.cpp kGrowth), so the horns take a small multiple of a
+// plain sphere's time; the bar never goes back (a retry takes the rest of it, it doesn't start over).
+namespace {
+Mesh pulledHorns() {
+    Mesh m = makeQuadSphere(40, 2.0f); // 19200 triangles
+    const glm::vec3 dirs[5] = {{1, 0.1f, 0}, {0.9f, 0.4f, 0.2f}, {0.8f, -0.5f, 0.1f}, {0.9f, 0.1f, -0.5f}, {0.6f, 0.7f, -0.3f}};
+    std::vector<glm::vec3> start = m.positions;
+    for (glm::vec3 d : dirs) {
+        d = glm::normalize(d);
+        for (size_t v = 0; v < start.size(); ++v) {
+            const float dist = glm::length(glm::normalize(start[v]) - d);
+            if (dist < 0.05f) m.positions[v] += d * (10.0f * 0.5f * (1.0f + std::cos(3.14159265f * dist / 0.05f)));
+        }
+    }
+    m.recomputeAllNormals();
+    return m;
+}
+} // namespace
+
+TEST(qremesh2_pulled_horns_stay_fast) {
+    using Clock = std::chrono::steady_clock;
+    const Mesh horns = pulledHorns(), sphere = makeQuadSphere(40, 2.0f);
+    QRemeshOptions o;
+    o.targetQuads = 5000;
+    std::string err;
+    Mesh out;
+    CHECK(qremesh(sphere, o, out, err)); // warm-up (cold caches, thread start)
+    auto t0 = Clock::now();
+    CHECK(qremesh(sphere, o, out, err));
+    const double plain = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::vector<float> bar;
+    QRemeshStats st;
+    t0 = Clock::now();
+    const bool ok = qremesh(horns, o, out, err, [&](float f) { return bar.push_back(f), true; }, &st);
+    const double horned = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("  pulled horns: %zu quads in %.2f s, plain sphere %.2f s (%.1fx), %d attempts\n", st.quads, horned, plain,
+                horned / plain, st.attempts);
+    CHECK(ok);
+    CHECK(topologyReport(out).manifold());
+    CHECK(st.quads > 0.8 * 5000.0 && st.quads < 1.2 * 5000.0);
+    CHECK(horned < kHornsVsSphere * plain); // a ratio, not a time: CI machines differ
+    CHECK(std::is_sorted(bar.begin(), bar.end())); // the bar never goes back
+}
+
+// The cap only acts on a proxy that would grow past it: ordinary models come out exactly as without it.
+TEST(qremesh2_growth_cap_leaves_ordinary_models_alone) {
+    for (const Mesh& m : {makeQuadSphere(40, 2.0f), creature()}) {
+        QRemeshOptions o;
+        o.targetQuads = 3000;
+        std::string err;
+        Mesh capped, uncapped;
+        CHECK(qremesh(m, o, capped, err));
+#if defined(_WIN32)
+        _putenv_s("SF_QR2_GROWCAP", "1e9");
+        CHECK(qremesh(m, o, uncapped, err));
+        _putenv_s("SF_QR2_GROWCAP", "");
+#else
+        setenv("SF_QR2_GROWCAP", "1e9", 1);
+        CHECK(qremesh(m, o, uncapped, err));
+        unsetenv("SF_QR2_GROWCAP");
+#endif
+        CHECK(capped.positions == uncapped.positions && capped.triangles == uncapped.triangles);
+    }
 }
 
 // gh#226 (Quad Remesh held at 52% and Cancel did nothing): Cancel from another thread, as the app's button does, at
