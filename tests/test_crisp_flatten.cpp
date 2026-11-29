@@ -764,3 +764,50 @@ TEST(crisp_flatten_replay_ridges_stacked_and_big_brush) {
     CHECK(bigRise < 1e-5f);
     CHECK(sym < symBefore + 1e-4f);
 }
+
+// A locked stroke climbing out of a valley: by its end the first dab's plane lies more than two radii under the surface.
+// The wall's band widens with the cut's depth (three times it) without a cap, so the wall stays under about 27 degrees
+// (a slope of 1.5 / 3) at any depth: capped at one radius, a cut deeper than a third of the radius stood steeper the
+// deeper it went, and past two radii the wall folded over (2732 flipped triangles on the saddle invariant).
+TEST(crisp_flatten_deep_locked_cut_keeps_its_wall_slope) {
+    const BrushRecipe r = builtin("Crisp Flatten");
+    Mesh m = makePlane(240, 2.0f);
+    for (glm::vec3& x : m.positions) x.y = 0.4f * x.x * x.x;
+    m.recomputeAllNormals();
+    Document d = makeDoc(std::move(m));
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    std::vector<DabParams> dabs;
+    for (int i = 0; i <= 40; ++i) {
+        const float x = -0.6f + 0.03f * float(i);
+        dabs.push_back(dabAt(glm::vec3(x, 0.4f * x * x, 0.0f), glm::vec3(0, -1, 0), 0.15f));
+    }
+    glm::vec3 n0(0.0f), at0(0.0f);
+    d.sculptor.beginStroke(d.mesh, r.name);
+    for (size_t i = 0; i < dabs.size(); ++i) {
+        d.sculptor.dabRecipe(d.mesh, d.bvh, r, dabs[i], kNoSymmetry);
+        if (i == 0) n0 = d.sculptor.lastFrame.normal, at0 = d.sculptor.lastFrame.areaCenter;
+    }
+    d.undo.push(d.sculptor.endStroke());
+    const float endDepth = glm::dot(dabs.back().center - at0, n0) / 0.15f;
+    size_t flips = 0;
+    float steepest = 0.0f, rise = 0.0f;
+    for (const glm::uvec3& f : d.mesh.triangles) {
+        const glm::vec3 a0 = before[f.x], a1 = before[f.y], a2 = before[f.z];
+        const glm::vec3 b0 = d.mesh.positions[f.x], b1 = d.mesh.positions[f.y], b2 = d.mesh.positions[f.z];
+        flips += glm::dot(glm::cross(a1 - a0, a2 - a0), glm::cross(b1 - b0, b2 - b0)) < 0.0f;
+        // (the slope of the cut across the plane: the gradient of the drop along y over x and z)
+        const glm::vec2 e1(a1.x - a0.x, a1.z - a0.z), e2(a2.x - a0.x, a2.z - a0.z);
+        const float det = e1.x * e2.y - e1.y * e2.x;
+        if (std::abs(det) < 1e-12f) continue;
+        const float d1 = (b1.y - a1.y) - (b0.y - a0.y), d2 = (b2.y - a2.y) - (b0.y - a0.y);
+        const glm::vec2 g((d1 * e2.y - d2 * e1.y) / det, (d2 * e1.x - d1 * e2.x) / det);
+        steepest = std::max(steepest, glm::length(g));
+    }
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) rise = std::max(rise, d.mesh.positions[v].y - before[v].y);
+    std::printf("  plane %.2f radii under the stroke's end: flips %zu, steepest cut slope %.3f, rise %.2g\n", endDepth, flips,
+                steepest, rise);
+    CHECK(endDepth > 2.0f); // (the case: a cut far deeper than the band could once widen to)
+    CHECK(flips == 0);
+    CHECK(steepest < 0.6f);
+    CHECK(rise < 1e-6f);
+}
