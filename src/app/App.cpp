@@ -4,6 +4,7 @@
 #include "core/DataDir.h"
 #include "core/ExitWatchdog.h"
 #include "app/App.h"
+#include "ai/Http.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -162,6 +163,8 @@ bool App::usesProfileThreads(const AppOptions& options) {
 
 bool App::init(const AppOptions& options) {
     options_ = options;
+    ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
+    ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
     StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -436,6 +439,17 @@ bool App::init(const AppOptions& options) {
 }
 
 void App::shutdown() {
+    // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
+    // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
+    ai::abortHttp();
+    struct JoinWorkers {
+        App& app;
+        ~JoinWorkers() {
+            app.networkWorkersLeft_ = app.httpWorkers_.stop();
+            if (app.networkWorkersLeft_) // (stderr: SDL may be gone by now)
+                std::fprintf(stderr, "SculptForge: %zu network request(s) didn't stop in time\n", app.networkWorkersLeft_);
+        }
+    } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
@@ -4471,14 +4485,14 @@ void App::sendBrushRequest(const std::string& text) {
     busyTime_ = 0.0f;
 
     if (!ai::aiEnabled()) return; // (the Brush Lab is closed then; requestBrush refuses too)
-    // Detached worker with its own copies, so quitting never waits on the network.
+    // A network worker with its own copies: quitting cancels it and waits 2 s at most (ai/HttpWorkers.h).
     auto promise = std::make_shared<std::promise<BrushReply>>();
     pendingBrush_ = promise->get_future();
-    std::thread([promise, settings = aiSettings_, history = chat_] {
+    httpWorkers_.start([promise, settings = aiSettings_, history = chat_] {
         BrushReply reply;
         reply.suggestion = ai::requestBrush(settings, history, &reply.raw);
         promise->set_value(std::move(reply));
-    }).detach();
+    });
 }
 
 void App::pollBrushRequest() {
@@ -4605,11 +4619,11 @@ void App::drawAiSettings() {
             askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [] {})) {
             auto promise = std::make_shared<std::promise<ModelList>>();
             pendingModels_ = promise->get_future();
-            std::thread([promise, settings = aiSettings_] {
+            httpWorkers_.start([promise, settings = aiSettings_] {
                 ModelList list;
                 list.models = ai::listModels(settings, list.error);
                 promise->set_value(std::move(list));
-            }).detach();
+            });
         }
         ImGui::EndDisabled();
         if (pendingModels_.valid() && pendingModels_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -4939,13 +4953,13 @@ void App::drawComfyUi() {
         askToSend(ai::comfyTarget(comfyUrl_), SendPanel::Generate3D, [] {})) {
         auto promise = std::make_shared<std::promise<ComfyCheck>>();
         pendingComfyCheck_ = promise->get_future();
-        std::thread([promise, url = std::string(comfyUrl_)] {
+        httpWorkers_.start([promise, url = std::string(comfyUrl_)] {
             ComfyCheck check;
             ai::comfy::ServerInfo info;
             check.ok = ai::comfy::checkServer(url, info, check.message);
             if (check.ok) check.message = "Connected: " + info.summary();
             promise->set_value(std::move(check));
-        }).detach();
+        });
     }
     ImGui::EndDisabled();
     if (pendingComfyCheck_.valid() && pendingComfyCheck_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

@@ -1042,7 +1042,7 @@ void App::startUpdateCheck(bool manual) {
         job->done = true;
         return;
     }
-    // Detached: a slow network never holds up quitting (the job is shared, so it outlives the app if it must).
+    // On a network worker: quitting cancels it and waits for it (2 s at most, ai/HttpWorkers.h).
     const UpdateChannel channel = updateChannel_;
     // Member builds only when signed in, never in UI tests (the network) and never in studio mode (its own channel).
     const std::shared_ptr<MemberAuth> member =
@@ -1054,16 +1054,17 @@ void App::startUpdateCheck(bool manual) {
     const bool featuredToo = !studioMode().active && policy::current().updateFeed.empty() && policy::current().updateMirror.empty();
 #endif
     const std::string featuredDir = prefDir_;
-    std::thread([job, source, fallback, channel, member, featuredToo, featuredDir] {
+    const bool started = httpWorkers_.start([job, source, fallback, channel, member, featuredToo, featuredDir] {
         std::string body;
         // A URL or a local file (a studio's mirror on a share; UI tests).
         auto fetch = [&](const std::string& from) { return readFeedText(from, body, job->error); };
         if (!fetch(source) && !fallback.empty()) fetch(fallback);
         if (job->error.empty()) job->ok = parseUpdateFeed(body, job->info, job->error, channel);
         if (featuredToo && !featuredDir.empty()) fetchFeatured(*job, source, fallback, featuredDir);
-        if (member) checkMemberBuilds(*member, *job); // (PanelUpdate.cpp)
+        if (member && !ai::httpAborted()) checkMemberBuilds(*member, *job); // (PanelUpdate.cpp)
         job->done = true;
-    }).detach();
+    });
+    if (!started) job->error = "quitting", job->done = true;
 }
 
 void App::pollUpdateCheck() {

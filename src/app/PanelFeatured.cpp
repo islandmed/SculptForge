@@ -75,6 +75,10 @@ bool isWebUrl(const std::string& s) { return s.rfind("https://", 0) == 0 || s.rf
 bool App::readFeedText(const std::string& from, std::string& body, std::string& error) {
     error.clear();
     body.clear();
+    if (isWebUrl(from) && ai::testOffline() && !ai::isLocalUrl(from)) { // UI tests: the feed's stand-in is "offline"
+        error = ai::kTestOfflineError;
+        return false;
+    }
     if (isWebUrl(from)) {
 #ifdef __ANDROID__
         // No libcurl on Android: the activity's own https GET, for the update feed's two addresses only (app/AndroidHttp.h).
@@ -130,6 +134,7 @@ void App::fetchFeatured(UpdateJob& job, const std::string& source, const std::st
             continue; // the card shows without its picture
         writeFile(dir + name, bytes);
     }
+    if (ai::httpAborted()) return; // quitting: some thumbnails never came; the card stays as it was
     writeFile(dir + kFeedFile, body);
     for (const auto& e : fs::directory_iterator(fsPath(dir), ec)) { // thumbnails of entries that left the feed
         const std::string n = pathToUtf8(e.path().filename());

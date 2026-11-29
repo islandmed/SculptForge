@@ -6,6 +6,7 @@
 #include "ai/AiPolicy.h"
 #include "ai/BrushAssistant.h"
 #include "ai/Consent.h"
+#include "ai/HttpWorkers.h"
 #include "app/Actions.h"
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
@@ -207,6 +208,9 @@ public:
     bool modifierBrushClick(int type);
     const ModifierBrushes& modifierBrushes() const { return uiPrefs_.modifierBrushes; }
     void shutdown();
+    // Network workers (the update check, the member sign-in, an update's download) still running after shutdown's
+    // 2 s wait (ai/HttpWorkers.h): main then ends the process without its exit cleanup, which they could be inside.
+    size_t networkWorkersLeft() const { return networkWorkersLeft_; }
     // The warm UI test server (sculptforge --ui-serve, UiServe.cpp): every App it makes draws in this one hidden
     // window and GL context, made once, instead of its own; shutdown() leaves them (and SDL) for the next script.
     static void shareWindow(SDL_Window* window, SDL_GLContext context);
@@ -2332,6 +2336,8 @@ private:
     std::string updateSkipped_;     // "Skip this version"
     UpdateChannel updateChannel_ = appPrerelease()[0] ? UpdateChannel::Preview : UpdateChannel::Stable; // a beta stays on betas
     std::shared_ptr<UpdateJob> updateJob_;
+    ai::HttpWorkers httpWorkers_; // every thread that waits on the network: cancelled and joined by shutdown()
+    size_t networkWorkersLeft_ = 0;
     std::optional<UpdateInfo> updateAvailable_; // shown as the banner until dismissed
     std::string updateStatus_;                  // the last check's result, for Preferences > Updates
     // One-click update (PanelUpdate.cpp, core/SelfUpdate.h): the banner's Update button downloads and verifies the
