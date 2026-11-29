@@ -102,6 +102,9 @@
 //   expect_help TEXT         the Ctrl-hover help box shown this frame contains TEXT (hold ctrl, then hover)
 //   clipboard TEXT           put TEXT on the clipboard (to test pasting, e.g. a brush code)
 //   expect_clipboard TEXT    the clipboard contains TEXT (after a copy)
+//   dialog_answer_out NAME   like dialog_answer, the pick being NAME in the shots folder (--ui-out): a save lands there
+//   expect_revealed NAME     "Show in the file manager" was asked for exactly NAME in the shots folder (none opens in a test)
+//   expect_clipboard_path NAME  the clipboard is exactly the path of NAME in the shots folder
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
@@ -2307,6 +2310,7 @@ double Demo::query(const std::string& name, bool& known) const {
         std::set<uint32_t> ids(m.facegroups.begin(), m.facegroups.end());
         return double(std::max<size_t>(ids.size(), m.triangleCount() ? 1 : 0));
     }
+    if (name == "timelapse_busy") return app_.timelapseBusy() ? 1.0 : 0.0;
     if (name == "dialogs_requested") return double(dialogs::requested());
     if (name == "dialog_kind") return double(int(dialogs::lastKind()));
     if (name == "render_coverage") return queryRender(name, known); // (UiTestRender.cpp)
@@ -2474,7 +2478,7 @@ enum class StepVerb { None,
     PalmGuard, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, MemberCard, MemberSignIn, Wait, WaitReal,
     WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
+    Clipboard, ExpectClipboard, DialogAnswerOut, ExpectRevealed, ExpectClipboardPath, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -2570,6 +2574,9 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"expect_help", StepVerb::ExpectHelp},
         {"clipboard", StepVerb::Clipboard},
         {"expect_clipboard", StepVerb::ExpectClipboard},
+        {"dialog_answer_out", StepVerb::DialogAnswerOut},
+        {"expect_revealed", StepVerb::ExpectRevealed},
+        {"expect_clipboard_path", StepVerb::ExpectClipboardPath},
         {"expect_value", StepVerb::ExpectValue},
         {"wait_value", StepVerb::WaitValue},
         {"expect_guide", StepVerb::ExpectGuide},
@@ -4673,6 +4680,31 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (have.find(text) == std::string::npos)
                 fail(line, "clipboard is \"" + have.substr(0, 80) + "\", expected it to contain \"" + text + "\"");
         });
+        break;
+    }
+    case StepVerb::DialogAnswerOut:
+    case StepVerb::ExpectRevealed:
+    case StepVerb::ExpectClipboardPath: {
+        if (!need(1)) return false;
+        const std::string name = restOf(lineText_, 1);
+        const auto file = std::filesystem::path(std::u8string(shotDir_.begin(), shotDir_.end())) / std::filesystem::path(std::u8string(name.begin(), name.end()));
+        const auto u8 = file.lexically_normal().u8string();
+        const std::string path(u8.begin(), u8.end());
+        if (verb == "dialog_answer_out") {
+            run([path] { dialogs::answerNext(path); });
+        } else if (verb == "expect_revealed") {
+            run([this, line, path] {
+                const std::string have = dialogs::lastRevealed();
+                if (have != path) fail(line, "the file manager was asked to show \"" + have + "\", expected \"" + path + "\"");
+            });
+        } else {
+            run([this, line, path] {
+                char* clip = SDL_GetClipboardText();
+                const std::string have = clip ? clip : "";
+                SDL_free(clip);
+                if (have != path) fail(line, "clipboard is \"" + have.substr(0, 200) + "\", expected \"" + path + "\"");
+            });
+        }
         break;
     }
     case StepVerb::ExpectValue: {

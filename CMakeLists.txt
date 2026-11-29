@@ -1443,6 +1443,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(prefs_updates_2880 prefs_updates --size 2880x1620)
     sculptforge_ui_test(timelapse_failure_1440 timelapse_failure --size 1440x900) # the missing-ffmpeg dialog
     sculptforge_ui_test(timelapse_failure_2880 timelapse_failure --size 2880x1800)
+    sculptforge_ui_test(timelapse_done_notice_1440 timelapse_done_notice --size 1440x900) # Save to, Change..., the notice that stays
+    sculptforge_ui_test(timelapse_done_notice_2880 timelapse_done_notice --size 2880x1800)
     sculptforge_ui_test(keep_strokes_editable_checkbox_1440 keep_strokes_editable_checkbox --size 1440x900)
     sculptforge_ui_test(keep_strokes_editable_checkbox_2880 keep_strokes_editable_checkbox --size 2880x1800)
     sculptforge_ui_test(undo_no_replay_lod_1440 undo_no_replay_lod --size 1440x900) # gh#184: the view after undo + a stroke

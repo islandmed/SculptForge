@@ -6601,6 +6601,14 @@ constexpr Entry kSpanish[] = {
      "Deshacer el último restablecimiento (Preferencias > Guardado y diseños) lo recupera, también tras reiniciar."},
     {"Replace your layout?",
      "¿Reemplazar tu diseño?"},
+    {"Save to", "Guardar en"},
+    {"Change...", "Cambiar..."},
+    {"Timelapse saved", "Timelapse guardado"},
+    {"Show in Finder", "Mostrar en el Finder"},
+    {"Show in Explorer", "Mostrar en el Explorador"},
+    {"Show in Files", "Mostrar en Archivos"},
+    {"Dismiss", "Descartar"},
+    {"Close this notice (Esc does too).", "Cierra este aviso (Esc también)."},
 };
 
 } // namespace

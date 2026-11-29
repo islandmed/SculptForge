@@ -6107,6 +6107,14 @@ constexpr Entry kTraditionalChinese[] = {
      "「復原上次重設」（偏好設定 > 儲存與版面）可以恢復，重新啟動後也可以。"},
     {"Replace your layout?",
      "取代你的版面配置？"},
+    {"Save to", "儲存到"},
+    {"Change...", "變更..."},
+    {"Timelapse saved", "縮時影片已儲存"},
+    {"Show in Finder", "在 Finder 中顯示"},
+    {"Show in Explorer", "在檔案總管中顯示"},
+    {"Show in Files", "在「檔案」中顯示"},
+    {"Dismiss", "關閉"},
+    {"Close this notice (Esc does too).", "關閉此通知(按 Esc 也可以)。"},
 };
 
 } // namespace

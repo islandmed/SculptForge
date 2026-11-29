@@ -8,6 +8,8 @@
 
 #include "app/OpenUrl.h"
 
+#include <cctype>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -65,6 +67,35 @@ TEST(open_url_debounce) {
     CHECK(d.allow("https://b", 10.5));  // another page is fine
     CHECK(!d.allow("https://a", 11.9));
     CHECK(d.allow("https://a", 12.1)); // a later click opens again
+}
+
+// Show in the file manager (the saved timelapse): the path is one argument, never part of a shell string. The awkward
+// ones: spaces, quotes, `;`, `$(...)`, backticks, a backslash and non-ASCII.
+TEST(show_in_folder_paths_stay_one_argument) {
+    const std::vector<std::string> paths = {"/home/u/My Videos/it's a \"test\"; rm -rf ~.mp4", "/tmp/$(touch pwned)`id`&|<>.mp4",
+                                           "/home/u/\xC3\x89t\xC3\xA9 \xE6\x97\xA5\xE6\x9C\xAC/v\xC3\xAD" "deo.mp4"};
+    for (const std::string& p : paths) {
+        // macOS: open -R PATH, the path whole and last
+        const auto argv = opener::macRevealArgv(p);
+        CHECK(argv.size() == 3 && argv[0] == "/usr/bin/open" && argv[1] == "-R" && argv[2] == p);
+        // Linux: a file:// URL with nothing a shell or a URL parser treats as syntax
+        const std::string url = opener::fileUrlOf(p);
+        CHECK(url.rfind("file:///", 0) == 0 || url.rfind("file://", 0) == 0);
+        for (char c : url.substr(7)) CHECK(std::isalnum(static_cast<unsigned char>(c)) || std::strchr("/:-_.~%", c));
+        // decoding gives the path back, byte for byte
+        std::string back;
+        const std::string body = url.substr(7);
+        for (size_t i = 0; i < body.size(); ++i) {
+            if (body[i] == '%') back += char(std::stoi(body.substr(i + 1, 2), nullptr, 16)), i += 2;
+            else back += body[i];
+        }
+        CHECK(back == p);
+    }
+    CHECK(opener::fileUrlOf("C:\\Users\\u\\a b.mp4") == "file:///C:/Users/u/a%20b.mp4");
+    // Windows: explorer's /select, parameter, the path in quotes; a path with a quote in it is refused, never passed
+    CHECK(opener::explorerSelectParams("C:/Users/u/My Videos/\xC3\xA9t\xC3\xA9; x.mp4") == "/select,\"C:\\Users\\u\\My Videos\\\xC3\xA9t\xC3\xA9; x.mp4\"");
+    CHECK(opener::explorerSelectParams("C:\\a\"b.mp4").empty());
+    CHECK(opener::explorerSelectParams("C:\\a\nb.mp4").empty());
 }
 
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -161,5 +192,13 @@ TEST(open_url_falls_back_to_gio_then_browser_when_the_opener_fails) {
 
     Shims none("c"); // nothing at all: false, not a crash
     CHECK(!opener::launchWith("https://x.test/", {"PATH=" + none.dir.string()}));
+}
+
+TEST(show_in_folder_url_reaches_xdg_open_as_one_argument) {
+    Shims s("d");
+    s.shim("xdg-open", 0);
+    const std::string folder = "/home/u/My Videos/it's; $(id) \"q\" \xC3\xA9";
+    CHECK(opener::launchWith(opener::fileUrlOf(folder), s.env()));
+    CHECK(s.log("xdg-open").find("argv: " + (s.dir / "xdg-open").string() + " " + opener::fileUrlOf(folder) + "\n") != std::string::npos);
 }
 #endif

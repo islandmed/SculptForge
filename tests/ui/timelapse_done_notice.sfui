@@ -1,0 +1,53 @@
+# Exporting a timelapse says where the video goes and where it went (Fenix, macOS 0.14.5: the path showed only in the
+# progress box and the status line, gone after the render). The dialog has a Save to row with Change...; the done notice
+# stays until dismissed (x or Esc) with Show in the file manager and Copy path. No file manager opens in a test: the path
+# it would open is asserted.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+stroke 0.35 0.40 0.60 0.45
+stroke 0.40 0.55 0.62 0.60
+expect_value timeline_steps == 2
+click "##timelapse"
+wait 0.3
+expect_text "Save to"
+expect_text "Change..."
+expect_text "timelapse"
+# Change... asks the save dialog; its answer is the new path (and the .mp4 name is kept)
+dialog_answer_out tl_done_a.mp4
+click "Change..."
+wait 0.3
+expect_value dialogs_requested == 1
+expect_value dialog_kind == 2
+expect_text "tl_done_a.mp4"
+# A cancelled dialog changes nothing
+dialog_answer cancel
+click "Change..."
+wait 0.3
+expect_text "tl_done_a.mp4"
+shot timelapse-save-to
+drag_item "Length" -400 0
+click "Export"
+wait 0.5
+wait_value timelapse_busy == 0 60
+expect_status "Timelapse saved"
+expect_text "Timelapse saved"
+expect_text "Show in"
+expect_text "Copy path"
+shot timelapse-done-notice
+# It is still there after 30 s of frames (the status line has moved on long before)
+wait 30
+expect_text "Timelapse saved"
+expect_text "Copy path"
+# Show in the file manager: asked for this exact file (nothing launches in a test)
+click "###timelapse_done.show"
+wait 0.3
+expect_revealed tl_done_a.mp4
+# Copy path: the exact path is on the clipboard after the click, not before
+clipboard nothing yet
+click "Copy path"
+wait 0.2
+expect_clipboard_path tl_done_a.mp4
+# Esc dismisses it
+key escape
+wait 0.3
+expect_not "Copy path"

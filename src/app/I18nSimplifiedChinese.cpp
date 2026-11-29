@@ -6109,6 +6109,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "“撤销上次重置”（偏好设置 > 保存与布局）可以恢复，重启后也可以。"},
     {"Replace your layout?",
      "替换你的布局？"},
+    {"Save to", "保存到"},
+    {"Change...", "更改..."},
+    {"Timelapse saved", "延时视频已保存"},
+    {"Show in Finder", "在访达中显示"},
+    {"Show in Explorer", "在资源管理器中显示"},
+    {"Show in Files", "在“文件”中显示"},
+    {"Dismiss", "关闭"},
+    {"Close this notice (Esc does too).", "关闭此通知(按 Esc 也可以)。"},
 };
 
 } // namespace

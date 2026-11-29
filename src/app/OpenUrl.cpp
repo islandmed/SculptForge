@@ -88,6 +88,30 @@ bool Debounce::allow(const std::string& url, double nowSec, double windowSec) {
     return true;
 }
 
+std::string fileUrlOf(const std::string& path) {
+    std::string p = path;
+    for (char& c : p)
+        if (c == '\\') c = '/';
+    std::string url = p.rfind('/', 0) == 0 ? "file://" : "file:///";
+    const char* hex = "0123456789ABCDEF";
+    for (unsigned char c : p) {
+        if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c && std::strchr("/:-_.~", c))) url += char(c);
+        else url += {'%', hex[c >> 4], hex[c & 15]};
+    }
+    return url;
+}
+
+std::vector<std::string> macRevealArgv(const std::string& path) { return {"/usr/bin/open", "-R", path}; }
+
+std::string explorerSelectParams(const std::string& path) {
+    std::string p = path;
+    for (char& c : p) {
+        if (c == '"' || static_cast<unsigned char>(c) < 0x20) return {}; // not a Windows file name; never reaches explorer
+        if (c == '/') c = '\\';
+    }
+    return "/select,\"" + p + "\"";
+}
+
 #ifdef SF_OPENER_POSIX
 
 namespace {

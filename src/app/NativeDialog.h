@@ -31,6 +31,13 @@ bool message(SDL_MessageBoxFlags flags, const char* title, const char* text, SDL
 int choose(const char* title, const char* text, const char* first, const char* second, SDL_Window* window);
 bool openUrl(const char* url); // false when suppressed (callers say it couldn't open), as SDL_OpenURL
 
+// Opens the folder holding PATH in the file manager with the file selected where the OS allows (Finder, Explorer;
+// Linux file managers get the folder). PATH goes as an argument, never through a shell. Under a test or the offscreen
+// driver nothing launches: the path is logged and kept (lastRevealed). False: it couldn't start, or Android (none).
+bool showInFolder(const std::string& path);
+bool canShowInFolder(); // false on Android: no file manager to hand a path to (the button is hidden)
+std::string lastRevealed(); // the path the last suppressed showInFolder was asked for ("" none), for UI tests
+
 #ifdef __ANDROID__
 std::string androidProjectsDir(); // where projects are saved on Android (NativeDialog.cpp)
 #endif

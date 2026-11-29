@@ -7317,6 +7317,14 @@ constexpr Entry kJapanese[] = {
      "「直前のリセットを元に戻す」（環境設定 > 保存とレイアウト）で、再起動後も元に戻せます。"},
     {"Replace your layout?",
      "レイアウトを置き換えますか？"},
+    {"Save to", "保存先"},
+    {"Change...", "変更..."},
+    {"Timelapse saved", "タイムラプスを保存しました"},
+    {"Show in Finder", "Finderで表示"},
+    {"Show in Explorer", "エクスプローラーで表示"},
+    {"Show in Files", "ファイルで表示"},
+    {"Dismiss", "閉じる"},
+    {"Close this notice (Esc does too).", "この通知を閉じます(Escでも閉じます)。"},
 };
 
 } // namespace

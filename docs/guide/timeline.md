@@ -96,6 +96,12 @@ history of the active Part, from the start to the step you are at, as a turntabl
 stroke while the camera goes once around it, with a short pause at the start and the end. Pick 1080p or 4K, the
 length, and where to save the MP4.
 
+The **Save to** row shows the folder and file name (the full path is in its tooltip); **Change...** picks another place,
+and the last folder you chose is remembered. When the video is done, a notice stays on the canvas until you close it
+(the x, or Esc) with its path, **Show in Finder** (**Show in Explorer** on Windows, **Show in Files** on Linux; the
+folder opens with the video selected where the system allows) and **Copy path**. The message is also in the status
+history (the console).
+
 There are no captions or interface in the video. It needs [ffmpeg](https://ffmpeg.org/) installed.
 
 From the command line, for a project saved with its history:
