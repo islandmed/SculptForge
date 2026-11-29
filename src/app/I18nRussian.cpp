@@ -7380,6 +7380,19 @@ constexpr Entry kRussian[] = {
      "Закрывает это окно. Оно откроется снова при следующем запуске SculptForge."},
     {"A membership panel opens each time you start SculptForge. Members never see it: if you have joined, use I'm already a member.",
      "Панель участников открывается при каждом запуске SculptForge. Участники никогда ее не видят: если вы уже присоединились, используйте Я уже участник."},
+    // The offline member key (PanelSupportCard.cpp drawMemberKeyField)
+    {"No GitHub? Paste your member key from the welcome mail:",
+     "Нет GitHub? Вставьте ключ участника из приветственного письма:"},
+    {"Use key",
+     "Использовать ключ"},
+    {"Thanks, %s! No more membership asks.",
+     "Спасибо, %s! Больше никаких предложений участия."},
+    {"Thanks, %s! Your member key is on this computer: no membership asks show.",
+     "Спасибо, %s! Ваш ключ участника сохранён на этом компьютере: предложения участия не показываются."},
+    {"That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.",
+     "Этот ключ не подошёл. Вставьте ключ полностью из приветственного письма или ответьте на это письмо."},
+    {"That key is dated after today: check this computer's date.",
+     "Дата этого ключа позже сегодняшней: проверьте дату на этом компьютере."},
 };
 
 } // namespace

@@ -24,6 +24,8 @@
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
@@ -127,7 +129,7 @@ bool App::supportCardOpen() const { return supportCard_ && !supportCard_->closin
 // The plea (the full card, the small cards, the appeals) never shows to a member: signed in for member builds, verified, or a
 // Studio build; nor in a build without external payment links (kExternalPaymentLinks, Support.h: a store build).
 bool App::pleaBlocked() const {
-    return pleaBlockedFor(supportCardPrefs_.supporter, memberSignedIn(), studioMembership());
+    return pleaBlockedFor(memberByPrefs(supportCardPrefs_), memberSignedIn(), studioMembership());
 }
 
 void App::launchSupportCard(bool firstRun, int64_t now, bool testMode) {
@@ -535,7 +537,10 @@ void App::drawSupportCard() {
 }
 
 void App::drawSupportPrefs() {
-    if (supportCardPrefs_.supporter || memberSignedIn()) {
+    if (!supportCardPrefs_.memberKeyCode.empty()) {
+        ImGui::TextWrapped(tr("Thanks, %s! Your member key is on this computer: no membership asks show."),
+                           supportCardPrefs_.memberKeyCode.c_str());
+    } else if (supportCardPrefs_.supporter || memberSignedIn()) {
         ImGui::TextWrapped("%s", "Thank you for being a member! No membership cards show.");
     } else {
         if (launchAppealOn())
@@ -550,8 +555,55 @@ void App::drawSupportPrefs() {
                      "Signs in with GitHub, as member builds do (Preferences > Updates): no more membership cards, "
                      "and the member builds are on.",
                      "Preferences > Support");
+        drawMemberKeyField("prefs");
     }
     if (ImGui::Button(tr("Show the memberships"), ImVec2(-1, 0))) showSupportCard(SupportCardReason::Manual);
+}
+
+// "Paste your member key": the key from the welcome mail (core/MemberKey.h), checked here with no network. Enter or Use key.
+void App::drawMemberKeyField(const char* id) {
+    ImGui::TextDisabled("%s", tr("No GitHub? Paste your member key from the welcome mail:"));
+    const std::string field = std::string("##member_key.") + id;
+    ImGui::SetNextItemWidth(std::max(120.0f * uiScale_, ImGui::GetContentRegionAvail().x - 110.0f * uiScale_));
+    bool use = ImGui::InputTextWithHint(field.c_str(), tr("SFMK-..."), memberKeyInput_, sizeof memberKeyInput_,
+                                        ImGuiInputTextFlags_EnterReturnsTrue);
+    if (ImGui::IsItemEdited()) memberKeyError_.clear(); // (the refusal goes as soon as the key is changed)
+    ImGui::SameLine();
+    const std::string button = std::string(tr("Use key")) + "##member_key.use." + id;
+    use = ImGui::Button(button.c_str()) || use;
+    if (use && memberKeyInput_[0]) useMemberKey(memberKeyInput_);
+    if (!memberKeyError_.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+        ImGui::TextWrapped("%s", memberKeyError_.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+bool App::useMemberKey(const char* text) {
+    const std::string err = acceptMemberKey(supportCardPrefs_, text ? text : "", memberkey::dayFromUnix(memberClock()),
+                                            memberKeyPublic());
+    if (!err.empty()) { // (the parser's reason stays out of sight: only the date is something to fix here)
+        memberKeyError_ = err.rfind("issued in the future", 0) == 0
+                              ? tr("That key is dated after today: check this computer's date.")
+                              : tr("That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.");
+        return false;
+    }
+    memberKeyError_.clear();
+    std::memset(memberKeyInput_, 0, sizeof memberKeyInput_);
+    // A member: the sign-in (if one runs) ends without a word, and the asks with it, for good.
+    if (memberVerifying_) {
+        memberVerifying_ = false;
+        dropMemberSignIn(); // (its "no sign-in" answer must not snooze or speak)
+    }
+    memberCard_ = MemberMoment::None;
+    memberMomentPending_ = MemberMoment::None;
+    supportCardQueued_ = false;
+    char line[160];
+    std::snprintf(line, sizeof line, tr("Thanks, %s! No more membership asks."), supportCardPrefs_.memberKeyCode.c_str());
+    status_ = line;
+    saveProjectPrefs();
+    redrawIn(0.0);
+    return true;
 }
 
 // --- The small card at good moments ---
@@ -724,7 +776,10 @@ void App::drawMemberCard() {
             ImGui::TextDisabled("%s", "It can only read the member builds; Preferences > Updates signs out.");
             ImGui::Spacing();
             if (memberSignIn_) drawMemberSignInSteps(); // (PanelUpdate.cpp)
-            else memberSignInFinished(memberSignedIn()); // (gone without an answer: Sign out in Preferences meanwhile)
+            ImGui::Spacing();
+            drawMemberKeyField("member_card"); // (no GitHub: the key from the welcome mail)
+            if (memberVerifying_ && !memberSignIn_)
+                memberSignInFinished(memberSignedIn()); // (gone without an answer: Sign out in Preferences meanwhile)
         } else {
             std::string line;
             switch (memberCard_) {
@@ -849,7 +904,7 @@ void App::drawAppealCard() {
 
 bool App::drawSupportHeart(ImVec2 at, float size, ImDrawList* dl) {
     if (studioMembership()) return false; // (a Studio member's own build)
-    const bool member = supportCardPrefs_.supporter || memberSignedIn();
+    const bool member = memberByPrefs(supportCardPrefs_) || memberSignedIn();
     ImGui::SetCursorScreenPos(at);
     const bool clicked = ImGui::InvisibleButton(member ? "Member##topbar.member" : "Support SculptForge##topbar.heart",
                                                 ImVec2(size, size));

@@ -709,6 +709,15 @@ private:
     void memberCardChoice(MemberCardChoice c);
     void verifyMember();                        // "I'm already a member": the member builds' GitHub sign-in
     void memberSignInFinished(bool member);     // the card's sign-in ended (startMemberSignIn's onDone)
+    // "Paste your member key" (core/MemberKey.h): the offline way in for a member without GitHub. A genuine key ends the
+    // sign-in and every ask for good; "Thanks, <code>" shows on screen only.
+    void drawMemberKeyField(const char* id);
+    bool useMemberKey(const char* text);
+    void dropMemberSignIn();                    // PanelUpdate.cpp
+    char memberKeyInput_[256] = {};             // (the parser refuses over 200 characters)
+    std::string memberKeyError_;                // why the last pasted key was refused ("": none)
+    std::vector<uint8_t> memberKeyTestPublic_;  // UI tests (`member_key test_key`): a throwaway key instead of ours
+    const uint8_t* memberKeyPublic() const { return memberKeyTestPublic_.size() == 32 ? memberKeyTestPublic_.data() : nullptr; }
     bool memberSignedIn() const { return memberBuilds_; }
     double sessionSculptSeconds_ = 0.0;         // stroke time in this session
     bool sculptMomentDone_ = false;             // the sculpting moment came this session
