@@ -262,6 +262,36 @@ except ImportError:  # imported alone (tests/blender/test_exchange.py), not as t
     from bridge_protocol import EXT, HEADER, MAGIC, NAME_PREFIX
 
 
+def barycentric(p, a, b, c):
+    """Barycentric weights (n, 3) of the points `p` in the triangles a, b, c (each (n, 3)); `p` need not lie in
+    the plane (it is projected). Degenerate triangles give (1, 0, 0)."""
+    v0, v1, v2 = b - a, c - a, p - a
+    d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
+    d20, d21 = (v2 * v0).sum(1), (v2 * v1).sum(1)
+    den = d00 * d11 - d01 * d01
+    ok = np.abs(den) > 1e-30
+    safe = np.where(ok, den, 1.0)
+    v = np.where(ok, (d11 * d20 - d01 * d21) / safe, 0.0)
+    w = np.where(ok, (d00 * d21 - d01 * d20) / safe, 0.0)
+    return np.stack([1.0 - v - w, v, w], axis=1)
+
+
+def seam_samples(a, b, spacing, limit=4_000_000):
+    """Points along the segments a -> b (each (n, 3)), no further apart than `spacing` (raised when that would
+    exceed `limit` points), with the unit direction of the segment each point came from. Returns (points, directions)."""
+    d = b - a
+    length = np.linalg.norm(d, axis=1)
+    spacing = max(float(spacing), 1e-12)
+    count = np.ceil(length / spacing).astype(np.int64) + 1
+    if count.sum() > limit:
+        count = np.ceil(length / (spacing * count.sum() / limit)).astype(np.int64) + 1
+    owner = np.repeat(np.arange(len(a)), count)
+    first = np.cumsum(count) - count
+    t = (np.arange(len(owner)) - first[owner]) / np.maximum(count[owner] - 1, 1)
+    unit = d / np.maximum(length, 1e-30)[:, None]
+    return a[owner] + d[owner] * t[:, None], unit[owner]
+
+
 def bridge_name(name):
     """Bridge file object names: ASCII letters, digits, '_' and '-' (GoB's escaping); the manifest keeps the real name."""
     out = ""

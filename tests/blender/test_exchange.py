@@ -494,6 +494,36 @@ def test_shape_keys_through_sculptforge(tmp, cli):
         check(worst < 1e-5, "%s: offsets within 1e-5 (%.3g)" % (name, worst))
 
 
+def test_carry_invariant_helpers():
+    """The pure maths behind "Carry seams and UV maps": barycentric weights reproduce any linear function of position,
+    and seam samples stay on their segment, no further apart than asked, with the segment's direction."""
+    rng = np.random.default_rng(3)
+    a, b, c = rng.normal(size=(3, 50, 3))
+    w = rng.dirichlet([1, 1, 1], size=50)
+    p = a * w[:, :1] + b * w[:, 1:2] + c * w[:, 2:3]
+    check(np.abs(exchange.barycentric(p, a, b, c) - w).max() < 1e-9, "barycentric: weights of a point in the triangle")
+    uv = lambda x: np.stack([2 * x[:, 0] - x[:, 2], x[:, 1] + 0.5], axis=1)  # a linear map of position
+    got = (np.stack([uv(a), uv(b), uv(c)], axis=1) * exchange.barycentric(p, a, b, c)[:, :, None]).sum(1)
+    check(np.abs(got - uv(p)).max() < 1e-9, "barycentric: a linear UV map is reproduced exactly")
+    off = p + 0.3 * np.cross(b - a, c - a) / np.linalg.norm(np.cross(b - a, c - a), axis=1)[:, None]
+    check(np.abs(exchange.barycentric(off, a, b, c) - w).max() < 1e-9, "barycentric: a point above the plane projects")
+    check(np.allclose(exchange.barycentric(p[:1], a[:1], a[:1], a[:1]), [[1, 0, 0]]), "barycentric: a degenerate triangle")
+    s0, s1 = rng.normal(size=(2, 20, 3))
+    pts, dirs = exchange.seam_samples(s0, s1, 0.1)
+    seg = np.repeat(np.arange(20), np.ceil(np.linalg.norm(s1 - s0, axis=1) / 0.1).astype(int) + 1)
+    check(len(pts) == len(seg), "seam samples: the count follows the length")
+    d = s1 - s0
+    t = ((pts - s0[seg]) * d[seg]).sum(1) / (d[seg] ** 2).sum(1)
+    check(t.min() >= -1e-9 and t.max() <= 1 + 1e-9 and np.abs(s0[seg] + t[:, None] * d[seg] - pts).max() < 1e-9,
+          "seam samples: on their segment")
+    check(np.abs(np.abs((dirs * (d[seg] / np.linalg.norm(d[seg], axis=1)[:, None])).sum(1)) - 1).max() < 1e-9,
+          "seam samples: the segment's direction")
+    gaps = np.linalg.norm(np.diff(pts, axis=0), axis=1)[np.diff(seg) == 0]
+    check(gaps.max() <= 0.1 + 1e-9, "seam samples: no further apart than the spacing")
+    capped, _ = exchange.seam_samples(s0, s1, 1e-6, limit=10_000)
+    check(len(capped) <= 10_000 + 2 * 20, "seam samples: capped at the limit")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", help="sculptforge-cli, for the round trip through SculptForge")
@@ -506,6 +536,7 @@ def main():
         test_write_read_shapes(tmp)
         test_splat_files(tmp)
         test_splat_bake()
+        test_carry_invariant_helpers()
         if args.cli:
             test_splats_through_sculptforge(tmp, args.cli)
             test_round_trip_through_sculptforge(tmp, args.cli)
