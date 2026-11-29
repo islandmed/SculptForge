@@ -1772,12 +1772,20 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
 
 void App::toastInViewport(const std::string& text, double seconds) {
     status_ = text;
+    if (text != viewportToast_) ++viewportToastTexts_;
     viewportToast_ = text;
     viewportToastUntil_ = ImGui::GetTime() + seconds;
     redrawIn(seconds + 0.1); // it goes by itself
 }
 
 void App::drawViewportToast() {
+    // Clean view hides the status bar, the only place a background job's progress shows: a Quad Remesh started from the
+    // Quick Menu there showed no % at all (a member, 0.14.5). The toast carries the job's status while it runs, then
+    // its result for a few seconds.
+    const bool job = qremesh_ || voxelRemesh_ || autoUv_ || bakeBusy() || meshMapsBusy();
+    if (cleanView_ && (job || cleanViewJob_) && !status_.empty())
+        toastInViewport(status_, job ? 1.0 : 4.0);
+    cleanViewJob_ = cleanView_ && job;
     if (viewportToast_.empty()) return;
     if (ImGui::GetTime() >= viewportToastUntil_) {
         viewportToast_.clear();
@@ -1795,7 +1803,9 @@ void App::drawViewportToast() {
                                    ImGuiWindowFlags_NoInputs;
     if (ImGui::Begin("##viewport.toast", nullptr, flags)) {
         ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
+        ImGui::PushTextWrapPos(c.w * 0.6f); // (a job's result line is long: wrapped, not off the side of a narrow view)
         ImGui::TextUnformatted(tr(viewportToast_.c_str()));
+        ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
     }
     ImGui::End();
