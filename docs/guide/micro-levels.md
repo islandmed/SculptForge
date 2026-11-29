@@ -60,7 +60,7 @@ Vertex Paint, sculpt layers, face group colours and the wireframe aren't shown o
 
 ## Baking down and exporting
 
-- **Bake Micro** makes a regular mesh of the micro level in a new Part (the micro level stays). `micro_bake
+- **Bake Micro** makes a regular mesh of the micro level in a new Part (the micro level stays). The new Part becomes the active one and the Part you baked from is hidden, so your next strokes go to the dense surface; the status line names both, and one Undo brings back the state before the bake. `micro_bake
   level=3` bakes a coarser micro level; `replace=true` replaces this Part instead. UVs, face groups, hidden faces
   and the micro mask carry over.
 - **Export Displacement** writes a 32-bit EXR displacement map over the base UVs (needs UVs) next to the project:

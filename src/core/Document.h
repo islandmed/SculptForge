@@ -285,6 +285,10 @@ struct Document {
     AABB visibleBounds() const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
+    // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
+    // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
+    // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).
+    std::string buriedPartNote(uint32_t* otherId = nullptr) const;
 
     // Replaces the whole scene with one Part holding `m` and clears the edit history (`built`: as addPart).
     void setMesh(Mesh m, std::string name = "Sculpt", BVH* built = nullptr);

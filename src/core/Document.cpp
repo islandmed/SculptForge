@@ -311,6 +311,30 @@ AABB Document::partBounds(int i) const {
     return b;
 }
 
+std::string Document::buriedPartNote(uint32_t* otherId) const {
+    if (!activePartInfo().visible) return {};
+    const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
+    const AABB a = partBounds(activePart);
+    if (!a.valid()) return {};
+    auto count = [](size_t n) {
+        return n >= 1'000'000 ? std::to_string(n / 100'000 / 10) + "." + std::to_string(n / 100'000 % 10) + "M"
+                              : std::to_string(n / 1000) + "k";
+    };
+    for (int i = 0; i < partCount(); ++i) {
+        if (i == activePart || !parts[size_t(i)].visible) continue;
+        const size_t theirs = partMesh(i).triangleCount();
+        if (theirs < mine * 20) continue;
+        const AABB b = partBounds(i);
+        if (!b.valid()) continue;
+        const glm::vec3 slack = glm::vec3(0.05f * glm::length(b.extent()));
+        if (!glm::all(glm::greaterThanEqual(a.min, b.min - slack)) || !glm::all(glm::lessThanEqual(a.max, b.max + slack))) continue;
+        if (otherId) *otherId = parts[size_t(i)].id;
+        return "You're sculpting '" + activePartInfo().name + "' (" + count(mine) + ") inside '" + parts[size_t(i)].name + "' (" +
+               count(theirs) + "): the strokes poke through it. Pick the other Part, or hide this one.";
+    }
+    return {};
+}
+
 AABB Document::visibleBounds() const {
     AABB b;
     for (int i = 0; i < partCount(); ++i)
