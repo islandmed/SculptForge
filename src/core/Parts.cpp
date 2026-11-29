@@ -986,9 +986,11 @@ void registerPartCommands(CommandRegistry& reg) {
                  const uint32_t folder = doc.parts[size_t(i)].folder;
                  const glm::mat4 place = doc.parts[size_t(i)].transform;
                  const AiProvenance ai = doc.parts[size_t(i)].ai;
+                 const PartMaterialSet materialSet = doc.parts[size_t(i)].materialSet;
                  const int added = doc.addPart(std::move(copy), doc.duplicatePartName(doc.parts[size_t(i)].name), true, i + 1);
                  doc.parts[size_t(added)].shading = shading;
                  doc.parts[size_t(added)].boolean = boolean; // (a copy of a cutter cuts too)
+                 doc.parts[size_t(added)].materialSet = materialSet; // (and wears the same material set)
                  doc.parts[size_t(added)].folder = folder; // (right below it: the folder stays together)
                  doc.parts[size_t(added)].transform = place;
                  doc.parts[size_t(added)].ai = ai; // (a copy of an AI-made model is still one)

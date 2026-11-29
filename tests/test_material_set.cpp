@@ -8,6 +8,7 @@
 #include "TestHarness.h"
 
 #include "core/BakeImage.h"
+#include "core/Commands.h"
 #include "core/DataDir.h"
 #include "core/Document.h"
 #include "core/Image.h"
@@ -261,8 +262,19 @@ TEST(material_set_library_planes_apply_undo_and_project) {
     CHECK(loadProject(proj, back, err));
     CHECK(back.activePartInfo().materialSet == p.materialSet);
     fs::remove(proj);
+    // A duplicate (part_duplicate) and a linked duplicate wear the same set. (Adding Parts moves doc.parts: `p` is not used
+    // after this point.)
+    {
+        CommandRegistry reg;
+        const CommandResult dup = reg.execute(doc, "part_duplicate");
+        CHECK(dup.ok && doc.partCount() == 2 && doc.activePartInfo().materialSet == doc.parts[0].materialSet);
+        const int link = doc.linkedDuplicate(0, glm::vec3(1, 0, 0));
+        CHECK(link >= 0 && doc.parts[size_t(link)].materialSet == doc.parts[0].materialSet);
+        doc.selectPart(0);
+        while (doc.partCount() > 1) doc.removePart(doc.partCount() - 1);
+    }
     // Taking it off, and removing the set from the library.
-    CHECK(applyMaterialSet(doc, -1, "", nullptr, msg) && p.materialSet.empty());
+    CHECK(applyMaterialSet(doc, -1, "", nullptr, msg) && doc.activePartInfo().materialSet.empty());
     CHECK(removeMaterialSet("test_set", err));
     CHECK(findMaterialSet("test_set") == nullptr && materialSetCacheBytes() == 0);
     CHECK(!fs::exists(lib.lib + "/test_set"));
