@@ -4300,6 +4300,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         std::string value = restOf(lineText_, 2);
         for (size_t at = value.find("$SCRIPT_DIR"); at != std::string::npos; at = value.find("$SCRIPT_DIR", at))
             value.replace(at, 11, scriptDir_);
+#ifdef SF_FAKE_FFMPEG
+        for (size_t at = value.find("$FAKE_FFMPEG"); at != std::string::npos; at = value.find("$FAKE_FFMPEG", at))
+            value.replace(at, 12, SF_FAKE_FFMPEG); // (tests/tools/fake_ffmpeg.cpp, built with the tests)
+#endif
         run([this, name = w[1], text = value] {
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)

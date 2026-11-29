@@ -2,6 +2,8 @@
 # progress box and the status line, gone after the render). The dialog has a Save to row with Change...; the done notice
 # stays until dismissed (x or Esc) with Show in the file manager and Copy path. No file manager opens in a test: the path
 # it would open is asserted.
+env SCULPTFORGE_FFMPEG $FAKE_FFMPEG
+env FAKE_FFMPEG_MODE small
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 stroke 0.35 0.40 0.60 0.45

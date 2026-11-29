@@ -4,6 +4,7 @@
 // A stand-in for ffmpeg as the video encoder calls it (tests/test_video_encoder.cpp): raw frames on stdin, the output
 // file as the last argument. FAKE_FFMPEG_MODE picks how it behaves:
 //   ok          reads every byte of stdin and writes them to the output (so the test can count them)
+//   small       reads every byte of stdin and writes 16 bytes to the output (UI tests: a finished video, no gigabytes)
 //   empty       reads stdin, writes a 0-byte output, exits 0
 //   exit1       says "fake ffmpeg: Unknown encoder 'libx264'" on stderr and exits 1 without reading
 //   denied      says "Error opening output file: Permission denied" on stderr and exits 1
@@ -59,6 +60,8 @@ int main(int argc, char** argv) {
     if (mode == "ok") {
         std::vector<char> bytes(total, 7);
         std::fwrite(bytes.data(), 1, bytes.size(), f);
+    } else if (mode == "small") { // a finished video without the gigabytes (UI tests)
+        std::fputs("fake mp4 0123456", f);
     } else if (mode == "window") {
 #if defined(_WIN32)
         std::fputs(GetConsoleWindow() ? "window=1" : "window=0", f);
