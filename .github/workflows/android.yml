@@ -157,7 +157,14 @@ jobs:
           [ "${#apks[@]}" -gt 0 ] || { echo "no unsigned APKs from the build job"; exit 1; }
           for apk in "${apks[@]}"; do
             out="signed/$(basename "${apk%-unsigned.apk}").apk"
-            "$tools/zipalign" -f -p 16 "$apk" "$out.aligned"
+            # (AGP's unsigned output is already 16 KiB page-aligned: sign it byte for byte, so F-Droid can copy our signature onto
+            # its own build of the same source. Only an APK that is not aligned is aligned here, with a warning.)
+            if "$tools/zipalign" -c -P 16 4 "$apk"; then
+              cp "$apk" "$out.aligned"
+            else
+              echo "::warning::$(basename "$apk") was not 16 KiB aligned: aligning it changes its bytes (F-Droid's signature copy would fail)"
+              "$tools/zipalign" -f -P 16 4 "$apk" "$out.aligned"
+            fi
             # (minSdk 28: v2 + v3 only, no v1)
             "$tools/apksigner" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias sculptforge \
               --ks-pass env:ANDROID_KEY_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
