@@ -1,3 +1,29 @@
+# Testers: Focus Detail on Windows (very dense Micro levels streamed from disk)
+Needs a real Windows 10 or 11 PC (the automated tests run on CI machines without a real graphics card). An SSD helps but isn't required. Tell us how much RAM you have; 16 GB or more is best.
+- Start from a head (**File > New from Starter Mesh...**, or your own head scan). Press **Add Level** (Ctrl+D) until it has about 60,000 triangles or more, then press **Tool > Geometry > Add Micro** until the panel says "Streamed: full detail loads where you look and sculpt" (about 300 million micro triangles). How long did that take, and did the app stay responsive?
+- Orbit around the head and zoom into an eye, an ear, the lips: does the full detail fill in where you look within a second or two? Any holes, cracks or flickering patches?
+- Sculpt where you look with Clay, Standard and Inflate, with varied pen pressure and overlapping strokes. Does each stroke land under the cursor, and feel as quick as on a smaller mesh?
+- **File > Save As** a new project in a folder of your own (try a name with an accent or Japanese characters too). Next to the .sfproj there should be a .sfdetail file with the same name. Save again after a few more strokes: is the second save quick?
+- Close SculptForge, open the project again, and sculpt where you left off: is every stroke from before there?
+- If you have a Linux or macOS machine too, open the same project there (and the other way round: a project saved there, opened on Windows). Does it look exactly the same?
+- Keep Task Manager open while you orbit and sculpt: what is the most memory SculptForge used, and how big is the .sfdetail file?
+- Tell us your graphics card, CPU, RAM and Windows version, and anything that felt slower than on a smaller mesh.
+
+# Testers: Android, the licence and third-party notices (inside the app)
+Any Android phone or tablet, after the release that carries them. The notices are read from the APK itself, so no network is needed.
+- **Help > About SculptForge**: the paragraph under the copyright names the libraries, fonts, icons and data sets (it should mention Lucide, Noto Sans CJK, ICT-FaceKit, MakeHuman, Poly Haven, Wasmtime, CPython).
+- Tap **License**: a window opens with the GNU General Public License text. Scroll it; close it with the x.
+- Tap **Third-party notices**: a window opens with the notices (long, the first lines are a table; wide lines scroll sideways). Scroll to the end; the last section is "CPython's bundled libraries".
+- Switch the phone to flight mode and repeat both taps: they must still open (they must not try to open a web page).
+- If a button opens the browser or nothing happens, tell us the device and Android version, then **Help > Copy log to clipboard** and paste it to us.
+
+# Testers: Android Mali, the sphere vanishing (0.13.14 follow-up)
+For the member who reported it (Mali-G72, buffer-texture limit 65536) and any Mali phone or tablet; a Xiaomi that painted fine is not the case to repeat.
+- **Sphere**, 6 subdivisions (about 70k triangles, past 65k); the sphere is visible at once. **Texture Image > Auto UV > New Texture** (2K); **Paint into: Texture**; paint a stroke. Good: the sphere stays visible and the stroke shows.
+- Switch **Wire** and the PBR view on and off, add a Paint layer: the model never disappears.
+- Micro levels (a later build): **Sphere** at 6 subdivisions, **Tool > Geometry > Micro** (Add Micro, level 2), a few sculpt strokes, turn the model: it stays visible and the strokes show.
+- Then **Help > Copy log to clipboard** and paste it to us; "GL error" or "GL driver message" lines mean it still fails (tell us the device and Android version).
+
 # Testers: Android, New Texture on a Mali tablet or phone
 The model vanished (or showed only its wireframe) after Texture Image > New Texture on a Mali-G72 tablet. Any Android device helps; Mali first.
 - **Sphere**, 5-6 subdivisions (60k+ triangles); **Texture Image > Auto UV**; **New Texture** (2K); paint one stroke. Good: the sphere stays visible and the stroke shows.

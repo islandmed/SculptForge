@@ -1,19 +1,19 @@
 {
-  "version": "0.14.0",
+  "version": "0.14.5",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Polygon mode: pick Points, Edges or Faces, then Extrude, Inset, Bevel, Edge loops and Span",
-    "Split view shows a second live view of your scene, each with its own camera",
-    "Place curves point by point, straight or smooth, and edit their points with the Gizmo",
-    "An orientation widget in the canvas corner: click a dot to look from that side",
-    "Remesh one click away: right-click or Space for Quick Remesh, Quad Remesh and Remove Hidden"
+    "Voxel Remesh follows deep, narrow creases and keeps them clean (#240)",
+    "Project Detail no longer leaves shards along crevices or pinches a pocket into a star",
+    "Game controller buttons as shortcuts (requested by a member)",
+    "See-through strength for X-Ray (requested by a member)",
+    "Resetting the layout can't wipe your setup any more"
   ],
   "support": {
     "founding": {
       "taken": 17,
       "limit": 100
     },
-    "member_requests_this_release": 8
+    "member_requests_this_release": 6
   }
 }

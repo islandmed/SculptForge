@@ -2,6 +2,7 @@
 # wrapping around). Format: Theme | one-line prompt. Add, reorder or replace lines any time; lines starting with #
 # are ignored.
 Creature Bust | Design a creature head and shoulders: anatomy that could really breathe.
+Winter Creature | Any creature built for the cold: fur, frost, layers, breath you can almost see.
 Stylized Hero | A character with big, readable shapes. Think animation, not photo.
 Ancient Relic | A carved artifact with wear, cracks and history.
 Skull Study | Any skull, real or invented. Focus on planes and structure.

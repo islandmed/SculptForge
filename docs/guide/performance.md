@@ -50,7 +50,7 @@ Open **Preferences** and click **Performance**.
 |---|---|
 | **Antialiasing** (Off, 2x, 4x, 8x) | How many samples per pixel the 3D view uses to smooth edges. 4x is the default. More samples look smoother and cost more on huge meshes. If the graphics card can't make room for them, the view quietly uses fewer and the panel says so |
 | **View resolution** (100%, 75%, 50%) | Draws the 3D view at a share of the window's resolution and scales it up: 75% draws about half the pixels and 50% a quarter. Try it on slow or integrated graphics and big screens. **Save Render** always renders at full resolution. Also in **View** |
-| **Fast Navigation** | While you rotate, pan or zoom a scene bigger than the hardware profile's motion proxy threshold (see below), draw it without antialiasing and draw big meshes as a lighter version with about a fifth of their triangles, so the view keeps up. The full mesh, smooth again, is back as soon as the view stops. On by default |
+| **Fast Navigation** | While you rotate, pan or zoom a scene bigger than the hardware profile's motion proxy threshold (see below), draw it without antialiasing and draw big meshes as a lighter version with about a fifth of their triangles, so the view keeps up. The full mesh, smooth again, is back as soon as the view stops. On by default. **View > Turbo** draws the same lighter view on its own, for scenes of any size, even with Fast Navigation off (the panel says so while Turbo is on) |
 | **Predictive Strokes** | The brush is worked out on its own thread while the view keeps drawing at full speed. The dabs it hasn't finished show at once as a preview on the surface, and the brush cursor and the stroke's head are drawn where the pen is about to be, so on a heavy mesh the surface moves under the pen straight away and lifting the pen never waits. The finished sculpt is exactly the same as with it off. On by default (painting, masking, dynamic topology, Move, Tendril and the drag strokes work as before) |
 | **Draft Strokes** | With Predictive Strokes: while you sculpt, the brush only moves the surface, the moved part is shaded from its facets, and the smooth shading, the cavities and the rest are worked out once when you lift the pen. Lighter on laptops and on battery. Inflate and the plane brushes use the surface's direction from the stroke's start, so the result can differ slightly from a full stroke. Off by default |
 | **Keep Strokes Editable (Experimental)** (off by default) | On a Micro level, each stroke keeps its dabs, so it can be changed later. It is new and still being tried out: tell us how it works for you in #testers on Discord. Experimental: a tester reports Move results can snap back with it on; we're checking. |
@@ -69,14 +69,12 @@ ones give more room for detail.
 
 | Tier | For | What it adds |
 |---|---|---|
-| **Essential** | every computer SculptForge runs on | settings tuned for the machine; Focus Detail (Linux and macOS for now) keeps 512 MB of full-resolution detail close by |
+| **Essential** | every computer SculptForge runs on | settings tuned for the machine; Focus Detail keeps 512 MB of full-resolution detail close by |
 | **Standard** | 16 GB of memory, 6 or more threads and a 4 GB graphics card (or graphics that share the memory) | twice the Focus Detail memory, streamed in faster |
 | **High** | 32 GB, 8 or more threads and an 8 GB graphics card (or 32 GB shared, such as an Apple Pro or Max) | 2 GB of Focus Detail, 16K paint and bake textures |
 | **Extreme** | 64 GB, 16 or more threads and a 16 GB graphics card (or 64 GB shared) | 4 GB of Focus Detail, the most of everything |
 
 A graphics card or processor that measures slow keeps a lower tier, whatever its memory says.
-
-Focus Detail, and so its memory in the table, is on Linux and macOS for now.
 
 The first time SculptForge starts (and when you change the graphics card or the memory), a small card in the corner of
 the 3D view says what it found, for example *Your machine: RTX 3060, 12 GB VRAM, 32 GB RAM. Tier: High*, and what that

@@ -8,22 +8,12 @@
    "slug": "brushes",
    "ideas": [
     {
-     "slug": "brush-size-preview",
-     "anchor": "vote-brush-size-preview",
-     "title": "Brush size preview",
-     "line": "See the brush circle at its real size and falloff before you stroke.",
-     "where": "Brush settings and the canvas cursor",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "brush-accumulate-on-off",
      "anchor": "vote-brush-accumulate-on-off",
      "title": "Brush Accumulate on/off",
      "line": "Turn it off so a stroke does not pile up over itself.",
      "where": "Brush settings",
-     "votes": 0,
+     "votes": 1,
      "status": "open",
      "shipped": ""
     },
@@ -33,6 +23,26 @@
      "title": "Brush auto-masking",
      "line": "Directional, cavity, backface and other auto-masks set per brush.",
      "where": "Brush settings",
+     "votes": 1,
+     "status": "open",
+     "shipped": ""
+    },
+    {
+     "slug": "move-brush-reach-beyond-the-edge",
+     "anchor": "vote-move-brush-reach-beyond-the-edge",
+     "title": "Move brush reach beyond the edge",
+     "line": "A small buffer distance, so the Move brush still grabs the surface when the cursor is just outside the silhouette, instead of you having to rotate the camera.",
+     "where": "Move brush",
+     "votes": 1,
+     "status": "open",
+     "shipped": ""
+    },
+    {
+     "slug": "brush-size-preview",
+     "anchor": "vote-brush-size-preview",
+     "title": "Brush size preview",
+     "line": "See the brush circle at its real size and falloff before you stroke.",
+     "where": "Brush settings and the canvas cursor",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -48,22 +58,12 @@
      "shipped": ""
     },
     {
-     "slug": "move-brush-reach-beyond-the-edge",
-     "anchor": "vote-move-brush-reach-beyond-the-edge",
-     "title": "Move brush reach beyond the edge",
-     "line": "A small buffer distance, so the Move brush still grabs the surface when the cursor is just outside the silhouette, instead of you having to rotate the camera.",
-     "where": "Move brush",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "smooth-peaks-brush",
      "anchor": "vote-smooth-peaks-brush",
      "title": "Smooth-peaks brush",
      "line": "Smooths only the high points and leaves the valleys alone.",
      "where": "Brush picker",
-     "votes": 1,
+     "votes": 2,
      "status": "shipped",
      "shipped": "0.12.7"
     },
@@ -138,16 +138,6 @@
    "emoji": "🔷",
    "slug": "topology",
    "ideas": [
-    {
-     "slug": "polygon-modelling-mode",
-     "anchor": "vote-polygon-modelling-mode",
-     "title": "Polygon modelling mode",
-     "line": "Beginner-friendly Points, Edges and Polygons panels: extrude, smart bevel, bridge, circle from edges, for hard-surface work next to sculpting.",
-     "where": "a new Model mode with its own panels",
-     "votes": 4,
-     "status": "open",
-     "shipped": ""
-    },
     {
      "slug": "edit-base-mesh-keep-detail",
      "anchor": "vote-edit-base-mesh-keep-detail",
@@ -269,6 +259,16 @@
      "shipped": ""
     },
     {
+     "slug": "polygon-modelling-mode",
+     "anchor": "vote-polygon-modelling-mode",
+     "title": "Polygon modelling mode",
+     "line": "Beginner-friendly Points, Edges and Polygons panels: extrude, smart bevel, bridge, circle from edges, for hard-surface work next to sculpting.",
+     "where": "a new Model mode with its own panels",
+     "votes": 4,
+     "status": "shipped",
+     "shipped": "0.14.0"
+    },
+    {
      "slug": "confirm-before-destructive-remesh",
      "anchor": "vote-confirm-before-destructive-remesh",
      "title": "Confirm before destructive remesh",
@@ -295,6 +295,26 @@
    "emoji": "🧩",
    "slug": "parts-scene",
    "ideas": [
+    {
+     "slug": "gizmo-free-move-handles",
+     "anchor": "vote-gizmo-free-move-handles",
+     "title": "Gizmo free-move handles",
+     "line": "Four small handles on the Gizmo (All) to drag a Part in any direction on screen, not only along an axis, without losing symmetry.",
+     "where": "Gizmo panel",
+     "votes": 1,
+     "status": "open",
+     "shipped": ""
+    },
+    {
+     "slug": "smooth-blend-for-booleans-sdf-style",
+     "anchor": "vote-smooth-blend-for-booleans-sdf-style",
+     "title": "Smooth blend for Booleans (SDF style)",
+     "line": "A blend radius on Boolean Parts, so a union or subtract can merge softly like a simple SDF modeller, with control over how far the merge reaches.",
+     "where": "Tool > Parts, Booleans",
+     "votes": 1,
+     "status": "open",
+     "shipped": ""
+    },
     {
      "slug": "mesh-array",
      "anchor": "vote-mesh-array",
@@ -351,26 +371,6 @@
      "title": "Node-based sculpting",
      "line": "Build a model as a chain of nodes (mesh, remesh, mask, sculpt, mirror, merge, export) instead of destructive edits, so any step can be changed later.",
      "where": "New node graph view",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "gizmo-free-move-handles",
-     "anchor": "vote-gizmo-free-move-handles",
-     "title": "Gizmo free-move handles",
-     "line": "Four small handles on the Gizmo (All) to drag a Part in any direction on screen, not only along an axis, without losing symmetry.",
-     "where": "Gizmo panel",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "smooth-blend-for-booleans-sdf-style",
-     "anchor": "vote-smooth-blend-for-booleans-sdf-style",
-     "title": "Smooth blend for Booleans (SDF style)",
-     "line": "A blend radius on Boolean Parts, so a union or subtract can merge softly like a simple SDF modeller, with control over how far the merge reaches.",
-     "where": "Tool > Parts, Booleans",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -453,8 +453,8 @@
      "line": "One place for the Cloth brush settings and for running a simulation.",
      "where": "New Cloth panel",
      "votes": 0,
-     "status": "open",
-     "shipped": ""
+     "status": "shipped",
+     "shipped": "0.14.1"
     },
     {
      "slug": "wind-for-drape",
@@ -463,8 +463,8 @@
      "line": "Direction and turbulence so cloth can blow in the wind, still or live.",
      "where": "Drape tool settings",
      "votes": 0,
-     "status": "open",
-     "shipped": ""
+     "status": "shipped",
+     "shipped": "0.14.1"
     }
    ]
   },
@@ -474,22 +474,12 @@
    "slug": "paint-materials",
    "ideas": [
     {
-     "slug": "more-lights-and-soft-shadows",
-     "anchor": "vote-more-lights-and-soft-shadows",
-     "title": "More lights and soft shadows",
-     "line": "More lights, ambient occlusion and soft shadows in the render.",
-     "where": "Render panel",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "lit-sphere-material-per-part",
      "anchor": "vote-lit-sphere-material-per-part",
      "title": "Lit Sphere material per Part",
      "line": "Give each Part its own Lit Sphere material.",
      "where": "Render > Materials",
-     "votes": 0,
+     "votes": 1,
      "status": "open",
      "shipped": ""
     },
@@ -499,9 +489,19 @@
      "title": "Paint layers",
      "line": "Stack paint in layers with blend modes and opacity, like sculpt layers, and export each layer as its own colour attribute.",
      "where": "Paint panel and File > Export",
-     "votes": 0,
+     "votes": 1,
      "status": "open",
      "shipped": ""
+    },
+    {
+     "slug": "more-lights-and-soft-shadows",
+     "anchor": "vote-more-lights-and-soft-shadows",
+     "title": "More lights and soft shadows",
+     "line": "More lights, ambient occlusion and soft shadows in the render.",
+     "where": "Render panel",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.14.1"
     }
    ]
   },
@@ -510,26 +510,6 @@
    "emoji": "👁️",
    "slug": "view-camera",
    "ideas": [
-    {
-     "slug": "clickable-orientation-widget",
-     "anchor": "vote-clickable-orientation-widget",
-     "title": "Clickable orientation widget",
-     "line": "Click a 3D widget at the top right to jump to front, side or top.",
-     "where": "Top right of the canvas",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "split-view",
-     "anchor": "vote-split-view",
-     "title": "Split view",
-     "line": "A second live view, for example side view while you sculpt the front.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
     {
      "slug": "frozen-multi-angle-view",
      "anchor": "vote-frozen-multi-angle-view",
@@ -581,6 +561,26 @@
      "shipped": ""
     },
     {
+     "slug": "clickable-orientation-widget",
+     "anchor": "vote-clickable-orientation-widget",
+     "title": "Clickable orientation widget",
+     "line": "Click a 3D widget at the top right to jump to front, side or top.",
+     "where": "Top right of the canvas",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.14.0"
+    },
+    {
+     "slug": "split-view",
+     "anchor": "vote-split-view",
+     "title": "Split view",
+     "line": "A second live view, for example side view while you sculpt the front.",
+     "where": "View menu",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.14.0"
+    },
+    {
      "slug": "reference-image-board",
      "anchor": "vote-reference-image-board",
      "title": "Reference image board",
@@ -613,6 +613,16 @@
      "title": "Tab hides one shelf",
      "line": "Tab over a shelf hides only that shelf.",
      "where": "Shelves",
+     "votes": 1,
+     "status": "open",
+     "shipped": ""
+    },
+    {
+     "slug": "hotkeys-in-categories",
+     "anchor": "vote-hotkeys-in-categories",
+     "title": "Hotkeys in categories",
+     "line": "Group the long alphabetical shortcut list into categories such as Sculpt (the brushes), Navigation and Modifier keys, starting with the sculpt shortcuts. Navigation would hold the pan and zoom keys; Modifiers the mask, smooth, gizmo and symmetry X, Y, Z commands.",
+     "where": "Preferences > Hotkeys",
      "votes": 1,
      "status": "open",
      "shipped": ""
@@ -703,16 +713,6 @@
      "title": "Taller Parts panel",
      "line": "The Parts list has little room: a drag handle to make it taller, or a scrollbar, so long lists fit.",
      "where": "Parts panel",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "hotkeys-in-categories",
-     "anchor": "vote-hotkeys-in-categories",
-     "title": "Hotkeys in categories",
-     "line": "Group the long alphabetical shortcut list into categories such as Sculpt (the brushes), Navigation and Modifier keys, starting with the sculpt shortcuts. Navigation would hold the pan and zoom keys; Modifiers the mask, smooth, gizmo and symmetry X, Y, Z commands.",
-     "where": "Preferences > Hotkeys",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-11-22T19:08:18Z"
+ "updated": "2026-11-28T17:38:24Z"
 }

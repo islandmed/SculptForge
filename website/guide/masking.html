@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Masking - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/masking.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -128,7 +128,7 @@ Let go to mask what&#x27;s inside. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> instead t
 <div class="table-wrap"><table><thead><tr><th>Button</th><th>What it masks</th><th>Command</th></tr></thead><tbody><tr><td><strong>By cavity</strong></td><td>Concave areas: creases, folds, pores.</td><td><code>mask_by_cavity</code></td></tr><tr><td><strong>By peaks</strong></td><td>Convex areas: ridges, peaks and sharp edges (the opposite of By cavity).</td><td><code>mask_by_peaks</code></td></tr><tr><td><strong>By face group</strong></td><td>One face group (the number under <strong>Mask by options</strong>).</td><td><code>mask_by_facegroup</code></td></tr><tr><td><strong>By colour</strong></td><td>Vertex paint close to the main colour (the left shelf&#x27;s swatch); unpainted clay counts as white.</td><td><code>mask_by_color</code></td></tr><tr><td><strong>By facing</strong></td><td>Surface that faces the camera (or up, or down) within an angle: the front of a face, the top of a rock.</td><td><code>mask_by_facing</code></td></tr><tr><td><strong>By border</strong></td><td>The open edges of the mesh and the rings of edges inside them, so sculpting keeps the border in place. A closed mesh has no open edges, and the status bar says so.</td><td><code>mask_border</code></td></tr></tbody></table></div>
 <p><strong>Adjust</strong>: change the mask there is.</p>
 <div class="table-wrap"><table><thead><tr><th>Button</th><th>What it does</th><th>Command</th></tr></thead><tbody><tr><td><strong>Grow</strong> / <strong>Shrink</strong></td><td>Expand or contract the masked region by one ring of edges per pass.</td><td><code>mask_grow</code> / <code>mask_shrink</code></td></tr><tr><td><strong>Sharpen</strong> / <strong>Blur</strong></td><td>Tighten or soften the mask&#x27;s edges.</td><td><code>mask_sharpen</code> / <code>mask_blur</code></td></tr><tr><td><strong>Invert</strong></td><td>Masked becomes free and free becomes masked.</td><td><code>mask_invert</code></td></tr><tr><td><strong>Clear</strong></td><td>Unmask everything.</td><td><code>mask_clear</code></td></tr><tr><td><strong>All</strong></td><td>Mask every visible vertex.</td><td><code>mask_all</code></td></tr></tbody></table></div>
-<p><strong>Passes</strong> sets how many times Grow, Shrink, Sharpen and Blur run (1 to 20). <strong>Mask by options</strong> holds the rest:</p>
+<p><strong>Passes</strong> sets how many times Grow, Shrink, Sharpen and Blur run (1 to 20). <strong>Each blur widens</strong> (1x to 3x, default 1x) makes Blur reach further with every click in a row: at 2x the second click softens over twice the width of the first, the third over four times, so a few clicks go from a slightly soft edge to a very soft one. The chain restarts when the mask changes any other way, after an undo, or after about 2 seconds without a click; each click is still one undo step, and big Parts cap the reach to stay quick. At 1x every click blurs the same. <strong>Mask by options</strong> holds the rest:</p>
 <div class="table-wrap"><table><thead><tr><th>Option</th><th>For</th><th></th></tr></thead><tbody><tr><td><strong>Cavity / peaks threshold</strong></td><td>How deep a crease (By cavity) or sharp a ridge (By peaks) must be (-0.2 to 0.5, default 0.02). 0 takes anything; higher keeps only the strongest.</td><td><code>threshold=</code></td></tr><tr><td><strong>Face group</strong></td><td>The face group id By face group masks.</td><td><code>group=</code></td></tr><tr><td><strong>Colour tolerance</strong></td><td>How different a colour may be and still count for By colour (0.01 to 1, default 0.15).</td><td><code>tolerance=</code></td></tr><tr><td><strong>Faces the camera / up / down</strong> and <strong>Angle</strong></td><td>The direction By facing compares with, and how far the surface may turn from it (default 60 degrees).</td><td><code>x= y= z= angle=</code></td></tr><tr><td><strong>Border rings</strong></td><td>How wide By border masks, in rings of edges (1 to 20, default 2).</td><td><code>rings=</code></td></tr><tr><td><strong>Face Group borders</strong></td><td>By border also masks where face groups meet.</td><td><code>facegroups=true</code></td></tr><tr><td><strong>Soft</strong></td><td>By border fades the mask from the border towards the innermost ring.</td><td><code>soft=true</code></td></tr></tbody></table></div>
 <p>Mask operations only change visible parts of the model; hidden parts keep their mask. <strong>Clear</strong> is the exception and frees everything.</p>
 <h2 id="common-tasks">Common tasks<a class="anchor" href="#common-tasks" aria-label="Link to this section">#</a></h2>

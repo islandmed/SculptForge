@@ -19,6 +19,7 @@
 
 #include "core/Micro.h"
 #include "render/GL.h"
+#include "render/TexelStore.h"
 
 #include <cstdint>
 #include <vector>
@@ -86,7 +87,8 @@ private:
     MicroMesh coarse_;               // the coarse level: every tile's coarse grid (shading only)
     MicroShader shader_;             // coarse shading
     // The pool
-    GLuint poolDisp_ = 0, poolDispTex_ = 0, poolShade_ = 0, poolShadeTex_ = 0, pageData_ = 0, pageTex_ = 0;
+    GLuint poolDisp_ = 0, poolDispTex_ = 0, poolShade_ = 0, poolShadeTex_ = 0;
+    TexelStore pageStore_;           // the page table (2D when the renderer's tables are: MicroRenderer::wide)
     uint32_t capacity_ = 0;          // pages the pool holds
     std::vector<uint32_t> page_;     // per slot: 0 = none, else page + 1 | shaded << 31 (the page table)
     std::vector<uint32_t> owner_;    // per page: its slot (~0 = free)
@@ -95,6 +97,7 @@ private:
     size_t pageCount_ = 0, shadedPages_ = 0;
     bool pageTableDirty_ = true;
     std::vector<uint32_t> pendingShade_; // slots whose page waits for its full shading
+    uint32_t shadeCursor_ = 0;           // the next shadePages round starts at this slot (fair across frames)
     std::vector<int8_t> drawn_;          // per cluster: the level the last draw used (-1 = not drawn)
     uint32_t frame_ = 0;
     double shadeNsPerPoint_ = 0.0;

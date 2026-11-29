@@ -12,6 +12,7 @@
 #include "app/OrbitSpeed.h"
 
 #include "app/App.h"
+#include "app/Demo.h"
 #include "app/UiServe.h"
 #include "app/CrashLog.h"
 #include "core/PerfTrace.h"
@@ -36,6 +37,8 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <ctime>
+#include <unordered_map>
 #include <array>
 #include <cctype>
 #include <cfloat>
@@ -108,6 +111,11 @@ Json toJson(const UiPrefs& p) {
     j.set("autoCollapseLeft", p.autoCollapseLeft);
     j.set("autoCollapseRight", p.autoCollapseRight);
     j.set("uiScale", double(p.uiScale));
+    if (!p.uiScaleByDisplay.empty()) { // per monitor (UiScale.h): {"DELL U2720Q 3840x2160": 0.8, ...}
+        Json byDisplay = Json::object();
+        for (const auto& [key, scale] : p.uiScaleByDisplay) byDisplay.set(key, double(scale));
+        j.set("uiScaleByDisplay", byDisplay);
+    }
     j.set("libraryAtStartup", p.libraryAtStartup);
     j.set("startupSplash", p.startupSplash);
     j.set("libraryFolder", p.libraryFolder);
@@ -125,6 +133,7 @@ Json toJson(const UiPrefs& p) {
     j.set("librarySort", p.librarySort);
     if (!p.brushSet.empty()) j.set("brushSet", p.brushSet);
     j.set("spaceCamera", p.spaceCamera);
+    if (p.nav.any()) j.set("navDrag", toJson(p.nav)); // Preferences > Navigation's custom drag gestures (NavBindings.h)
     j.set("emulate3Button", p.emulate3Button);
     j.set("mayaZoomHorizontal", p.mayaZoomHorizontal);
     j.set("wheelZoomToPointer", p.wheelZoomToPointer);
@@ -156,6 +165,8 @@ Json toJson(const UiPrefs& p) {
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
+    j.set("appendLowPoly", p.appendLowPoly);
+    j.set("showHiddenSelection", p.showHiddenSelection);
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
     lookToJson(p, j);
     j.set("language", p.language);
@@ -163,6 +174,7 @@ Json toJson(const UiPrefs& p) {
     j.set("fileUnit", p.fileUnit);
     j.set("tablet", toJson(p.tablet));
     j.set("spaceMouse", toJson(p.spaceMouse));
+    j.set("controller", toJson(p.controller));
     j.set("antialiasing", double(p.antialiasing));
     j.set("fastNavigation", p.fastNavigation);
     j.set("viewResolution", double(p.viewResolution));
@@ -175,6 +187,7 @@ Json toJson(const UiPrefs& p) {
     j.set("aoStrength", double(p.aoStrength));
     j.set("aoSoftness", double(p.aoSoftness));
     j.set("shadowSoftness", double(p.shadowSoftness));
+    j.set("shadowStrength", double(p.shadowStrength));
     j.set("viewOcclusionLitSphere", p.viewOcclusionLitSphere);
     j.set("multithreading", p.multithreading);
     j.set("predictiveStrokes", p.predictiveStrokes);
@@ -190,6 +203,7 @@ Json toJson(const UiPrefs& p) {
     j.set("viewportCursor", double(p.viewportCursor));
     j.set("backfaceCulling", p.backfaceCulling);
     j.set("floorGrid", p.floorGrid);
+    j.set("floorGridFixed", p.floorGridFixed);
     j.set("uvPackColumns", double(p.uvPackColumns));
     j.set("uvPackRows", double(p.uvPackRows));
     j.set("maskDarkness", double(p.maskDarkness));
@@ -227,7 +241,16 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.oneSubpalette = j["oneSubpalette"].asBool(p.oneSubpalette);
     p.autoCollapseLeft = j["autoCollapseLeft"].asBool(p.autoCollapseLeft);
     p.autoCollapseRight = j["autoCollapseRight"].asBool(p.autoCollapseRight);
-    p.uiScale = std::clamp(float(j["uiScale"].asNumber(p.uiScale)), 0.0f, 3.0f);
+    p.uiScale = std::clamp(float(j["uiScale"].asNumber(p.uiScale)), 0.0f, kMaxUiScale);
+    if (p.uiScale > 0.0f) p.uiScale = std::max(p.uiScale, kMinUiScale);
+    if (j["uiScaleByDisplay"].isObject()) {
+        p.uiScaleByDisplay.clear();
+        for (const auto& [key, value] : j["uiScaleByDisplay"].members()) {
+            float scale = std::clamp(float(value.asNumber(0.0)), 0.0f, kMaxUiScale);
+            if (scale > 0.0f) scale = std::max(scale, kMinUiScale);
+            setDisplayScale(p.uiScaleByDisplay, key, scale);
+        }
+    }
     p.libraryAtStartup = j["libraryAtStartup"].asBool(p.libraryAtStartup);
     p.startupSplash = j["startupSplash"].asBool(p.startupSplash);
     if (j["libraryFolder"].isString()) p.libraryFolder = j["libraryFolder"].asString();
@@ -248,6 +271,7 @@ void fromJson(const Json& j, UiPrefs& p) {
         if (j[key].isString()) *v = listSortId(listSortFromId(j[key].asString()));
     if (j["brushSet"].isString() && j["brushSet"].asString().size() <= 64) p.brushSet = j["brushSet"].asString();
     p.spaceCamera = j["spaceCamera"].asBool(p.spaceCamera);
+    fromJson(j["navDrag"], p.nav);
     p.emulate3Button = j["emulate3Button"].asBool(p.emulate3Button);
     p.mayaZoomHorizontal = j["mayaZoomHorizontal"].asBool(p.mayaZoomHorizontal);
     p.wheelZoomToPointer = j["wheelZoomToPointer"].asBool(p.inputStyle == 3); // (inputStyle is read above)
@@ -285,6 +309,8 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
+    p.appendLowPoly = j["appendLowPoly"].asBool(p.appendLowPoly);
+    p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;
     // A ui.json from before 0.10.7 names neither: it was stored with the Classic look and the Classic layout,
     // and keeps them (the new-look card offers the new default once, PanelSupport.cpp).
@@ -298,6 +324,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (const LengthUnit* u = findLengthUnit(j["fileUnit"].asString())) p.fileUnit = u->id;
     fromJson(j["tablet"], p.tablet);
     fromJson(j["spaceMouse"], p.spaceMouse);
+    fromJson(j["controller"], p.controller);
     const int aa = int(j["antialiasing"].asNumber(p.antialiasing));
     p.antialiasing = aa >= 8 ? 8 : aa >= 4 ? 4 : aa >= 2 ? 2 : 1;
     p.fastNavigation = j["fastNavigation"].asBool(p.fastNavigation);
@@ -317,6 +344,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.aoStrength = std::clamp(float(j["aoStrength"].asNumber(p.aoStrength)), 0.0f, 1.0f);
     p.aoSoftness = std::clamp(float(j["aoSoftness"].asNumber(p.aoSoftness)), 0.0f, 1.0f);
     p.shadowSoftness = std::clamp(float(j["shadowSoftness"].asNumber(p.shadowSoftness)), 0.0f, 1.0f);
+    p.shadowStrength = std::clamp(float(j["shadowStrength"].asNumber(p.shadowStrength)), 0.0f, 2.0f);
     p.viewOcclusionLitSphere = j["viewOcclusionLitSphere"].asBool(p.viewOcclusionLitSphere);
     p.multithreading = j["multithreading"].asBool(p.multithreading);
     p.predictiveStrokes = j["predictiveStrokes"].asBool(p.predictiveStrokes);
@@ -332,6 +360,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.viewportCursor = std::clamp(int(j["viewportCursor"].asNumber(p.viewportCursor)), 0, 1);
     p.backfaceCulling = j["backfaceCulling"].asBool(p.backfaceCulling);
     p.floorGrid = j["floorGrid"].asBool(p.floorGrid);
+    p.floorGridFixed = j["floorGridFixed"].asBool(p.floorGridFixed);
     p.uvPackColumns = std::clamp(int(j["uvPackColumns"].asNumber(p.uvPackColumns)), 1, 10);
     p.uvPackRows = std::clamp(int(j["uvPackRows"].asNumber(p.uvPackRows)), 1, 10);
     p.maskDarkness = std::clamp(float(j["maskDarkness"].asNumber(p.maskDarkness)), 0.0f, 1.0f);
@@ -351,7 +380,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kHdriFile, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -368,6 +397,7 @@ void SDLCALL onUiFileChosen(void* userdata, const char* const* files, int) {
 
 const SDL_DialogFileFilter kUiFilters[] = {{"SculptForge UI layout", "json"}};
 const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, {"All files", "*"}};
+const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
@@ -450,6 +480,7 @@ void App::initUiConfig(bool deterministic) {
     configDir_ = userDataDir();
     layout_ = standardLayout(uiPrefs_.shellLayout);
     if (deterministic) return; // tests, renders and recordings always use the standard layout
+    loadHdriPrefs();
     std::string err;
     if (fileExists(uiConfigPath())) {
         if (!readUiConfig(uiConfigPath(), err, true)) SDL_Log("%s", err.c_str());
@@ -634,6 +665,15 @@ void App::initActions() {
     add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_cancel"); },
         nullptr, "figure_pose_cancel", nullptr, [this] { return figurePoseActive(doc_); },
         "Remove the Pose Mesh and show the Parts again; nothing changes.");
+    // Solidify (core/Solidify.h, PanelExtract.cpp): thickness for a flat, single-sided Part, in place.
+    add("part.solidify", "Solidify", "Tool > Parts", nullptr,
+        [this] { runCommand("solidify", {{"thickness", double(solidifyThick_)}, {"both", solidifyBoth_}}); }, nullptr, "solidify",
+        nullptr, [this] { return doc_.mesh.triangleCount() > 0; },
+        "Give a flat, single-sided Part thickness in place: a back pushed along the normals by Thickness, joined by a rim of "
+        "quads along every open edge, one closed mesh. For a Plane, or an Extract made with Thickness 0.");
+    add("part.solidify_both", "Centred", "Tool > Parts", nullptr, [this] { solidifyBoth_ = !solidifyBoth_; }, nullptr, nullptr,
+        [this] { return solidifyBoth_; }, nullptr,
+        "Solidify centres the thickness on the surface, half in front and half behind, instead of all behind it.");
     add("part.extract_double", "Both Sides", "Tool > Parts", nullptr,
         [this] {
             extractDouble_ = !extractDouble_;
@@ -993,28 +1033,34 @@ void App::initActions() {
     // --- Config (Preferences > Saving & Layouts) ---
     // Preferences and the layout save themselves (#117, layoutSavedKey_); Save Layout marks the layout Revert returns to. config.store (Ctrl+Shift+I before
     // 0.11.1) stays as an id, so keymaps and macros that name it still load: it saves the preferences at once.
-    add("config.save_layout", "Save Layout", "Preferences > Saving & Layouts", nullptr, [this] { saveLayout(); }, ICON_LC_SAVE, nullptr,
+    add("config.save_layout", "Save my layout", "Preferences > Saving & Layouts", nullptr, [this] { saveLayout(); }, ICON_LC_SAVE, nullptr,
         nullptr, nullptr,
-        "Make the current layout (shelves, trays, open palettes) the one Revert to Saved Layout returns to. The layout, "
-        "preferences and shortcuts also save themselves.");
+        "Keep the current layout (shelves, trays, open palettes) as your saved layout, the one Restore my saved layout returns to. "
+        "The layout, preferences and shortcuts also save themselves.");
     add("config.store", "Save Preferences Now", "Preferences > Saving & Layouts", nullptr, [this] { savePrefsNow(); }, ICON_LC_SAVE,
         nullptr, nullptr, nullptr,
         "Write the preferences and shortcuts to disk now. Not needed: they save themselves a moment after every change.");
-    add("config.restore_standard", "Reset Layout and Shortcuts", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(3); },
+    add("config.restore_standard", "Reset layout and shortcuts", "Preferences > Saving & Layouts", nullptr, [this] { askLayoutReset(3); },
         ICON_LC_ROTATE_CCW, nullptr, nullptr, nullptr,
-        "Go back to the built-in layout, shortcuts and radial menus. They save themselves; Revert to Saved Layout still "
-        "returns to the layout Save Layout kept.");
-    add("config.reset_layout", "Reset Layout", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(2); },
+        "Go back to the built-in layout, shortcuts and radial menus. Your current ones are kept as a backup (Undo last reset); "
+        "your saved layout stays, and Restore my saved layout still returns to it.");
+    add("config.reset_layout", "Reset panels and shelves", "Preferences > Saving & Layouts", nullptr, [this] { askLayoutReset(2); },
         ICON_LC_LAYOUT_TEMPLATE, nullptr, nullptr, nullptr,
         "Back to the built-in shelves, trays and panels, with every panel in the main window. Shortcuts and preferences stay. "
+        "Your current layout is kept as a backup (Undo last reset). "
         "Always works, whatever state the layout is in (a layout that can't be used: start with --reset-layout).");
-    add("config.restore_custom", "Revert to Saved Layout", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(1); },
+    add("config.restore_custom", "Restore my saved layout", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(1); },
         ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return storedLayout_.isObject(); },
-        "Go back to the layout the last Save Layout kept (the layout in use saves itself, so this is the way back to it).");
-    add("config.load", "Import Interface...", "Preferences > Saving & Layouts", "Ctrl+L", [this] { loadUiDialog(); },
+        "Go back to the layout the last Save my layout kept (the layout in use saves itself, so this is the way back to it). "
+        "The layout you have now is kept as a backup (Undo last reset).");
+    add("config.undo_reset", "Undo last reset", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(5); },
+        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject(); },
+        "Put back the layout, shortcuts, radial menus and panel windows you had before the last reset (or restore). Kept "
+        "across a restart.");
+    add("config.load", "Import layout file...", "Preferences > Saving & Layouts", "Ctrl+L", [this] { loadUiDialog(); },
         ICON_LC_FOLDER_INPUT, nullptr, nullptr, nullptr,
-        "Load a layout and shortcuts file someone shared (or you saved with Export Interface).");
-    add("config.save", "Export Interface...", "Preferences > Saving & Layouts", nullptr, [this] { saveUiDialog(); },
+        "Load a layout and shortcuts file someone shared (or you saved with Export layout file).");
+    add("config.save", "Export layout file...", "Preferences > Saving & Layouts", nullptr, [this] { saveUiDialog(); },
         ICON_LC_FOLDER_OUTPUT, nullptr, nullptr, nullptr,
         "Save the layout, shortcuts and interface preferences to a file you can share.");
     add("config.customize", "Customize Shelves", "Preferences > Saving & Layouts", nullptr,
@@ -1023,7 +1069,8 @@ void App::initActions() {
             status_ = layout_.customize ? "Customize: Ctrl+Alt+drag to move or remove items" : "Customize off";
         },
         ICON_LC_LAYOUT_TEMPLATE, nullptr, [this] { return layout_.customize; }, nullptr,
-        "Rearrange the shelves: Ctrl+Alt+drag any button onto a shelf to add or move it, or off the shelves to remove it.");
+        "Rearrange the shelves: Ctrl+Alt+drag any button onto a shelf to add or move it, or off the shelves to remove it. (At any "
+        "time, Customize off too, hold Alt and drag any button, checkbox, slider or choice from a palette onto a shelf.)");
 
     // The shell's actions (Shell.cpp: brushes, shelves, palettes, trays): they replace any of the above with
     // the same id and own P (Paint), the symmetry toggles and Tab.
@@ -1224,6 +1271,7 @@ bool App::saveUiPrefs(std::string& err) {
     Json j = Json::object();
     j.set("version", 1.0);
     layoutsToUiJson(j, toAutosaveJson(layout_), storedLayout_);
+    if (storedLayout_.isObject() && layoutSavedAt_ > 0.0) j.set("layoutSavedAt", layoutSavedAt_);
     j.set("shortcuts", actions_.overridesToJson());
     j.set("prefs", toJson(uiPrefs_));
     j.set("radialMenus", toJson(radialMenus_));
@@ -1291,6 +1339,9 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     layout_ = standardLayout(uiPrefs_.shellLayout);
     layout_.customize = customize;
     storedLayout_ = Json();
+    layoutSavedAt_ = 0.0;
+    resetBackup_ = Json(); // (a start of its own: read again from the folder)
+    resetBackupLoaded_ = false;
     std::string err;
     if (fileExists(uiConfigPath()) && !readUiConfig(uiConfigPath(), err, true)) status_ = err;
     applyInputStyle();
@@ -1338,7 +1389,10 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
     fromJson(j["prefs"], prefs);
     UiLayout layout = standardLayout(prefs.shellLayout);
     if (hasLayout && !fromJson(layouts.current, layout, err, prefs.shellLayout)) return false;
-    if (own) storedLayout_ = layouts.saved; // (Revert to Saved Layout returns to this; the layout in use is the one above)
+    if (own) { // (Restore my saved layout returns to this; the layout in use is the one above)
+        storedLayout_ = layouts.saved;
+        layoutSavedAt_ = storedLayout_.isObject() ? j["layoutSavedAt"].asNumber(0.0) : 0.0;
+    }
     uiPrefs_ = std::move(prefs);
     lookDirty_ = true;
     requestUiScale(); // its UI scale
@@ -1366,21 +1420,24 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
 void App::saveLayout() {
     std::string err;
     if (uiConfigPath().empty()) {
-        status_ = "Can't save the layout: no settings folder";
+        status_ = "Layout NOT saved: no settings folder";
     } else {
         const Json before = storedLayout_;
+        const double beforeAt = layoutSavedAt_;
         noteLayoutStored();
         if (saveUiPrefs(err)) {
             status_ = "Layout saved";
         } else {
             storedLayout_ = before;
-            status_ = err;
+            layoutSavedAt_ = beforeAt;
+            status_ = "Layout NOT saved: " + err; // (Restore my saved layout stays greyed)
         }
     }
 }
 
 void App::noteLayoutStored() {
     storedLayout_ = toJson(layout_);
+    layoutSavedAt_ = double(std::time(nullptr));
     layoutBaseline_ = layoutKey();
 }
 
@@ -1392,7 +1449,8 @@ void App::restoreStandardUi() {
     resetRadialMenus();
     resetPanels(); // every panel back in the main window (PanelWindows.cpp)
     layoutBaseline_ = layoutKey();
-    status_ = "Standard layout and shortcuts restored";
+    status_ = "Standard layout and shortcuts restored - Undo last reset brings back the ones you had";
+    noteResetDone();
 }
 
 void App::applyPendingLayoutOp() {
@@ -1400,11 +1458,27 @@ void App::applyPendingLayoutOp() {
     if (op == 0) return;
     autosaveNow(); // unsaved work first: whatever happens next, it is on disk
     std::string err;
+    // Whatever replaces the layout in use keeps it first; no backup, no reset.
+    // (Import layout file replaces it too: the file dialog was its question.)
+    const bool replaces = op == 2 || op == 3 || op == 4 || op == 6 || (op == 1 && storedLayout_.isObject());
+    if (replaces && !backUpBeforeReset(op == 1 ? "Restore my saved layout" : op == 2 ? "Reset panels and shelves"
+                                                : op == 3 ? "Reset layout and shortcuts" : op == 4 ? "Import layout file"
+                                                                                                    : "Reset panel windows")) {
+        return;
+    }
     if (op == 1) restoreCustomUi();
     else if (op == 2) resetLayoutOnly();
     else if (op == 3) restoreStandardUi();
-    else if (op == 4) status_ = readUiConfig(std::exchange(pendingImportPath_, std::string()), err)
-                                    ? std::string("Interface loaded") : err;
+    else if (op == 5) undoLastReset();
+    else if (op == 6) {
+        resetPanels();
+        status_ = "Every panel is back in the main window - Undo last reset brings the windows back";
+        noteResetDone();
+    } else if (op == 4) {
+        status_ = readUiConfig(std::exchange(pendingImportPath_, std::string()), err)
+                      ? std::string("Interface loaded - Undo last reset brings back the one you had") : err;
+        noteResetDone();
+    }
 }
 
 void App::resetLayoutOnly() {
@@ -1414,7 +1488,8 @@ void App::resetLayoutOnly() {
     resetPanels();
     dropdown_.clear();
     layoutBaseline_ = layoutKey();
-    status_ = "Standard layout restored";
+    status_ = "Standard layout restored - Undo last reset brings back the one you had";
+    noteResetDone();
 }
 
 std::vector<std::string> App::missingShelfWidgets() const {
@@ -1460,7 +1535,7 @@ void App::restoreCustomUi() {
     std::string err;
     UiLayout layout = standardLayout(uiPrefs_.shellLayout);
     if (!storedLayout_.isObject()) {
-        status_ = "No saved layout yet - Save Layout first";
+        status_ = "Nothing saved yet - Save my layout first";
     } else if (!fromJson(storedLayout_, layout, err, uiPrefs_.shellLayout)) {
         status_ = err;
     } else {
@@ -1468,8 +1543,137 @@ void App::restoreCustomUi() {
         layout_ = std::move(layout); // (the autosave then writes it as the layout in use)
         dropdown_.clear();
         layoutBaseline_ = layoutKey();
-        status_ = "Saved layout restored";
+        status_ = "Saved layout restored - Undo last reset brings back the one you had";
+        noteResetDone();
     }
+}
+
+// ---------------------------------------------------------------------------
+// The backup every Reset (and Restore) keeps: ui.reset-backup.json
+// ---------------------------------------------------------------------------
+
+std::string App::resetBackupPath() const { return configDir_.empty() ? std::string() : configDir_ + "ui.reset-backup.json"; }
+
+const Json& App::resetBackup() {
+    if (!resetBackupLoaded_) {
+        resetBackupLoaded_ = true;
+        resetBackup_ = Json();
+        const std::string path = resetBackupPath();
+        std::ifstream f(path.empty() ? std::filesystem::path() : fsPath(path), std::ios::binary);
+        Json j;
+        std::string err;
+        if (f && Json::parse(std::string(std::istreambuf_iterator<char>(f), {}), j, err) && j["layout"].isObject()) resetBackup_ = std::move(j);
+    }
+    return resetBackup_;
+}
+
+// What a reset would replace, as one string: a Reset of exactly what the last one left has nothing to lose.
+std::string App::uiStateKey() const {
+    UiLayout l = layout_;
+    l.openSubpalettes.clear(); // (which section of a palette is open: opening Preferences to reset again changes it, not the layout)
+    l.consoleOpen = false;
+    l.consoleHeight = 0;
+    l.libraryOpen = false;
+    l.libraryTab.clear();
+    l.customize = false;
+    std::string k = toJson(l).dump() + actions_.overridesToJson().dump() + toJson(radialMenus_).dump();
+    for (const PanelWindow& p : panelWindows_) k += "|" + p.id;
+    return k;
+}
+
+bool App::backUpBeforeReset(const char* what) {
+    // Renders and recordings use the standard layout and never write the user's settings folder; UI tests do (a fresh one).
+    if (configDir_.empty() || (uiConfigDeterministic_ && options_.uiTest.empty())) return true;
+    const std::string key = uiStateKey();
+    const Json& last = resetBackup();
+    if (last.isObject() && last["after"].asString() == key) return true; // already what the last reset left: the backup holds the real layout
+    for (const PanelWindow& p : panelWindows_) notePanelPlacement(p); // where the windows are now
+    Json j = Json::object();
+    j.set("version", 1.0);
+    j.set("what", std::string(what));
+    j.set("at", double(std::time(nullptr)));
+    j.set("layout", toJson(layout_)); // (all of it: the backup is exact)
+    j.set("shortcuts", actions_.overridesToJson());
+    j.set("radialMenus", toJson(radialMenus_));
+    Json open = Json::array();
+    for (const PanelWindow& p : panelWindows_) open.push(p.id);
+    j.set("panelsOpen", std::move(open));
+    j.set("panels", panelPlacementsToJson(panelPlacements_));
+    j.set("after", std::string()); // (noteResetDone fills it in)
+    std::string err;
+    if (!writeJsonAtomic(resetBackupPath(), j, err)) {
+        status_ = "Nothing was reset: your current layout couldn't be kept as a backup. " + err;
+        return false;
+    }
+    resetBackup_ = std::move(j);
+    resetBackupLoaded_ = true;
+    return true;
+}
+
+void App::noteResetDone() {
+    if (!resetBackup().isObject() || resetBackupPath().empty()) return;
+    resetBackup_.set("after", uiStateKey());
+    std::string err;
+    if (!writeJsonAtomic(resetBackupPath(), resetBackup_, err)) SDL_Log("%s", err.c_str());
+}
+
+void App::undoLastReset() {
+    const Json backup = resetBackup();
+    if (!backup.isObject()) {
+        status_ = "Nothing to undo yet";
+        return;
+    }
+    std::string err;
+    UiLayout layout = standardLayout(uiPrefs_.shellLayout);
+    if (!fromJson(backup["layout"], layout, err, uiPrefs_.shellLayout)) {
+        status_ = err;
+        return;
+    }
+    layout.customize = layout_.customize;
+    layout_ = std::move(layout);
+    actions_.overridesFromJson(backup["shortcuts"]);
+    if (backup.has("radialMenus")) applyRadialMenusJson(backup["radialMenus"]);
+    resetPanels(); // the windows the reset left, docked; then the ones there were, out again where they were
+    panelPlacements_ = panelPlacementsFromJson(backup["panels"]);
+    for (const Json& id : backup["panelsOpen"].items())
+        if (id.isString()) detachPanel(id.asString(), true);
+    dropdown_.clear();
+    layoutBaseline_ = layoutKey();
+    std::error_code ec;
+    std::filesystem::remove(fsPath(resetBackupPath()), ec);
+    resetBackup_ = Json();
+    resetBackupLoaded_ = true;
+    status_ = "Your layout from before the reset is back";
+}
+
+void App::drawResetConfirm() {
+    const std::string title = std::string(tr("Replace your layout?")) + "##reset_confirm";
+    const char* kPopup = title.c_str();
+    if (openResetConfirm_) {
+        openResetConfirm_ = false;
+        if (!options_.renderPath.empty() || !options_.recordPath.empty()) queueLayoutOp(std::exchange(resetConfirmOp_, 0)); // renders and recordings: nobody to ask (UI tests ask, and click it)
+        else ImGui::OpenPopup(kPopup);
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return;
+    Demo::pushScope("Reset layout");
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+    ImGui::TextUnformatted(tr("This replaces your current layout. Your current one is kept as a backup."));
+    if (resetConfirmOp_ == 3) ImGui::TextDisabled("%s", tr("Shortcuts and radial menus go back to the built-in ones too."));
+    ImGui::TextDisabled("%s", tr("Undo last reset (Preferences > Saving & Layouts) puts it back, also after a restart."));
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    if (ImGui::Button(tr("Replace my layout##reset_confirm"))) {
+        queueLayoutOp(std::exchange(resetConfirmOp_, 0));
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Cancel##reset_confirm")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        resetConfirmOp_ = 0;
+        ImGui::CloseCurrentPopup();
+    }
+    Demo::popScope();
+    ImGui::EndPopup();
 }
 
 void App::saveUiDialog() {
@@ -1487,6 +1691,10 @@ void App::importRadialMenuDialog() {
 void App::exportRadialMenuDialog(int menu) {
     radialEdit_.exportMenu = menu;
     sf::dialogs::saveFile(onUiFileChosen, &g_requests[kRadialExport], window_, kRadialFilters, 1, nullptr);
+}
+
+void App::addHdriDialog() { // Material > Viewport Shading > Add HDRI...: the file comes back through queueUiFile (kHdriFile)
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kHdriFile], window_, kHdriFilters, 1, nullptr, false, "Add HDRI");
 }
 
 void App::chooseMayaFolder() { // the only way the Maya bridge gets a folder: the user picks it (PanelMaya.cpp)
@@ -1562,11 +1770,11 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     ImGui::PopStyleVar(3);
 }
 
-void App::toastInViewport(const std::string& text) {
+void App::toastInViewport(const std::string& text, double seconds) {
     status_ = text;
     viewportToast_ = text;
-    viewportToastUntil_ = ImGui::GetTime() + 3.5;
-    redrawIn(3.6); // it goes by itself
+    viewportToastUntil_ = ImGui::GetTime() + seconds;
+    redrawIn(seconds + 0.1); // it goes by itself
 }
 
 void App::drawViewportToast() {
@@ -1608,12 +1816,14 @@ void App::drawHintsSection() {
             if (on) uiPrefs_.hiddenHints.erase(h.id);
             else uiPrefs_.hiddenHints.insert(h.id);
         }
+        ui::PinControl(h.name);
     }
     ImGui::EndDisabled();
     if (ImGui::Button(tr("Show all hints again##hints.reset"), ImVec2(-FLT_MIN, 0))) {
         uiPrefs_.showHints = true;
         uiPrefs_.hiddenHints.clear();
     }
+    ui::PinControl("Show all hints again");
 }
 
 void App::watchLayoutChanges() {
@@ -1622,7 +1832,7 @@ void App::watchLayoutChanges() {
     if (layoutHintShown_ || uiConfigDeterministic_ || ++layoutCheckFrame_ % 20 != 0) return;
     if (layoutKey() == layoutBaseline_) return;
     layoutHintShown_ = true; // once per session
-    status_ = "Layout changes save themselves - Preferences > Saving & Layouts > Save Layout sets what Revert returns to";
+    status_ = "Layout changes save themselves - Preferences > Saving & Layouts > Save my layout sets what Restore my saved layout returns to";
 }
 
 // ---------------------------------------------------------------------------
@@ -1664,6 +1874,7 @@ void App::beginShortcutCapture(const std::string& actionId, bool sequence) {
     if (!a) return;
     capturingShortcut_ = actionId;
     captureSequence_ = sequence;
+    captureController_ = false; // (beginControllerCapture sets it after this)
     captureFirst_.clear();
     conflict_ = {};
     shortcutAnchor_ = {}; // the button (or tile) clicked just now, so the Replace / Cancel popup can stay clear of it
@@ -1698,6 +1909,19 @@ bool App::captureShortcutKey(SDL_Keycode key, SDL_Keymod mod) {
     if (isModifierKey(key)) return true;
     const Action* a = actions_.find(capturingShortcut_);
     const std::string label = a ? a->label : capturingShortcut_;
+    if (captureController_) { // waiting for a controller button: Esc and Backspace only, any other key keeps waiting
+        if (key == SDLK_ESCAPE) {
+            status_ = "Controller button unchanged";
+        } else if (key == SDLK_BACKSPACE || key == SDLK_DELETE) {
+            uiPrefs_.controller.unbindAction(capturingShortcut_);
+            status_ = label + ": no controller button";
+        } else {
+            return true;
+        }
+        captureController_ = false;
+        capturingShortcut_.clear();
+        return true;
+    }
     if (key == SDLK_ESCAPE) {
         status_ = "Shortcut unchanged";
     } else if (key == SDLK_BACKSPACE || key == SDLK_DELETE) {
@@ -1790,7 +2014,7 @@ void App::drawShortcutConflict() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, col(IM_COL32(0x18, 0x18, 0x1a, 0xff)));
-    ImGui::PushStyleColor(ImGuiCol_Border, col(IM_COL32(0xf0, 0x88, 0x2e, 0xa0)));
+    ImGui::PushStyleColor(ImGuiCol_Border, col(theme::ink(IM_COL32(0xf0, 0x88, 0x2e, 0xa0))));
     const bool shown = ImGui::BeginPopup(id, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
     if (shown) {
         if (!shortcutConflictOpen()) { // answered (Enter or Esc went through captureShortcutKey): close just this box
@@ -1851,6 +2075,8 @@ void App::drawHelpConsoleUi() {
                 exportRadialMenu(radialEdit_.exportMenu, path);
             } else if (kind == kMayaFolder) {
                 setMayaFolder(path);
+            } else if (kind == kHdriFile) {
+                runCommand("add_hdri", {{"path", path}});
             } else if (kind == kRunScript) {
                 setConsoleOpen(true);
                 console_.queueScriptFile(path);
@@ -1881,13 +2107,14 @@ void App::drawHelpConsoleUi() {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * s);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, col(IM_COL32(0x18, 0x18, 0x1a, 0xff)));
-        ImGui::PushStyleColor(ImGuiCol_Border, col(IM_COL32(0xf0, 0x88, 0x2e, 0xa0)));
+        ImGui::PushStyleColor(ImGuiCol_Border, col(theme::ink(IM_COL32(0xf0, 0x88, 0x2e, 0xa0))));
         if (ImGui::Begin("##shortcut_capture", nullptr,
                          ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                              ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs)) {
             ImGui::PushFont(helpTitleFont());
-            ImGui::Text(captureSequence_ ? tr(ICON_LC_KEYBOARD "  Press two keys in a row for '%s'")
-                                         : tr(ICON_LC_KEYBOARD "  Press a key for '%s'"),
+            ImGui::Text(captureController_ ? tr(ICON_LC_GAMEPAD_2 "  Press a controller button for '%s'")
+                        : captureSequence_ ? tr(ICON_LC_KEYBOARD "  Press two keys in a row for '%s'")
+                                           : tr(ICON_LC_KEYBOARD "  Press a key for '%s'"),
                         a ? a->label.c_str() : capturingShortcut_.c_str());
             ImGui::PopFont();
             if (captureSequence_ && !captureFirst_.empty()) { // the first key is in: now the second
@@ -1895,13 +2122,20 @@ void App::drawHelpConsoleUi() {
                 ImGui::SameLine();
                 ImGui::TextColored(col(ui::color::textDim), "%s", tr("then..."));
             }
-            const std::string now = actions_.shortcutText(capturingShortcut_);
+            std::string now = actions_.shortcutText(capturingShortcut_);
+            if (captureController_) {
+                now.clear();
+                for (const std::string& b : uiPrefs_.controller.buttonsOf(capturingShortcut_))
+                    now += (now.empty() ? "" : ", ") + controllerButtonText(b);
+            }
             ImGui::TextColored(col(ui::color::textDim), "%s", tr("Now:"));
             ImGui::SameLine();
             if (now.empty())
                 ImGui::TextColored(col(ui::color::textDim), "%s", tr("none"));
+            else if (captureController_) ImGui::TextUnformatted(now.c_str());
             else ui::Keycaps(now);
             ImGui::TextColored(col(ui::color::textDim), "%s",
+                               captureController_ ? tr("Esc cancels, Backspace clears. A button that's bound already moves here.") :
                                captureSequence_ ? tr("Two different keys. Esc cancels, Backspace removes the two-key shortcuts.")
                                                 : tr("Esc cancels, Backspace clears. A key that's taken asks first."));
         }
@@ -2035,26 +2269,50 @@ void drawConfigSection(App& app) {
     bool customize = app.layout().customize;
     if (ImGui::Checkbox(tr("Customize Shelves"), &customize)) app.actions().find("config.customize")->run();
     ui::HelpAction(app, "config.customize");
-    ui::ActionButton(app, "config.save_layout", full, ui::Look::IconLabel);
-    ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
-    ui::ActionButton(app, "config.reset_layout", full, ui::Look::IconLabel);
-    ui::ActionButton(app, "config.restore_standard", full, ui::Look::IconLabel);
     // Widgets (colour picker, brush tiles, sliders) dragged off a shelf can't be dragged back from a palette: put back here.
     for (const std::string& id : app.missingShelfWidgets()) {
         const std::string name = id.substr(7);
         const std::string label = std::string(tr("Put back on the shelf: ")) + name + "##putback." + id;
         if (ImGui::Button(label.c_str(), full)) app.addShelfWidget(id);
     }
+    auto note = [](const std::string& text) {
+        ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::textDim));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    };
+    auto when = [](double t) {
+        const std::time_t at = std::time_t(t);
+        char buf[48] = {};
+        std::tm tm{};
+#ifdef _WIN32
+        localtime_s(&tm, &at);
+#else
+        localtime_r(&at, &tm);
+#endif
+        std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
+        return std::string(buf);
+    };
+    // Three blocks: what you keep, what you share, and what throws the layout away (each of those keeps a backup first).
+    ImGui::SeparatorText(tr("My layout"));
+    ui::ActionButton(app, "config.save_layout", full, ui::Look::IconLabel);
+    ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
+    if (!app.hasSavedLayout()) note(tr("Nothing saved yet"));
+    else if (app.layoutSavedAt() > 0.0) note(std::string(tr("Saved ")) + when(app.layoutSavedAt()));
+    ImGui::SeparatorText(tr("Share"));
+    ui::ActionButton(app, "config.save", full, ui::Look::IconLabel); // (full width: the longer names need it)
+    ui::ActionButton(app, "config.load", full, ui::Look::IconLabel);
+    ImGui::SeparatorText(tr("Start over"));
+    ui::ActionButton(app, "config.reset_layout", full, ui::Look::IconLabel);
+    ui::ActionButton(app, "config.restore_standard", full, ui::Look::IconLabel);
     ui::ActionButton(app, "panel.reset", full, ui::Look::IconLabel); // panels in windows of their own (PanelWindows.cpp)
-    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    ui::ActionButton(app, "config.save", ImVec2(half, 0), ui::Look::IconLabel);
-    ImGui::SameLine();
-    ui::ActionButton(app, "config.load", ImVec2(half, 0), ui::Look::IconLabel);
-    ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::textDim));
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(tr("Preferences, shortcuts and the layout save themselves. Save Layout sets the layout Revert to Saved Layout returns to."));
-    ImGui::PopTextWrapPos();
-    ImGui::PopStyleColor();
+    ui::ActionButton(app, "config.undo_reset", full, ui::Look::IconLabel);
+    if (const Json& b = app.resetBackup(); b.isObject()) {
+        const std::string name = b["what"].asString();
+        note(std::string(tr("Last backup")) + ": " + tr(name.c_str()) + ", " + when(b["at"].asNumber(0.0)));
+    }
+    note(tr("Each of these asks once and keeps your current layout as a backup first. Preferences, shortcuts and the layout save themselves."));
 }
 
 void drawInterfaceSection(App& app) {
@@ -2146,6 +2404,7 @@ void drawInterfaceSection(App& app) {
         ImGui::SameLine();
         ImGui::BeginDisabled(!p.maskColorCustom);
         if (ImGui::Button(tr("Reset##mask_colour"))) app.setMaskColor(false, UiPrefs().maskColor);
+        ui::PinControl("Reset mask colour");
         ImGui::EndDisabled();
     }
     ImGui::Checkbox(tr("Reduce motion"), &p.reduceMotion);
@@ -2197,28 +2456,66 @@ void drawInterfaceSection(App& app) {
         if (ui::Checkbox("Compact timeline##view.timeline_compact", &compact)) a->run();
         ui::HelpAction(app, "view.timeline_compact");
     }
-    // Finer steps near 100 % (125 % was too big a first step) and up to 300 % for a 5K or 5K2K monitor at its native
-    // resolution, no system scaling (fenix 11-08).
-    static const char* kScales[] = {"Automatic", "100%", "110%", "115%", "125%", "135%", "150%",
-                                    "175%",      "200%", "250%", "300%"};
-    static const float kScaleValues[] = {0.0f, 1.0f, 1.1f, 1.15f, 1.25f, 1.35f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f};
-    constexpr int kScaleCount = int(sizeof kScaleValues / sizeof kScaleValues[0]);
-    int current = 0;
-    for (int i = 0; i < kScaleCount; ++i)
-        if (std::abs(kScaleValues[i] - p.uiScale) < 0.01f) current = i;
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##ui_scale", (std::string(tr("UI scale:")) + " " + tr(kScales[current])).c_str())) {
-        for (int i = 0; i < kScaleCount; ++i)
-            if (ImGui::Selectable(tr(kScales[i]), i == current)) {
-                p.uiScale = kScaleValues[i];
-                app.requestUiScale(); // live, from the next frame (#87)
+    // 70 % (a 4K or 5K monitor at its native size, the system scaling the UI too large: Fenix 11-22) to 300 % (a 5K2K
+    // monitor: fenix 11-08), a slider in 5 % steps, applied when it is let go or a typed value is entered: rebuilding the
+    // fonts while it is dragged would move the slider under the pointer (the tray scales with the UI). The sample line
+    // below shows the size while it is dragged. Automatic follows the monitor the window is on; a chosen size is
+    // remembered for that monitor (App::setUiScalePreference, uiScaleByDisplay).
+    {
+        const float pref = app.uiScalePreference();
+        const bool automatic = pref <= 0.0f;
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(tr("UI scale:"));
+        ImGui::SameLine();
+        bool autoTick = automatic;
+        if (ImGui::Checkbox((std::string(tr("Automatic")) + "##ui_scale_auto").c_str(), &autoTick))
+            app.setUiScalePreference(autoTick ? 0.0f : snapUiScale(app.uiScale()));
+        ui::HelpText("Automatic", nullptr,
+                     "Follow the display the window is on (Windows: Settings > Display > Scale, per monitor; macOS and Wayland: "
+                     "the display's scaling; X11: the desktop's font DPI). Untick, or move the slider, to choose a size.",
+                     "Preferences > Interface");
+        // The value while the slider is held or typed into (pending), and the one let go of, applied a third of a second
+        // later unless a second click follows: the first click of a double-click (which opens the typed field) must not
+        // rebuild the UI under the second. A typed value applies the moment it is entered.
+        static int pending = -1, letGo = -1;
+        static double applyAt = 0.0;
+        static bool wasTyping = false;
+        const int currentPct = int(std::lround((automatic ? app.uiScale() : pref) * 100.0f));
+        int pct = pending >= 0 ? pending : letGo >= 0 ? letGo : currentPct;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const bool edited = ImGui::SliderInt("##ui_scale", &pct, int(std::lround(kMinUiScale * 100.0f)),
+                                             int(std::lround(kMaxUiScale * 100.0f)), "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        const bool typing = ImGui::TempInputIsActive(ImGui::GetItemID());
+        if (ImGui::IsItemActive()) {
+            if (edited && !typing) pct = int(std::lround(snapUiScale(float(pct) / 100.0f) * 100.0f)); // dragged or arrow keys: 5 % steps
+            pending = pct;
+            letGo = -1; // (a second click: the first one's value is not applied)
+        } else {
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                letGo = pct;
+                applyAt = wasTyping ? 0.0 : ImGui::GetTime() + 0.35;
+                app.redrawIn(0.35);
             }
-        ImGui::EndCombo();
+            pending = -1;
+            if (letGo >= 0 && ImGui::GetTime() >= applyAt) {
+                app.setUiScalePreference(float(letGo) / 100.0f);
+                letGo = -1;
+            }
+        }
+        wasTyping = typing;
+        ui::HelpText("UI scale", nullptr,
+                     "Size of text and controls, 70% to 300%, applied when you let the slider go (double-click it to type a "
+                     "value). Below 100% the buttons keep a little more room around their text, so they stay easy to hit. "
+                     "The size is remembered for the monitor the window is on, so a laptop screen and a 4K monitor can each "
+                     "have their own.",
+                     "Preferences > Interface");
+        // The sample: the interface font and icons at the slider's size (stretched from the current atlas while it is
+        // dragged; built crisp at that size the moment it is let go).
+        const float sample = std::clamp(float(pct) / 100.0f / std::max(app.uiScale(), 0.01f), 0.2f, 5.0f);
+        ImGui::SetWindowFontScale(sample);
+        ImGui::TextUnformatted((std::string(ICON_LC_SEARCH "  ") + tr("Aa Bb 123") + "  " ICON_LC_BRUSH "  " ICON_LC_BOX).c_str());
+        ImGui::SetWindowFontScale(1.0f);
     }
-    ui::HelpText("UI scale", nullptr,
-                 "Size of text and controls, applied at once. Automatic follows the display the window is on (Windows: "
-                 "Settings > Display > Scale, per monitor).",
-                 "Preferences > Interface");
     static const char* kRotation[] = {"Free", "Turntable", "X axis", "Z axis"}; // UiPrefs::orbitLock
     p.orbitLock = std::clamp(p.orbitLock, 0, 3);
     ImGui::SetNextItemWidth(-FLT_MIN);
@@ -2247,6 +2544,7 @@ void drawInterfaceSection(App& app) {
 }
 
 void drawHotkeysSection(App& app) {
+    const char* hotkeysPath = "Preferences > Hotkeys"; // (the help footer; its steps are translated)
     char (&filter)[64] = g_hotkeysFilter;
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##hotkeys_filter", tr(ICON_LC_SEARCH "  Filter"), filter, sizeof filter);
@@ -2276,56 +2574,7 @@ void drawHotkeysSection(App& app) {
             ImGui::TextUnformatted(trAction(a->id, a->label));
             ui::HelpAction(app, a->id.c_str());
             ImGui::TableNextColumn();
-            const std::string chord = reg.shortcutText(a->id);
-            const bool capturing = app.capturingShortcut() == a->id;
-            const bool sequencing = capturing && app.capturingSequence();
-            const std::string text = sequencing ? (app.captureFirstKey().empty() ? std::string(tr("press 2 keys..."))
-                                                                                 : app.captureFirstKey() + " " + tr("then..."))
-                                     : capturing ? tr("press a key...") : chord.empty() ? "-" : chord;
-            if (reg.hasOverride(a->id)) ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::accent));
-            const bool modified = reg.hasOverride(a->id); // the arrow beside it puts the default back
-            const float tile = ImGui::GetFrameHeight() + 2.0f * s; // each small button beside the key (reset, two keys)
-            if (ImGui::Button((text + "##hk." + a->id).c_str(), ImVec2(-(tile * (modified ? 2.0f : 1.0f)), 0)))
-                app.beginShortcutCapture(a->id);
-            if (reg.hasOverride(a->id)) ImGui::PopStyleColor();
-            ui::HelpText((std::string(tr("Shortcut for")) + " " + trAction(a->id, a->label)).c_str(), chord.c_str(),
-                         chord.find(kThen) != std::string::npos
-                             ? "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
-                               "the arrow beside it puts the default back. A two-key shortcut (C then V) also works with "
-                               "both keys pressed together."
-                             : "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
-                               "the arrow beside it puts the default back.",
-                         "Preferences > Hotkeys");
-            ImGui::SameLine(0.0f, 2.0f * s);
-            const bool sequenceClicked = ImGui::SmallButton(("##hkseq." + a->id).c_str());
-            {   // the chevrons drawn over the button, which keeps a plain id (scripts click it by "##hkseq.<action>")
-                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-                const ImVec2 sz = ImGui::CalcTextSize(ICON_LC_CHEVRONS_RIGHT);
-                ImGui::GetWindowDrawList()->AddText(ImVec2((lo.x + hi.x - sz.x) * 0.5f, (lo.y + hi.y - sz.y) * 0.5f),
-                                                    ImGui::GetColorU32(ImGuiCol_Text), ICON_LC_CHEVRONS_RIGHT);
-            }
-            if (sequenceClicked) app.beginShortcutCapture(a->id, true);
-            ui::HelpText("Two keys in a row", nullptr,
-                         "Adds a second shortcut that takes two different keys one after the other, like A then S (within the Two-key "
-                         "window in Preferences > Input), or both pressed together. Each key still works alone if it is "
-                         "bound; it runs when the window is up and the other key did not come.",
-                         "Preferences > Hotkeys");
-            if (reg.hasOverride(a->id)) {
-                ImGui::SameLine(0.0f, 2.0f * s);
-                const bool resetClicked = ImGui::SmallButton(("##hkreset." + a->id).c_str());
-                {   // the arrow drawn over the button, which keeps a plain id (scripts click it by "##hkreset.<action>")
-                    const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-                    const ImVec2 sz = ImGui::CalcTextSize(ICON_LC_ROTATE_CCW);
-                    ImGui::GetWindowDrawList()->AddText(ImVec2((lo.x + hi.x - sz.x) * 0.5f, (lo.y + hi.y - sz.y) * 0.5f),
-                                                        ImGui::GetColorU32(ImGuiCol_Text), ICON_LC_ROTATE_CCW);
-                }
-                if (resetClicked) {
-                    const std::string lost = reg.resetShortcut(a->id);
-                    app.status_ = std::string(trAction(a->id, a->label)) + ": default " + reg.shortcutText(a->id) +
-                                  (lost.empty() ? "" : " (was " + lost + ")");
-                }
-                ui::HelpText("Reset to default", nullptr, "Puts this action's default shortcut back.", "Preferences > Hotkeys");
-            }
+            drawShortcutCell(app, *a, s, hotkeysPath);
         }
         ImGui::EndTable();
     }
@@ -2334,6 +2583,269 @@ void drawHotkeysSection(App& app) {
         app.status_ = "Default shortcuts restored";
     }
     ui::HelpText("Default shortcuts", nullptr, "Undo every shortcut change.", "Preferences > Hotkeys");
+    app.drawShortcutConflict(); // inside the Preferences popup stack: Esc closes only the box
+}
+
+namespace {
+
+// The labels of the other actions that share one of this action's keys, ", " separated ("" for none). Every action's
+// answer is worked out once per registry revision (the Hotkeys list asks for hundreds of rows a frame: asking the
+// registry per row would be quadratic).
+std::string sharedKeyHolders(const ActionRegistry& reg, const Action& a) {
+    static unsigned revision = ~0u;
+    static Language language = Language::English; // (the names are translated: a language switch rebuilds)
+    static std::unordered_map<std::string, std::string> byId;
+    if (revision != reg.revision() || language != sf::language()) {
+        revision = reg.revision();
+        language = sf::language();
+        byId.clear();
+        std::unordered_map<std::string, std::vector<const Action*>> byKey; // one alternative -> the actions that have it
+        for (const Action& x : reg.all()) {
+            if (!x.run) continue;
+            for (const std::string& alt : shortcutAlternatives(reg.shortcutText(x.id))) byKey[alt].push_back(&x);
+        }
+        // In the registry's order, each action's alternatives in their order: the same text every frame and run.
+        for (const Action& mine : reg.all()) {
+            if (!mine.run) continue;
+            std::string out;
+            std::vector<const Action*> named;
+            for (const std::string& alt : shortcutAlternatives(reg.shortcutText(mine.id)))
+                for (const Action* other : byKey[alt]) {
+                    if (other == &mine || std::find(named.begin(), named.end(), other) != named.end()) continue;
+                    named.push_back(other);
+                    out += (out.empty() ? "" : ", ") + std::string(trAction(other->id, other->label));
+                }
+            if (!out.empty()) byId[mine.id] = std::move(out);
+        }
+    }
+    const auto it = byId.find(a.id);
+    return it == byId.end() ? std::string() : it->second;
+}
+
+} // namespace
+
+// The key button (click, then press the new key), the two-keys button and, once changed, the reset arrow: one action's
+// shortcut as the Hotkeys list shows it, in the table column it is called from. A key another action has as well
+// (an imported keymap, a style's default meeting an override) shows in the warning colour, and the help names it.
+void drawShortcutCell(App& app, const Action& a, float s, const char* path) {
+    ActionRegistry& reg = app.actions();
+    const std::string chord = reg.shortcutText(a.id);
+    const bool capturing = app.capturingShortcut() == a.id;
+    const bool sequencing = capturing && app.capturingSequence();
+    const std::string text = sequencing ? (app.captureFirstKey().empty() ? std::string(tr("press 2 keys..."))
+                                                                         : app.captureFirstKey() + " " + tr("then..."))
+                             : capturing ? tr("press a key...") : chord.empty() ? "-" : chord;
+    const std::string shared = sharedKeyHolders(reg, a); // the other actions that have one of these keys too
+    const bool modified = reg.hasOverride(a.id); // the arrow beside it puts the default back
+    if (!shared.empty()) ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::danger));
+    else if (modified) ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::accent));
+    const float tile = ImGui::GetFrameHeight() + 2.0f * s; // each small button beside the key (reset, two keys, controller)
+    // The controller tile shows while a controller or the SpaceMouse is plugged in, or this action has a button of its own.
+    const std::vector<std::string> padButtons = app.uiPrefs_.controller.buttonsOf(a.id);
+    const bool padTile = app.controllerConnected() || !padButtons.empty();
+    if (ImGui::Button((text + "##hk." + a.id).c_str(), ImVec2(-(tile * ((modified ? 2.0f : 1.0f) + (padTile ? 1.0f : 0.0f))), 0)))
+        app.beginShortcutCapture(a.id);
+    if (!shared.empty() || modified) ImGui::PopStyleColor();
+    const std::string title = std::string(tr("Shortcut for")) + " " + trAction(a.id, a.label);
+    std::string help = chord.find(kThen) != std::string::npos
+                           ? "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
+                             "the arrow beside it puts the default back. A two-key shortcut (C then V) also works with "
+                             "both keys pressed together."
+                           : "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
+                             "the arrow beside it puts the default back.";
+    if (!shared.empty()) help = std::string(tr("Also bound to:")) + " " + shared + ". " + help;
+    ui::HelpText(title.c_str(), chord.c_str(), help.c_str(), path);
+    ImGui::SameLine(0.0f, 2.0f * s);
+    const bool sequenceClicked = ImGui::SmallButton(("##hkseq." + a.id).c_str());
+    {   // the chevrons drawn over the button, which keeps a plain id (scripts click it by "##hkseq.<action>")
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        const ImVec2 sz = ImGui::CalcTextSize(ICON_LC_CHEVRONS_RIGHT);
+        ImGui::GetWindowDrawList()->AddText(ImVec2((lo.x + hi.x - sz.x) * 0.5f, (lo.y + hi.y - sz.y) * 0.5f),
+                                            ImGui::GetColorU32(ImGuiCol_Text), ICON_LC_CHEVRONS_RIGHT);
+    }
+    if (sequenceClicked) app.beginShortcutCapture(a.id, true);
+    ui::HelpText("Two keys in a row", nullptr,
+                 "Adds a second shortcut that takes two different keys one after the other, like A then S (within the Two-key "
+                 "window in Preferences > Input), or both pressed together. Each key still works alone if it is "
+                 "bound; it runs when the window is up and the other key did not come.",
+                 path);
+    if (padTile) {
+        ImGui::SameLine(0.0f, 2.0f * s);
+        const bool capturingPad = capturing && app.capturingController();
+        if (!padButtons.empty() || capturingPad) ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::accent));
+        const bool padClicked = ImGui::Button(("##hkpad." + a.id).c_str(), ImVec2(tile - 2.0f * s, 0.0f)); // (wide enough for the icon)
+        {   // the gamepad drawn over the button, which keeps a plain id (scripts click it by "##hkpad.<action>")
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+            const ImVec2 sz = ImGui::CalcTextSize(ICON_LC_GAMEPAD_2);
+            ImGui::GetWindowDrawList()->AddText(ImVec2((lo.x + hi.x - sz.x) * 0.5f, (lo.y + hi.y - sz.y) * 0.5f),
+                                                ImGui::GetColorU32(ImGuiCol_Text), ICON_LC_GAMEPAD_2);
+        }
+        if (!padButtons.empty() || capturingPad) ImGui::PopStyleColor();
+        if (padClicked) app.beginControllerCapture(a.id);
+        std::string bound;
+        for (const std::string& b : padButtons) bound += (bound.empty() ? "" : ", ") + app.controllerButtonText(b);
+        const std::string padTitle = std::string(tr("Controller button")) + (bound.empty() ? "" : ": " + bound);
+        ui::HelpText(padTitle.c_str(), nullptr,
+                     "Click, then press a button of a game controller (or the SpaceMouse) to run this action with it. Esc "
+                     "cancels, Backspace clears. A pie menu on a button works in Clean view too.",
+                     path);
+    }
+    if (modified) {
+        ImGui::SameLine(0.0f, 2.0f * s);
+        const bool resetClicked = ImGui::SmallButton(("##hkreset." + a.id).c_str());
+        {   // the arrow drawn over the button, which keeps a plain id (scripts click it by "##hkreset.<action>")
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+            const ImVec2 sz = ImGui::CalcTextSize(ICON_LC_ROTATE_CCW);
+            ImGui::GetWindowDrawList()->AddText(ImVec2((lo.x + hi.x - sz.x) * 0.5f, (lo.y + hi.y - sz.y) * 0.5f),
+                                                ImGui::GetColorU32(ImGuiCol_Text), ICON_LC_ROTATE_CCW);
+        }
+        if (resetClicked) {
+            const std::string lost = reg.resetShortcut(a.id);
+            app.status_ = std::string(trAction(a.id, a.label)) + ": default " + reg.shortcutText(a.id) +
+                          (lost.empty() ? "" : " (was " + lost + ")");
+        }
+        ui::HelpText("Reset to default", nullptr, "Puts this action's default shortcut back.", path);
+    }
+}
+
+namespace {
+
+// The drag gesture of one camera move (Preferences > Navigation): a mouse button, then Ctrl / Shift / Alt toggles. Items
+// keep plain ids (scripts: "##navdrag.pan", "Ctrl##navmod.pan").
+void drawNavDragPicker(App& app, int move, float s, const char* path) {
+    NavDrag& d = app.uiPrefs().nav.drag[move];
+    const std::string id = kNavMoveIds[move];
+    // the combo takes what the three toggles leave (each a frame high plus padding), so the row fits a narrow panel
+    const float toggle = ImGui::CalcTextSize(tr("Shift")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    ImGui::SetNextItemWidth(std::max(56.0f * s, ImGui::GetContentRegionAvail().x - 3.0f * (toggle + 2.0f * s)));
+    if (ImGui::BeginCombo(("##navdrag." + id).c_str(), d.set() ? tr(navButtonName(d.button)) : tr("None"))) {
+        for (int b = 0; b <= 3; ++b) {
+            const char* name = b ? navButtonName(b) : "None";
+            if (ImGui::Selectable((std::string(tr(name)) + "##navdrag." + id).c_str(), d.button == b)) d.button = b;
+        }
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Drag gesture", nullptr,
+                 "The mouse button that drags this camera move, with the keys beside it held: Left needs Ctrl, Shift or Alt "
+                 "(a plain left drag sculpts). None: the key style's own gestures. A gesture set here comes first, before "
+                 "what the key style does with that button; the warning under the list says what it takes over.",
+                 path);
+    struct Mod { const char* name; bool* on; } mods[] = {{"Ctrl", &d.ctrl}, {"Shift", &d.shift}, {"Alt", &d.alt}};
+    for (const Mod& m : mods) {
+        ImGui::SameLine(0.0f, 2.0f * s);
+        const bool on = *m.on; // (read once: the click below flips it, and the push and pop must pair)
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, col(ui::color::accent));
+        if (ImGui::Button((std::string(tr(m.name)) + "##navmod." + id).c_str())) *m.on = !on;
+        if (on) ImGui::PopStyleColor();
+        ui::HelpText(m.name, nullptr, "Hold this key with the button for the gesture. Orange: part of the gesture.", path);
+    }
+}
+
+// A row label in a narrow column: whole when it fits, otherwise ellipsized with the full name as a tooltip (the
+// Preferences popup is narrow; "Frame last stroke" was cut at 1440 px, cto 11-24).
+void cellLabel(const char* text) {
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    ImGui::AlignTextToFramePadding();
+    if (size.x <= avail) {
+        ImGui::TextUnformatted(text);
+        return;
+    }
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    pos.y += ImGui::GetStyle().FramePadding.y;
+    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), pos, ImVec2(pos.x + avail, pos.y + size.y), pos.x + avail, pos.x + avail,
+                              text, nullptr, &size);
+    ImGui::Dummy(ImVec2(avail, ImGui::GetFrameHeight()));
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text);
+}
+
+} // namespace
+
+// Preferences > Navigation (members on Discord): the camera's bindings in one place. Per move a hold key (any
+// key; held, every press on the canvas is that drag) and a drag gesture (button + modifiers), the view keys, the pen's
+// side buttons (as Preferences > Tablet), and Navigation defaults. Nothing is set by default: every key style keeps
+// its gestures, so this is a choice, never a change.
+void drawNavigationSection(App& app) {
+    const float s = ImGui::GetFontSize() / 15.0f;
+    const char* path = "Preferences > Navigation";
+    ActionRegistry& reg = app.actions();
+    ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::textDim));
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(tr("Hold a key and drag with any button or the pen, or drag with a mouse button and Ctrl, Shift or Alt. "
+                              "Nothing is set until you choose it: the key style's own gestures stay."));
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    // Two short tables, one under the other (the Preferences popup is narrow): the hold keys as Hotkeys shows a key,
+    // then the drag gestures.
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", tr("Hold key"));
+    if (ImGui::BeginTable("##nav_moves", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) {
+        ImGui::TableSetupColumn("move", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthFixed, 165.0f * s);
+        for (int i = 0; i < kNavMoves; ++i) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            cellLabel(tr(kNavMoveLabels[i]));
+            ui::HelpAction(app, kNavHoldActions[i]);
+            ImGui::TableNextColumn();
+            if (const Action* a = reg.find(kNavHoldActions[i])) drawShortcutCell(app, *a, s, path);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", tr("Drag gesture"));
+    if (ImGui::BeginTable("##nav_drags", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) {
+        ImGui::TableSetupColumn("move", ImGuiTableColumnFlags_WidthFixed, 52.0f * s);
+        ImGui::TableSetupColumn("drag", ImGuiTableColumnFlags_WidthStretch);
+        for (int i = 0; i < kNavMoves; ++i) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(tr(kNavMoveLabels[i]));
+            ui::HelpAction(app, kNavHoldActions[i]);
+            ImGui::TableNextColumn();
+            drawNavDragPicker(app, i, s, path);
+        }
+        ImGui::EndTable();
+    }
+    for (const std::string& w : app.navWarningLines()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::danger));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted((std::string(ICON_LC_TRIANGLE_ALERT) + "  " + w).c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", tr("View keys"));
+    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset",
+                                            "view.orbit_left", "view.orbit_right", "view.orbit_up", "view.orbit_down",
+                                            "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
+                                            "view.zoom_in", "view.zoom_out"};
+    if (ImGui::BeginTable("##nav_keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) {
+        ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthFixed, 165.0f * s);
+        for (const char* id : kViewKeys) {
+            const Action* a = reg.find(id);
+            if (!a) continue;
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            cellLabel(trAction(a->id, a->label));
+            ui::HelpAction(app, a->id.c_str());
+            ImGui::TableNextColumn();
+            drawShortcutCell(app, *a, s, path);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", tr("Pen buttons"));
+    const float width = ImGui::GetContentRegionAvail().x;
+    for (int b = 0; b < kPenButtons; ++b) app.drawPenButtonRow(b, path, width);
+    ImGui::Spacing();
+    if (ImGui::Button(tr("Navigation defaults##nav.defaults"), ImVec2(-FLT_MIN, 0))) app.resetNavigationBindings();
+    ui::HelpText("Navigation defaults", nullptr,
+                 "The hold keys unbound, no drag gestures, the view keys above back to the key style's defaults, and the "
+                 "pen's side buttons as the Tablet defaults. Other shortcuts stay as they are.",
+                 path);
     app.drawShortcutConflict(); // inside the Preferences popup stack: Esc closes only the box
 }
 
@@ -2468,13 +2980,15 @@ void App::drawLookSection() {
         const looks::SchemeInfo* cur = looks::findScheme(l.scheme);
         ImGui::BeginDisabled(l.matchOmarchy);
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo("##look_scheme", (std::string(tr("Colours:")) + " " + (cur ? cur->name : list[0].name)).c_str())) {
+        if (ImGui::BeginCombo("##look_scheme", (std::string(tr("Colours:")) + " " + tr(cur ? cur->name : list[0].name)).c_str())) {
             for (int i = 0; i < n; ++i) {
-                const std::string item = std::string(list[i].name) + "##scheme." + list[i].key;
+                const std::string item = std::string(tr(list[i].name)) + "##scheme." + list[i].key;
                 if (ImGui::Selectable(item.c_str(), cur == &list[i])) {
                     l.scheme = list[i].key;
                     lookDirty_ = true;
                 }
+                if (std::string_view(list[i].key) == "monochrome" && ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", tr("Grey only, no hue: the accent is white. Warnings and deletes keep their red."));
                 // Its background and accent as two dots at the right.
                 const ImVec2 b = ImGui::GetItemRectMax();
                 const float r = 4.0f * s, cy = (ImGui::GetItemRectMin().y + b.y) * 0.5f;

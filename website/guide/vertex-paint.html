@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Vertex Paint and materials - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/vertex-paint.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -133,7 +133,7 @@ Press <kbd>C</kbd> with the cursor over the model to pick the colour under it (t
 <p>The line stays on screen with a handle at each end until you keep it: drag a handle, or change a colour, and the gradient is painted again in place of the last one. <kbd>Enter</kbd> keeps it (so does turning the view or any other edit), <kbd>Esc</kbd> takes it back. Each gradient is one undo step.</p>
 <p>It respects the mask like <strong>Fill</strong>, never paints hidden faces, and goes into the texture when the Part paints into one. With it on, <kbd>Ctrl</kbd> still masks and <kbd>Shift</kbd> still smooths; turn it off with its button or <kbd>Esc</kbd>.</p>
 <h2 id="paint-through-a-stencil">Paint through a Stencil<a class="anchor" href="#paint-through-a-stencil" aria-label="Link to this section">#</a></h2>
-<p>A <a href="sculpting.html#stencil">Stencil</a> (<span class="path"><span>Sculpt</span><i>&#8250;</i><span>Alpha</span><i>&#8250;</i><span>Stencil</span></span>) paints too: load a photo or a pattern, place it over the model, and paint over it with the Paint brush. Where it covers the model the brush lays the image&#x27;s colours (with your Colour intensity, falloff and mask); everywhere else it paints nothing.</p>
+<p>A <a href="sculpting.html#stencil">Stencil</a> (<span class="path"><span>Sculpt</span><i>&#8250;</i><span>Alpha</span><i>&#8250;</i><span>Stencil</span></span>) paints too: load a photo or a pattern, place it over the model, and paint over it with the Paint brush. Where it covers the model the brush lays the image&#x27;s colours (with your Colour intensity, falloff and mask); off the image it paints your paint colour as if there were no Stencil (set <strong>Outside the image</strong> to <strong>Block</strong> and it paints nothing there).</p>
 <p>Turn off <strong>Paint its colours</strong> to paint the paint colour through the image&#x27;s brightness instead (a grayscale pattern as a mask). Turn the model or move the stencil and paint again to cover a whole model.</p>
 <h2 id="paint-layers">Paint layers<a class="anchor" href="#paint-layers" aria-label="Link to this section">#</a></h2>
 <p>Paint layers stack vertex paint the way Photoshop stacks image layers. Each layer has its own name, visibility, opacity and <strong>blend mode</strong>, so you can paint dirt on a Multiply layer, glow on a Screen layer or tint on an Overlay layer, then change or hide it later without repainting the rest. Every Part has its own stack.</p>
@@ -188,6 +188,8 @@ The arrows move the active layer up or down. <strong>Merge down</strong> merges 
 </ul>
 <p>Hold <kbd>Ctrl</kbd> over any control for its description. Every action is undoable with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
 <aside class="callout callout-tip"><p><strong>Tip:</strong> Merging onto Base, and merging a layer onto a Normal layer it fully covers, keeps the look exactly. Merging a Multiply, Overlay or other blended layer onto a partly transparent layer can&#x27;t always match, so the result takes the lower layer&#x27;s blend mode, as in Photoshop.</p></aside>
+<h3 id="the-layers-list-in-the-paint-menu">The Layers list in the Paint menu<a class="anchor" href="#the-layers-list-in-the-paint-menu" aria-label="Link to this section">#</a></h3>
+<p><span class="path"><span>Paint</span><i>&#8250;</i><span>Layers</span></span> (above the material channels) shows the same stack as Tool &gt; Paint Layers as a compact list, so you can choose a layer, hide it and change how it blends without leaving the palette you paint in. Each row has the layer&#x27;s name (shortened to fit the tray), its blend mode and opacity, and an eye; a Fill layer&#x27;s row also carries an <strong>M</strong>, because it is the one kind of layer with a mask. Click a row to paint on that layer; the <strong>Blend</strong> menu and <strong>Opacity</strong> slider under the list edit the selected layer, and <strong>New layer</strong> adds one above it. It is the one stack: the same data, order and undo, and the layer you select here is the layer selected in Tool &gt; Paint Layers. Click the <strong>Layers</strong> header to open or close the list; the palette remembers which. In the Classic layout (where the palette is called <strong>Color</strong>) the list is off until <strong>Show newer menu rows</strong> is on.</p>
 <h3 id="paint-layers-and-sculpt-layers">Paint layers and sculpt layers<a class="anchor" href="#paint-layers-and-sculpt-layers" aria-label="Link to this section">#</a></h3>
 <p>They are separate stacks. <span class="path"><span>Tool</span><i>&#8250;</i><span>Layers</span></span> holds sculpt layers: shape changes exported as blend shapes.</p>
 <p><span class="path"><span>Tool</span><i>&#8250;</i><span>Paint Layers</span></span> holds colour. Selecting a sculpt layer doesn&#x27;t change the paint layer you paint on, and the other way round, so a stroke with <strong>Rgb</strong> on can sculpt into the &quot;Smile&quot; layer and paint into the &quot;Blush&quot; layer at once.</p>

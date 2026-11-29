@@ -10,6 +10,7 @@
 #include "app/NativeDialog.h"
 #include "app/Support.h"
 #include "app/BigMeshTip.h"
+#include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
 #include "core/ManagedPolicy.h"
 #include "app/CrashLog.h"
@@ -181,11 +182,10 @@ void App::initProject() {
             }
         }
         discordPrefs_.enabled = prefs["discord_presence"].asBool(false); // Preferences > Integrations (PanelIntegrations.cpp)
-        discordPrefs_.showChallenge = prefs["discord_challenge_shown"].asBool(false);
-        discordPrefs_.showFileName = prefs["discord_file_name_shown"].asBool(false);
-        if (prefs["discord_challenge"].isString())
-            discordPrefs_.challenge = discord::sanitize(prefs["discord_challenge"].asString(), discord::kChallengeMax);
-        std::snprintf(discordChallengeBuf_, sizeof discordChallengeBuf_, "%s", discordPrefs_.challenge.c_str());
+        // The file-name and challenge options of 0.11 to 0.14.0 are gone: whoever had one on gets a note until dismissed
+        // (their keys are never written again; the note's own key keeps it across sessions until then).
+        discordPrefs_.optionsNote = prefs["discord_options_note"].asBool(false) || prefs["discord_challenge_shown"].asBool(false) ||
+                                    prefs["discord_file_name_shown"].asBool(false);
         // The look (0.10.7): what the last session used, unless ui.json names one. An install from before 0.10.7
         // remembers neither and keeps the Classic look with the Classic layout; the new-look card offers the
         // new default once (PanelSupport.cpp).
@@ -243,8 +243,9 @@ void App::initProject() {
 #if SF_UPDATE_CHECK
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     applyUpdatePolicy();
-    if (checkUpdates_ && options_.uiTest.empty() && options_.benchmarkScript.empty() && // (a take: local only)
-        !std::getenv("SF_NO_UPDATE_CHECK") && updateCheckDue(updateCheckedAt_, now))
+    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr,
+                          !options_.uiTest.empty() || !options_.benchmarkScript.empty(), // (a take: local only)
+                          updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
     launchAppeal(); // (after the update policy: a studio's update lock counts)
@@ -316,9 +317,7 @@ void App::saveProjectPrefs() {
         }
     }
     prefs.set("discord_presence", discordPrefs_.enabled); // Preferences > Integrations (PanelIntegrations.cpp)
-    prefs.set("discord_challenge_shown", discordPrefs_.showChallenge);
-    prefs.set("discord_file_name_shown", discordPrefs_.showFileName);
-    if (!discordPrefs_.challenge.empty()) prefs.set("discord_challenge", discordPrefs_.challenge);
+    if (discordPrefs_.optionsNote) prefs.set("discord_options_note", true);
     if (!uiConfigDeterministic_) {
         Json look = Json::object();
         lookToJson(uiPrefs_, look);
@@ -492,6 +491,8 @@ void App::storeProjectSettings() {
 
     Json render = Json::object();
     render.set("wireframe", renderSettings_.wireframe);
+    render.set("xray", renderSettings_.xray); // (display only: see-through, with its strength)
+    render.set("xray_opacity", double(renderSettings_.xrayOpacity));
     render.set("base_color", vec3Json(renderSettings_.baseColor));
     render.set("show_vertexpaint", renderSettings_.showVertexPaint);
     render.set("color_tints_material", renderSettings_.colorTintsMaterial);
@@ -513,6 +514,20 @@ void App::storeProjectSettings() {
         light.set("ambient", double(renderSettings_.lightAmbient));
         render.set("light", light);
     }
+    if (!renderSettings_.lights.empty()) { // the added lights (Material > Light > Lights)
+        Json lights = Json::array();
+        for (const ViewLight& l : renderSettings_.lights) {
+            Json o = Json::object();
+            o.set("role", std::string(viewLightRoleName(l.role)));
+            o.set("yaw", double(l.yaw));
+            o.set("pitch", double(l.pitch));
+            o.set("color", vec3Json(l.color));
+            o.set("intensity", double(l.intensity));
+            o.set("shadows", l.shadows);
+            lights.push(o);
+        }
+        render.set("lights", lights);
+    }
     render.set("litsphere", renderSettings_.litsphere < 0 ? std::string() : std::string(litsphereName(renderSettings_.litsphere)));
     // Viewport shading (Material > Viewport Shading): Lit Sphere or PBR with its environment.
     {
@@ -521,6 +536,7 @@ void App::storeProjectSettings() {
         pbr.set("shading", std::string(v.pbr() ? "pbr" : "lit_sphere"));
         pbr.set("environment", environments()[size_t(std::clamp(v.environment, 0, environmentCount() - 1))].id);
         pbr.set("rotation", double(v.environmentRotation));
+        pbr.set("environment_fixed", std::string(v.environmentFixedToView ? "view" : "world"));
         pbr.set("exposure", double(v.exposure));
         pbr.set("tone_map", std::string(toneMapId(v.toneMap)));
         pbr.set("background", v.environmentBackground);
@@ -634,6 +650,9 @@ void App::applyProjectSettings() {
         }
     if (const Json& r = s["render"]; r.isObject()) {
         readBool(r, "wireframe", renderSettings_.wireframe);
+        renderSettings_.xray = r["xray"].asBool(false); // (per scene: projects from before it open solid, at the default strength)
+        renderSettings_.xrayOpacity = float(r["xray_opacity"].asNumber(RenderSettings().xrayOpacity));
+        renderSettings_.xrayOpacity = std::clamp(renderSettings_.xrayOpacity, kXrayMinOpacity, 1.0f);
         readVec3(r["base_color"], renderSettings_.baseColor);
         readBool(r, "show_vertexpaint", renderSettings_.showVertexPaint);
         readBool(r, "color_tints_material", renderSettings_.colorTintsMaterial);
@@ -660,6 +679,9 @@ void App::applyProjectSettings() {
             const int env = pbr.isObject() && pbr["environment"].isString() ? findEnvironment(pbr["environment"].asString()) : -1;
             v.environment = env >= 0 ? env : 0;
             v.environmentRotation = num("rotation", defaults.environmentRotation, -360.0f, 360.0f);
+            v.environmentFixedToView = pbr.isObject() && pbr["environment_fixed"].isString()
+                                           ? pbr["environment_fixed"].asString() == "view"
+                                           : defaults.environmentFixedToView;
             v.exposure = num("exposure", defaults.exposure, -10.0f, 10.0f);
             v.toneMap = defaults.toneMap;
             if (pbr.isObject() && pbr["tone_map"].isString()) parseToneMap(pbr["tone_map"].asString(), v.toneMap);
@@ -681,6 +703,28 @@ void App::applyProjectSettings() {
             v.lightPitch = num("pitch", defaults.lightPitch, -90.0f, 90.0f);
             v.lightIntensity = num("intensity", defaults.lightIntensity, 0.0f, 3.0f);
             v.lightAmbient = num("ambient", defaults.lightAmbient, 0.0f, 1.0f);
+        }
+        // The added lights; projects from before them (or without any): none.
+        {
+            std::vector<ViewLight>& lights = renderSettings_.lights;
+            lights.clear();
+            const Json& list = r["lights"];
+            for (size_t i = 0; list.isArray() && i < list.size() && int(lights.size()) < kMaxViewLights; ++i) {
+                const Json& o = list[i];
+                if (!o.isObject()) continue;
+                ViewLight::Role role = ViewLight::Role::Key;
+                if (o["role"].isString()) parseViewLightRole(o["role"].asString(), role);
+                ViewLight l = viewLightPreset(role);
+                l.yaw = std::clamp(float(o["yaw"].asNumber(l.yaw)), -180.0f, 180.0f);
+                l.pitch = std::clamp(float(o["pitch"].asNumber(l.pitch)), -90.0f, 90.0f);
+                readVec3(o["color"], l.color);
+                l.color = glm::clamp(l.color, 0.0f, 1.0f);
+                l.intensity = std::clamp(float(o["intensity"].asNumber(l.intensity)), 0.0f, 3.0f);
+                l.shadows = o["shadows"].asBool(l.shadows);
+                for (const ViewLight& other : lights)
+                    if (other.shadows) l.shadows = false; // (one light casts the shadows)
+                lights.push_back(l);
+            }
         }
         // The background (#21); projects from before it: the preferred one.
         renderSettings_.gradientBackground =
@@ -852,6 +896,7 @@ void App::drawFileMenuProjectItems() {
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
     ImGui::SetNextItemWidth(120.0f * uiScale_);
     ImGui::SliderInt(tr("Autosave (min)"), &autosaveMinutes_, 0, 60, tr(autosaveMinutes_ ? "%d" : "off"));
+    ui::PinControl("Autosave (min)");
     if (ImGui::IsItemDeactivatedAfterEdit()) saveProjectPrefs();
 }
 
@@ -951,16 +996,14 @@ void App::drawProjectPopups() {
 #ifndef SCULPTFORGE_PRERELEASE
 #define SCULPTFORGE_PRERELEASE ""
 #endif
-#ifndef SF_DEV_COMMIT // a developer's build: the commit it was configured at (CMakeLists.txt, SCULPTFORGE_DEV_BUILD)
-#define SF_DEV_COMMIT ""
-#endif
 
 const char* App::appPrerelease() { return SCULPTFORGE_PRERELEASE; }
 std::string App::appFullVersion() {
     return std::string(SCULPTFORGE_VERSION) + (*SCULPTFORGE_PRERELEASE ? std::string("-") + SCULPTFORGE_PRERELEASE : "");
 }
 std::string App::appVersionLabel() { return versionLabel(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE); }
-ShownVersion App::appShownVersion() { return shownVersion(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE, SF_DEV_COMMIT); }
+// (a developer's build adds the commit it was built at, core/BuildStamp.h)
+ShownVersion App::appShownVersion() { return shownVersion(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE, devCommit()); }
 
 void App::startUpdateCheck(bool manual) {
     if (updateJob_) return; // one at a time
@@ -985,7 +1028,11 @@ void App::startUpdateCheck(bool manual) {
     const std::shared_ptr<MemberAuth> member =
         memberBuilds_ && options_.uiTest.empty() && !studioMode().active ? memberAuth_ : nullptr;
     // The featured creator card's feed rides along on the public feed only (never a studio's own channel).
+#ifdef __ANDROID__
+    const bool featuredToo = false; // Android fetches latest.json only (app/AndroidHttp.h)
+#else
     const bool featuredToo = !studioMode().active && policy::current().updateFeed.empty() && policy::current().updateMirror.empty();
+#endif
     const std::string featuredDir = prefDir_;
     std::thread([job, source, fallback, channel, member, featuredToo, featuredDir] {
         std::string body;
@@ -1070,7 +1117,11 @@ void App::drawUpdateBanner() {
         ImGui::TextDisabled(tr("(you have %s)"), appVersionLabel().c_str());
         for (const auto& h : u.highlights) ImGui::BulletText("%s", h.c_str());
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // wrapped: the sentence is long
+#ifdef __ANDROID__
+        ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
+#else
         ImGui::TextWrapped("%s %s", kFreeReleaseNote, tr("Members get early builds, like SculptForge for Android today.")); // memberships (Support.h)
+#endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();
         ImGui::Spacing();
@@ -1121,9 +1172,11 @@ void App::drawUpdatesSection() {
     ImGui::TextUnformatted(tr("Update channel"));
     int channel = updateChannel_ == UpdateChannel::Preview ? 1 : 0;
     ImGui::BeginDisabled(channelLocked);
+    ImGui::BeginGroup(); // (both buttons are the one control the help below names)
     bool changed = ImGui::RadioButton((std::string(tr("Stable")) + "##prefs.update_stable").c_str(), &channel, 0);
     ImGui::SameLine();
     changed |= ImGui::RadioButton((std::string(tr("Preview (early builds)")) + "##prefs.update_preview").c_str(), &channel, 1);
+    ImGui::EndGroup();
     ImGui::EndDisabled();
     if (channelLocked) ui::ManagedBadge();
     ui::HelpText("Update channel", nullptr,
@@ -1140,7 +1193,7 @@ void App::drawUpdatesSection() {
     ui::ActionButton(*this, "help.check_updates", ImVec2(-1, 0));
     if (updateJob_) ImGui::TextDisabled("%s", tr("Checking..."));
     else if (!updateStatus_.empty()) ImGui::TextWrapped("%s", updateStatus_.c_str());
-#if SF_UPDATE_CHECK
+#if SF_UPDATE_CHECK && !defined(__ANDROID__) // (no GitHub sign-in on Android: its builds come from the download page)
     drawMemberBuildsSection(); // (PanelUpdate.cpp)
 #endif
 }

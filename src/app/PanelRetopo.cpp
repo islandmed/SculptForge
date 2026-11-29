@@ -16,6 +16,8 @@
 #include "core/HardwareProfile.h"
 #include "core/KeepMasked.h"
 #include "core/MemoryGuard.h"
+#include "core/Dyntopo.h"
+#include "core/Texture.h"
 #include "core/QuickRemesh.h"
 #include "core/TextureTransfer.h"
 #include "core/Voxel.h"
@@ -252,7 +254,8 @@ void App::drawGuideStrength(bool compact) {
 void App::drawTargetQuads(bool compact) {
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
-    tray::SliderInt(compact ? "##qtarget.shelf" : "##qtarget", &retopo_.target, 100, 200000, "Target Quads %d", ImGuiSliderFlags_Logarithmic);
+    if (tray::SliderInt(compact ? "##qtarget.shelf" : "##qtarget", &retopo_.target, 100, 200000, "Target Quads %d", ImGuiSliderFlags_Logarithmic))
+        retopo_.targetSet = true;
     if (grab) endShelfGrab("##qtargetgrab", "widget.target_quads", "Target Quads");
 }
 
@@ -321,7 +324,7 @@ void App::drawVoxelResolution(bool compact) {
                                                                        : tr("About %s triangles, needs ~%s, %s free"),
                       tris.c_str(), memoryText(e.bytes).c_str(), memoryText(limits.available).c_str());
     if (smallFont()) ImGui::PushFont(smallFont());
-    ImGui::PushStyleColor(ImGuiCol_Text, fits ? theme::textDim : tier == MemoryTier::NeedsSwap ? theme::brand : theme::danger);
+    ImGui::PushStyleColor(ImGuiCol_Text, fits ? theme::textDim : tier == MemoryTier::NeedsSwap ? theme::ink(theme::brand) : theme::danger);
     ImGui::TextWrapped("%s", line); // (the swap and red lines are long: wrap, never clip at the panel edge)
     ImGui::PopStyleColor();
     if (smallFont()) ImGui::PopFont();
@@ -358,7 +361,7 @@ void App::drawVoxelHighResConfirm() {
         char need[256];
         std::snprintf(need, sizeof need, tr("This needs about %s; %s is free. It may use swap and be slow."), memoryText(e.bytes).c_str(),
                       memoryText(c.availableBytes).c_str());
-        ImGui::TextColored(theme::brand, "%s", need);
+        ImGui::TextColored(theme::ink(theme::brand), "%s", need);
         const std::string limit = "Limit used: " + memoryCeilingText(memoryLimits());
         if (smallFont()) ImGui::PushFont(smallFont());
         ImGui::TextColored(theme::textDim, "%s", limit.c_str());
@@ -461,6 +464,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     job->result = std::make_shared<Mesh>();
     job->error = std::make_shared<std::string>();
     job->note = std::make_shared<std::string>();
+    job->lead = std::make_shared<std::string>();
     job->part = doc_.activePartInfo().id;
     job->triangles = doc_.mesh.triangleCount();
     job->resolution = voxelResolution_;
@@ -472,6 +476,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     }
     job->keepMasked = !keep.empty();
     job->keepTexture = keepTexture_;
+    job->keepGroups = voxelKeepGroups_ && doc_.mesh.hasFaceGroups();
     job->allowSwap = allowSwap;
     const bool texture = hasTexture(doc_.mesh) && keepTexture_;
     std::promise<bool> promise;
@@ -486,15 +491,18 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     }
     std::thread([promise = std::move(promise), source = std::move(source), res = job->resolution, allowSwap,
                  progress = job->progress, cancel = job->cancel, result = job->result, error = job->error,
-                 note = job->note, keep = std::move(keep), texture, keepTexture = keepTexture_]() mutable {
+                 note = job->note, lead = job->lead, keep = std::move(keep), texture, keepTexture = keepTexture_,
+                 keepGroups = job->keepGroups]() mutable {
         bool ok = false;
         try {
             progress->store(0.02f);
             const float remeshShare = texture ? 0.13f : 0.9f; // the rest: Keep Masked, then the texture's Auto UV
+            VoxelRemeshNotes notes;
             *result = voxelRemesh(*source, res, error.get(), [&](float f) {
                 progress->store(0.02f + remeshShare * f);
                 return !cancel->load();
-            }, allowSwap);
+            }, allowSwap, keepGroups, &notes);
+            *lead = voxelRemeshNote(notes); // (first on the status line: a long one is cut short)
             ok = result->triangleCount() > 0;
             if (ok && !keep.empty()) { // Keep Masked: the masked part goes back in, joined to the new surface
                 Mesh stitched;
@@ -508,7 +516,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
             if (ok) *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
                 progress->store(0.15f + 0.85f * f);
                 return !cancel->load();
-            }) + *note;
+            }) + vertexPaintNote(*source, *result) + *note;
             if (ok && cancel->load()) {
                 ok = false;
                 *error = "Voxel Remesh cancelled";
@@ -578,9 +586,14 @@ void App::pollVoxelRemesh() {
         lastCommandOk_ = false;
         return;
     }
-    CommandResult r{true, std::string(job->trigger == RemeshTrigger::Quick         ? "Quick Remesh: remeshed"
-                                      : job->trigger == RemeshTrigger::AfterStroke ? "Remeshed after the stroke"
-                                                                                   : "Remeshed") +
+    // The fine-crease hint: not after the person raised the Resolution past the default themselves, and once per Part
+    // and Resolution a session (a common remesh would repeat it every time).
+    if (!job->lead->empty() && (job->resolution > kVoxelResolutionDefault || !creaseHintShown_.insert({job->part, job->resolution}).second))
+        job->lead->clear();
+    CommandResult r{true, *job->lead +
+                              std::string(job->trigger == RemeshTrigger::Quick         ? "Quick Remesh: remeshed"
+                                          : job->trigger == RemeshTrigger::AfterStroke ? "Remeshed after the stroke"
+                                                                                       : "Remeshed") +
                               " to " + std::to_string(doc_.mesh.triangleCount()) + " triangles" + *job->note};
     if (job->trigger != RemeshTrigger::Button) r.message += " (resolution " + std::to_string(job->resolution) + "; " +
                                                           actions_.shortcutText("edit.undo") + " undoes it)";
@@ -593,6 +606,7 @@ void App::pollVoxelRemesh() {
     updateTitle();
     Args echo{{"resolution", double(job->resolution)}};
     if (job->keepMasked) echo["keep_masked"] = true;
+    if (job->keepGroups) echo["keep_groups"] = true;
     if (!job->keepTexture && job->note->find("texture") != std::string::npos) echo["keep_texture"] = false;
     consoleEcho("remesh", echo, r);
 }
@@ -660,15 +674,98 @@ void App::quickRemeshKey(SDL_Keycode key, SDL_Keymod mods, bool down) {
 }
 
 // With the drag key held (N by default, Preferences > Hotkeys), a press on the background (no surface under it)
-// remeshes when it's let go. On the model the press stays a stroke. The key is unbound in every input style, so
-// no empty-canvas drag of any style (turn, pan, zoom, mask and hide shapes) changes.
+// remeshes the whole Part when it's let go; a press on the model refreshes the stretched topology under the brush
+// as you drag (refreshTopologyDown). The key is unbound in every input style, so no empty-canvas drag of any style
+// (turn, pan, zoom, mask and hide shapes) changes.
 bool App::quickRemeshDragDown(float x, float y) {
     if (quickRemeshDragKey_ == SDLK_UNKNOWN || !quickRemeshOn()) return false;
     RayHit hit;
-    if (previewLod_ < 0 && pick(x, y, hit)) return false;
+    if (previewLod_ < 0 && pick(x, y, hit)) {
+        refreshTopologyDown(x, y, hit);
+        return true;
+    }
     drag_ = Drag::QuickRemesh;
     status_ = "Quick Remesh: let go to remesh the active Part";
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// Topology refresh: the drag key held and a drag on the model (Fenix + Rand_gogh: one gesture to even out stretched
+// triangles, no dialog). Dynamic topology's remesher in its refine-only mode, under the brush, towards the Part's
+// current detail (dynamic topology's edge length when it is on, else the Part's own typical edge): stretched edges
+// are split and the new vertices relaxed along the surface, nothing is moved or coarsened, one undo step per drag.
+// ---------------------------------------------------------------------------
+
+void App::refreshTopologyDown(float x, float y, const RayHit& hit) {
+    std::string why = dyntopoBlocker(doc_.mesh);
+    // A painted texture lives on the UVs a remesh drops (as Remesh after each stroke passes such a Part over).
+    if (why.empty() && hasTexture(doc_.mesh) && keepTexture_) why = "this Part has a painted texture (a refresh would drop its UVs)";
+    if (!why.empty()) {
+        status_ = "Refresh topology: " + why + ". " + actions_.shortcutText("geometry.quick_remesh_drag") +
+                  " on the background remeshes the whole Part";
+        lastCommandOk_ = false;
+        drag_ = Drag::None;
+        return;
+    }
+    if (doc_.sculptor.strokeActive()) endStroke();
+    refreshSymmetryPivot();
+    doc_.syncBvh();
+    if (!doc_.sculptor.beginStroke(doc_.mesh, "Refresh Topology", -1)) {
+        drag_ = Drag::None;
+        return;
+    }
+    const Camera cam = partCamera();
+    const float radius = worldSize_ && worldRadius_ > 0.0f ? worldRadius_ : radiusPx_ * cam.worldPerPixel(hit.position, canvasRect().h);
+    refreshEdge_ = doc_.sculptor.refreshEdgeLength(doc_.mesh, doc_.bvh, hit.position, radius);
+    refreshHaveLast_ = false;
+    refreshChanged_ = false;
+    refreshDabs_ = 0;
+    refreshTrianglesBefore_ = doc_.mesh.triangleCount();
+    refreshPart_ = doc_.activePartInfo().id;
+    drag_ = Drag::RefreshTopology;
+    status_ = "Refresh topology: drag over stretched triangles to even them out at the Part's detail; let go to finish";
+    refreshTopologyTo(x, y);
+}
+
+void App::refreshTopologyTo(float x, float y) {
+    if (drag_ != Drag::RefreshTopology || !doc_.sculptor.strokeActive()) return;
+    if (doc_.activePartInfo().id != refreshPart_) return; // (another Part picked mid-drag: the release ends the gesture)
+    RayHit hit;
+    if (!pick(x, y, hit)) return;
+    const Camera cam = partCamera();
+    const float radius = worldSize_ && worldRadius_ > 0.0f ? worldRadius_ : radiusPx_ * cam.worldPerPixel(hit.position, canvasRect().h);
+    if (!(radius > 0.0f) || !(refreshEdge_ > 0.0f)) return;
+    // Dabs a quarter radius apart along the surface: a drag refreshes its whole path, a held pointer does it once.
+    if (refreshHaveLast_ && glm::distance(hit.position, refreshLast_) < 0.25f * radius) return;
+    refreshLast_ = hit.position;
+    refreshHaveLast_ = true;
+    ++refreshDabs_;
+    if (doc_.sculptor.refreshTopologyDab(doc_.mesh, doc_.bvh, hit.position, radius, refreshEdge_, symmetry_)) refreshChanged_ = true;
+}
+
+void App::refreshTopologyRelease() {
+    if (!doc_.sculptor.strokeActive()) return;
+    if (doc_.activePartInfo().id != refreshPart_) { // (the Part changed under the gesture: nothing lands; the stroke's mesh is gone)
+        endStroke();
+        status_ = "Refresh topology: the Part changed during the drag; nothing changed";
+        return;
+    }
+    UndoRecord r = doc_.sculptor.endStroke();
+    lastRefreshDabs_ = refreshDabs_;
+    const size_t before = refreshTrianglesBefore_, after = doc_.mesh.triangleCount();
+    if (r.empty() || !refreshChanged_) {
+        status_ = "Refresh topology: nothing under the brush was stretched (edges are near the Part's detail already)";
+        lastCommandOk_ = true;
+        return;
+    }
+    status_.clear(); // (Dynamic keeps a painted Part's UVs now: nothing to say about them)
+    doc_.undo.push(std::move(r));
+    doc_.modified = true;
+    updateTitle();
+    clearLods();
+    status_ += "Refreshed the topology under the brush: " + std::to_string(before) + " to " + std::to_string(after) + " triangles (" +
+               actions_.shortcutText("edit.undo") + " undoes it)";
+    lastCommandOk_ = true;
 }
 
 void App::drawQuickRemeshContents() {
@@ -681,7 +778,9 @@ void App::drawQuickRemeshContents() {
         "When on, " + (key.empty() ? std::string("the Quick Remesh key (Preferences > Hotkeys)") : key) +
         " remeshes the active Part at the Resolution above, in the background (progress and Cancel here)" +
         (drag.empty() ? std::string(".") : "; so does holding " + drag + " and clicking or dragging on the background.") +
-        " Keep Masked and Keep Texture apply. Both keys change in Preferences > Hotkeys.";
+        " Keep Masked, Keep Face Groups and Keep Texture apply." +
+        (drag.empty() ? std::string() : " Holding " + drag + " and dragging on the model instead refreshes only the stretched triangles under the brush, at the Part's detail (dynamic topology's when it is on), without a remesh of the whole Part.") +
+        " Both keys change in Preferences > Hotkeys.";
     ui::HelpText("Quick Remesh", nullptr, help.c_str(), "Tool > Remesh");
     bool after = uiPrefs_.remeshAfterStroke;
     if (ImGui::Checkbox(tr("Remesh after each stroke##remesh.after_stroke"), &after)) uiPrefs_.remeshAfterStroke = after;
@@ -768,20 +867,34 @@ void App::drawQRemeshContents() {
     }
     drawTargetQuads();
     ui::HelpText("Target Quads", nullptr,
-                 "About how many quads Quad Remesh makes (Ctrl+click to type a number). 50% / 100% / 200% set it from "
-                 "the Part's current polygon count.",
+                 "About how many quads Quad Remesh makes (Ctrl+click to type a number). 100% sets it to the Part's "
+                 "current polygon count; 50% and 200% halve and double the Target, click after click.",
                  kQRemeshPath);
     const size_t faces = faceCount(doc_.mesh);
-    auto setTarget = [&](double k) { retopo_.target = int(std::clamp(double(faces) * k, 100.0, 2'000'000.0)); };
-    if (ImGui::Button(tr("50%"), ImVec2(third, 0))) setTarget(0.5);
-    ui::HelpText("50%", nullptr, "Target half the Part's current polygon count.", kQRemeshPath);
+    // 50% / 200% act on the Target itself, so clicks add up (50k, 25k, 12.5k); until the Target has been set they start
+    // from the Part's polygon count, which is also what 100% sets. Clamped to 100..2M with a note at the limit.
+    auto setTarget = [&](double k, bool fromTarget) {
+        constexpr double lo = 100.0, hi = 2'000'000.0;
+        const double from = fromTarget && retopo_.targetSet ? double(retopo_.target) : double(faces);
+        const double want = from * k;
+        retopo_.target = int(std::clamp(want, lo, hi));
+        retopo_.targetSet = true;
+        if (want < lo) status_ = "Target Quads is at its lowest, " + std::to_string(retopo_.target);
+        else if (want > hi) status_ = "Target Quads is at its highest, " + std::to_string(retopo_.target);
+    };
+    if (ImGui::Button(tr("50%"), ImVec2(third, 0))) setTarget(0.5, true);
+    ui::HelpText("50%", nullptr,
+                 "Halve the target: each click halves Target Quads (the first click starts from the Part's current polygon count).",
+                 kQRemeshPath);
     ImGui::SameLine();
-    if (ImGui::Button(tr("100%"), ImVec2(third, 0))) setTarget(1.0);
+    if (ImGui::Button(tr("100%"), ImVec2(third, 0))) setTarget(1.0, false);
     ui::HelpText("100%", nullptr, "Target the Part's current polygon count (to clean up topology without changing its density).",
                  kQRemeshPath);
     ImGui::SameLine();
-    if (ImGui::Button(tr("200%"), ImVec2(-1, 0))) setTarget(2.0);
-    ui::HelpText("200%", nullptr, "Target twice the Part's current polygon count.", kQRemeshPath);
+    if (ImGui::Button(tr("200%"), ImVec2(-1, 0))) setTarget(2.0, true);
+    ui::HelpText("200%", nullptr,
+                 "Double the target: each click doubles Target Quads (the first click starts from the Part's current polygon count).",
+                 kQRemeshPath);
 
     ImGui::SetNextItemWidth(-1);
     ui::SliderInside("##qadaptive", &retopo_.adaptive, 0.0f, 1.0f, "Size Variation %.2f");

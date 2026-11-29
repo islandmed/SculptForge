@@ -98,7 +98,8 @@ one. With it on, <kbd>Ctrl</kbd> still masks and
 
 A [Stencil](sculpting.md#stencil) (**Sculpt > Alpha > Stencil**) paints too: load a photo or a pattern, place it over
 the model, and paint over it with the Paint brush. Where it covers the model the brush lays the image's colours (with
-your Colour intensity, falloff and mask); everywhere else it paints nothing.
+your Colour intensity, falloff and mask); off the image it paints your paint colour as if there were no Stencil (set
+**Outside the image** to **Block** and it paints nothing there).
 
 Turn off **Paint its colours** to paint the paint colour through the image's brightness instead (a grayscale pattern
 as a mask). Turn the model or move the stencil and paint again to cover a whole model.
@@ -167,6 +168,16 @@ Hold <kbd>Ctrl</kbd> over any control for its description. Every action is undoa
 > **Tip:** Merging onto Base, and merging a layer onto a Normal layer it fully covers, keeps the look exactly.
 > Merging a Multiply, Overlay or other blended layer onto a partly transparent layer can't always match, so the
 > result takes the lower layer's blend mode, as in Photoshop.
+
+### The Layers list in the Paint menu
+
+**Paint > Layers** (above the material channels) shows the same stack as Tool > Paint Layers as a compact list, so you can
+choose a layer, hide it and change how it blends without leaving the palette you paint in. Each row has the layer's name
+(shortened to fit the tray), its blend mode and opacity, and an eye; a Fill layer's row also carries an **M**, because it is
+the one kind of layer with a mask. Click a row to paint on that layer; the **Blend** menu and **Opacity** slider under the list
+edit the selected layer, and **New layer** adds one above it. It is the one stack: the same data, order and undo, and the layer
+you select here is the layer selected in Tool > Paint Layers. Click the **Layers** header to open or close the list; the
+palette remembers which. In the Classic layout (where the palette is called **Color**) the list is off until **Show newer menu rows** is on.
 
 ### Paint layers and sculpt layers
 

@@ -5,6 +5,257 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.5
+
+```features
+date: 2026-11-28
+tagline: Voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider.
+highlight: Voxel Remesh follows deep, narrow creases and keeps them clean (#240)
+highlight: Project Detail no longer leaves shards along crevices or pinches a pocket into a star
+highlight: Game controller buttons as shortcuts (requested by a member)
+highlight: See-through strength for X-Ray (requested by a member)
+highlight: Resetting the layout can't wipe your setup any more
+title: Creases stay creases
+line: Voxel Remesh now follows deep, narrow creases (wrinkles, eye bags, folds) all the way down and keeps a closed lip line or fold as one clean seam.
+action: guide:quick-tour.md#voxel-remesh
+title: Controller buttons
+line: In Edit > Preferences > Hotkeys, click the controller button beside an action and press a button on a game controller or SpaceMouse; pie menus and the Quick Menu follow it as they follow a key.
+action: guide:shortcuts.md#controller-buttons
+title: See-through
+line: With X-Ray on, the See-through slider under Solo and X-Ray sets how much it lets through, from solid to a faint ghost.
+action: guide:parts.md
+```
+
+- **Voxel Remesh** follows deep, narrow creases all the way down, keeps a closed lip line or fold as one seam, and leaves
+  no dotted rim or loose bits of voxels along a crease (#240).
+- **Project Detail** no longer leaves shards and fins along crevices and plate borders, and a concave pocket no longer
+  pinches into a star. The default settings are clean now.
+- **Controller buttons**: any button of a game controller or SpaceMouse can run any action (**Edit > Preferences >
+  Hotkeys**). Nothing changes without a controller. *Requested by a member*
+- **See-through**: a slider under **Solo** and **X-Ray** (Parts panel, and View > Render) sets X-Ray's strength.
+  *Requested by a member*
+- **Saving & Layouts, safer**: every reset asks once and keeps what it replaces; **Undo last reset** puts it back.
+- **Each blur widens** (Tool > Masking): consecutive Blur clicks reach further each time. *Requested by a member*
+- **Quad Remesh**: **50%** and **200%** halve and double the Target Quads, click after click. *Requested by a member*
+- **Quick Menu in the Classic layout** has Quick Remesh, Quad Remesh and Remove Hidden too. *Requested by a member*
+- **Stack buttons stay put** (Tool > Reshape > Stack): Repeat, Remove and Apply sit at the top and the steps scroll
+  below them. *Requested by a member*
+- **Fixed**: the app no longer closes after typing a slider's number with Alt held over a palette, and **Fast
+  Navigation** says when Turbo is what keeps the view light. Thanks @HG4Science (#184).
+- **Fast Navigation** (Preferences > Performance) says when **Turbo** is what keeps the view light while it moves,
+  with a button to turn Turbo off.
+
+## Version 0.14.4
+
+```features
+date: 2026-11-27
+tagline: Both sides of a mirrored Micro stroke shade as you sculpt, and Monochrome reaches the last orange corners.
+highlight: Micro levels: both sides of a mirrored stroke shade while you sculpt, not only on release (#184)
+highlight: Monochrome colours reach the Command palette, the radial menu and context menus (requested by a member)
+highlight: Monochrome: shortcut boxes, selected text, the guide's search highlight and the Library's page buttons lose the last orange
+title: Both sides shade live
+line: On a dense Micro level with X symmetry, the side under the brush and its mirror both pick up the shading while the pen is down, not only when you lift it.
+action: guide:performance.md
+title: Monochrome everywhere
+line: With Monochrome colours, the Command palette (F3), the radial menu, context menus, shortcut boxes and selected text are grey and white too.
+action: guide:interface.md
+```
+
+- **Micro levels**: with X symmetry on a dense Micro level, both sides of a stroke shade while you sculpt; before, the
+  mirrored side often waited until you lifted the pen. The shading per frame is the same. Thanks @HG4Science (#184).
+- **Monochrome colours**: the Command palette's frame and highlighted row, shortcut boxes, the radial menu's highlight,
+  the corner gizmo's hover dot, the guide's search highlight, selected text and the Library's page buttons take the
+  white accent instead of orange. *Requested by a member*
+
+## Version 0.14.3
+
+```features
+date: 2026-11-27
+tagline: SculptForge on Android as a free early build, HDRIs of your own, a Clean view, Monochrome colours and Focus Detail on Windows.
+highlight: Focus Detail streams very dense Micro levels on Windows too
+highlight: SculptForge on Android (early test build, free): tablets, phones and Chromebooks, a sideloaded .apk
+highlight: Add your own HDRIs, and Clean view: fullscreen with only the 3D view (requested by a member)
+highlight: Monochrome colours and Paint > Layers in the Color palette (requested by members)
+highlight: Voxel Remesh keeps vertex paint smooth
+highlight: Wax and Oil Stain Material Recipes (requested by a member)
+title: SculptForge on Android
+line: An early test build for tablets, phones and Chromebooks, free for everyone: download the .apk from the latest release and sideload it. It checks once a day for a newer version, and Edit > Preferences > Updates turns that off.
+action: guide:installing.md#android-early
+title: Your own HDRIs
+line: Add HDRI... in the PBR view's Environment list picks a .hdr or .exr file of your own and remembers it; Fixed in the world or Follows the view sets how it moves while you orbit.
+action: guide:pbr-painting.md
+title: Clean view
+line: View > Clean view (Shift+F11) goes fullscreen with only the 3D view; the same key or Esc brings everything back.
+action: guide:interface.md
+```
+
+- **SculptForge on Android** (early test build): free for everyone, a sideloaded `.apk` for tablets, phones and
+  Chromebooks from the latest release. It checks once a day for a newer version and shows the usual banner; **Edit >
+  Preferences > Updates** or the welcome window turns that off. Members still get builds first.
+- **Add HDRI...** in the PBR view's Environment list: a `.hdr` or `.exr` of your own, listed and remembered. The
+  environment can stay **Fixed in the world** or **Follow the view**.
+- **Clean view** (**View > Clean view**, <kbd>Shift</kbd>+<kbd>F11</kbd>): fullscreen with only the 3D view.
+  *Requested by a member*
+- **Monochrome colours** (**Edit > Preferences > Interface > Look > Colours**): a grey-only scheme with a white accent,
+  and **Paint > Layers** in the Color palette: each paint layer's eye, blend mode and opacity. *Requested by members*
+- **Focus Detail** streams very dense Micro levels on Windows too, and keeps up while you sculpt and orbit.
+- **Voxel Remesh** keeps vertex paint smooth instead of blocky.
+- **Polygon mode**: the selection on the far side of the model shows dimmer (**Tool > Polygon > Show hidden
+  selection**), and Bevel on faces rounds only the outline of the selected faces.
+- **Wax** and **Oil Stain** Material Recipes, and every button, slider and box can now go on a shelf or My Panel.
+- A latched Line, Lasso or Rectangle shape turns off with Esc, by picking it again, or with its own button.
+- **Android early build**: free for everyone; download the `.apk` from the latest release on GitHub (Installing).
+  Members still get builds first.
+- **Android update check**: SculptForge for Android checks once a day whether a newer version is out and shows the
+  usual banner with a link to the download page. **Edit > Preferences > Updates** (and the welcome window) turns it
+  off.
+- **Paint > Layers**: a compact list of the paint layers above the material channels, with each layer's eye, blend
+  mode and opacity, so painting stays in one palette. *Requested by a member*
+- **Wax and Oil Stain Material Recipes**: in **Tool > Paint Layers > Material Recipe**, Wax lays semi-glossy candle
+  wax with a soft build-up and glossier edges; Oil Stain lays darker, more saturated patches with a soft edge, glossy
+  in the middle and rougher toward the rim. *Requested by a member*
+- **What's New** ends with one quiet line about memberships after an update (free and stays free; members get a say,
+  their requests first, their name in the credits), with a **Membership** link to the membership page. Members, Studio
+  builds and builds without update checks never see it, and it replaces the separate start-up note for that version.
+- **Polygon mode Bevel on faces** rounds only the outline of the selected faces (one side of a gridded box keeps its
+  inner cells), and **Extrude > Inset** is now a share of the selected faces' width.
+- **Hidden selection in Polygon mode**: selected points, edges and faces on the far side of the model are drawn too,
+  dimmer than the visible ones. **Tool > Polygon > Show hidden selection** turns it off.
+- **Turning off a latched Mask, Select or Cut shape**: a Line, Lasso or Rectangle picked in the stroke popup stays on
+  for every drag until you turn it off, and now there are three ways: press Esc, pick it again, or press its own
+  button in Tool > Masking, Visibility or Cut. A label in the corner of the canvas shows what is on and that Esc turns
+  it off.
+- **Every control on a shelf**: **Remove Hidden** and about 45 more buttons, sliders and boxes (Face Groups, Masking,
+  Parts, Color, Export, Visibility) can now go on a shelf or My Panel with Alt+drag or a long press, like the rest.
+- **Threads (next start)** counts every thread of your computer, even when an earlier start of the app saw fewer.
+- **Voxel Remesh and vertex paint**: the paint now follows the old surface smoothly (edges no longer come out in
+  blocks), and the status line says when a coarser result softens fine paint.
+
+## Version 0.14.2
+
+```features
+date: 2026-11-26
+tagline: Dynamic keeps your painted texture, pinching cuts hold smooth walls, and dense Micro levels shade closer behind the brush.
+highlight: Dynamic keeps a painted Part's texture: sculpt with Dynamic on and the paint stays
+highlight: Crease Line, Engrave and the other pinching cuts keep smooth walls over repeated passes
+highlight: Dense Micro levels shade the surface right behind the brush (#184)
+highlight: Add any control to a shelf or My Panel by touch: long-press it (requested by a member)
+title: Dynamic keeps your paint
+line: Turn Dynamic on over a painted Part and sculpt: the texture stays where you painted it, and Undo brings back every detail.
+action: guide:dynamic-topology.md
+title: Smooth walls on repeated cuts
+line: Crease Line, Engrave and the other pinching cuts stop deepening once the mesh can't hold the groove; untick Stop at mesh depth to cut on.
+action: guide:brush-lab.md
+title: Add to a shelf by touch
+line: On a tablet, long-press a control, a button or a section's title and pick Add to My Panel or a shelf; with a mouse, right-click it.
+action: guide:interface.md
+```
+
+- **Add to a shelf by touch**: on a tablet, long-press a control, a button or a section's title and choose **Add to My
+  Panel** or a shelf from the small menu. With a mouse, right-click it. *Requested by a member*
+- **Crease Line, Engrave and the other pinching cuts**: repeated passes over one line no longer saw the groove's walls
+  into teeth. The groove stops deepening once the mesh can't hold it; untick **Brush > Edit recipe > Stop at mesh
+  depth** or turn on Dynamic to cut deeper.
+- **Dynamic** keeps a painted Part's texture: sculpting with Dynamic on no longer erases the paint.
+- **Cmd+W, Cmd+H and Cmd+M on macOS**: Cmd+W (Group from Mask) also asked to close the window and Cmd+H (View Mask)
+  also hid the app; now only SculptForge's own action runs. A Shift, Ctrl or Alt release that a macOS menu or another
+  app took is now noticed, so the key no longer stays held down.
+
+## Version 0.14.1
+
+```features
+date: 2026-11-25
+tagline: Up to four lights of your own with a shadow strength, any control on any shelf, and one place for the camera's navigation bindings.
+highlight: Up to four lights of your own, balanced to one light's exposure, and a Shadow strength slider
+highlight: Any control on any shelf: hold Alt and drag a checkbox, slider or readout where you want it
+highlight: Navigation bindings: hold a key and drag to orbit, pan or zoom, set up in one place
+highlight: Primitive settings for appended Parts, and Solidify gives a flat Part thickness
+highlight: Keep Face Groups through Voxel Remesh, and N-drag refreshes stretched topology under the brush
+highlight: UI scale from 70% to 300%, remembered per monitor
+highlight: One-click update on macOS
+highlight: Any control in My Panel (requested by a member)
+highlight: Hold any key and drag to orbit, pan or zoom (requested by a member)
+highlight: Blockout primitives with live settings, and Solidify
+highlight: Face groups survive Voxel Remesh; N-drag refreshes stretched topology (requested by a member)
+highlight: Up to four lights of your own, and deeper shadows (requested by a member)
+highlight: Any option on a shelf (requested by a member)
+highlight: UI scale down to 70% for high-resolution screens (requested by a member)
+title: Lights of your own
+line: Render > Materials > Light > Lights adds up to four lights on top of the environment; together they keep one light's exposure, and Shadow strength sets how dark the cast shadows are.
+action: guide:pbr-painting.md
+title: Any control on any shelf
+line: Hold Alt and drag a checkbox, slider, choice or readout from a palette onto a shelf or My Panel; it works there just as it does in its palette.
+action: guide:interface.md
+title: Navigation bindings
+line: Edit > Preferences > Navigation: hold a key and drag to orbit, pan or zoom, set drag gestures and the pen's Zoom view, with a warning for every clash.
+action: guide:navigation.md
+```
+
+- **Lights** (**Render > Materials > Light > Lights**): up to four directional lights on top of the environment, balanced so
+  together they add one light's worth of exposure; **Shadow strength** sets how dark cast shadows are.
+- **Shelves and My Panel**: any single control can go on any shelf or on My Panel; a floating My Panel keeps its size.
+- **Navigation bindings** (**Edit > Preferences > Navigation**): hold-to-orbit, pan and zoom keys, drag gestures and the
+  pen's Zoom view in one place; the status bar shows the held key.
+- **Parts**: **Primitive settings** for a Part from Append, and **Solidify** (**Tool > Parts > Extract**) gives a flat,
+  single-sided Part thickness. **Tool > Cloth** gathers the Cloth brush and Drape settings in one section.
+- **Remesh**: **Keep Face Groups** carries face groups through Voxel Remesh; with Quick Remesh on, hold <kbd>N</kbd> and
+  drag to refresh stretched topology under the brush. Narrow creases come out cleaner (#240).
+- **View**: **UI scale** from 70% to 300%, a **Floor grid at Y=0**, <kbd>Alt</kbd>+middle click centres the view on the
+  pointer, and Duplicate numbers the copies.
+- **Fixes**: Android on some Mali phones and tablets draws large models and Micro levels; Dynamic + Smooth no longer
+  leaves a hair-thin strand (#238); Clay keeps a slot's lip clean; Stencil strokes outside the image work; Trim
+  Intensity scales all the way down; typing 1 in the Intensity pop-up means 1%, and a decimal comma works; layered
+  Parts no longer flicker against the body.
+- "**Tool > Cloth**: the Cloth brush settings and Drape together in one place; **Cloth settings...** under the Cloth
+  brush and under Drape opens it. **Wind for Drape**: speed, heading, lift and gusts, live while it runs." *Requested
+  by a member*
+- **Show SculptForge on Discord** (Edit > Preferences > Integrations) now shows one word for what you're doing,
+  **Sculpting**, **Painting** or **Idle**, and nothing from your scene: the file name and monthly challenge options
+  are gone.
+- **One-click update on macOS**: the update banner's **Update** button now works for the Mac app too. It downloads the
+  new release, checks it, and **Restart now** swaps it into place; the old version is kept until the new one has
+  started.
+- **My Panel takes single controls**: hold <kbd>Alt</kbd> and drag any slider, checkbox, choice or readout (**Backface
+  culling**, the brush **Size**, the triangle count, **Edit > Preferences > Input** options) from any palette into
+  **Edit > My Panel**, next to the buttons and sections it already holds. Reorder and remove them the same way; saved
+  with the layout; in both setups. *Requested by a member*
+- **Blockout primitives with settings** (Tool > Parts > Append): Cylinder, Cone, Torus, Capsule and the new Pipe come
+  with Segments, Rings, Cap rings, Quad caps, Radius and Height sliders that stay editable until you sculpt; a
+  **Low-poly** switch in the Append menu gives the clean quad cages Polygon mode starts from.
+- **Solidify** (Tool > Parts > Extract): gives a flat, single-sided Part real thickness in place, both sides joined by
+  a rim of quads.
+- **Keep Face Groups** (Tool > Remesh, under Voxel Remesh): the new surface keeps your face groups with hard borders.
+  **Refresh the topology under the brush**: hold <kbd>N</kbd> and drag over stretched triangles to even them out at
+  the Part's detail, no dialog, one undo step (on the background <kbd>N</kbd> still remeshes the whole Part).
+  Requested by members. *Requested by a member*
+- **Shelves for every option**: hold <kbd>Alt</kbd> and drag any checkbox, slider, choice, readout or button from any
+  palette (**Backface culling**, the brush **Size**, **Edit > Preferences > Input > Orbit around the pointer**,
+  **Subdivide**) onto any of the four shelves around the canvas, no Customize mode needed; a line shows where it
+  lands. It stays the palette's own control, live. Rearrange with Customize Shelves as before, right-click to remove,
+  saved with the layout, in both setups. *Requested by a member*
+- **UI scale** (**Edit > Preferences > Interface**) now goes down to **70%** for 4K and 5K screens: a slider from 70%
+  to 300%, text built sharp at every size, and the size remembered per monitor. *Requested by a member*
+- **Floor grid at Y=0** (**View > Display**, next to Floor grid): keep the grid at the world's height zero instead of
+  under the model. *Requested by a member*
+- **Centre view on the pointer**: <kbd>Alt</kbd>+middle click on the canvas slides the point under the pointer to the
+  middle of the view, zoom and angle unchanged; the view then turns about it. Can take a key (Controls window,
+  <kbd>F1</kbd>). *Requested by a member*
+- **Numbered duplicates**: **Duplicate** names copies `Head.01`, `Head.02`, ... (a copy of a copy counts on), no more
+  `copy copy`. *Requested by a member*
+- **Clay** builds a smooth slab along the lip of a squeezed band or a deep fold: passes no longer leave ribs at the
+  edge of the brush.
+- **Smooth with Dynamic on** now melts away a hair-thin strand (a Tendril pulled long and thin) instead of leaving a
+  line of triangles standing out of the surface.
+- **AI agents (MCP)**: a checkpoint restore now notices more cases where the checkpoint can't be reached exactly (the
+  start of a history the undo budget has trimmed, selection sets, paint layers, UV seams, splat edits) and leaves your
+  scene as it was.
+- **Stencil**: a stroke past the image's edge now sculpts and paints as if there were no Stencil; **Outside the image:
+  Block** keeps the old behaviour.
+- **Voxel Remesh** keeps creases and hard edges 1.5-3 voxels wide cleaner; finer creases need a higher Resolution, and
+  Remesh now tells you which.
+- **Layered Parts at rest**: a garment, Shell, Drape result or Duplicate lying close over or under the body no longer
+  flickers or shows through in patches when the view stands still.
+
 ## Version 0.14.0
 
 ```features
@@ -979,7 +1230,6 @@ highlight: Drape settles in tight folds instead of twitching, and Clay, Flatten 
   a curved surface, with no untouched gaps. Thanks @Devon0209 (#174).
 - **Remesh asks before dropping levels**: Voxel Remesh, Quad Remesh and Decimate say how many subdivision levels they
   would drop, with **Freeze Levels**, **Proceed** or **Cancel**. Thanks @TheLycanFenrir (#173).
-- **Founding Studio** is for the first 5 studios, a flat $150 a month, locked.
 - **Keyboard and mouse** guide: Option is Alt on macOS, and how to make Option Alt and Cmd Ctrl when the Windows
   version runs under CrossOver or Wine on a Mac. Thanks @fenixpoints.
 - **Find Problems**: **Fix all** now repairs messy meshes (a rough remesh, touching solids) completely, and anything
@@ -1561,8 +1811,8 @@ action: guide:performance.md#working-with-big-meshes
   shows now and then at a good moment (never mid-stroke, at most once a week); members sign in once with **I'm already
   a member** and it never shows again.
 - **Membership, simplified**: two memberships instead of four. **Member** ($5 a month or $48 a year) gets betas and
-  early builds, the monthly feature vote, Member Requests, #members and a name in the credits; **Studio** ($150 a
-  month) covers up to 10 artists, with priority support and a private channel. Help > Support SculptForge... shows
+  early builds, the monthly feature vote, Member Requests, #members and a name in the credits; **Studio** (a
+  personal quote) covers up to 10 artists, with priority support and a private channel. Help > Support SculptForge... shows
   both. Every release stays free for everyone.
 - **One-click update**: on the Linux AppImage and on Windows (installer or portable zip) the update banner has an
   **Update** button: it downloads the new version in the background, checks its signature and checksum, and installs

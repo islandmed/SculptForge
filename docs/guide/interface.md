@@ -66,7 +66,10 @@ Switching the layout swaps the shelves for that layout's standard ones; the tray
 - **Forge Terminal** (the default): tiles with small gaps and thin borders, JetBrains Mono for labels and numbers.
   **Colours** picks the scheme: **Neutral** (the default since 0.10.9: pure grey panels and the orange accent, so
   your model's colours read true), Tokyo Night (the default in 0.10.7 and 0.10.8), Catppuccin Mocha, Gruvbox Dark,
-  Nord, Rosé Pine, Kanagawa or Everforest. **Match my desktop theme** uses your Omarchy theme's colours when Omarchy
+  Nord, Rosé Pine, Kanagawa or Everforest. **Monochrome** is brightness only, no hue anywhere: panels in greys and a
+  white accent (a light fill with dark text marks the current tool, the switches that are on and the focus; deletes
+  and errors keep their red; masks, face groups and paint stay coloured, they are your data; the Library's active tab, its page buttons, the
+  panels' icons and the Command palette's frame and highlighted row use the white accent too). **Match my desktop theme** uses your Omarchy theme's colours when Omarchy
   is installed (Linux; the option shows only then). SculptForge never changes the theme; toggle it again after
   switching themes.
 - **Classic**: the dark grey interface with the orange accent that SculptForge had before 0.10.7, now exactly
@@ -214,7 +217,7 @@ turn on **Edit > Preferences > Interface > Palettes strictly A-Z (strict order)*
 | **Generate** | Mesh > Generate 3D (Mesh > From Image while Edit > Preferences > AI is off) | Generate 3D (image or text to 3D), Relief, Inflate and Stamp from an image, and the AI brush provider settings; with AI off only Relief, Inflate and Stamp |
 | **Material** | Render > Materials | The Lit Sphere materials (Soft Clay, the default, first), your own (**Load Lit Sphere...**) and Studio, Base colour, Smooth / Flat shading for the scene and the active Part |
 | **Preferences** | Edit > Preferences | Config, Interface, Input, Hotkeys, Display, Library, Tablet, Performance, Updates and Autosave sub-palettes (see [Customizing the interface](#customizing-the-interface)) |
-| **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Show Splats, Background, Frame, Fullscreen |
+| **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Floor grid at Y=0, Show Splats, Background, Frame, Fullscreen |
 | **Script** | File > Script | Console, Run script file, Copy session as script, Clear console |
 | **Splats** | Render > Gaussian Splats | Gaussian splat tools: show, flip, turn, fit, clean floaters, Make sculptable, sculpt to splats, save, clear |
 | **Stroke** | Sculpt > Stroke | The stroke types (Dots, Drag Stamp, Spray, Lazy Stroke) and their settings |
@@ -264,9 +267,16 @@ When you open a Gaussian splat capture, **Render > Gaussian Splats** moves into 
 (**Edit > My Panel...**; the Classic layout's palette bar shows it once it holds something or sits in a tray), and it
 works like any other palette: put it in a tray, or open it in a window of its own for a second monitor.
 
-- **Add a button or a whole section**: hold <kbd>Alt</kbd> and drag it from any palette (or a shelf) into My Panel.
-  A section keeps all its controls, live, so **Masking** or **Geometry** can sit next to the three buttons you press
-  all day. A line shows where it will land.
+- **Add a button, a control or a whole section**: hold <kbd>Alt</kbd> and drag it from any palette (or a shelf) into
+  My Panel. The same drag onto a shelf puts the button or control there instead (see [The shelves](#the-shelves)). A section keeps all its controls, live, so **Masking** or **Geometry** can sit next to the three buttons
+  you press all day. A line shows where it will land.
+- **One control on its own**: any slider, checkbox, choice or readout comes by itself the same way: hold <kbd>Alt</kbd>
+  and drag **Backface culling** (Tool > Viewport Look), the brush **Size** slider (Draw), the triangle count at the top of
+  the Tool palette, or **Orbit around the pointer** (Edit > Preferences > Input). It stays the palette's own control, live: a
+  change in My Panel is a change everywhere. While <kbd>Alt</kbd> is held a slider is picked up, not changed. A control
+  its palette shows only sometimes (the Levels line of a Part without levels) shows as its dim name until it is back.
+- **On a tablet**: long-press a button, a control or a section's title (finger or pen held still for half a second), lift, and
+  choose **Add to My Panel**. It goes to the end of the panel. With a mouse, right-click the control for the same menu.
 - **Reorder**: hold <kbd>Alt</kbd> and drag an entry to a new place in My Panel.
 - **Take one out**: drag it out of My Panel (still holding <kbd>Alt</kbd>) and let go anywhere else, or right-click it
   and choose **Remove from My Panel**.
@@ -274,17 +284,20 @@ works like any other palette: put it in a tray, or open it in a window of its ow
 - **Open it where you are working**: press <kbd>F4</kbd> (change the key in **Edit > Preferences > Hotkeys**, the action is
   **My Panel**). My Panel appears at the cursor; press the key again or <kbd>Esc</kbd> to close it.
 
-Buttons and sections can be dragged in. Sliders and checkboxes on their own cannot; drag the section that holds them.
-
 However My Panel is open (its key, the Edit menu, a tray, or a window of its own), hold <kbd>Alt</kbd> and drag an
 entry onto it. In a window of its own the entry lands at the end of the panel; drag within that window to reorder.
-What is in My Panel is saved with your layout (**Edit > Preferences > Saving & Layouts**), and **Reset Layout** empties it.
+What is in My Panel is saved with your layout (**Edit > Preferences > Saving & Layouts**), and **Reset panels and shelves** empties it (**Undo last reset** brings it back).
 
 ## The shelves
 
 Shelves surround the canvas and hold the controls you use all the time. Point at anything with <kbd>Ctrl</kbd>
-held to see what it does. Right-click an item for **Remove from shelf**; see [Customizing the
-interface](#customizing-the-interface) to add items.
+held to see what it does. **Any control from any palette can go on a shelf**: hold <kbd>Alt</kbd> and drag a checkbox,
+slider, choice, readout or button (**Backface culling**, the brush **Size**, **Orbit around the pointer** from
+Edit > Preferences > Input, **Subdivide**) onto the shelf you want; an orange line shows where it lands. It stays the
+palette's own control, live. On a tablet, with no keyboard: **long-press** a control (hold a finger or the pen still on it for half a
+second; a ring shows it took), lift, and pick **Add to the top shelf** (or left, right, bottom) from the small menu; with a mouse,
+right-click the control. Right-click an item on a shelf for **Remove from shelf**; see [Customizing the
+interface](#customizing-the-interface) to move items around.
 
 ### Top shelf
 
@@ -581,7 +594,7 @@ See [Scripting and automation](scripting.md) for the command language, scripts a
 
 Everything about the layout can change: which palettes sit in the trays, what's on each shelf, and which keys
 do what. **Shortcuts, preferences and the layout save themselves** (the layout a couple of seconds after a change and when
-you quit); **Save Layout** marks the layout **Revert to Saved Layout** returns to.
+you quit); **Save my layout** marks the layout **Restore my saved layout** returns to.
 
 ### Move, add and remove shelf items
 
@@ -592,9 +605,17 @@ you quit); **Save Layout** marks the layout **Revert to Saved Layout** returns t
      from palettes to a shelf;
    - along its shelf, or to another shelf, to **move** it;
    - off the shelves (onto the canvas, for example) to **remove** it.
-3. Turn **Customize Shelves** off when you're done, and click **Save Layout** (same palette) to keep the result.
+3. Turn **Customize Shelves** off when you're done, and click **Save my layout** (same palette) to keep the result.
 
-Right-clicking a shelf item and choosing **Remove from shelf** works without Customize mode.
+Right-clicking a shelf item and choosing **Remove from shelf** works without Customize mode. So does **adding any control**:
+hold <kbd>Alt</kbd> (without <kbd>Ctrl</kbd>) and drag any checkbox, slider, choice, readout or button from any palette
+onto a shelf, Customize on or off. It is the palette's own control, live both ways; while <kbd>Alt</kbd> is held a slider
+is picked up, not changed. On the top or bottom shelf it is as wide as it is in its palette; on a side shelf it takes the
+column's width (a long label is cut short there and ends in "...": drag the left shelf's inner edge to widen the column, or
+point at it with <kbd>Ctrl</kbd> for its name). A control its palette shows only sometimes (the Levels line of a Part without levels) is hidden on the
+shelf until it is back; Customize Shelves shows it dim so you can move or remove it. The same drag puts a control into
+[My Panel](#my-panel), and an entry dragged out of My Panel onto a shelf moves there. Without a keyboard, long-press the control
+(or right-click it) and choose the shelf: it lands at the end of that shelf, where an <kbd>Alt</kbd>-drop at its end would put it. Every control of every palette can be added this way, **Remove Hidden** (Tool > Visibility) included; only lists, text boxes, presets next to a slider and menu rows are left out.
 
 A shelf you empty is hidden when Customize Shelves is off, and the canvas takes its room. Turn Customize Shelves
 back on and the empty shelf returns, outlined, so you can drag buttons onto it again.
@@ -616,21 +637,30 @@ Every preference (key style, shortcuts, tablet, interface, performance, radial m
 after you change it; there is nothing to press. So does the layout: what you change in the shelves, trays and open
 palettes is written a couple of seconds later and when you quit, so a restart or a crash brings it back.
 
-**Save Layout** marks a layout you like, so **Revert to Saved Layout** can return to it later. All in
-**Edit > Preferences > Saving & Layouts**:
+**Edit > Preferences > Saving & Layouts** has three blocks. **My layout** is the layout you keep, **Share** moves it to
+another computer, and **Start over** throws the layout away, which is why each of those asks once first and **always keeps
+what it replaces as a backup**.
 
-| Item | What it does |
-|---|---|
-| **Save Layout** | Marks the current shelves, trays and open palettes as the layout Revert returns to |
-| **Revert to Saved Layout** | Goes back to the layout the last Save Layout kept (the autosave then keeps that one) |
-| **Reset Layout and Shortcuts** | Goes back to the built-in layout, shortcuts and radial menus (Revert to Saved Layout still returns to the one Save Layout kept) |
-| **Export Interface...** | Saves the layout, shortcuts and preferences to a `.json` file you can share |
-| **Import Interface...** (<kbd>Ctrl</kbd>+<kbd>L</kbd>) | Loads such a file (its layout saves itself like any other) |
+| Block | Item | What it does |
+|---|---|---|
+| My layout | **Save my layout** | Marks the current shelves, trays and open palettes as your saved layout (the time is shown under it) |
+| My layout | **Restore my saved layout** | Goes back to the layout the last Save my layout kept (the autosave then keeps that one). Greyed, with "Nothing saved yet", until you have saved one |
+| Share | **Export layout file...** | Saves the layout, shortcuts and preferences to a `.json` file you can share |
+| Share | **Import layout file...** (<kbd>Ctrl</kbd>+<kbd>L</kbd>) | Loads such a file (its layout saves itself like any other) |
+| Start over | **Reset panels and shelves** | Built-in shelves, trays and panels, every panel in the main window; shortcuts and preferences stay |
+| Start over | **Reset layout and shortcuts** | Goes back to the built-in layout, shortcuts and radial menus (Restore my saved layout still returns to your saved one) |
+| Start over | **Reset panel windows** | Puts every panel that is in a window of its own back in the main window |
+| Start over | **Undo last reset** | Puts back exactly what the last reset (or restore) replaced: layout, shortcuts, radial menus and panel windows. Kept across a restart |
+
+Each Reset asks "This replaces your current layout. Your current one is kept as a backup." and writes the backup
+(`ui.reset-backup.json` in the settings folder) before it changes anything; if the backup cannot be written, nothing is reset. A second
+Reset of what the first one left keeps the first backup, so pressing Reset twice never loses the layout you had.
+**Restore my saved layout** and **Import layout file...** keep the layout you had too, without asking (you chose the file or the saved layout yourself).
 
 The command palette (<kbd>F3</kbd>) also has **Save Preferences Now**, which writes them at once; you never need it.
 
 The first time you change the layout in a session, the status line tells you once: "Layout changes save themselves -
-Edit > Preferences > Saving & Layouts > Save Layout sets what Revert returns to". What a session changes by itself (the console and Library being open, the Library
+Edit > Preferences > Saving & Layouts > Save my layout sets what Restore my saved layout returns to". What a session changes by itself (the console and Library being open, the Library
 tab) doesn't count as a layout change.
 
 ### Layout presets
@@ -665,9 +695,9 @@ layout saves itself.
 | **One sub-palette open** | On | Opening a sub-palette closes the others in that palette |
 | **Auto collapse left tray** / **right tray** | On / Off | Collapse other palettes in the tray when one wouldn't fit |
 | **Palettes strictly A-Z (strict order)** | Off | Classic layout: strict alphabetical palette bar instead of File and Edit first, Help last |
-| **Show newer menu rows** | Off in Classic, on in SculptForge | File > Render with..., Edit > Preferences > Scripts, Edit > Preferences > Render bridge and Tool > Scatter (added after 0.13.0); a feature you have set up keeps its row either way |
+| **Show newer menu rows** | Off in Classic, on in SculptForge | File > Render with..., Edit > Preferences > Scripts, Edit > Preferences > Render bridge, Tool > Scatter, Tool > Cloth, Tool > Parts > Primitive, Tool > Parts > Extract > Solidify and View > Floor grid at Y=0 (added after 0.13.0); a feature you have set up keeps its row either way |
 | **Left-handed layout** | Off | Mirrors the shelves and trays: tools on the right, navigation on the left |
-| **UI scale** | Automatic | Size of text and controls (100% to 200%), applied at once; Automatic follows the monitor (see below) |
+| **UI scale** | Automatic | Size of text and controls, a slider from 70% to 300%, applied when you let it go; Automatic follows the monitor; remembered per monitor (see below) |
 | **Camera notch** | Automatic | Keeps the interface below a laptop's camera notch in fullscreen (see below) |
 
 **Language** changes the interface at once, without a restart; saved automatically for the next start. In **Español**
@@ -693,12 +723,20 @@ Any other computer language (Portuguese, French...) starts in English, and the *
 welcome shows the five names, each in its own script: one click switches the whole interface. **Help > Welcome** shows
 the row again. Nothing is ever sent anywhere, and the choice is asked once.
 
-**UI scale** also applies at once: text, buttons, shelves and trays resize on the next frame; saved automatically.
-**Automatic** uses the scale of the monitor the window is on (Windows: **Settings > Display > Scale**; macOS and
-Wayland: the display's scaling; X11: the desktop's font DPI).
+**UI scale** is a slider from **70%** to **300%** in steps of 5% (double-click it to type a value). The size applies
+the moment you let the slider go, no restart: text, buttons, shelves and trays resize together, and the text and icons
+are built again at the new size, so they stay sharp at every setting (nothing is a stretched or shrunk bitmap). The
+sample line under the slider shows the size while you drag. Below 100%, for a 4K or 5K screen whose system scaling makes
+the interface too large, buttons and sliders keep a little more room around their text than the text itself loses, so
+they stay easy to hit with a mouse or a pen. Saved automatically.
 
-Drag the window to a monitor at another scale, or change the system setting, and the interface follows. A chosen size
-(100% to 200%) stays the same on every monitor.
+**Automatic** (the tick beside the slider) uses the scale of the monitor the window is on (Windows: **Settings >
+Display > Scale**; macOS and Wayland: the display's scaling; X11: the desktop's font DPI). Drag the window to a monitor
+at another scale, or change the system setting, and the interface follows.
+
+A chosen size is remembered **per monitor**: set 80% on a 4K monitor and leave the laptop's own screen on Automatic,
+and each keeps its setting as the window moves between them (monitors are told apart by their name and pixel size, so
+two identical monitors share one setting). A monitor the window has never been on uses the last size you chose.
 
 **Edit > Preferences > Cursor**:
 
@@ -759,6 +797,10 @@ The choice saves itself for the next session, and each project keeps the backgro
   a window. `sculptforge --fullscreen` starts that way. SculptForge reopens the way you left it; on macOS a window
   closed in full screen reopens maximised instead, so the menu bar and the window buttons stay reachable (press
   <kbd>F11</kbd> or the green button to go full screen again).
+- <kbd>Shift</kbd>+<kbd>F11</kbd> (or **View > Clean view**) goes fullscreen and hides everything but the 3D view: the
+  menu bar, shelves, trays, floating windows and status bar. Sculpting, navigation, the right-click menu, pie menus and
+  a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
+  <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
 - <kbd>Tab</kbd> hides the shelves and trays.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
