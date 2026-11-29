@@ -104,6 +104,11 @@ DYNAMIC = {
         "Switched off", "May be slow to start"],
     "ai/AiPolicy.h kPrivacyLine (PanelAi.cpp)": [
         "Your art is never uploaded or used for training. AI features run only when you use them and can be turned off."],
+    "app/Support.h launchAppealCopy, kLaunchAppealCloseTip, kLaunchAppealShareLine (PanelLaunchAppeal.cpp, the cards)": [
+        "Help keep SculptForge going", "A small independent team builds it in the open. Members keep it going.",
+        "Free for everyone, funded by the people who use it.", "Every release is free. Members make the next one possible.",
+        "Early builds", "Monthly feature vote", "Requests built first", "$5 a month or $48 a year",
+        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too."],
     "core/RadialMenu.cpp radialButtonLabel": ["None", "Middle mouse button", "Mouse back button", "Mouse forward button",
                                               "Pen lower button", "Pen upper button", "Pen third button",
                                               "Right mouse button"],
