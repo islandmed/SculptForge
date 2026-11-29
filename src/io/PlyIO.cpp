@@ -183,7 +183,10 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
         error = "The PLY file has no vertices";
         return false;
     }
-    const bool isSplat = vertex->find("scale_0") >= 0 && vertex->find("rot_0") >= 0 && vertex->find("opacity") >= 0;
+    // Gaussian splats need every column they are read from (a file naming scale_0 and rot_0 but missing rot_2 read row[-1]:
+    // the nightly fuzz, 11-29); anything less is a plain point cloud.
+    bool isSplat = vertex->find("opacity") >= 0;
+    for (const char* c : {"scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"}) isSplat = isSplat && vertex->find(c) >= 0;
     const bool isMesh = !isSplat && face && face->count > 0;
     content = isMesh ? PlyContent::Mesh : PlyContent::Splats;
 
