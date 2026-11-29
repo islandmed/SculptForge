@@ -219,13 +219,14 @@ std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
     const uint32_t id = nextFaceGroupId(mesh);
     size_t n = 0;
     // A quad (two triangles) is decided as one, so the border never cuts a quad along its diagonal (the "teeth" along a
-    // sharpened mask, #bug-reports 11-29): `u` is the partner of `t` and the pair is handled at its lower triangle.
+    // sharpened mask, #bug-reports 11-29): `u` is the partner of `t`; a visible pair is handled at its lower triangle.
     auto decide = [&](auto&& masked) {
         for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-            const uint32_t u = mesh.quadPartnerAt(t);
-            if (u != Mesh::kNoQuad && u < t) continue;
-            const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(t) && !mesh.triangleHidden(u);
             if (mesh.triangleHidden(t)) continue;
+            const uint32_t u = mesh.quadPartnerAt(t);
+            // (a quad with one half hidden: the visible half decides alone)
+            const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
+            if (pair && u < t) continue;
             if (masked(t, pair ? u : Mesh::kNoQuad)) {
                 groups[t] = id;
                 ++n;

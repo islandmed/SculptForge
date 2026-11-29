@@ -294,6 +294,30 @@ TEST(facegroup_from_mask_keeps_quads_whole) {
     CHECK(wrong == 0);
 }
 
+// A quad with one half hidden: the visible half still decides (alone), whichever half is the lower triangle.
+TEST(facegroup_from_mask_quad_with_hidden_half) {
+    Document d = makeDoc(makeQuadSphere(8));
+    CommandRegistry reg;
+    d.mesh.ensureMask();
+    std::fill(d.mesh.mask.begin(), d.mesh.mask.end(), 1.0f); // everything masked
+    d.mesh.hidden.assign(d.mesh.triangleCount(), 0);
+    int lowHidden = 0, highHidden = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount() && lowHidden + highHidden < 8; ++t) {
+        const uint32_t u = d.mesh.quadPartners[t];
+        if (u == Mesh::kNoQuad || u < t) continue;
+        const bool hideLow = (lowHidden <= highHidden); // alternate: the lower half hidden, then the higher half
+        d.mesh.hidden[hideLow ? t : u] = 1;
+        (hideLow ? lowHidden : highHidden)++;
+    }
+    CHECK(lowHidden > 0 && highHidden > 0);
+    const uint32_t id = nextFaceGroupId(d.mesh);
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    int wrong = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t)
+        wrong += (d.mesh.facegroupAt(t) == id) == (d.mesh.hidden[t] == 0) ? 0 : 1; // visible in, hidden left alone
+    CHECK(wrong == 0);
+}
+
 TEST(visibility_isolate_hide_invert_show) {
     Document d = makeDoc(makeTwoSpheres());
     const size_t n = d.mesh.triangleCount(), half = n / 2;
