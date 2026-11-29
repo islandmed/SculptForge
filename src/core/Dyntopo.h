@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <string>
@@ -156,11 +157,21 @@ public:
 
     // Smooth dabs set it: remesh() also dissolves hair-thin strands (see dissolvePass). Other brushes leave strands alone.
     bool dissolveNeedles = false;
-    // A triangle is a needle when its height over its longest edge is under this fraction of the target edge length.
+    // A triangle is a needle when its height over its longest edge is under this fraction of the target edge length. (A fifth
+    // was tried for #244: it took a 4%-thick shell's rim apart, whose equator vertices have only thin triangles.)
     static constexpr float kNeedleWidth = 0.05f;
 
     DyntopoStats stats;   // since the last reset
     double lastMs = 0.0;  // the last remesh's time
+
+    // Triangles around these vertices that lie against a neighbour across an edge (their normals more than 90 degrees
+    // apart): what SF_DYN_TRACE=1 counts before and after every operation, printing the ones that made a fold (#244).
+    size_t foldsAround(std::initializer_list<uint32_t> verts) const;
+    static bool trace();
+    // Test-only hook: the names of guards to run without (needle, edge), so a test
+    // can measure each one's effect on its own (tests/test_dyn_fold_needle.cpp reads SF_DYN_GUARDS_OFF into it). Empty in the app.
+    static void disableGuardsForTests(std::string names);
+    static bool guardOff(const char* name);
 
 private:
     struct Edge {
