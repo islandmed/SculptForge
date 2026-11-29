@@ -1,0 +1,26 @@
+# probe only: Focus Detail scene, frames for the before/after clip
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 1
+run new_sphere subdivisions=3
+run micro_divide level=4
+env SF_FOCUS_DETAIL 0
+wait_idle 60
+camera 0 0
+key f
+wait_idle 30
+shot f00
+orbit 20 0
+wait_idle 10
+shot f01
+orbit 20 0
+wait_idle 10
+shot f02
+orbit 20 0
+wait_idle 10
+shot f03
+click "Wire##view.wire"
+wait_idle 10
+shot f04
+orbit 20 0
+wait_idle 10
+shot f05

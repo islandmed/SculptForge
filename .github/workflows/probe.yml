@@ -40,7 +40,7 @@ jobs:
         run: |
           set +e
           app=build/SculptForge.app/Contents/MacOS/SculptForge
-          for s in tests/render_matrix/matrix.sfui tests/ui/micro4_clay_move.sfui; do
+          for s in focus_shots.sfui; do
             n=$(basename $s .sfui); echo "===== $n"
             SF_NO_UPDATE_CHECK=1 perl -e 'alarm 900; exec @ARGV' "$app" --ui-test "$PWD/$s" --ui-out "$PWD/shots/$n" > run-$n.log 2>&1
             echo "exit $?"
