@@ -667,7 +667,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             Symmetry sym = symmetry_;
             if (sym.local) { // the active Part's centre and turn (its own: another Part's mirror is about its own)
                 sym.pivot = symmetryPivot(m);
-                sym.frame = m.localAxes;
+                sym.frame = m.frame.axes;
             }
             const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
             if (!session.begin(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff),

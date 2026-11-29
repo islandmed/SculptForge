@@ -616,11 +616,25 @@ void App::registerShellActions() {
          "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
          "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
+    add({"transform.set_local_axes", "Set local axes from gizmo", nullptr,
+         "Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it "
+         "(Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror "
+         "planes of Local symmetry take the gizmo's axes. One undo step; saved with the project.",
+         "Transform", "", "set_local_axes",
+         [this] {
+             const glm::mat3 f = gizmoFrame();
+             char buf[192];
+             std::snprintf(buf, sizeof buf, "%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", double(f[0].x), double(f[0].y),
+                           double(f[0].z), double(f[1].x), double(f[1].y), double(f[1].z), double(f[2].x), double(f[2].y),
+                           double(f[2].z));
+             runCommand("set_local_axes", {{"matrix", std::string(buf)}});
+         },
+         nullptr, [this] { return gizmoActive() && gizmo_.orientSurface; }});
     add({"transform.reset_local_axes", "Reset local axes", nullptr,
          "Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its "
          "axes back to the world's X, Y and Z. One undo step.",
          "Transform", "", "reset_local_axes", [this] { runCommand("reset_local_axes", {}); }, nullptr,
-         [this] { return doc_.mesh.localAxes != glm::mat3(1.0f); }});
+         [this] { return doc_.mesh.frame.axes != glm::mat3(1.0f); }});
     for (int axis = 0; axis < 3; ++axis) { // the axis radial copies turn around
         Action a;
         a.id = std::string("transform.radial_axis_") + char('x' + axis);

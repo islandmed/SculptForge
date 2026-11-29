@@ -1830,7 +1830,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "symmetry_copies") return double(Sculptor::copies(app_.symmetry_).size());
     if (name == "cursor_copies") return double(app_.symmetryCopiesDrawn_);
     if (name == "symmetry_pivot_x") return double(app_.symmetry_.pivot.x);
-    if (name == "local_axes_turned") return app_.doc_.mesh.localAxes != glm::mat3(1.0f) ? 1.0 : 0.0; // the Part's own axes (Local symmetry)
+    if (name == "local_axes_turned") return app_.doc_.mesh.frame.axes != glm::mat3(1.0f) ? 1.0 : 0.0; // the Part's own axes (Local symmetry)
     // Timeline position (#63): 1 at the top of the viewport; the strip's top edge and the axis gizmo's centre as
     // fractions of the canvas height from its top (-1: the strip isn't shown).
     if (name == "timeline_top") return app_.uiPrefs_.timelineTop ? 1.0 : 0.0;

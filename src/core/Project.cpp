@@ -348,6 +348,58 @@ glm::mat4 matrixFromJson(const Json& a) {
     return m;
 }
 
+// A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
+// file, written only when not the identity. The reader takes a frame only if every part of it is sane: axes finite, orthonormal
+// and right-handed, origin finite, scale finite and above 0; anything else (a missing or short array, a non-number, a skewed matrix)
+// is the identity frame, so a damaged or hand-edited value can never feed the symmetry or a projection a skewed frame.
+Json frameJson(const PartFrame& f) {
+    Json axes = Json::array(), origin = Json::array();
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) axes.push(double(f.axes[c][r]));
+    for (int i = 0; i < 3; ++i) origin.push(double(f.origin[i]));
+    Json out = Json::object();
+    out.set("axes", std::move(axes));
+    out.set("origin", std::move(origin));
+    out.set("scale", double(f.scale));
+    return out;
+}
+
+PartFrame frameFromJson(const Json& j) {
+    const PartFrame identity;
+    if (!j.isObject()) return identity;
+    const Json& a = j["axes"];
+    const Json& o = j["origin"];
+    if (!a.isArray() || a.size() != 9 || !o.isArray() || o.size() != 3 || !j["scale"].isNumber()) return identity;
+    PartFrame f;
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) {
+            const Json& v = a[size_t(c * 3 + r)];
+            if (!v.isNumber()) return identity;
+            const double x = v.asNumber(0.0);
+            if (!std::isfinite(x) || std::abs(x) > 1.01) return identity;
+            f.axes[c][r] = float(x);
+        }
+    for (int i = 0; i < 3; ++i) {
+        const Json& v = o[size_t(i)];
+        if (!v.isNumber()) return identity;
+        const double x = v.asNumber(0.0);
+        if (!std::isfinite(x) || std::abs(x) > 1.0e9) return identity;
+        f.origin[i] = float(x);
+    }
+    const double scale = j["scale"].asNumber(1.0);
+    if (!std::isfinite(scale) || !(scale > 1.0e-6) || scale > 1.0e6) return identity;
+    f.scale = float(scale);
+    const glm::mat3 gram = glm::transpose(f.axes) * f.axes;
+    for (int i = 0; i < 3; ++i)
+        for (int k = 0; k < 3; ++k)
+            if (!(std::abs(gram[i][k] - (i == k ? 1.0f : 0.0f)) < 1e-3f)) return identity;
+    if (!(glm::determinant(f.axes) > 0.999f)) return identity;
+    const glm::vec3 x = glm::normalize(f.axes[0]);
+    const glm::vec3 z = glm::normalize(glm::cross(x, f.axes[1]));
+    f.axes = glm::mat3(x, glm::cross(z, x), z);
+    return f;
+}
+
 size_t countOf(const Json& j) {
     const double n = j.asNumber(-1);
     return n >= 0 && n < 4.0e9 ? size_t(n) : size_t(-1);
@@ -1064,6 +1116,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
             if (m.forgespherePreview) st.set("forgesphere_preview", true);
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
+        if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
         parts.push(std::move(st));
     }
     manifest.set("parts", std::move(parts));
@@ -1265,6 +1318,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (!readPaintLayers(r, sj["paint_layers"], s.mesh, error)) return false;
             if (!readTexture(r, sj["texture"], s.mesh, error)) return false;
             if (!readSubdiv(r, sj["subdiv"], s.mesh, error, version < 5)) return false;
+            s.mesh.frame = frameFromJson(sj["frame"]);
             s.mesh.rebuildTopology();
             s.finishBvh();
             r.parallelReads = true;
