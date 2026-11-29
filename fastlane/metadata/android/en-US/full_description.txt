@@ -1,0 +1,12 @@
+SculptForge is a free, open-source app for sculpting 3D models. This is its early Android build: the same program as on Linux, macOS and Windows, made for tablets, phones and Chromebooks.
+
+Sculpt with a finger or a stylus (pressure is used), turn, pan and zoom the model with two fingers, undo and redo, and save and open projects. It starts from a ready-made starter mesh, so you can begin shaping at once.
+
+What to know:
+- It is early: expect rough edges. A tablet layout of its own is still coming.
+- Needs Android 9 or later and OpenGL ES 3.2 (most tablets since about 2018). Builds for arm64 phones and tablets.
+- Works offline. Your projects stay on your device in the app's own storage (Android/data/org.sculptforge.app/files/Projects); nothing is backed up to the cloud and there is no account.
+- No ads, no tracking, no analytics.
+- Some desktop features are left out on Android: the plugin runtime, the live face feed and tools that run other programs.
+
+SculptForge is licensed under the GNU General Public License, version 3 or later. The source code, the issue tracker and the build instructions are on GitHub.
