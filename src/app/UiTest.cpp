@@ -2068,6 +2068,18 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "startup_splash_open") return app_.splash_ ? 1.0 : 0.0;
     if (name == "main_window_hidden") return app_.mainWindowHidden_ ? 1.0 : 0.0;
     if (name == "backface_culling") return app_.renderSettings_.backfaceCulling ? 1.0 : 0.0;
+    if (name == "panel_scroll_y" || name == "panel_scroll_max") { // the first panel window's body (panel_drag_bar)
+        for (App::PanelWindow& p : app_.panelWindows_) {
+            if (!p.ctx) continue;
+            ImGuiContext* main = ImGui::GetCurrentContext();
+            ImGui::SetCurrentContext(p.ctx);
+            ImGuiWindow* win = ImGui::FindWindowByName("##panelbody");
+            const double v = !win ? -1.0 : name == "panel_scroll_y" ? double(win->Scroll.y) : double(win->ScrollMax.y);
+            ImGui::SetCurrentContext(main);
+            return v;
+        }
+        return -1.0;
+    }
     if (name == "detached_panels") return double(app_.panelWindows_.size()); // in windows of their own (PanelWindows.cpp)
     if (name == "floor_grid") return app_.renderSettings_.floorGrid ? 1.0 : 0.0;
     if (name == "floor_height") return double(app_.renderSettings_.floorHeight); // (the visible Parts' lowest point)
@@ -2521,7 +2533,7 @@ enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
-    DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
+    PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
@@ -2644,7 +2656,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_tap", StepVerb::PenTap},
         {"pen_button", StepVerb::PenButton},
         {"pen_hover", StepVerb::PenHover}, {"pen_move", StepVerb::PenMove},
-        {"pen_enter", StepVerb::PenEnter},
+        {"pen_enter", StepVerb::PenEnter}, {"panel_drag_bar", StepVerb::PanelDragBar},
         {"pen_drag", StepVerb::PenDrag},
         {"pen_pressure", StepVerb::PenPressure},
         {"sdl_pen_mouse", StepVerb::SdlPenMouse},
@@ -3824,6 +3836,105 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             return true;
         });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::PanelDragBar: {
+        // panel_drag_bar ID mouse|pen [SECONDS]: opens the palette ID in a window of its own (as SF_BENCH_PANELS does, offscreen
+        // too), presses its scroll bar and drags it to the bottom with SDL events for that window, the way its own event path
+        // gets them; panel_scroll_y and panel_scroll_max read the result. The window is made short first, so the body scrolls.
+        // panel_drag_bar ID close: back in the main window.
+        if (!need(2)) return false;
+        const std::string id = w[1];
+        if (w.size() > 2 && w[2] == "close") {
+            run([this, id] {
+                app_.dockPanel(id);
+                app_.benchPanels_ = false;
+            });
+            wait(0.1f);
+            break;
+        }
+        const bool pen = w.size() > 2 && w[2] == "pen";
+        const float seconds = num(3, 0.5f);
+        struct Drag {
+            int phase = 0, frames = 0;
+            float x = 0, y0 = 0, y1 = 0;
+        };
+        auto d = std::make_shared<Drag>();
+        steps_.push_back([this, line, id, pen, seconds, d](float) {
+            if (d->frames == 0 && d->phase == 0 && !app_.findPanel(id)) {
+                app_.benchPanels_ = true;
+                app_.detachPanel(id);
+            }
+            App::PanelWindow* p = app_.findPanel(id);
+            if (!p || !p->window) {
+                fail(line, "no panel window " + id);
+                return true;
+            }
+            const auto body = [&] {
+                ImGuiContext* main = ImGui::GetCurrentContext();
+                ImGui::SetCurrentContext(p->ctx);
+                ImGuiWindow* win = ImGui::FindWindowByName("##panelbody");
+                ImRect bar = win ? ImGui::GetWindowScrollbarRect(win, ImGuiAxis_Y) : ImRect();
+                const bool ok = win && win->ScrollbarY;
+                ImGui::SetCurrentContext(main);
+                return std::pair<bool, ImRect>(ok, bar);
+            };
+            const auto send = [&](SDL_EventType type, float x, float y) {
+                SDL_Event e{};
+                e.type = type;
+                const Uint64 now = SDL_GetTicksNS();
+                if (type == SDL_EVENT_PEN_MOTION) {
+                    e.pmotion.timestamp = now, e.pmotion.windowID = p->windowId, e.pmotion.which = 1, e.pmotion.x = x, e.pmotion.y = y;
+                } else if (type == SDL_EVENT_PEN_DOWN || type == SDL_EVENT_PEN_UP) {
+                    e.ptouch.timestamp = now, e.ptouch.windowID = p->windowId, e.ptouch.which = 1, e.ptouch.x = x, e.ptouch.y = y;
+                    e.ptouch.down = type == SDL_EVENT_PEN_DOWN;
+                } else if (type == SDL_EVENT_MOUSE_MOTION) {
+                    e.motion.timestamp = now, e.motion.windowID = p->windowId, e.motion.which = 1, e.motion.x = x, e.motion.y = y;
+                    e.motion.state = SDL_BUTTON_LMASK;
+                } else {
+                    e.button.timestamp = now, e.button.windowID = p->windowId, e.button.which = 1, e.button.x = x, e.button.y = y;
+                    e.button.button = SDL_BUTTON_LEFT, e.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN, e.button.clicks = 1;
+                }
+                app_.panelWindowEvent(e);
+            };
+            if (d->phase == 0) { // a short window, then a frame or two to lay it out
+                if (d->frames == 0) SDL_SetWindowSize(p->window, 320, 240);
+                app_.drawPanelWindows(true);
+                if (++d->frames < 4) return false;
+                const auto [ok, bar] = body();
+                if (!ok) {
+                    fail(line, "the panel body has no scroll bar (a window too tall for its content?)");
+                    return true;
+                }
+                d->x = (bar.Min.x + bar.Max.x) * 0.5f;
+                d->y0 = bar.Min.y + 12.0f; // on the grab, which starts at the top
+                d->y1 = bar.Max.y - 4.0f;
+                send(pen ? SDL_EVENT_PEN_MOTION : SDL_EVENT_MOUSE_MOTION, d->x, d->y0); // (the pointer arrives first, as a hand's does)
+                app_.drawPanelWindows(true);
+                d->phase = 1;
+                d->frames = 0;
+                return false;
+            }
+            if (d->phase == 1) {
+                app_.drawPanelWindows(true);
+                if (++d->frames < 3) return false;
+                send(pen ? SDL_EVENT_PEN_DOWN : SDL_EVENT_MOUSE_BUTTON_DOWN, d->x, d->y0);
+                app_.drawPanelWindows(true);
+                app_.drawPanelWindows(true);
+                d->phase = 2;
+                d->frames = 0;
+                return false;
+            }
+            const float k = std::min(float(++d->frames) / std::max(1.0f, seconds * 20.0f), 1.0f); // (about 20 steps a second)
+            send(pen ? SDL_EVENT_PEN_MOTION : SDL_EVENT_MOUSE_MOTION, d->x, d->y0 + (d->y1 - d->y0) * k);
+            app_.drawPanelWindows(true);
+            SDL_Delay(5);
+            if (k < 1.0f) return false;
+            app_.drawPanelWindows(true);
+            send(pen ? SDL_EVENT_PEN_UP : SDL_EVENT_MOUSE_BUTTON_UP, d->x, d->y1);
+            app_.drawPanelWindows(true);
+            return true;
+        });
         break;
     }
     case StepVerb::Release: {

@@ -2585,6 +2585,7 @@ private:
         bool shown = false;
         int cursor = 0; // its ImGui's mouse cursor after its last frame
         int frames = 0; // drawn so far
+        PanelPen pen;   // the pen in this window (UiLayout.h): ImGui's mouse stays on it
     };
     std::vector<PanelWindow> panelWindows_;
     std::vector<PanelPlacement> panelPlacements_; // where each panel window was (panels.json)
