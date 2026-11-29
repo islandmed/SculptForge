@@ -1074,6 +1074,20 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly_dyntopo COMMAND sculptforge_tests --nightly dyntopo)
   set_tests_properties(sculptforge_tests_nightly_dyntopo PROPERTIES LABELS nightly_area TIMEOUT 1800
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # Dynamic fold / needle / fan scenes (#244) with every guard, then with each guard off on its own: the per-guard table behind the
+  # fix (one ctest entry each, so none runs past the PC watchdog's 10 min).
+  foreach(guard IN ITEMS "" split needle edge)
+    set(name sculptforge_tests_nightly_dyn_fold)
+    if(NOT guard STREQUAL "")
+      set(name ${name}_no${guard})
+    endif()
+    add_test(NAME ${name} COMMAND sculptforge_tests --nightly dyn_fold_needle_each)
+    set_tests_properties(${name} PROPERTIES LABELS nightly_area TIMEOUT 1200
+                         ENVIRONMENT "SF_DYN_GUARDS_OFF=${guard};TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  endforeach()
+  add_test(NAME sculptforge_tests_nightly_dyn_fold_long COMMAND sculptforge_tests --nightly dyn_fold_needle_long)
+  set_tests_properties(sculptforge_tests_nightly_dyn_fold_long PROPERTIES LABELS nightly_area TIMEOUT 1800
+                       ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
