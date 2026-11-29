@@ -615,7 +615,7 @@ constexpr Entry kKorean[] = {
     {"Levels", "레벨"},
     {"Cleanup", "정리"},
     {"Resolution (no levels)", "해상도 (레벨 없음)"},
-    {"No subdivision levels - Add Level adds them", "세분화 레벨 없음 - Add Level로 추가합니다"},
+    {"No subdivision levels - Add Level adds them", "세분화 레벨 없음: 레벨 추가"},
     {"Remove levels %d to %d and the detail sculpted on them?", "%d에서 %d까지의 레벨 및 여기에 스컬프트된 디테일을 제거하시겠습니까?"},
     {"Remove levels 1 to %d? Level %d becomes the base mesh.", "1에서 %d까지의 레벨을 제거하시겠습니까? 레벨 %d이(가) 기본 메시가 됩니다."},
     {"Add Level", "레벨 추가"},
