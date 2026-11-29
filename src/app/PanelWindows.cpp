@@ -9,6 +9,7 @@
 
 #include "app/Demo.h"
 #include "app/I18n.h"
+#include "app/ItemNotes.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
@@ -148,6 +149,7 @@ void App::detachPanel(const std::string& id, bool restoring) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; // updateMouseCursor sets the one system cursor
+    ui::ConfigureDebugPopups(io, ui::StrictDebugPopups());
     ImGui_ImplSDL3_InitForOpenGL(window, glContext_);
     // The main context's OpenGL3 renderer (shader, font texture): borrowed, handed back in dockPanel.
     io.BackendRendererUserData = mainIo.BackendRendererUserData;

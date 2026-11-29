@@ -316,6 +316,9 @@
 //                            Panel ("palette/section/label") in --ui-out/NAME. EXCLUDED (relative to the script) lists the ones that
 //                            may not be, "palette/section/label  # reason" per line: a gap not listed fails
 //                            (tests/ui/shelf_every_control.sfui)
+//   sweep_ids                open every palette with all its sections, then each floating panel (Help, About, Brush Lab, UV
+//                            Editor, ...) for a few frames: any two items sharing an ID fail the test, as in every script (the
+//                            list is named in the log; SF_ID_CONFLICTS_LIST=1 lists them all and goes on). tests/ui/sweep_ids.sfui
 //   action ID                run a registry action as its key, shelf tile or the command palette would
 //   dialog_answer PATH|cancel   what the next file or folder dialog answers (none ever opens from a script:
 //                            NativeDialog.h; PATH relative to the script); values dialogs_requested (dialogs and URLs
@@ -1577,6 +1580,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (const std::string& c : cut) std::fprintf(stderr, "clipped label: %s\n", c.c_str());
         return double(cut.size());
     }
+    if (name == "id_conflicts") return double(idConflictsSeen_.size()); // items that shared an ID in this run (named in the log)
     if (name == "offscreen_items") { // items drawn past the window's edge last frame (#105); names them in the log
         const std::vector<std::string> off = Demo::offscreenItems();
         for (const std::string& o : off) std::fprintf(stderr, "offscreen: %s\n", o.c_str());
@@ -2494,7 +2498,7 @@ enum class StepVerb { None,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, Wait, WaitReal,
     WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -2599,6 +2603,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"dump_shortcuts", StepVerb::DumpShortcuts},
         {"dump_ui", StepVerb::DumpUi},
         {"audit_pins", StepVerb::AuditPins},
+        {"sweep_ids", StepVerb::SweepIds},
         {"snapshot", StepVerb::Snapshot},
         {"interactive_strokes", StepVerb::InteractiveStrokes},
         {"mark_view", StepVerb::MarkView},
@@ -4803,6 +4808,57 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::SweepIds: {
+        // Every palette (its drop-down, all sections open), then the floating panels, a few frames each. Demo::reportIdConflicts
+        // (every frame of every script) does the failing; this only draws what a script would not open one by one.
+        struct Sweep {
+            size_t at = 0;
+            int frames = -1;
+            std::vector<std::string> palettes;
+        };
+        auto st = std::make_shared<Sweep>();
+        steps_.push_back([this, line, st](float) {
+            const std::vector<std::pair<const char*, bool*>> panels = {
+                {"Help", &app_.showHelp_},          {"About", &app_.showAbout_},        {"Brush Lab", &app_.showBrushLab_},
+                {"UV Editor", &app_.showUvEditor_}, {"Garments", &app_.showGarments_},  {"Brush gallery", &app_.showBrushGallery_},
+                {"Generate 3D", &app_.showImageTo3D_}};
+            if (st->palettes.empty()) {
+                int count = 0;
+                const PaletteDef* list = palettes(count);
+                for (int i = 0; i < count; ++i)
+                    if (std::string(list[i].id) != "mypanel") st->palettes.push_back(list[i].id);
+                app_.pinAuditOpenAll_ = true;
+            }
+            const size_t total = st->palettes.size() + panels.size();
+            if (st->at < total) {
+                const bool isPalette = st->at < st->palettes.size();
+                if (st->frames < 0) {
+                    if (isPalette) {
+                        app_.removePaletteFromTrays(st->palettes[st->at]); // (a palette in a tray is not drawn in its drop-down)
+                        app_.dropdown_ = st->palettes[st->at];
+                        app_.openDropdown_ = true;
+                    } else {
+                        *panels[st->at - st->palettes.size()].second = true;
+                    }
+                    st->frames = 0;
+                    return false;
+                }
+                if (++st->frames < 4) return false;
+                if (isPalette) {
+                    if (app_.dropdown_ != st->palettes[st->at]) fail(line, "the drop-down of palette " + st->palettes[st->at] + " did not open");
+                    app_.dropdown_.clear();
+                } else {
+                    *panels[st->at - st->palettes.size()].second = false;
+                }
+                st->at++;
+                st->frames = -1;
+                return false;
+            }
+            app_.pinAuditOpenAll_ = false;
+            return true;
+        });
+        break;
+    }
     case StepVerb::AuditPins: {
         if (!need(2)) return false;
         const std::string name = w[1], excluded = w[2];
@@ -6110,7 +6166,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         lineText_ = line;
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
-            static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins"};
+            static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
             if (skipped.count(verb) || verb.rfind("expect", 0) == 0) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;

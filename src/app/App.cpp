@@ -41,6 +41,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/ItemNotes.h"
+#include "core/BuildStamp.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
@@ -319,6 +320,11 @@ bool App::init(const AppOptions& options) {
     ImGui::CreateContext();
     ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
+    // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).
+    const bool strictPopups = !options.uiTest.empty() || *devCommit() != '\0';
+    ui::SetStrictDebugPopups(strictPopups);
+    ui::ConfigureDebugPopups(io, strictPopups);
+    ui::itemNotes().checkIds = !options.uiTest.empty(); // a UI test fails on an ID two items share (Demo::update)
     if (const std::string pref = userDataDir(); !pref.empty()) {
         iniPath_ = pref + "imgui.ini";
         io.IniFilename = iniPath_.c_str();
@@ -4500,6 +4506,7 @@ void App::pollBrushRequest() {
 }
 
 void App::drawRecipeEditor(BrushRecipe& recipe) {
+    ImGui::PushID("recipe"); // its own ID scope: "Front faces only" here and in the brush panel are two items (tpqz.draw, 0.14.5)
     char name[64];
     std::snprintf(name, sizeof name, "%s", recipe.name.c_str());
     ImGui::SetNextItemWidth(-1);
@@ -4545,6 +4552,7 @@ void App::drawRecipeEditor(BrushRecipe& recipe) {
     if (ImGui::Button(tr("Install .sfbrush..."), ImVec2(half, 0)))
         sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::LoadBrush)], window_, kBrushFilters, 2,
                                nullptr, false);
+    ImGui::PopID();
 }
 
 bool App::beginPanel(const char* name, bool* open, float width) {

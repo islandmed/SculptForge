@@ -1,0 +1,19 @@
+# The brush recipe editor beside the brush panel (tpqz.draw, 0.14.5): "Front faces only" in the panel and in "Edit recipe" were one ID,
+# and Dear ImGui showed its "conflicting ID" popup over the panel when the pointer was on either. Any two items sharing an ID fail a
+# script (Demo::reportIdConflicts); this one opens the editor with a custom brush and rests the pointer on each pair, at 1440 px.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+run brush_create name="Test Slab" depth=0.4
+wait 0.1                                      # (the switch is picked up on the next frame)
+click "Brush##palette.brush"
+click "Edit recipe: Test Slab##brush.recipe"
+expect_value id_conflicts == 0
+hover "Front faces only"
+wait 0.3
+expect_value id_conflicts == 0
+shot recipe-editor
+hover "Connected only##draw.connected_only"
+wait 0.3
+hover "View falloff##draw.view_falloff"
+wait 0.3
+expect_value id_conflicts == 0

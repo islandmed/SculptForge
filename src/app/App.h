@@ -3775,7 +3775,7 @@ private:
     void tabletDeviceEvent(const SDL_Event& e); // a tablet plugged in or out while running (TabletHotplug)
     void tabletNote(TabletHotplug::Note note, const std::string& name);
     const char* pressureStatus() const; // "Pressure: on" / "not detected" (Preferences > Input and > Tablet)
-    void drawPressureStatus();          // ... with the troubleshooting link
+    void drawPressureStatus(const char* scope); // (scope: its owner section, both can be on one screen)          // ... with the troubleshooting link
     void drawTabletDiagnostics();       // Preferences > Tablet > Troubleshooting details, Copy details
     std::string tabletReport() const;   // ... the text it copies (core penReport)
     PenPressureTracker penTracker_;
