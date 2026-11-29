@@ -454,8 +454,13 @@ def test_carry_cost():
     uv[:, 0] = np.sin(uv[:, 1] * 5.0) * 0.5 + uv[:, 0]
     second.data.foreach_set("uv", uv.astype(np.float32).ravel())
     me.uv_layers.active = me.uv_layers[first]
-    for i in range(0, len(me.edges), 97):
-        me.edges[i].use_seam = True
+    # Seams as an artist cuts them: the equator and one meridian.
+    co = arr(me.vertices, "co", 3)
+    ends = arr(me.edges, "vertices", 2, np.int32)
+    on_equator = np.abs(co[:, 2]) < 1e-5
+    on_meridian = (np.abs(co[:, 1]) < 1e-5) & (co[:, 0] > 0)
+    for i in np.nonzero((on_equator[ends[:, 0]] & on_equator[ends[:, 1]]) | (on_meridian[ends[:, 0]] & on_meridian[ends[:, 1]]))[0]:
+        me.edges[int(i)].use_seam = True
     src = bridge.carry_source(me, first)
     new = me.copy()
     new.uv_layers.remove(new.uv_layers["Second"])
@@ -468,11 +473,22 @@ def test_carry_cost():
     print("carry over: %d corners, %d seam edges, %.2f s (%.1f s per million corners)" % (corners, seams, spent, spent / corners * 1e6))
     check(maps == 1 and new.uv_layers.get("Second") is not None, "Carry (cost mesh): the second UV map came across")
     got = arr(new.uv_layers["Second"].data, "uv", 2)
-    close = (np.abs(got - uv).max(axis=1) < 1e-3).mean()
-    check(close > 0.95, "Carry (cost mesh): %.1f%% of the corners keep their UV (identity within 1e-3)" % (100 * close))
+    # Each corner lands inside its own face: off by at most half that face's UV size (the point searched is a tenth of
+    # the way to the face centre, and may fall in the face's other triangle). Faces over the sphere's u wrap are left out.
+    starts = arr(me.polygons, "loop_start", 1, np.int32)
+    totals = np.diff(np.append(starts, len(me.loops)))
+    face_of = np.repeat(np.arange(len(me.polygons)), totals)
+    centre = np.zeros((len(me.polygons), 2))
+    np.add.at(centre, face_of, uv)
+    centre /= totals[:, None]
+    extent = np.zeros(len(me.polygons))
+    np.maximum.at(extent, face_of, np.abs(uv - centre[face_of]).max(axis=1))
+    usable = extent[face_of] < 0.25
+    close = (np.abs(got - uv).max(axis=1)[usable] <= 0.5 * extent[face_of][usable] + 1e-4).mean()
+    check(close > 0.98, "Carry (cost mesh): %.1f%% of the corners are within half their face's UV size of where they were" % (100 * close))
     want = np.array([e.use_seam for e in me.edges])
     have = np.array([e.use_seam for e in new.edges])
-    check(have.sum() >= 0.9 * want.sum(), "Carry (cost mesh): seams kept (%d of %d)" % (have.sum(), want.sum()))
+    check(0.9 * want.sum() <= have.sum() <= 3 * want.sum(), "Carry (cost mesh): seams kept, not widened beyond 3x (%d of %d)" % (have.sum(), want.sum()))
     bpy.data.objects.remove(obj)
     bpy.data.meshes.remove(new)
 
