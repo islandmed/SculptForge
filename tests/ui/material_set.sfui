@@ -1,0 +1,80 @@
+# Material sets (core/MaterialSet.h): a PBR texture set worn by a Part without UVs, shown by triplanar projection in the
+# PBR view. The set is made here (matset_fixture: a colour ramp, a roughness ramp, a tilted OpenGL normal map, a flat
+# height) and imported into the run's library; the shader's colour is compared pixel by pixel with the CPU reference
+# (matset_check: the same arithmetic the bake uses) on a sphere and on a cube, whose smooth corner normals sweep through
+# every blend; then apply / set / remove with undo, the GPU copy freed when nobody wears the set, save / open, and Bake
+# to texture into a Part with UVs (a Fill layer, one undo step, the set taken off).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+expect_value material_sets_gpu == 0
+matset_fixture tile=1.5
+run viewport_shading mode=pbr
+wait_value environment_pending == 0
+wait 0.3
+expect_value material_sets_gpu == 1
+# The shader against the reference: a seam at a plane border would show as pixels far past the 99th percentile.
+matset_check mean=3 p99=12
+camera 25 10
+wait 0.3
+shot material-set-sphere
+run material_set action=info name=fixture_set
+# The cube (a Part of its own, the sphere hidden so only the cube is in the picture): the smooth normals at its corners
+# run through every plane's blend.
+run part_append type=cube
+run part_visibility index=0 visible=false
+run material_set action=apply name=fixture_set tile_scale=1.5
+wait 0.3
+matset_check mean=3 p99=12
+shot material-set-cube
+run part_visibility index=0 visible=true
+
+# apply / set / remove: one undo step each, the GPU copy stays while any Part wears the set.
+run material_set action=set rotation=45 blend=8
+expect_status "rotation 45"
+run undo
+run material_set action=remove
+wait 0.3
+expect_value material_sets_gpu == 1
+run part_select index=0
+run material_set action=remove
+wait 0.3
+expect_value material_sets_gpu == 0
+run undo
+wait 0.3
+expect_value material_sets_gpu == 1
+run redo
+wait 0.3
+expect_value material_sets_gpu == 0
+run material_set action=apply name=fixture_set
+
+# Saved with the project, read back.
+run save_project path=sf_ui_material_set.sfproj
+run new_sphere subdivisions=2
+wait 0.3
+expect_value material_sets_gpu == 0
+run open_project path=sf_ui_material_set.sfproj
+wait 0.3
+expect_value material_sets_gpu == 1
+
+# Bake to texture: UVs and a texture first; the set becomes a Fill layer and leaves the Part.
+run uv_auto resolution=1024
+wait_value auto_uv_running == 0 120
+run texture_create size=1024
+expect_value fill_layers == 0
+run material_set action=bake
+expect_status "Baked"
+expect_value fill_layers == 1
+# (the Mesh Maps bake in the background; the projected layer fills in when they land)
+wait_value mesh_maps_busy == 0 300
+wait 0.3
+expect_value material_sets_gpu == 0
+run undo
+expect_value fill_layers == 0
+wait 0.3
+expect_value material_sets_gpu == 1
+run redo
+expect_value fill_layers == 1
+wait 0.3
+shot material-set-baked
+run material_set action=delete name=fixture_set
+expect_value material_sets_gpu == 0

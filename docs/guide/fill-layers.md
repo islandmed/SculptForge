@@ -103,6 +103,34 @@ active Part's Fill layers with `material_recipe action=save name="My Rust" path=
 another Part with `material_recipe path=my_rust.sfmaterial`. The built-in recipes are files of the same kind in
 the source code's `assets/materials` folder.
 
+## Material sets: texture sets on sculpts without UVs
+
+A material set is a folder of PBR images (base colour, roughness, metallic, normal, height, ambient occlusion,
+emissive, opacity; PNG, 8 or 16 bit) laid on a Part without any UVs: the images are projected along the Part's three
+axes and blended by how much each surface faces them (triplanar projection), in the Part's own space, so the
+material follows the Part when you move it. The PBR view (**Render > Materials > Viewport Shading > PBR**) shows it with the
+environment, lights and shadows; normal maps keep their relief on every side, and a height image adds its slope to the
+normal.
+
+Import a set with `material_set action=import path=<folder>`: each file's channel is read from its name
+(`basecolor` / `albedo` / `diffuse` / `col`, `roughness` / `rough`, `metallic` / `metal`, `normal` / `nrm` / `nor` with
+`_gl` or `_dx` for the green direction, `height` / `disp`, `ao` / `occlusion`, `emissive` / `emission`, `opacity` /
+`alpha`; any case). Files that don't say which channel they are, or that name two, are listed and left out, never
+guessed. Images above 2048 px a side are stored at 2048 px (the note says so); a set is at most 256 MB decoded. The
+set goes into your library folder (`materials/<id>/` beside your brushes), as a `set.sfmaterial` file (version 2 of
+the recipe format) with its PNGs.
+
+`material_set action=apply name=<set> tile_scale=1.5 rotation=0 blend=4` puts a set on the active Part (one undo
+step): the tile scale is how many scene units one tile of the images spans, the rotation turns the images, the blend
+goes from 1 (soft) to 16 (hard) where two projections meet. `action=set` changes those on the Part, `action=remove`
+takes the set off.
+
+When the Part has UVs and a texture, **Bake to texture** (`material_set action=bake`) lays the set into the Part's
+paint channels as one Fill layer (colour, roughness, metallic, AO, opacity, the normal with the height folded in, and
+emissive when the set has one) and takes the set off the Part, in one undo step: from there it paints, layers,
+exports (glTF, Export Maps) and saves like any Fill layer. A projected Fill layer keeps the set's id and projection
+in the project; the baked result is saved with it, so a machine without that set still shows it.
+
 ## Projects
 
 Fill layers are saved with the project (format 7): their settings and painted masks, and their last result, so
@@ -114,6 +142,8 @@ are baked again when a Fill layer needs them.
 | Command | What it does |
 | --- | --- |
 | `material_recipe name=worn_metal` | Lay a recipe on the active Part (`action=list`, `action=save path=...`, `path=file`) |
+| `material_set action=import path=<folder>` | Import a PBR texture set into the library (`name=`, `normal_green=up|down` when the normal file's name doesn't say) |
+| `material_set action=apply name=<set> tile_scale=1.5` | Wear a set on the active Part by triplanar projection (`rotation`, `blend`; `action=set` changes them, `action=remove`, `action=bake`, `action=list`, `action=info`, `action=delete`) |
 | `fill_layer generator=edge_wear color=#e0e0e8 metallic=1 level=0.6` | Add a Fill layer (`action=add` is the default) |
 | `fill_layer action=effect generator=dirt blend=add` | Add a mask effect to the active Fill layer (`effect=1 level=0.4` edits one) |
 | `fill_layer action=remove_effect effect=1` | Remove a mask effect |

@@ -59,6 +59,9 @@ uniform int uPrimBase; // >= 0: this cluster's first drawn triangle (clusters dr
 flat out int vPrimBase;
 #endif
 out vec4 vNormalCurv; // view-space normal, curvature
+#ifdef MATSET
+out vec3 vObjPos; // the mesh-space position (a material set projects in it: it follows the Part when moved)
+#endif
 #ifdef FLAT
 out vec3 vViewPos;
 #endif
@@ -213,6 +216,9 @@ void main() {
 #endif
     vec4 p = uView * vec4(world, 1.0);
     vNormalCurv = vec4(mat3(uView) * (uNormalFix * normal), curvature);
+#ifdef MATSET
+    vObjPos = world;
+#endif
 #ifdef FLAT
     vViewPos = p.xyz;
 #endif
@@ -323,6 +329,9 @@ uniform int uNormalFlipY;     // 1: DirectX convention (green down)
 #else
 #ifndef MICRO
 in vec4 vNormalCurv;
+#endif
+#ifdef MATSET
+in vec3 vObjPos;
 #endif
 #ifdef FLAT
 in vec3 vViewPos;
@@ -636,6 +645,55 @@ vec3 pbrShade(vec3 albedo, vec3 n, vec3 v, float rough, float metal, float ao, f
     return ((diffuse * ao + spec * specOcc + direct) * cavity + emissive) * exp2(uExposure);
 }
 #endif
+)" R"(
+#ifdef MATSET
+// A material set (core/MaterialSet.h) by triplanar projection in mesh space: the same arithmetic as
+// sf::sampleTriplanar (core/TextureProjection.cpp), which the bake uses and a test compares these pixels with. The
+// three planes' right-handed frames (U x V = the plane's normal: the images read the right way round from outside on
+// every side), weights |n|^sharpness, each plane's tangent-space normal reoriented onto the surface ("whiteout": its
+// slope added to the normal's components along the plane, the height weighted by the facing) and the blend renormalised.
+uniform sampler2D uSetColor;    // sRGB
+uniform sampler2D uSetOrm;      // AO, roughness, metallic, opacity
+uniform sampler2D uSetNormal;   // tangent space, green up
+uniform sampler2D uSetEmissive; // sRGB
+uniform vec4 uSetParams;        // 1 / tile scale, cos(rotation), sin(rotation), blend sharpness
+uniform int uSetHasEmissive;
+uniform mat4 uView;             // (the vertex shader's: view x the Part's placement)
+struct SetSample {
+    vec3 color;
+    vec4 orm;
+    vec3 emissive;
+    vec3 normal;
+};
+SetSample sampleSet(vec3 p, vec3 n) {
+    vec3 sgn = vec3(n.x < 0.0 ? -1.0 : 1.0, n.y < 0.0 ? -1.0 : 1.0, n.z < 0.0 ? -1.0 : 1.0);
+    vec3 U[3], V[3], N[3];
+    U[0] = vec3(0.0, 0.0, -sgn.x); V[0] = vec3(0.0, 1.0, 0.0);  N[0] = vec3(sgn.x, 0.0, 0.0);
+    U[1] = vec3(sgn.y, 0.0, 0.0);  V[1] = vec3(0.0, 0.0, -1.0); N[1] = vec3(0.0, sgn.y, 0.0);
+    U[2] = vec3(sgn.z, 0.0, 0.0);  V[2] = vec3(0.0, 1.0, 0.0);  N[2] = vec3(0.0, 0.0, sgn.z);
+    vec3 w = pow(abs(n), vec3(uSetParams.w));
+    w /= max(w.x + w.y + w.z, 1e-12);
+    float cs = uSetParams.y, sn = uSetParams.z;
+    SetSample s;
+    s.color = vec3(0.0);
+    s.orm = vec4(0.0);
+    s.emissive = vec3(0.0);
+    s.normal = vec3(0.0);
+    for (int i = 0; i < 3; ++i) { // (every plane is sampled: a branch on w would leave the texture lookups' derivatives undefined)
+        vec2 q = vec2(dot(p, U[i]), dot(p, V[i])) * uSetParams.x;
+        vec2 uv = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
+        s.color += texture(uSetColor, uv).rgb * w[i];
+        s.orm += texture(uSetOrm, uv) * w[i];
+        if (uSetHasEmissive == 1) s.emissive += texture(uSetEmissive, uv).rgb * w[i];
+        vec3 t = texture(uSetNormal, uv).xyz * 2.0 - 1.0;
+        vec2 slope = vec2(cs * t.x + sn * t.y, -sn * t.x + cs * t.y);
+        vec3 tn = vec3(slope.x + dot(n, U[i]), slope.y + dot(n, V[i]), abs(t.z) * dot(n, N[i]));
+        s.normal += (tn.x * U[i] + tn.y * V[i] + tn.z * N[i]) * w[i];
+    }
+    s.normal = dot(s.normal, s.normal) > 1e-12 ? normalize(s.normal) : n;
+    return s;
+}
+#endif
 void main() {
 #ifdef MICRO
     microFetch();
@@ -685,6 +743,14 @@ void main() {
 #ifndef FLAT
     if (!gl_FrontFacing && uTwoSided == 1) n = -n;
 #endif
+#ifdef MATSET
+    // The set in mesh space: uView carries the view and the Part's placement (a rotation and an even scale), so its
+    // transpose turns the view-space normal back; the sampled normal goes the other way.
+    vec3 nObj = normalize(transpose(mat3(uView)) * n);
+    SetSample setS = sampleSet(vObjPos, nObj);
+    if (uGroups == 0 && uChecker == 0) albedo = tint = (uPaint == 1 ? V_COLOR : vec3(1.0)) * setS.color;
+    n = normalize(mat3(uView) * setS.normal);
+#endif
     gShadeN = n;
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
         vec3 c = albedo;
@@ -705,6 +771,12 @@ void main() {
             metal = orm.b;
         }
         if (uHasEmissive == 1) emissive = texture(uEmissiveTex, vUv).rgb;
+#endif
+#ifdef MATSET
+        ao = setS.orm.r;
+        rough = setS.orm.g;
+        metal = setS.orm.b;
+        emissive = setS.emissive;
 #endif
         vec3 c = toneMapped(pbrShade(albedo, n, v, rough, metal, ao, curvature, emissive));
         if (uShowMask == 1) c = maskTint(c, V_MASK);
@@ -1325,7 +1397,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
     // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
     if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
-    MeshProgram& p = programs_[features & 255];
+    MeshProgram& p = programs_[features & 511];
     if (p.id) return &p;
     const auto simpler = [&]() -> const MeshProgram* {
         const int next = simplerMeshFeatures(features);
@@ -1343,6 +1415,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (features & kFlat) prefix += "#define FLAT\n";
     if ((features & kGhost) && !(features & kMicro)) prefix += "#define GHOST\n";
     if (features & kPbr) prefix += "#define PBR\n";
+    if ((features & kMatSet) && !(features & kMicro)) prefix += "#define MATSET\n";
     const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : kMeshVS), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
@@ -1425,6 +1498,14 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uClusterPrims"), 7);
     gl::Uniform1i(at("uOrmTex"), 8);
     gl::Uniform1i(at("uEmissiveTex"), 9);
+    // A material set (MATSET, never with a painted texture): its colour on the painted texture's unit, ORM and emissive
+    // on the PBR planes' units, the normal on 13.
+    gl::Uniform1i(at("uSetColor"), 4);
+    gl::Uniform1i(at("uSetOrm"), 8);
+    gl::Uniform1i(at("uSetEmissive"), 9);
+    gl::Uniform1i(at("uSetNormal"), 13);
+    p.setParams = at("uSetParams");
+    p.setHasEmissive = at("uSetHasEmissive");
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
     // different types on one unit fail every draw, and a micro mesh in the PBR view drew nothing at all. Its program has
     // no UVs or painted texture, so the environment and BRDF table go on their units (3, 4) there.
@@ -1671,13 +1752,69 @@ size_t Renderer::gpuBytes() const {
         total += size_t(std::popcount(s.pbrPlanes)) * size_t(s.textureW) * size_t(s.textureH) * 4 * 4 / 3;
         if (s.micro) total += s.micro->gpuBytes();
     }
+    return total + materialSetGpuBytes();
+}
+
+size_t Renderer::materialSetGpuBytes() const {
+    size_t total = 0;
+    for (const MaterialSetGpu& m : matSets_)
+        total += size_t(m.width) * size_t(m.height) * 4 * 4 / 3 * (m.emissive ? 4 : 3); // (with mipmaps)
     return total;
+}
+
+const Renderer::MaterialSetGpu* Renderer::ensureMaterialSet(const MaterialSetPlanes& planes) {
+    for (MaterialSetGpu& m : matSets_)
+        if (m.serial == planes.serial) {
+            m.used = true;
+            return &m;
+        }
+    if (planes.width <= 0 || planes.height <= 0 || planes.color.empty()) return nullptr;
+    MaterialSetGpu m;
+    m.serial = planes.serial;
+    m.width = planes.width;
+    m.height = planes.height;
+    m.used = true;
+    const auto upload = [&](GLuint& tex, const std::vector<uint8_t>& plane, bool srgb) {
+        if (plane.size() != size_t(planes.width) * size_t(planes.height) * 4) return;
+        gl::GenTextures(1, &tex);
+        gl::BindTexture(GL_TEXTURE_2D, tex);
+        gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, srgb ? GLint(GL_SRGB8_ALPHA8) : GLint(GL_RGBA8), planes.width, planes.height, 0, GL_RGBA,
+                       GL_UNSIGNED_BYTE, plane.data());
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR_MIPMAP_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(kRepeat));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(kRepeat));
+        gl::GenerateMipmap(GL_TEXTURE_2D);
+    };
+    upload(m.color, planes.color, true);
+    upload(m.orm, planes.orm, false);
+    upload(m.normal, planes.normal, false);
+    if (planes.hasEmissive()) upload(m.emissive, planes.emissive, true);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    noteGlError("a material set's upload");
+    matSets_.push_back(m);
+    return &matSets_.back();
+}
+
+void Renderer::freeMaterialSets(bool unusedOnly) {
+    for (auto it = matSets_.begin(); it != matSets_.end();) {
+        if (unusedOnly && it->used) {
+            ++it;
+            continue;
+        }
+        for (GLuint* t : {&it->color, &it->orm, &it->normal, &it->emissive})
+            if (*t) gl::DeleteTextures(1, t);
+        it = matSets_.erase(it);
+    }
+    frameMat_ = nullptr;
 }
 
 void Renderer::shutdown() {
     screenPass_.release();
     occlusion_.release();
     for (auto& s : slots_) freeSlot(s);
+    freeMaterialSets(false);
     for (Staging& st : persist_) {
         if (st.fence) gl::DeleteSync(st.fence);
         if (st.buffer) gl::DeleteBuffers(1, &st.buffer); // (unmaps it)
@@ -2065,6 +2202,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
     }
     drawList_.clear();
     proxyPending_ = false;
+    for (MaterialSetGpu& g : matSets_) g.used = false;
     std::vector<uint32_t> synced; // linked Parts (#94): one mesh, uploaded once (as the active one, if it's one of them)
     for (const SceneMesh& m : scene) {
         if (!m.visible || !m.mesh) continue; // hidden: keeps its dirty state until shown
@@ -2077,8 +2215,20 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             ms.overlay = first->active ? first->overlay : nullptr;
             sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model});
+        DrawItem item;
+        item.id = m.id;
+        item.active = m.active;
+        item.flat = m.flat;
+        item.moved = m.model != glm::mat4(1.0f);
+        item.model = m.model;
+        drawList_.push_back(item);
+        if (m.materialPlanes && m.pbr)
+            if (const MaterialSetGpu* g = ensureMaterialSet(*m.materialPlanes)) {
+                drawList_.back().matSerial = g->serial;
+                drawList_.back().matParams = m.materialParams;
+            }
     }
+    freeMaterialSets(true); // (a set nobody listed wears any more leaves the GPU)
 }
 
 // What turns normals (carried by the model's matrix as if it were a rotation and an even scale) into the true ones
@@ -2096,8 +2246,14 @@ glm::mat3 Renderer::normalFixFor(const glm::mat3& m) {
 }
 
 void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings) {
+    frameMat_ = nullptr;
+    frameMatParams_ = item.matParams;
+    if (item.matSerial)
+        for (const MaterialSetGpu& g : matSets_)
+            if (g.serial == item.matSerial) frameMat_ = &g;
     if (!item.moved) {
         drawSlot(s, item.active, item.flat, settings);
+        frameMat_ = nullptr;
         return;
     }
     const glm::mat4 view = frameView_;
@@ -2110,6 +2266,7 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
     frameCull_ = cull;
+    frameMat_ = nullptr;
 }
 
 // The packed vertices of dirtyRuns_ (all of them when `full`, which also sizes the buffer). A vertex that left
@@ -4638,20 +4795,24 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     }
     // The UV Editor's checker on the model.
     const bool checker = active && s.hasUvs && !s.texturedFailed && s.overlay && s.overlay->checker;
-    // A painted texture shows through the textured program (vertex paint still multiplies it).
-    const bool textured = s.hasUvs && !s.texturedFailed && ((s.paintTexture && settings.showVertexPaint && settings.showTexture) || checker);
     const bool pbr = settings.pbr() && envTexture_;
+    // A material set (core/MaterialSet.h) in the PBR view: the MATSET program samples it in mesh space, in place of the
+    // painted texture and its channels (Bake to texture turns it into those).
+    const MaterialSetGpu* matSet = pbr && frameMat_ && settings.showTexture ? frameMat_ : nullptr;
+    // A painted texture shows through the textured program (vertex paint still multiplies it).
+    const bool textured = !matSet && s.hasUvs && !s.texturedFailed && ((s.paintTexture && settings.showVertexPaint && settings.showTexture) || checker);
     // A baked normal map preview bends the shading normal (core/Bake.h), and in the PBR view the texture's
     // Normal / Height channels do (syncTexture's material normal, with tangents from syncNormalMap).
     const GLuint normalTex = s.normalTexture ? s.normalTexture : (pbr && textured ? s.matNormalTexture : 0);
-    const bool normalMapped = s.hasUvs && normalTex && s.hasTangents;
+    const bool normalMapped = !matSet && s.hasUvs && normalTex && s.hasTangents;
     const int groups = active && s.overlayColors                 ? 3
                        : active && settings.showFaceGroups && !s.overlayColors ? (s.hasGroups ? 1 : 2)
                                                                                : 0;
     // (Not through the textured program's geometry shader: those meshes are sculpted without the preview.)
     const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
-                         (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0);
+                         (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
+                         (matSet ? kMatSet : 0);
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
     const auto bind = [&](const MeshProgram* p) {
@@ -4691,6 +4852,21 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         gl::Uniform1i(p->normalFlipY, s.normalTexture && s.normalFlipGreen ? 1 : 0);
     }
     if (pbr) setPbrUniforms(*p, settings, textured, s);
+    if (matSet && p->setParams >= 0) {
+        gl::ActiveTexture(GL_TEXTURE4);
+        gl::BindTexture(GL_TEXTURE_2D, matSet->color);
+        gl::ActiveTexture(kTexture8);
+        gl::BindTexture(GL_TEXTURE_2D, matSet->orm);
+        gl::ActiveTexture(kTexture9);
+        gl::BindTexture(GL_TEXTURE_2D, matSet->emissive);
+        gl::ActiveTexture(GL_TEXTURE0 + 13);
+        gl::BindTexture(GL_TEXTURE_2D, matSet->normal);
+        const float a = glm::radians(frameMatParams_.rotation);
+        const glm::vec4 setParams(1.0f / std::max(frameMatParams_.tileScale, 1e-6f), std::cos(a), std::sin(a),
+                                  std::clamp(frameMatParams_.blendSharpness, 1.0f, 16.0f));
+        gl::Uniform4fv(p->setParams, 1, glm::value_ptr(setParams));
+        gl::Uniform1i(p->setHasEmissive, matSet->emissive ? 1 : 0);
+    }
     gl::ActiveTexture(kTexture7);
     gl::BindTexture(GL_TEXTURE_BUFFER, s.primTexture);
     gl::ActiveTexture(GL_TEXTURE1);

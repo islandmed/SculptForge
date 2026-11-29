@@ -2374,7 +2374,8 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "dialogs_requested") return double(dialogs::requested());
     if (name == "dialog_kind") return double(int(dialogs::lastKind()));
-    if (name == "render_coverage") return queryRender(name, known); // (UiTestRender.cpp)
+    if (name == "render_coverage" || name == "matset_error_mean" || name == "matset_error_p99" || name == "material_sets_gpu")
+        return queryRender(name, known); // (UiTestRender.cpp)
     return queryModes(name, known); // latched, sculpted ... (UiTestModes.cpp); sets known
 }
 

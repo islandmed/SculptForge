@@ -188,6 +188,11 @@ add_library(sculptforge_core STATIC
   src/core/MeshMaps.cpp
   src/core/LayerStack.cpp
   src/core/MaterialRecipe.cpp
+  src/core/MaterialSet.cpp
+  src/core/MaterialSetImport.cpp
+  src/core/MaterialSetCommands.cpp
+  src/core/MaterialSetBuiltins.cpp
+  src/core/TextureProjection.cpp
   src/core/TextureChannels.cpp
   src/core/TextureChannelCommands.cpp
   src/core/LayerStackIO.cpp

@@ -14,6 +14,7 @@
 #include "io/BridgeProtocol.h"
 #include "core/ThreadPool.h"
 #include "core/LayerStack.h"
+#include "core/MaterialSet.h"
 #include "core/HardwareProfile.h"
 #include "app/SpaceCamera.h"
 #include "app/IconsUsed.h"
@@ -3963,7 +3964,7 @@ void App::syncScene() {
     updateFloorHeight();
     // Fill layers: Mesh Maps bakes started and landed (live after sculpting), and a painted mask's tiles evaluated.
     updateMeshMaps();
-    if (paintsTexture(doc_.mesh) && doc_.mesh.texture->fillRevision != doc_.mesh.texture->revision)
+    if (paintsTexture(doc_.mesh) && (doc_.mesh.texture->fillRevision != doc_.mesh.texture->revision || fillLayersStale(*doc_.mesh.texture)))
         updateFillLayers(doc_.mesh, mutableTexture(doc_.mesh));
     // The active Part's slot shows the LOD being previewed instead of the sculpt.
     Mesh& shown = displayedMesh();
@@ -3988,6 +3989,15 @@ void App::syncScene() {
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
+        if (renderSettings_.pbr() && !s.materialSet.empty()) { // the material set it wears (core/MaterialSet.h), decoded once and cached
+            std::string err;
+            scene.back().materialPlanes = materialSetPlanes(s.materialSet.id, err);
+            scene.back().materialParams = {s.materialSet.tileScale, s.materialSet.rotation, s.materialSet.blendSharpness};
+            if (!scene.back().materialPlanes && materialSetWarned_ != s.materialSet.id) {
+                status_ = "Material set " + s.materialSet.id + " on " + s.name + ": " + err;
+                materialSetWarned_ = s.materialSet.id;
+            }
+        }
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
     }

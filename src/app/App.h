@@ -617,6 +617,7 @@ private:
 
     std::string status_;
     bool textureNoticeShown_ = false; // the "texture not shown on this GPU" status was given for the Part's texture
+    std::string materialSetWarned_;   // the material set id the status last complained about (missing or malformed)
     bool lastCommandOk_ = true; // result of the last runCommand (UI tests check it)
     bool showHelp_ = false;
     bool showAbout_ = false;

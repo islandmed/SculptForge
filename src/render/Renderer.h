@@ -4,6 +4,7 @@
 
 #include "core/EnvironmentMath.h"
 #include "core/LitSphere.h"
+#include "core/MaterialSet.h"
 #include "core/Mesh.h"
 #include "core/Reference.h"
 #include "core/Splats.h"
@@ -192,6 +193,10 @@ struct SceneMesh {
     bool pbr = false;       // the view shades PBR: upload the texture's material channels and their tangents
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
+    // The material set the Part wears (core/MaterialSet.h), shown by triplanar projection in the PBR view: its packed
+    // planes (uploaded once per set, kept while a listed mesh wears it) and the Part's projection values. Null: none.
+    std::shared_ptr<const MaterialSetPlanes> materialPlanes;
+    TriplanarParams materialParams;
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -228,7 +233,7 @@ public:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
-        for (int bit : {kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
+        for (int bit : {kMatSet, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
     }
@@ -238,6 +243,10 @@ public:
     void syncScene(const std::vector<SceneMesh>& scene);
     // True when Part `id` didn't fit in GPU memory at its last full upload (it isn't drawn until it does).
     bool outOfMemory(uint32_t id) const;
+    // Material sets on the GPU (SceneMesh::materialPlanes): how many and their bytes (with mipmaps), for tests and the
+    // memory readout. A set leaves the GPU when no listed mesh wears it any more.
+    int materialSetsOnGpu() const { return int(matSets_.size()); }
+    size_t materialSetGpuBytes() const;
     // Full mesh uploads so far (a whole layout and every vertex): UI tests check that an undo sends only what it changed.
     uint64_t fullUploads() const { return fullUploads_; }
     // Re-uploads the splats when `version` (or `viewColor`) differs from the last upload. `viewColor` false: their SH
@@ -756,16 +765,17 @@ private:
               lightCols = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
               pbrCavity = -1, viewToEnv = -1, sh = -1;
+        GLint setParams = -1, setHasEmissive = -1; // MATSET: 1 / tile scale, cos and sin of the rotation, blend sharpness
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
-                         kPbr = 128;
+                         kPbr = 128, kMatSet = 256; // kMatSet: a material set by triplanar projection (PBR view, never with kMicro)
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
-    MeshProgram programs_[256];
+    MeshProgram programs_[512];
     void drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);
@@ -774,12 +784,26 @@ private:
     // (A list: a slot stays put while others come and go, so prepareStrokeUpload can work on one from another thread.)
     std::list<MeshSlot> slots_;
     struct DrawItem {
-        uint32_t id;
-        bool active;
-        bool flat;
+        uint32_t id = 0;
+        bool active = false;
+        bool flat = false;
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
+        uint64_t matSerial = 0;  // the material set it wears (MaterialSetPlanes::serial, matSets_), 0 = none
+        TriplanarParams matParams{};
     };
+    // One material set on the GPU: the four planes as textures (colour and emissive sRGB, repeat wrap, mipmapped).
+    struct MaterialSetGpu {
+        uint64_t serial = 0;
+        GLuint color = 0, orm = 0, normal = 0, emissive = 0;
+        int width = 0, height = 0;
+        bool used = false; // listed by this syncScene
+    };
+    std::vector<MaterialSetGpu> matSets_;
+    const MaterialSetGpu* frameMat_ = nullptr; // the set the item being drawn wears (drawItem), for drawSlot
+    TriplanarParams frameMatParams_;
+    const MaterialSetGpu* ensureMaterialSet(const MaterialSetPlanes& planes); // uploaded on first sight
+    void freeMaterialSets(bool unusedOnly);
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order
