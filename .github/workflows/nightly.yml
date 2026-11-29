@@ -94,7 +94,8 @@ jobs:
       CCACHE_MAXSIZE: 500M
       SF_DEPS_CACHE: .deps
       # _GLIBCXX_ASSERTIONS too: ASan alone misses a read into a vector's spare capacity (the EXR reader, 11-26).
-      SAN: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS
+      # (nonnull-attribute recoverable only so tests/fuzz/ubsan.supp can name one reviewed stb report; halt_on_error stops on any other)
+      SAN: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fsanitize-recover=nonnull-attribute -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS
     steps:
       - run: echo "SF_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -125,7 +126,7 @@ jobs:
       - name: Fuzz every file reader
         env:
           ASAN_OPTIONS: halt_on_error=1:handle_abort=1:detect_leaks=1:allocator_may_return_null=0:max_allocation_size_mb=4096
-          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1:suppressions=${{ github.workspace }}/tests/fuzz/ubsan.supp
         run: |
           left=$(( 27 * 60 - ($(date +%s) - SF_JOB_START) ))
           secs=$(( left < 900 ? left : 900 ))
