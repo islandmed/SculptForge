@@ -7,5 +7,5 @@ testers:
   - Any OS: a sphere, Move-pull four or five long thin horns, Tool > Geometry > Quad Remesh at the defaults: done in
     seconds, the horn tips kept, the % only goes up.
 ---
-Proxy growth cap in QRemesh2.cpp (kGrowth 3, data in REPORT.md of the branch). Cancel latency on the uncapped horns
+Proxy growth cap in QRemesh2.cpp (kGrowth 3; the measurements are in the code comment). Cancel latency on the uncapped horns
 was already under 1 s (worst gap 0.99 s), unchanged.

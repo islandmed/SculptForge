@@ -33,7 +33,7 @@ using namespace sf;
 
 namespace {
 
-constexpr double kHornsVsSphere = 40.0; // (qremesh2_pulled_horns_stay_fast: 13.8x with the cap, 142x without, 11-29)
+constexpr double kHornsVsSphere = 40.0; // (qremesh2_invariant_pulled_horns_stay_fast: 13.8x with the cap, 142x without, 11-29)
 
 float diag(const Mesh& m) { return glm::length(m.bounds().extent()); }
 
@@ -213,7 +213,7 @@ Mesh pulledHorns() {
 }
 } // namespace
 
-TEST(qremesh2_pulled_horns_stay_fast) {
+TEST(qremesh2_invariant_pulled_horns_stay_fast) {
     using Clock = std::chrono::steady_clock;
     const Mesh horns = pulledHorns(), sphere = makeQuadSphere(40, 2.0f);
     QRemeshOptions o;
@@ -239,7 +239,7 @@ TEST(qremesh2_pulled_horns_stay_fast) {
 }
 
 // The cap only acts on a proxy that would grow past it: ordinary models come out exactly as without it.
-TEST(qremesh2_growth_cap_leaves_ordinary_models_alone) {
+TEST(qremesh2_invariant_growth_cap_leaves_ordinary_models_alone) {
     for (const Mesh& m : {makeQuadSphere(40, 2.0f), creature()}) {
         QRemeshOptions o;
         o.targetQuads = 3000;
