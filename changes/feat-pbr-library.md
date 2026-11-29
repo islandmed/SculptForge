@@ -15,3 +15,5 @@ testers:
 Render: a MATSET variant of the mesh program (kMatSet, programs_[512]); the GLES check lists its combinations. The CPU reference
 (core/TextureProjection.cpp sampleTriplanar) is what the bake uses and what tests/ui/material_set.sfui compares the shader with
 (matset_check). The Library grid, bundled sets and guide chapter land on feat/pbr-library-ui, stacked on this branch.
+Bench: bench.sh quick rows (no set = no change gate) and a SF_BENCH_MATSET A/B of the same SHA (2048 px set, PBR view) are in
+~/Work/.sf/bench-core200m/results/ under the final SHA (quick) and <sha8>-matset.
