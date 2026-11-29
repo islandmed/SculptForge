@@ -276,7 +276,7 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   change in My Panel is a change everywhere. While <kbd>Alt</kbd> is held a slider is picked up, not changed. A control
   its palette shows only sometimes (the Levels line of a Part without levels) shows as its dim name until it is back.
 - **On a tablet**: long-press a button, a control or a section's title (finger or pen held still for half a second), lift, and
-  choose **Add to My Panel**. It goes to the end of the panel. A slider is the exception: a finger on one is always dragging it, so it does not
+  choose **Add to My Panel**. It goes to the end of the panel. A slider is the exception, and so are the light ball and the colour field: a finger on one is always dragging it, so it does not
   take a long press. With a mouse, right-click the control for the same menu.
 - **Reorder**: hold <kbd>Alt</kbd> and drag an entry to a new place in My Panel.
 - **Take one out**: drag it out of My Panel (still holding <kbd>Alt</kbd>) and let go anywhere else, or right-click it
