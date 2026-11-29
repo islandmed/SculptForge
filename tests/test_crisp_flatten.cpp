@@ -766,8 +766,8 @@ TEST(crisp_flatten_replay_ridges_stacked_and_big_brush) {
 }
 
 // A locked stroke climbing out of a valley: by its end the first dab's plane lies more than two radii under the surface.
-// The wall's band widens with the cut's depth (three times it) without a cap, so the wall stays under about 27 degrees
-// (a slope of 1.5 / 3) at any depth: capped at one radius, a cut deeper than a third of the radius stood steeper the
+// The wall's band widens with the cut's depth (three times it) without a cap, so the wall never stands steeper than a crisp
+// edge's own (a slope of 1.5) at any depth: capped at one radius, a cut deeper than a third of the radius stood steeper the
 // deeper it went, and past two radii the wall folded over (2732 flipped triangles on the saddle invariant).
 TEST(crisp_flatten_deep_locked_cut_keeps_its_wall_slope) {
     const BrushRecipe r = builtin("Crisp Flatten");
@@ -808,6 +808,6 @@ TEST(crisp_flatten_deep_locked_cut_keeps_its_wall_slope) {
                 steepest, rise);
     CHECK(endDepth > 2.0f); // (the case: a cut far deeper than the band could once widen to)
     CHECK(flips == 0);
-    CHECK(steepest < 0.6f);
+    CHECK(steepest < 1.6f); // (a crisp wall's own slope, 1.5 at the tip's band; folded walls ran to 24)
     CHECK(rise < 1e-6f);
 }

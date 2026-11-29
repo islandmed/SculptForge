@@ -2740,14 +2740,17 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
             // Where the tip's edge crosses material far from the plane (the ends of a cut through a ridge), the band
             // widens to three times the depth of the cut there, so the wall is a gentle slope instead of a cliff a few
             // vertices wide that the triangles can only show as ragged steps and spikes (a 45 degree wall still did, on a
-            // dense head). No cap at the radius: a point deeper than a third of it is cut only partway, so the wall keeps
-            // its slope (under 1.5 / kWall) at any depth; capped, a locked plane two radii under a climbing stroke stood
-            // its wall past vertical and folded it over (the saddle invariant, 2732 flipped triangles).
+            // dense head). No cap at the radius: a point that deep is cut only partway, so the wall keeps its slope at any
+            // depth; capped, a locked plane two radii under a climbing stroke stood its wall past vertical and folded it
+            // over (the saddle invariant, 2732 flipped triangles).
             const float depth = std::abs(h0) / rad;
             constexpr float kWall = 3.0f; // (a run of three times the drop: a wall of about 20 degrees, which a facet's edge shows clean)
-            if (depth * kWall > edge) { // (where the widened band first passes the tip's own: no step in the weight)
+            // (only past a cut as deep as the tip's band, so a ridge's facets keep their crisp edge, and from the tip's
+            // band there on, so the weight has no step at that depth: a step left a row of rim spikes)
+            if (depth > edge) {
                 const float u = std::clamp(1.0f - brushDistance(p, x) / rad, 0.0f, 1.0f);
-                const float a = std::min(u / edge, 1.0f), b = std::min(u / (depth * kWall), 1.0f);
+                const float band = edge + kWall * (depth - edge);
+                const float a = std::min(u / edge, 1.0f), b = std::min(u / band, 1.0f);
                 f *= a > 0.0f ? std::min((b * b * (3.0f - 2.0f * b)) / (a * a * (3.0f - 2.0f * a)), 1.0f) : 0.0f;
             }
         }

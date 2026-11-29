@@ -119,6 +119,9 @@ Promise promiseOf(const BrushRecipe& r) {
         else if (r.plane == P::None && r.depth < 0.0f) p.dir = Dir::CutOnly;
     }
     p.cleanEdge = !patterned && !alpha;
+    // (a crisp edge is hard by design: the rim of a cut two or three polygons deep reads 0.26-0.28 on the saddle; the folds
+    // and spikes it is there to catch read 0.7 and up)
+    if (r.crispEdge) p.spike = 0.3f;
     p.profile = p.cleanEdge && r.plane == P::None && r.pinch == 0.0f && r.drag == 0.0f && alongNormal && !r.crispEdge;
     p.reach = (alpha ? 1.45f : 1.1f) * (1.0f + r.jitter) + r.drag;
     p.slack = r.smooth > 0.0f ? 0.05f : 0.0f;
