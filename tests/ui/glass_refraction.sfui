@@ -73,12 +73,32 @@ shot slab-frosted-065
 expect_value row_min@0.5,0.37,0.41 > $stripe_045+8
 expect_value part_glass_roughness == 0.65
 
+# A Part standing in front of the glass is not bent onto it: a small blue cube in front of the slab's left half; the glass
+# to its right (where the bent ray would land on the cube) shows the plane, not a blue copy of the cube (the frame's depth
+# copy: a sample nearer than the glass falls back to the straight view). tint@ counts pixels with a hue; the plane, the
+# stripe and the glass have none, the cube has.
+run part_glass preset=glass
+run part_append type=cube size=0.08
+run center_on_origin
+run transform translate=-0.1,0,0.55
+run paint_fill color=40,90,200 area=all
+run part_select index=2
+camera 0 0
+wait 0.4
+shot slab-part-in-front
+expect_value tint@0.355,0.46,0.38,0.52 > 40
+expect_value tint@0.385,0.44,0.44,0.56 == 0
+run part_select index=3
+run part_delete
+run part_select index=2
+wait 0.3
+
 # The Material palette has the Roughness slider and the recipes; a recipe sets the whole look with no texture needed.
 action view.clean
 wait 0.3
 expect_value clean_view == 0
 click "Material##palette.material"
-expect_text Roughness 0.65
+expect_text Roughness 0.00
 shot material-palette-rough
 key escape
 run material_recipe name=frosted_glass

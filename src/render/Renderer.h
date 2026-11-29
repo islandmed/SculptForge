@@ -796,7 +796,8 @@ private:
     };
     // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
     // then its front faces, blended with a Fresnel opacity. glassPass_: 0 = not in a glass pass, 1 = the blended
-    // faces, 2 = the back faces' depth into backDepthTex_ (the front faces read it for the thickness tint).
+    // faces, 2 = the back faces' depth into backDepthTex_ (the front faces read it for the thickness tint), 3 = the opaque
+    // Parts' depth into sceneDepthTex_ (drawItem then draws the opaque Parts, not the glass ones).
     void drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, int targetHeight, const RenderSettings& settings);
     void setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const;
     bool ensureBackDepth(int width, int height);
@@ -807,10 +808,14 @@ private:
     bool copySceneColor(GLuint readFbo, int width, int height, bool mips);
     void freeSceneColor();
     GLuint sceneColorTex_ = 0, sceneColorFbo_ = 0;
-    // ... and the opaque scene's depth beside it (its own target: a depth texture), so a refracted ray that lands on
-    // something in front of the glass is not shown through it; without it (a driver that won't copy the depth) the
-    // colour alone refracts.
+    // ... and the opaque scene's depth beside it: its own depth-only target, drawn by a depth pass of the opaque Parts just
+    // before the glass pass (not a blit: a multisample depth blit is silently a no-op on some drivers, Mesa on Apple
+    // silicon 11-29), so a refracted ray that lands on something in front of the glass is not shown through it; without
+    // the target (a driver that can't make it) the colour alone refracts.
+    bool ensureSceneDepth(int width, int height);
+    void freeSceneDepth();
     GLuint sceneDepthTex_ = 0, sceneDepthFbo_ = 0, sceneDepthRb_ = 0;
+    int sceneDepthW_ = 0, sceneDepthH_ = 0, sceneDepthFailedW_ = 0, sceneDepthFailedH_ = 0;
     int sceneColorW_ = 0, sceneColorH_ = 0, sceneColorFailedW_ = 0, sceneColorFailedH_ = 0;
     GLuint sceneColorFailedFbo_ = 0;   // (the failure is remembered per target: the window may refuse what the view target gives)
     bool sceneColorReady_ = false;     // this frame's copy is there (the glass pass samples it)

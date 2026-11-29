@@ -570,6 +570,8 @@ uniform sampler2D uBackDepth;
 uniform sampler2D uSceneColor;
 uniform sampler2D uSceneDepth; // the opaque scene's depth (uRefract.x = 2: there; 1: the colour alone)
 float gGlassThick = -1.0; // the glass behind this pixel along the view axis (-1: no back face found)
+float gDebug = 0.0; // (SF_GLASS_DEBUG: 1 where the depth check turned the refraction down)
+float gSampleDepth = 1.0;
 float eyeDistance(float zw) {
     float zn = zw * 2.0 - 1.0;
     return uProjZ.z > 0.5 ? (uProjZ.y - zn) / uProjZ.x : uProjZ.y / (zn + uProjZ.x);
@@ -622,8 +624,12 @@ bool refractedScene(vec3 n, vec3 v, out vec3 scene) {
     if (q.w <= 1e-6) return false;
     vec2 px = uViewport.xy + (q.xy / q.w * 0.5 + 0.5) * uViewport.zw;
     if (any(lessThan(px, uViewport.xy + 0.5)) || any(greaterThan(px, uViewport.xy + uViewport.zw - 0.5))) return false;
-    // What is there must be behind this surface: a Part standing in front of the glass must not be bent onto it.
-    if (uRefract.x > 1.5 && texelFetch(uSceneDepth, ivec2(px), 0).r < gl_FragCoord.z - 1e-5) return false;
+    // What is there must be behind the point where the ray leaves the glass: a Part standing in front of the glass, or
+    // beside it nearer than its far side, must not be bent onto it (compared at the exit, not the entry: a Part's receding
+    // side face can sit within a hair of the entry's depth).
+    gSampleDepth = texelFetch(uSceneDepth, ivec2(px), 0).r;
+    float exitDepth = max(q.z / q.w * 0.5 + 0.5, gl_FragCoord.z);
+    if (uRefract.x > 1.5 && gSampleDepth < exitDepth - 1e-5) { gDebug = 1.0; return false; }
     vec2 size = vec2(textureSize(uSceneColor, 0));
     float rough = uRefract.z;
     vec3 c;
@@ -646,6 +652,10 @@ vec4 glassCompose(vec3 n, vec3 v, vec3 c, float cover) {
     vec3 scene;
     if (gl_FrontFacing && uRefract.x > 0.5 && refractedScene(n, v, scene)) {
         c = c * cover + scene * (1.0 - cover);
+        cover = 1.0;
+        if (uRefract.x > 2.5) c = vec3(clamp((gSampleDepth - gl_FragCoord.z) * 2000.0 + 0.5, 0.0, 1.0), clamp((gl_FragCoord.z - 0.985) * 100.0, 0.0, 1.0), clamp((gSampleDepth - 0.985) * 100.0, 0.0, 1.0)); // (debug: refracted; R = scene depth minus the fragment's, 0.5 = equal; G = the fragment's depth, B = the sample's)
+    } else if (uRefract.x > 2.5 && gDebug > 0.5) {
+        c = vec3(1.0, 0.0, 1.0); // (debug: the depth check turned it down)
         cover = 1.0;
     }
     return glassFinish(c, cover);
@@ -2205,7 +2215,9 @@ glm::mat3 Renderer::normalFixFor(const glm::mat3& m) {
 }
 
 void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings) {
-    if (item.glassDraw != (glassPass_ != 0)) return; // (glass has its own passes, drawGlassParts; the others skip it)
+    // Glass has its own passes (drawGlassParts): the opaque passes skip the glass Parts and they skip the opaque ones; the
+    // opaque depth pass before the glass pass (3) draws the opaque Parts again, depth only.
+    if (item.glassDraw != (glassPass_ != 0 && glassPass_ != 3)) return;
     if (!item.moved) {
         drawSlot(s, item.active, item.flat, settings);
         return;
@@ -2292,12 +2304,70 @@ bool Renderer::ensureBackDepth(int width, int height) {
 void Renderer::freeSceneColor() {
     if (sceneColorFbo_) gl::DeleteFramebuffers(1, &sceneColorFbo_);
     if (sceneColorTex_) gl::DeleteTextures(1, &sceneColorTex_);
+    sceneColorFbo_ = sceneColorTex_ = 0;
+    sceneColorW_ = sceneColorH_ = 0;
+    sceneColorReady_ = false;
+}
+
+void Renderer::freeSceneDepth() {
     if (sceneDepthFbo_) gl::DeleteFramebuffers(1, &sceneDepthFbo_);
     if (sceneDepthRb_) gl::DeleteRenderbuffers(1, &sceneDepthRb_);
     if (sceneDepthTex_) gl::DeleteTextures(1, &sceneDepthTex_);
-    sceneColorFbo_ = sceneColorTex_ = sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
-    sceneColorW_ = sceneColorH_ = 0;
-    sceneColorReady_ = sceneDepthReady_ = false;
+    sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
+    sceneDepthW_ = sceneDepthH_ = 0;
+    sceneDepthReady_ = false;
+}
+
+// The target the opaque Parts' depth pass draws into while a glass Part is visible (draw(): glassPass_ 3): a depth texture
+// the size of the target, depth-only with no draw buffer (the shadow pass's shape, render/Occlusion.cpp), with a one-channel
+// colour target added only if the driver wants one to be complete. False when it can't: the colour alone refracts.
+bool Renderer::ensureSceneDepth(int width, int height) {
+    if (sceneDepthTex_ && width == sceneDepthW_ && height == sceneDepthH_) return true;
+    if (width == sceneDepthFailedW_ && height == sceneDepthFailedH_) return false; // (not every frame again)
+    freeSceneDepth();
+    bool ok = width > 0 && height > 0;
+    if (ok) {
+        GLint previous = 0;
+        gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+        gl::ActiveTexture(kTexture15);
+        gl::GenTextures(1, &sceneDepthTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneDepthTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenFramebuffers(1, &sceneDepthFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepthTex_, 0);
+        const GLenum none = 0;
+        gl::DrawBuffers(1, &none);
+        ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!ok) { // (a driver that wants a colour buffer: the back-depth target's shape)
+            gl::GenRenderbuffers(1, &sceneDepthRb_);
+            gl::BindRenderbuffer(GL_RENDERBUFFER, sceneDepthRb_);
+            gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
+            gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sceneDepthRb_);
+            const GLenum first = GL_COLOR_ATTACHMENT0;
+            gl::DrawBuffers(1, &first);
+            ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        }
+        ok = ok && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+    }
+    if (!ok) {
+        freeSceneDepth();
+        sceneDepthFailedW_ = width;
+        sceneDepthFailedH_ = height;
+        SDL_Log("Glass: no depth target for the refraction on this graphics chip; a Part in front of glass may show through it bent");
+        return false;
+    }
+    sceneDepthW_ = width;
+    sceneDepthH_ = height;
+    sceneDepthFailedW_ = sceneDepthFailedH_ = 0;
+    return true;
 }
 
 // The opaque scene for the refraction: the frame so far (readFbo, the target draw() is drawing into, multisampled or
@@ -2340,33 +2410,6 @@ bool Renderer::copySceneColor(GLuint readFbo, int width, int height, bool mips) 
         }
         sceneColorW_ = width;
         sceneColorH_ = height;
-        // The depth beside it (the same shape as the back-face depth target); optional: without it the colour alone refracts.
-        gl::ActiveTexture(kTexture15);
-        gl::GenTextures(1, &sceneDepthTex_);
-        gl::BindTexture(GL_TEXTURE_2D, sceneDepthTex_);
-        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
-        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
-        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
-        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
-        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
-        gl::BindTexture(GL_TEXTURE_2D, 0);
-        gl::ActiveTexture(GL_TEXTURE0);
-        gl::GenRenderbuffers(1, &sceneDepthRb_);
-        gl::BindRenderbuffer(GL_RENDERBUFFER, sceneDepthRb_);
-        gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
-        gl::GenFramebuffers(1, &sceneDepthFbo_);
-        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
-        gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sceneDepthRb_);
-        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepthTex_, 0);
-        const bool depthOk = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
-        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, readFbo);
-        if (!depthOk) {
-            if (sceneDepthFbo_) gl::DeleteFramebuffers(1, &sceneDepthFbo_);
-            if (sceneDepthRb_) gl::DeleteRenderbuffers(1, &sceneDepthRb_);
-            if (sceneDepthTex_) gl::DeleteTextures(1, &sceneDepthTex_);
-            sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
-            SDL_Log("Glass: no depth target beside the refraction's colour copy; a Part in front of glass may show through it bent");
-        }
     }
     // The view's rectangle, same size both sides (a multisampled frame resolves in the copy).
     const int x = int(frameViewport_.x), y = int(frameViewport_.y), w = int(frameViewport_.z), h = int(frameViewport_.w);
@@ -2375,19 +2418,6 @@ bool Renderer::copySceneColor(GLuint readFbo, int width, int height, bool mips) 
     gl::Disable(GL_SCISSOR_TEST);
     gl::BlitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     const GLenum e = gl::GetError();
-    sceneDepthReady_ = false;
-    if (e == GL_NO_ERROR && sceneDepthTex_) {
-        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
-        gl::BlitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-        sceneDepthReady_ = gl::GetError() == GL_NO_ERROR; // (a depth the driver won't copy, the window's say: the colour alone)
-        if (!sceneDepthReady_) {
-            gl::DeleteFramebuffers(1, &sceneDepthFbo_);
-            gl::DeleteRenderbuffers(1, &sceneDepthRb_);
-            gl::DeleteTextures(1, &sceneDepthTex_);
-            sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
-            SDL_Log("Glass: copying the frame's depth for the refraction failed; a Part in front of glass may show through it bent");
-        }
-    }
     gl::BindFramebuffer(GL_FRAMEBUFFER, readFbo);
     if (frameViewport_.z < float(width) || frameViewport_.w < float(height)) gl::Enable(GL_SCISSOR_TEST); // (draw(): an inset view keeps its scissor)
     if (e != GL_NO_ERROR) { // (a window target whose format the driver won't resolve into a texture: as slice 1 drew it)
@@ -2423,7 +2453,8 @@ void Renderer::setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const {
     // The refraction: the scene copy is there, the thickness to assume where no back face is behind (a wall's worth of
     // this Part), the roughness, and 1 / ior for refract().
     const bool refraction = glassPass_ == 1 && sceneColorReady_;
-    gl::Uniform4fv(p.refract, 1, glm::value_ptr(glm::vec4(refraction ? (sceneDepthReady_ ? 2.0f : 1.0f) : 0.0f, kGlassWallFraction * size * glassScale_,
+    static const bool debug = std::getenv("SF_GLASS_DEBUG") != nullptr; // =1: green where the scene refracts, magenta where the depth check stopped it
+    gl::Uniform4fv(p.refract, 1, glm::value_ptr(glm::vec4(refraction ? (sceneDepthReady_ ? (debug ? 3.0f : 2.0f) : 1.0f) : 0.0f, kGlassWallFraction * size * glassScale_,
                                                           std::clamp(g.roughness, 0.0f, 1.0f), 1.0f / std::max(g.ior, 1.0f))));
     gl::UniformMatrix4fv(p.invProj, 1, GL_FALSE, glm::value_ptr(glm::inverse(frameProj_)));
     gl::ActiveTexture(p.backDepthUnit);
@@ -2460,7 +2491,11 @@ void Renderer::drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, in
     bool frosted = false;
     for (const DrawItem* item : items) frosted = frosted || item->glass.roughness > 0.01f;
     sceneColorReady_ = settings.glassRefraction && !thumbnailPass_ && copySceneColor(GLuint(previous), targetWidth, targetHeight, frosted);
-    if (!settings.glassRefraction && sceneColorTex_) freeSceneColor();
+    if (!settings.glassRefraction) {
+        if (sceneColorTex_) freeSceneColor();
+        if (sceneDepthTex_) freeSceneDepth();
+    }
+    sceneDepthReady_ = sceneDepthReady_ && sceneColorReady_; // (the depth pass ran in draw(); only worth anything with the colour)
     glassRefractionLast_ = sceneColorReady_;
     if (static const bool log = std::getenv("SF_GLASS_LOG") != nullptr; log) // SF_GLASS_LOG=1: what each glass pass did
         SDL_Log("glass pass: %zu Parts, refraction setting %d, frame copy %d (depth %d), frosted %d, thumbnail %d", items.size(),
@@ -4449,6 +4484,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         if (glassItems.empty()) { // (no glass: nothing of it stays in memory)
             if (backDepthTex_) freeBackDepth();
             if (sceneColorTex_) freeSceneColor();
+            if (sceneDepthTex_) freeSceneDepth();
             glassRefractionLast_ = false;
         }
     }
@@ -4506,7 +4542,39 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::DepthMask(GL_TRUE);
         gl::Disable(GL_BLEND);
     }
-    if (!glassItems.empty()) drawGlassParts(glassItems, targetWidth, targetHeight, settings);
+    if (!glassItems.empty()) {
+        // The opaque Parts' depth, for the refraction (a sample that lands on a Part in front of the glass is not bent onto
+        // it): a depth-only pass into its own target, the same draws as above. Only while a glass Part is visible.
+        sceneDepthReady_ = false;
+        if (settings.glassRefraction && !thumbnailPass_ && ensureSceneDepth(targetWidth, targetHeight)) {
+            GLint previous = 0;
+            gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+            gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            gl::DepthMask(GL_TRUE);
+            gl::Clear(GL_DEPTH_BUFFER_BIT);
+            glassPass_ = 3;
+            for (const DrawItem& item : drawList_)
+                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item))
+                    drawItem(*s, item, settings);
+            glassPass_ = 0;
+            gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            if (static const char* row = std::getenv("SF_GLASS_DEPTH_ROW"); row) { // SF_GLASS_DEPTH_ROW=y: the depth pass's values along that row (debug)
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, sceneDepthFbo_);
+                std::string line;
+                for (int x = 520; x <= 760; x += 20) {
+                    float d = -1.0f;
+                    gl::ReadPixels(x, std::atoi(row), 1, 1, kGlassDepthComponent, GL_FLOAT, &d);
+                    line += " " + std::to_string(x) + ":" + std::to_string(d).substr(0, 7);
+                }
+                SDL_Log("glass depth pass row %s:%s (GL error 0x%04x)", row, line.c_str(), unsigned(gl::GetError()));
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(previous));
+            }
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+            sceneDepthReady_ = true;
+        }
+        drawGlassParts(glassItems, targetWidth, targetHeight, settings);
+    }
     proxyUsed_ = settings.motionProxy;
     gl::Disable(GL_POLYGON_OFFSET_FILL);
     for (GLenum unit : {kTexture7, kTexture6, GL_TEXTURE3, GL_TEXTURE1}) {
