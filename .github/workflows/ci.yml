@@ -289,9 +289,9 @@ jobs:
         run: python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
       # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
       # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
-      # Cocoa driver and Apple's OpenGL in the runner's logged-in session (11-29: drawn correctly at 1600 to 5120 px wide,
-      # no Mesa needed). Left out: ui_render_matrix (its Focus Detail cells come out empty there and it runs past 180 s).
-      - name: UI tests (macOS subset, Cocoa + Apple's OpenGL)
+      # Cocoa driver and Apple Software Renderer (OpenGL 4.1, on the CPU) in the runner's logged-in session (11-29: correct at 1600 to 5120 px,
+      # no Mesa needed). Left out: ui_render_matrix until mac-focus-link lands (Focus Detail shaders fail Apple's link: empty cells).
+      - name: UI tests (macOS subset, Cocoa + Apple Software Renderer)
         if: runner.os == 'macOS'
         run: >
           python3 tools/test/run.py --build build --junit build/ctest-ui.xml -- -C Release -L ui -LE nightly -j 3
