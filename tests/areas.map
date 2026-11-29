@@ -251,6 +251,7 @@ test_maya_*                 io
 test_project                io
 test_portable_data          io
 test_malformed_files        io
+test_stb_patch              io
 test_texture_io             io
 test_packs                  io
 test_unicode_paths          io
