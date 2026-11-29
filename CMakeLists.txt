@@ -1072,6 +1072,10 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_executable(sf_fake_ffmpeg tests/tools/fake_ffmpeg.cpp)
   add_dependencies(sculptforge_tests sf_fake_ffmpeg)
   target_compile_definitions(sculptforge_tests PRIVATE SF_FAKE_FFMPEG="$<TARGET_FILE:sf_fake_ffmpeg>")
+  # Every file reader under damaged copies of a good file for N seconds (tests/fuzz/fuzz_parsers.cpp); the nightly
+  # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
+  add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
+  target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)

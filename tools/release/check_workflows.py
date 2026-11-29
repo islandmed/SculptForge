@@ -28,6 +28,10 @@
     reads a secret, has an unpinned `uses:` or shell tracing, saves a cache in a step not limited to main (t0/ runs
     only restore), or can end red (its job must be continue-on-error: the verdict is the summary, a red T0 emails nobody).
   - another workflow that runs on branch pushes would also run for t0/** refs (branches-ignore them).
+  - nightly.yml (the free-runner nightly jobs) runs on anything but its schedule (main only) and a dispatch, reads a
+    secret, can write, has a job without timeout-minutes or over 45, saves a cache from a run not on main, or has shell
+    tracing; ci-status.yml doesn't record its runs (results come through the ci-status branch, never a poll); ci.yml's
+    build job has no timeout-minutes or one over 45.
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
@@ -166,6 +170,48 @@ def check_signing(pk):
     return errs
 
 
+JOB_CAP_MINUTES = 45  # free standard runners: a hung job stops here instead of after GitHub's 6 hours
+
+
+def job_cap(lines):
+    """A job's timeout-minutes: set, a plain number, at most JOB_CAP_MINUTES."""
+    got = [re.match(r"^    timeout-minutes:\s*(\S+)", l) for l in lines]
+    got = [m.group(1) for m in got if m]
+    if not got:
+        return [f"no timeout-minutes (at most {JOB_CAP_MINUTES})"]
+    if not got[0].isdigit() or int(got[0]) > JOB_CAP_MINUTES:
+        return [f"timeout-minutes {got[0]} (at most {JOB_CAP_MINUTES})"]
+    return []
+
+
+def check_scheduled(name, text):
+    """A scheduled workflow (nightly.yml): runs on its schedule (main, the default branch) or a maintainer's dispatch only,
+    reads no secret, can't write, every job capped (job_cap), caches saved by main's runs only, no shell tracing."""
+    errs = []
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    triggers = set(re.findall(r"^  ([\w-]+):", on, re.M))
+    if triggers - {"schedule", "workflow_dispatch"} or "schedule" not in triggers:
+        errs.append(f"{name}: must run on its schedule and workflow_dispatch only (got {sorted(triggers)}): "
+                    "a schedule runs on main alone, a dispatch is a maintainer's")
+    if "secrets." in text:
+        errs.append(f"{name}: reads a secret")
+    if re.search(r":\s*write\b", text) or not re.search(r"^permissions:\s*\n\s+contents:\s*read\s*$", text, re.M):
+        errs.append(f"{name}: permissions must be contents: read only")
+    for job, lines in jobs(text).items():
+        errs += [f"{name}: job {job}: {e}" for e in job_cap(lines)]
+    for step in re.split(r"\n(?=      - )", text):
+        if re.search(r"actions/cache(/save)?@", step):
+            cond = re.search(r"^\s+(?:- )?if:\s*(.*?)\s*$", step, re.M)
+            if not cond or cond.group(1) != "github.ref == 'refs/heads/main'":
+                errs.append(f"{name}: saves a cache in a step not limited to main (if: github.ref == 'refs/heads/main'; "
+                            "a dispatch on another branch only restores)")
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.search(r"(^|[\s;])set\s+-[a-wyz]*x", line):
+            errs.append(f"{name}:{n}: shell tracing (set -x)")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -269,6 +315,18 @@ def check(files):
             if name != "t0.yml" and re.search(r"^  push:\s*$", on, re.M) and not re.search(r"^    (branches|tags):", on, re.M) \
                     and "t0/**" not in on:
                 errs.append(f"{name}: runs on every branch push, t0/** too (add branches-ignore: ['t0/**'])")
+    nt = files.get("nightly.yml")
+    if nt is not None:
+        errs += check_scheduled("nightly.yml", nt)
+    ci = files.get("ci.yml")
+    if ci is not None and "build" in jobs(ci):
+        errs += [f"ci.yml: job build: {e}" for e in job_cap(jobs(ci)["build"])]
+    cs = files.get("ci-status.yml")
+    if cs is not None and nt is not None:
+        names = re.search(r"^\s+workflows:\s*\[(.*)\]", cs, re.M)
+        nightly = re.search(r"^name:\s*(.+?)\s*$", nt, re.M)
+        if names and nightly and nightly.group(1) not in [n.strip().strip("'\"") for n in names.group(1).split(",")]:
+            errs.append(f"ci-status.yml: doesn't record '{nightly.group(1)}' runs (their results must reach the ci-status branch, not a poll)")
     rel = files.get("release.yml")
     if rel is None:
         return errs + ["release.yml: missing"]
@@ -469,6 +527,41 @@ jobs:
 """
 
 
+NIGHTLY = """name: Nightly
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - name: Compiler cache (save; main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - run: build/sf_fuzz_parsers --seconds 900
+"""
+CI_STATUS = """on:
+  workflow_run:
+    workflows: [CI, T0, Packages, Release, Nightly]
+"""
+CI_BUILD = """on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - run: true
+"""
+
+
 PYPI = """  pypi:
     needs: [locate, build, verify, publish]
     environment: pypi
@@ -610,6 +703,24 @@ def self_test():
         "workflow_run guarded": ({"release.yml": GOOD, "x.yml": "on:\n  workflow_run:\n    workflows: [CI]\njobs:\n  a:\n    if: github.event.workflow_run.head_repository.full_name == github.repository\n    env:\n      B: ${{ github.event.workflow_run.head_branch }}\n"}, 0),
         "action unpinned": ({"release.yml": GOOD, "x.yml": "on:\n  push:\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"}, 1),
         "env reader ok": ({"release.yml": GOOD, "x.yml": f"jobs:\n  a:\n    environment: other-env\n    env:\n      T: ${{{{ {TOKEN} }}}}\n"}, 0),
+        "nightly good": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS}, 0),
+        "nightly on pushes": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n    branches: [main]\n")}, 1),
+        "nightly on pull requests": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  pull_request:\n")}, 1),
+        "nightly without its schedule": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  schedule:\n    - cron: '17 9 * * *'\n", "")}, 1),
+        "nightly secret": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + "        env: { K: '${{ secrets.X }}' }\n"}, 1),
+        "nightly write": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("contents: read", "contents: write")}, 1),
+        "nightly no cap": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("    timeout-minutes: 30\n", "")}, 1),
+        "nightly cap too long": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("timeout-minutes: 30", "timeout-minutes: 120")}, 1),
+        "nightly cap an expression": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("timeout-minutes: 30", "timeout-minutes: ${{ inputs.t }}")}, 1),
+        "nightly saves a cache from any branch": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("        if: github.ref == 'refs/heads/main'\n", "")}, 1),
+        "nightly saves a cache from more than main": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace(
+            "if: github.ref == 'refs/heads/main'", "if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'")}, 1),
+        "nightly cache restore and save": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("cache/restore@", "cache@")}, 1),
+        "nightly set -x": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("run: build/", "run: set -x; build/")}, 1),
+        "nightly not recorded": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS.replace(", Nightly", "")}, 1),
+        "ci build capped": ({"release.yml": GOOD, "ci.yml": CI_BUILD}, 0),
+        "ci build uncapped": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("    timeout-minutes: 45\n", "")}, 1),
+        "ci build cap too long": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("timeout-minutes: 45", "timeout-minutes: 90")}, 1),
     }
     bad = [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
     for b in bad:

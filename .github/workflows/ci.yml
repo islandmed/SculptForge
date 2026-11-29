@@ -151,6 +151,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45 # (the slowest shard takes ~27; a hung test stops here, not after GitHub's 6 hours)
     strategy:
       fail-fast: false
       matrix:
@@ -283,9 +284,18 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
             python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
-      - name: Test (C++ and Python API; UI tests need a display)
+      - name: Test (C++ and Python API; the UI tests below)
         if: runner.os == 'macOS'
         run: python3 tools/test/run.py --build build --junit build/ctest.xml -- -C Release -LE ui -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+      # The UI tests that matter most on a Mac: start-up, the update banner and one-click update, menus, the stubbed file
+      # dialogs, Retina-size windows and UI scales. The runner is a VM without a GPU of its own; the app draws with SDL's
+      # Cocoa driver and Apple's OpenGL in the runner's logged-in session (11-29: drawn correctly at 1600 to 5120 px wide,
+      # no Mesa needed). Left out: ui_render_matrix (its Focus Detail cells come out empty there and it runs past 180 s).
+      - name: UI tests (macOS subset, Cocoa + Apple's OpenGL)
+        if: runner.os == 'macOS'
+        run: >
+          python3 tools/test/run.py --build build --junit build/ctest-ui.xml -- -C Release -L ui -LE nightly -j 3
+          -R '^ui_(startup_splash|first_run_modal_order|update_check|self_update|self_update_mac|prefs_updates_1440|prefs_updates_2880|menu_stable|menu_click_through|right_click_menu|no_native_dialogs|ui_scale|ui_scale_900|ui_scale_prefs_1440|ui_scale_prefs_2880|hidpi_5k)$'
       - name: Test (C++, Python API, UI tests with Mesa llvmpipe)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -307,6 +317,14 @@ jobs:
           name: ui-shots-${{ matrix.key }}-${{ matrix.shard }}
           path: build/ui-shots
           if-no-files-found: ignore
+      - name: UI test screenshots (macOS, kept 14 days)
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-shots-macos
+          path: build/ui-shots
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The Blender add-on inside Blender itself (the bpy wheel is Blender as a Python module), against
   # sculptforge-cli: the oldest supported Blender (4.2 LTS, Python 3.11), the newest, and the one before splats.

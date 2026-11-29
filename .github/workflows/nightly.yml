@@ -3,7 +3,12 @@ name: Nightly
 # T3 of the test flow (docs/testing-flow.md): the ctest entries labelled `nightly` (TEST(nightly_*) cases, stress and
 # benchmark checks), which CI on main and the merge queue leave out, once a day on Linux x86_64. The GPU-bound ones
 # (label ui as well: heavy meshes, perf gates) need real graphics and run on the maintainers' PC instead
-# (~/Work/.sf/nightly.sh); this job runs the rest. No secrets, read-only token, nothing is saved.
+# (~/Work/.sf/nightly.sh); job nightly runs the rest. Two more jobs on free runners: ui-nightly, the UI checks labelled
+# nightly that don't measure the GPU (the warm server's memory over 40 scripts, many seeds of user-action fuzz), under Xvfb
+# + Mesa; and sanitizers, every file reader under damaged files (tests/fuzz/fuzz_parsers.cpp) built with ASan + UBSan +
+# _GLIBCXX_ASSERTIONS. A schedule runs on main only (the default branch), a dispatch is a maintainer's. No secrets,
+# read-only token; caches are saved by main's runs only (tools/release/check_workflows.py). Results reach the maintainers
+# through the ci-status branch (ci-status.yml, tools/ci/ci_status.sh), not by polling.
 on:
   schedule:
     - cron: '17 9 * * *' # 09:17 UTC, after the US evening's merges
@@ -16,7 +21,7 @@ jobs:
   nightly:
     name: Nightly tests (Linux x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 45
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -38,3 +43,97 @@ jobs:
           cmake --build build --parallel 4
       - name: Nightly tests (not the GPU-bound ones)
         run: python3 tools/test/run.py --build build --budget 0 -- -L nightly -LE ui -j 2
+
+  ui-nightly:
+    name: Nightly UI checks (Linux x86_64, Mesa)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      SF_DEPS_CACHE: .deps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo ./packaging/linux/install-build-deps.sh
+          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache xvfb libgl1-mesa-dri mold
+      - name: Compiler cache (restore main's)
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-ci-linux-x86_64.${{ github.sha }}
+          restore-keys: ccache-ci-linux-x86_64.
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --parallel 4 --target sculptforge
+      # (perf_*, render_check_gpu*, ui_idle_cpu_30s and bench_scene_names measure the GPU or a CPU at rest: the PC's)
+      - name: UI checks labelled nightly (the warm server's memory, user-action fuzz)
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" env LIBGL_ALWAYS_SOFTWARE=1 \
+            python3 tools/test/run.py --build build --budget 0 -- -L nightly -R '^(ui_serve_leak|ui_monkey_many)$' -j 2
+      - name: UI shots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-shots-nightly
+          path: build/ui-shots
+          if-no-files-found: ignore
+          retention-days: 14
+
+  sanitizers:
+    name: Sanitizers and file-reader fuzz (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+      SF_DEPS_CACHE: .deps
+      # _GLIBCXX_ASSERTIONS too: ASan alone misses a read into a vector's spare capacity (the EXR reader, 11-26).
+      SAN: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS
+    steps:
+      - run: echo "SF_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo ./packaging/linux/install-build-deps.sh
+          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache
+      - name: Compiler cache (restore)
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-nightly-asan.${{ github.sha }}
+          restore-keys: ccache-nightly-asan.
+      - name: Build sf_fuzz_parsers with ASan + UBSan
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_APP=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          ccache -z
+          cmake --build build --parallel 4 --target sf_fuzz_parsers
+          ccache -s
+      - name: Compiler cache (save; main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-nightly-asan.${{ github.sha }}
+      # Up to 15 minutes, less when the build took long (the job's cap is 30); a new seed each day, printed for a replay.
+      - name: Fuzz every file reader
+        env:
+          ASAN_OPTIONS: halt_on_error=1:detect_leaks=1:allocator_may_return_null=0:max_allocation_size_mb=4096
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          left=$(( 27 * 60 - ($(date +%s) - SF_JOB_START) ))
+          secs=$(( left < 900 ? left : 900 ))
+          [ "$secs" -ge 120 ] || { echo "::error::the build left only $left s for the fuzz"; exit 1; }
+          build/sf_fuzz_parsers --seconds "$secs" --seed "$(date -u +%Y%m%d)" --out fuzz-out
+      - name: The input that stopped it (sf_fuzz_parsers --replay FILE --only NAME)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failure
+          path: fuzz-out
+          if-no-files-found: ignore
+          retention-days: 14
