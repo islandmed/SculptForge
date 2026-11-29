@@ -1895,6 +1895,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The follow-the-mouse pop-up at the review sizes (1440 and 1440@200%): ring and readout in both.
     sculptforge_ui_test(size_follow_1440 size_follow --size 1440x810)
     sculptforge_ui_test(size_follow_2880 size_follow --size 2880x1620)
+    # The pop-up beside a small ring, never over it (_wacom): ring 10 / 20 / 40 / 120 px, Classic and Streamlined.
+    sculptforge_ui_test(size_popup_small_ring_1440 size_popup_small_ring --size 1440x900)
+    sculptforge_ui_test(size_popup_small_ring_2880 size_popup_small_ring --size 2880x1800)
     # The Parts / Geometry tools (foirgairwolf on Discord) at a laptop's and a small window's width: rows fit.
     sculptforge_ui_test(parts_split_selection_1440 parts_split_selection --size 1440x900)
     sculptforge_ui_test(mesh_check_1440 mesh_check --size 1440x900)

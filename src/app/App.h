@@ -1152,6 +1152,7 @@ private:
     // While a Size slider drags (top shelf, Draw palette, quick menu; ABHITAR on Discord): the brush ring at the new
     // size, live, on the canvas where the cursor last lay on the model (else its centre), fading out after release.
     void drawSizeSliderRing();
+    void drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha); // the inner Falloff ring of a ring being set: a dark halo, never under 1.5 px
     bool sizeSliderHeld_ = false;
     double sizeSliderRingUntil_ = 0.0; // the fade's end
     ImVec2 sizeSliderRingAt_{0.0f, 0.0f};
