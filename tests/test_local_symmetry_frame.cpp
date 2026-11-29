@@ -329,3 +329,39 @@ TEST(local_frame_survives_a_remesh_style_replace_and_multires_free_paths) {
     CHECK(d.undo.undo(d.mesh, d.bvh));
     CHECK(d.mesh.localAxes == turned);
 }
+
+TEST(local_frame_invariant_mirror_flip_keeps_the_symmetry_planes) {
+    // Tool > Reshape > Mirror across Z (about the origin and about the centre) on a turned Part: the flip reflects the
+    // Part's axes too, so the planes still run through the true counterparts, and the frame stays a proper rotation.
+    for (const char* pivot : {"origin", "center"})
+        for (const char* axis : {"z", "x", "y", "xz"}) {
+            Document d = turnedDoc(3);
+            CHECK(registry().execute(d, "mirror", {{"axis", std::string(axis)}, {"pivot", std::string(pivot)}}).ok);
+            CHECK(glm::determinant(d.mesh.localAxes) > 0.999f);
+            const Symmetry s = localX(d.mesh);
+            const SymCopy c = Sculptor::copies(s)[1];
+            float worst = 0.0f;
+            for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+                float dist = 0.0f;
+                nearest(d.mesh, c.point(d.mesh.positions[v]), &dist);
+                worst = std::max(worst, dist);
+            }
+            CHECK(worst < 1e-4f);
+            // Undo gives the turned Part (and its axes) back.
+            const glm::mat3 flipped = d.mesh.localAxes;
+            CHECK(d.undo.undo(d.mesh, d.bvh));
+            CHECK(d.mesh.localAxes != flipped || std::string(axis) == "y");
+            const Symmetry before = localX(d.mesh);
+            float back = 0.0f;
+            for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+                float dist = 0.0f;
+                nearest(d.mesh, Sculptor::copies(before)[1].point(d.mesh.positions[v]), &dist);
+                back = std::max(back, dist);
+            }
+            CHECK(back < 1e-4f);
+        }
+    // An unturned Part stays unturned (the axes are not touched).
+    Document d = makeDoc(ellipsoid(3));
+    CHECK(registry().execute(d, "mirror", {{"axis", std::string("z")}}).ok);
+    CHECK(isIdentity(d.mesh.localAxes));
+}

@@ -115,3 +115,72 @@ expect_value local_axes_turned == 0
 expect_value undo_steps == $steps0+1
 key ctrl+z
 expect_value local_axes_turned == 1
+
+# Tool > Reshape > Mirror across Z (a member's head that faced the wrong way) on the turned head: the flip reflects the Part's axes
+# too, so the planes still run through the matching features (a Z flip leaves the X pairs of an unturned head intact).
+run mirror axis=z
+wait 0.3
+action view.reset
+wait 0.3
+expect_value local_axes_turned == 1
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+remember masked mirror_z_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+expect_value masked > $mirror_z_eye_one*1.9
+expect_value masked < $mirror_z_eye_one*2.1
+shot mirror_z_eye
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.40 0.45 0.46 0.52
+hold none
+wait 0.3
+remember masked mirror_z_cheek_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.40 0.45 0.46 0.52
+hold none
+wait 0.3
+expect_value masked > $mirror_z_cheek_one*1.9
+expect_value masked < $mirror_z_cheek_one*2.1
+shot mirror_z_cheek
+key ctrl+z
+wait 0.2
+run mirror axis=z pivot=center
+wait 0.3
+action view.reset
+wait 0.3
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+remember masked mirror_zc_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.36 0.38 0.42 0.38
+hold none
+wait 0.3
+expect_value masked > $mirror_zc_eye_one*1.9
+expect_value masked < $mirror_zc_eye_one*2.1
+shot mirror_zc_eye
+key ctrl+z
+wait 0.2
