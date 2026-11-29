@@ -551,7 +551,8 @@ vec3 viewRay() {
     vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
     return normalize(vec3(-ndc / uProjScale, 1.0));
 }
-#ifdef GLASS
+)"
+R"(#ifdef GLASS
 // Glass (core/PartGlass.h): clear, Fresnel-weighted, tinted deeper where it is thicker. Not refraction: what is behind
 // is seen straight, as through a pane. uGlass = transmission, F0, the length of full tint in view units (0 = none) and
 // 1 when the back faces' depth (uBackDepth) is there for the thickness; uProjZ = the projection's [2][2], [3][2] and

@@ -1022,7 +1022,7 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
   <meta property="og:url" content="{url}">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=45">
-  <script src="../motion.js?v=15" defer></script>
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v={len(chapters)}" defer></script>
 </head>
