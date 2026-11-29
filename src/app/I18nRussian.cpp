@@ -975,7 +975,7 @@ constexpr Entry kRussian[] = {
     {"Face landmark steps", "Шаги ориентиров лица"},
     {"Subtle", "Слабо"},
     {"Outline opacity", "Непрозрачность контура"},
-    {"Pop-up colours", "Цвета всплывающих окон"},
+    {"Pop-up colours", "Цвет окон"},
     {"By role", "По роли"},
     {"Pop-up colours: by role", "Цвета всплывающих окон: по роли"},
     {"Pop-up colours: plain", "Цвета всплывающих окон: обычные"},
