@@ -4320,7 +4320,7 @@ void App::drawLayersContents() {
     }
 
     ImGui::Separator();
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("+ Add").x - ImGui::GetStyle().FramePadding.x * 2 -
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("+ Add")).x - ImGui::GetStyle().FramePadding.x * 2 -
                             ImGui::GetStyle().ItemSpacing.x);
     bool enter = ImGui::InputText("##newlayer", newLayerName_, sizeof newLayerName_,
                                   ImGuiInputTextFlags_EnterReturnsTrue);
