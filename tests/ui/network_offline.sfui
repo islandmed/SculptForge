@@ -1,0 +1,11 @@
+# UI tests use no network (ai::setTestOffline): Help > Check for updates with the real feed's address answers
+# "offline" at once (its stand-in, App::readFeedText) and nothing leaves this machine, so CI's SF_NETWORK_GUARD=1
+# (ai/Http.h) never fires here.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
+run new_sphere subdivisions=2
+env SF_UPDATE_FEED https://sculptforge.app/latest.json
+click "Help##palette.help"
+click "Check for updates##help.check_updates"
+wait_idle 20
+expect_status "Couldn't check for updates: offline: UI tests use no network"
+expect_value http_requests == 0

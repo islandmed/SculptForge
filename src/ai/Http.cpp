@@ -4,9 +4,14 @@
 
 #include "core/NetworkPolicy.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <mutex>
 #include <random>
+#include <vector>
 
 // SCULPTFORGE_HTTP=OFF (SF_NO_HTTP, the Python wheels): no transport, every request fails with the message below.
 #if defined(_WIN32) && !defined(SF_NO_HTTP)
@@ -19,7 +24,6 @@
 #include <winhttp.h>
 #elif defined(SF_HAVE_CURL)
 #include <curl/curl.h>
-#include <mutex>
 #endif
 
 namespace sf::ai {
@@ -33,14 +37,77 @@ constexpr const char* kNoHttp = "This build of SculptForge has no HTTP support (
 #endif
 #endif
 std::atomic<uint64_t> gRequests{0};
+std::atomic<bool> gAborted{false}, gTestOffline{false};
+thread_local const std::atomic<bool>* tCancel = nullptr; // (this thread's owner, ai/HttpWorkers.h)
 
-// Studio mode (core/NetworkPolicy.h): a URL off the studio's list is refused before anything is sent or counted.
-bool refused(const std::string& url, HttpResponse& r) {
-    std::string why;
-    if (net::urlAllowed(url, &why)) return false;
-    r.error = why;
-    return true;
+// Quitting (every request), or this thread's owner stopping (its requests only).
+bool cancelled() { return gAborted || (tCancel && *tCancel); }
+
+bool networkGuard() {
+    const char* v = std::getenv("SF_NETWORK_GUARD");
+    return v && *v && std::string(v) != "0";
 }
+
+// Quitting, test runs, studio mode (core/NetworkPolicy.h): refused before anything is sent or counted.
+bool refused(const std::string& url, HttpResponse& r) { return !requestAllowed(url, r.error); }
+#if defined(SF_HTTP_WINHTTP)
+void closeOpenRequests(const std::atomic<bool>* owner); // (below)
+#endif
+}
+
+void abortHttp() {
+    gAborted = true;
+#if defined(SF_HTTP_WINHTTP)
+    closeOpenRequests(nullptr);
+#endif
+}
+void resumeHttp() { gAborted = false; }
+bool httpAborted() { return cancelled(); }
+void bindRequestCancel(const std::atomic<bool>* flag) { tCancel = flag; }
+void cancelRequests(const std::atomic<bool>* flag) {
+#if defined(SF_HTTP_WINHTTP)
+    closeOpenRequests(flag);
+#else
+    (void)flag; // (curl: the callbacks read the flag)
+#endif
+}
+void setTestOffline(bool on) { gTestOffline = on; }
+bool testOffline() { return gTestOffline; }
+
+bool isLocalUrl(const std::string& url) {
+    const size_t sep = url.find("://");
+    if (sep == std::string::npos) return false;
+    const size_t start = sep + 3, end = std::min(url.find_first_of("/?#", start), url.size());
+    const std::string authority = url.substr(start, end - start);
+    if (authority.find('@') != std::string::npos) return false; // (no "127.0.0.1@example.com")
+    std::string host;
+    if (!authority.empty() && authority[0] == '[') {
+        const size_t close = authority.find(']');
+        if (close == std::string::npos) return false;
+        host = authority.substr(1, close - 1);
+    } else {
+        host = authority.substr(0, authority.find(':'));
+    }
+    return net::isLoopbackAddress(host);
+}
+
+bool requestAllowed(const std::string& url, std::string& error) {
+    if (cancelled()) {
+        error = "cancelled";
+        return false;
+    }
+    if (!isLocalUrl(url)) {
+        if (networkGuard()) { // (CI's UI tests: a test that reaches the network fails, loudly)
+            std::fprintf(stderr, "SF_NETWORK_GUARD: a test run asked for %s; tests use no network\n", url.substr(0, 200).c_str());
+            std::fflush(stderr);
+            std::_Exit(86); // (not abort: no crash report, no core file for a test's failure)
+        }
+        if (gTestOffline) {
+            error = kTestOfflineError;
+            return false;
+        }
+    }
+    return net::urlAllowed(url, &error);
 }
 
 uint64_t httpRequestCount() { return gRequests; }
@@ -168,6 +235,52 @@ struct Handle {
     }
 };
 
+// The request handles in progress: quitting closes them, which ends a blocked WinHttpReceiveResponse or ReadData
+// on the worker (ai::abortHttp). Whichever closes a handle first takes it off the list; the other leaves it.
+struct OpenRequest {
+    HINTERNET h;
+    const std::atomic<bool>* owner; // (the thread's owner when it was opened)
+};
+std::mutex gOpenMutex;
+std::vector<OpenRequest> gOpen;
+
+// `owner` null: every one (quitting).
+void closeOpenRequests(const std::atomic<bool>* owner) {
+    std::lock_guard<std::mutex> lock(gOpenMutex);
+    for (size_t i = 0; i < gOpen.size();) {
+        if (owner && gOpen[i].owner != owner) {
+            ++i;
+            continue;
+        }
+        WinHttpCloseHandle(gOpen[i].h);
+        gOpen.erase(gOpen.begin() + long(i));
+    }
+}
+
+struct TrackedRequest {
+    HINTERNET h = nullptr;
+    explicit TrackedRequest(HINTERNET handle) : h(handle) {
+        if (!h) return;
+        std::lock_guard<std::mutex> lock(gOpenMutex);
+        if (cancelled()) { // (stopped already: never starts)
+            WinHttpCloseHandle(h);
+            h = nullptr;
+            return;
+        }
+        gOpen.push_back({h, tCancel});
+    }
+    ~TrackedRequest() {
+        if (!h) return;
+        std::lock_guard<std::mutex> lock(gOpenMutex);
+        const auto it = std::find_if(gOpen.begin(), gOpen.end(), [&](const OpenRequest& r) { return r.h == h; });
+        if (it == gOpen.end()) return; // closed by closeOpenRequests
+        gOpen.erase(it);
+        WinHttpCloseHandle(h);
+    }
+    TrackedRequest(const TrackedRequest&) = delete;
+    TrackedRequest& operator=(const TrackedRequest&) = delete;
+};
+
 } // namespace
 
 HttpResponse httpRequestStream(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
@@ -210,7 +323,7 @@ HttpResponse httpRequestStream(const std::string& method, const std::string& url
         return r;
     }
     const DWORD flags = uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
-    Handle request{WinHttpOpenRequest(connection.h, widen(method).c_str(), fullPath.c_str(), nullptr, WINHTTP_NO_REFERER,
+    TrackedRequest request{WinHttpOpenRequest(connection.h, widen(method).c_str(), fullPath.c_str(), nullptr, WINHTTP_NO_REFERER,
                                       WINHTTP_DEFAULT_ACCEPT_TYPES, flags)};
     if (!request.h) {
         r.error = lastError("WinHttpOpenRequest");
@@ -234,7 +347,7 @@ HttpResponse httpRequestStream(const std::string& method, const std::string& url
         std::string chunk(available, '\0');
         DWORD read = 0;
         if (!WinHttpReadData(request.h, chunk.data(), available, &read) || read == 0) break;
-        if (!onData(chunk.data(), read)) break;
+        if (cancelled() || !onData(chunk.data(), read)) break;
     }
     return r;
 }
@@ -282,7 +395,7 @@ HttpResponse getOnce(const std::string& method, const std::string& url, const st
         r.error = lastError("WinHttpConnect");
         return r;
     }
-    Handle request{WinHttpOpenRequest(connection.h, widen(method).c_str(), fullPath.c_str(), nullptr, WINHTTP_NO_REFERER,
+    TrackedRequest request{WinHttpOpenRequest(connection.h, widen(method).c_str(), fullPath.c_str(), nullptr, WINHTTP_NO_REFERER,
                                       WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)};
     if (!request.h) {
         r.error = lastError("WinHttpOpenRequest");
@@ -339,7 +452,7 @@ HttpResponse getOnce(const std::string& method, const std::string& url, const st
         }
         if (read == 0) break;
         received += read;
-        if (!onData(chunk.data(), read) || (onProgress && !onProgress(received, total))) {
+        if (cancelled() || !onData(chunk.data(), read) || (onProgress && !onProgress(received, total))) {
             r.error = "cancelled";
             break;
         }
@@ -360,12 +473,15 @@ struct StreamSink {
 
 size_t writeCallback(char* data, size_t size, size_t count, void* user) {
     auto* sink = static_cast<StreamSink*>(user);
-    if (!(*sink->onData)(data, size * count)) {
+    if (cancelled() || !(*sink->onData)(data, size * count)) {
         sink->stopped = true;
         return 0; // abort the transfer
     }
     return size * count;
 }
+
+// Called about once a second even while nothing arrives: quitting ends a stalled request here (ai::abortHttp).
+int abortProgress(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) { return cancelled() ? 1 : 0; }
 
 } // namespace
 
@@ -397,12 +513,15 @@ HttpResponse httpRequestStream(const std::string& method, const std::string& url
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, abortProgress);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, long(timeoutSeconds));
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "SculptForge/0.1");
     CURLcode rc = curl_easy_perform(curl);
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &r.status);
-    if (rc != CURLE_OK && !sink.stopped) r.error = curl_easy_strerror(rc);
+    if (cancelled()) r.error = "cancelled";
+    else if (rc != CURLE_OK && !sink.stopped) r.error = curl_easy_strerror(rc);
     curl_slist_free_all(list);
     curl_easy_cleanup(curl);
     return r;
@@ -426,6 +545,10 @@ bool finalAnswer(CURL* curl) {
 
 size_t restrictedWrite(char* data, size_t size, size_t count, void* user) {
     auto* sink = static_cast<RestrictedSink*>(user);
+    if (cancelled()) {
+        sink->stopped = true;
+        return 0;
+    }
     if (!sink->anyAnswer && !finalAnswer(sink->curl)) return size * count; // a redirect's or an error's body
     if (!(*sink->onData)(data, size * count)) {
         sink->stopped = true;
@@ -436,6 +559,10 @@ size_t restrictedWrite(char* data, size_t size, size_t count, void* user) {
 
 int restrictedProgress(void* user, curl_off_t total, curl_off_t now, curl_off_t, curl_off_t) {
     auto* sink = static_cast<RestrictedSink*>(user);
+    if (cancelled()) {
+        sink->stopped = true;
+        return 1;
+    }
     if (!*sink->onProgress || !finalAnswer(sink->curl)) return 0;
     if ((*sink->onProgress)(uint64_t(now), uint64_t(total))) return 0;
     sink->stopped = true;

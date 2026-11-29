@@ -301,8 +301,8 @@ void App::startSelfUpdate(const UpdateInfo& u) {
     const std::shared_ptr<MemberAuth> auth = u.member ? memberAuth_ : nullptr;
     std::array<uint8_t, 32> k;
     std::copy(key, key + 32, k.begin());
-    // Detached like the update check: quitting never waits for it (the job is shared, so it outlives the app).
-    std::thread([d, install, version, k, files, auth] {
+    // On a network worker, like the update check: quitting cancels the download and waits for it (2 s at most).
+    const bool started = httpWorkers_.start([d, install, version, k, files, auth] {
         std::string token;
         if (auth) {
             bool signedOut = false;
@@ -313,7 +313,8 @@ void App::startSelfUpdate(const UpdateInfo& u) {
             }
         }
         update::downloadUpdate(version, install, k.data(), releaseFetcher(token), *d, files);
-    }).detach();
+    });
+    if (!started) d->error = "cancelled", d->done = true;
 }
 
 bool App::installSelfUpdate(bool relaunch, std::string& error) {
@@ -629,7 +630,7 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
         return;
     }
     const std::shared_ptr<MemberAuth> auth = memberAuth_;
-    std::thread([job, auth] {
+    const bool started = httpWorkers_.start([job, auth] {
         struct Done {
             MemberSignIn& j;
             ~Done() { j.done = true; }
@@ -643,12 +644,12 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
             const ai::HttpResponse r = memberGet(url, token, cap);
             return member::Reply{r.status, r.body, r.error};
         };
-        io.wait = [&job](int ms) { // (cancel is noticed within 100 ms)
+        io.wait = [&job](int ms) { // (cancel, or quitting, is noticed within 100 ms)
             for (int i = 0; i < ms / 100; ++i) {
-                if (job->cancel) return false;
+                if (job->cancel || ai::httpAborted()) return false;
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
-            return !job->cancel;
+            return !job->cancel && !ai::httpAborted();
         };
         io.now = unixNow;
         io.showCode = [&job](const member::DeviceCode& code) {
@@ -662,7 +663,8 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
         std::lock_guard<std::mutex> lock(auth->mutex);
         auth->tokens = job->outcome.tokens;
         auth->loaded = true;
-    }).detach();
+    });
+    if (!started) job->outcome.result = member::SignInResult::Cancelled, job->done = true;
 }
 
 void App::finishMemberSignInForTest(member::SignInResult result) {
@@ -688,7 +690,7 @@ void App::memberSignOut() {
         auth->tokens = {};
         auth->loaded = true; // (nothing more to read)
     }
-    if (options_.uiTest.empty()) std::thread([] { keychain::erase(member::kKeychainAccount); }).detach();
+    if (options_.uiTest.empty()) httpWorkers_.start([] { keychain::erase(member::kKeychainAccount); }); // (joined at quit too)
 }
 
 // A sign-in in progress: the code to enter on GitHub, Copy, the page, Cancel (Preferences > Updates and the
