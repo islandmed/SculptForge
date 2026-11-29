@@ -176,7 +176,7 @@
 //                            and selection_w / selection_h (from there to the cursor), symmetry_x,
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
-//                            symmetry_pivot_x (local symmetry's centre), timeline_top (1: the strip at the top),
+//                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
 //                            timeline_y / axis_gizmo_y (their tops / centre, fractions of the canvas from its top),
 //                            timeline_height / library_height (the strips, logical px; 0 not shown), library_tile,
 //                            axis_view (the side view named under the axis gizmo: 0-5 = +x +y +z -x -y -z, -1 none),
@@ -1816,6 +1816,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "symmetry_copies") return double(Sculptor::copies(app_.symmetry_).size());
     if (name == "cursor_copies") return double(app_.symmetryCopiesDrawn_);
     if (name == "symmetry_pivot_x") return double(app_.symmetry_.pivot.x);
+    if (name == "local_axes_turned") return app_.doc_.mesh.localAxes != glm::mat3(1.0f) ? 1.0 : 0.0; // the Part's own axes (Local symmetry)
     // Timeline position (#63): 1 at the top of the viewport; the strip's top edge and the axis gizmo's centre as
     // fractions of the canvas height from its top (-1: the strip isn't shown).
     if (name == "timeline_top") return app_.uiPrefs_.timelineTop ? 1.0 : 0.0;

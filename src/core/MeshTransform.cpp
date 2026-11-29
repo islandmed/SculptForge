@@ -219,24 +219,35 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
     if (verts_.empty()) return false;
     mirror_ = mirror;
 
-    // Symmetry only makes sense for a part of the mesh, on a side of the plane.
+    // Symmetry only makes sense for a part of the mesh, on a side of the plane. The planes go through the origin, or
+    // with Local through the Part's centre, turned with the Part's axes (`centre_`, `frame_`).
+    centre_ = glm::vec3(0.0f);
+    frame_ = glm::mat3(1.0f);
+    if (mirror.local) {
+        centre_ = mirror.pivot;
+        frame_ = mirror.frame;
+    }
+    turnedMirror_ = frame_ != glm::mat3(1.0f) || centre_ != glm::vec3(0.0f);
+    const bool turned = turnedMirror_;
+    const glm::vec3 pivotSide = glm::transpose(frame_) * (pivot - centre_); // (the transform's pivot, in the planes' axes)
     Symmetry sym{false, false, false};
     if (weighted) {
         constexpr float eps = 1e-5f;
-        sym.x = mirror.x && std::abs(pivot.x) > eps;
-        sym.y = mirror.y && std::abs(pivot.y) > eps;
-        sym.z = mirror.z && std::abs(pivot.z) > eps;
+        sym.x = mirror.x && std::abs(pivotSide.x) > eps;
+        sym.y = mirror.y && std::abs(pivotSide.y) > eps;
+        sym.z = mirror.z && std::abs(pivotSide.z) > eps;
     }
     mirrors_ = Sculptor::mirrors(sym);
     side_.assign(verts_.size(), 0);
     std::vector<uint8_t> sideOf(mirrors_.size() > 1 ? nv : 0, 0);
     if (mirrors_.size() > 1) {
         const bool on[3] = {sym.x, sym.y, sym.z};
+        const glm::mat3 toFrame = glm::transpose(frame_);
         for (size_t i = 0; i < verts_.size(); ++i) {
-            const glm::vec3& p = mesh.positions[verts_[i]];
+            const glm::vec3& p = turned ? toFrame * (mesh.positions[verts_[i]] - centre_) : mesh.positions[verts_[i]];
             glm::vec3 s(1.0f);
             for (int a = 0; a < 3; ++a)
-                if (on[a] && p[a] * pivot[a] < 0.0f) s[a] = -1.0f;
+                if (on[a] && p[a] * pivotSide[a] < 0.0f) s[a] = -1.0f;
             for (size_t m = 0; m < mirrors_.size(); ++m)
                 if (mirrors_[m] == s) side_[i] = uint8_t(m);
             sideOf[verts_[i]] = side_[i];
@@ -262,6 +273,8 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
     layer_ = layer >= 0 && layer < int(mesh.layers.size()) ? layer : -1;
     if (layer_ >= 0) invWeight_ = 1.0f / mesh.layers[size_t(layer_)].weight;
     whole_ = verts_.size() == nv && mirrors_.size() == 1 && std::all_of(level_.begin(), level_.end(), [](uint16_t l) { return l == kLevels; });
+    turnsAxes_ = whole_ && layer_ < 0;
+    axes0_ = mesh.localAxes;
     // Recording into a layer starts from the shape as shown; otherwise from the base.
     const auto& src = layer_ >= 0 ? mesh.positions : mesh.basePositions();
     base_.resize(verts_.size());
@@ -284,6 +297,14 @@ bool TransformSession::begin(const Mesh& mesh, std::vector<float> weights, Symme
     return true;
 }
 
+// `axes` turned by `q` (about any pivot: only the turn matters), kept orthonormal over many turns.
+static glm::mat3 turnedAxes(const glm::mat3& axes, const glm::quat& q) {
+    const glm::mat3 m = glm::mat3_cast(glm::normalize(q)) * axes;
+    glm::vec3 x = glm::normalize(m[0]);
+    glm::vec3 z = glm::normalize(glm::cross(x, m[1]));
+    return glm::mat3(x, glm::cross(z, x), z);
+}
+
 void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
     if (!active_) return;
     const size_t stride = size_t(kLevels) + 1;
@@ -298,7 +319,16 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
             t.at(w, e.linear, e.offset);
             e.translateOnly = e.linear == glm::mat3(1.0f);
             if (e.translateOnly) e.offset = w * t.translate; // exact: p + w * t
-            if (m > 0) {
+            if (m > 0 && turnedMirror_) { // M = F D F^T about the centre c: M T M = (M L M) p + o'
+                const glm::mat3 M = frame_ * D * glm::transpose(frame_);
+                if (e.translateOnly) { // (a plain move stays one: its linear part is exactly I)
+                    e.offset = M * e.offset;
+                } else {
+                    const glm::mat3 linear = M * e.linear * M;
+                    e.offset = centre_ + M * (e.linear * centre_ + e.offset - centre_) - linear * centre_;
+                    e.linear = linear;
+                }
+            } else if (m > 0) {
                 e.linear = D * e.linear * D;
                 e.offset = d * e.offset;
             }
@@ -337,6 +367,7 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
         }
     });
     last_ = t;
+    if (turnsAxes_) mesh.localAxes = t.rotate == glm::quat(1, 0, 0, 0) ? axes0_ : turnedAxes(axes0_, t.rotate);
     if (layered_) mesh.evaluate(verts_);
     // Rigidly moved normals just turn (above); recompute them only where neighbours move differently.
     if (!boundary_.empty()) mesh.updateNormals(boundary_);
@@ -345,6 +376,7 @@ void TransformSession::apply(Mesh& mesh, const MeshTransform& t) {
 }
 
 void TransformSession::writeBack(Mesh& mesh) {
+    if (turnsAxes_) mesh.localAxes = axes0_;
     if (layer_ >= 0) {
         std::vector<glm::vec3>& d = mesh.layers[size_t(layer_)].delta;
         for (size_t i = 0; i < verts_.size(); ++i) d[verts_[i]] = deltas_[0][i];
@@ -381,6 +413,7 @@ UndoRecord TransformSession::finish(Mesh& mesh, BVH& bvh, std::string label) {
     else bvh.refit(mesh, verts_);
     r.label = std::move(label);
     r.positions.indices = verts_;
+    if (turnsAxes_ && mesh.localAxes != axes0_) r.axes = std::make_unique<glm::mat3>(axes0_);
     if (keepOp_) {
         auto op = std::make_shared<TransformOp>();
         op->transform = last_;
@@ -440,6 +473,10 @@ size_t transformPart(Document& doc, int index, const MeshTransform& t, bool useM
         return mesh.vertexCount();
     }
     const MeshTransform local = part.moved() ? t.inSpaceOf(part.transform) : t;
+    if (mirror.local) { // the planes through this Part's centre, turned with its axes
+        mirror.pivot = symmetryPivot(mesh);
+        mirror.frame = mesh.localAxes;
+    }
     BVH& bvh = doc.partBvh(index);
     UndoStack& undo = doc.partUndo(index);
     TransformSession s;

@@ -38,7 +38,7 @@ bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, c
         const PendingDab& f = pending_.front();
         if (f.type != type || f.sym.x != sym.x || f.sym.y != sym.y || f.sym.z != sym.z || f.sym.radialOn() != sym.radialOn() ||
             f.sym.radial != sym.radial || f.sym.radialAxis != sym.radialAxis || f.sym.local != sym.local ||
-            f.sym.pivot != sym.pivot)
+            f.sym.pivot != sym.pivot || f.sym.frame != sym.frame)
             return false;
         if (pending_.size() >= 64 || f.p.focal != p.focal) return false;
     }

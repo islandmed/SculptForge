@@ -661,9 +661,14 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             // The active Part's mesh records into its active sculpt layer, as strokes do.
             const int layer = s.data == doc_.activePartInfo().data ? doc_.activeLayer : -1;
             TransformSession session;
+            Symmetry sym = symmetry_;
+            if (sym.local) { // the active Part's centre and turn (its own: another Part's mirror is about its own)
+                sym.pivot = symmetryPivot(m);
+                sym.frame = m.localAxes;
+            }
             const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
             if (!session.begin(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff),
-                               bySelection ? Symmetry{false, false, false} : symmetry_, pivot, layer))
+                               bySelection ? Symmetry{false, false, false} : sym, pivot, layer))
                 continue;
             if (i == doc_.activePart && figurePoseEditing(doc_)) session.keepOp(); // a Pose Mesh move (core/FigurePose.h)
             gizmo_.parts.push_back(i);
