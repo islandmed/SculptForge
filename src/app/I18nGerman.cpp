@@ -4328,6 +4328,9 @@ constexpr Entry kGerman[] = {
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Lokale Symmetrie: Striche um den Mittelpunkt des aktiven Teils spiegeln und drehen statt um den "
      "Weltursprung."},
+    {"Reset local axes", "Lokale Achsen zurücksetzen"},
+    {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
+     "Die lokale Symmetrie folgt Position und Drehung des aktiven Teils (wird das ganze Teil gedreht, drehen sich seine Achsen mit): setzt seine Achsen auf die Welt-Achsen X, Y und Z zurück. Ein Rückgängig-Schritt."},
     {"Browse, search and install brushes other sculptors shared.",
      "Durchsuche, finde und installiere Pinsel, die andere Artists geteilt haben."},
     {"Wire", "Drahtgitter"},

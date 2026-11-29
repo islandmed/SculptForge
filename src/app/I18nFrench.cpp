@@ -4422,6 +4422,9 @@ constexpr Entry kFrench[] = {
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Symétrie locale: symétriser et faire tourner les traits autour du centre de la Pièce active au "
      "lieu de l'origine du monde."},
+    {"Reset local axes", "Réinitialiser les axes locaux"},
+    {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
+     "La symétrie locale suit la position et la rotation de la Pièce active (faire tourner toute la Pièce fait tourner ses axes) : remet ses axes sur les X, Y et Z du monde. Une seule étape d'annulation."},
     {"Browse, search and install brushes other sculptors shared.",
      "Parcourir, rechercher et installer des pinceaux partagés par d'autres sculpteurs."},
     {"Wire", "Fil de fer"},

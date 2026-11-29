@@ -514,6 +514,11 @@ Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
     for (auto& p : out.tube.points) p.position[axis] = 2.0f * pivot - p.position[axis];
     for (auto& t : out.triangles) std::swap(t.y, t.z);
     for (size_t t = 0; t * 3 + 2 < out.uvs.size(); ++t) std::swap(out.uvs[3 * t + 1], out.uvs[3 * t + 2]);
+    if (out.localAxes != glm::mat3(1.0f)) { // the Part's own axes flip with it: S F S stays a proper rotation (det +1)
+        glm::mat3 flip(1.0f);
+        flip[axis][axis] = -1.0f;
+        out.localAxes = flip * out.localAxes * flip;
+    }
     out.rebuildTopology();
     out.recomputeAllNormals();
     return out;

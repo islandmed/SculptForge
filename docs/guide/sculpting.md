@@ -944,7 +944,10 @@ one lands.
 **Local** (next to **R** in **Sculpt > Symmetry & Gizmo > Symmetry**) puts the mirror planes and the radial axis through the
 middle of the active Part (the centre of its bounding box) instead of the world origin. Use it for a Part that
 isn't centred on the origin, such as a button on a jacket or a wheel on a car. The centre follows the Part: it is
-worked out again when you switch Parts or after an edit.
+worked out again when you switch Parts or after an edit. Local also follows the Part's turn: when you rotate the
+whole Part (the Gizmo or `transform`, nothing masked), its mirror planes and radial axis turn with it, so a turned head
+still mirrors onto the right feature. **Reset local axes** (under **Local**) puts the planes back on the world's X, Y and
+Z, as one undo step. The turn is kept while the project is open.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands
