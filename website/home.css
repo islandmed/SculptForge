@@ -114,3 +114,4 @@
 .ha-help p { margin: 0; color: #b9b9c2; max-width: 26em; }
 .ha-help-btns { display: flex; flex-wrap: wrap; gap: 12px; }
 @media (max-width: 700px) { .ha-help { background-image: none; } }
+.ha-help p.ha-help-shop { margin-top: 10px; font-size: 0.95rem; color: #ffb06a; }
