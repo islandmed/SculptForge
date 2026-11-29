@@ -586,7 +586,16 @@ vec4 glassOut(vec3 n, vec3 v, vec3 base, vec3 refl, vec3 body) {
     float cover = 1.0 - t * (1.0 - a);
     return vec4((t * rgb + (1.0 - t) * base) / max(cover, 1e-4), cover);
 }
-vec4 glassFinish(vec3 c, float cover) { return vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), cover); }
+// (a masked glass Part keeps its mask tint: the tint is applied to the glass colour and the mask raises the cover
+// by the same amount, so the dark area reads on a see-through Part)
+vec4 glassFinish(vec3 c, float cover) {
+    if (uShowMask == 1) {
+        float k = smoothstep(0.0, 1.0, clamp(V_MASK, 0.0, 1.0)) * uMaskDarkness;
+        c = maskTint(c, V_MASK);
+        cover = mix(cover, 1.0, k);
+    }
+    return vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), cover);
+}
 #endif
 #ifdef PBR
 // PBR viewport (core/EnvironmentMath.h): Cook-Torrance GGX through the split sum (the environment prefiltered per

@@ -52,6 +52,15 @@ run undo
 expect_value part_glass_ior == 2.42
 run redo
 expect_value part_glass_ior == 1.33
+
+# The mask tint stays visible on a glass Part.
+remember luma@0.486,0.533 unmasked
+run mask_rect x0=-1 y0=-1 x1=1 y1=1
+wait 0.3
+shot glass-masked
+expect_value luma@0.486,0.533 < $unmasked-15
+run mask_clear
+wait 0.3
 run part_glass preset=none
 expect_value part_glass == 0
 wait 0.3
