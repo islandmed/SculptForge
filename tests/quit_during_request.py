@@ -124,7 +124,8 @@ def main():
         scheme = "https" if mode == "tls" else "http"
         env = dict(os.environ, SF_UPDATE_FEED=f"{scheme}://127.0.0.1:{server.port}/latest.json", SF_NETWORK_GUARD="1",
                    SF_STARTUP_TIMES="1")
-        env.setdefault("SDL_VIDEO_DRIVER", "offscreen")
+        if os.name != "nt":  # (Windows: the window driver, like every other UI test there; offscreen needs EGL, which the CI runner lacks)
+            env.setdefault("SDL_VIDEO_DRIVER", "offscreen")
         start = time.monotonic()
         try:
             p = subprocess.run([a.app, "--ui-test", script, "--size", "1440x900", "--ui-out", os.path.join(out, f"run{i}")], env=env,

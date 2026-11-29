@@ -59,7 +59,8 @@ TEST(stb_local_patch_is_still_there) {
     const std::filesystem::path header =
         std::filesystem::path(SF_TEST_DATA_DIR) / ".." / ".." / "third_party" / "stb" / "stb_image.h";
     std::ifstream f(header, std::ios::binary);
-    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::erase(text, '\r'); // (a Windows checkout has CRLF line ends; the patch is the same)
     CHECK(!text.empty());
     const std::string head = "static int stbi__getn(stbi__context *s, stbi_uc *buffer, int n)\n{\n", patch = "   if (n == 0) return 1;";
     const size_t fn = text.find(head);
