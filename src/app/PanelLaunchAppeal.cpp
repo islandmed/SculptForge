@@ -35,6 +35,8 @@ extern const unsigned char splashWordmark[];
 extern const unsigned long long splashWordmark_size;
 extern const unsigned char appealHero[];
 extern const unsigned long long appealHero_size;
+extern const unsigned char appealHeroCyclops[];
+extern const unsigned long long appealHeroCyclops_size;
 } // namespace assets
 
 using namespace card;
@@ -77,6 +79,10 @@ void App::tickLaunchAppeal() {
     launchAppealQueued_ = false;
     launchAppealShown_ = launchAppealOpen_ = true;
     launchAppealOpenedAt_ = ImGui::GetTime();
+    // The pictures take turns per launch it opens in; recorded as it opens (a crash still counts it as shown).
+    launchAppealHero_ = nextAppealHero(supportCardPrefs_.appealHero);
+    supportCardPrefs_.appealHero = launchAppealHero_;
+    saveProjectPrefs();
     shareCopiedAt_ = -1.0;
     redrawIn(0.0);
 }
@@ -141,9 +147,10 @@ Picture& picture(Picture& t, const unsigned char* bytes, size_t size) {
     t.w = image.width, t.h = image.height;
     return t;
 }
-Picture& heroPicture(const AppealLayout& l) {
-    static Picture t;
-    return picture(t, appealHeroUsable(l.hero, l.heroSize) ? l.hero : nullptr, l.heroSize);
+Picture& heroPicture(const AppealLayout& l, int hero) {
+    static Picture t[2];
+    const AppealLayout::Hero& h = l.heroes[hero == 1 ? 1 : 0];
+    return picture(t[hero == 1 ? 1 : 0], appealHeroUsable(h.bytes, h.size) ? h.bytes : nullptr, h.size);
 }
 Picture& wordmarkPicture() {
     static Picture t;
@@ -167,8 +174,11 @@ float luma(const ImVec4& c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c
 const AppealLayout& appLayout() {
     static const AppealLayout l = [] {
         AppealLayout x = appealLayout();
-        x.hero = assets::appealHero;
-        x.heroSize = size_t(assets::appealHero_size);
+        x.heroes[0].bytes = assets::appealHero; // the silver lion (our render)
+        x.heroes[0].size = size_t(assets::appealHero_size);
+        x.heroes[1].bytes = assets::appealHeroCyclops; // fxrtst's Cyclops, with his credit (his consent: this panel only)
+        x.heroes[1].size = size_t(assets::appealHeroCyclops_size);
+        x.heroes[1].caption = kCyclopsCaption;
         return x;
     }();
     return l;
@@ -230,7 +240,9 @@ void App::drawLaunchAppeal() {
     const float s = uiScale_;
     const ImVec2 view = io.DisplaySize;
     static const Picture kNoHero;
-    const Picture& hero = appealShows(L, AppealBlock::Hero) ? heroPicture(L) : kNoHero;
+    const int heroIndex = launchAppealHero_ == 1 ? 1 : 0;
+    const AppealLayout::Hero& heroInfo = L.heroes[heroIndex];
+    const Picture& hero = appealShows(L, AppealBlock::Hero, heroIndex) ? heroPicture(L, heroIndex) : kNoHero;
     // The words column's height at scale `k` (a longer language wraps the headline, the sentence or the caption): the panel
     // is never shorter than designed, and grows to fit them, so the links never run into the share row.
     auto wordsHeight = [&](float k) {
@@ -240,15 +252,15 @@ void App::drawLaunchAppeal() {
             return f->CalcTextSizeA(px * k, FLT_MAX, wrap, str).y;
         };
         const float d = L.shareButton * k;
-        float y = L.padTop * k + L.eyebrowHeight * k + 24.0f * k;
-        if (appealShows(L, AppealBlock::Title)) y += h(fontCardTitle_, uiBold, L.titleSize, title, colW) + 14.0f * k;
-        if (appealShows(L, AppealBlock::Body)) y += h(fontCardBody_, uiFont, L.bodySize, sentence, colW) + 24.0f * k;
-        if (appealShows(L, AppealBlock::Facts)) y += 3.0f * L.chipRow * k + 18.0f * k;
+        float y = L.padTop * k + L.eyebrowHeight * k + 18.0f * k;
+        if (appealShows(L, AppealBlock::Title)) y += h(fontCardTitle_, uiBold, L.titleSize, title, colW) + 10.0f * k;
+        if (appealShows(L, AppealBlock::Body)) y += h(fontCardBody_, uiFont, L.bodySize, sentence, colW) + 18.0f * k;
+        if (appealShows(L, AppealBlock::Facts)) y += 3.0f * L.chipRow * k + 14.0f * k;
         if (appealShows(L, AppealBlock::Buttons))
-            y += L.buttonHeight * k + 8.0f * k + h(fontCardBody_, uiFont, L.priceSize, price, 0.0f) + 16.0f * k + L.secondaryHeight * k + 22.0f * k;
+            y += L.buttonHeight * k + 8.0f * k + h(fontCardBody_, uiFont, L.priceSize, price, 0.0f) + 12.0f * k + L.secondaryHeight * k + 16.0f * k;
         if (appealShows(L, AppealBlock::Share))
-            y += 18.0f * k + std::max(d, h(fontCardBody_, uiFont, L.captionSize, shareLine, colW - 3.0f * d - 16.0f * k - 16.0f * k));
-        if (appealShows(L, AppealBlock::Links)) y += 16.0f * k + h(fontCardBody_, uiFont, L.linkSize, "x", 0.0f);
+            y += 14.0f * k + std::max(d, h(fontCardBody_, uiFont, L.captionSize, shareLine, colW - 3.0f * d - 16.0f * k - 16.0f * k));
+        if (appealShows(L, AppealBlock::Links)) y += 12.0f * k + h(fontCardBody_, uiFont, L.linkSize, "x", 0.0f);
         return y + L.padBottom * k;
     };
     const float fit = std::min({1.0f, (view.x - 40.0f * s) / (L.width * s), (view.y - 40.0f * s) / (L.height * s)});
@@ -289,11 +301,22 @@ void App::drawLaunchAppeal() {
     dl->PushClipRect(a, b, true);
     if (withHero) {
         ImVec2 uv0, uv1;
-        coverUv(hero, heroW, size.y, ImVec2(L.heroFocusX, L.heroFocusY), uv0, uv1);
+        coverUv(hero, heroW, size.y, ImVec2(heroInfo.focusX, heroInfo.focusY), uv0, uv1);
         dl->AddImageRounded(ImTextureID(uintptr_t(hero.tex)), a, ImVec2(a.x + heroW, b.y), uv0, uv1, tc(ImVec4(1, 1, 1, 1), A), radius,
                             ImDrawFlags_RoundCornersLeft);
         dl->AddRectFilledMultiColor(ImVec2(a.x + heroW - L.heroFade * k, a.y), ImVec2(a.x + heroW, b.y), tc(panel, 0.0f), tc(panel, A),
                                     tc(panel, A), tc(panel, 0.0f));
+        if (heroInfo.caption) { // the artist's credit on the picture's bottom-left, over a soft shade so it reads on any skin
+            const char* caption = tr(heroInfo.caption);
+            ImFont* f = latinOnly(caption) && fontCardBody_ ? fontCardBody_ : uiFont;
+            const float px = L.heroCreditSize;
+            const ImVec2 cs = f->CalcTextSizeA(px * k, FLT_MAX, 0.0f, caption);
+            dl->AddRectFilledMultiColor(ImVec2(a.x, b.y - L.heroCreditShade * k), ImVec2(a.x + heroW - L.heroFade * k, b.y), col(0x000000, 0.0f),
+                                        col(0x000000, 0.0f), col(0x000000, 0.45f * A), col(0x000000, 0.45f * A));
+            const ImVec2 at(std::floor(a.x + 16.0f * k), std::floor(b.y - 14.0f * k - cs.y));
+            dl->AddText(f, px * k, ImVec2(at.x, at.y + 1.0f), col(0x000000, 0.6f * A), caption);
+            paint.text(f, px, at, col(0xffffff, 0.85f * A), caption);
+        }
     }
     dl->AddRect(a, b, tc(line, (light ? 0.18f : 0.10f) * A), radius, 0, hair);
 
@@ -301,8 +324,25 @@ void App::drawLaunchAppeal() {
     const float x = withHero ? a.x + heroW + L.columnGap * k : a.x + L.padRight * k;
     const float colW = b.x - L.padRight * k - x;
     float y = a.y + L.padTop * k;
-    auto text = [&](ImFont* f, float px, float at, const char* str, const ImVec4& c, float wrap = 0.0f) {
+    // A wrapped block breaks evenly: the narrowest width that keeps its line count, so no language ends a headline or the
+    // sentence with one word on its own ("going"). The height is the natural wrap's, so wordsHeight stays right.
+    auto balanced = [&](ImFont* f, float px, const char* str, float wrap) {
+        if (wrap <= 0.0f) return wrap;
+        const float lineH = paint.measure(f, px, "x").y, natural = paint.measure(f, px, str, wrap).y;
+        const int lines = int(natural / std::max(lineH, 1.0f) + 0.5f);
+        if (lines < 2) return wrap;
+        float lo = wrap * 0.3f, hi = wrap;
+        for (int i = 0; i < 14; ++i) {
+            const float mid = (lo + hi) * 0.5f;
+            if (int(paint.measure(f, px, str, mid).y / std::max(lineH, 1.0f) + 0.5f) > lines) lo = mid;
+            else hi = mid;
+        }
+        return std::ceil(hi) + 1.0f;
+    };
+    auto text = [&](ImFont* f, float px, float at, const char* str, const ImVec4& c, float wrap = 0.0f, bool bold = false) {
+        wrap = balanced(f, px, str, wrap);
         paint.text(f, px, ImVec2(std::floor(at), std::floor(y)), tc(c, A), str, wrap);
+        if (bold) paint.text(f, px, ImVec2(std::floor(at) + std::max(0.6f * k, 0.6f), std::floor(y)), tc(c, A), str, wrap); // (a bolder weight than SemiBold)
         return paint.measure(f, px, str, wrap).y;
     };
     // The one accent button: a pill, lighter at the top, with a soft glow.
@@ -314,7 +354,7 @@ void App::drawLaunchAppeal() {
         if (ImGui::IsItemClicked()) clicked = act;
         const float r = (c1.y - c0.y) * 0.5f;
         glow(dl, c0, c1, r, 14.0f * k, accent, (hot ? 0.9f : 0.55f) * A, 6);
-        const ImVec4 top = held ? accent : mix(accent, ImVec4(1, 1, 1, 1), hot ? 0.22f : 0.14f);
+        const ImVec4 top = held ? accent : mix(accent, ImVec4(1, 1, 1, 1), hot ? 0.26f : 0.18f);
         const int v0 = dl->VtxBuffer.Size;
         dl->AddRectFilled(c0, c1, col(0xffffff, A), r);
         ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, c0, ImVec2(c0.x, c1.y), tc(top, 1.0f),
@@ -322,8 +362,10 @@ void App::drawLaunchAppeal() {
         const std::string t = shown(label);
         ImFont* f = font(fontCardHead_, uiBold, t.c_str());
         const ImVec2 ts = paint.measure(f, L.buttonSize, t.c_str());
-        paint.text(f, L.buttonSize, ImVec2(std::floor((c0.x + c1.x - ts.x) * 0.5f), std::floor((c0.y + c1.y - ts.y) * 0.5f)),
-                   tc(theme::textOnAccent, A), t.c_str());
+        const ImVec2 tp(std::floor((c0.x + c1.x - ts.x) * 0.5f), std::floor((c0.y + c1.y - ts.y) * 0.5f));
+        paint.text(f, L.buttonSize, ImVec2(tp.x, tp.y + std::max(k, 1.0f)), tc(mix(accent, ImVec4(0, 0, 0, 1), 0.35f), 0.55f * A), t.c_str()); // (a shade under)
+        paint.text(f, L.buttonSize, tp, tc(theme::textOnAccent, A), t.c_str());
+        paint.text(f, L.buttonSize, ImVec2(tp.x + std::max(0.5f * k, 0.5f), tp.y), tc(theme::textOnAccent, A), t.c_str()); // (bolder)
     };
     // A quiet pill (the secondaries); returns its width.
     auto ghost = [&](const char* label, ImVec2 c0, LaunchAppealAction act) {
@@ -339,9 +381,8 @@ void App::drawLaunchAppeal() {
         if (hot && act == LaunchAppealAction::Close) ImGui::SetTooltip("%s", tr(kLaunchAppealCloseTip));
         if (ImGui::IsItemClicked()) clicked = act;
         dl->AddRectFilled(c0, c1, tc(hot ? theme::buttonHover : theme::button, A), h * 0.5f);
-        dl->AddRect(c0, c1, tc(line, (hot ? 0.35f : 0.14f) * A), h * 0.5f, 0, hair);
-        paint.text(f, L.secondarySize, ImVec2(std::floor(c0.x + 20.0f * k), std::floor(c0.y + (h - ts.y) * 0.5f)), tc(ink, (hot ? 1.0f : 0.9f) * A),
-                   t.c_str());
+        dl->AddRect(c0, c1, tc(line, (hot ? 0.45f : 0.24f) * A), h * 0.5f, 0, hair);
+        paint.text(f, L.secondarySize, ImVec2(std::floor(c0.x + 20.0f * k), std::floor(c0.y + (h - ts.y) * 0.5f)), tc(ink, A), t.c_str());
         return c1.x - c0.x;
     };
     // A round icon button (the share row): the label is its tooltip.
@@ -387,10 +428,10 @@ void App::drawLaunchAppeal() {
             dl->AddImage(ImTextureID(uintptr_t(wm.tex)), ImVec2(x, y), ImVec2(x + ww, y + wh), ImVec2(0, 0), ImVec2(1, 1),
                          light ? tc(ink, A) : col(0xffffff, 0.94f * A));
         }
-        y += L.eyebrowHeight * k + 24.0f * k;
+        y += L.eyebrowHeight * k + 18.0f * k;
     }
-    if (appealShows(L, AppealBlock::Title)) y += text(font(fontCardTitle_, uiBold, title), L.titleSize, x, title, ink, colW) + 14.0f * k;
-    if (appealShows(L, AppealBlock::Body)) y += text(font(fontCardBody_, uiFont, sentence), L.bodySize, x, sentence, body, colW) + 24.0f * k;
+    if (appealShows(L, AppealBlock::Title)) y += text(font(fontCardTitle_, uiBold, title), L.titleSize, x, title, ink, colW, true) + 10.0f * k;
+    if (appealShows(L, AppealBlock::Body)) y += text(font(fontCardBody_, uiFont, sentence), L.bodySize, x, sentence, mix(body, ink, 0.6f), colW) + 18.0f * k;
     if (appealShows(L, AppealBlock::Facts)) { // the perks: an icon in the accent and a label, one per row
         for (int i = 0; i < 3; ++i) {
             const float rowH = L.chipRow * k;
@@ -398,26 +439,26 @@ void App::drawLaunchAppeal() {
             dl->AddText(icons, L.chipIcon * k, ImVec2(std::floor(x), std::floor(y + (rowH - is.y) * 0.5f)), tc(accent, A), kChipIcons[i]);
             ImFont* f = font(fontCardBody_, uiFont, chips[i]);
             const ImVec2 ts = paint.measure(f, L.chipSize, chips[i]);
-            paint.text(f, L.chipSize, ImVec2(std::floor(x + is.x + 10.0f * k), std::floor(y + (rowH - ts.y) * 0.5f)), tc(body, A), chips[i]);
+            paint.text(f, L.chipSize, ImVec2(std::floor(x + is.x + 12.0f * k), std::floor(y + (rowH - ts.y) * 0.5f)), tc(mix(body, ink, 0.6f), A), chips[i]);
             y += rowH;
         }
-        y += 18.0f * k;
+        y += 14.0f * k;
     }
     if (appealShows(L, AppealBlock::Buttons)) {
         primary(become, ImVec2(x, y), ImVec2(x + colW, y + L.buttonHeight * k), LaunchAppealAction::Become);
         y += L.buttonHeight * k + 8.0f * k;
         ImFont* pf = font(fontCardBody_, uiFont, price);
         const ImVec2 ps = paint.measure(pf, L.priceSize, price);
-        paint.text(pf, L.priceSize, ImVec2(std::floor(x + (colW - ps.x) * 0.5f), std::floor(y)), tc(dim, A), price);
-        y += ps.y + 16.0f * k;
+        paint.text(pf, L.priceSize, ImVec2(std::floor(x + (colW - ps.x) * 0.5f), std::floor(y)), tc(body, A), price);
+        y += ps.y + 12.0f * k;
         float gx = x;
         gx += ghost(shop, ImVec2(gx, y), LaunchAppealAction::Shop) + 10.0f * k;
         ghost(later, ImVec2(gx, y), LaunchAppealAction::Close);
-        y += L.secondaryHeight * k + 22.0f * k;
+        y += L.secondaryHeight * k + 16.0f * k;
     }
     if (appealShows(L, AppealBlock::Share)) { // a hairline, the caption (or "Link copied") and three round buttons
         dl->AddLine(ImVec2(x, y), ImVec2(x + colW, y), tc(line, 0.10f * A), hair);
-        y += 18.0f * k;
+        y += 14.0f * k;
         const float d = L.shareButton * k;
         float sx = x + colW;
         sx -= d;

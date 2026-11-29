@@ -1711,6 +1711,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "launch_appeal_queued") return app_.launchAppealQueued_ ? 1.0 : 0.0;
     if (name == "launch_appeal_open") return app_.launchAppealOpen_ ? 1.0 : 0.0;
     if (name == "launch_appeal_variant") return double(app_.launchAppealVariant_);
+    if (name == "launch_appeal_hero") return double(app_.launchAppealHero_); // 0 the lion, 1 the Cyclops
     if (name == "launch_appeal_shown") return app_.launchAppealShown_ ? 1.0 : 0.0;
     if (name == "update_card_owed") return app_.supportCardPrefs_.updateOwed ? 1.0 : 0.0;
     if (name == "appeal_pending") return app_.appealPending_ ? 1.0 : 0.0;

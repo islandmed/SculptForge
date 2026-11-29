@@ -7395,6 +7395,8 @@ constexpr Entry kRussian[] = {
      "Этот ключ не подошёл. Вставьте ключ полностью из приветственного письма или ответьте на это письмо."},
     {"That key is dated after today: check this computer's date.",
      "Дата этого ключа позже сегодняшней: проверьте дату на этом компьютере."},
+    {"Cyclops by fxrtst",
+     "Циклоп от fxrtst"},
 };
 
 } // namespace

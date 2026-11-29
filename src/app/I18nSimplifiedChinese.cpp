@@ -6165,6 +6165,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "该密钥无效。请粘贴欢迎邮件中的完整密钥，或回复该邮件。"},
     {"That key is dated after today: check this computer's date.",
      "该密钥的日期在今天之后：请检查这台电脑的日期。"},
+    {"Cyclops by fxrtst",
+     "独眼巨人（作者：fxrtst）"},
 };
 
 } // namespace

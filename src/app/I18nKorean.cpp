@@ -6530,6 +6530,8 @@ constexpr Entry kKorean[] = {
      "키가 작동하지 않았습니다. 환영 이메일의 키 전체를 붙여넣거나 그 이메일에 답장하세요."},
     {"That key is dated after today: check this computer's date.",
      "키 날짜가 오늘 이후입니다. 이 컴퓨터의 날짜를 확인하세요."},
+    {"Cyclops by fxrtst",
+     "사이클롭스 (작: fxrtst)"},
 };
 
 } // namespace

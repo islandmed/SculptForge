@@ -620,12 +620,32 @@ TEST(launch_appeal_layout_and_hero_slot) {
     std::vector<unsigned char> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13};
     CHECK(appealHeroUsable(png.data(), png.size()));
     AppealLayout withHero = l;
-    withHero.hero = png.data(), withHero.heroSize = png.size();
-    CHECK(appealShows(withHero, AppealBlock::Hero));
+    withHero.heroes[0].bytes = png.data(), withHero.heroes[0].size = png.size();
+    CHECK(appealShows(withHero, AppealBlock::Hero, 0));
+    CHECK(!appealShows(withHero, AppealBlock::Hero, 1)); // (each picture on its own: the other has none)
     png.resize(kAppealHeroMaxBytes + 1);
     CHECK(!appealHeroUsable(png.data(), png.size()));
     const unsigned char jpeg[] = {0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F'};
     CHECK(!appealHeroUsable(jpeg, sizeof jpeg));
     CHECK(!appealHeroUsable(nullptr, 0));
     CHECK(kAppealHeroMaxBytes == 300 * 1024);
+}
+
+TEST(launch_appeal_heroes_take_turns_per_launch) {
+    // The silver lion first (never shown yet), then the Cyclops, then the lion again: one flip per launch it opens in.
+    CHECK(kAppealHeroCount == 2);
+    CHECK(nextAppealHero(-1) == 0);
+    CHECK(nextAppealHero(0) == 1);
+    CHECK(nextAppealHero(1) == 0);
+    CHECK(nextAppealHero(7) == 0 && nextAppealHero(-5) == 0); // (a damaged pref: the lion)
+    int last = -1;
+    for (int launch = 0; launch < 6; ++launch) {
+        const int hero = nextAppealHero(last);
+        CHECK(hero == launch % 2);
+        last = hero;
+    }
+    // The credit is on fxrtst's picture only, word for word (his consent covers this panel).
+    CHECK(std::string(kCyclopsCaption) == "Cyclops by fxrtst");
+    const AppealLayout& l = appealLayout();
+    CHECK(!l.heroes[0].caption && !l.heroes[1].caption); // (the app sets the pictures and the credit; tests see none)
 }

@@ -1,0 +1,26 @@
+# The launch appeal's two pictures take turns, one per launch it opens in (Support.h nextAppealHero, the pref appeal_hero):
+# the silver lion first, then fxrtst's Cyclops with his credit on it, then the lion again. Classic look; CMake runs it at
+# 1280 and on a tablet (2560 x 1600).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+launch_appeal start starts=3
+wait_value launch_appeal_open == 1 20
+wait 0.5
+expect_value launch_appeal_hero == 0
+expect_no_text Cyclops by fxrtst
+shot launch-appeal-lion
+key escape
+launch_appeal new_launch start starts=3
+wait_value launch_appeal_open == 1 20
+wait 0.5
+expect_value launch_appeal_hero == 1
+expect_text Cyclops by fxrtst
+shot launch-appeal-cyclops
+key escape
+launch_appeal new_launch start starts=3
+wait_value launch_appeal_open == 1 20
+wait 0.5
+expect_value launch_appeal_hero == 0
+expect_no_text Cyclops by fxrtst
+key escape
+expect_value launch_appeal_open == 0

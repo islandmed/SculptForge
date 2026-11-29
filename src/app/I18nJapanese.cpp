@@ -7376,6 +7376,8 @@ constexpr Entry kJapanese[] = {
      "キーが無効です。ウェルカムメールのキーをすべて貼り付けるか、そのメールに返信してください。"},
     {"That key is dated after today: check this computer's date.",
      "キーの日付が今日より後です。このコンピュータの日付を確認してください。"},
+    {"Cyclops by fxrtst",
+     "サイクロプス（作：fxrtst）"},
 };
 
 } // namespace
