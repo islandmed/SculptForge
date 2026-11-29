@@ -27,6 +27,10 @@ set(SCULPTFORGE_PACKAGE_SUFFIX "" CACHE STRING "Extra tag in package file names,
 option(SCULPTFORGE_BUILD_TESTS "Build unit tests" ON)
 option(SCULPTFORGE_USE_SYSTEM_SDL "Use an installed SDL3 if one is found" ON)
 option(SCULPTFORGE_UPDATE_CHECK "The app checks the website for a newer version once a day (OFF for package managers)" ON)
+# The membership asks and their links to pay outside the app (the membership page, its checkouts, the shop; app/Support.h
+# kExternalPaymentLinks). ON for the desktop builds and our own APK. OFF for a store build that must use the store's billing
+# (Play, App Store: proposals/store-membership.md): no membership ask shows and those links are refused; the rest stays.
+option(SCULPTFORGE_EXTERNAL_PAYMENT_LINKS "Membership asks and links to pay on the website (OFF for app-store builds)" ON)
 # The macOS one-click update (core/SelfUpdate.h installMacApp). OFF: the banner's Download link on a Mac, as before 0.14.1
 # (a release cut before a real-Mac tester has run its checklist ships OFF; release manager's call).
 option(SCULPTFORGE_MAC_SELF_UPDATE "The update banner's Update button replaces the macOS app bundle itself" ON)
@@ -492,6 +496,7 @@ if(SCULPTFORGE_BUILD_APP)
     appIconSmall ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge-32.png # its small cut (up to 32 px)
     splashWordmark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-wordmark.png # the start-up splash: wordmark and brand bust
     splashBust ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-bust.png # (StartupSplashWindow.cpp; the bust is website/press/sculptforge-bust-1024.png at 576 px, 256 colours)
+    appealHero ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-lion.png # the launch appeal's picture (PanelLaunchAppeal.cpp; <= 300 KB, LaunchAppeal.h)
     bustMark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/bust/bust-256.png # the illustration: About, What's New, support card
     socialIcons ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/social/social-icons.png # the community icon strip (Welcome; tools/brand/make_social_icons.py)
     supporters ${CMAKE_CURRENT_SOURCE_DIR}/docs/supporters.txt # Help > About (never empty: it starts with comments)
@@ -608,6 +613,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelAiLink.cpp
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
+    src/app/PanelLaunchAppeal.cpp
   src/app/PanelFeatured.cpp
     src/app/PanelIntegrations.cpp
     src/app/WhatsNewPopup.cpp
@@ -647,7 +653,8 @@ if(SCULPTFORGE_BUILD_APP)
   endif()
   target_compile_definitions(sculptforge PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}"
                                                  SCULPTFORGE_PRERELEASE="${SCULPTFORGE_PRERELEASE}"
-                                                 SF_UPDATE_CHECK=$<BOOL:${SCULPTFORGE_UPDATE_CHECK}>)
+                                                 SF_UPDATE_CHECK=$<BOOL:${SCULPTFORGE_UPDATE_CHECK}>
+                                                 SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
   # The commit a build came from (proof mode's results and HUD, src/app/ProofMode.cpp, BenchTake.cpp) and a developer's
   # build says so beside the version (window title, top bar): "0.11.13 dev 1a2b3c4". Taken at BUILD time: a target that runs
   # every build and rewrites BuildStamp.cpp only when the commit changes (cmake/BuildStamp.cmake), so an incremental build after
@@ -986,7 +993,8 @@ if(SCULPTFORGE_BUILD_TESTS)
   file(GLOB SCULPTFORGE_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
   add_executable(sculptforge_tests ${SCULPTFORGE_TEST_SOURCES})
   target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-  target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+  target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+                                                       SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
   if(Python3_EXECUTABLE) # the Maya shelf script as a real Live link client (tests/test_maya_live.cpp)
     target_compile_definitions(sculptforge_tests PRIVATE SF_PYTHON_EXE="${Python3_EXECUTABLE}")
   endif()
@@ -1022,6 +1030,17 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "TMPDIR=${shard_tmp};TMP=${shard_tmp};TEMP=${shard_tmp}")
   endforeach()
   # The build stamp follows the commit at build time (cmake/BuildStamp.cmake), and a release build carries no dev stamp.
+  # app/Support.h as a store build has it (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF), whatever this build's option:
+  # tests/store_build/test_no_payment_links.cpp checks the payment links are refused and the rest stays.
+  add_executable(sculptforge_tests_no_payment_links tests/test_main.cpp tests/store_build/test_no_payment_links.cpp)
+  target_include_directories(sculptforge_tests_no_payment_links PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_compile_definitions(sculptforge_tests_no_payment_links PRIVATE SF_EXTERNAL_PAYMENT_LINKS=0
+                                                                     SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+  target_link_libraries(sculptforge_tests_no_payment_links PRIVATE sculptforge_core)
+  if(MSVC)
+    target_compile_options(sculptforge_tests_no_payment_links PRIVATE /utf-8)
+  endif()
+  add_test(NAME no_payment_links COMMAND sculptforge_tests_no_payment_links)
   add_test(NAME build_stamp COMMAND ${CMAKE_COMMAND} -DSF_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildStamp.cmake
            -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/build-stamp -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/build_stamp_test.cmake)
   if(SCULPTFORGE_BUILD_APP) # the binary reports the version, plus "dev <commit>" only when this is a dev build
