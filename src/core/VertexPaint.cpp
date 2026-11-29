@@ -4,6 +4,7 @@
 #include "core/BrushAlpha.h"
 #include "core/LayerStack.h"
 #include "core/MaterialRecipe.h"
+#include "core/MaterialSet.h"
 #include "core/MeshMaps.h"
 #include "core/EdgeSelect.h"
 #include "core/Uv.h"
@@ -617,6 +618,7 @@ void registerPaintCommands(CommandRegistry& registry) {
     registerMeshMapCommands(registry);        // mesh_maps (core/MeshMaps.cpp)
     registerLayerStackCommands(registry);     // fill_layer (core/LayerStack.cpp)
     registerMaterialRecipeCommands(registry); // material_recipe (core/MaterialRecipe.cpp)
+    registerMaterialSetCommands(registry);    // material_set (core/MaterialSetCommands.cpp)
     registerMapExportCommands(registry);      // export_maps (core/MapExport.cpp)
 }
 

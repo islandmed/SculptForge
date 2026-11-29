@@ -4,6 +4,8 @@
 // sculptforge --bench: the benchmark of core/Benchmark.h with the GPU side added (uploading what each dab
 // changed, and the frame time while orbiting), in a window the size of the app's default one.
 #include "app/Bench.h"
+
+#include "core/MaterialSet.h"
 #include "app/RenderCoverage.h"
 
 #include "render/Camera.h"
@@ -80,9 +82,23 @@ int runAppBenchmark(BenchCommandLine cl) {
         // when the model is not in the picture (render_matrix's check on the real hardware: nightly).
         const bool renderCheck = std::getenv("SF_BENCH_RENDER_CHECK") && std::string(std::getenv("SF_BENCH_RENDER_CHECK")) == "1";
         bool checkPbr = false, checkWire = false, checkFlat = false, renderCheckFailed = false;
-        auto scene = [&flat, &checkPbr, &checkWire, &checkFlat](Mesh& m) {
+        // SF_BENCH_MATSET=<set id>: the mesh wears that material set (core/MaterialSet.h, the library's or a built-in) and the
+        // orbit frames draw in the PBR view, so the cost of the triplanar material shows against a run without it.
+        const char* matSetEnv = std::getenv("SF_BENCH_MATSET");
+        const std::string matSetId = matSetEnv ? matSetEnv : "";
+        std::shared_ptr<const MaterialSetPlanes> matSetPlanes;
+        if (!matSetId.empty()) {
+            std::string err;
+            matSetPlanes = materialSetPlanes(matSetId, err);
+            if (!matSetPlanes) std::fprintf(stderr, "SF_BENCH_MATSET: %s\n", err.c_str());
+        }
+        auto scene = [&flat, &checkPbr, &checkWire, &checkFlat, &matSetPlanes](Mesh& m) {
             SceneMesh sm{1, &m, true, true, nullptr, checkWire, flat || checkFlat};
-            sm.pbr = checkPbr;
+            sm.pbr = checkPbr || matSetPlanes != nullptr;
+            if (matSetPlanes) {
+                sm.materialPlanes = matSetPlanes;
+                sm.materialParams.tileScale = 0.25f * glm::length(m.bounds().max - m.bounds().min);
+            }
             return std::vector<SceneMesh>{sm};
         };
         gpu.upload = [&](Mesh& m) {
@@ -109,6 +125,7 @@ int runAppBenchmark(BenchCommandLine cl) {
             // SF_BENCH_OCCLUSION=1: view shadows and AO on (render/Occlusion.h), with the bench's Lit Sphere shading.
             const char* occ = std::getenv("SF_BENCH_OCCLUSION");
             settings.ambientOcclusion = settings.shadows = settings.occlusionInLitSphere = occ && std::string(occ) == "1";
+            if (matSetPlanes) settings.shading = RenderSettings::Shading::Pbr; // (SF_BENCH_MATSET)
             renderer.syncScene(scene(m));
             const int warmup = 5, frames = 120;
             Clock::time_point t;

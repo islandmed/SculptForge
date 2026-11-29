@@ -55,6 +55,16 @@ gl_limits texels=0
 run viewport_shading mode=lit
 run new_sphere subdivisions=4
 
+# --- material set (core/MaterialSet.h): a PBR texture set by triplanar projection, no UVs; the MATSET program
+run new_sphere subdivisions=4
+matset_fixture tile=1.5
+wait 0.3
+render_cell "PBR x material set" mode=pbr
+render_cell "PBR x material set, four lights" mode=pbr lights=1
+run material_set action=remove
+run material_set action=delete name=fixture_set
+run new_sphere subdivisions=4
+
 # --- Gaussian splats: plain colour (SH 0), then view-dependent colour (SH 3; drawn again without it, the box must change)
 run splat_test_capture kind=object count=20000 floaters=0
 wait 0.3

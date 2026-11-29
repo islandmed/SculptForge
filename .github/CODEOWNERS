@@ -26,6 +26,7 @@
 /src/core/BenchPack.*         @islandmed
 /src/core/GarmentFiles.*      @islandmed
 /src/core/Image.*             @islandmed
+/src/core/MaterialSet*        @islandmed
 /src/core/CommandParse.*      @islandmed
 /src/core/FileReplace.*       @islandmed
 

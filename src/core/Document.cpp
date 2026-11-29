@@ -158,6 +158,13 @@ int Document::partIndex(uint32_t id) const {
 }
 
 bool Document::applyPartStep(PartStep& step) {
+    if (step.isMaterial) {
+        const int i = partIndex(step.id);
+        if (i < 0) return false;
+        std::swap(parts[size_t(i)].materialSet, step.material);
+        modified = true;
+        return true;
+    }
     if (step.isTransform) {
         const int i = partIndex(step.id);
         if (i < 0) return false;

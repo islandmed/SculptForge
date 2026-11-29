@@ -84,9 +84,20 @@ struct MaskEffect {
     uint32_t mapsNeeded() const;
 };
 
+// A material set projected onto the surface instead of the constant material (core/TextureProjection.h): the texel's
+// object-space point and normal (the Position and World Normal Mesh Maps) sample the set's images by triplanar
+// projection; its normal lands in the Normal channel in the texel's tangent frame. The set is looked up by id in the
+// material library when the layer is evaluated (missing: the layer's constant material shows and the note says so).
+struct FillProjection {
+    uint8_t kind = 0;    // ProjectionKind (Triplanar is the only one evaluated)
+    std::string setId;   // MaterialSet::id
+    float tileScale = 1.0f, rotation = 0.0f, blendSharpness = 4.0f; // TriplanarParams
+};
+
 struct FillLayer {
     BrushMaterial material;          // what the layer lays down (material.channels: which channels, BaseColor included)
     std::vector<MaskEffect> effects; // top to bottom
+    std::shared_ptr<const FillProjection> projection; // a material set projected over the material (null: the constant material)
     uint64_t mapsRevision = 0;       // the Mesh Maps it was last evaluated from (0: never)
     bool needsMaps() const;
     uint32_t mapsNeeded() const;
@@ -107,8 +118,11 @@ void evaluateFillLayers(const Mesh& mesh, PaintTexture& tex, const std::vector<u
 // The Mesh Maps the Fill layers read (meshMapBit), 0 when none.
 uint32_t fillMapsNeeded(const PaintTexture& tex);
 // Once a frame before drawing (the app): Fill layers whose mask is painted re-evaluate the tiles the texture
-// changed in since the last call (a mask stroke, its undo). True when it evaluated something.
+// changed in since the last call (a mask stroke, its undo), and a projected layer (a material set) evaluated before
+// its Mesh Maps were ready (or brought back so by undo / redo) is evaluated again once they are. True when it
+// evaluated something. fillLayersStale says whether the second case holds (the app calls updateFillLayers then too).
 bool updateFillLayers(const Mesh& mesh, PaintTexture& tex);
+bool fillLayersStale(const PaintTexture& tex);
 
 // The mask of one effect stack at texel (x, y), for tests and the UI's preview.
 float fillMaskAt(const Mesh& mesh, const PaintTexture& tex, int layer, int x, int y);

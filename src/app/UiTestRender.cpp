@@ -22,23 +22,39 @@
 //                            After the frame the context must still draw (gl::contextHealthy): a cell fails when the
 //                            GPU dropped the device.
 //                            max=F instead: at most F of the box differs from the background (what is hidden is not drawn).
-// Value: render_coverage (the last cell's share, 0-1).
+//   matset_fixture [tile=F] [name=X] a material set made here (a 16 px red/blue checker colour, a roughness ramp, an OpenGL normal
+//                            map tilted +x, a flat 16-bit height) imported into the run's library and worn by the active Part at
+//                            tile scale F (default 1.5). Tests only: nothing is read from outside the run.
+//   matset_check [mean=F] [p99=F] [size=PX] the active Part drawn unlit in the PBR view with its material set (the MATSET
+//                            program's colour alone), against sf::sampleTriplanar at every pixel's surface point (a ray through
+//                            the pixel, the mesh's smooth normal), away from silhouettes and creases: the mean error must stay
+//                            under F (default 3/255) and the 99th percentile under F (default 12/255), else the step fails and
+//                            names both. The seams the blend could leave show up as big errors along the planes' borders.
+// Values: render_coverage (the last cell's share, 0-1), matset_error_mean / matset_error_p99 (the last check's, 0-255),
+// material_sets_gpu (sets on the GPU now).
 #include "app/App.h"
 #include "app/Demo.h"
 #include "app/RenderCoverage.h"
+#include "core/BakeImage.h"
 #include "core/Image.h"
+#include "core/MaterialSet.h"
+#include "core/TextureProjection.h"
 #include "render/GL.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <set>
 
 namespace sf {
 
 bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::string& error) {
     const std::string& verb = w[0];
+    if (verb == "matset_fixture") return parseMatsetFixture(line, w, error);
+    if (verb == "matset_check") return parseMatsetCheck(line, w, error);
     if (verb == "gl_limits") {
         if (w.size() < 2) {
             error = "'gl_limits' needs texels=N (0: the driver's limits) or copies=0|1|auto";
@@ -239,8 +255,211 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
 
 double Demo::queryRender(const std::string& name, bool& known) const {
     if (name == "render_coverage") return lastRenderCoverage_;
+    if (name == "matset_error_mean") return matsetErrorMean_;
+    if (name == "matset_error_p99") return matsetErrorP99_;
+    if (name == "material_sets_gpu") return app_.renderer_.materialSetsOnGpu();
     known = false;
     return 0.0;
+}
+
+// ---------------------------------------------------------------------------
+// Material sets (core/MaterialSet.h): a fixture set and the shader-against-reference check
+// ---------------------------------------------------------------------------
+
+bool Demo::parseMatsetFixture(int line, const std::vector<std::string>& w, std::string& error) {
+    float tile = 1.5f;
+    std::string name = "Fixture Set";
+    for (size_t i = 1; i < w.size(); ++i) {
+        if (w[i].rfind("tile=", 0) == 0) tile = float(std::atof(w[i].c_str() + 5));
+        else if (w[i].rfind("name=", 0) == 0) name = w[i].substr(5);
+        else {
+            error = "'matset_fixture': unknown argument '" + w[i] + "' (tile=F, name=X)";
+            return false;
+        }
+    }
+    steps_.push_back([this, line, tile, name](float t) {
+        if (t == 0.0f) return false;
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path dir = fs::path(materialLibraryDir()) / "fixture-source";
+        fs::create_directories(dir, ec);
+        const int n = 16;
+        Image img;
+        img.width = img.height = n;
+        img.rgba.resize(size_t(n) * size_t(n) * 4);
+        const auto fill = [&](auto&& fn) {
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x) {
+                    const std::array<uint8_t, 4> px = fn(x, y);
+                    for (int c = 0; c < 4; ++c) img.rgba[(size_t(y) * size_t(n) + size_t(x)) * 4 + size_t(c)] = px[size_t(c)];
+                }
+        };
+        std::string err;
+        bool ok = true;
+        // A smooth colour ramp (red along u, green along v) rather than a hard checker: what the reference compares, where a
+        // texel step would differ by the sampling position alone.
+        fill([&](int x, int y) { return std::array<uint8_t, 4>{uint8_t(40 + x * 13), uint8_t(40 + y * 13), 90, 255}; });
+        ok = ok && img.savePng((dir / "basecolor.png").string(), err);
+        fill([&](int x, int) { return std::array<uint8_t, 4>{uint8_t(x * 255 / (n - 1)), 0, 0, 255}; });
+        ok = ok && img.savePng((dir / "roughness.png").string(), err);
+        fill([&](int, int) { return std::array<uint8_t, 4>{204, 128, 229, 255}; }); // (0.6, 0, 0.8), green up
+        ok = ok && img.savePng((dir / "normal_gl.png").string(), err);
+        std::vector<uint16_t> h(size_t(n) * size_t(n), 32768);
+        ok = ok && savePng16((dir / "height.png").string(), n, n, 1, h, err);
+        if (!ok) {
+            fail(line, "matset_fixture: " + err);
+            return true;
+        }
+        MaterialImportResult r;
+        if (!importMaterialSet({dir.string()}, name, -1, r, err)) {
+            fail(line, "matset_fixture: import: " + err);
+            return true;
+        }
+        fs::remove_all(dir, ec);
+        std::string msg;
+        TriplanarParams params{tile, 0.0f, 4.0f};
+        if (!applyMaterialSet(app_.doc_, -1, r.id, &params, msg)) fail(line, "matset_fixture: " + msg);
+        return true;
+    });
+    return true;
+}
+
+bool Demo::parseMatsetCheck(int line, const std::vector<std::string>& w, std::string& error) {
+    double meanLimit = 3.0, p99Limit = 12.0;
+    int size = 256;
+    for (size_t i = 1; i < w.size(); ++i) {
+        if (w[i].rfind("mean=", 0) == 0) meanLimit = std::atof(w[i].c_str() + 5);
+        else if (w[i].rfind("p99=", 0) == 0) p99Limit = std::atof(w[i].c_str() + 4);
+        else if (w[i].rfind("size=", 0) == 0) size = std::clamp(std::atoi(w[i].c_str() + 5), 64, 1024);
+        else {
+            error = "'matset_check': unknown argument '" + w[i] + "' (mean=F, p99=F, size=PX)";
+            return false;
+        }
+    }
+    steps_.push_back([this, line, meanLimit, p99Limit, size](float t) {
+        if (t == 0.0f) return false;
+        App& app = app_;
+        const Part& part = app.doc_.activePartInfo();
+        if (part.materialSet.empty()) {
+            fail(line, "matset_check: the active Part wears no material set");
+            return true;
+        }
+        std::string err;
+        const std::shared_ptr<const MaterialSetPlanes> planes = materialSetPlanes(part.materialSet.id, err);
+        if (!planes) {
+            fail(line, "matset_check: " + err);
+            return true;
+        }
+        const RenderSettings saved = app.renderSettings_;
+        RenderSettings& s = app.renderSettings_;
+        s.shading = RenderSettings::Shading::Pbr;
+        s.unlit = true; // the set's colour alone, through the MATSET program
+        s.flatShading = s.wireframe = s.showFaceGroups = s.showMask = s.showVertexPaint = false;
+        s.showTexture = true;
+        s.ambientOcclusion = s.shadows = false;
+        s.gradientBackground = false;
+        s.backgroundColor = glm::vec3(0.06f, 0.30f, 0.12f);
+        s.dimInactive = false;
+        s.fullDetail = true;
+        s.showMesh = true;
+        s.showSplats = false;
+        app.syncScene();
+        Camera cam;
+        cam.aspect = 1.0f;
+        cam.yaw = glm::radians(30.0f);
+        cam.pitch = glm::radians(20.0f);
+        const AABB bounds = app.sceneBounds();
+        if (bounds.valid()) cam.frame(bounds);
+        Image img;
+        img.width = img.height = size;
+        bool ok = true;
+        for (int k = 0; k < 24 && ok; ++k) { // (the environment streams in over frames; the unlit draw needs the PBR program only)
+            ok = app.renderer_.renderToImage(cam, size, size, s, img.rgba, err);
+            if (k >= 1 && !app.renderer_.environmentPending()) break;
+        }
+        app.renderSettings_ = saved;
+        app.syncScene();
+        if (!ok) {
+            fail(line, "matset_check: the render failed: " + err);
+            return true;
+        }
+        // The reference at every pixel's surface point: the pixel's ray against the mesh, the smooth normal from the hit
+        // triangle's corners (what the vertex shader interpolates), sf::sampleTriplanar's colour through the shader's finish().
+        Mesh& mesh = app.doc_.mesh;
+        app.doc_.syncBvh();
+        const TriplanarParams params{part.materialSet.tileScale, part.materialSet.rotation, part.materialSet.blendSharpness};
+        std::vector<glm::vec3> hitN(size_t(size) * size_t(size), glm::vec3(0.0f));
+        std::vector<glm::vec3> ref(size_t(size) * size_t(size), glm::vec3(-1.0f));
+        const bool smooth = mesh.normals.size() == mesh.vertexCount();
+        for (int y = 0; y < size; ++y)
+            for (int x = 0; x < size; ++x) {
+                glm::vec3 o, d;
+                cam.screenRay(float(x) + 0.5f, float(y) + 0.5f, float(size), float(size), o, d);
+                RayHit hit;
+                if (!app.doc_.bvh.raycast(mesh, o, d, hit) || hit.triangle >= mesh.triangleCount()) continue;
+                const glm::uvec3 tri = mesh.triangles[hit.triangle];
+                glm::vec3 n = hit.normal;
+                if (smooth) { // barycentric weights of the hit inside its triangle
+                    const glm::vec3 a = mesh.positions[tri[0]], b = mesh.positions[tri[1]], c = mesh.positions[tri[2]];
+                    const glm::vec3 v0 = b - a, v1 = c - a, v2 = hit.position - a;
+                    const float d00 = glm::dot(v0, v0), d01 = glm::dot(v0, v1), d11 = glm::dot(v1, v1), d20 = glm::dot(v2, v0), d21 = glm::dot(v2, v1);
+                    const float den = d00 * d11 - d01 * d01;
+                    if (std::abs(den) > 1e-20f) {
+                        const float v = (d11 * d20 - d01 * d21) / den, ww = (d00 * d21 - d01 * d20) / den;
+                        n = mesh.normals[tri[0]] * (1.0f - v - ww) + mesh.normals[tri[1]] * v + mesh.normals[tri[2]] * ww;
+                    }
+                }
+                const float nl = glm::length(n);
+                if (nl < 1e-6f) continue;
+                n /= nl;
+                const size_t i = size_t(y) * size_t(size) + size_t(x);
+                hitN[i] = n;
+                const glm::vec3 c = sampleTriplanar(*planes, params, hit.position, n).color;
+                ref[i] = glm::pow(glm::clamp(c, 0.0f, 1.0f), glm::vec3(1.0f / 2.2f)) * 255.0f;
+            }
+        std::vector<double> errors;
+        double sum = 0.0;
+        int seamPixels = 0;
+        for (int y = 1; y + 1 < size; ++y)
+            for (int x = 1; x + 1 < size; ++x) {
+                const size_t i = size_t(y) * size_t(size) + size_t(x);
+                if (ref[i].x < 0.0f) continue;
+                bool interior = true; // every neighbour hit, with a normal close to this one (not a silhouette or a crease)
+                for (const int k : {int(i) - 1, int(i) + 1, int(i) - size, int(i) + size})
+                    interior = interior && ref[size_t(k)].x >= 0.0f && glm::dot(hitN[size_t(k)], hitN[i]) > 0.95f;
+                if (!interior) continue;
+                double e = 0.0;
+                for (int c = 0; c < 3; ++c) e = std::max(e, std::abs(double(img.rgba[i * 4 + size_t(c)]) - double(ref[i][c])));
+                errors.push_back(e);
+                sum += e;
+                if (e > p99Limit) ++seamPixels;
+            }
+        if (errors.size() < 500) {
+            fail(line, "matset_check: only " + std::to_string(errors.size()) + " interior pixels to compare (is the model drawn?)");
+            return true;
+        }
+        std::sort(errors.begin(), errors.end());
+        matsetErrorMean_ = sum / double(errors.size());
+        matsetErrorP99_ = errors[size_t(double(errors.size() - 1) * 0.99)];
+        char buf[240];
+        std::snprintf(buf, sizeof buf, "matset_check: %zu pixels, error mean %.2f, p99 %.2f, max %.1f (of 255), %d past p99 limit",
+                      errors.size(), matsetErrorMean_, matsetErrorP99_, errors.back(), seamPixels);
+        std::printf("  %s\n", buf);
+        if (matsetErrorMean_ > meanLimit || matsetErrorP99_ > p99Limit) {
+            std::string e2;
+            if (!shotDir_.empty()) img.savePng(shotDir_ + "/matset-check-gpu.png", e2);
+            Image refImg;
+            refImg.width = refImg.height = size;
+            refImg.rgba.assign(size_t(size) * size_t(size) * 4, 255);
+            for (size_t i = 0; i < ref.size(); ++i)
+                for (int c = 0; c < 3; ++c) refImg.rgba[i * 4 + size_t(c)] = ref[i].x < 0.0f ? uint8_t(0) : uint8_t(std::lround(ref[i][c]));
+            if (!shotDir_.empty()) refImg.savePng(shotDir_ + "/matset-check-reference.png", e2);
+            fail(line, std::string(buf) + "; wanted mean <= " + std::to_string(meanLimit) + ", p99 <= " + std::to_string(p99Limit) +
+                           " (matset-check-gpu.png and matset-check-reference.png in --ui-out)");
+        }
+        return true;
+    });
+    return true;
 }
 
 } // namespace sf

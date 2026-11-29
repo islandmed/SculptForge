@@ -5,6 +5,7 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/LayerStack.h"
+#include "core/MaterialSet.h"
 #include "core/Texture.h"
 #include "core/Undo.h"
 
@@ -46,8 +47,13 @@ bool parseMaterialRecipe(const std::string& text, MaterialRecipe& out, std::stri
         error = "Not a SculptForge Material Recipe";
         return false;
     }
-    if (j["version"].asNumber(0) > 1) {
+    if (j["version"].asNumber(0) > kMaterialSetVersion) {
         error = "The Material Recipe is from a newer SculptForge";
+        return false;
+    }
+    // Version 2 (core/MaterialSet.h): a texture set, with or without Fill layers beside it.
+    if (j["set"].isObject() && !j["layers"].isArray()) {
+        error = "This material is a texture set (Library > Materials), not a Fill-layer recipe";
         return false;
     }
     out = MaterialRecipe();

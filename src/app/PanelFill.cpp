@@ -342,7 +342,7 @@ double App::fillTestValue(const std::string& name) const {
         for (const TextureLayer& l : m.texture->layers) n += l.fill != nullptr;
         return n;
     }
-    if (name == "mesh_maps_busy") return meshMapJob_ ? 1.0 : 0.0;
+    if (name == "mesh_maps_busy") return meshMapJob_ || meshMapsWanted_ ? 1.0 : 0.0; // (a bake asked for, not yet started, counts)
     if (name == "mesh_map_updates") return double(meshMapUpdates_);
     if (name == "mesh_map_update_ms") return lastMeshMapUpdateMs_;
     if (name == "mesh_maps_revision") return tex && m.texture->meshMaps ? double(m.texture->meshMaps->revision) : 0.0;

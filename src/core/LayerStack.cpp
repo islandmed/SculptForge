@@ -5,7 +5,9 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Json.h"
+#include "core/MaterialSet.h"
 #include "core/MeshMaps.h"
+#include "core/TextureProjection.h"
 #include "core/VertexPaint.h"
 #include "core/Texture.h"
 #include "core/ThreadPool.h"
@@ -363,6 +365,7 @@ uint32_t FillLayer::mapsNeeded() const {
     uint32_t m = 0;
     for (const MaskEffect& e : effects)
         if (e.enabled) m |= e.mapsNeeded();
+    if (projection) m |= meshMapBit(MeshMapKind::Position) | meshMapBit(MeshMapKind::WorldNormal);
     return m;
 }
 bool FillLayer::needsMaps() const { return mapsNeeded() != 0; }
@@ -385,6 +388,46 @@ uint32_t fillMapsNeeded(const PaintTexture& tex) {
     for (const TextureLayer& l : tex.layers)
         if (l.fill) m |= l.fill->mapsNeeded();
     return m;
+}
+
+// The projected set's value of every channel at texel (x, y), encoded as the channel stores it (colour and emissive sRGB,
+// the normal in the texel's tangent frame). The frame comes from the Position map's change across neighbouring texels
+// (the UV directions on the surface), as the Normal channel is read back: n = tn.x T + tn.y B + tn.z N.
+void projectedTexel(const EvalContext& c, const FillProjection& proj, const MaterialSetPlanes& planes, int x, int y,
+                    std::array<float, 4> out[kChannelCount]) {
+    const glm::vec3 p = c.point(x, y);
+    glm::vec3 n = c.vec(MeshMapKind::WorldNormal, x, y, glm::vec3(0, 1, 0));
+    const float nl = glm::length(n);
+    n = nl > 1e-6f ? n / nl : glm::vec3(0, 1, 0);
+    const TriplanarParams params{proj.tileScale, proj.rotation, proj.blendSharpness};
+    const ProjectedMaterial m = sampleTriplanar(planes, params, p, n);
+    BrushMaterial b;
+    b.color = m.color;
+    b.roughness = m.roughness;
+    b.metallic = m.metallic;
+    b.ao = m.ao;
+    b.opacity = m.opacity;
+    b.emissive = m.emissive;
+    // Tangent along +u, from the position map's neighbours (one-sided at the texture's edge and at a UV chart's border,
+    // where the neighbour belongs to another chart: the Position map there is another place on the surface), made
+    // orthogonal to the geometric normal; the bitangent's side from the +v neighbour.
+    const auto in = [&](int px, int py) { return px >= 0 && py >= 0 && px < c.tex.width && py < c.tex.height && c.tex.covered(px, py); };
+    const int xl = in(x - 1, y) ? x - 1 : x, xr = in(x + 1, y) ? x + 1 : x, yd = in(x, y - 1) ? y - 1 : y, yu = in(x, y + 1) ? y + 1 : y;
+    glm::vec3 t = c.point(xr, y) - c.point(xl, y);
+    glm::vec3 bv = c.point(x, yu) - c.point(x, yd);
+    t -= n * glm::dot(n, t);
+    const float tl = glm::length(t);
+    glm::vec3 T, B;
+    if (tl > 1e-9f) {
+        T = t / tl;
+        B = glm::cross(n, T);
+        if (glm::dot(B, bv) < 0.0f) B = -B;
+    } else { // (no neighbour to lean on: any frame around n)
+        T = glm::normalize(glm::abs(n.y) < 0.9f ? glm::cross(n, glm::vec3(0, 1, 0)) : glm::cross(n, glm::vec3(1, 0, 0)));
+        B = glm::cross(n, T);
+    }
+    b.normal = toTangentSpace(m.normal, T, B, n);
+    for (int ch = 0; ch < kChannelCount; ++ch) out[ch] = b.encoded(Channel(ch));
 }
 
 void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std::vector<uint32_t>* tilesIn) {
@@ -422,8 +465,15 @@ void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std
         targets.push_back(std::move(t));
     }
     const EvalContext ctx = contextFor(tex, l);
+    // A projected material set (core/TextureProjection.h): its planes, sampled per texel below.
+    std::shared_ptr<const MaterialSetPlanes> planes;
+    if (fill.projection) {
+        std::string err;
+        planes = materialSetPlanes(fill.projection->setId, err);
+    }
     poolFor(tiles.size(), [&](size_t b, size_t e) {
         std::vector<float> mask;
+        std::array<float, 4> projected[kChannelCount];
         for (size_t k = b; k < e; ++k) {
             const uint32_t ti = tiles[k];
             const int x0 = int(ti % uint32_t(tilesX)) * kTextureTile, y0 = int(ti / uint32_t(tilesX)) * kTextureTile;
@@ -433,16 +483,22 @@ void evaluateFillLayer(const Mesh& mesh, PaintTexture& tex, int layer, const std
                 for (int lx = 0; lx < kTextureTile; ++lx) {
                     const int x = x0 + lx;
                     const float a = mask[size_t(ly) * kTextureTile + size_t(lx)];
+                    glm::vec3 texelSrgb = srgb;
+                    if (planes && x < tex.width && y < tex.height) {
+                        projectedTexel(ctx, *fill.projection, *planes, x, y, projected);
+                        texelSrgb = glm::vec3(projected[0][0], projected[0][1], projected[0][2]);
+                    }
                     if (x < tex.width && y < tex.height) {
                         uint8_t* px = &l.rgba[(size_t(y) * size_t(tex.width) + size_t(x)) * 4];
-                        for (int i = 0; i < 3; ++i) px[i] = uint8_t(std::lround(srgb[i] * 255.0f));
+                        for (int i = 0; i < 3; ++i) px[i] = uint8_t(std::lround(texelSrgb[i] * 255.0f));
                         px[3] = colour ? uint8_t(std::lround(a * 255.0f)) : 0;
                     }
                     for (const Target& t : targets) {
                         const size_t li = size_t(ly) * kTileImageTile + size_t(lx);
                         const float maxv = t.bits == 16 ? 65535.0f : 255.0f;
+                        const std::array<float, 4>& value = planes ? projected[t.c] : t.value;
                         for (int i = 0; i < t.comps; ++i) {
-                            const float v = i == t.comps - 1 ? a : t.value[size_t(i)];
+                            const float v = i == t.comps - 1 ? a : value[size_t(i)];
                             const uint32_t u = uint32_t(std::lround(std::clamp(v, 0.0f, 1.0f) * maxv));
                             if (t.bits == 16) reinterpret_cast<uint16_t*>(t.tiles[k])[li * size_t(t.comps) + size_t(i)] = uint16_t(u);
                             else t.tiles[k][li * size_t(t.comps) + size_t(i)] = uint8_t(u);
@@ -475,7 +531,23 @@ void evaluateFillLayers(const Mesh& mesh, PaintTexture& tex, const std::vector<u
     }
 }
 
+bool fillLayersStale(const PaintTexture& tex) {
+    const MeshMapSet* maps = tex.meshMaps.get();
+    if (!maps || maps->width != tex.width || maps->height != tex.height) return false;
+    for (const TextureLayer& l : tex.layers)
+        if (l.fill && l.fill->projection && l.fill->mapsRevision != maps->revision && (maps->kinds & l.fill->mapsNeeded()) == l.fill->mapsNeeded())
+            return true;
+    return false;
+}
+
 bool updateFillLayers(const Mesh& mesh, PaintTexture& tex) {
+    // A projected layer (a material set) evaluated before its Mesh Maps were ready, or brought back by undo / redo from
+    // such a state, is evaluated again once the maps are there: without them it holds a placeholder.
+    if (fillLayersStale(tex)) {
+        evaluateFillLayers(mesh, tex);
+        tex.fillRevision = tex.revision;
+        return true;
+    }
     if (tex.fillRevision == tex.revision) return false;
     bool painted = false;
     for (const TextureLayer& l : tex.layers) painted = painted || (l.fill && l.fill->hasPaint());
@@ -627,6 +699,15 @@ Json fillLayerJson(const FillLayer& f) {
     Json effects = Json::array();
     for (const MaskEffect& e : f.effects) effects.push(maskEffectJson(e));
     j.set("mask", std::move(effects));
+    if (f.projection) {
+        Json pr = Json::object();
+        pr.set("kind", projectionKindId(ProjectionKind(f.projection->kind)));
+        pr.set("set", f.projection->setId);
+        pr.set("tile_scale", double(f.projection->tileScale));
+        pr.set("rotation", double(f.projection->rotation));
+        pr.set("blend_sharpness", double(f.projection->blendSharpness));
+        j.set("projection", std::move(pr));
+    }
     return j;
 }
 
@@ -667,6 +748,24 @@ bool fillLayerFromJson(const Json& j, FillLayer& out, std::string& error) {
     if (out.effects.size() > 32) {
         error = "A Fill layer has at most 32 mask effects";
         return false;
+    }
+    if (const Json& pr = j["projection"]; pr.isObject()) {
+        auto p = std::make_shared<FillProjection>();
+        ProjectionKind kind = ProjectionKind::Triplanar;
+        if (pr["kind"].isString() && !parseProjectionKind(pr["kind"].asString(), kind)) {
+            error = "Unknown projection in a Fill layer";
+            return false;
+        }
+        p->kind = uint8_t(kind);
+        if (!pr["set"].isString() || pr["set"].asString().empty() || pr["set"].asString().size() > 64) {
+            error = "A projected Fill layer names its material set";
+            return false;
+        }
+        p->setId = pr["set"].asString();
+        p->tileScale = num(pr, "tile_scale", 1.0f, 0.001f, 1000.0f);
+        p->rotation = num(pr, "rotation", 0.0f, -360.0f, 360.0f);
+        p->blendSharpness = num(pr, "blend_sharpness", 4.0f, 1.0f, 16.0f);
+        out.projection = std::move(p);
     }
     return true;
 }

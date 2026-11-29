@@ -57,6 +57,18 @@ struct PartData {
     uint32_t key = 0;
 };
 
+// The material set a Part wears (core/MaterialSet.h): the set's id and the Part's own projection values (copied from
+// the set when applied, edited per Part). Shown by triplanar projection in the PBR view; empty id = none. Saved in projects
+// as an optional key (older versions ignore it).
+struct PartMaterialSet {
+    std::string id;
+    float tileScale = 1.0f;      // scene units one tile of the images spans
+    float rotation = 0.0f;       // degrees
+    float blendSharpness = 4.0f; // triplanar blend (1 soft .. 16 hard)
+    bool empty() const { return id.empty(); }
+    bool operator==(const PartMaterialSet&) const = default;
+};
+
 // One object in the scene, like a classic Part: a body, the eyes, the
 // teeth, a sword. Each keeps its own mesh, attributes, layers and undo
 // history (its PartData, shared with its linked copies). The active Part is "checked out" into Document::mesh /
@@ -75,6 +87,7 @@ struct Part {
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
+    PartMaterialSet materialSet; // the material set it wears (core/MaterialSet.h); none by default
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
@@ -95,13 +108,16 @@ struct PartFolder {
 
 // An undo step that added Part `id` at list position `at` (UndoRecord::part): `stashed` holds the Part
 // while it's undone. With `isTransform` it instead moved Part `id` (a linked copy): `transform` holds the
-// other transform (undo and redo swap it with the Part's).
+// other transform (undo and redo swap it with the Part's). With `isMaterial` it changed the material set Part `id`
+// wears: `material` holds the other one (swapped the same way).
 struct PartStep {
     uint32_t id = 0;
     int at = 0;
     std::unique_ptr<Part> stashed;
     bool isTransform = false;
     glm::mat4 transform{1.0f};
+    bool isMaterial = false;
+    PartMaterialSet material;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
