@@ -493,6 +493,22 @@ TEST(gltf_external_buffer_paths_are_confined) {
                            "\"}],\"meshes\":[],\"nodes\":[]}"));
 }
 
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): an entry with an empty name, last in the central
+// directory, ends exactly at its last byte; the reader indexed one past it (_GLIBCXX_ASSERTIONS stopped there).
+TEST(zip_entry_with_an_empty_name_at_the_end_of_the_directory) {
+    const std::string path = tempPath("sf_malformed_empty_name.zip");
+    std::vector<ZipEntry> in(2);
+    in[0].name = "a.json";
+    in[0].data.assign(5, uint8_t('{'));
+    in[1].data.assign(3, uint8_t(7)); // (no name)
+    std::string err;
+    CHECK(writeStoredZip(path, in, 64, err));
+    std::vector<ZipEntry> out;
+    CHECK(readStoredZip(path, out, err));
+    CHECK(out.size() == 2 && out[0].name == "a.json" && out[1].name.empty() && out[1].data == in[1].data);
+    std::filesystem::remove(path);
+}
+
 TEST(malformed_glb_containers_are_rejected) {
     const std::string json = gltfText(kViews, std::string(kPositions) + "," + kIndices, kPrim, triangleBytes(), false);
     const std::string good = glb(json, triangleBytes());
