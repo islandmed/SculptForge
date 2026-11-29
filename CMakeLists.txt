@@ -1467,6 +1467,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     set_tests_properties(ui_async_stroke_undo PROPERTIES
                          ENVIRONMENT "SF_TRIANGLE_BUDGET=40000;SF_STILL_FRAME_MS=0.001;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
+    set_tests_properties(ui_cavity_copies PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40") # (a vertex's GPU copies, tests/ui/cavity_copies.sfui)
     sculptforge_ui_test(keep_strokes_editable_checkbox_tablet keep_strokes_editable_checkbox --size 1024x768)
     sculptforge_ui_test(primitives_kit_1440 primitives_kit --size 1440x900) # Parts > Append primitive settings, Solidify
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)

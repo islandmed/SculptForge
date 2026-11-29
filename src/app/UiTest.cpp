@@ -1407,6 +1407,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "newer_menu_rows") return app_.newerMenuRows() ? 1.0 : 0.0; // File > Render with... and the two Preferences rows shown
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
+    // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while
+    // a stroke is going, or the Part is drawn another way).
+    if (name == "gpu_cavity_copy_mismatches")
+        return app_.solverBusy() || app_.doc_.sculptor.strokeActive()
+                   ? -1.0
+                   : double(app_.renderer_.cavityCopyMismatches(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
     if (name == "can_undo") return app_.doc_.undo.canUndo() ? 1.0 : 0.0;
     if (name == "can_redo") return app_.doc_.undo.canRedo() ? 1.0 : 0.0;
     if (name == "typing") return GImGui->TempInputId != 0 && GImGui->TempInputId == GImGui->ActiveId ? 1.0 : 0.0; // a slider's number is being typed

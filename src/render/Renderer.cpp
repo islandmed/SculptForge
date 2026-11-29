@@ -5009,7 +5009,9 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
                 PackedVertex pv{};
                 if (v < nv) {
                     float c = curvature ? curvature[v] : curvatureAt(mesh, v);
-                    const bool keep = std::isnan(c);
+                    // (strokeCurvature is exact for the vertices the stroke marked only: a clean vertex sharing a block with
+                    // them goes up with the bits it already has, all its copies the same.)
+                    const bool keep = std::isnan(c) || (curvature && sent && !mesh.vertexDirty(v));
                     if (keep && !sent) c = curvatureAt(mesh, v);
                     inside &= packVertex(grid, mesh.positions[v], mesh.normals[v], keep && sent ? 0.0f : c, pv);
                     if (sent) {
@@ -5161,6 +5163,28 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
 }
 
 void Renderer::setDraftNormals(uint32_t id) { draftId_ = id; }
+
+long long Renderer::cavityCopyMismatches(uint32_t id, const Mesh& mesh) {
+    MeshSlot* found = nullptr;
+    for (MeshSlot& s : slots_)
+        if (s.id == id) found = &s;
+    if (!found || found->micro || found->fresh || !found->patches.empty() || !found->vertexBuffer) return -1;
+    MeshSlot& s = *found;
+    const size_t ns = s.order.size(), nv = mesh.vertexCount();
+    std::vector<PackedVertex> slots(ns);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
+    gl::GetBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(ns * sizeof(PackedVertex)), slots.data());
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    const std::span<const uint32_t> order = s.order.fromGpu();
+    long long bad = 0;
+    for (size_t i = 0; i < ns; ++i) {
+        const uint32_t v = order[i];
+        if (v >= nv || s.order.toGpu(v) == i) continue;
+        bad += (slots[i].normal >> 22) != (slots[s.order.toGpu(v)].normal >> 22);
+    }
+    if (bad) SDL_Log("cavity bits: %lld slots differ from their vertex's first slot", bad);
+    return bad;
+}
 
 bool Renderer::persistentUpload() const {
     static const int env = [] {
