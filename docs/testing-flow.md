@@ -318,7 +318,7 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   `sculptforge_tests_nightly`. The `tests/perf/*.sfui` scripts are `perf_*` (labels ui and nightly).
 - `.github/workflows/nightly.yml` runs, once a day on main, on free standard runners (each job capped at 45 minutes):
   the nightly tests that don't need a GPU (`-L nightly -LE ui`); the UI checks labelled nightly that don't measure the
-  GPU (`ui_serve_leak`, `ui_monkey_many`) under Xvfb + Mesa; and `sf_fuzz_parsers` (tests/fuzz/fuzz_parsers.cpp) built
+  GPU (`ui_serve_leak`; `ui_monkey_many` once it is green again) under Xvfb + Mesa; and `sf_fuzz_parsers` (tests/fuzz/fuzz_parsers.cpp) built
   with ASan + UBSan + `_GLIBCXX_ASSERTIONS`: every file reader (project, PNG, EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD,
   stored ZIP) under damaged copies of a good file for up to 15 minutes, a new seed each day. A failure uploads the input
   that stopped it (artifact `fuzz-failure`); `sf_fuzz_parsers --replay FILE --only NAME` runs it again.
