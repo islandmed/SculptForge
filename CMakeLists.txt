@@ -1571,7 +1571,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME render_check_gpu_micro COMMAND sculptforge --bench --bench-view --bench-micro --bench-sizes 2 --bench-no-project
              --bench-out ${CMAKE_CURRENT_BINARY_DIR}/render_check_gpu_micro.md)
     set_tests_properties(render_check_gpu render_check_gpu_micro PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE
-                         ENVIRONMENT "SF_BENCH_RENDER_CHECK=1")
+                         ENVIRONMENT "SF_BENCH_RENDER_CHECK=1;GALLIUM_THREAD=0")
+    # GALLIUM_THREAD=0: Mesa 25.2.8's threaded buffer path over D3D12 (the PC's WSL; Windows on ARM) removes the device ("D3D12: Removing
+    # Device") on the first big orbit frames of render_check_gpu's 1M-triangle mesh and then segfaults inside the driver's own draw
+    # call, so no reset check of ours can get in first (11-29: red in every PC run since 11-13; 3 of 3 runs pass with it off, every run failed with it
+    # on; the micro strokes had the same cause on 11-17, render/BufferUpload.h). It only switches off Mesa's own thread: other drivers
+    # ignore it.
     # --ui-test x.sfui --record out.mp4: the before/after clips of bug fixes (needs ffmpeg + ffprobe, else the test skips: exit 77).
     if(NOT WIN32 AND Python3_Interpreter_FOUND)
       add_test(NAME e2e_record_clip COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/record_clip.py

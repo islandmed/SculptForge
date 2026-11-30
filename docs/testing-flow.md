@@ -212,6 +212,10 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   Windows on ARM) remove the device on every run until 11-17 (BufferSubData into busy texture buffers;
   copies there: render/BufferUpload.h). A test that loses the device there is a bug to isolate, not a test to label away: the render
   matrix's cells fail by name when the context is gone after their frame.
+  The same layer still loses the device in `render_check_gpu`'s 1M-triangle orbit and segfaults inside the driver's draw
+  call (Mesa 25.2.8, WSL, 11-29: not in `glGetGraphicsResetStatus`, which a context made with reset notification never got to
+  answer): the test runs with `GALLIUM_THREAD=0` (CMakeLists.txt), which passed 3 of 3 runs; cause in our uploads not found
+  (the staged-copy path for the mesh's index and vertex uploads did not help). `red-streak.py` reports it if it goes red again.
 
 ## The item hook is off for users
 
