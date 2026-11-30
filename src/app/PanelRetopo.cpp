@@ -20,6 +20,7 @@
 #include "core/Texture.h"
 #include "core/QuickRemesh.h"
 #include "core/TextureTransfer.h"
+#include "core/UvTransfer.h"
 #include "core/Voxel.h"
 
 #include <IconsLucide.h>
@@ -188,10 +189,13 @@ void App::startQRemesh() {
             if (ok) *result = std::move(stitched);
             else *error = "Quad Remesh (Keep Masked): " + *error;
         }
-        if (ok) *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
-            progress->store(share + (1.0f - share) * f);
-            return !cancel->load();
-        });
+        if (ok) {
+            *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
+                progress->store(share + (1.0f - share) * f);
+                return !cancel->load();
+            });
+            if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
+        }
         if (ok && cancel->load()) {
             ok = false;
             *error = "Quad Remesh cancelled";
