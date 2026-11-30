@@ -5,6 +5,22 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.8
+
+```features
+date: 2026-11-30
+tagline: Quad Remesh keeps your UV map, and Bridge sends to the other app again.
+highlight: Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)
+highlight: Bridge sends a model to the other app again on Windows and macOS (#245)
+title: UV maps survive Quad Remesh
+line: The UV map and its islands come back on the remeshed Part, and in Blender, with the seams where they were and no island bleeding into the next.
+action: guide:blender.md
+```
+
+- **Quad Remesh keeps the UV map**: the islands come back on the remeshed Part (and in Blender), the seams stay where
+  they were, and other UV maps carried along are welded beside the seams (#246).
+- **Bridge**: sending a model to the other app works again on Windows and macOS (#245). Thanks @infinder.
+
 ## Version 0.14.7
 
 ```features
