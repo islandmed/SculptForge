@@ -2573,7 +2573,7 @@ enum class StepVerb { None,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
-    WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
+    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
@@ -2665,6 +2665,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"wait_real", StepVerb::WaitReal},
         {"wait_idle", StepVerb::WaitIdle},
         {"wait_for", StepVerb::WaitFor},
+        {"wait_file", StepVerb::WaitFile},
         {"expect", StepVerb::Expect}, {"expect_not", StepVerb::Expect},
         {"expect_clear", StepVerb::ExpectClear},
         {"expect_text", StepVerb::ExpectText}, {"expect_no_text", StepVerb::ExpectText},
@@ -4819,6 +4820,21 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (findItem(label, at)) return true;
             SDL_Delay(10);
             if (t > timeout) fail(line, "\"" + label + "\" did not appear within " + number(timeout) + " s");
+            return t > timeout;
+        });
+        break;
+    }
+    case StepVerb::WaitFile: { // wait_file NAME [S]: real time until NAME (beside the script) exists, e.g. a test's server signals it
+        if (!need(1)) return false;
+        const std::string name = w[1];
+        const auto file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) /
+                          std::filesystem::path(std::u8string(name.begin(), name.end()));
+        const float timeout = num(2, 10.0f);
+        steps_.push_back([this, line, name, file, timeout](float t) {
+            std::error_code ec;
+            if (std::filesystem::exists(file, ec)) return true;
+            SDL_Delay(5);
+            if (t > timeout) fail(line, name + " did not appear beside the script within " + number(timeout) + " s");
             return t > timeout;
         });
         break;

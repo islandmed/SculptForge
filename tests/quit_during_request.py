@@ -6,9 +6,10 @@
 A local server on 127.0.0.1 takes the update check's request and never finishes it: "stall" never answers, "drip"
 sends a byte every 30 ms (the worker is busy in its callbacks while the app quits), "tls" holds the TCP connection
 for a random moment and then starts a TLS handshake (the worker is inside the TLS library while the app quits; the
-crash this guards against). The script waits until the request has started (a slow machine's frames can hold the
-worker back), then 0.4 s more for the connection. Runs alternate stall and drip (plus tls with --tls, needs the openssl
-command). No real site is contacted: SF_NETWORK_GUARD=1 ends the run if anything else is asked for.
+crash this guards against). The server writes "accepted" beside the script when the request arrives; the script waits
+for it (on a slow runner the connection can take seconds after the click), then quits 0.4 s later. Runs alternate
+stall and drip (plus tls with --tls, needs the openssl command). No real site is contacted: SF_NETWORK_GUARD=1 ends
+the run if anything else is asked for.
 
 Each run must exit 0, print no sanitizer report or crash, and take at most --max-shutdown-ms to shut down
 (SF_STARTUP_TIMES; the network wait is capped at 2 s). The 50-run check under ASan: --runs 50 --tls.
@@ -30,20 +31,21 @@ SCRIPT = """run ui_look look=classic layout=classic
 run new_sphere subdivisions=1
 click "Help##palette.help"
 click "Check for updates##help.check_updates"
-wait_value http_requests >= 1 20
+wait_file accepted 30
 wait_real 0.4
 """
 
 
 class Server:
-    def __init__(self, mode, cert=None):
-        self.mode, self.cert = mode, cert
+    def __init__(self, mode, cert=None, flag=None):
+        self.mode, self.cert, self.flag = mode, cert, flag
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(16)
         self.port = self.sock.getsockname()[1]
         self.accepted = 0
+        self.first = None  # (when the first request arrived, time.monotonic())
         self.stop = False
         threading.Thread(target=self.serve, daemon=True).start()
 
@@ -54,6 +56,9 @@ class Server:
             except OSError:
                 return
             self.accepted += 1
+            self.first = self.first or time.monotonic()
+            if self.flag:
+                open(self.flag, "w").close()  # (the script's wait_file: the request is here)
             threading.Thread(target=self.handle, args=(conn,), daemon=True).start()
 
     def handle(self, conn):
@@ -122,7 +127,10 @@ def main():
     failures, worst = 0, 0.0
     for i in range(a.runs):
         mode = modes[i % len(modes)]
-        server = Server(mode, cert)
+        flag = os.path.join(work, "accepted")
+        if os.path.exists(flag):
+            os.remove(flag)
+        server = Server(mode, cert, flag)
         scheme = "https" if mode == "tls" else "http"
         env = dict(os.environ, SF_UPDATE_FEED=f"{scheme}://127.0.0.1:{server.port}/latest.json", SF_NETWORK_GUARD="1",
                    SF_STARTUP_TIMES="1")
@@ -150,7 +158,8 @@ def main():
             problems.append("the request never reached the server")
         if shutdown < 0 or shutdown > a.max_shutdown_ms:
             problems.append(f"shutdown {shutdown:.0f} ms")
-        print(f"run {i + 1}/{a.runs} {mode}: exit {code}, shutdown {shutdown:.0f} ms, {wall:.1f} s"
+        came = f", request at {server.first - start:.1f} s" if server.first else ""
+        print(f"run {i + 1}/{a.runs} {mode}: exit {code}, shutdown {shutdown:.0f} ms, {wall:.1f} s{came}"
               + (": " + ", ".join(problems) if problems else ""))
         if problems:
             failures += 1
