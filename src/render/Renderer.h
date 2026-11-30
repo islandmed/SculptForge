@@ -386,6 +386,14 @@ public:
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
+    // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
+    uint64_t groupUpdates(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.groupUpdates;
+        return 0;
+    }
+    size_t groupErrors(uint32_t id, const Mesh& mesh);
     // Full uploads of mesh slot `id` (tests): a stroke that remeshes must not send the whole Part every frame.
     uint64_t fullUploads(uint32_t id) const {
         for (const MeshSlot& s : slots_)
@@ -550,6 +558,7 @@ private:
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
         bool groupsSmall = false;             // groupData holds 16-bit ids (R16UI)
+        uint64_t groupUpdates = 0;            // (tests) updateGroups calls that sent groups
         std::vector<uint32_t> groupChunk;     // per chunk of UploadOrder::kChunkTriangles mesh triangles: its first drawn index (updateGroups)
         bool fresh = true; // nothing uploaded yet
         bool regrid = false; // a stroke's vertex left the position grid (prepareStrokeUpload): the next sync re-sends everything

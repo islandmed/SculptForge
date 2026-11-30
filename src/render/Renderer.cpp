@@ -2412,6 +2412,8 @@ bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
         return false;
     constexpr uint32_t kChunk = UploadOrder::kChunkTriangles;
     const size_t chunks = (nt + kChunk - 1) / kChunk;
+    // A chunk's triangles are consecutive in the draw order: UploadOrder keeps whole chunks in a cluster (triangle(c, i) is
+    // chunk << 6 + (i & 63)), and nothing is hidden or patched here. ui/facegroup_brush_gpu.sfui reads the buffer back to prove it.
     if (s.groupChunk.size() != chunks) { // (the draw order's position of each chunk's first triangle)
         s.groupChunk.assign(chunks, ~0u);
         const size_t nc = s.order.clusters().size();
@@ -2455,7 +2457,36 @@ bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
         from += count * bytesPerId;
     }
     BufferUpload::done();
+    ++s.groupUpdates;
     return true;
+}
+
+size_t Renderer::groupErrors(uint32_t id, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    for (MeshSlot& s : slots_) {
+        if (s.id != id || !s.hasGroups || s.overlayColors || mesh.facegroups.size() != nt) continue;
+        const bool hidden = mesh.hidden.size() == nt && nt > 0;
+        std::vector<uint32_t> want; // what uploadFaces sends: the drawn triangles' groups in the clusters' order
+        for (size_t c = 0; c < s.order.clusters().size(); ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
+                const uint32_t t = s.order.triangle(uint32_t(c), i);
+                if (!hidden || !mesh.hidden[t]) want.push_back(mesh.facegroups[t]);
+            }
+        const size_t bytes = want.size() * (s.groupsSmall ? 2 : 4);
+        std::vector<uint8_t> got(bytes);
+        gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
+        gl::GetBufferSubData(GL_TEXTURE_BUFFER, 0, GLsizeiptr(bytes), got.data());
+        gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+        size_t errors = 0;
+        for (size_t i = 0; i < want.size(); ++i) {
+            uint32_t g = 0;
+            if (s.groupsSmall) g = uint32_t(got[i * 2]) | uint32_t(got[i * 2 + 1]) << 8;
+            else std::memcpy(&g, got.data() + i * 4, 4);
+            errors += g != want[i];
+        }
+        return errors;
+    }
+    return 0;
 }
 
 // The wireframe's edges, each once (from the lowest-numbered drawn triangle using it), without quad diagonals;
