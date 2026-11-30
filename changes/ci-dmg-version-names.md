@@ -4,4 +4,4 @@ changed: The website's download links name the versioned release files (macOS .d
 testers:
   - Website home page, Download: save the macOS or Windows file; its name has the version number.
 ---
-The Pages deploy step rewrites the links through tools/release/site_download_names.py (ctest release_site_download_names).
+The Pages deploy step rewrites the links through tools/release/site_download_names.py (ctest release_site_download_names). release.yml's publish job dispatches the Website workflow once the assets are up (a release made with the workflow token starts no release event), as integrations.yml does, so the links follow every release.
