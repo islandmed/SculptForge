@@ -747,11 +747,14 @@ void App::applyProjectSettings() {
                 ViewLight::Role role = ViewLight::Role::Key;
                 if (o["role"].isString()) parseViewLightRole(o["role"].asString(), role);
                 ViewLight l = viewLightPreset(role);
-                l.yaw = std::clamp(float(o["yaw"].asNumber(l.yaw)), -180.0f, 180.0f);
-                l.pitch = std::clamp(float(o["pitch"].asNumber(l.pitch)), -90.0f, 90.0f);
-                readVec3(o["color"], l.color);
-                l.color = glm::clamp(l.color, 0.0f, 1.0f);
-                l.intensity = std::clamp(float(o["intensity"].asNumber(l.intensity)), 0.0f, 3.0f);
+                // (a number that isn't finite keeps the default: std::clamp lets NaN through to the shader)
+                const auto num = [&o](const char* key, float def, float lo, float hi) { return o[key].asFiniteIn(def, lo, hi); };
+                l.yaw = num("yaw", l.yaw, -180.0f, 180.0f);
+                l.pitch = num("pitch", l.pitch, -90.0f, 90.0f);
+                glm::vec3 color = l.color;
+                readVec3(o["color"], color);
+                if (std::isfinite(color.x + color.y + color.z)) l.color = glm::clamp(color, 0.0f, 1.0f);
+                l.intensity = num("intensity", l.intensity, 0.0f, 3.0f);
                 l.shadows = o["shadows"].asBool(l.shadows);
                 const std::string kind = o["kind"].isString() ? o["kind"].asString() : std::string();
                 if (kind == "point" || kind == "spot") {
@@ -761,9 +764,9 @@ void App::applyProjectSettings() {
                     if (std::isfinite(pos.x + pos.y + pos.z)) l.position = pos;
                     const double range = o["range"].asNumber(l.range);
                     l.range = std::isfinite(range) && range > 0.0 ? float(range) : l.range;
-                    l.falloff = std::clamp(float(o["falloff"].asNumber(l.falloff)), 0.0f, 1.0f);
-                    l.cone = std::clamp(float(o["cone"].asNumber(l.cone)), kSpotConeMin, kSpotConeMax);
-                    l.softness = std::clamp(float(o["softness"].asNumber(l.softness)), 0.0f, 1.0f);
+                    l.falloff = num("falloff", l.falloff, 0.0f, 1.0f);
+                    l.cone = num("cone", l.cone, kSpotConeMin, kSpotConeMax);
+                    l.softness = num("softness", l.softness, 0.0f, 1.0f);
                 }
                 for (const ViewLight& other : lights)
                     if (other.shadows) l.shadows = false; // (one light casts the shadows)

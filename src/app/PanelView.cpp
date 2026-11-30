@@ -183,6 +183,8 @@ void App::registerViewUiCommands() {
                        const bool sets = a.contains("yaw") || a.contains("pitch") || a.contains("color") || a.contains("intensity") ||
                                          a.contains("shadows") || a.contains("position") || a.contains("range") || a.contains("falloff") ||
                                          a.contains("cone") || a.contains("softness") || a.contains("aim");
+                       for (const char* key : {"yaw", "pitch", "intensity", "falloff", "cone", "softness"})
+                           if (a.contains(key) && !std::isfinite(argNumber(a, key, 0.0))) return {false, std::string("lights: ") + key + " is a number"};
                        if (sets || a.contains("light")) {
                            if (lights.empty()) return {false, "lights: no light yet (add=key, fill or rim)"};
                            const int n = int(std::lround(argNumber(a, "light", double(lights.size()))));

@@ -37,6 +37,9 @@ public:
 
     bool asBool(bool fallback = false) const { return type_ == Type::Bool ? bool_ : fallback; }
     double asNumber(double fallback = 0.0) const { return type_ == Type::Number ? number_ : fallback; }
+    // A number clamped to lo..hi, or `fallback` when it isn't one or isn't finite (the lenient parse reads -nan, -inf and 1e999,
+    // and std::clamp lets NaN through: a saved setting would reach the renderer as NaN).
+    float asFiniteIn(float fallback, float lo, float hi) const;
     const std::string& asString() const;
 
     // Arrays

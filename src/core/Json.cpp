@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Json.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -214,6 +215,11 @@ std::string jsonQuote(const std::string& s) {
         }
     }
     return out + "\"";
+}
+
+float Json::asFiniteIn(float fallback, float lo, float hi) const {
+    if (type_ != Type::Number || !std::isfinite(number_)) return fallback;
+    return float(std::clamp(number_, double(lo), double(hi)));
 }
 
 const std::string& Json::asString() const { return type_ == Type::String ? string_ : kEmpty; }

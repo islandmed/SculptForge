@@ -422,6 +422,20 @@ TEST(script_parser_and_pipeline) {
     }
 }
 
+TEST(json_finite_in_keeps_the_fallback_for_nan_inf_and_non_numbers) {
+    // A saved light's falloff / cone / softness of nan or inf (the lenient parse reads -nan, -inf and 1e999) loads as the default, not NaN.
+    Json j;
+    std::string err;
+    CHECK(Json::parse("{\"nan\":-nan,\"inf\":-inf,\"big\":1e999,\"text\":\"x\",\"low\":-4,\"mid\":0.25}", j, err));
+    CHECK(j["nan"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.3f);
+    CHECK(j["inf"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.3f);
+    CHECK(j["big"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.3f);
+    CHECK(j["text"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.3f);
+    CHECK(j["missing"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.3f);
+    CHECK(j["low"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.0f);
+    CHECK(j["mid"].asFiniteIn(0.3f, 0.0f, 1.0f) == 0.25f);
+}
+
 TEST(json_roundtrip) {
     Json j;
     std::string err;

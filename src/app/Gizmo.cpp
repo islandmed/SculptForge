@@ -1390,6 +1390,16 @@ void App::putGizmoOnLight(int index) {
     status_ = std::string(l.kind == ViewLight::Kind::Spot ? "Spot light" : "Point light") +
               ": drag the arrows to move it" + (l.kind == ViewLight::Kind::Spot ? ", the rings (R) to aim it" : "") +
               ". Q or W goes back to the Part";
+    // A light out of view (typed far off, or the view turned away): frame the model and the light together, so the
+    // gizmo is there to grab (artist-qa 11-30).
+    ImVec2 at;
+    const CanvasRect cr = canvasRect();
+    if (!gizmoProject(l.position, at) || !cr.contains(at.x, at.y)) {
+        AABB box = sceneBounds();
+        box.expand(l.position);
+        camera_.frame(box);
+        status_ += " (the view now takes in the light)";
+    }
 }
 
 int App::lightMarkerAt(float x, float y) const {

@@ -78,6 +78,7 @@ run_fails lights light=1 cone=30
 run_fails lights light=2 position=1,2
 run_fails lights light=2 range=0
 run_fails lights light=2 aim=nowhere
+run_fails lights light=2 cone=nan
 run lights remove=3
 
 # Saved in the project.
@@ -114,6 +115,21 @@ expect_value undo_steps == $steps
 shot gizmo-on-light
 key q
 expect_value light_gizmo == 0
+key escape
+
+# A light out of view: Move frames the model and the light together, so the gizmo is on screen to grab.
+run lights position=0,0,6
+click "Material##palette.material"
+wait 0.2
+wheel_item "Unlit##unlit" 0 -10
+wait 0.2
+click "##place"
+wait 0.2
+expect_value light_gizmo == 1
+gizmo_drag move_y 0 -40
+wait 0.2
+expect_value added_light_y > 0.001
+key q
 key escape
 
 run lights remove=all
