@@ -2345,7 +2345,21 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     // The drawn triangles in draw order are kept only for the UVs (and the normal map's tangents); the groups are read as the
     // order is walked: a copy of the order the size of the mesh (112 MB on Lucy 28M) is not made for them.
     std::vector<uint32_t> drawnTris(textured ? drawn : 0);
-    visibleGroups_.resize(groups ? drawn : 0);
+    // Ids that all fit 16 bits (nearly always) are written straight into the 16-bit buffer: no 32-bit copy of the draw order
+    // (112 MB on Lucy 28M) beside it.
+    bool small = false;
+    if (groups && !overlay) {
+        std::atomic<uint32_t> top{0};
+        poolFor(mesh.facegroups.size(), [&](size_t b, size_t e) {
+            uint32_t m = 0;
+            for (size_t i = b; i < e; ++i) m = std::max(m, mesh.facegroups[i]);
+            uint32_t cur = top.load();
+            while (m > cur && !top.compare_exchange_weak(cur, m)) {}
+        }, 1 << 16);
+        small = top.load() <= 0xFFFFu;
+    }
+    std::vector<uint16_t> ids16(groups && small ? drawn : 0);
+    visibleGroups_.resize(groups && !small ? drawn : 0);
     if (textured || groups) poolFor(nc, [&](size_t c0, size_t c1) {
         for (size_t c = c0; c < c1; ++c) {
             if (s.drawCount[c] == 0) continue; // (nothing drawn: hidden, or drawn by a patch)
@@ -2354,35 +2368,30 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
                 const uint32_t t = s.order.triangle(uint32_t(c), i);
                 if (hidden && mesh.hidden[t]) continue;
                 if (textured) drawnTris[at] = t;
-                if (groups) visibleGroups_[at] = overlay ? s.overlay->colors[t] : mesh.facegroups[t];
+                if (groups) {
+                    if (small) ids16[at] = uint16_t(mesh.facegroups[t]);
+                    else visibleGroups_[at] = overlay ? s.overlay->colors[t] : mesh.facegroups[t];
+                }
                 ++at;
             }
         }
     }, 16);
-    s.hasGroups = groups && !visibleGroups_.empty() && visibleGroups_.size() <= size_t(std::max(maxTexels, 0));
+    const size_t groupCount = small ? ids16.size() : visibleGroups_.size();
+    s.hasGroups = groups && groupCount > 0 && groupCount <= size_t(std::max(maxTexels, 0));
     std::vector<uint32_t>().swap(s.groupChunk); // (built again by the next updateGroups)
     s.overlayColors = overlay && s.hasGroups;
     s.overlaySerial = s.overlay ? s.overlay->serial : 0;
     s.bytes[5] = 0;
     if (s.hasGroups) {
-        // 16 bits per triangle when every id fits (nearly always).
-        const bool small = !overlay && *std::max_element(visibleGroups_.begin(), visibleGroups_.end()) <= 0xFFFFu;
         s.groupsSmall = small;
         gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
-        if (small) {
-            std::vector<uint16_t> ids(visibleGroups_.size());
-            poolFor(ids.size(), [&](size_t b, size_t e) {
-                for (size_t i = b; i < e; ++i) ids[i] = uint16_t(visibleGroups_[i]);
-            }, 1 << 16);
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids.size() * sizeof(uint16_t)), ids.data(), GL_STATIC_DRAW);
-        } else {
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
-        }
+        if (small) gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids16.size() * sizeof(uint16_t)), ids16.data(), GL_STATIC_DRAW);
+        else gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
         gl::BindTexture(GL_TEXTURE_BUFFER, s.groupTexture);
         gl::TexBuffer(GL_TEXTURE_BUFFER, small ? GL_R16UI : GL_R32UI, s.groupData);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
         gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
-        s.bytes[5] = visibleGroups_.size() * (small ? 2 : 4);
+        s.bytes[5] = groupCount * (small ? 2 : 4);
     }
     // Texture painting (and a baked normal map preview): the UVs of every drawn triangle's corners, looked up
     // by the drawn triangle's index.
