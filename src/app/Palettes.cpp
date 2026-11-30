@@ -1151,7 +1151,10 @@ void App::drawPalette_Tool() {
 // Radial symmetry (#63): the toggle with Local, then the count and the axis.
 void App::drawRadialSymmetryControls() {
     segmented(*this, {"transform.symmetry_radial", "transform.symmetry_local"});
-    if (symmetry_.local) actionRow(*this, {"transform.reset_local_axes"});
+    if (symmetry_.local) {
+        actionRow(*this, {"transform.set_local_axes"});
+        actionRow(*this, {"transform.reset_local_axes"});
+    }
     ImGui::BeginDisabled(!symmetry_.radialEnabled);
     ImGui::SetNextItemWidth(-FLT_MIN);
     tray::SliderInt("##radialcount", &symmetry_.radial, 2, Symmetry::kMaxRadial, tr("Radial Copies %d"));

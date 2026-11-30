@@ -16,6 +16,8 @@
 #include "core/ThreadPool.h"
 #include "core/UploadOrder.h"
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -351,6 +353,13 @@ StrokeStats runStroke(Document& doc, const BenchBrush& b, int dabs, const BenchG
     sc.beginStroke(m, b.name);
     sc.timings = {};
     Symmetry sym; // X on, as in the app
+    // SF_BENCH_LOCAL_TURN=DEGREES: Local symmetry about the mesh's centre, its axes turned that much about Y (a turned Part: the
+    // copies are general rotations, not axis flips). Unset = the default above (an A/B knob for bench.sh SHA_ENV).
+    if (const char* turn = std::getenv("SF_BENCH_LOCAL_TURN"); turn && *turn) {
+        sym.local = true;
+        sym.pivot = symmetryPivot(m);
+        sym.frame = glm::mat3_cast(glm::angleAxis(glm::radians(float(std::atof(turn))), glm::vec3(0, 1, 0)));
+    }
     // Dabs 0.15 radius apart (the app's spacing) along a line across the front of the sphere.
     const float step = 0.15f * b.radius;
     glm::vec3 last(0.0f);
