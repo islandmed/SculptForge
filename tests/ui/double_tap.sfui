@@ -1,0 +1,69 @@
+# The same key twice ("F9 then F9", Preferences > Hotkeys, the >> button): a double tap inside the Two-key window with the
+# key let go between the presses. A held key is one press; a single press still runs its own action once the window is up.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+expect_value wireframe == 0
+expect_value shortcut_conflicts == 0
+expect_value shortcut_conflict_open == 0
+
+# --- Assign: the >> button, then F9 twice ---
+click "Preferences##palette.preferences"
+click "Hotkeys##preferences.hotkeys"
+type "##hotkeys_filter" "Wireframe"
+wait 0.5   # the box resizes to the filtered list; click only once it has settled
+click "##hkseq.view.wireframe"
+key f9
+shot double_tap_waiting_second
+key f9
+expect_value shortcut_conflict_open == 0
+shot double_tap_assigned
+click "Preferences##palette.preferences"
+wait 0.5
+
+# --- Use: tap, tap toggles Wireframe ---
+key f9
+wait 0.1
+key f9
+wait 0.2
+expect_value wireframe == 1
+
+# --- A held key is one press: down twice with no release between does nothing ---
+key_down f9
+wait 0.1
+key_down f9
+wait 1.0
+key_up f9
+wait 0.2
+expect_value wireframe == 1
+
+# --- Too slow: the second tap starts over, nothing runs ---
+key f9
+wait 1.2
+key f9
+wait 1.2
+expect_value wireframe == 1
+
+# --- Two quick taps again: toggled back ---
+key f9
+wait 0.1
+key f9
+wait 0.2
+expect_value wireframe == 0
+
+# --- A single F9 still runs its own action once the window is up (Zoom in gets F9 alone) ---
+click "Preferences##palette.preferences"   # (Hotkeys stays open: a header click would toggle it)
+wait 0.3
+type "##hotkeys_filter" "Zoom in"
+wait 0.5
+click "Numpad Plus##hk.view.zoom_in"
+key f9
+expect_value shortcut_conflict_open == 0
+click "Preferences##palette.preferences"
+wait 0.5
+key f
+remember camera_distance d0
+key f9
+wait 0.1
+expect_value camera_distance == $d0
+wait 1.0
+expect_value camera_distance < $d0

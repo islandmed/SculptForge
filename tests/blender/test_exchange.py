@@ -496,7 +496,8 @@ def test_shape_keys_through_sculptforge(tmp, cli):
 
 def test_carry_invariant_helpers():
     """The pure maths behind "Carry seams and UV maps": barycentric weights reproduce any linear function of position,
-    and seam samples stay on their segment, no further apart than asked, with the segment's direction."""
+    components() labels the connected pieces, edge_pairs / uv_continuous find the UV borders, and weld_uvs closes
+    hairline gaps without closing real ones."""
     rng = np.random.default_rng(3)
     a, b, c = rng.normal(size=(3, 50, 3))
     w = rng.dirichlet([1, 1, 1], size=50)
@@ -508,20 +509,281 @@ def test_carry_invariant_helpers():
     off = p + 0.3 * np.cross(b - a, c - a) / np.linalg.norm(np.cross(b - a, c - a), axis=1)[:, None]
     check(np.abs(exchange.barycentric(off, a, b, c) - w).max() < 1e-9, "barycentric: a point above the plane projects")
     check(np.allclose(exchange.barycentric(p[:1], a[:1], a[:1], a[:1]), [[1, 0, 0]]), "barycentric: a degenerate triangle")
-    s0, s1 = rng.normal(size=(2, 20, 3))
-    pts, dirs = exchange.seam_samples(s0, s1, 0.1)
-    seg = np.repeat(np.arange(20), np.ceil(np.linalg.norm(s1 - s0, axis=1) / 0.1).astype(int) + 1)
-    check(len(pts) == len(seg), "seam samples: the count follows the length")
-    d = s1 - s0
-    t = ((pts - s0[seg]) * d[seg]).sum(1) / (d[seg] ** 2).sum(1)
-    check(t.min() >= -1e-9 and t.max() <= 1 + 1e-9 and np.abs(s0[seg] + t[:, None] * d[seg] - pts).max() < 1e-9,
-          "seam samples: on their segment")
-    check(np.abs(np.abs((dirs * (d[seg] / np.linalg.norm(d[seg], axis=1)[:, None])).sum(1)) - 1).max() < 1e-9,
-          "seam samples: the segment's direction")
-    gaps = np.linalg.norm(np.diff(pts, axis=0), axis=1)[np.diff(seg) == 0]
-    check(gaps.max() <= 0.1 + 1e-9, "seam samples: no further apart than the spacing")
-    capped, _ = exchange.seam_samples(s0, s1, 1e-6, limit=10_000)
-    check(len(capped) <= 10_000 + 2 * 20, "seam samples: capped at the limit")
+
+    # A long chain, a pair and a loner: three components, whatever the order of the edges.
+    chain = np.arange(1999)
+    lab = exchange.components(2005, np.r_[chain, 2000], np.r_[chain + 1, 2001])
+    check(len(set(lab.tolist())) == 5 and lab[0] == lab[1999] and lab[2000] == lab[2001] and lab[0] != lab[2000]
+          and lab[2002] not in (lab[0], lab[2000]), "components: a chain, a pair and loners (%d labels)" % len(set(lab.tolist())))
+    mix = rng.permutation(1999)
+    check(len(set(exchange.components(2000, chain[mix], (chain + 1)[mix]).tolist())) == 1, "components: one chain in any edge order")
+
+    # Two quads sharing an edge (loops 0-3 and 4-7): joined while the UVs run on, split once one island moves away.
+    starts, totals = np.array([0, 4]), np.array([4, 4])
+    loop_vert = np.array([0, 1, 2, 3, 1, 4, 5, 2])
+    loop_edge = np.array([0, 1, 2, 3, 4, 5, 6, 1])
+    nxt = exchange.next_loop(starts, totals)
+    check(nxt.tolist() == [1, 2, 3, 0, 5, 6, 7, 4], "next_loop wraps at the end of each polygon")
+    l1, l2 = exchange.edge_pairs(loop_edge)
+    check(len(l1) == 1 and {int(l1[0]), int(l2[0])} == {1, 7}, "edge_pairs: only the edge with a face on each side")
+    flat = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [1, 0], [2, 0], [2, 1], [1, 1]], dtype=np.float32)
+    check(exchange.uv_continuous(l1, l2, loop_vert, nxt, flat, 1e-5).all(), "uv_continuous: UVs that run on across the edge")
+    moved = flat.copy()
+    moved[4:] += 0.5
+    check(not exchange.uv_continuous(l1, l2, loop_vert, nxt, moved, 1e-5).any(), "uv_continuous: a moved island is a border")
+    noisy = np.array([[0.100, 0.1], [0.101, 0.1], [0.5, 0.5], [0.102, 0.1]], dtype=np.float32)
+    welded = exchange.weld_uvs(np.array([7, 7, 7, 7]), np.zeros(4, int), noisy, 0.05)
+    check(np.allclose(welded[[0, 1, 3]], welded[0]) and np.allclose(welded[2], noisy[2]),
+          "weld_uvs: the near corners of one vertex join, the far one (a seam's other side) stays")
+    straddle = np.array([[0.099, 0.3], [0.101, 0.3], [0.5, 0.3], [0.102, 0.299]], dtype=np.float32)  # (across a 0.05 grid line)
+    w2 = exchange.weld_uvs(np.full(4, 3), np.zeros(4, int), straddle, 0.05)
+    check(np.allclose(w2[[0, 1, 3]], w2[0]) and np.allclose(w2[2], straddle[2]), "weld_uvs: a cluster over any grid line still joins")
+    two = exchange.weld_uvs(np.full(6, 3), np.zeros(6, int), np.array([[0.1, 0.1], [0.9, 0.9], [0.101, 0.1], [0.9, 0.901], [0.1, 0.101], [0.5, 0.5]], dtype=np.float32), 0.05)
+    check(np.allclose(two[[0, 2, 4]], two[0]) and np.allclose(two[[1, 3]], two[1]) and not np.allclose(two[0], two[1]) and np.allclose(two[5], [0.5, 0.5]),
+          "weld_uvs: two sheets and a stray at one vertex each weld on their own")
+    check(np.allclose(exchange.weld_uvs(np.array([1, 2]), np.zeros(2, int), noisy[:2], 0.05), noisy[:2]),
+          "weld_uvs: corners of different vertices stay apart")
+
+
+def cube_surface(n):
+    """The surface of the cube [-1, 1]^3 as Blender stores it: n x n quads a side, welded corners; also the edge of
+    each corner, and the island (side of the cube) of each polygon."""
+    verts, index, polys, side = [], {}, [], []
+
+    def vert(p):
+        key = tuple(np.round(p, 9))
+        if key not in index:
+            index[key] = len(verts)
+            verts.append(p)
+        return index[key]
+
+    t = np.linspace(-1.0, 1.0, n + 1)
+    for axis in range(3):
+        for sign in (-1.0, 1.0):
+            u, v = [k for k in range(3) if k != axis]
+            for i in range(n):
+                for j in range(n):
+                    quad = []
+                    for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                        p = np.zeros(3)
+                        p[axis], p[u], p[v] = sign, t[i + di], t[j + dj]
+                        quad.append(vert(p))
+                    polys.append(quad if (sign > 0) != (axis == 1) else quad[::-1])  # (outwards: the cyclic order of u, v flips for y)
+                    side.append(axis * 2 + (sign > 0))
+    starts = np.arange(len(polys)) * 4
+    totals = np.full(len(polys), 4)
+    loop_vert = np.array(polys).ravel()
+    pairs = {}
+    loop_edge = np.zeros(len(loop_vert), dtype=int)
+    for loop in range(len(loop_vert)):
+        key = tuple(sorted((loop_vert[loop], loop_vert[exchange.next_loop(starts, totals)[loop]])))
+        loop_edge[loop] = pairs.setdefault(key, len(pairs))
+    return np.array(verts), starts, totals, loop_vert, loop_edge, np.array(side), pairs
+
+
+def closest_on_triangles(p, a, b, c):
+    """The closest point to `p` on each triangle a, b, c (n, 3) (Ericson, Real-Time Collision Detection 5.1.5)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(1), (ac * ap).sum(1)
+    bp = p - b
+    d3, d4 = (ab * bp).sum(1), (ac * bp).sum(1)
+    cp = p - c
+    d5, d6 = (ab * cp).sum(1), (ac * cp).sum(1)
+    vc, vb, va = d1 * d4 - d3 * d2, d5 * d2 - d1 * d6, d3 * d6 - d5 * d4
+    out = np.zeros_like(a)
+    done = np.zeros(len(a), dtype=bool)
+
+    def put(mask, value):
+        nonlocal done
+        mask = mask & ~done
+        out[mask] = value[mask]
+        done |= mask
+
+    put((d1 <= 0) & (d2 <= 0), a)
+    put((d3 >= 0) & (d4 <= d3), b)
+    put((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + (d1 / np.maximum(d1 - d3, 1e-30))[:, None] * ab)
+    put((d6 >= 0) & (d5 <= d6), c)
+    put((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + (d2 / np.maximum(d2 - d6, 1e-30))[:, None] * ac)
+    put((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0),
+        b + (((d4 - d3) / np.maximum((d4 - d3) + (d5 - d6), 1e-30))[:, None]) * (c - b))
+    den = 1.0 / np.maximum(va + vb + vc, 1e-30)
+    put(np.ones(len(a), dtype=bool), a + ab * (vb * den)[:, None] + ac * (vc * den)[:, None])
+    return out
+
+
+def brute_nearest(src):
+    def nearest(tris, points):
+        tris = np.arange(len(src["tri_verts"])) if tris is None else tris
+        tv = src["tri_verts"][tris]
+        a, b, c = (src["co"][tv[:, k]] for k in range(3))
+        index, hit = np.zeros(len(points), dtype=int), np.zeros((len(points), 3))
+        for i, q in enumerate(points):
+            point = closest_on_triangles(np.broadcast_to(q, a.shape), a, b, c)
+            d = np.linalg.norm(point - q, axis=1)
+            index[i] = d.argmin()
+            hit[i] = point[index[i]]
+        return tris[index], hit
+    return nearest
+
+
+def island_uv(p, side, kind):
+    """The UV of position `p` on cube side `side` (0..5) for UV map `kind`: "main" one island per side, planar;
+    "second" two islands (the +z side, and the rest), another projection."""
+    if kind == "main":
+        return np.array([p[0] * 0.1 + 0.2 * (side % 3), p[1] * 0.1 + p[2] * 0.05 + 0.2 * (side // 3) + 0.5])
+    return np.array([p[0] * 0.2 + (0.0 if side == 5 else 0.7), p[1] * 0.2 - p[2] * 0.1 + (0.0 if side == 5 else 0.6)])
+
+
+def cube_src(n, kinds, seam_edges):
+    """`carry_source`'s src for the n x n cube: UV maps `kinds` (analytic per island), seams on the cube's `seam_edges`."""
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(n)
+    layers = {}
+    for kind in kinds:
+        uv = np.zeros((len(loop_vert), 2), dtype=np.float32)
+        for loop in range(len(loop_vert)):
+            uv[loop] = island_uv(co[loop_vert[loop]], side[loop // 4], kind)
+        layers[kind] = uv
+    # Triangles as Blender's loop_triangles: (l0, l1, l2) and (l0, l2, l3) of each quad.
+    loops = np.concatenate([starts[:, None] + np.array([[0, 1, 2], [0, 2, 3]])[None, k] for k in range(2)])
+    tri_poly = np.concatenate([np.arange(len(starts))] * 2)
+    seam = np.zeros(len(pairs), dtype=bool)
+    for (v0, v1), e in pairs.items():
+        p0, p1 = co[v0], co[v1]
+        on_edge = (np.abs(p0) > 1 - 1e-9) & (np.abs(p1) > 1 - 1e-9)  # both ends on the same two faces
+        if on_edge.sum() >= 2 and seam_edges(p0, p1):
+            seam[e] = True
+    labels, cut, near = exchange.carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers)
+    src = {"co": co, "layers": layers, "labels": labels, "seam_labels": cut, "seam_near": near, "tri_verts": loop_vert[loops], "tri_loops": loops,
+           "tri_poly": tri_poly}
+    return src, side
+
+
+def test_carry_over_a_cube():
+    """Remesh a cube with two UV maps onto a finer, offset grid: every corner has exactly the UV the old surface gives it
+    (the islands' borders are the cube's edges), no corner reads the island across a seam, and the new seams are the old
+    ones (12 edges' worth), not a band around them."""
+    old_n, new_n = 4, 7
+    src, _ = cube_src(old_n, ["main", "second"], lambda p0, p1: True)
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(new_n)
+    for sent in (False, True):
+        ref = None
+        if sent:  # SculptForge sends the main map (what its own carry produced: exact on every island)
+            ref = np.zeros((len(loop_vert), 2), dtype=np.float32)
+            for loop in range(len(loop_vert)):
+                ref[loop] = island_uv(co[loop_vert[loop]], side[loop // 4], "main")
+        layers = dict(src["layers"])
+        use = dict(src)
+        if sent:
+            layers.pop("main")
+            use = dict(src, layers=layers)
+        maps, seam = exchange.carry_maps(use, co, loop_vert, starts, totals, loop_edge, len(pairs), ref, brute_nearest(src))
+        check(set(maps) == set(layers), "cube (sent=%s): every UV map is carried by name (%s)" % (sent, sorted(maps)))
+        # No hairline gaps: across every edge the UVs either run on exactly (welded) or split for real (an island border),
+        # so a carried map has its own islands and no crumbs of single faces from closest-point noise beside a seam.
+        l1, l2 = exchange.edge_pairs(loop_edge)
+        nxt_new = exchange.next_loop(starts, totals)
+        for kind, uv in maps.items():
+            step = float(np.median(np.linalg.norm(uv[nxt_new] - uv, axis=1)))
+            exact = exchange.uv_continuous(l1, l2, loop_vert, nxt_new, uv, 1e-6)
+            near = exchange.uv_continuous(l1, l2, loop_vert, nxt_new, uv, 0.3 * step)
+            check(bool((exact == near).all()), "cube (sent=%s): the %s map has no hairline gaps (%d of %d edges)" % (sent, kind, int((near & ~exact).sum()), len(l1)))
+        for kind, uv in maps.items():
+            want = np.array([island_uv(co[loop_vert[l]], side[l // 4], kind) for l in range(len(loop_vert))])
+            err = np.abs(uv - want).max()
+            edge = float(np.median(np.linalg.norm(want[exchange.next_loop(starts, totals)] - want, axis=1)))
+            # (a corner looks up the old surface a hair inside its face, to pick its side of a seam: a few percent of an edge)
+            check(err < 0.03 * edge, "cube (sent=%s): the %s map's UV is within %.1f%% of a new edge at every corner, island borders included (%.2g)"
+                  % (sent, kind, 100 * err / edge, err))
+        check(seam is not None and int(seam.sum()) == 12 * new_n,
+              "cube (sent=%s): the seams are the cube's 12 edges, not multiplied (%d, want %d; the old mesh had %d)"
+              % (sent, -1 if seam is None else int(seam.sum()), 12 * new_n, 12 * old_n))
+    # Seams on four edges only (the +z side's border): the second map's islands, and nothing else, split the new mesh.
+    src, _ = cube_src(old_n, ["second", "main"], lambda p0, p1: abs(p0[2] - 1) < 1e-9 and abs(p1[2] - 1) < 1e-9)
+    maps, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, len(pairs), None, brute_nearest(src))
+    cut_edges = int(seam.sum()) if seam is not None else -1
+    check(cut_edges >= 4 * new_n, "cube (four seams): at least the +z border is cut (%d)" % cut_edges)
+    check(cut_edges <= 12 * new_n, "cube (four seams): no more than the UV borders (%d)" % cut_edges)
+    check(list(maps) == ["second", "main"], "cube: the maps keep their order")
+    # The main map's islands (one per side) are no seams of this mesh: with that map the one that splits, only the
+    # +z border (marked) and the cube edges next to it get seams, never the far (-z) side.
+    src, _ = cube_src(old_n, ["main", "second"], lambda p0, p1: abs(p0[2] - 1) < 1e-9 and abs(p1[2] - 1) < 1e-9)
+    _, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, len(pairs), None, brute_nearest(src))
+    low = [e for (v0, v1), e in pairs.items() if co[v0][2] < -1 + 1e-9 and co[v1][2] < -1 + 1e-9]
+    check(seam is not None and not seam[low].any(), "cube: a UV border far from any seam (the -z edges) is not made a seam")
+    check(seam is not None and 4 * new_n <= int(seam.sum()) < 12 * new_n, "cube: seams stay near the marked ones (%d)" % int(seam.sum()))
+    # No seams on the old mesh: nothing is added.
+    src, _ = cube_src(old_n, ["main"], lambda p0, p1: False)
+    _, none = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, len(pairs), None, brute_nearest(src))
+    check(none is None, "cube (no seams): the new mesh gets none")
+
+
+def side_uv(p, side):
+    """UV of a point of the cube [-1, 1]^3 on side `side` (axis * 2 + positive): planar, an island 1.0 apart from the next."""
+    axis = side // 2
+    u, v = [k for k in range(3) if k != axis]
+    return np.array([0.2 * p[u] + side % 3, 0.2 * p[v] + side // 3])
+
+
+def test_uv_survives_quad_remesh(tmp, cli):
+    """GH #246: a cube with six UV islands goes to SculptForge, is Quad Remeshed (5 x the faces), and comes back with
+    its UV map (the one the add-on sends is the active one), no face reading the island across a cube edge."""
+    root = os.path.join(tmp, "uv-remesh")
+    out = exchange.outbox(root)
+    os.makedirs(out)
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(8)
+    co = co / (np.abs(co) ** 6).sum(axis=1)[:, None] ** (1 / 6)  # a rounded cube (as in the report), the islands still its six sides
+    loops, face_poly = exchange.polygon_corners(starts, totals, False)
+    faces = exchange.faces_from_loops(loops, loop_vert)
+    loop_uv = np.array([side_uv(co[loop_vert[l]], side[l // 4]) for l in range(len(loop_vert))], dtype=np.float32)
+    exchange.write_bridge(os.path.join(out, "r1_000.Bridge"), "UVCube", co, faces, uvs=loop_uv[np.maximum(loops, 0)])
+    exchange.write_manifest(out, [{"name": "UVCube", "file": "r1_000.Bridge", "matrix_world": np.eye(4).tolist()}], "test")
+    script = 'blender_receive folder="%s"; qremesh target=600 symmetry=x; blender_send folder="%s"' % (root, root)
+    r = subprocess.run([cli, "-c", script], capture_output=True, text=True)
+    print(r.stdout.strip())
+    check(r.returncode == 0, "sculptforge-cli ran the Quad Remesh (%s)" % r.stderr.strip())
+    if r.returncode:
+        return
+    check("UV map kept" in r.stdout, "Quad Remesh says the UV map was kept")
+    manifest = exchange.read_manifest(exchange.inbox(root))
+    g = exchange.read_bridge(os.path.join(exchange.inbox(root), manifest["objects"][0]["file"]))
+    check(g.uvs is not None, "the remeshed Part comes back with its UVs (the active UV map)")
+    if g.uvs is None:
+        return
+    count = np.where(g.faces[:, 3] != N, 4, 3)
+    corner = np.arange(4)[None, :] < count[:, None]
+    island = np.rint(g.uvs).astype(int)
+    id_ = island[:, :, 0] + 3 * island[:, :, 1]
+    first = id_[:, :1]
+    check(bool((id_[corner] == np.broadcast_to(first, id_.shape)[corner]).all()), "no face has corners in two islands (no bleed across a seam)")
+    check(set(np.unique(id_[corner]).tolist()) == set(range(6)), "all six islands are there (%s)" % sorted(set(np.unique(id_[corner]).tolist())))
+    worst = 0.0
+    for f in range(len(g.faces)):
+        for k in range(count[f]):
+            worst = max(worst, float(np.abs(g.uvs[f, k] - side_uv(g.positions[g.faces[f, k]], int(id_[f, k]))).max()))
+    check(worst < 0.1, "every corner's UV is where the old surface puts it (worst %.3f)" % worst)
+    # The seams: the faces on the two sides of an edge differ in island along (about) the cube's 12 edges.
+    edge_count = {}
+    for f in range(len(g.faces)):
+        ring = [int(g.faces[f, k]) for k in range(count[f])]
+        for k in range(count[f]):
+            key = tuple(sorted((ring[k], ring[(k + 1) % count[f]])))
+            edge_count.setdefault(key, set()).add(int(id_[f, 0]))
+    seams = sum(1 for v in edge_count.values() if len(v) == 2)
+    # Islands as Blender sees them: faces joined across an edge whose two ends have the same UVs on both sides.
+    ends = {}
+    for f in range(len(g.faces)):
+        for k in range(count[f]):
+            a, b = int(g.faces[f, k]), int(g.faces[f, (k + 1) % count[f]])
+            ends.setdefault((min(a, b), max(a, b)), []).append((f, {a: tuple(g.uvs[f, k]), b: tuple(g.uvs[f, (k + 1) % count[f]])}))
+    join = [(x[0][0], x[1][0]) for x in ends.values() if len(x) == 2 and x[0][1] == x[1][1]]
+    label = exchange.components(len(g.faces), np.array([j[0] for j in join]), np.array([j[1] for j in join]))
+    islands = len(set(label.tolist()))
+    print("  islands after the Quad Remesh: %d, faces in each %s" % (islands, sorted(np.bincount(label).tolist())))
+    check(islands == 6, "the six islands stay six: no island splits, no crumbs of single faces (%d)" % islands)
+    along = 12 * np.sqrt(len(g.faces) / 6.0)  # the cube's 12 edges, each as long as a side's row of quads
+    print("  seam edges after the Quad Remesh: %d (the 12 cube edges are %d long, 96 before)" % (seams, round(along)))
+    check(0.9 * along <= seams <= 1.5 * along, "the seams follow the cube's edges, not multiplied (%d, edges %d)" % (seams, round(along)))
+    check(not any(len(x) == 1 for x in ends.values()), "the remeshed Part is closed")
 
 
 def main():
@@ -537,9 +799,11 @@ def main():
         test_splat_files(tmp)
         test_splat_bake()
         test_carry_invariant_helpers()
+        test_carry_over_a_cube()
         if args.cli:
             test_splats_through_sculptforge(tmp, args.cli)
             test_round_trip_through_sculptforge(tmp, args.cli)
+            test_uv_survives_quad_remesh(tmp, args.cli)
             test_shapes_through_sculptforge(tmp, args.cli)
             test_shape_keys_through_sculptforge(tmp, args.cli)
     if failures:

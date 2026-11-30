@@ -5,6 +5,22 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.8
+
+```features
+date: 2026-11-30
+tagline: Quad Remesh keeps your UV map, and Bridge sends to the other app again.
+highlight: Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)
+highlight: Bridge sends a model to the other app again on Windows and macOS (#245)
+title: UV maps survive Quad Remesh
+line: The UV map and its islands come back on the remeshed Part, and in Blender, with the seams where they were and no island bleeding into the next.
+action: guide:blender.md
+```
+
+- **Quad Remesh keeps the UV map**: the islands come back on the remeshed Part (and in Blender), the seams stay where
+  they were, and other UV maps carried along are welded beside the seams (#246).
+- **Bridge**: sending a model to the other app works again on Windows and macOS (#245). Thanks @infinder.
+
 ## Version 0.14.7
 
 ```features
@@ -15,7 +31,7 @@ highlight: Android: release builds are signed with a stable key, so a new versio
 highlight: Voxel Remesh with Keep Masked rebuilds the whole unmasked surface up to an even seam (#244)
 highlight: Quad Remesh shows its progress in Clean view and handles long thin horns
 title: Focus Detail on a Mac
-line: Micro levels past 300 million triangles, streamed with Focus Detail, drew nothing on a Mac. They draw again, as on Windows and Linux.
+line: Very dense Micro levels streamed with Focus Detail drew nothing on a Mac. They draw again, as on Windows and Linux.
 action: guide:performance.md
 title: Android updates in place
 line: Release builds of the Android app are now signed with a stable key: a new version installs over the previous one and keeps your projects.
@@ -25,7 +41,7 @@ line: Voxel Remesh with Keep Masked on a sparse mesh rebuilds the whole unmasked
 action: guide:geometry.md
 ```
 
-- **macOS: Focus Detail** draws very dense Micro levels again (over 300 million triangles, or a project saved with a
+- **macOS: Focus Detail** draws very dense Micro levels again (levels streamed from a detail file, or a project saved with a
   `.sfdetail` file). Reported by Fenix.
 - **Android**: release builds are signed with a stable key, so a new version installs over the previous one.
 - **Voxel Remesh** with **Keep Masked** on a sparse mesh rebuilds the whole unmasked surface up to an even seam, and

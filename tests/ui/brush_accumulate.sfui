@@ -1,0 +1,48 @@
+# Accumulate (Brush palette, each building brush's own switch): on, a stroke piles up where it crosses itself; off, a point
+# moves within one stroke at most as far as a single dab moves it. The brushes that do not build (Smooth, Move) and custom brushes
+# have no checkbox; the setting belongs to the brush and comes back with it.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=5
+camera 0 0
+zoom 0.4
+click "Standard##brush.standard"
+click "Brush##palette.brush"
+expect "Accumulate##draw.accumulate"
+hold ctrl
+hover "Accumulate##draw.accumulate"
+expect_help "single dab"
+hold none
+click "Brush##palette.brush"
+expect_value accumulate == 1
+
+# On: a figure of two crossing lines in one stroke piles up at the crossing.
+snapshot
+drag_path 0.35 0.35 0.65 0.65 0.65 0.35 0.35 0.65 keep
+release
+remember moved_max piled
+expect_value moved_max > 0
+key ctrl+z
+expect_value moved == 0
+
+# Off: the same stroke leaves the crossing no higher than a line.
+click "Brush##palette.brush"
+click "Accumulate##draw.accumulate"
+shot accumulate_checkbox
+click "Brush##palette.brush"
+expect_value accumulate == 0
+drag_path 0.35 0.35 0.65 0.65 0.65 0.35 0.35 0.65 keep
+release
+expect_value moved_max > 0
+expect_value moved_max < $piled*0.8
+shot accumulate_off
+key ctrl+z
+
+# The switch is the brush's own: Smooth has none and is unaffected, Draw comes back with it off.
+click "Smooth##brush.smooth"
+click "Brush##palette.brush"
+expect_not "Accumulate##draw.accumulate"
+click "Brush##palette.brush"
+click "Standard##brush.standard"
+expect_value accumulate == 0
+click "Inflate##brush.inflate"
+expect_value accumulate == 1

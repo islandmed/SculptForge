@@ -145,17 +145,37 @@ void hashSelectionSets(Hasher& out, const SelectionSetList* list) {
 bool undoOnce(Document& doc) {
     doc.syncBvh(); // (a pending rebuild first: a whole-mesh step keeps the tree it swaps out)
     if (!doc.undo.undo(doc.mesh, doc.bvh)) return false;
-    if (UndoRecord* r = doc.undo.lastRedo(); r && r->part) doc.applyPartStep(*r->part);
-    if (UndoRecord* r = doc.undo.lastRedo(); r && r->group) undoGroupOnOtherParts(doc, r->group, true);
+    UndoRecord* r = doc.undo.lastRedo();
+    const uint64_t group = r ? r->group : 0; // (taken first: a Part step may switch the active Part, and its history)
+    if (r && r->part) {
+        const std::shared_ptr<PartStep> step = r->part;
+        const uint32_t was = doc.activePartInfo().id;
+        doc.applyPartStep(*step);
+        // The active Part went with its own history (not shared with the one active now): its redo is found from here.
+        if (step->stashed && step->id == was && step->stashed->data != doc.parts[size_t(doc.activePart)].data)
+            doc.awayRedo = {step, doc.activePartInfo().id, doc.undo.revision()};
+    }
+    if (group) undoGroupOnOtherParts(doc, group, true);
     doc.modified = true;
     return true;
 }
 
 bool redoOnce(Document& doc) {
     doc.syncBvh();
+    if (doc.awayRedoValid()) { // the made Part comes back first: it is the newest step undo took
+        const std::shared_ptr<PartStep> step = std::move(doc.awayRedo.step);
+        doc.awayRedo = {};
+        if (!doc.applyPartStep(*step)) return false;
+        doc.selectPart(doc.partIndex(step->id)); // (as it was when made); the step moves back into its own history
+        doc.undo.redo(doc.mesh, doc.bvh);
+        doc.modified = true;
+        return true;
+    }
     if (!doc.undo.redo(doc.mesh, doc.bvh)) return false;
-    if (UndoRecord* r = doc.undo.lastUndo(); r && r->part) doc.applyPartStep(*r->part);
-    if (UndoRecord* r = doc.undo.lastUndo(); r && r->group) undoGroupOnOtherParts(doc, r->group, false);
+    UndoRecord* r = doc.undo.lastUndo();
+    const uint64_t group = r ? r->group : 0;
+    if (r && r->part) doc.applyPartStep(*r->part);
+    if (group) undoGroupOnOtherParts(doc, group, false);
     doc.modified = true;
     return true;
 }
@@ -170,6 +190,7 @@ bool undoStepOrBatch(Document& doc) {
 }
 
 bool redoStepOrBatch(Document& doc) {
+    if (doc.awayRedoValid()) return redoOnce(doc); // (the made Part is active again, as KeepActive would undo)
     const uint64_t batch = doc.undo.canRedo() ? doc.undo.redoStep(0)->batch : 0;
     KeepActive keep(doc);
     if (!batch) return redoOnce(doc);
@@ -192,6 +213,10 @@ uint64_t sceneHash(const Document& doc, HashScope scope) {
             h.word(uint64_t(a.rule) | uint64_t(uint32_t(a.count)) << 8 | uint64_t(a.axis) << 40);
             h.pod(a.center), h.pod(a.span), h.pod(a.radius), h.pod(a.offset), h.pod(a.grid), h.pod(a.spacing);
             h.pod(a.turns), h.pod(a.rise);
+        }
+        if (p.glass.active()) { // (nothing added for a scene without glass: its hash stays as it was)
+            const float g[6] = {p.glass.transmission, p.glass.ior, p.glass.tint.x, p.glass.tint.y, p.glass.tint.z, p.glass.depth};
+            h.bytes(g, sizeof g);
         }
         const Mesh& m = doc.partMesh(i);
         h.vec(m.positions);

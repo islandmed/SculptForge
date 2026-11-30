@@ -403,7 +403,11 @@ inline void compositeTexel(const PaintTexture& t, size_t i, uint8_t* out) {
 }
 
 // Writes paint of weight `w` into texel `px` of the target (Base / plain when `layer` < 0), starting from `orig`.
-inline void paintTexel(uint8_t* px, const uint8_t* orig, bool layer, const glm::vec3& color, float w, bool erase) {
+inline void paintTexel(uint8_t* px, const uint8_t* orig, bool layer, const glm::vec3& paint, float w, bool erase,
+                       BlendMode mode = BlendMode::Normal) {
+    // The brush's blend mode works against what the texel held when the stroke began (as paintVertex does).
+    const glm::vec3 color =
+        erase || mode == BlendMode::Normal ? paint : blendedPaintColor(mode, linearRgb(orig), layer ? float(orig[3]) / 255.0f : 1.0f, paint);
     if (!layer) {
         putLinear(px, glm::mix(linearRgb(orig), erase ? glm::vec3(1.0f) : color, w));
         px[3] = 255;
@@ -1539,7 +1543,7 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
         std::vector<std::pair<glm::ivec2, glm::ivec2>> rects;
         const size_t changed = dabTiles(ctx, [&](Tile& t, size_t li, int x, int y, float acc, float) {
             if (paintColor)
-                paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert);
+                paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert, p.paintBlend);
             for (const ChanJob& j : jobs) {
                 const ChannelTile& ct = t.channels[size_t(j.c)];
                 paintChannelTexel(ct.texels + li * size_t(j.tb), ct.origTexels + li * size_t(ct.origStride), j.n, j.bits,
@@ -1657,7 +1661,7 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
                 float& acc = t.coverage[li];
                 acc += std::min(wgt, 1.0f) * (1.0f - acc);
                 if (paintColor)
-                    paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert);
+                    paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert, p.paintBlend);
                 for (const ChanJob& j : jobs) {
                     const ChannelTile& ct = t.channels[size_t(j.c)];
                     paintChannelTexel(ct.texels + li * size_t(j.tb), ct.origTexels + li * size_t(ct.origStride), j.n, j.bits,
