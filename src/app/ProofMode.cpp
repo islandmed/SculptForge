@@ -955,6 +955,13 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     std::fprintf(stderr, "bench alpha: %s\n", ab);
                 benchStampFootprint_ = std::getenv("SF_BENCH_STAMP") != nullptr; // every dab as a stamp's (dabAt)
             }
+            // SF_BENCH_AUTOMASK=backface,cavity,topological: those auto-mask kinds on (Strength 100) for the stroke phases
+            // (core/AutoMask.h; bench.sh quick with SHA_ENV).
+            if (const char* am = std::getenv("SF_BENCH_AUTOMASK"); am && *am) {
+                const std::string kinds = am;
+                for (int k = 0; k < AutoMask::Count; ++k)
+                    if (kinds.find(autoMaskId(AutoMask::Kind(k))) != std::string::npos) autoMask_.channel[k] = {true, 1.0f, 1.0f};
+            }
             strokeProbe_ = &p.dabs;
             strokeHitProbe_ = &p.dabHits;
             onMouseDown(q.x, q.y, SDL_BUTTON_LEFT);

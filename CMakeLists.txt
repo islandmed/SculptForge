@@ -130,6 +130,7 @@ add_library(sculptforge_core STATIC
   src/core/BrushPacks.cpp
   src/core/BrushSets.cpp
   src/core/BrushSettings.cpp
+  src/core/AutoMask.cpp
   src/core/FileReplace.cpp
   src/core/Utf8Path.cpp
   src/core/AlphaOptions.cpp
@@ -565,6 +566,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/ModifierBrush.cpp
     src/app/PanelVdm.cpp
     src/app/PanelKelvinlet.cpp
+    src/app/PanelAutoMask.cpp
     src/app/PanelCloth.cpp
     src/app/PanelDrape.cpp
     src/app/PanelFace.cpp
@@ -1804,6 +1806,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tool > Cloth (tests/ui/cloth_panel.sfui) at 1440 and 2880 px.
     sculptforge_ui_test(cloth_panel_1440 cloth_panel --size 1440x900)
     sculptforge_ui_test(cloth_panel_2880 cloth_panel --size 2880x1800)
+    # Sculpt > Brush > Auto-masking (tests/ui/brush_auto_mask.sfui) at 1440 and 2880 px.
+    sculptforge_ui_test(brush_auto_mask_1440 brush_auto_mask --size 1440x900)
+    sculptforge_ui_test(brush_auto_mask_2880 brush_auto_mask --size 2880x1800)
     # Drape with wind (tests/ui/cloth_drape_wind.sfui): blown downwind, changed while it runs, Keep in gusts.
     sculptforge_ui_test(cloth_drape_wind_1440 cloth_drape_wind --size 1440x900)
     # Edges mode and creases (tests/ui/edge_select.sfui) at 1440 px of UI, 100% and 200% (#108).

@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/AlphaOptions.h"
+#include "core/AutoMask.h"
 #include "core/Json.h"
 #include "core/PenPressure.h"
 #include "core/Stroke.h"
@@ -34,6 +35,8 @@ struct BrushToolSettings {
     // Pen pressure > Size / Strength for this brush (#122): Use global (Preferences > Tablet), On or Off.
     PenPressure pressureSize = PenPressure::Global;
     PenPressure pressureStrength = PenPressure::Global;
+    // Sculpt > Brush > Auto-masking (core/AutoMask.h): the brush's own; a brush not used yet starts with none.
+    AutoMask autoMask;
 
     bool operator==(const BrushToolSettings&) const = default;
     void clamp();

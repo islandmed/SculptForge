@@ -438,6 +438,10 @@ void App::drawPalette_Brush() {
             }
         }
     }
+    if (subpalette("brush.auto_masking", "Auto-masking")) {
+        tray::Section section;
+        drawAutoMaskSection(); // PanelAutoMask.cpp
+    }
     if (subpalette("brush.cloth_options", "Cloth")) {
         tray::Section section;
         drawClothSection(); // PanelCloth.cpp

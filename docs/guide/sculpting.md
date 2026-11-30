@@ -239,6 +239,29 @@ Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases 
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
 
+### Auto-masking
+
+**Sculpt > Brush > Auto-masking** holds back part of the surface for the brush you are using, dab by dab, without
+painting a mask. Each brush keeps its own (as its size and alpha), so Clay can keep to cavities while Move ignores
+them; **Save Brush Settings** keeps them for the next start. Tick a kind to turn it on:
+
+| Kind | What the brush moves |
+|---|---|
+| **Back faces** | Only surface that faces you: the far side of a thin part or the inside of a shell stays put. |
+| **Cavity** | Only the cavities: creases, folds, pits. **Invert** turns it round: only ridges and peaks, for wear on edges. |
+| **Face group** | Only the face group where the stroke begins: one panel of a garment, one armour plate, even when the stroke runs over its border. |
+| **Connected surface** | Only the surface joined to the point under the cursor within the brush: the next finger or a separate piece inside the brush stays put. |
+| **View angle** | Full strength where the surface faces you, fading out as it turns away, none from **Limit angle** on. |
+
+Each kind that is on has a **Strength** (100 holds back everything it masks, 50 half of it) and a **Curve**:
+above 1 only what the kind fully lets through moves much (Face group's border holds still, Cavity keeps to the
+deepest), below 1 what it partly lets through moves more. Kinds combine: Back faces and Cavity together work the
+cavities you can see. A painted mask still applies on top.
+
+Auto-masking works with the sculpt brushes, custom brushes and Move. It does not apply on Micro levels, to the
+VDM stamp, the Kelvinlet brushes or Paint yet. With a kind on, a stroke takes the exact path a masked stroke takes,
+so a very big brush can be a little slower.
+
 ## Modifier keys while sculpting
 
 | Hold | Effect |

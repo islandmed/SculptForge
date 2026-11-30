@@ -36,6 +36,7 @@ void BrushToolSettings::clamp() {
     lazyRadius = std::clamp(lazyRadius, 0.0f, 400.0f);
     if (int(stroke) < 0 || stroke >= StrokeType::Count) stroke = StrokeType::Dots;
     alphaOptions.clamp();
+    autoMask.clamp();
 }
 
 Json BrushToolSettings::toJson() const {
@@ -62,6 +63,7 @@ Json BrushToolSettings::toJson() const {
     }
     j.set("pen_pressure_size", penPressureId(pressureSize)); // (always written: a missing one is the brush's default)
     j.set("pen_pressure_strength", penPressureId(pressureStrength));
+    if (autoMask.any()) j.set("auto_mask", autoMask.toJson()); // (only when on: other brushes' entries stay as they were)
     return j;
 }
 
@@ -90,6 +92,7 @@ void BrushToolSettings::applyJson(const Json& j) {
     a.tileY = int(j["alpha_tile_y"].asNumber(a.tileY));
     pressureSize = penPressureFromId(j["pen_pressure_size"].asString(), pressureSize);
     pressureStrength = penPressureFromId(j["pen_pressure_strength"].asString(), pressureStrength);
+    if (j.has("auto_mask")) autoMask.applyJson(j["auto_mask"]);
     clamp();
 }
 
@@ -107,6 +110,7 @@ BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const
         const BrushToolSettings own = shipped(to); // ...except pen pressure, the brush's own (a grab brush's Size off)
         next.pressureSize = own.pressureSize;
         next.pressureStrength = own.pressureStrength;
+        next.autoMask = own.autoMask; // (none: the last brush's auto-masking is its own)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)
     }
     if (shareSizeIntensity) {
