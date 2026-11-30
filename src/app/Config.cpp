@@ -186,6 +186,7 @@ Json toJson(const UiPrefs& p) {
     j.set("antialiasing", double(p.antialiasing));
     j.set("fastNavigation", p.fastNavigation);
     j.set("viewResolution", double(p.viewResolution));
+    j.set("glassRefraction", p.glassRefraction);
     j.set("splitView", std::string(p.splitView == 1 ? "beside" : p.splitView == 2 ? "below" : "off"));
     j.set("splitLensFirst", std::string(splitLensName(p.splitLens[0])));
     j.set("splitLensSecond", std::string(splitLensName(p.splitLens[1])));
@@ -343,6 +344,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     const int aa = int(j["antialiasing"].asNumber(p.antialiasing));
     p.antialiasing = aa >= 8 ? 8 : aa >= 4 ? 4 : aa >= 2 ? 2 : 1;
     p.fastNavigation = j["fastNavigation"].asBool(p.fastNavigation);
+    p.glassRefraction = j["glassRefraction"].asBool(p.glassRefraction);
     {
         const int r = int(j["viewResolution"].asNumber(p.viewResolution));
         p.viewResolution = r <= 50 ? 50 : r <= 75 ? 75 : 100;
