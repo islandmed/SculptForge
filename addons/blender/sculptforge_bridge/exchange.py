@@ -319,19 +319,37 @@ def uv_continuous(l1, l2, loop_vert, nxt, uv, eps):
     return np.maximum(np.abs(uv[l1] - start2).max(axis=1), np.abs(uv[nxt[l1]] - end2).max(axis=1)) <= eps
 
 
-def weld_uvs(vertex, group, uv, cell):
-    """Corners of one vertex and `group` (UV island) whose UVs fall in the same `cell`-sized square of UV space
-    take their mean, so the closest-point noise of neighbouring faces does not leave a hairline gap at every vertex."""
-    if len(uv) == 0 or cell <= 0.0:
+def weld_uvs(vertex, group, uv, tol):
+    """Corners of one vertex and `group` (UV island) whose UVs lie within `tol` of each other take their mean, so the
+    closest-point noise of neighbouring faces does not leave a hairline gap at every vertex; corners further apart (the
+    two sides of a seam inside one island) stay apart. Clusters are stars around their first corner (a few rounds)."""
+    if len(uv) == 0 or tol <= 0.0:
         return uv
-    q = np.floor(uv / cell).astype(np.int64)
-    key = np.stack([vertex.astype(np.int64), group.astype(np.int64), q[:, 0], q[:, 1]], axis=1)
-    _, inv = np.unique(key, axis=0, return_inverse=True)
+    key = vertex.astype(np.int64) * (int(group.max()) + 1) + group.astype(np.int64)
+    _, inv = np.unique(key, return_inverse=True)
     inv = inv.ravel()
-    n = int(inv.max()) + 1
-    count = np.maximum(np.bincount(inv, minlength=n), 1)
-    mean = np.stack([np.bincount(inv, uv[:, 0].astype(np.float64), n), np.bincount(inv, uv[:, 1].astype(np.float64), n)], axis=1)
-    return (mean / count[:, None])[inv].astype(np.float32)
+    cluster = np.full(len(uv), -1, dtype=np.int64)
+    uv64 = uv.astype(np.float64)
+    made = 0
+    for _ in range(8):  # (a vertex has a few sheets at most; what is left after the rounds keeps its own UV)
+        todo = np.flatnonzero(cluster < 0)
+        if not len(todo):
+            break
+        lead_of_group = np.full(int(inv.max()) + 1, -1, dtype=np.int64)
+        lead_of_group[inv[todo[::-1]]] = todo[::-1]  # the first unassigned corner of each group
+        lead = lead_of_group[inv[todo]]
+        near = np.abs(uv64[todo] - uv64[lead]).max(axis=1) <= tol
+        members, leads = todo[near], lead[near]
+        ids = np.full(len(uv), -1, dtype=np.int64)
+        ids[np.unique(leads)] = np.arange(made, made + len(np.unique(leads)))
+        cluster[members] = ids[leads]
+        made += len(np.unique(leads))
+    solo = cluster < 0
+    cluster[solo] = made + np.arange(int(solo.sum()))
+    n = int(cluster.max()) + 1
+    count = np.maximum(np.bincount(cluster, minlength=n), 1)
+    mean = np.stack([np.bincount(cluster, uv64[:, 0], n), np.bincount(cluster, uv64[:, 1], n)], axis=1) / count[:, None]
+    return mean[cluster].astype(np.float32)
 
 
 def carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers):

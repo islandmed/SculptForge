@@ -535,6 +535,12 @@ def test_carry_invariant_helpers():
     welded = exchange.weld_uvs(np.array([7, 7, 7, 7]), np.zeros(4, int), noisy, 0.05)
     check(np.allclose(welded[[0, 1, 3]], welded[0]) and np.allclose(welded[2], noisy[2]),
           "weld_uvs: the near corners of one vertex join, the far one (a seam's other side) stays")
+    straddle = np.array([[0.099, 0.3], [0.101, 0.3], [0.5, 0.3], [0.102, 0.299]], dtype=np.float32)  # (across a 0.05 grid line)
+    w2 = exchange.weld_uvs(np.full(4, 3), np.zeros(4, int), straddle, 0.05)
+    check(np.allclose(w2[[0, 1, 3]], w2[0]) and np.allclose(w2[2], straddle[2]), "weld_uvs: a cluster over any grid line still joins")
+    two = exchange.weld_uvs(np.full(6, 3), np.zeros(6, int), np.array([[0.1, 0.1], [0.9, 0.9], [0.101, 0.1], [0.9, 0.901], [0.1, 0.101], [0.5, 0.5]], dtype=np.float32), 0.05)
+    check(np.allclose(two[[0, 2, 4]], two[0]) and np.allclose(two[[1, 3]], two[1]) and not np.allclose(two[0], two[1]) and np.allclose(two[5], [0.5, 0.5]),
+          "weld_uvs: two sheets and a stray at one vertex each weld on their own")
     check(np.allclose(exchange.weld_uvs(np.array([1, 2]), np.zeros(2, int), noisy[:2], 0.05), noisy[:2]),
           "weld_uvs: corners of different vertices stay apart")
 
@@ -672,6 +678,15 @@ def test_carry_over_a_cube():
             use = dict(src, layers=layers)
         maps, seam = exchange.carry_maps(use, co, loop_vert, starts, totals, loop_edge, len(pairs), ref, brute_nearest(src))
         check(set(maps) == set(layers), "cube (sent=%s): every UV map is carried by name (%s)" % (sent, sorted(maps)))
+        # No hairline gaps: across every edge the UVs either run on exactly (welded) or split for real (an island border),
+        # so a carried map has its own islands and no crumbs of single faces from closest-point noise beside a seam.
+        l1, l2 = exchange.edge_pairs(loop_edge)
+        nxt_new = exchange.next_loop(starts, totals)
+        for kind, uv in maps.items():
+            step = float(np.median(np.linalg.norm(uv[nxt_new] - uv, axis=1)))
+            exact = exchange.uv_continuous(l1, l2, loop_vert, nxt_new, uv, 1e-6)
+            near = exchange.uv_continuous(l1, l2, loop_vert, nxt_new, uv, 0.3 * step)
+            check(bool((exact == near).all()), "cube (sent=%s): the %s map has no hairline gaps (%d of %d edges)" % (sent, kind, int((near & ~exact).sum()), len(l1)))
         for kind, uv in maps.items():
             want = np.array([island_uv(co[loop_vert[l]], side[l // 4], kind) for l in range(len(loop_vert))])
             err = np.abs(uv - want).max()
