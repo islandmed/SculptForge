@@ -6,4 +6,4 @@ testers:
   - Any OS: Ctrl+drag starting beside the model still draws the mask rectangle with any stroke type.
   - Any OS: in the alpha picker, type "no alpha" in the filter; the round tip is labelled No alpha.
 ---
-Reviewers: why mask strokes were excluded is in REPORT.md.
+Mask strokes had no stamp version: Drag/Slide Stamp called a sculpt dab and restoreStroke never put the mask back.
