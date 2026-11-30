@@ -76,6 +76,8 @@ public:
 
 private:
     std::map<std::string, BrushToolSettings> session_, saved_;
+    BrushToolSettings lastSolid_; // the live values the last brush other than Smooth left
+    bool hasLastSolid_ = false;
 };
 
 } // namespace sf

@@ -40,6 +40,48 @@ TEST(brush_settings_switch_keeps_each_brush) {
     CHECK(brushSettingsKey("Standard", "Clay Slab") != standard);
 }
 
+// A project saved on Smooth (or a session begun there) loads Smooth's Size, Falloff, stroke and alpha as the live values:
+// the next brush picked must not start with Smooth's cursor and tip.
+TEST(brush_settings_smooth_does_not_spread_to_a_new_brush) {
+    const std::string smooth = brushSettingsKey("Smooth"), clay = brushSettingsKey("Clay"), standard = brushSettingsKey("Standard");
+    BrushToolSettings live;
+    live.radiusPx = 240.0f;
+    live.focal = 0.7f;
+    live.strength = 0.4f;
+    live.stroke = StrokeType::Spray;
+    live.alphaName = "Pores";
+    { // reopened on Smooth: nothing else known
+        BrushSettingsStore store;
+        const BrushToolSettings c = store.switchBrush(smooth, clay, live);
+        CHECK(c.radiusPx == BrushToolSettings().radiusPx);
+        CHECK(c.focal == 0.0f);
+        CHECK(c.stroke == StrokeType::Dots);
+        CHECK(c.alphaName == "Round");
+        CHECK(c.strength == 0.4f); // (Intensity is the live one: Smooth keeps its own)
+        // and Smooth gets its own back
+        BrushToolSettings tuned = c;
+        tuned.radiusPx = 30.0f;
+        CHECK(store.switchBrush(clay, smooth, tuned) == live);
+    }
+    { // a brush used before Smooth: a new brush after it takes that brush's values, not Smooth's
+        BrushSettingsStore store;
+        BrushToolSettings st;
+        st.radiusPx = 50.0f;
+        st.alphaName = "Round";
+        store.switchBrush(smooth, standard, live);       // (session begins on Smooth)
+        store.switchBrush(standard, smooth, st);         // Standard left with `st`
+        const BrushToolSettings c = store.switchBrush(smooth, clay, live);
+        CHECK(c == st);
+    }
+    { // a brush that has its own values keeps them
+        BrushSettingsStore store;
+        BrushToolSettings own;
+        own.radiusPx = 77.0f;
+        store.switchBrush(clay, smooth, own);
+        CHECK(store.switchBrush(smooth, clay, live) == own);
+    }
+}
+
 TEST(brush_settings_share_size_and_intensity) {
     BrushSettingsStore store;
     store.shareSizeIntensity = true;
