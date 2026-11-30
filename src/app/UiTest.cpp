@@ -241,6 +241,8 @@
 //                            auto_uv_running, qremesh_running (QRemesh working in the background),
 //                            toast_texts (texts the 3D view's toast has shown),
 //                            longest_frame_ms (the longest real time between two frames since the last read; resets),
+//                            frame_spike (the longest frame over the median frame since the last read, resets: a slow or loaded
+//                            machine moves both, so a bar on it needs no absolute ms; under 8 frames reads 1e6),
 //                            time_limit_scale (timeLimit()'s factor: 4 on CI or in a parallel ctest, else 1),
 //                            voxel_remesh_running, quick_remesh / remesh_after_stroke (Tool > Remesh, #121), stroke_stretched, remesh_skip_notes,
 //                            voxel_keep_groups (Keep Face Groups), refresh_dabs (dabs of the last topology refresh drag), refresh_active,
@@ -920,6 +922,13 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "active_texture_layer") return hasTexture(m) && !m.texture->layers.empty() ? double(m.texture->activeLayer) : -1.0;
     if (name == "auto_uv_running") return app_.autoUv_ ? 1.0 : 0.0;
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
+    if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
+        std::vector<float> ms = std::exchange(frameMs_, {});
+        if (ms.size() < 8) return 1e6; // too few frames to judge: a main thread stuck for the whole window
+        const float longest = *std::max_element(ms.begin(), ms.end());
+        std::nth_element(ms.begin(), ms.begin() + ms.size() / 2, ms.end());
+        return double(longest) / std::max(1.0f, ms[ms.size() / 2]);
+    }
     if (name == "time_limit_scale") { // timeLimit()'s factor (tests/TestHarness.h): 4 on CI and in a parallel ctest
         if (const char* strict = std::getenv("SF_BENCH_LIMITS"); strict && std::string(strict) == "1") return 1.0;
         if (std::getenv("CI") || std::getenv("GITHUB_ACTIONS")) return 4.0;
