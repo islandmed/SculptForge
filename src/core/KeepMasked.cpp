@@ -414,29 +414,33 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     }
     // Smooth the cut's edge (gh#244): a new triangle sticking out into the cut (two of its edges on it) goes, and a
     // notch or slot one triangle wide (every corner on the surface that stays, none near the kept edge) comes back,
-    // so the strip below doesn't fan into a slot and fold over.
+    // so the strip below doesn't fan into a slot and fold over. A convex corner of a quad staircase (a quad's tip on
+    // the edge, its diagonal running inward from the tip: Quad Remesh) has the diagonal flipped and the tip's half
+    // cut, so the edge is chamfered there instead of stepping back against the strip.
+    Mesh flipped; // (the new surface with flipped diagonals, made at the first flip)
+    const Mesh* surf = &remeshed;
     for (int pass = 0; pass < 8; ++pass) {
         std::vector<uint8_t> cutCorner(remeshed.vertexCount(), 0);
         for (size_t t = 0; t < rt; ++t)
             if (!stay[t])
-                for (int c = 0; c < 3; ++c) cutCorner[remeshed.triangles[t][c]] = 1;
+                for (int c = 0; c < 3; ++c) cutCorner[surf->triangles[t][c]] = 1;
         std::vector<uint32_t> band;
         for (size_t t = 0; t < rt; ++t) {
-            const glm::uvec3& tri = remeshed.triangles[t];
+            const glm::uvec3& tri = surf->triangles[t];
             if (cutCorner[tri.x] || cutCorner[tri.y] || cutCorner[tri.z]) band.push_back(uint32_t(t));
         }
         std::unordered_map<uint64_t, std::vector<uint32_t>> edgeTris;
         edgeTris.reserve(band.size() * 3);
         for (uint32_t t : band)
-            for (int c = 0; c < 3; ++c) edgeTris[edgeKey(remeshed.triangles[t][c], remeshed.triangles[t][(c + 1) % 3])].push_back(t);
+            for (int c = 0; c < 3; ++c) edgeTris[edgeKey(surf->triangles[t][c], surf->triangles[t][(c + 1) % 3])].push_back(t);
         std::vector<uint8_t> stayCorner(remeshed.vertexCount(), 0);
         for (uint32_t t : band)
             if (stay[t])
-                for (int c = 0; c < 3; ++c) stayCorner[remeshed.triangles[t][c]] = 1;
+                for (int c = 0; c < 3; ++c) stayCorner[surf->triangles[t][c]] = 1;
         bool changed = false;
         for (uint32_t t : band) {
             // (a triangle at a time: a quad cut in two here just loses its pairing, as extractTriangles does)
-            const glm::uvec3& tri = remeshed.triangles[t];
+            const glm::uvec3& tri = surf->triangles[t];
             int against = 0; // edges shared with a triangle of the other kind
             for (int c = 0; c < 3; ++c)
                 for (uint32_t w : edgeTris[edgeKey(tri[c], tri[(c + 1) % 3])])
@@ -458,6 +462,60 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
                 changed = true;
             }
         }
+        if (remeshed.uvs.empty() && remeshed.quadPartners.size() == rt) { // (per-corner UVs would need moving too)
+            std::unordered_map<uint32_t, std::vector<uint32_t>> stayAt; // loop vertex -> its staying triangles
+            for (uint32_t t : band)
+                if (stay[t])
+                    for (int c = 0; c < 3; ++c)
+                        if (cutCorner[surf->triangles[t][c]]) stayAt[surf->triangles[t][c]].push_back(t);
+            std::vector<uint32_t> corners;
+            for (const auto& [v, ts] : stayAt)
+                if (ts.size() == 2) corners.push_back(v);
+            std::sort(corners.begin(), corners.end()); // (the same result every run)
+            std::unordered_set<uint32_t> touched;
+            for (uint32_t v : corners) {
+                const uint32_t t1 = stayAt[v][0], t2 = stayAt[v][1];
+                // (the two halves of one quad, as the remesher made it: a flipped pair is no longer one, so never flips back)
+                if (touched.count(t1) || touched.count(t2) || surf->quadPartners.size() != rt || surf->quadPartners[t1] != t2)
+                    continue;
+                const glm::uvec3 f1 = surf->triangles[t1], f2 = surf->triangles[t2];
+                int c1 = 0;
+                while (f1[c1] != v) ++c1;
+                const uint32_t p = f1[(c1 + 1) % 3], q = f1[(c1 + 2) % 3];
+                // The shared edge (v, w): t1 = (v, a, w) or (v, w, a); the quad round v is then v a w b or v b w a.
+                auto has = [&](const glm::uvec3& f, uint32_t x) { return f.x == x || f.y == x || f.z == x; };
+                const bool qShared = has(f2, q), pShared = has(f2, p);
+                if (qShared == pShared) continue;
+                const uint32_t w = qShared ? q : p, a = qShared ? p : q;
+                uint32_t b = ~0u;
+                for (int c = 0; c < 3; ++c)
+                    if (f2[c] != v && f2[c] != w) b = f2[c];
+                if (b == ~0u || b == a) continue;
+                const uint32_t quad[4] = {v, qShared ? a : b, w, qShared ? b : a};
+                // Only a convex quad: v and w on either side of the new diagonal.
+                const auto& P = surf->positions;
+                const glm::vec3 n = glm::cross(P[f1.y] - P[f1.x], P[f1.z] - P[f1.x]) + glm::cross(P[f2.y] - P[f2.x], P[f2.z] - P[f2.x]);
+                auto side = [&](uint32_t x) { return glm::dot(glm::cross(P[quad[3]] - P[quad[1]], P[x] - P[quad[1]]), n); };
+                if (side(v) * side(w) >= 0.0f) continue;
+                if (surf != &flipped) {
+                    flipped = remeshed;
+                    surf = &flipped;
+                }
+                flipped.triangles[t1] = glm::uvec3(quad[1], quad[2], quad[3]);
+                flipped.triangles[t2] = glm::uvec3(quad[3], quad[0], quad[1]);
+                if (flipped.quadPartners.size() == rt)
+                    for (uint32_t t : {t1, t2}) {
+                        const uint32_t u = flipped.quadPartners[t];
+                        if (u < rt && flipped.quadPartners[u] == t) flipped.quadPartners[u] = Mesh::kNoQuad;
+                        flipped.quadPartners[t] = Mesh::kNoQuad;
+                    }
+                stay[t1] = 1;
+                stay[t2] = 0;
+                touched.insert(t1);
+                touched.insert(t2);
+                changed = true;
+            }
+        }
         if (!changed) break;
     }
     // Where the cut leaves two open loops meeting at a vertex (or runs along a spot where the new surface meets
@@ -465,13 +523,13 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     for (int pass = 0; pass < 32; ++pass) {
         std::vector<glm::uvec3> stayed;
         for (size_t t = 0; t < rt; ++t)
-            if (stay[t]) stayed.push_back(remeshed.triangles[t]);
+            if (stay[t]) stayed.push_back(surf->triangles[t]);
         std::vector<std::vector<uint32_t>> loops;
         std::vector<uint32_t> pinches;
         if (boundaryLoops(stayed, loops, &pinches) || pinches.empty()) break;
         const std::unordered_set<uint32_t> pinch(pinches.begin(), pinches.end());
         for (size_t t = 0; t < rt; ++t) {
-            const glm::uvec3& tri = remeshed.triangles[t];
+            const glm::uvec3& tri = surf->triangles[t];
             if (pinch.count(tri.x) || pinch.count(tri.y) || pinch.count(tri.z)) stay[t] = 0;
         }
     }
@@ -483,7 +541,7 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     std::vector<std::vector<uint32_t>> restLoops;
     std::vector<int> match(keptLoops.size(), -1);
     for (int attempt = 0; attempt < 2; ++attempt) {
-        rest = extractTriangles(remeshed, stay);
+        rest = extractTriangles(*surf, stay);
         rest.layers.clear();
         rest.base.clear();
         if (!boundaryLoops(rest.triangles, restLoops)) {
