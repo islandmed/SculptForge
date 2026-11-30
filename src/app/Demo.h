@@ -262,6 +262,7 @@ private:
     bool sdlPenMouse_ = true;
     bool huionStream_ = false;
     bool mouseSteps_ = true; // (mouse_steps off: motion events without xrel / yrel)
+    bool mouseLook_ = false; // (mouse_by: the mouse itself moves, in a Fly navigation flight too)
     bool lateRight_ = false, driverRightHeld_ = false; // (right_late)
     bool viewTrace_ = false;             // view_trace on: penMove notes the camera
     std::vector<TraceSample> viewTraceData_;

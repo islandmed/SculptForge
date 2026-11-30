@@ -6532,6 +6532,18 @@ constexpr Entry kKorean[] = {
      "키 날짜가 오늘 이후입니다. 이 컴퓨터의 날짜를 확인하세요."},
     {"Cyclops by fxrtst",
      "사이클롭스 (작: fxrtst)"},
+    {"Fly",
+     "비행"},
+    {"Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys are free outside a flight.",
+     "씬 비행: W A S D 이동, Q와 E는 하강 및 상승, 마우스는 둘러보기, 휠은 속도 조절, Shift는 가속. 다시 누르거나 Esc 또는 클릭하여 착륙: 궤도 회전이 뷰 중앙을 기준으로 회전합니다. 탭하는 대신 키를 길게 누르면 누르고 있는 동안에만 비행합니다. 원근 뷰가 필요합니다(직교 끄기). 비행 중이 아닐 때는 키가 자유롭습니다."},
+    {"Fly needs the perspective view: turn Orthographic off first",
+     "비행에는 원근 뷰가 필요합니다: 먼저 직교를 끄세요"},
+    {"Fly off: orbiting turns about the middle of the view",
+     "비행 끔: 궤도 회전이 뷰 중앙을 기준으로 회전합니다"},
+    {"Fly speed %.2f view lengths a second",
+     "비행 속도 초당 %.2f 뷰 길이"},
+    {"Flying: W A S D move, Q / E down and up. Esc lands",
+     "비행 중: W A S D 이동, Q / E 하강 및 상승. Esc로 착륙"},
 };
 
 } // namespace

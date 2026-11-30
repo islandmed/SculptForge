@@ -366,6 +366,13 @@ void App::registerViewActions() {
         a.icon = ICON_LC_BOX;
         actions_.add(std::move(a));
     }
+    // Fly navigation (FlyNav.cpp): a toggle that is also Hold to fly (a key held longer than a tap ends the flight on its release).
+    add("view.fly", "Fly", "Ctrl+Shift+F",
+        "Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and "
+        "Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the "
+        "key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys "
+        "are free outside a flight.",
+        [this] { setFly(!flying_); }, [this] { return flying_; });
     add("view.orbit_left", "Orbit left", "Numpad 4", "Turn the view 15 degrees to the left around the model.",
         [this] { viewOrbitStep(-15.0f, 0.0f); });
     add("view.orbit_right", "Orbit right", "Numpad 6", "Turn the view 15 degrees to the right around the model.",
@@ -906,7 +913,7 @@ std::vector<std::string> App::navWarningLines() const {
 // defaults, and the pen's side buttons as Preferences > Tablet's defaults.
 void App::resetNavigationBindings() {
     for (const char* id : kNavHoldActions) actions_.resetShortcut(id);
-    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.orbit_left", "view.orbit_right",
+    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.fly", "view.orbit_left", "view.orbit_right",
                            "view.orbit_up", "view.orbit_down", "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                            "view.zoom_in", "view.zoom_out"})
         if (actions_.find(id)) actions_.resetShortcut(id);

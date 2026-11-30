@@ -96,6 +96,7 @@ camera.
 | Frame one Part | <kbd>Shift</kbd>+<kbd>Alt</kbd>+click it, or triple-click another Part (it becomes the active Part) |
 | Sculpt from the background | Turn on **Edit > Preferences > Input > Start strokes off the model**, **View > Lock camera**, or press <kbd>Shift</kbd>+<kbd>L</kbd>: a left-drag that starts beside the model sculpts once it reaches the surface |
 | Move the camera with Space held | Turn on **Edit > Preferences > Input > Hold Space and drag to move the camera**, then hold <kbd>Space</kbd>: left-drag rotates, right- or middle-drag pans, <kbd>Ctrl</kbd>+drag zooms, anywhere on the canvas (on the model too) |
+| Fly through the scene | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> (**Fly**; the key is yours to change in **Edit > Preferences > Navigation**): <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move, <kbd>Q</kbd> / <kbd>E</kbd> go down and up, the mouse looks around, the wheel sets the speed, <kbd>Shift</kbd> is faster, <kbd>Esc</kbd> or a click lands. See *Fly through the scene* below |
 | Hold a key of your own to rotate, pan or zoom | **Edit > Preferences > Navigation**: give **Hold to orbit**, **Hold to pan** and **Hold to zoom** a key each (no key by default). Hold it and drag anywhere on the canvas, with any mouse button or the pen: the view moves and nothing is sculpted. The same panel binds a mouse button plus <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd> to a move, and sets the pen's side buttons |
 
 Zoom drags: drag up to come closer, down to back away. With the Classic sculpting keys (**Edit > Preferences > Input**)
@@ -350,6 +351,30 @@ Turntable, the orbit locks and <kbd>Shift</kbd> snapping work as usual. Turn it 
 
 **Frame last stroke** (no key by default: bind one in **Edit > Preferences > Hotkeys**) moves in on the place you last
 sculpted and keeps the view's angle, for getting back to your work after **Frame** has shown the whole model.
+
+## Fly through the scene
+
+**Fly** turns the camera into a flight: tap its key (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> by default; change it in
+**Edit > Preferences > Navigation**, under View keys) and the keys below move the view, <kbd>Esc</kbd>, a click or the key
+again lands it. Hold the key longer than a tap instead and the flight lasts only while it is down.
+
+| | |
+|---|---|
+| <kbd>W</kbd> / <kbd>S</kbd> | forward and back, the way the view looks |
+| <kbd>A</kbd> / <kbd>D</kbd> | left and right |
+| <kbd>E</kbd> / <kbd>Q</kbd> | up and down (the world's vertical) |
+| Mouse | look around: the view turns about the eye, which stays where it is (**Mouse orbit speed** in **Edit > Preferences > Input** scales it) |
+| Wheel | the flying speed (the status bar shows it); it does not zoom while you fly |
+| <kbd>Shift</kbd> | four times faster while held |
+
+The keys are by position on the keyboard, so they work on any layout, and they are the flight's alone only while you fly:
+before and after, <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, <kbd>D</kbd>, <kbd>Q</kbd> and <kbd>E</kbd> do whatever your key style gives
+them, and a shortcut with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> (Save, Undo...) lands the flight and then runs, as picking a brush or a tool
+does. A flight does not sculpt: a click lands it instead. The speed scales with the view (a close view flies slowly, a far one quickly) and is kept until you quit.
+
+When you land, the point in the middle of the view becomes the new centre: orbiting turns about the surface you are looking at,
+or, looking at nothing, about the point the same distance ahead. Fly needs the perspective view: with **Orthographic** on
+(<kbd>Numpad 5</kbd>) it does not start and says so in the status bar.
 
 ## Not yet
 

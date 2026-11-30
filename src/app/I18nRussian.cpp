@@ -7397,6 +7397,18 @@ constexpr Entry kRussian[] = {
      "Дата этого ключа позже сегодняшней: проверьте дату на этом компьютере."},
     {"Cyclops by fxrtst",
      "Циклоп от fxrtst"},
+    {"Fly",
+     "Лететь"},
+    {"Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys are free outside a flight.",
+     "Лететь через сцену: W A S D - перемещение, Q и E - вниз и вверх, мышь осматривается, колесо задает скорость, а Shift ускоряет. Нажмите еще раз, Esc или щелкните для посадки: вращение затем происходит вокруг центра вида. Удерживайте клавишу вместо нажатия, чтобы лететь только пока она зажата. Требуется перспективный вид (Ортографический выкл.); вне полета клавиши свободны."},
+    {"Fly needs the perspective view: turn Orthographic off first",
+     "Для полета требуется перспективный вид: сначала отключите Ортографический"},
+    {"Fly off: orbiting turns about the middle of the view",
+     "Полет выключен: вращение происходит вокруг центра вида"},
+    {"Fly speed %.2f view lengths a second",
+     "Скорость полета %.2f длин обзора в секунду"},
+    {"Flying: W A S D move, Q / E down and up. Esc lands",
+     "Полет: W A S D - перемещение, Q / E - вниз и вверх. Esc - посадка"},
 };
 
 } // namespace

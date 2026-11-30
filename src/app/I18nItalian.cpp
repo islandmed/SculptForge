@@ -3837,6 +3837,18 @@ constexpr Entry kItalian[] = {
      "La data della chiave è successiva a oggi: controlla la data di questo computer."},
     {"Cyclops by fxrtst",
      "Ciclope di fxrtst"},
+    {"Fly",
+     "Vola"},
+    {"Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys are free outside a flight.",
+     "Vola attraverso la scena: W A S D spostano, Q ed E scendono e salgono, il mouse guarda intorno, la rotellina imposta la velocità e Shift è più veloce. Premi di nuovo, Esc o fai clic per atterrare: l'orbita ruota quindi attorno al centro della vista. Tieni premuto il tasto invece di toccarlo per volare solo mentre è premuto. Richiede la vista prospettica (Ortografica disattivata); i tasti sono liberi al di fuori del volo."},
+    {"Fly needs the perspective view: turn Orthographic off first",
+     "Il volo richiede la vista prospettica: disattiva prima Ortografica"},
+    {"Fly off: orbiting turns about the middle of the view",
+     "Volo disattivato: l'orbita ruota attorno al centro della vista"},
+    {"Fly speed %.2f view lengths a second",
+     "Velocità di volo %.2f lunghezze di vista al secondo"},
+    {"Flying: W A S D move, Q / E down and up. Esc lands",
+     "In volo: W A S D spostano, Q / E scendono e salgono. Esc atterra"},
 };
 
 } // namespace

@@ -6167,6 +6167,18 @@ constexpr Entry kSimplifiedChinese[] = {
      "该密钥的日期在今天之后：请检查这台电脑的日期。"},
     {"Cyclops by fxrtst",
      "独眼巨人（作者：fxrtst）"},
+    {"Fly",
+     "飞行"},
+    {"Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys are free outside a flight.",
+     "在场景中飞行：W A S D 移动，Q 和 E 下降与上升，鼠标环视，滚轮调节速度，Shift 加速。再次按下、Esc 或点击以着陆：随后环绕旋转将围绕视图中心。按住按键而非点按以仅在按住时飞行。需要透视视图（关闭正交）；未飞行时按键可用。"},
+    {"Fly needs the perspective view: turn Orthographic off first",
+     "飞行需要透视视图：先关闭正交"},
+    {"Fly off: orbiting turns about the middle of the view",
+     "退出飞行：环绕旋转将围绕视图中心"},
+    {"Fly speed %.2f view lengths a second",
+     "飞行速度每秒 %.2f 个视图长度"},
+    {"Flying: W A S D move, Q / E down and up. Esc lands",
+     "飞行中：W A S D 移动，Q / E 下降与上升。Esc 着陆"},
 };
 
 } // namespace

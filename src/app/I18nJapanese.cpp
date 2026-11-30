@@ -7378,6 +7378,18 @@ constexpr Entry kJapanese[] = {
      "キーの日付が今日より後です。このコンピュータの日付を確認してください。"},
     {"Cyclops by fxrtst",
      "サイクロプス（作：fxrtst）"},
+    {"Fly",
+     "飛行"},
+    {"Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys are free outside a flight.",
+     "シーン内を飛行: W A S D で移動、Q と E で下降・上昇、マウスで見回し、ホイールで速度設定、Shift で加速。もう一度押すか、Esc またはクリックで着陸: オービット操作はビューの中心を中心に回転します。タップする代わりにキーを長押しすると、押している間だけ飛行します。透視投影ビューが必要 (平行投影をオフ)。飛行中でないときはキーは解放されます。"},
+    {"Fly needs the perspective view: turn Orthographic off first",
+     "飛行には透視投影ビューが必要です: 先に平行投影をオフにしてください"},
+    {"Fly off: orbiting turns about the middle of the view",
+     "飛行オフ: オービット操作はビューの中心を中心に回転します"},
+    {"Fly speed %.2f view lengths a second",
+     "飛行速度 %.2f ビュー長/秒"},
+    {"Flying: W A S D move, Q / E down and up. Esc lands",
+     "飛行中: W A S D で移動、Q / E で下降・上昇。Esc で着陸"},
 };
 
 } // namespace

@@ -260,6 +260,10 @@ std::string App::leaveDrawModes() {
         capture_.armed = false;
         left += left.empty() ? "Capture from view" : " and Capture from view";
     }
+    if (flying_) { // Fly navigation (FlyNav.cpp): a brush, a tool or a mode picked lands it
+        setFly(false);
+        left += left.empty() ? "Fly" : " and Fly";
+    }
     const int back = tubeReturnPart_;
     tubeReturnPart_ = -1;
     if (tubeActive() && back >= 0 && back < doc_.partCount() && back != doc_.activePart &&

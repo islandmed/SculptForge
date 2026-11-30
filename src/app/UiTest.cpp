@@ -219,7 +219,8 @@
 //                            saved_views (View > Views), mask_darkness (0-100), mask_colour_custom (1: a picked Mask colour),
 //                            camera_yaw / camera_pitch / camera_roll (degrees),
 //                            camera_up (the view's up vector . world Y), camera_aligned (1 when looking along a world
-//                            axis), camera_distance, camera_pan (target offset);
+//                            axis), camera_distance, camera_pan (target offset), flying (1 in Fly navigation),
+//                            fly_speed (its speed in view lengths a second * 1000), camera_eye_x_mm / camera_eye_z_mm (the eye, rounded to 0.001);
 //                            N may be $NAME or $NAME*K for a value kept by `remember`
 //                            paint_layers (paint layers above Base), active_paint_layer (-1 = Base),
 //                            paint_layers_visible (those that show), active_paint_layer_opacity (0..1; Base 1) /
@@ -413,7 +414,8 @@
 //   mouse_move U V           a plain mouse (not the pen) moves to a point on the model, e.g. the stray mouse
 //                            events Windows Ink sends beside the pen's
 //   click_here [right]       click where the mouse is (the press and the release, no move)
-//   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it
+//   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
+//                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
 //   expect_value size_ring_value (the preview's value: Size px, Falloff -1..1, Intensity 0..1)
 //
 // Touch (Touch.cpp): fingers as SDL sends them, each step a frame.
@@ -2375,6 +2377,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;
     if (name == "camera_target_z") return app_.camera_.target.z;
+    if (name == "camera_eye_x_mm") return std::round(double(app_.camera_.position().x) * 1000.0); // (rounded: a turn about the eye leaves float noise)
+    if (name == "camera_eye_z_mm") return std::round(double(app_.camera_.position().z) * 1000.0);
     if (name == "camera_eye_x") return app_.camera_.position().x; // where the eye is
     if (name == "camera_eye_y") return app_.camera_.position().y;
     if (name == "camera_eye_z") return app_.camera_.position().z;
@@ -2399,6 +2403,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.spaceMouseEcho(e) ? 1.0 : 0.0;
     }
     if (name == "camera_distance") return app_.camera_.distance;
+    if (name == "flying") return app_.flying_ ? 1.0 : 0.0; // Fly navigation on (FlyNav.cpp)
+    if (name == "fly_speed") return std::round(double(app_.flySpeed_) * 1000.0);
     if (name == "camera_shift_y") return std::round(double(app_.camera_.shift.y) * 1000.0);
     if (name == "camera_pan") return glm::length(app_.camera_.target);
     if (name == "weld_count_ready") return app_.weldKey_ == (app_.meshCheckKey() | 1) && app_.weldKeyDistance_ == app_.weldDistance_ ? 1.0 : 0.0; // Merge by Distance's count is in for this Part and distance
@@ -5618,7 +5624,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::MouseBy: {
         if (!need(2)) return false;
-        run([this, dx = num(1, 0.0f), dy = num(2, 0.0f)] { mouseMotion(app_.mouseX_ + dx, app_.mouseY_ + dy); });
+        run([this, dx = num(1, 0.0f), dy = num(2, 0.0f)] {
+            mouseLook_ = true;
+            if (app_.flying()) mouseMotion(mouse_.x + dx, mouse_.y + dy); // (a flight keeps the app's pointer where it was)
+            else mouseMotion(app_.mouseX_ + dx, app_.mouseY_ + dy);
+            mouseLook_ = false;
+        });
         wait(0.05f);
         break;
     }
