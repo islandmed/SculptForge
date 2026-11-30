@@ -5,6 +5,41 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.7
+
+```features
+date: 2026-11-30
+tagline: Focus Detail draws on Macs again, Android updates install in place, and Keep Masked rebuilds right up to the mask.
+highlight: macOS: very dense Micro levels with Focus Detail draw again (reported by Fenix)
+highlight: Android: release builds are signed with a stable key, so a new version installs over the previous one
+highlight: Voxel Remesh with Keep Masked rebuilds the whole unmasked surface up to an even seam (#244)
+highlight: Bridge sends a model to the other app again on Windows and macOS
+highlight: Quad Remesh shows its progress in Clean view and handles long thin horns
+title: Focus Detail on a Mac
+line: Micro levels past 300 million triangles, streamed with Focus Detail, drew nothing on a Mac. They draw again, as on Windows and Linux.
+action: guide:performance.md
+title: Android updates in place
+line: Release builds of the Android app are now signed with a stable key: a new version installs over the previous one and keeps your projects.
+action: guide:installing.md#android-early
+title: Keep Masked, even seam
+line: Voxel Remesh with Keep Masked on a sparse mesh rebuilds the whole unmasked surface right up to the mask, joined by an even strip.
+action: guide:geometry.md
+```
+
+- **macOS: Focus Detail** draws very dense Micro levels again (over 300 million triangles, or a project saved with a
+  `.sfdetail` file). Reported by Fenix.
+- **Android**: release builds are signed with a stable key, so a new version installs over the previous one.
+- **Voxel Remesh** with **Keep Masked** on a sparse mesh rebuilds the whole unmasked surface up to an even seam, and
+  the seam no longer folds on Quad Remesh (#244).
+- **Bridge**: sending a model to the other app works again on Windows and macOS.
+- **Quad Remesh**: progress shows again in Clean view, and long thin horns no longer break it.
+- **From mask** keeps quads whole along the group border; after **Bake Micro** your strokes land on the baked Part.
+- **Brush rings**: with a small brush, the Size, Strength or Falloff bar no longer covers the ring you are tuning.
+- **No freeze** after every stroke while Tool > Geometry is open on a dense Part.
+- **Membership ask**: "I'm already a member" without a sign-in hides it for 3 days (it was 30).
+- **Fixed**: big frames on Windows Subsystem for Linux no longer lose the graphics device; damaged FBX files are
+  rejected safely.
+
 ## Version 0.14.6
 
 ```features
