@@ -967,10 +967,10 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
 
     // The samples a bad cell's repair changed (SurfaceNetsCell.h): read-only while the passes run.
     std::unordered_map<size_t, float> patched;
+    std::vector<uint64_t> patchedBits; // (one bit per sample, once any is patched: the passes read every sample, a hash lookup each would cost)
     auto F = [&](size_t i) {
-        if (patched.empty()) return f[i];
-        const auto it = patched.find(i);
-        return it == patched.end() ? f[i] : it->second;
+        if (patchedBits.empty() || !(patchedBits[i >> 6] >> (i & 63) & 1)) return f[i];
+        return patched.find(i)->second;
     };
     // One vertex per cell that the surface passes through (surface nets). Slices run in parallel, each numbering its
     // own vertices; the slices' counts then give the global numbers, in the same z, y, x order as a serial scan.
@@ -1044,7 +1044,9 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
         if (!bad.empty()) {
             std::fill(dirty.begin(), dirty.end(), 0);
             cells3.repairBadCells(bad, cells, iso, [&](int x, int y, int z) { return F(grid.index(x, y, z)); }, [&](int x, int y, int z, float v) {
+                if (patchedBits.empty()) patchedBits.assign(f.size() / 64 + 1, 0);
                 patched[grid.index(x, y, z)] = v;
+                patchedBits[grid.index(x, y, z) >> 6] |= uint64_t(1) << (grid.index(x, y, z) & 63);
                 changed.push_back({x, y, z});
                 return true;
             });
