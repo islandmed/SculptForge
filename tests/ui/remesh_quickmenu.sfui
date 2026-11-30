@@ -46,10 +46,10 @@ expect_shortcut geometry.quick_remesh Shift+R
 input_style sculptforge
 expect_shortcut visibility.delete_hidden Ctrl+Shift+H
 
-# The Classic layout's Quick Menu has the same row (a member's request, same commands, same undo). Quick Remesh the keys
-# are off there unless ticked, but the menu's own button always works.
+# The Classic layout's Quick Menu has the same row (a member's request, same commands, same undo); the keys are on there
+# as well since 0.15.0 (the menu's own button also works with them switched off).
 run ui_look look=classic layout=classic
-expect_value quick_remesh == 0
+expect_value quick_remesh == 1
 run new_sphere subdivisions=4
 key f
 camera 0 0

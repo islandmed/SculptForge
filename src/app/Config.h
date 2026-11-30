@@ -89,8 +89,8 @@ struct UiPrefs {
     // Tool > Remesh (#121): Quick Remesh (Shift+R, or hold N and drag on the background, remeshes the active Part at
     // the Voxel Resolution) and Remesh after each stroke (a stroke that stretched the surface remeshes it).
     // Quick Remesh (#121): its key and the hold-and-drag gesture without a visit to Tool > Remesh (a member, 0.14.0: remeshing
-    // mid-sculpt was too many clicks away). -1 = by layout (Classic off, as it always was; SculptForge on), 0 off, 1 on (the
-    // checkbox). Saved as the effective value plus quickRemeshOff for an explicit off: a ui.json from before 0.14.0 always carried
+    // mid-sculpt was too many clicks away). -1 = the default (on in both layouts since 0.15.0; Classic was off before), 0 off, 1 on
+    // (the checkbox). Saved as the effective value plus quickRemeshOff for an explicit off: a ui.json from before 0.14.0 always carried
     // quickRemesh=false, so only a true, or quickRemeshOff, counts when it is read back.
     int quickRemesh = -1;
     bool remeshAfterStroke = false;

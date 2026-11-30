@@ -46,8 +46,7 @@ expect_value triangles == $before
 expect_value can_undo == 1
 
 # Quick Remesh follows the checkbox.
-click "Quick Remesh##remesh.quick"
-expect_value quick_remesh == 1
+expect_value quick_remesh == 1 # (on by default)
 key shift+r
 wait_idle 120
 expect_status Quick Remesh: remeshed
@@ -61,4 +60,3 @@ wait_idle 120
 expect_status Quick Remesh: remeshed
 expect_value groups == 1
 key ctrl+z
-click "Quick Remesh##remesh.quick"

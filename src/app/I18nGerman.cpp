@@ -728,9 +728,6 @@ constexpr Entry kGerman[] = {
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "Nach jedem Strich neu vernetzen: übersprungen, dieses Teil hat Sculptebenen (ein Remesh würde "
      "sie entfernen). %s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "Nach jedem Strich neu vernetzen: übersprungen, dieses Teil hat eine gemalte Textur (die "
-     "Übernahme dauert eine Weile). %s"},
     {"%s remeshes it anyway.",
      "%s vernetzt es trotzdem neu."},
     {"Tool > Remesh > Remesh remeshes it anyway.",
@@ -3419,14 +3416,8 @@ constexpr Entry kGerman[] = {
      "bewegt sich entlang seiner Normalen zur nächsten Oberfläche innerhalb von Dist. Die Maske hält "
      "Vertices zurück. Typische Nutzung: Quad Remesh auf eine Kopie anwenden, einige Male "
      "unterteilen, das Original einblenden, Project Detail anwenden."},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "Nach einem Strich, der die Oberfläche gedehnt hat (Kanten auf mehr als das 1,6-Fache ihrer "
-     "Länge gestreckt), wird das aktive Teil im Hintergrund mit der obigen Auflösung geremesht. "
-     "Sculpting muss nie warten: Ein währenddessen ausgeführter Strich remesht erneut. Jedes Remeshen "
-     "ist ein Rückgängig-Schritt. Nicht auf Teilen mit Unterteilungsstufen, Sculpt-Ebenen oder "
-     "bemalter Textur."},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "Nach einem Strich, der die Oberfläche gedehnt hat (Kanten auf mehr als das 1,6-Fache ihrer Länge gestreckt), wird das aktive Teil im Hintergrund mit der obigen Auflösung geremesht. Sculpting muss nie warten: Ein währenddessen ausgeführter Strich remesht erneut. Jedes Remeshen ist ein Rückgängig-Schritt. Ein Teil mit Unterteilungsstufen fragt zuerst (Freeze Levels und fortfahren); eine bemalte Textur wird übernommen (Textur behalten); nicht auf einem Teil mit Sculpt-Ebenen."},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "Remeshen im Hintergrund. Das Ergebnis ersetzt das Teil nach Fertigstellung."},
     {"Stop Quad Remesh; the Part stays as it is.", "Quad Remesh anhalten; das Teil bleibt unverändert."},
@@ -4554,15 +4545,11 @@ constexpr Entry kGerman[] = {
     {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
      "Als gleichmäßige, wasserdichte Oberfläche neu aufbauen (wie Voxel Remesh): Verbindet Teile, "
      "repariert Scans und generierte Modelle."},
-    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Aktives Teil mit der Voxel-Remesh-Auflösung im Hintergrund neu vernetzen (standardmäßig im "
-     "SculptForge-Layout aktiv, in Classic aus; Werkzeug > Remesh > Quick Remesh schaltet es um)."},
+    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Aktives Teil mit der Voxel-Remesh-Auflösung im Hintergrund neu vernetzen (standardmäßig aktiv; Werkzeug > Remesh > Quick Remesh schaltet es um)."},
     {"Quick Remesh (hold and drag)", "Quick Remesh (halten und ziehen)"},
-    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Halte diese Taste gedrückt und klicke oder ziehe auf dem Hintergrund, um das aktive Teil neu zu "
-     "vernetzen; halte sie gedrückt und ziehe auf dem Modell, um nur die gedehnten Dreiecke unter dem "
-     "Pinsel mit der Detailstufe des Teils zu aktualisieren (standardmäßig im SculptForge-Layout "
-     "aktiv, in Classic aus; Werkzeug > Remesh > Quick Remesh schaltet es um)."},
+    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Halte diese Taste gedrückt und klicke oder ziehe auf dem Hintergrund, um das aktive Teil neu zu vernetzen; halte sie gedrückt und ziehe auf dem Modell, um nur die gedehnten Dreiecke unter dem Pinsel mit der Detailstufe des Teils zu aktualisieren (standardmäßig aktiv; Werkzeug > Remesh > Quick Remesh schaltet es um)."},
     {"Turn the sculpt into Gaussian splats.", "Den Sculpt in Gauß-Splats umwandeln."},
     {"Fill the unmasked area with the colour.", "Unmaskierten Bereich mit der Farbe füllen."},
     {"Hide or show the shelves and trays around the canvas.",

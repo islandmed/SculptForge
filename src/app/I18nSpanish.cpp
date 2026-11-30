@@ -674,8 +674,6 @@ constexpr Entry kSpanish[] = {
      "Remallar tras cada trazo: omitido, esta pieza tiene niveles de subdivisión (un remallado los eliminaría). %s"},
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "Remallar tras cada trazo: omitido, esta pieza tiene capas de escultura (un remallado las eliminaría). %s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "Remallar tras cada trazo: omitido, esta pieza tiene una textura pintada (trasladarla tarda un poco). %s"},
     {"%s remeshes it anyway.",
      "Con %s se remalla de todos modos."},
     {"Tool > Remesh > Remesh remeshes it anyway.",
@@ -3078,13 +3076,8 @@ constexpr Entry kSpanish[] = {
      "Proyecta la forma y la pintura de vértices de todas las demás Piezas visibles sobre esta: cada vértice se "
      "mueve por su normal hasta la superficie más cercana dentro de Dist. La máscara retiene vértices. Uso típico: "
      "Quad Remesh a una copia, divídela unas veces, muestra el original, Project Detail."},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "Tras un trazo que estiró la superficie (aristas estiradas a más de 1,6 veces su longitud), la Pieza activa se "
-     "remalla en segundo plano a la Resolución de arriba. Esculpir nunca espera: un trazo hecho mientras tanto "
-     "remalla de nuevo. Cada remallado es un paso de deshacer. No en una Pieza con niveles de subdivisión, capas de "
-     "escultura o una textura pintada."},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "Tras un trazo que estiró la superficie (aristas estiradas a más de 1,6 veces su longitud), la Pieza activa se remalla en segundo plano a la Resolución de arriba. Esculpir nunca espera: un trazo hecho mientras tanto remalla de nuevo. Cada remallado es un paso de deshacer. Una Pieza con niveles de subdivisión pregunta primero (Congelar los niveles y continuar); una textura pintada se conserva (Conservar textura); no en una Pieza con capas de escultura."},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "Remallando en segundo plano. El resultado reemplaza la Pieza cuando termina."},
     {"Stop Quad Remesh; the Part stays as it is.", "Detiene Quad Remesh; la Pieza se queda como está."},
@@ -4138,11 +4131,11 @@ constexpr Entry kSpanish[] = {
     {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
      "Reconstruye como superficie uniforme y estanca (como Remallado vóxel): une partes, arregla escaneos y "
      "modelos generados."},
-    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Remalla la Pieza activa a la resolución de Remallado por vóxeles, en segundo plano (activado por defecto en la disposición SculptForge, desactivado en Classic; Herramienta > Remallado > Remallado rápido lo cambia)."},
+    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Remalla la Pieza activa a la resolución de Remallado por vóxeles, en segundo plano (activado por defecto; Herramienta > Remallado > Remallado rápido lo cambia)."},
     {"Quick Remesh (hold and drag)", "Remallado rápido (mantén y arrastra)"},
-    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Mantén esta tecla y haz clic o arrastra sobre el fondo para remallar la Pieza activa; mantenla y arrastra sobre el modelo para actualizar solo los triángulos estirados bajo el pincel al detalle de la Pieza (activado por defecto en la disposición SculptForge, desactivado en Classic; Herramienta > Remallado > Remallado rápido lo cambia)."},
+    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Mantén esta tecla y haz clic o arrastra sobre el fondo para remallar la Pieza activa; mantenla y arrastra sobre el modelo para actualizar solo los triángulos estirados bajo el pincel al detalle de la Pieza (activado por defecto; Herramienta > Remallado > Remallado rápido lo cambia)."},
     {"Turn the sculpt into Gaussian splats.", "Convierte la escultura en splats gaussianos."},
     {"Fill the unmasked area with the colour.", "Rellena la zona sin máscara con el color."},
     {"Hide or show the shelves and trays around the canvas.",

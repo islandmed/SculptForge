@@ -722,9 +722,6 @@ constexpr Entry kRussian[] = {
      "удалит их). %s"},
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "Ремешинг после каждого мазка: пропущено, у этой Части есть слои лепки (ремешинг удалит их). %s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "Ремешинг после каждого мазка: пропущено, у этой Части есть нарисованная текстура (ее перенос "
-     "займет время). %s"},
     {"%s remeshes it anyway.",
      "%s все равно выполняет ремешинг."},
     {"Tool > Remesh > Remesh remeshes it anyway.",
@@ -3325,14 +3322,8 @@ constexpr Entry kRussian[] = {
      "смещается вдоль своей нормали к ближайшей поверхности в пределах расстояния Dist. Маска "
      "удерживает вершины. Типичное использование: применить Quad Remesh к копии, подразделить ее "
      "несколько раз, показать оригинал и применить Project Detail."},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "После мазка, растянувшего поверхность (ребра удлинились более чем в 1.6 раза), активная Часть "
-     "перестраивается в фоновом режиме с указанным выше разрешением. Лепка не блокируется: мазок, "
-     "сделанный во время перестроения, запускает новый ремеш. Каждое перестроение - отдельный шаг "
-     "отмены. Не применяется к Частям с уровнями подразделения, слоями лепки или нарисованной "
-     "текстурой."},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "После мазка, растянувшего поверхность (ребра удлинились более чем в 1.6 раза), активная Часть перестраивается в фоновом режиме с указанным выше разрешением. Лепка не блокируется: мазок, сделанный во время перестроения, запускает новый ремеш. Каждое перестроение - отдельный шаг отмены. Часть с уровнями подразделения сначала запрашивает подтверждение (Freeze Levels и продолжить); нарисованная текстура переносится (Сохранять текстуру); не применяется к Части со слоями лепки."},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "Ретопология в фоновом режиме. Результат заменит Часть по завершении."},
     {"Stop Quad Remesh; the Part stays as it is.", "Остановить Quad Remesh; Часть останется без изменений."},
@@ -4434,16 +4425,11 @@ constexpr Entry kRussian[] = {
     {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
      "Перестроить в равномерную герметичную поверхность (как Voxel Remesh): объединяет части, "
      "исправляет сканы и сгенерированные модели."},
-    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Перестроить сетку активной Части с разрешением Voxel Remesh в фоновом режиме (по умолчанию "
-     "включено в раскладке SculptForge, выключено в Classic; переключается через Tool > Remesh > "
-     "Quick Remesh)."},
+    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Перестроить сетку активной Части с разрешением Voxel Remesh в фоновом режиме (по умолчанию включено; переключается через Tool > Remesh > Quick Remesh)."},
     {"Quick Remesh (hold and drag)", "Quick Remesh (удерживайте и перетащите)"},
-    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Удерживайте эту клавишу и кликните или перетащите по фону, чтобы перестроить сетку активной "
-     "Части; удерживайте ее и перетащите по модели, чтобы обновить только растянутые треугольники под "
-     "кистью с детализацией Части (по умолчанию включено в раскладке SculptForge, выключено в "
-     "Classic; переключается через Tool > Remesh > Quick Remesh)."},
+    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Удерживайте эту клавишу и кликните или перетащите по фону, чтобы перестроить сетку активной Части; удерживайте ее и перетащите по модели, чтобы обновить только растянутые треугольники под кистью с детализацией Части (по умолчанию включено; переключается через Tool > Remesh > Quick Remesh)."},
     {"Turn the sculpt into Gaussian splats.", "Преобразовать скульпт в Gaussian splats."},
     {"Fill the unmasked area with the colour.", "Залить немаскированную область цветом."},
     {"Hide or show the shelves and trays around the canvas.",

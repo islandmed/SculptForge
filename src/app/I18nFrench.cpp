@@ -734,9 +734,6 @@ constexpr Entry kFrench[] = {
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "Remailler après chaque trait: ignoré, cette Pièce a des calques de sculpture (un remaillage les "
      "supprimerait). %s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "Remailler après chaque trait: ignoré, cette Pièce a une texture peinte (son transfert prend du "
-     "temps). %s"},
     {"%s remeshes it anyway.",
      "%s la remaille quand même."},
     {"Tool > Remesh > Remesh remeshes it anyway.",
@@ -3481,14 +3478,8 @@ constexpr Entry kFrench[] = {
      "chaque sommet se déplace le long de sa normale vers la surface la plus proche dans la limite de "
      "Dist. Le masque retient les sommets. Utilisation type: appliquez Quad Remesh à une copie, "
      "subdivisez-la plusieurs fois, affichez l'original, appliquez Project Detail."},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "Après un trait ayant étiré la surface (arêtes tirées à plus de 1.6 fois leur longueur), la "
-     "Pièce active subit un nouveau maillage à la Résolution ci-dessus en arrière-plan. La sculpture "
-     "n'attend jamais: un trait tracé entre-temps relance un maillage. Chaque nouveau maillage "
-     "constitue une étape d'annulation. Indisponible sur une Pièce avec niveaux de subdivision, "
-     "calques de sculpture ou texture peinte."},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "Après un trait ayant étiré la surface (arêtes tirées à plus de 1.6 fois leur longueur), la Pièce active subit un nouveau maillage à la Résolution ci-dessus en arrière-plan. La sculpture n'attend jamais: un trait tracé entre-temps relance un maillage. Chaque nouveau maillage constitue une étape d'annulation. Une Pièce avec niveaux de subdivision demande d'abord (Figer les niveaux et continuer); une texture peinte est conservée (Conserver la texture); indisponible sur une Pièce avec calques de sculpture."},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "Nouveau maillage en cours en arrière-plan. Le résultat remplace la Pièce une fois terminé."},
     {"Stop Quad Remesh; the Part stays as it is.", "Arrêter Quad Remesh; la Pièce reste telle quelle."},
@@ -4648,17 +4639,11 @@ constexpr Entry kFrench[] = {
     {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
      "Reconstruire en une surface régulière et étanche (comme Voxel Remesh): fusionne les pièces, "
      "corrige les scans et les modèles générés."},
-    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Remailler la Pièce active à la résolution de Voxel Remesh, en arrière-plan (activé par défaut "
-     "dans la disposition SculptForge, désactivé dans Classic; Outil > Remesh > Quick Remesh permet "
-     "de basculer)."},
+    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Remailler la Pièce active à la résolution de Voxel Remesh, en arrière-plan (activé par défaut; Outil > Remesh > Quick Remesh permet de basculer)."},
     {"Quick Remesh (hold and drag)", "Quick Remesh (maintenir et faire glisser)"},
-    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "Maintenez cette touche enfoncée et cliquez ou faites glisser sur l'arrière-plan pour remailler "
-     "la Pièce active; maintenez-la enfoncée et faites glisser sur le modèle pour actualiser "
-     "uniquement les triangles étirés sous le pinceau au niveau de détail de la Pièce (activé par "
-     "défaut dans la disposition SculptForge, désactivé dans Classic; Outil > Remesh > Quick Remesh "
-     "permet de basculer)."},
+    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "Maintenez cette touche enfoncée et cliquez ou faites glisser sur l'arrière-plan pour remailler la Pièce active; maintenez-la enfoncée et faites glisser sur le modèle pour actualiser uniquement les triangles étirés sous le pinceau au niveau de détail de la Pièce (activé par défaut; Outil > Remesh > Quick Remesh permet de basculer)."},
     {"Turn the sculpt into Gaussian splats.", "Convertir la sculpture en Gaussian splats."},
     {"Fill the unmasked area with the colour.", "Remplir la zone non masquée avec la couleur."},
     {"Hide or show the shelves and trays around the canvas.",

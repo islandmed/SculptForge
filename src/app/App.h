@@ -201,7 +201,7 @@ public:
     // The menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts and > Render bridge, Brush > Contact facing): off in the Classic
     // layout (its menus keep their old rows) unless Preferences > Interface > Show newer menu rows says so; on in SculptForge.
     bool newerMenuRows() const { return uiPrefs_.newerMenuRows < 0 ? uiPrefs_.shellLayout == 1 : uiPrefs_.newerMenuRows != 0; }
-    bool quickRemeshOn() const { return uiPrefs_.quickRemesh < 0 ? uiPrefs_.shellLayout != 0 : uiPrefs_.quickRemesh != 0; } // (by layout: Classic off, SculptForge on)
+    bool quickRemeshOn() const { return uiPrefs_.quickRemesh != 0; } // (on unless switched off: both layouts)
     ThumbnailCache& thumbnails() { return thumbs_; }
     // A brush tile clicked (bottom shelf, brush picker): with Shift / Ctrl held it becomes the Shift / Ctrl brush
     // (true) instead of the main one (ModifierBrush.cpp).
@@ -307,9 +307,10 @@ private:
     bool openUnhideConfirm_ = false;
     // #173: Voxel Remesh, Quad Remesh and Decimate drop the subdivision levels; on a Part with levels they ask first
     // (Freeze Levels and Proceed / Cancel). Same shape as unhideAllows; `skip` for automatic remeshes.
-    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false);
+    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false, std::function<void()> cancelled = nullptr);
     std::string levelsOperation_;
     std::function<void()> levelsProceed_;
+    std::function<void()> levelsCancelled_; // run when the dialog is cancelled (Remesh after each stroke remembers it)
     bool openLevelsConfirm_ = false;
     bool levelsConfirmed_ = false; // Freeze Levels and Proceed was clicked: the next levelsAllow lets it through
     void drawDetailSlider(const char* id);

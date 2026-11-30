@@ -151,8 +151,8 @@ To remesh several Parts into one, first combine them with **Merge visible...** o
 
 ### Quick Remesh
 
-Remesh as you sculpt, without going to the palette (#121). On by default in the SculptForge layout; in the Classic layout tick
-**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). Then:
+Remesh as you sculpt, without going to the palette (#121). On by default in both layouts, with no tick
+and no visit to **Tool > Remesh** (the **Quick Remesh** checkbox there switches it off). Then:
 
 - press <kbd>Shift</kbd>+<kbd>R</kbd>, or
 - hold <kbd>N</kbd> and click or drag on the background (anywhere off the model).
@@ -187,8 +187,11 @@ with subdivision levels can't be refreshed (the status bar says so; <kbd>N</kbd>
 surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is
 remeshed in the background. Strokes that don't stretch anything, and masking or painting, never remesh.
 
-Sculpting never waits for it. It skips Parts with subdivision levels, sculpt layers or a painted texture (Keep
-Texture), where a remesh would bake or drop them; use the button or <kbd>Shift</kbd>+<kbd>R</kbd> there.
+Sculpting never waits for it. A Part with a painted texture keeps it (**Keep Texture** carries it to the new surface in
+the background, as the button does). A Part with subdivision levels asks first, in the same dialog as the Remesh button
+(**Freeze Levels and Proceed**, and Undo brings the levels back); **Cancel** leaves the Part alone and the status bar
+says why, once. A Part with sculpt layers is skipped, since a remesh would bake them into the shape; use the button or
+<kbd>Shift</kbd>+<kbd>R</kbd> there.
 
 ## Quad Remesh
 

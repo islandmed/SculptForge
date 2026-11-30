@@ -682,8 +682,6 @@ constexpr Entry kKorean[] = {
      "매 스트로크 후 리메시: 건너뜀, 이 파트에 세분화 레벨이 있습니다 (리메시하면 제거됩니다). %s"},
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "매 스트로크 후 리메시: 건너뜀, 이 파트에 스컬프트 레이어가 있습니다 (리메시하면 제거됩니다). %s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "매 스트로크 후 리메시: 건너뜀, 이 파트에 페인트된 텍스처가 있습니다 (이전하는 데 시간이 걸립니다). %s"},
     {"%s remeshes it anyway.",
      "%s은(는) 그래도 리메시합니다."},
     {"Tool > Remesh > Remesh remeshes it anyway.",
@@ -2913,12 +2911,8 @@ constexpr Entry kKorean[] = {
      "divide it a few times, show the original, Project Detail.",
      "보이는 다른 모든 파트의 형상과 버텍스 페인트를 이 파트에 투영합니다: 각 버텍스가 노멀을 따라 Dist 내의 가장 가까운 표면으로 이동합니다. 마스크는 버텍스를 "
      "고정합니다. 일반적인 사용법: 복사본을 Quad Remesh하고, 몇 번 세분화한 뒤, 원본을 표시하고 Project Detail을 실행합니다."},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "표면이 늘어난 스트로크(엣지가 원래 길이의 1.6배 이상 늘어남) 후에 활성 파트는 백그라운드에서 위의 Resolution으로 리메시됩니다. 스컬프팅은 대기하지 않습니다: "
-     "그동안 수행된 스트로크는 다시 리메시를 실행합니다. 각 리메시는 하나의 실행 취소 단계입니다. 세분화 레벨, 스컬프트 레이어 또는 페인팅된 텍스처가 있는 파트에는 적용되지 "
-     "않습니다."},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "표면이 늘어난 스트로크(엣지가 원래 길이의 1.6배 이상 늘어남) 후에 활성 파트는 백그라운드에서 위의 Resolution으로 리메시됩니다. 스컬프팅은 대기하지 않습니다: 그동안 수행된 스트로크는 다시 리메시를 실행합니다. 각 리메시는 하나의 실행 취소 단계입니다. 세분화 레벨이 있는 파트는 먼저 묻습니다 (레벨 동결 후 계속); 페인팅된 텍스처는 유지됩니다 (텍스처 유지); 스컬프트 레이어가 있는 파트에는 적용되지 않습니다."},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "백그라운드에서 리메시 중입니다. 완료되면 결과가 파트를 대체합니다."},
     {"Stop Quad Remesh; the Part stays as it is.", "Quad Remesh를 중지합니다. 파트는 그대로 유지됩니다."},
@@ -3852,13 +3846,11 @@ constexpr Entry kKorean[] = {
     {"Close SculptForge (asks to save changes first).", "SculptForge 닫기 (변경 사항 저장 여부를 먼저 묻습니다)."},
     {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
      "균일하고 빈틈없는(watertight) 표면으로 다시 빌드합니다 (Voxel Remesh와 유사): 파트를 병합하고 스캔 및 생성된 모델을 수정합니다."},
-    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "백그라운드에서 Voxel Remesh 해상도로 활성 파트를 리메시합니다 (SculptForge 레이아웃에서는 기본적으로 켜져 있고 Classic에서는 꺼져 있음. Tool "
-     "> Remesh > Quick Remesh로 전환)."},
+    {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "백그라운드에서 Voxel Remesh 해상도로 활성 파트를 리메시합니다 (기본적으로 켜져 있음; Tool > Remesh > Quick Remesh로 전환)."},
     {"Quick Remesh (hold and drag)", "Quick Remesh (누른 채 드래그)"},
-    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
-     "이 키를 누른 상태에서 배경을 클릭하거나 드래그하여 활성 파트를 리메시합니다. 키를 누른 상태에서 모델 위를 드래그하면 파트의 디테일에 맞춰 브러시 아래 늘어난 삼각형만 "
-     "새로 고칩니다 (SculptForge 레이아웃에서는 기본적으로 켜져 있고 Classic에서는 꺼져 있음. Tool > Remesh > Quick Remesh로 전환)."},
+    {"Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default; Tool > Remesh > Quick Remesh switches it).",
+     "이 키를 누른 상태에서 배경을 클릭하거나 드래그하여 활성 파트를 리메시합니다. 키를 누른 상태에서 모델 위를 드래그하면 파트의 디테일에 맞춰 브러시 아래 늘어난 삼각형만 새로 고칩니다 (기본적으로 켜져 있음; Tool > Remesh > Quick Remesh로 전환)."},
     {"Turn the sculpt into Gaussian splats.", "스컬프트를 Gaussian Splats로 변환합니다."},
     {"Fill the unmasked area with the colour.", "마스크되지 않은 영역을 해당 색상으로 채웁니다."},
     {"Hide or show the shelves and trays around the canvas.",

@@ -144,9 +144,9 @@ Json toJson(const UiPrefs& p) {
     j.set("invertTwist", p.invertTwist);
     j.set("keyNavSpeed", p.keyNavSpeed);
     j.set("twoKeyWindow", p.twoKeyWindow);
-    // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
-    // since quickRemesh=false is also what every pre-0.14 file says (read as: by layout).
-    j.set("quickRemesh", p.quickRemesh < 0 ? p.shellLayout != 0 : p.quickRemesh != 0);
+    // The effective value; an explicit off is its own key, since quickRemesh=false is also what every pre-0.14 file says
+    // (read as: the default, on).
+    j.set("quickRemesh", p.quickRemesh != 0);
     if (p.quickRemesh == 0) j.set("quickRemeshOff", true);
     j.set("remeshAfterStroke", p.remeshAfterStroke);
     j.set("alongNormal", std::string(p.alongNormal == 1 ? "always" : p.alongNormal == 2 ? "never" : "invert_key"));

@@ -6,8 +6,7 @@ run new_sphere subdivisions=4
 key f
 camera 0 0
 click "Remesh##tool.remesh"
-click "Quick Remesh##remesh.quick"
-expect_value quick_remesh == 1
+expect_value quick_remesh == 1 # (on by default, no tick)
 remember triangles before
 remember camera_yaw yaw0
 
@@ -67,7 +66,7 @@ expect_status subdivision levels
 expect_value triangles == $divided
 expect_value undo_steps == $steps
 
-# Quick Remesh off (the Classic default): N held on the model is a plain brush stroke again.
+# Quick Remesh switched off: N held on the model is a plain brush stroke again.
 click "Quick Remesh##remesh.quick"
 expect_value quick_remesh == 0
 key_down n
