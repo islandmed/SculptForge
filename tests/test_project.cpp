@@ -282,6 +282,30 @@ TEST(project_part_material) {
     CHECK(other.parts[1].litsphere == chrome && other.parts[2].litsphere == findLitSphere("Red Wax"));
     clearCustomLitSpheres();
     std::filesystem::remove(path);
+
+    // A file whose Parts each carry their own custom Lit Sphere adds at most 16 of them; the rest use the scene's material.
+    Document many = makeDoc(makeIcosphere(1));
+    for (int i = 1; i < 20; ++i) CHECK(reg.execute(many, "part_append", {{"type", std::string("cube")}}).ok);
+    for (int i = 0; i < 20; ++i) {
+        CustomLitSphere c;
+        c.name = "Cap " + std::to_string(i);
+        c.size = 16;
+        c.rgba.assign(16 * 16 * 4, uint8_t(10 + i * 5));
+        for (size_t k = 3; k < c.rgba.size(); k += 4) c.rgba[k] = 255;
+        c.hash = 0;
+        const int idx = addCustomLitSphere(c);
+        CHECK(reg.execute(many, "part_material", {{"material", c.name}, {"index", double(i)}}).ok && many.parts[size_t(i)].litsphere == idx);
+    }
+    const std::string manyPath = tempPath("sf_project_part_material_many.sfproj");
+    CHECK(saveProject(manyPath, many, err));
+    clearCustomLitSpheres();
+    Document manyBack;
+    CHECK(loadProject(manyPath, manyBack, err));
+    int own = 0;
+    for (int i = 0; i < 20; ++i) own += manyBack.parts[size_t(i)].litsphere != kLitSphereScene ? 1 : 0;
+    CHECK(own == 16 && manyBack.parts[19].litsphere == kLitSphereScene);
+    clearCustomLitSpheres();
+    std::filesystem::remove(manyPath);
 }
 
 TEST(project_attachments) {

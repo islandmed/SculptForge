@@ -1480,6 +1480,9 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     // Each Part's own material (Parts load in order: LoadedPart i is doc.parts[i]): a built-in or loaded Lit Sphere by
     // name; a custom one the project carries by its pixels, added for the session when this machine lacks it (renamed
     // when another Lit Sphere here has its name); unknown: the scene's material, as if it had none.
+    // At most kMaxProjectLitSpheres new ones per file (each up to 1024 x 1024 in memory): Parts past it use the scene's material.
+    constexpr int kMaxProjectLitSpheres = 16;
+    int addedLitSpheres = 0;
     for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
         if (!parts[i].ownMaterial) continue;
         const std::string& name = parts[i].litsphere;
@@ -1490,10 +1493,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                 std::string err;
                 if (decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
                     index = findLitSphereByHash(m.hash);
-                    if (index < 0) {
+                    if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
                         m.name = name;
                         for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
                         index = addCustomLitSphere(std::move(m));
+                        ++addedLitSpheres;
                     }
                 }
             }
