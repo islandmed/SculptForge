@@ -27,7 +27,7 @@ expect_value member_key_ok == 0
 expect_value plea_blocked == 0
 expect_value member_card_verifying == 1
 shot member_key_refused
-# The genuine key: thanks on screen, the sign-in over without its 30-day "no sign-in" snooze, no ask any more.
+# The genuine key: thanks on screen, the sign-in over without its 3-day "no sign-in" snooze, no ask any more.
 type "##member_key.member_card" SFMK-AD34TJR1-1NT6AWVM-5NPPAVB2-CNS2TDTA-0799V4J3-9FF8YXBZ-73GFNWFE-579H2Q31-XNTYWFZC-7R9H6BMG-B4V16JRR-SAEK1FVX-TT9MW4N1-8QAQ1Z8B-DF7AV2PT-XGXCFW4H-1XC9Z089
 click "Use key##member_key.use.member_card"
 wait 0.2

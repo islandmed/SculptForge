@@ -96,7 +96,7 @@ wait 0.3
 expect_value launch_appeal_queued == 0
 expect_value launch_appeal_open == 0
 
-# I'm already a member without a sign-in (GitHub: no access): no appeal for 30 days, then it comes back.
+# I'm already a member without a sign-in (GitHub: no access): no appeal for 3 days, then it comes back.
 launch_appeal new_launch start starts=3 days=0
 wait 0.3
 click "I'm already a member##launch_appeal.member"
@@ -104,12 +104,12 @@ expect_value launch_appeal_open == 0
 wait 0.3
 member_sign_in fail
 wait 0.4
-expect_status no membership cards for 30 days
-launch_appeal new_launch start days=29
+expect_status no membership cards for 3 days
+launch_appeal new_launch start days=2
 wait 0.3
 expect_value launch_appeal_queued == 0
 expect_value launch_appeal_open == 0
-launch_appeal new_launch start days=31
+launch_appeal new_launch start days=4
 wait 0.3
 expect_value launch_appeal_open == 1
 key escape

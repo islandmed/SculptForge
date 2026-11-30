@@ -1032,7 +1032,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   endforeach()
   # SF_NETWORK_GUARD=1 (CI's UI tests, below): a request off this machine ends the process with the guard's message.
   add_test(NAME http_network_guard COMMAND sculptforge_tests http_network_guard_ends_the_run)
-  set_tests_properties(http_network_guard PROPERTIES ENVIRONMENT "SF_NETWORK_GUARD=1" TIMEOUT 60
+  # SF_TEST_AREA= (empty): T0 sets the changed files' areas for the shards; this entry names its one test and must always run it
+  # (a branch whose areas left out this file's got "0 tests" and a red T0, 11-29).
+  set_tests_properties(http_network_guard PROPERTIES ENVIRONMENT "SF_NETWORK_GUARD=1;SF_TEST_AREA=" TIMEOUT 60
                        PASS_REGULAR_EXPRESSION "SF_NETWORK_GUARD: a test run asked for https://sculptforge.app/latest.json")
   # The build stamp follows the commit at build time (cmake/BuildStamp.cmake), and a release build carries no dev stamp.
   # app/Support.h as a store build has it (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF), whatever this build's option:
