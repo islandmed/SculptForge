@@ -203,6 +203,13 @@ TEST(stroke_backlog_keeps_a_heavy_brush_near_the_pointer) {
     CHECK(strokeBacklogLimit(0.0001, -1, 0.025, 4, 0.15) == 250);
     CHECK(strokeBacklogLimit(0.003, -1, 0.025, 4, 0.15) == 8);  // a 25 px dab on a 112M scan: 8 waiting, as SF_STROKE_BACKLOG=8
     CHECK(strokeBacklogLimit(0.003, -1, 0.05, 4, 0.15) == 16);
+    // A large brush keeps the queue it had at 50 ms: twice the tier's work from 240 px, the tier's own up to 120 px.
+    CHECK(strokeBacklogSecondsFor(25.0f, 0.025) == 0.025);
+    CHECK(strokeBacklogSecondsFor(120.0f, 0.025) == 0.025);
+    CHECK(std::abs(strokeBacklogSecondsFor(180.0f, 0.025) - 0.0375) < 1e-9);
+    CHECK(strokeBacklogSecondsFor(240.0f, 0.025) == 0.05);
+    CHECK(strokeBacklogSecondsFor(600.0f, 0.025) == 0.05);
+    CHECK(strokeBacklogLimit(0.006, -1, strokeBacklogSecondsFor(240.0f, 0.025), 4, 0.15) == strokeBacklogLimit(0.006, -1, 0.05, 4, 0.15));
     // Thinned to the limit, the newest dab stays.
     DabQueue q;
     for (int i = 0; i < 30; ++i) q.push(PathDab{float(i), 0.0f, 1.0f});
