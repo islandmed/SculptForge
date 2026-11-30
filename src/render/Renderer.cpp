@@ -57,6 +57,11 @@ uniform float uGridStep;
 uniform usamplerBuffer uClusterPrims;
 uniform int uPrimBase; // >= 0: this cluster's first drawn triangle (clusters drawn one by one)
 flat out int vPrimBase;
+#if !defined(TEXTURED) && !defined(MICRO)
+layout(location = 4) in uint aGroup; // a coarse level's cell: its face group (the coarse draw sets uCoarseGroups)
+uniform int uCoarseGroups;
+flat out int vGroupId;
+#endif
 #endif
 out vec4 vNormalCurv; // view-space normal, curvature
 #ifdef FLAT
@@ -221,6 +226,9 @@ void main() {
 #endif
 #ifdef PRIM
     vPrimBase = uPrimBase >= 0 ? uPrimBase : int(texelFetch(uClusterPrims, gl_VertexID >> 7).r);
+#if !defined(TEXTURED) && !defined(MICRO)
+    vGroupId = uCoarseGroups != 0 ? int(aGroup) : -1;
+#endif
 #endif
     gl_Position = uProj * p;
 }
@@ -332,6 +340,9 @@ in vec4 vPaint;
 #endif
 #ifdef PRIM
 flat in int vPrimBase;
+#if !defined(MICRO)
+flat in int vGroupId; // >= 0: a coarse level's cell group (no per-triangle table for those)
+#endif
 #endif
 #endif
 #ifdef PAINT
@@ -648,7 +659,13 @@ void main() {
 #endif
 #ifdef PRIM
     if (uGroups == 3) albedo = tint = faceColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
-    else if (uGroups == 1) albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+    else if (uGroups == 1) {
+#if defined(TEXTURED) || defined(MICRO)
+        albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#else
+        albedo = tint = groupColor(vGroupId >= 0 ? uint(vGroupId) : texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#endif
+    }
     else
 #endif
     if (uGroups == 2 || uGroups == 1) albedo = tint = groupColor(0u);
@@ -1376,6 +1393,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightCols < 0) p.lightCols = at("uLightCol");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
+    p.coarseGroups = at("uCoarseGroups");
     p.hasPaint = at("uHasPaint");
     p.normalFlipY = at("uNormalFlipY");
     p.twoSided = at("uTwoSided");
@@ -1565,6 +1583,7 @@ void Renderer::freeSlot(MeshSlot& s) {
         gl::DeleteBuffers(1, &s.coarseIndices);
         gl::DeleteBuffers(1, &s.coarseColors);
         gl::DeleteBuffers(1, &s.coarseMask);
+        if (s.coarseGroupBuf) gl::DeleteBuffers(1, &s.coarseGroupBuf);
         gl::DeleteVertexArrays(1, &s.coarseVao);
     }
     s.micro.reset();
@@ -2281,6 +2300,7 @@ static GLenum noteGlError(const char* what) {
 // motion proxies are rebuilt on next need.
 void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone) {
     ++s.faceUploads;
+    s.coarseGroupsStale = true; // (the coarse levels' groups follow the next sync)
     const size_t nt = mesh.triangleCount();
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const bool overlay = s.overlay && s.overlay->colors.size() == nt && nt > 0;
@@ -3171,6 +3191,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         buildCoarse(s, mesh);
     if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
     s.coarseEdited = false;
+    if (s.coarse) syncCoarseGroups(s, mesh);
     if (syncLog) proxyMs = lapMs(lap);
     syncTexture(s, mesh, pbr);
     syncNormalMap(s, mesh, normalMap);
@@ -4458,7 +4479,9 @@ void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
         gl::GenBuffers(1, &s.coarseColors);
         gl::GenBuffers(1, &s.coarseMask);
     }
+    if (!s.coarseGroupBuf) gl::GenBuffers(1, &s.coarseGroupBuf);
     s.coarse = std::move(levels);
+    s.coarseGroupsStale = true, s.coarseGroupsOn = false;
     s.coarseDirty.assign(s.coarse->clusters.size(), 0);
     s.coarsePending.clear();
     gl::BindVertexArray(s.coarseVao);
@@ -4494,6 +4517,49 @@ void Renderer::uploadCoarsePoints(MeshSlot& s) {
     });
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices);
     gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(packed.size() * sizeof(PackedVertex)), packed.data(), GL_STATIC_DRAW);
+}
+
+// The coarse cells' face groups (render/Clusters.h coarseGroups): built whole when stale, else the cells of the edited triangles
+// (a Face group brush stroke) sent as runs. Not while the groups can't show (hidden triangles, patches, colour overlays).
+void Renderer::syncCoarseGroups(MeshSlot& s, const Mesh& mesh) {
+    CoarseLevels& L = *s.coarse;
+    const size_t nt = mesh.triangleCount();
+    const bool wanted = s.hasGroups && !s.overlayColors && !s.anyHidden && s.patches.empty() && mesh.facegroups.size() == nt && nt > 0 &&
+                        !mesh.hasQuads() && s.coarseGroupBuf != 0;
+    if (!wanted) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    constexpr size_t kWholeAbove = size_t(1) << 19; // (edited triangles: more than this, the cells are built and go up whole)
+    if (!s.coarseGroupsStale && s.coarseGroupsOn && mesh.groupChanged.empty()) return;
+    gl::BindVertexArray(s.coarseVao);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseGroupBuf);
+    if (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove) {
+        coarseGroups(L, mesh);
+        if (L.groups.empty()) {
+            s.coarseGroupsOn = false;
+            gl::DisableVertexAttribArray(4);
+        } else {
+            gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data(), GL_DYNAMIC_DRAW);
+            gl::VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, 0, nullptr);
+            gl::EnableVertexAttribArray(4);
+            s.coarseGroupsOn = true;
+        }
+        s.coarseGroupsStale = false;
+    } else if (!mesh.groupChanged.empty()) {
+        const std::vector<uint32_t> cells = coarseGroupsUpdate(L, mesh, mesh.groupChanged);
+        if (cells.size() * 4 > L.groups.size())
+            gl::BufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data());
+        else for (size_t i = 0; i < cells.size();) {
+            size_t j = i + 1;
+            while (j < cells.size() && cells[j] == cells[j - 1] + 1) ++j;
+            gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(cells[i]) * GLintptr(sizeof(uint32_t)), GLsizeiptr((j - i) * sizeof(uint32_t)), &L.groups[cells[i]]);
+            i = j;
+        }
+    }
+    gl::BindVertexArray(0);
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 // The cells' colours and mask as the full mesh's go up (whole: a few MB), or the arrays off where it has none.
@@ -4797,6 +4863,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
     gl::Uniform4fv(p->maskColor, 1, glm::value_ptr(glm::vec4(settings.maskColor, settings.maskColorCustom ? 1.0f : 0.0f)));
     gl::Uniform1i(p->groups, groups);
+    if (p->coarseGroups >= 0) gl::Uniform1i(p->coarseGroups, 0); // (the coarse draw sets it)
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     setLightUniforms(*p, settings);
     gl::Uniform1i(p->twoSided, 1);
@@ -4820,7 +4887,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     // While the view moves, the motion proxy where it is built: not with per-triangle data, which follows the
     // full triangles, nor under the wireframe, whose edges would sink into it.
     const bool perTriangle = features & (kPrim | kTextured | kNormalMap); // (not kFlat: no per-triangle data)
-    const bool coarseAllowed = !perTriangle && !(active && settings.wireframe);
+    // Face group colours ride the coarse levels' cells (their own group per cell, attribute 4): the other per-triangle data don't.
+    const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
+                              !s.coarse->groups.empty() && p->coarseGroups >= 0;
+    const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
     const size_t budget = coarseLod_ ? triangleBudget(settings) : 0;
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
@@ -4858,7 +4928,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         cullCoarse(s, frameCull_, budget);
     } else {
         coarseClusters_.clear();
-        cull(s, frameCull_, settings.motionProxy && coarseAllowed);
+        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
     }
     lastCoarseClusters_ += coarseClusters_.size();
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
@@ -4969,6 +5039,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         if (s.coarse->colors.empty()) gl::VertexAttrib4f(2, 1.0f, 1.0f, 1.0f, 1.0f);
         if (s.coarse->mask.empty()) gl::VertexAttrib1f(3, 0.0f);
         gl::Uniform1i(p->twoSided, 0);
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 1);
         drawCounts_.clear();
         drawOffsets_.clear();
         size_t indices = 0;
@@ -4982,6 +5053,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         drawBases_.assign(drawCounts_.size(), 0);
         gl::MultiDrawElementsBaseVertex(GL_TRIANGLES, drawCounts_.data(), GL_UNSIGNED_INT, drawOffsets_.data(), GLsizei(drawCounts_.size()),
                                         drawBases_.data());
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 0);
         gl::BindVertexArray(s.vao);
     }
     if (!proxyClusters_.empty()) {
