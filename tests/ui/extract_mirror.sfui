@@ -80,6 +80,7 @@ shot head-mirror-weld
 
 # --- Symmetry > Mirror (beside Make Symmetric) flips it (undoable); the axis toggles pick the axes.
 expect "Symmetry/Mirror"
+click "Symmetry/Mirror"
 expect_status "Mirrored across X"
 shot symmetry-mirror
 click "Symmetry/Y##deformation.mirror_y"
