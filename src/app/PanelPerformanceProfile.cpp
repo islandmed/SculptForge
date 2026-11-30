@@ -582,6 +582,7 @@ void App::togglePerfTrace() {
                          " (" + hw.glVendor + ", " + gpuKindName(hw.gpuKind) + ", " + std::to_string(hw.vramMB) +
                          " MB) | OpenGL " + hw.glVersion + " | " + hw.cpu + ", " + std::to_string(hw.cpuThreads) +
                          " threads, " + std::to_string(hw.ramMB) + " MB RAM, " + hw.simdBuild + " | " + hw.os;
+    if (!hw.driverEnv.empty()) header += " | " + hw.driverEnv;
     if (hwProfile_)
         header += std::string(" | profile ") + tierName(hwProfile_->profile.tier) + ", " +
                   std::to_string(hwProfile_->tier.targetHz) + " Hz target, display " + std::to_string(hwProfile_->displayHz) + " Hz";

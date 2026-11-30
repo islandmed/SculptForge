@@ -79,6 +79,7 @@ add_library(sculptforge_core STATIC
   src/core/Benchmark.cpp
   src/core/BenchPack.cpp
   src/core/HardwareProfile.cpp
+  src/core/DriverEnv.cpp
   src/core/FrameGovernor.cpp
   src/core/PerfTrace.cpp
   src/core/TierConfig.cpp
@@ -1031,8 +1032,9 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "TMPDIR=${shard_tmp};TMP=${shard_tmp};TEMP=${shard_tmp}")
   endforeach()
   # SF_NETWORK_GUARD=1 (CI's UI tests, below): a request off this machine ends the process with the guard's message.
+  # SF_TEST_AREA is cleared: T0 sets it, its area filter hides this ai case ("0 tests"), and the PASS regex never prints.
   add_test(NAME http_network_guard COMMAND sculptforge_tests http_network_guard_ends_the_run)
-  set_tests_properties(http_network_guard PROPERTIES ENVIRONMENT "SF_NETWORK_GUARD=1" TIMEOUT 60
+  set_tests_properties(http_network_guard PROPERTIES ENVIRONMENT "SF_NETWORK_GUARD=1;SF_TEST_AREA=" TIMEOUT 60
                        PASS_REGULAR_EXPRESSION "SF_NETWORK_GUARD: a test run asked for https://sculptforge.app/latest.json")
   # The build stamp follows the commit at build time (cmake/BuildStamp.cmake), and a release build carries no dev stamp.
   # app/Support.h as a store build has it (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF), whatever this build's option:
