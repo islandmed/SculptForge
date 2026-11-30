@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.14.7:</strong> focus Detail draws on Macs again, Android updates install in place, and Keep Masked rebuilds right up to the mask (<a href="https://sculptforge.app/guide/performance.md">how it works</a>)
+  <strong>New in 0.14.8:</strong> quad Remesh keeps your UV map, and Bridge sends to the other app again (<a href="https://sculptforge.app/guide/blender.md">how it works</a>)
 </p>
 
 <p align="center">

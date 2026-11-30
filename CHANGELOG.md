@@ -6,6 +6,25 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.8] - 2026-11-30
+
+### Changed
+- The quit-during-update-check test runs on Windows again: it now quits once its local server has the request, instead
+  of at a fixed moment after the click. Test setup only; nothing changes in the app.
+- Nothing a user sees: the automatic trademark check runs in seconds instead of minutes (a rerun reads only the files
+  that changed), and the Auto UV frame-rate test no longer fails on a busy Windows test machine.
+
+### Fixed
+- **Bridge**: sending a model to the other app works again on Windows and macOS: it was written to a misnamed folder
+  since 0.11.0. Reported by @infinder (#245)
+- Quad Remesh dropped the Part's UV map, so Blender's active UV map was missing after a round trip (a material that
+  used it turned pink); the UV map is now carried by island (a new face reads only its own island, no distortion at
+  the borders) and the status line says what was kept. The Blender add-on's **Carry seams and UV maps** now transfers
+  seams along the old ones instead of multiplying them (15 became 184 on a rounded cube), keeps every UV map's name
+  and the active and render map, reads each new face's UVs from its own island (welded by distance, so corners beside
+  a seam stay joined instead of falling into small islands), and names any UV map it had to reset or could not carry
+  (#246). Reported by @maxyui77.
+
 ## [0.14.7] - 2026-11-30
 
 ### Added
