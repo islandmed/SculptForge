@@ -1516,6 +1516,14 @@ constexpr Entry kPortuguese[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "Uma borda de ponta rígida e limpa e puxada total do plano, para planos de superfícies rígidas."},
     {"View falloff", "Ver atenuação"},
     {"Contact facing", "Orientação de contato"},
+    {"Trim follows contact",
+     "Trim segue o contato"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "O Trim corta apenas superfícies voltadas na mesma direção da superfície sob a caneta: a parede "
+     "oposta de um sulco ou a parte de trás de uma peça fina permanece como está, não importa o tamanho do "
+     "pincel. Ativado por padrão; superfícies planas e suavemente curvas são cortadas como antes."},
     {"Facing angle %.0f", "Ângulo de orientação %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.", "A superfície sob o cursor decide o que se move: a atenuação é medida ao longo da superfície, de modo que a parede distante de uma fenda estreita ou o outro lado de uma dobra permaneçam como estão enquanto a borda sob o cursor segue. Ângulo de orientação (180 no início) também atenua superfícies viradas para longe: força total até a metade, nenhuma além disso. Formas suaves se movem como sem isso. Move e Grab continuam alcançando tudo. Salvo com as preferências e o projeto."},
     {"The Smooth brush (and Shift) removes bumps without shrinking the form, instead of the plain smooth that also flattens it. Either way, let go of Shift while still pressing a Shift-smooth stroke to switch to the other smooth for the rest of the stroke.", "O pincel Smooth (e Shift) remove irregularidades sem encolher a forma, em vez da suavização simples que também a achata. De qualquer forma, solte Shift enquanto ainda pressiona o traço de suavização com Shift para alternar para a outra suavização no restante do traço."},

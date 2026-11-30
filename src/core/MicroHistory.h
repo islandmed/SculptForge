@@ -70,6 +70,7 @@ struct MicroDab {
     float pxPerUnit = 0.0f;    // screen pixels per world unit at the centre when placed (DabParams::pxPerUnit; 0 = unknown)
     glm::vec3 facingNormal{0.0f}; // Contact facing: its hint when placed (MicroStroke::facingNormal; 0 = off)
     float facingAngle = 180.0f;
+    bool facingSurface = true, facingAgree = false; // (MicroStroke::facingSurface / facingAgree)
 };
 
 struct MicroRecord {

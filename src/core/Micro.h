@@ -399,6 +399,9 @@ public:
     // normals are the root grid's plus deltas finer than any fold the brush meets).
     glm::vec3 facingNormal{0.0f};
     float facingAngle = 180.0f;
+    // Which parts of it are on: the falloff along the surface and the angle (Contact facing), and Trim's normal agreement
+    // (DabParams::planeFacing, planeAgree: the points' own normals against the contact normal, no flood).
+    bool facingSurface = true, facingAgree = false;
     uint32_t lastStride = 1; // the stride the last dab used
     uint32_t lastPlaneStride = 1; // ... and its brush plane
     // Timings of the last dabs (ms): finding the triangles + saving undo tiles, the kernel, stitching.

@@ -476,7 +476,8 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
     const float sign = invert ? -1.0f : 1.0f;
     // An alpha reaches its square's corners, the square Clay Block tip a little past the circle (as Sculpt.cpp).
     const bool useAlpha = alpha && !alpha->empty() && !maskBrush;
-    const bool facingOn = !maskBrush && glm::dot(facingNormal, facingNormal) > 0.0f; // (Contact facing)
+    const bool facingOn = !maskBrush && glm::dot(facingNormal, facingNormal) > 0.0f; // (Contact facing, Trim's normal agreement)
+    const bool surfaceOn = facingOn && facingSurface; // (the falloff along the surface: the flood below)
     const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock && !maskBrush ? 1.3f : 1.0f;
 
     // The displacement range this dab may need: widened first (it costs precision) when what a dab adds could
@@ -542,6 +543,8 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
         }
         const double l = glm::length(sum);
         contact = l > 1e-20 ? glm::vec3(sum / l) : hint;
+    }
+    if (surfaceOn) {
         // The falloff along the surface, on the base (as Sculptor::keepFacing does on a mesh): its vertices within reach
         // (and two edges, so the corners of the triangles reached are in), flooded from the centre.
         // (a fold within the brush, some corner unreached: again kDetourFlood radii wide, how far round, keepFacing's)
@@ -581,7 +584,8 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
     };
     // A point's weight from its normal `sn` and its detour (contactWeight, Sculpt.h).
     const auto facingAt = [&](const glm::vec3& sn, float detour) {
-        return contactWeight(facingWeight(sn, contact, facingAngle), detour, glm::dot(sn, contact));
+        const float agree = facingAgree ? planeAgree(glm::dot(sn, contact)) : 1.0f; // (Trim: the point's own normal against the contact's)
+        return facingSurface ? contactWeight(facingWeight(sn, contact, facingAngle), detour, glm::dot(sn, contact)) * agree : agree;
     };
     glm::vec3 areaNormal(0.0f), areaCenter(0.0f);
     const bool needPlane = !maskBrush && type != BrushType::Smooth && type != BrushType::SmoothPeaks && type != BrushType::Inflate && type != BrushType::Pinch;
@@ -606,7 +610,7 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
                 T.set(m, t, n);
                 const int16_t* g = mm.disp.data() + size_t(t) * S;
                 float D[3];
-                if (facingOn) gn.fill(T, g, mm.step, n, planeStride), cornerSurface(t, D);
+                if (surfaceOn) gn.fill(T, g, mm.step, n, planeStride), cornerSurface(t, D); // (Trim's normal agreement leaves the plane the whole region's)
                 for (uint32_t j = 0; j <= n; j += planeStride)
                     for (uint32_t i = 0; i + j <= n; i += planeStride) {
                         glm::vec3 sp, nn;
@@ -615,7 +619,7 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
                         const float d2 = glm::dot(p - center, p - center);
                         if (d2 >= r2) continue;
                         const float w = brushFalloff(std::sqrt(d2), r, focal) *
-                                        (facingOn ? facingAt(gn.at(int(i / planeStride), int(j / planeStride), nn), surfaceShare(D, i, j)) : 1.0f);
+                                        (surfaceOn ? facingAt(gn.at(int(i / planeStride), int(j / planeStride), nn), surfaceShare(D, i, j)) : 1.0f);
                         acc.nrm += glm::dvec3(nn * w);
                         acc.ctr += glm::dvec3(p * w);
                         acc.w += w;

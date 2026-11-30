@@ -2127,6 +2127,14 @@ constexpr Entry kKorean[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "단단하고 깔끔한 팁 가장자리와 완전한 평면 당김을 제공하여 하드 서피스 평면 작업에 적합합니다."},
     {"View falloff", "뷰 폴오프"},
     {"Contact facing", "접촉면 방향"},
+    {"Trim follows contact",
+     "Trim 접촉 추종"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "Trim은 펜 아래의 표면과 같은 방향을 향하는 표면만 자릅니다: 브러시 크기와 관계없이 홈의 반대쪽 벽이나 "
+     "얇은 부품의 뒷면은 그대로 유지됩니다. 기본적으로 켜짐; 평평하거나 완만하게 굴곡진 표면은 이전처럼 "
+     "잘립니다."},
     {"Facing angle %.0f", "대면 각도 %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.",
      "커서 아래의 표면이 이동 대상을 결정합니다. 폴오프가 표면을 따라 측정되므로 좁은 슬롯의 먼 벽이나 접힌 부분의 반대쪽은 그대로 유지되고 커서 아래의 림만 따라옵니다. "

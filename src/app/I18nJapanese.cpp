@@ -2867,6 +2867,12 @@ constexpr Entry kJapanese[] = {
      "ビューフォールオフ"},
     {"Contact facing",
      "接触面の向き"},
+    {"Trim follows contact",
+     "Trim の接触追従"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "Trimはペンの下にある面と同じ向きの面のみをカットします：ブラシの大きさに関係なく、溝の反対側の壁や薄い部分の背面はそのまま保持されます。デフォルトで有効；平坦な面や緩やかに湾曲した面は従来どおりカットされます。"},
     {"Facing angle %.0f",
      "向きの角度 %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.",

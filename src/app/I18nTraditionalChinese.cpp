@@ -1948,6 +1948,12 @@ constexpr Entry kTraditionalChinese[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "硬而乾淨的筆尖邊緣並完全壓平，用於硬表面平面。"},
     {"View falloff", "檢視衰減"},
     {"Contact facing", "接觸面朝向"},
+    {"Trim follows contact",
+     "Trim 跟隨接觸"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "Trim 僅切割朝向與數位筆下方表面一致的表面：無論筆刷多大，凹槽的遠端內壁或較薄部件的背面均保持原樣。預設開啟；平坦和微曲表面仍按原樣切割。"},
     {"Facing angle %.0f", "朝向角度 %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.",
      "游標下的表面決定移動的部分：衰減沿著表面測量，因此細槽的對面牆壁或摺痕的另一側保持不動，而游標下的邊緣跟著移動。朝向角度（預設 180）也會降低朝向其他方向的表面：角度一半以內為全強度，超過則無作用。平滑的形體移動方式與未開啟時相同。移動與抓取仍可觸及所有部分。隨偏好設定與專案一併儲存。"},

@@ -45,7 +45,7 @@ are on the bottom shelf by default and in the brush picker.
 | **Sharp Crease** | <kbd>9</kbd> | A narrow, deep V-shaped crease with the sides pinched in. | A sharp ridge |
 | **Clay Block** | <kbd>0</kbd> | Square, flat-topped clay strokes for blocking in forms. | Carves flat-bottomed |
 | **Tendril** | | Pulls the surface out into horns and tendrils that taper as you drag. For long pulls, turn on **Dynamic** on the top shelf ([dynamic topology](dynamic-topology.md)) so the surface adds detail as it stretches; the horns then stay round tubes, never thinner than about two triangle edges. | No change |
-| **Trim** | | Trim: shaves away everything above a plane for hard surfaces. | Fills up to the plane |
+| **Trim** | | Trim: shaves away everything above a plane for hard surfaces, only where the surface faces the way it does under the pen. | Fills up to the plane |
 | **Layer** | | Raises the surface to one fixed height per stroke; overlapping passes never stack. | Lowers to a fixed depth |
 | **Nudge** | | Slides the surface sideways along the stroke without lifting it. | No change |
 | **VDM** | | Stamps a vector displacement map, overhangs and all (see [below](#vector-displacement-brushes)). | Digs the shape in |
@@ -65,7 +65,7 @@ Notes on particular brushes:
   instead of placing dabs, so stroke types (Dots, Spray and so on) don't apply to them.
 - **Layer** sets its height from the brush size and **Intensity**. Pen pressure lowers the height when
   **Pressure > Strength** is on, so you can feather the edge of a layer.
-- **Trim** gives crisp planes on cylinders and edges. Use it with **Front** on when you work on thin shapes. **Intensity** sets how much of what sticks out above the plane each dab takes: all of it at the brush's middle from 50 up, proportionally less below 50, so Intensity 1 is a light touch. With a pen, a light press is lighter too (Intensity and pressure scale all the way down); to get a heavier cut from a light press, pick the **Soft** preset on Trim's pressure curve in **Brush Lab** or **Edit > Preferences > Tablet**.
+- **Trim** gives crisp planes on cylinders and edges. Use it with **Front** on when you work on thin shapes. **Trim follows contact** (**Sculpt > Brush**, on by default) takes the plane from the surface under the pen and weighs each point by how much its surface faces the same way: full strength within 20 degrees, none from 45 degrees, so a brush wider than a cavity or a slot does not cut its far wall or the surface turned away from where you touch (it works with or without **Front**). Shallow grooves, whose walls turn less than about 20 degrees, still cut like any plane cut. A flat or gently curved surface cuts as before. In the Classic layout the row shows with **Edit > Preferences > Interface > Show newer menu rows**. **Intensity** sets how much of what sticks out above the plane each dab takes: all of it at the brush's middle from 50 up, proportionally less below 50, so Intensity 1 is a light touch. With a pen, a light press is lighter too (Intensity and pressure scale all the way down); to get a heavier cut from a light press, pick the **Soft** preset on Trim's pressure curve in **Brush Lab** or **Edit > Preferences > Tablet**.
 
 ## Custom brushes that ship with SculptForge
 

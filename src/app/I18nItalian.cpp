@@ -1516,6 +1516,15 @@ constexpr Entry kItalian[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "Un bordo della punta netto e pulito e una trazione piana completa, per superfici hard-surface."},
     {"View falloff", "Visualizza attenuazione"},
     {"Contact facing", "Orientamento di contatto"},
+    {"Trim follows contact",
+     "Trim segue il contatto"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "Trim taglia solo le superfici orientate come la superficie sotto la penna: la parete opposta di una "
+     "scanalatura o il retro di una parte sottile rimangono invariati, indipendentemente dalle dimensioni "
+     "del pennello. Attivo per impostazione predefinita; le superfici piatte e leggermente curve vengono "
+     "tagliate come prima."},
     {"Facing angle %.0f", "Angolo di orientamento %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.", "La superficie sotto il cursore decide cosa si sposta: l'attenuazione viene misurata lungo la superficie, quindi la parete opposta di una fessura stretta o l'altro lato di una piega rimangono invariati mentre il bordo sotto il cursore segue il pennello. Angolo di orientamento (inizialmente 180) attenua anche la superficie rivolta altrove: piena intensità fino a metà, nulla oltre. Le forme lisce si muovono come senza di esso. Move e Grab raggiungono comunque tutto. Salvato con le preferenze e il progetto."},
     {"The Smooth brush (and Shift) removes bumps without shrinking the form, instead of the plain smooth that also flattens it. Either way, let go of Shift while still pressing a Shift-smooth stroke to switch to the other smooth for the rest of the stroke.", "Il pennello Smooth (e Shift) rimuove le imperfezioni senza rimpicciolire la forma, a differenza della levigatura semplice che la appiattisce anche. In entrambi i casi, rilascia Shift continuando a premere durante un tratto di levigatura con Shift per passare all'altra levigatura per il resto del tratto."},

@@ -1,0 +1,58 @@
+# e2e: Trim follows the surface under the pen (a Discord report: a big Trim along a groove cut flat facets into the curve beside it and
+# into the groove's far wall). A groove dug into a sphere (Standard, Alt, three passes), then Trim three times wider along it: with
+# Trim follows contact on (the default) the sphere beside the groove loses less than with it off. The row is in the Brush palette
+# (Classic keeps it out unless Show newer menu rows is on); the choice is kept.
+run ui_look look=classic layout=classic
+wait 0.3
+run new_sphere subdivisions=6
+camera 0 0
+key f
+wait_idle 30
+# Classic keeps the row (added after 0.13.0) out unless Show newer menu rows is on, and on by default needs no row.
+expect_value trim_follows_contact == 1
+click "Brush##palette.brush"
+expect_not "Trim follows contact##draw.trim_follows_contact"
+click "Brush##palette.brush"
+run ui_look look=classic layout=classic newer_rows=true
+wait 0.3
+click "Brush##palette.brush"
+expect "Trim follows contact##draw.trim_follows_contact"
+shot row
+click "Brush##palette.brush"
+action brush.standard
+brush_size 25
+hold alt
+stroke 0.41 0.35 0.41 0.70 1.0
+stroke 0.41 0.35 0.41 0.70 1.0
+stroke 0.41 0.35 0.41 0.70 1.0
+hold none
+wait 0.3
+shot groove
+snapshot
+action brush.trim
+brush_size 80
+stroke 0.40 0.33 0.42 0.72 1.0
+stroke 0.42 0.72 0.40 0.33 1.0
+stroke 0.39 0.40 0.43 0.65 1.0
+wait 0.3
+shot on
+expect_mesh_valid
+remember moved_sum on_sum
+key ctrl+z
+key ctrl+z
+key ctrl+z
+# Off: the same Trim, the plane cut as it always was.
+action draw.trim_follows_contact
+expect_value trim_follows_contact == 0
+snapshot
+stroke 0.40 0.33 0.42 0.72 1.0
+stroke 0.42 0.72 0.40 0.33 1.0
+stroke 0.39 0.40 0.43 0.65 1.0
+wait 0.3
+shot off
+expect_mesh_valid
+remember moved_sum off_sum
+expect_value moved_sum > $on_sum
+# On again: the toggle is a switch, and it is kept in the preferences.
+action draw.trim_follows_contact
+expect_value trim_follows_contact == 1

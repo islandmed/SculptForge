@@ -228,6 +228,7 @@
     "viewFalloff": false,
     "contactFacing": false,
     "facingAngle": 180,
+    "trimFollowsContact": true,
     "dyntopoSmoothRemesh": 1,
     "airStrokes": false,
     "slideRotateKey": "shift",

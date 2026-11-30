@@ -1292,7 +1292,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
             d.type = type, d.center = m.point(p.center), d.viewDir = m.dir(p.viewDir), d.radius = p.radius;
             d.strength = p.strength * std::clamp(p.pressure, 0.0f, 1.0f), d.invert = p.invert, d.focal = p.focal;
             d.alphaUp = m.dir(p.alphaUp), d.strokeDir = m.dir(p.strokeDelta), d.copy = m, d.pxPerUnit = p.pxPerUnit;
-            microFacing(p, m, d);
+            microFacing(p, type, m, d);
             micro_.dab(mesh, bvh, type, d.center, d.viewDir, d.radius, d.strength, d.invert, d.focal, d.alphaUp, false, 0.0f, p.alpha,
                        stencilTexture(p, m), d.strokeDir, d.pxPerUnit);
             inkDab(d);
@@ -1464,15 +1464,16 @@ float partThinness(const Mesh& mesh) {
     return float(std::abs(v6 / 6.0) * 4.0 / a2 / diag); // 2 V / A, A = a2 / 2
 }
 
-void Sculptor::microFacing(const DabParams& p, const SymCopy& m, MicroDab& d) {
+void Sculptor::microFacing(const DabParams& p, BrushType type, const SymCopy& m, MicroDab& d) {
     d.facingNormal = glm::vec3(0.0f);
-    if (p.contactFacing) { // (the grid finds the contact normal on its own surface from this hint, MicroStroke::facingNormal)
+    d.facingSurface = p.contactFacing, d.facingAgree = p.planeFacing && type == BrushType::Trim;
+    if (p.contactFacing || d.facingAgree) { // (the grid finds the contact normal on its own surface from this hint, MicroStroke::facingNormal)
         const glm::vec3 hint = contactHint(m.identity() ? p : transformed(p, m));
         const float l = glm::length(hint);
         d.facingNormal = l > 1e-20f ? hint / l : glm::vec3(0.0f, 0.0f, 1.0f);
         d.facingAngle = p.facingAngle;
     }
-    micro_.facingNormal = d.facingNormal, micro_.facingAngle = d.facingAngle;
+    micro_.facingNormal = d.facingNormal, micro_.facingAngle = d.facingAngle, micro_.facingSurface = d.facingSurface, micro_.facingAgree = d.facingAgree;
 }
 
 bool Sculptor::keepFacing(const Mesh& mesh, const BVH& bvh, const DabParams& p, float reach) {
@@ -1527,6 +1528,26 @@ bool Sculptor::keepFacing(const Mesh& mesh, const BVH& bvh, const DabParams& p, 
     return true;
 }
 
+bool Sculptor::keepAgreeing(const Mesh& mesh, const DabParams& p, bool combine) {
+    if (verts_.empty() || mesh.normals.size() != mesh.vertexCount()) return false;
+    const glm::vec3 contact = contactNormal(mesh, verts_, p.center, p.radius, contactHint(p));
+    const auto& nrm = mesh.normals;
+    // (every normal within kAgreeFull of the contact: a smooth form, nothing to weigh: the dab takes the path it always took)
+    const float least = kAgreeFull;
+    std::atomic<bool> turned{false};
+    poolFor(verts_.size(), [&](size_t b, size_t e) {
+        bool any = false;
+        for (size_t i = b; i < e; ++i) any |= glm::dot(nrm[verts_[i]], contact) < least;
+        if (any) turned.store(true, std::memory_order_relaxed);
+    }, 32768);
+    if (!turned.load()) return false;
+    if (!combine) facing_.assign(verts_.size(), 1.0f);
+    poolFor(verts_.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) facing_[i] *= planeAgree(glm::dot(nrm[verts_[i]], contact));
+    }, 32768);
+    return true; // (the vertices at 0 stay in the region: the plane is still the whole region's, they just don't move)
+}
+
 void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p) {
     auto clock = std::chrono::steady_clock::now();
     // Alphas and the square Clay Block tip reach into the corners of their square.
@@ -1546,8 +1567,13 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });
         if (verts_.empty()) return;
     }
-    const bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
+    bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
+    const bool planeFromFacing = facing; // (Contact facing: the plane from the contact's side; Trim's normal agreement leaves it the whole region's)
     if (p.contactFacing && verts_.empty()) return;
+    const bool agree = p.planeFacing && type == BrushType::Trim;
+    if (agree) {
+        facing = keepAgreeing(mesh, p, facing) || facing;
+    }
 
     // Trim on a thin Part: the wall behind the skin is protected (keepTrimWalls); on anything else it is the plane it always was.
     bool trimSheet = false;
@@ -1603,7 +1629,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             const uint32_t v = verts_[i * stride];
             float w = brushFalloff(ball ? glm::distance(pos[v], p.center) : brushDistance(p, pos[v]), p.radius, p.focal);
             if (skinOnly && glm::dot(nrm[v], p.viewDir) > 0.0f) w = 0.0f; // (the far wall of a thin Part, inside the ball)
-            if (facing) w *= facing_[i * stride]; // (the plane is the contact side's: the far wall doesn't tilt it)
+            if (planeFromFacing) w *= facing_[i * stride]; // (the plane is the contact side's: the far wall doesn't tilt it)
             acc.normal += glm::dvec3(nrm[v]) * double(w);
             acc.center += glm::dvec3(pos[v]) * double(w);
             acc.weight += w;
@@ -2407,7 +2433,7 @@ void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const 
             d.type = BrushType::Standard, d.center = m.point(p.center), d.viewDir = m.dir(p.viewDir), d.radius = p.radius;
             d.strength = strength * pressure, d.invert = invert, d.focal = p.focal, d.alphaUp = m.dir(p.alphaUp);
             d.copy = m, d.pxPerUnit = p.pxPerUnit;
-            microFacing(p, m, d);
+            microFacing(p, BrushType::Standard, m, d);
             micro_.dab(mesh, bvh, d.type, d.center, d.viewDir, d.radius, d.strength, d.invert, d.focal, d.alphaUp, false, 0.0f, p.alpha, both, glm::vec3(0.0f), d.pxPerUnit);
             inkDab(d);
         }

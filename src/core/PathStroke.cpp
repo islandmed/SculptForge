@@ -142,6 +142,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     base.invert = stroke.invert;
     base.frontFacesOnly = recipe && recipe->frontFacesOnly;
     base.contactFacing = stroke.contactFacing;
+    base.planeFacing = stroke.planeFacing;
     base.facingAngle = stroke.facingAngle;
     base.alpha = &doc.brushAlpha;
     base.alphaUp = up;
@@ -213,7 +214,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
             if (stroke.pressureEnd >= 0.0f && samples.size() > 1)
                 p.pressure = std::clamp(glm::mix(stroke.pressure, stroke.pressureEnd, float(index) / float(samples.size() - 1)), 0.0f, 1.0f);
             p.center = hit.position;
-            if (stroke.contactFacing && glm::length(hit.normal) > 0.0f) p.pickNormal = glm::normalize(hit.normal); // (as the app's pick)
+            if ((stroke.contactFacing || stroke.planeFacing) && glm::length(hit.normal) > 0.0f) p.pickNormal = glm::normalize(hit.normal); // (as the app's pick)
             p.strokeDelta = haveLast ? hit.position - last : glm::vec3(0.0f);
             last = hit.position;
             haveLast = true;

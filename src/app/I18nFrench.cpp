@@ -2470,6 +2470,14 @@ constexpr Entry kFrench[] = {
      "dures."},
     {"View falloff", "Atténuation de vue"},
     {"Contact facing", "Orientation au contact"},
+    {"Trim follows contact",
+     "Trim suit le contact"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "Trim ne coupe que les surfaces orientées comme la surface sous le stylet : la paroi opposée d'une "
+     "rainure ou l'arrière d'une pièce fine reste inchangé, quelle que soit la taille de la brosse. Activé "
+     "par défaut ; les surfaces planes et légèrement courbées sont coupées comme avant."},
     {"Facing angle %.0f", "Angle d'orientation %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.",
      "La surface sous le curseur détermine ce qui se déplace: l'atténuation est mesurée le long de la "

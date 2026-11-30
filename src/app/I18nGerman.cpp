@@ -2439,6 +2439,15 @@ constexpr Entry kGerman[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "Eine harte, saubere Spitzenkante und voller Ebenenzug, für Hard-Surface-Ebenen."},
     {"View falloff", "Ansichtsabfall"},
     {"Contact facing", "Kontaktausrichtung"},
+    {"Trim follows contact",
+     "Trim folgt Kontakt"},
+    {"Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the "
+     "back of a thin part stays as it is, however big the brush. On by default; flat and gently curved "
+     "surfaces cut as before.",
+     "Trim schneidet nur Oberflächen, die wie die Oberfläche unter dem Stift ausgerichtet sind: Die "
+     "gegenüberliegende Wand einer Vertiefung oder die Rückseite eines dünnen Teils bleibt unverändert, "
+     "egal wie groß der Pinsel ist. Standardmäßig aktiviert; flache und leicht gekrümmte Oberflächen "
+     "werden wie zuvor geschnitten."},
     {"Facing angle %.0f", "Ausrichtungswinkel %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.",
      "Die Oberfläche unter dem Zeiger bestimmt, was sich bewegt: Der Abfall wird entlang der "

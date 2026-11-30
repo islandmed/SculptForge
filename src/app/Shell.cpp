@@ -536,6 +536,9 @@ void App::registerShellActions() {
          "of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing "
          "angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. "
          "Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.");
+    flag("draw.trim_follows_contact", "Trim follows contact", nullptr, "Brush", "", &uiPrefs_.trimFollowsContact,
+         "Trim only cuts surface that faces the way the surface under the pen does: a groove's far wall or the back of a "
+         "thin part stays as it is, however big the brush. On by default; flat and gently curved surfaces cut as before.");
     add({"draw.dynamic", "Dynamic", nullptr,
          "Dynamic topology: brushes add triangles where they need detail and remove them "
          "where they don't, so you can pull out horns or fingers without stretching. Detail sets how small the "

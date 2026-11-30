@@ -97,6 +97,10 @@ struct DabParams {
     // `facingAngle` (degrees), none from `facingAngle` on (the back of a thin part). Not on Move (it grabs what it reaches).
     bool contactFacing = false;
     float facingAngle = 180.0f;
+    // Trim only: each vertex's weight follows how much its normal agrees with the contact normal (planeAgree): the surface
+    // facing away from where the pen touches (the far wall of a groove, the back of a thin part) stays, whatever the brush size.
+    // Independent of Contact facing (no falloff along the surface) and of View falloff's Front faces only.
+    bool planeFacing = false;
     // A stamp (Drag Stamp, Slide Stamp: one big dab per drag step) with an alpha also takes the visible surface under
     // its footprint on the view plane, which a surface curving away puts outside the dab's sphere (#174). Not on the
     // many-dab alpha brushes (Dots, Spray), which keep the sphere: a dab there is per-frame hot.
@@ -236,6 +240,16 @@ inline float contactWeight(float facing, float detour, float cosine) {
     const float t = std::clamp((cosine - 0.5f) / 0.366f, 0.0f, 1.0f);
     const float turned = 1.0f - t * t * (3.0f - 2.0f * t);
     return (1.0f - (1.0f - facing) * facingGate(detour)) * (1.0f - turned * facingGate(detour)) * detourShare(detour);
+}
+// Trim's normal agreement (DabParams::planeFacing): a vertex's weight from the cosine of its normal against the contact normal,
+// 1 up to 20 degrees, 0 from 45 degrees on, a smoothstep in the cosine between. Normals across a Trim dab on a sphere or a
+// head differ by less than 20 degrees, so those cut as before; a wall turned 45 degrees or more from where the pen touches
+// (the far side of a cavity) stays. (The brief's 70-90 degrees left the walls of a groove deeper than 40 degrees alone only
+// at 90; the sweep of tests/test_trim_contact_normal.cpp shows what each cone does.)
+constexpr float kAgreeFull = 0.9397f, kAgreeNone = 0.7071f;
+inline float planeAgree(float cosine) {
+    const float t = std::clamp((cosine - kAgreeNone) / (kAgreeFull - kAgreeNone), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
 }
 inline float facingWeight(const glm::vec3& n, const glm::vec3& contact, float angleDeg) {
     const float a = glm::radians(std::clamp(angleDeg, 10.0f, 180.0f));
@@ -748,8 +762,11 @@ private:
     std::vector<uint32_t> facingVerts_, wideVerts_; // (the floods' vertices; the wide one's, before it)
     static constexpr size_t kSurfaceMax = size_t(1) << 21; // (the surface distance's flood: about 15 ms a dab there)
     bool keepFacing(const Mesh& mesh, const BVH& bvh, const DabParams& p, float reach);
+    // Trim's normal agreement (DabParams::planeFacing): multiplies facing_ (or fills it, when Contact facing is off) with
+    // planeAgree and drops the vertices at 0, so the plane's normal and centre and the cut all follow the contact's side.
+    bool keepAgreeing(const Mesh& mesh, const DabParams& p, bool combine);
     // ... on a micro level: copy `m`'s contact hint (contactHint) into `d` (kept for Forge Ink's replays) and the grid's stroke.
-    void microFacing(const DabParams& p, const SymCopy& m, MicroDab& d);
+    void microFacing(const DabParams& p, BrushType type, const SymCopy& m, MicroDab& d);
     std::vector<uint8_t> firstTouch_;
     std::vector<uint32_t> blockFirst_;
     // Move brush: each mirror's vertices and weights (grabMirrors_: where each mirror's run ends, and its
