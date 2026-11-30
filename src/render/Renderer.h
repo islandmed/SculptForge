@@ -397,6 +397,12 @@ public:
         return 0;
     }
     size_t groupErrors(uint32_t id, const Mesh& mesh);
+    // Bits per id of mesh slot `id`'s group buffer (tests): 16 when every id fits, else 32; 0 without groups.
+    int groupBits(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.hasGroups ? (s.groupsSmall ? 16 : 32) : 0;
+        return 0;
+    }
     // Full uploads of mesh slot `id` (tests): a stroke that remeshes must not send the whole Part every frame.
     uint64_t fullUploads(uint32_t id) const {
         for (const MeshSlot& s : slots_)
