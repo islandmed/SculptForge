@@ -1,3 +1,4 @@
 ---
+changed: **Test flow**: T0 now runs a report-only "slop check" on the lines a branch adds (a function grown past 150 lines, a copied 10-line block, a duplicate helper, a TODO without an issue, a new file no test names, a new switch nothing reads); it fails nothing yet. `[t0 full]` is also honoured when a branch is tested merged with its base.
 ---
-Repo tooling only: T0 runs tools/ci/slop_check.py on the branch's added lines (long function, copied block, duplicate helper, TODO without an issue, untested file, dead switch). Report-only for now, with fixtures in ctest (`slop_check`). `[t0 full]` is also honoured when t0-ci tests a branch merged with its base, and then runs every unit case. No app change.
+Tooling only; nothing users see. tools/ci/slop_check.py, its fixtures (the `slop_check` test) and docs/testing-flow.md.
