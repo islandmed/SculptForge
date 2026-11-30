@@ -46,6 +46,7 @@ void App::refreshSymmetryPivot() {
     if (key == symmetryPivotKey_) return;
     symmetryPivotKey_ = key;
     symmetry_.pivot = symmetryPivot(doc_.mesh);
+    symmetry_.frame = doc_.mesh.frame.axes;
 }
 
 Args App::withSymmetryArgs(Args args) {
@@ -476,6 +477,11 @@ void App::drawMaskingSection() {
         ui::HelpText("Front faces only", nullptr,
                      tr("Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away "
                         "stay as they are."),
+                     "Tool > Masking");
+    } else { // the Mask Pen keeps its own, on unless turned off (a stroke through a thin part left the far side masked)
+        ImGui::Checkbox(tr("Front faces only##maskpen"), &uiPrefs_.maskPenFrontFaces);
+        ui::HelpText("Front faces only", nullptr,
+                     tr("The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through."),
                      "Tool > Masking");
     }
     ImGui::SetNextItemWidth(-1);

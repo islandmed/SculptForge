@@ -100,7 +100,7 @@ std::string App::strokeModifierKeysText(StrokeModifier m) const {
 StrokeLatch App::strokeLatch() const {
     const StrokeLatchState& l = strokeLatch_;
     if (l.latch == StrokeLatch::None) return StrokeLatch::None;
-    const bool sameBrush = brush_ == l.brush && doc_.activeBrush == l.custom && paintMode_ == l.paint && !guidesMode_;
+    const bool sameBrush = brush_ == l.brush && doc_.activeBrush == l.custom && paintMode_ == l.paint && !guidesMode_ && !faceGroupMode_;
     return sameBrush && latchToolOk() ? l.latch : StrokeLatch::None;
 }
 

@@ -47,6 +47,7 @@ const FoundingMembers& foundingMembers() {
 }
 
 void App::openSupportPage(const char* source) {
+    if (!kExternalPaymentLinks) return; // (a store build: no membership page; Support.h)
     ++supportPageRequests_;
     const std::string url = supportPageUrl(source);
     if (!interactive()) { // UI tests, renders and demos never start a browser
@@ -271,7 +272,9 @@ void App::drawLanguageBar(const CanvasRect& c) {
         // (English on purpose, whatever the language: someone who can't read the line above can read this one)
         const std::string english = std::string("SculptForge is in ") + languageName(languageBarFor_) +
                                     ". Preferences > Interface > Language changes it.";
-        ImGui::TextDisabled("%s", english.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", english.c_str()); // (wraps: a long language name used to run off the bar and lose its period)
+        ImGui::PopStyleColor();
     }
     ImGui::End();
     if (!open) languageBar_ = false;

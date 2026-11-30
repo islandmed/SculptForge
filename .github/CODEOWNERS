@@ -32,6 +32,8 @@
 # Network, updates, plugins, scripting, AI, MCP, app links (IPC)
 /src/core/NetworkPolicy.*     @islandmed
 /src/core/SelfUpdate.*        @islandmed
+/src/core/MemberKey.*         @islandmed
+/src/core/Ed25519.*           @islandmed
 /src/core/UpdateCheck.*       @islandmed
 /src/core/Plugin.*            @islandmed
 /src/core/Script.*            @islandmed

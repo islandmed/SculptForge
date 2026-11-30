@@ -144,12 +144,13 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
     const AABB box = mesh.bounds();
     if (!box.valid()) return fail("The mesh is empty");
     resolution = std::max(resolution, 4);
-    // The grid as makeVoxelGrid lays it out.
-    const glm::vec3 ext = glm::max(box.extent(), glm::vec3(1e-6f));
-    const float cell = std::max({ext.x, ext.y, ext.z}) / float(resolution);
+    // The grid as makeStableVoxelGrid lays it out (fixed in space: the same lattice for a surface nothing changed).
+    VoxelLattice lattice;
+    voxelLattice(box, resolution, padding, lattice);
+    const float cell = lattice.cell;
     Bricks g;
-    g.dims = glm::ivec3(glm::ceil(ext / cell)) + 1 + 2 * padding;
-    const glm::vec3 origin = box.center() - glm::vec3(g.dims - 1) * 0.5f * cell;
+    g.dims = lattice.dims;
+    const glm::vec3 origin = lattice.origin;
     g.bd = (g.dims + kB - 1) / kB;
     const size_t bricks = size_t(g.bd.x) * size_t(g.bd.y) * size_t(g.bd.z);
     const auto& P = mesh.positions;

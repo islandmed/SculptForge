@@ -313,6 +313,7 @@ FigurePoseResult figurePoseApply(Document& doc) {
             const MeshTransform t = moved ? ops[k]->transform.inSpaceOf(place) : ops[k]->transform;
             TransformSession session;
             if (!session.begin(mesh, w, ops[k]->mirror, t.pivot, -1)) continue;
+            session.towards(moved ? glm::mat3(glm::inverse(place)) * ops[k]->towards : ops[k]->towards);
             session.apply(mesh, t);
             UndoRecord r = session.finish(mesh, bvh, "Figure Pose");
             if (!r.empty()) steps.push_back(std::move(r));

@@ -664,14 +664,24 @@ void App::frameKeyPress() {
     const Uint64 window = Uint64(uiPrefs_.frameDoubleTapMs) * 1000000ull;
     const bool twice = lastFrameKeyNs_ != 0 && now - lastFrameKeyNs_ < window;
     lastFrameKeyNs_ = twice ? 0 : now;
-    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds());
-    else frameActivePart();
+    // Pressed again soon with the view where the last press left it: the same target, tighter; a third press, normal.
+    constexpr Uint64 kTightWindowNs = 1500000000ull;
+    const bool again = framePresses_ > 0 && now - lastFrameNs_ < kTightWindowNs && camera_.target == frameSeenTarget_ &&
+                       camera_.distance == frameSeenDistance_ && camera_.orientation() == frameSeenOrientation_;
+    const bool tight = again && framePresses_ == 1 && !twice;
+    framePresses_ = tight ? 2 : twice ? 0 : 1;
+    lastFrameNs_ = now;
+    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds(), tight);
+    else frameActivePart(tight);
+    frameSeenTarget_ = camera_.target;
+    frameSeenDistance_ = camera_.distance;
+    frameSeenOrientation_ = camera_.orientation();
 }
 
-void App::frameActivePart() {
+void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
-    if (b.valid()) frameView(b);
-    else frameView(sceneBounds());
+    if (b.valid()) frameView(b, tight);
+    else frameView(sceneBounds(), tight);
     noteViewInsideAnotherPart();
 }
 
@@ -952,7 +962,7 @@ void App::drawInputSection() {
         if (ui::Checkbox("Emulate 3 Button Mouse##input.emulate_3_button", &emulate)) uiPrefs_.emulate3Button = emulate;
         ui::HelpAction(*this, "input.emulate_3_button");
     }
-    drawPressureStatus(); // the pen's pressure, with the troubleshooting link (Tablet.cpp)
+    drawPressureStatus("input"); // the pen's pressure, with the troubleshooting link (Tablet.cpp)
     if (mayaStyle()) {
         int zoom = uiPrefs_.mayaZoomHorizontal ? 0 : 1;
         ImGui::TextDisabled("%s", tr("Zoom drag"));
@@ -971,6 +981,31 @@ void App::drawInputSection() {
     ui::HelpText("Invert twist", nullptr,
                  "Roll the view against your fingers when you twist two fingers on a touch screen or trackpad. Off: the "
                  "view rolls with them. A rotation lock (Turntable, X or Z axis) ignores the twist.",
+                 "Preferences > Input");
+    ImGui::TextDisabled("%s", tr("Touch gestures (over the 3D view)"));
+    ui::Checkbox("Two-finger tap undoes##input.touch_tap_undo", &uiPrefs_.touchTapUndo);
+    ui::HelpText("Two-finger tap undoes", nullptr,
+                 "Tap the 3D view with two fingers at once, quickly and without moving them, to undo. Panning, pinching "
+                 "and twisting with two fingers still navigate. Touch screens only. On by default on Android.",
+                 "Preferences > Input");
+    ui::Checkbox("Three-finger tap redoes##input.touch_tap_redo", &uiPrefs_.touchTapRedo);
+    ui::HelpText("Three-finger tap redoes", nullptr,
+                 "Tap the 3D view with three fingers at once, quickly and without moving them, to redo.",
+                 "Preferences > Input");
+    ui::Checkbox("Four-finger tap toggles fullscreen##input.touch_tap_fullscreen", &uiPrefs_.touchTapFullscreen);
+    ui::HelpText("Four-finger tap toggles fullscreen", nullptr,
+                 "Tap the 3D view with four fingers at once, quickly and without moving them, to fill the screen (again: "
+                 "back to a window).",
+                 "Preferences > Input");
+    ui::Checkbox("Three fingers up/down: Size##input.touch_drag_size", &uiPrefs_.touchDragSize);
+    ui::HelpText("Three fingers up/down: Size", nullptr,
+                 "Drag three fingers up on the 3D view to make the brush bigger, down to make it smaller. The drag "
+                 "locks to up and down or to left and right once it starts, so it never changes both.",
+                 "Preferences > Input");
+    ui::Checkbox("Three fingers left/right: Intensity##input.touch_drag_intensity",
+                 &uiPrefs_.touchDragIntensity);
+    ui::HelpText("Three fingers left/right: Intensity", nullptr,
+                 "Drag three fingers right on the 3D view for a stronger brush, left for a weaker one.",
                  "Preferences > Input");
     {
         ImGui::TextDisabled("%s", tr("Two-key window"));

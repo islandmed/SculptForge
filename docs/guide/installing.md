@@ -27,7 +27,7 @@ first time you open it, and how to build it from source.
 
 ## Download
 
-Each link below downloads the newest version. Pick the one for your system:
+Each link below downloads the newest version, and on this website the saved file's name carries the version number. Pick the one for your system:
 
 | System | Download | How to install |
 |---|---|---|
@@ -54,9 +54,22 @@ It is not in an app store, and members get builds first.
    (`arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD) and check it against
    `SHA256SUMS-android.txt`.
 2. Open it from your browser or file manager and allow installs from that app when Android asks.
-3. Each test build is signed with a new key for now, so before installing a newer one, save your sculpts somewhere
-   outside the app (Files / Downloads), uninstall the old SculptForge, then install the new APK. A stable key, so
-   updates install over the old app, is coming.
+3. **One-time note:** from the first release signed with the key below, updates install in place. Coming from an
+   earlier build (signed with a different key), uninstall it once more first (save or export your project before: its
+   Projects folder goes with it).
+
+**Check the signature.** Every release APK is signed with the same certificate. Its SHA-256 fingerprint is
+
+`BF:6A:F8:B2:FB:ED:6A:C2:BB:57:9F:1B:F8:7F:C5:84:32:DC:7F:5D:0D:34:2F:78:BF:CD:36:B6:A4:A5:83:CC`
+
+and you can compare it with the one in the APK on a computer that has the Android SDK build-tools:
+
+```sh
+apksigner verify --print-certs SculptForge-android.apk
+```
+
+The line `V3.0 Signer: certificate SHA-256 digest` must match the fingerprint above, without the colons. If it doesn't, don't
+install the file and tell us on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
 The app checks once a day whether a newer version is out and, if so, shows a banner with a link to this download page;
 it does not install the APK for you. See [Updating](#updating-and-uninstalling) for what the check sends.

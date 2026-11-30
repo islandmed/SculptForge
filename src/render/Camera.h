@@ -51,7 +51,9 @@ public:
     void zoom(float steps);
     // The whole box in view, centred. `area` is the part of the view to fit it into, as fractions of the view's
     // width and height from its top left (x0, y0, x1, y1): the box is fitted to that and centred on it.
-    void frame(const AABB& box, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
+    // pad: the margin round the box (1.1 = 10%; a second F in a row passes kTightFramePad, half of it).
+    static constexpr float kTightFramePad = 1.05f;
+    void frame(const AABB& box, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f), float pad = 1.1f);
 
     // Ray through a window coordinate (origin top-left).
     void screenRay(float x, float y, float width, float height, glm::vec3& origin, glm::vec3& dir) const;
