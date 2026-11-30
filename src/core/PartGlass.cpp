@@ -72,6 +72,7 @@ PartGlass clampedGlass(PartGlass g) {
     g.ior = clampOr(g.ior, kGlassIorMin, kGlassIorMax, d.ior);
     g.depth = clampOr(g.depth, kGlassDepthMin, kGlassDepthMax, d.depth);
     for (int c = 0; c < 3; ++c) g.tint[c] = clampOr(g.tint[c], 0.0f, 1.0f, 1.0f);
+    g.roughness = clampOr(g.roughness, 0.0f, 1.0f, d.roughness);
     return g;
 }
 
@@ -84,6 +85,7 @@ Json glassToJson(const PartGlass& g) {
     for (int c = 0; c < 3; ++c) tint.push(Json(double(s[c])));
     j.set("tint", std::move(tint));
     j.set("depth", double(g.depth));
+    if (g.roughness > 0.0f) j.set("roughness", double(g.roughness)); // (a polished Part writes what slice 1 wrote)
     return j;
 }
 
@@ -93,6 +95,7 @@ bool glassFromJson(const Json& j, PartGlass& out) {
     if (j["transmission"].isNumber()) g.transmission = float(j["transmission"].asNumber());
     if (j["ior"].isNumber()) g.ior = float(j["ior"].asNumber());
     if (j["depth"].isNumber()) g.depth = float(j["depth"].asNumber());
+    if (j["roughness"].isNumber()) g.roughness = float(j["roughness"].asNumber());
     const Json& t = j["tint"];
     if (t.isArray() && t.size() == 3 && t[size_t(0)].isNumber() && t[size_t(1)].isNumber() && t[size_t(2)].isNumber()) {
         const glm::vec3 s(float(t[size_t(0)].asNumber()), float(t[size_t(1)].asNumber()), float(t[size_t(2)].asNumber()));
@@ -100,6 +103,25 @@ bool glassFromJson(const Json& j, PartGlass& out) {
     }
     out = clampedGlass(g);
     return true;
+}
+
+glm::vec2 glassRefractShift(const glm::vec3& point, const glm::vec3& normal, float ior, float thickness, const glm::mat4& proj,
+                            const glm::vec4& viewport) {
+    auto toPixel = [&](const glm::vec3& p) {
+        const glm::vec4 c = proj * glm::vec4(p, 1.0f);
+        if (std::abs(c.w) < 1e-12f) return glm::vec2(0.0f);
+        const glm::vec2 ndc(c.x / c.w, c.y / c.w);
+        return glm::vec2(viewport.x, viewport.y) + (ndc * 0.5f + 0.5f) * glm::vec2(viewport.z, viewport.w);
+    };
+    const bool orthographic = proj[3][3] == 1.0f;
+    // The incoming ray: from the eye to the point (an orthographic view looks straight down -z everywhere).
+    const glm::vec3 in = orthographic ? glm::vec3(0.0f, 0.0f, -1.0f) : (glm::length(point) > 1e-12f ? glm::normalize(point) : glm::vec3(0.0f, 0.0f, -1.0f));
+    const glm::vec3 n = glm::length(normal) > 1e-12f ? glm::normalize(normal) : glm::vec3(0.0f, 0.0f, 1.0f);
+    const float eta = 1.0f / std::clamp(ior, kGlassIorMin, kGlassIorMax);
+    glm::vec3 r = glm::refract(in, n, eta);
+    if (glm::dot(r, r) < 1e-12f) r = in; // (total internal reflection can't happen entering a denser medium; kept for eta >= 1)
+    const glm::vec3 exit = point + r * std::max(thickness, 0.0f);
+    return toPixel(exit) - toPixel(point);
 }
 
 std::vector<size_t> glassDrawOrder(const std::vector<float>& distances) {

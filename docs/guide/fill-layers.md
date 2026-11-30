@@ -38,6 +38,10 @@ roughness and the bumps as they will look in a game engine ([Material painting](
 
 Every layer of the recipe stays editable, and **Undo** removes the whole recipe in one step.
 
+Four more recipes set the Part's own look instead of Fill layers, so they need no texture: **Clear Glass**,
+**Water**, **Diamond** and **Frosted Glass** ([Glass, water and diamond](parts.md#glass-water-and-diamond)). They are
+also in **Render > Materials > This Part > Glass recipe**. Undo takes the look back in one step.
+
 ## Make a Fill layer
 
 **+ Fill Layer** adds a Fill layer in the current colour, covering everything. With it active, the panel shows:
@@ -102,6 +106,11 @@ A recipe is a small text file (`.sfmaterial`) listing the Fill layers, their mat
 active Part's Fill layers with `material_recipe action=save name="My Rust" path=my_rust.sfmaterial` and lay it on
 another Part with `material_recipe path=my_rust.sfmaterial`. The built-in recipes are files of the same kind in
 the source code's `assets/materials` folder.
+
+A glass Part saves its look too: the file is then version 2 of the format, with a `material` object
+(`transmission`, `ior`, `tint`, `thickness_scale`, `roughness`) beside the layers, or alone when the Part has no
+texture. Version 1 files (Fill layers only) are unchanged, and older versions of SculptForge say a version 2 file is
+from a newer SculptForge rather than guessing at it.
 
 ## Material sets: texture sets on sculpts without UVs
 

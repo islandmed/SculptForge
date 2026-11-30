@@ -12,6 +12,7 @@
 
 #include "core/Json.h"
 #include "core/LitSphere.h"
+#include "core/MaterialRecipe.h"
 #include "core/Utf8Path.h"
 #include "core/VertexPaint.h"
 #include "core/Trash.h"
@@ -892,6 +893,20 @@ void App::drawShadingControls() {
     if (!newerMenuRows() && !part.glass.active()) return;
     ImGui::TextDisabled("%s", tr("Glass"));
     ui::Segmented(*this, {"part.glass_off", "part.glass_water", "part.glass_glass", "part.glass_diamond"});
+    // Material Recipes with a "material" (core/MaterialRecipe.h, version 2): Clear Glass, Water, Diamond, Frosted Glass.
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##glass_recipe", tr("Glass recipe"))) {
+        for (const MaterialRecipe& r : builtinMaterialRecipes()) {
+            if (!r.hasMaterial) continue;
+            if (ImGui::Selectable((r.name + "##glass_recipe").c_str())) runCommand("material_recipe", {{"name", r.id}});
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", r.description.c_str());
+        }
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Glass recipe", nullptr,
+                 "Lay a ready-made look on the Part: Clear Glass, Water, Diamond or Frosted Glass (a Material Recipe with a "
+                 "material; your own .sfmaterial files with one apply through Tool > Paint Layers or material_recipe). Undoable.",
+                 "Material > This Part");
     if (!part.glass.active()) return;
     // Live while dragging (the view follows), one undoable command when let go. (The Transmission slider stops at 0.02:
     // at 0 the Part would stop being glass mid-drag and these rows would go; Off is the way back to opaque.)
@@ -901,7 +916,7 @@ void App::drawShadingControls() {
     auto commit = [&](bool withTint) {
         const PartGlass end = part.glass;
         part.glass = start;
-        Args a{{"transmission", double(end.transmission)}, {"ior", double(end.ior)}, {"depth", double(end.depth)}};
+        Args a{{"transmission", double(end.transmission)}, {"ior", double(end.ior)}, {"depth", double(end.depth)}, {"roughness", double(end.roughness)}};
         if (withTint) { // (only when the tint was edited: a hex colour is 8 bits a channel, the slider edits shouldn't round it)
             char hex[16];
             const glm::vec3 s = glm::clamp(linearToSrgb(end.tint), 0.0f, 1.0f) * 255.0f + 0.5f;
@@ -922,8 +937,11 @@ void App::drawShadingControls() {
     ImGui::SetNextItemWidth(-1);
     ImGui::SliderFloat("##glass_ior", &g.ior, kGlassIorMin, kGlassIorMax, tr("Index %.2f"));
     live("Index",
-         "The index of refraction: water 1.33, glass 1.5, diamond 2.42. A higher index mirrors the environment more strongly "
-         "at the edges. The view does not bend what is behind the Part.");
+         "The index of refraction: water 1.33, glass 1.5, diamond 2.42. A higher index bends the scene behind the Part more "
+         "and mirrors the environment more strongly at the edges. Only what is on screen can show through bent.");
+    ImGui::SetNextItemWidth(-1);
+    ImGui::SliderFloat("##glass_roughness", &g.roughness, 0.0f, 1.0f, tr("Roughness %.2f"));
+    live("Roughness", "How frosted the glass is: 0 shows the scene behind sharp, higher blurs it and softens the reflections (Frosted Glass is 0.4).");
     ImGui::SetNextItemWidth(-1);
     ImGui::SliderFloat("##glass_depth", &g.depth, kGlassDepthMin, kGlassDepthMax, tr("Depth %.2f"), ImGuiSliderFlags_Logarithmic);
     live("Depth",

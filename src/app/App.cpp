@@ -1623,6 +1623,7 @@ int App::run() {
         applyViewEffects();
         renderSettings_.materialTint = materialTintFor(doc_.paintColor); // (Color > Colour tints the material)
         renderSettings_.resolutionScale = float(uiPrefs_.viewResolution) / 100.0f; // (#80; only the window's view)
+        renderSettings_.glassRefraction = uiPrefs_.glassRefraction;
         if (perf_.movingNow) // while the view moves, the floor tier draws fewer pixels; full resolution when it stops
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();

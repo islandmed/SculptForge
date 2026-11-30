@@ -201,10 +201,27 @@ render_cell "PBR x glass, four lights" mode=pbr lights=1
 render_cell "flat x glass" mode=flat
 run part_glass preset=diamond
 render_cell "PBR x diamond" mode=pbr
+# Frosted (slice 2): the refracted scene behind the Part blurred by its roughness (the colour copy's mips).
+run part_glass preset=glass roughness=0.5
+render_cell "PBR x frosted glass" mode=pbr
+render_cell "Lit Sphere x frosted glass" mode=lit
+run part_glass preset=glass
 env SF_GLASS_NO_THICKNESS 1
 render_cell "Lit Sphere x glass, no thickness target" mode=lit
 render_cell "PBR x glass, no thickness target" mode=pbr
 env SF_GLASS_NO_THICKNESS 0
+# A driver that can't copy the frame for the refraction (SF_GLASS_NO_REFRACTION): the scene behind seen straight, not nothing.
+env SF_GLASS_NO_REFRACTION 1
+render_cell "PBR x glass, no refraction copy" mode=pbr
+env SF_GLASS_NO_REFRACTION 0
+# A glass Part with Adaptive Detail levels (slice 2: drawMicro takes the glass pass; slice 1 drew it opaque).
+run micro_divide level=3
+wait 0.3
+render_cell "Lit Sphere x glass, Micro level" mode=lit
+render_cell "PBR x glass, Micro level" mode=pbr
+render_cell "flat x glass, Micro level" mode=flat
+run part_glass preset=glass roughness=0.5
+render_cell "PBR x frosted glass, Micro level" mode=pbr
 
 # What the matrix would have caught (see the PBR x Micro cells on 0.12.15): the same cells all pass here.
 expect_value render_coverage > 0.3
