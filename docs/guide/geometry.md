@@ -135,6 +135,11 @@ What happens to your data:
   step. This runs in the background (Auto UV of a few hundred thousand triangles takes several seconds) with a
   progress bar and **Cancel**. Off: the texture is dropped. See [Texture painting](texture-painting.md#uvs-and-geometry).
 - Separate pieces that don't touch stay separate pieces; overlapping ones are merged.
+- **Keep Thin Parts** (on by default): a part thinner than about a voxel (a needle, the tip of a horn or a finger, the
+  edge of a blade) is thickened to about a voxel across instead of breaking into specks or ending short of its tip. A
+  part already thicker than that comes out exactly as without it, and so does a smooth surface. The thickened part is
+  a little fatter than the original, by up to half a voxel all round: raise the **Resolution** to get its real
+  thickness back. Off: thin tips can vanish at low Resolutions. Command: `remesh keep_thin=false`.
 - The new surface is made of even quads (the original's quads are rebuilt, not kept).
 - **Keep Masked** (off by default): masked areas stay exactly where they are, detail included, and only the rest
   is remeshed, right up to the mask's edge. The new surface is joined to the masked area along the mask's edge by a
@@ -157,7 +162,7 @@ Remesh as you sculpt, without going to the palette (#121). On by default in the 
 - press <kbd>Shift</kbd>+<kbd>R</kbd>, or
 - hold <kbd>N</kbd> and click or drag on the background (anywhere off the model).
 
-Either one remeshes the active Part at the **Resolution** above, with **Keep Masked**, **Keep Face Groups** and
+Either one remeshes the active Part at the **Resolution** above, with **Keep Masked**, **Keep Face Groups**, **Keep Thin Parts** and
 **Keep Texture** as set there. It runs in the background with the same progress bar and **Cancel**, so you can keep sculpting; the status bar
 says when it's done and how many triangles the Part has now.
 

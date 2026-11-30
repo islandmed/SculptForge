@@ -1036,6 +1036,8 @@ void App::drawPalette_Tool() {
             }
             ImGui::Checkbox(tr("Keep Face Groups##remesh"), &voxelKeepGroups_); // (its own row: three boxes don't fit a tray)
             ui::HelpText("Keep Face Groups", nullptr, kKeepGroupsHelp, "Tool > Remesh");
+            ImGui::Checkbox(tr("Keep Thin Parts##remesh"), &voxelKeepThin_);
+            ui::HelpText("Keep Thin Parts", nullptr, kKeepThinHelp, "Tool > Remesh");
         }
         drawQuickRemeshContents(); // Quick Remesh, Remesh after each stroke (#121, PanelRetopo.cpp)
     }

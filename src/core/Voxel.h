@@ -98,6 +98,8 @@ void setVoxelCreaseSnap(bool on);
 // quads are dropped and the result is all quads of its own. `progress` (0..1) returning false cancels (empty result).
 // `keepGroups` (Keep Face Groups): each new quad takes the face group of the original surface nearest its centre
 // (transferFaceGroups below), so the groups come through with crisp borders.
+// `keepThin` (Keep thin parts): a part under about a cell thick (a needle, a horn tip, a blade edge) is thickened to about a
+// cell across (kThinReach in VoxelSparse.h) instead of breaking into specks or ending short; anything thicker comes out as without.
 // Parallel and narrow-band throughout: well under a second at the default resolution; run it off the UI thread.
 // Resolutions 32-4096; a remesh that won't fit in the free memory gives an empty result and `error` says what it needs
 // and which Resolution would fit. `allowSwap`: the person agreed to one that is past the free memory but within RAM +
@@ -112,7 +114,7 @@ struct VoxelRemeshNotes {
 };
 Mesh voxelRemesh(const Mesh& mesh, int resolution, std::string* error = nullptr,
                  const std::function<bool(float)>& progress = {}, bool allowSwap = false, bool keepGroups = false,
-                 VoxelRemeshNotes* notes = nullptr);
+                 VoxelRemeshNotes* notes = nullptr, bool keepThin = true);
 // The start of the status line for `notes` ("Resolution 512 keeps fine creases (about 1.2M triangles). ", then
 // "Remeshed to ..."), or "": first, so the number shows when a long message is cut short.
 std::string voxelRemeshNote(const VoxelRemeshNotes& notes);

@@ -635,6 +635,7 @@ constexpr Entry kSpanish[] = {
     {"Decimate", "Diezmar"},
     {"Keep", "Conservar"},
     {"Keep Face Groups", "Mantener grupos de caras"},
+    {"Keep Thin Parts", "Mantener partes finas"},
     {"Keep Masked", "Conservar máscara"},
     {"Follow Face Groups", "Seguir grupos de caras"},
     {"Keep Original", "Conservar original"},

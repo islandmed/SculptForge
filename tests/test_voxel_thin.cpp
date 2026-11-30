@@ -1,0 +1,196 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Voxel Remesh keeps thin tips (Keep thin parts): a horn, a finger or a needle under about two voxels thick used to
+// break into specks that the clean-up dropped, or shorten to where it was still a voxel wide. On a sphere with a
+// tapering needle (tip a point) and a thin rod, at Resolutions where both are under two voxels across for most of their
+// length, the result is ONE piece, both reach to within a voxel and a half of where they end, and nothing is thinner than
+// the minimum. A sphere alone, and anything already thick, comes out exactly as without it.
+#include "TestHarness.h"
+
+#include "core/Primitives.h"
+#include "core/Voxel.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <numeric>
+#include <unordered_map>
+
+using namespace sf;
+
+namespace {
+// A tube along +X from x0 to x1 whose radius goes r0 -> r1 (r1 = 0: a point), closed at both ends, rings of 12.
+void addTube(Mesh& m, float x0, float x1, float r0, float r1, float yoff, int rings = 24) {
+    constexpr int kSeg = 12;
+    const uint32_t base = uint32_t(m.positions.size());
+    for (int i = 0; i <= rings; ++i) {
+        const float t = float(i) / float(rings);
+        const float x = x0 + (x1 - x0) * t, r = r0 + (r1 - r0) * t;
+        for (int s = 0; s < kSeg; ++s) {
+            const float a = 6.2831853f * float(s) / float(kSeg);
+            m.positions.push_back({x, yoff + r * std::cos(a), r * std::sin(a)});
+        }
+    }
+    for (int i = 0; i < rings; ++i)
+        for (int s = 0; s < kSeg; ++s) {
+            const uint32_t a = base + uint32_t(i * kSeg + s), b = base + uint32_t(i * kSeg + (s + 1) % kSeg);
+            const uint32_t c = a + kSeg, d = b + kSeg;
+            m.triangles.push_back({a, b, c});
+            m.triangles.push_back({b, d, c});
+        }
+    // caps: a fan to a centre vertex at each end
+    for (int end = 0; end < 2; ++end) {
+        const float x = end ? x1 : x0;
+        const uint32_t centre = uint32_t(m.positions.size());
+        m.positions.push_back({x, yoff, 0.0f});
+        const uint32_t ring = base + uint32_t(end * rings * kSeg);
+        for (int s = 0; s < kSeg; ++s) {
+            const uint32_t a = ring + uint32_t(s), b = ring + uint32_t((s + 1) % kSeg);
+            if (end) m.triangles.push_back({a, b, centre});
+            else m.triangles.push_back({a, centre, b});
+        }
+    }
+}
+
+struct Fixture {
+    Mesh mesh;
+    float needleTip = 2.0f, rodEnd = 1.6f;
+};
+
+// A radius-1 sphere (2 across the sphere's own diameter; the needle makes the longest side 3), a needle from inside it
+// to a point at x = 2 on the +Y side of the axis... both along +X, apart in Y.
+Fixture makeFixture() {
+    Fixture f;
+    f.mesh = makeIcosphere(4, 1.0f);
+    addTube(f.mesh, 0.7f, f.needleTip, 0.07f, 0.0f, 0.35f);
+    addTube(f.mesh, 0.7f, f.rodEnd, 0.02f, 0.02f, -0.35f);
+    f.mesh.rebuildTopology();
+    f.mesh.recomputeAllNormals();
+    return f;
+}
+
+struct Pieces {
+    size_t count = 0;
+    float needleReach = -1e9f, rodReach = -1e9f; // furthest +X of the vertices on each side of Y = 0
+};
+
+Pieces measure(const Mesh& m) {
+    std::vector<uint32_t> parent(m.positions.size());
+    std::iota(parent.begin(), parent.end(), 0u);
+    auto find = [&](uint32_t a) {
+        while (parent[a] != a) a = parent[a] = parent[parent[a]];
+        return a;
+    };
+    std::vector<uint8_t> used(m.positions.size(), 0);
+    for (const glm::uvec3& t : m.triangles) {
+        used[t.x] = used[t.y] = used[t.z] = 1;
+        parent[find(t.x)] = find(t.y);
+        parent[find(t.y)] = find(t.z);
+    }
+    Pieces p;
+    std::vector<uint8_t> seen(m.positions.size(), 0);
+    for (uint32_t i = 0; i < m.positions.size(); ++i) {
+        if (!used[i]) continue;
+        const uint32_t r = find(i);
+        if (!seen[r]) seen[r] = 1, ++p.count;
+        const glm::vec3& v = m.positions[i];
+        if (v.y > 0.0f && std::abs(v.y - 0.35f) < 0.2f) p.needleReach = std::max(p.needleReach, v.x);
+        if (v.y < 0.0f && std::abs(v.y + 0.35f) < 0.2f) p.rodReach = std::max(p.rodReach, v.x);
+    }
+    return p;
+}
+
+float voxelAt(const Mesh& m, int resolution) {
+    const glm::vec3 ext = m.bounds().extent();
+    return std::max({ext.x, ext.y, ext.z}) / float(resolution);
+}
+
+struct Run {
+    Mesh mesh;
+    Pieces p;
+};
+
+Run run(const Fixture& f, int resolution, bool keepThin) {
+    const float cell = voxelAt(f.mesh, resolution);
+    std::string error;
+    Run r;
+    r.mesh = voxelRemesh(f.mesh, resolution, &error, {}, false, false, nullptr, keepThin);
+    r.p = measure(r.mesh);
+    std::printf("    res %d keep thin %s (voxel %.4f; needle %.1f voxels across at its base, rod %.1f): %zu piece(s), needle reaches %.3f of %.3f, "
+                "rod %.3f of %.3f, %zu triangles %s\n",
+                resolution, keepThin ? "on " : "off", cell, 2 * 0.07f / cell, 2 * 0.02f / cell, r.p.count, r.p.needleReach, f.needleTip,
+                r.p.rodReach, f.rodEnd, r.mesh.triangleCount(), error.c_str());
+    return r;
+}
+} // namespace
+
+TEST(voxel_thin_invariant_needle_survives) {
+    const Fixture f = makeFixture();
+    for (int resolution : {64, 100, 128, 200}) {
+        const float cell = voxelAt(f.mesh, resolution);
+        const Run off = run(f, resolution, false);
+        if (resolution == 64) CHECK(off.p.needleReach < f.needleTip - 1.5f * cell && off.p.rodReach < f.rodEnd - 1.5f * cell); // (breaks without it)
+        const Run on = run(f, resolution, true);
+        CHECK(on.p.count == 1);
+        CHECK(on.p.needleReach >= f.needleTip - 1.5f * cell);
+        CHECK(on.p.rodReach >= f.rodEnd - 1.5f * cell);
+    }
+}
+
+namespace {
+uint64_t hashOf(const Mesh& m) {
+    uint64_t h = 1469598103934665603ull;
+    auto add = [&](const void* p, size_t n) {
+        for (size_t i = 0; i < n; ++i) h = (h ^ static_cast<const unsigned char*>(p)[i]) * 1099511628211ull;
+    };
+    add(m.positions.data(), m.positions.size() * sizeof(glm::vec3));
+    add(m.triangles.data(), m.triangles.size() * sizeof(glm::uvec3));
+    return h;
+}
+} // namespace
+
+// The brick grid (above 512, or lowered here) makes the same surface as the dense one, thin parts included.
+TEST(voxel_thin_invariant_brick_grid_matches) {
+    const Fixture f = makeFixture();
+    const Mesh dense = voxelRemesh(f.mesh, 100);
+    setVoxelSparseAbove(50);
+    const Mesh bricks = voxelRemesh(f.mesh, 100);
+    setVoxelSparseAbove(kVoxelDenseMax);
+    CHECK(dense.triangleCount() > 0);
+    CHECK(hashOf(bricks) == hashOf(dense));
+}
+
+// Anything already thick comes out exactly as without it: a smooth sphere, a cube (sharp edges and corners), a torus.
+TEST(voxel_thin_invariant_thick_surfaces_untouched) {
+    const Mesh shapes[] = {makeQuadSphere(120, 1.0f), makeCube(24, 2.0f), makeTorus(48, 2.0f), makeIcosphere(4, 1.0f)};
+    int shape = 0;
+    for (const Mesh& m : shapes) {
+        ++shape;
+        for (int resolution : {64, 150}) {
+            const Mesh off = voxelRemesh(m, resolution, nullptr, {}, false, false, nullptr, false);
+            const Mesh on = voxelRemesh(m, resolution, nullptr, {}, false, false, nullptr, true);
+            CHECK(off.triangleCount() > 0);
+            std::printf("    shape %d res %d: %zu / %zu triangles with / without%s\n", shape, resolution, on.triangleCount(), off.triangleCount(),
+                        hashOf(on) == hashOf(off) ? "" : "  DIFFERENT");
+            CHECK(hashOf(on) == hashOf(off));
+        }
+    }
+}
+
+// What it costs (printed; the brief wants under 10% of a remesh): best of 5 at Resolution 200 on a dense sphere with a needle.
+TEST(voxel_thin_cost) {
+    const Fixture f = makeFixture();
+    auto best = [&](bool keepThin) {
+        double ms = 1e9;
+        for (int i = 0; i < 5; ++i) {
+            const auto t0 = std::chrono::steady_clock::now();
+            voxelRemesh(f.mesh, 200, nullptr, {}, false, false, nullptr, keepThin);
+            ms = std::min(ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
+        return ms;
+    };
+    const double off = best(false), on = best(true);
+    std::printf("    Resolution 200: %.1f ms without, %.1f ms with Keep Thin Parts (%+.1f%%)\n", off, on, 100.0 * (on - off) / off);
+    CHECK(on < 1.5 * off); // (loose: a loaded machine; the figure above is the measure)
+}

@@ -21,12 +21,18 @@ glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::v
 // The least |distance| (in cells) a sample gets: one exactly on the source (the tip line of a crease on a sample plane, Resolution 2048 of
 // gh#240) is inside or outside by the sign pass, but +0 reads as outside to the surface nets, which made zero-thickness membranes along it.
 constexpr float kOnSurface = 1e-3f;
+// Keep thin parts: a sample the sign test put outside, within kThinReach cells of the source, whose distance to the source plus
+// the depth of its deepest inside neighbour (26 around it) is under kThinSpan cells sits on or beside a part about a cell thick or
+// less (a needle, a horn tip, a blade edge): on a thick surface that sum is the neighbour's offset along the surface normal, at
+// least a cell. It is turned inside, kThinReach - its distance deep, so the part comes out at least about a cell across.
+constexpr float kThinReach = 0.75f, kThinSpan = 0.85f;
 
 struct CreaseReport {
     size_t creases = 0, fine = 0;
     float fineWidth = 0.0f;
     size_t splitCells = 0;   // (surface-nets cells whose surface is more than one piece: two walls touching)
     size_t sealedOpened = 0; // (samples of a crease the wall closing had sealed that the sign test turned outside again)
+    size_t thinKept = 0;     // (samples of a thin part turned inside: Keep thin parts)
 };
 // Which side of triangle `t` the point `p` is on, by the triangle's own plane at the point on it nearest to `p`: > 0 outside
 // (the side its normal points to), < 0 inside.
@@ -42,6 +48,7 @@ bool snapVoxelCreases(Mesh& m, const Mesh& source, const glm::vec3& origin, floa
 // a grid larger than the free memory gives an empty result and `error` says how much it needs (`allowSwap`: unless it
 // is within RAM + the most swap, MemoryTier::NeedsSwap, and the person agreed).
 Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float band, bool checkClosed, std::string* error,
-                        const std::function<bool(float)>& step, bool allowSwap = false, CreaseReport* creases = nullptr);
+                        const std::function<bool(float)>& step, bool allowSwap = false, CreaseReport* creases = nullptr,
+                        bool keepThin = false);
 
 } // namespace sf

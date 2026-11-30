@@ -350,7 +350,8 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
 // `nearestOut`: each sample's nearest triangle (-1: none measured), for snapCreases.
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped,
-                                             std::vector<int32_t>* nearestOut = nullptr, size_t* sealedOpened = nullptr);
+                                             std::vector<int32_t>* nearestOut = nullptr, size_t* sealedOpened = nullptr,
+                                             bool keepThin = false, size_t* thinKept = nullptr);
 
 glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 
@@ -1137,7 +1138,7 @@ std::vector<float> insideDistanceField(const Mesh& mesh, const VoxelGrid& grid, 
 
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped, std::vector<int32_t>* nearestOut,
-                                             size_t* sealedOpened) {
+                                             size_t* sealedOpened, bool keepThin, size_t* thinKept) {
     stopped = false;
     auto stop = [&] { return stopped = true, std::vector<float>{}; };
     static const bool timing = std::getenv("SF_VOXEL_TIMING") != nullptr;
@@ -1567,6 +1568,42 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
             std::vector<uint32_t>().swap(v);
         }
     }
+    // Keep thin parts: a part under about a cell thick (a needle, a horn tip, a blade edge) may have no sample inside it, or one
+    // here and there, so the surface breaks into specks or ends where the last sample is. A sample next to the source that the
+    // sign test put outside, whose distance plus its deepest inside neighbour's depth is under kThinSpan, is turned inside kThinReach - d deep: the part comes out
+    // about a cell across (kThinReach is the reach past its surface). Decided on the signs as they are, then applied.
+    if (keepThin) {
+        const size_t X0 = size_t(dims.x), S0 = X0 * size_t(dims.y);
+        std::vector<std::vector<uint32_t>> rescued(size_t(dims.z));
+        poolFor(size_t(dims.z), [&](size_t zb, size_t ze) {
+            for (size_t z = std::max<size_t>(zb, 1); z < std::min<size_t>(ze, size_t(dims.z) - 1); ++z)
+                for (int y = 1; y + 1 < dims.y; ++y)
+                    for (int x = 1; x + 1 < dims.x; ++x) {
+                        const size_t i = grid.index(x, y, int(z));
+                        if (inside[i] || nearest[i] < 0 || dist2[i] >= kThinReach * kThinReach) continue; // (beside the part, solid or not: the shell touches only some of them)
+                        float deep2 = 0.0f;
+                        for (int dz = -1; dz <= 1; ++dz)
+                            for (int dy = -1; dy <= 1; ++dy)
+                                for (int dx = -1; dx <= 1; ++dx) {
+                                    const size_t j = i + size_t(int64_t(dz) * int64_t(S0) + int64_t(dy) * int64_t(X0) + dx);
+                                    if (j != i && inside[j]) deep2 = std::max(deep2, dist2[j]);
+                                }
+                        if (std::sqrt(dist2[i]) + std::sqrt(deep2) < kThinSpan) rescued[z].push_back(uint32_t(i));
+                    }
+        }, 1);
+        size_t kept = 0;
+        for (auto& v : rescued) {
+            for (uint32_t i : v) {
+                const float reach = std::max(kThinReach - std::sqrt(dist2[i]), kOnSurface);
+                inside[i] = 1;
+                dist2[i] = reach * reach;
+            }
+            kept += v.size();
+            std::vector<uint32_t>().swap(v);
+        }
+        if (thinKept) *thinKept = kept;
+        if (timing) std::fprintf(stderr, "    keep thin: %zu samples turned inside\n", kept);
+    }
     // The late gather: a solid sample 3 from the outside next to one the sign test turned may be half of a straddling
     // pair, so it needs its value too (the small triangles' part; the big ones splatted it already). Rare.
     if (smallCount) {
@@ -1716,7 +1753,7 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
 }
 
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
-                     bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
+                     bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes, bool keepThin) {
     VoxelGrid grid;
     // An open Part (a starter head's neck, an extracted shell): the flood fill would pour in through the opening and
     // leave only a thin, holed shell. Its borders are capped first, on a copy of just the positions and triangles.
@@ -1763,7 +1800,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         std::string why;
         Mesh out;
         try {
-            out = sparseVoxelSurface(mesh, resolution, 4, 3.0f, open, &why, step, allowSwap, &creases);
+            out = sparseVoxelSurface(mesh, resolution, 4, 3.0f, open, &why, step, allowSwap, &creases, keepThin);
         } catch (const std::bad_alloc&) {
             why = "Voxel Remesh at " + std::to_string(resolution) + " ran out of memory; the Part is unchanged. Lower the Resolution";
         }
@@ -1814,7 +1851,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     std::vector<int32_t> nearest;
     size_t sealedOpened = 0;
     const std::vector<float> field = insideDistanceFieldPolled(mesh, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
-                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened);
+                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened, keepThin, &creases.thinKept);
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
     if (!step(0.6f)) return {};
@@ -1985,10 +2022,10 @@ std::string voxelRemeshNote(const VoxelRemeshNotes& notes) {
 }
 
 Mesh voxelRemesh(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
-                 bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
+                 bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes, bool keepThin) {
     if (notes) *notes = {};
     try {
-        return voxelRemeshImpl(source, resolution, error, progress, allowSwap, keepGroups, notes);
+        return voxelRemeshImpl(source, resolution, error, progress, allowSwap, keepGroups, notes, keepThin);
     } catch (const std::bad_alloc&) { // (the grid, the bricks or the surface didn't fit after all: nothing half made)
     } catch (const std::length_error&) {
     }

@@ -643,6 +643,7 @@ constexpr Entry kKorean[] = {
     {"Decimate", "데시메이트"},
     {"Keep", "유지"},
     {"Keep Face Groups", "페이스 그룹 유지"},
+    {"Keep Thin Parts", "얇은 부분 유지"},
     {"Keep Masked", "마스크 영역 유지"},
     {"Follow Face Groups", "페이스 그룹 따르기"},
     {"Keep Original", "원본 유지"},

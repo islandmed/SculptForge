@@ -692,6 +692,7 @@ constexpr Entry kFrench[] = {
     {"Decimate", "Décimer"},
     {"Keep", "Conserver"},
     {"Keep Face Groups", "Conserver les groupes de faces"},
+    {"Keep Thin Parts", "Conserver les parties fines"},
     {"Keep Masked", "Conserver masqué"},
     {"Follow Face Groups", "Suivre les groupes de faces"},
     {"Keep Original", "Conserver l'original"},

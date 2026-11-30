@@ -33,7 +33,9 @@ Run remesh(const crease::Fixture& f, int resolution, bool snap) {
     setVoxelCreaseSnap(snap);
     Run r;
     std::string error;
-    r.mesh = voxelRemesh(f.mesh, resolution, &error);
+    // (Keep Thin Parts off: this measures the crease pass alone, and the fixture's ridge is a thin part that Keep Thin Parts fattens
+    // by design, tests/test_voxel_thin.cpp)
+    r.mesh = voxelRemesh(f.mesh, resolution, &error, {}, false, false, nullptr, false);
     setVoxelCreaseSnap(true);
     const glm::vec3 ext = f.mesh.bounds().extent();
     r.m = crease::measure(f, r.mesh, std::max({ext.x, ext.y, ext.z}) / float(resolution));

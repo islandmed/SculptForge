@@ -132,7 +132,7 @@ void morph(const Bricks& g, std::vector<uint8_t>& flags, Src src, Uniform unifor
 } // namespace
 
 Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float band, bool checkClosed, std::string* error,
-                        const std::function<bool(float)>& step, bool allowSwap, CreaseReport* creases) {
+                        const std::function<bool(float)>& step, bool allowSwap, CreaseReport* creases, bool keepThin) {
     auto fits = [&](size_t need) { // (free memory, or past it with the person's go-ahead and room on swap)
         const MemoryTier tier = classifyMemory(need);
         return tier == MemoryTier::Fits || (allowSwap && tier == MemoryTier::NeedsSwap);
@@ -507,6 +507,41 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
             for (uint64_t i : v) flags[size_t(i)] ^= kInside;
             std::vector<uint64_t>().swap(v);
         }
+    }
+    // Keep thin parts (as in Voxel.cpp): a sample the sign test put outside, next to the source, whose distance plus its deepest inside
+    // neighbour's depth is under kThinSpan, is turned inside kThinReach - d deep. Decided on the signs as they are, then applied.
+    if (keepThin) {
+        std::vector<std::vector<uint64_t>> rescued((g.at.size() + 255) / 256);
+        poolFor(g.at.size(), [&](size_t b0, size_t b1) {
+            std::vector<uint64_t>& out = rescued[b0 / 256];
+            for (size_t i = b0 * kB3; i < b1 * kB3; ++i) {
+                if ((flags[i] & kInside) || nearest[i] < 0 || dist2[i] >= kThinReach * kThinReach) continue;
+                const glm::ivec3 p = g.sample(i);
+                if (!g.inGrid(p) || p.x < 1 || p.y < 1 || p.z < 1 || p.x + 1 >= g.dims.x || p.y + 1 >= g.dims.y || p.z + 1 >= g.dims.z) continue;
+                float deep = 0.0f;
+                for (int dz = -1; dz <= 1; ++dz)
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            if (!dx && !dy && !dz) continue;
+                            const glm::ivec3 q = p + glm::ivec3(dx, dy, dz);
+                            const int64_t j = g.find(q.x, q.y, q.z);
+                            if (j < 0) deep = g.out[g.brickOf(q.x, q.y, q.z)] ? deep : std::max(deep, 3.0f * 3.0f); // (a uniform brick: all inside is deep)
+                            else if (flags[size_t(j)] & kInside) deep = std::max(deep, dist2[size_t(j)]);
+                        }
+                if (std::sqrt(dist2[i]) + std::sqrt(deep) < kThinSpan) out.push_back(i);
+            }
+        }, 256);
+        size_t kept = 0;
+        for (auto& v : rescued) {
+            for (uint64_t i : v) {
+                const float reach = std::max(kThinReach - std::sqrt(dist2[size_t(i)]), kOnSurface);
+                flags[size_t(i)] |= kInside;
+                dist2[size_t(i)] = reach * reach;
+            }
+            kept += v.size();
+            std::vector<uint64_t>().swap(v);
+        }
+        if (creases) creases->thinKept = kept;
     }
     {
         auto storageAt = [&](const glm::ivec3& p) { return g.inGrid(p) ? g.find(p.x, p.y, p.z) : int64_t(-1); };

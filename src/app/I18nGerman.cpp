@@ -687,6 +687,7 @@ constexpr Entry kGerman[] = {
     {"Decimate", "Dezimieren"},
     {"Keep", "Behalten"},
     {"Keep Face Groups", "Flächengruppen behalten"},
+    {"Keep Thin Parts", "Dünne Teile behalten"},
     {"Keep Masked", "Maskiertes behalten"},
     {"Follow Face Groups", "Flächengruppen folgen"},
     {"Keep Original", "Original behalten"},

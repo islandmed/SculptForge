@@ -995,6 +995,7 @@ constexpr Entry kJapanese[] = {
     {"Keep",
      "保持"},
     {"Keep Face Groups", "フェイスグループを保持"},
+    {"Keep Thin Parts", "細い部分を保持"},
     {"Keep Masked",
      "マスク領域を保持"},
     {"Follow Face Groups",

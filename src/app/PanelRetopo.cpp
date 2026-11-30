@@ -482,6 +482,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     job->keepMasked = !keep.empty();
     job->keepTexture = keepTexture_;
     job->keepGroups = voxelKeepGroups_ && doc_.mesh.hasFaceGroups();
+    job->keepThin = voxelKeepThin_;
     job->allowSwap = allowSwap;
     const bool texture = hasTexture(doc_.mesh) && keepTexture_;
     std::promise<bool> promise;
@@ -497,7 +498,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     std::thread([promise = std::move(promise), source = std::move(source), res = job->resolution, allowSwap,
                  progress = job->progress, cancel = job->cancel, result = job->result, error = job->error,
                  note = job->note, lead = job->lead, keep = std::move(keep), texture, keepTexture = keepTexture_,
-                 keepGroups = job->keepGroups]() mutable {
+                 keepGroups = job->keepGroups, keepThin = job->keepThin]() mutable {
         bool ok = false;
         try {
             progress->store(0.02f);
@@ -506,7 +507,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
             *result = voxelRemesh(*source, res, error.get(), [&](float f) {
                 progress->store(0.02f + remeshShare * f);
                 return !cancel->load();
-            }, allowSwap, keepGroups, &notes);
+            }, allowSwap, keepGroups, &notes, keepThin);
             *lead = voxelRemeshNote(notes); // (first on the status line: a long one is cut short)
             ok = result->triangleCount() > 0;
             if (ok && !keep.empty()) { // Keep Masked: the masked part goes back in, joined to the new surface
@@ -612,6 +613,7 @@ void App::pollVoxelRemesh() {
     Args echo{{"resolution", double(job->resolution)}};
     if (job->keepMasked) echo["keep_masked"] = true;
     if (job->keepGroups) echo["keep_groups"] = true;
+    if (!job->keepThin) echo["keep_thin"] = false;
     if (!job->keepTexture && job->note->find("texture") != std::string::npos) echo["keep_texture"] = false;
     consoleEcho("remesh", echo, r);
 }
@@ -783,7 +785,7 @@ void App::drawQuickRemeshContents() {
         "When on, " + (key.empty() ? std::string("the Quick Remesh key (Preferences > Hotkeys)") : key) +
         " remeshes the active Part at the Resolution above, in the background (progress and Cancel here)" +
         (drag.empty() ? std::string(".") : "; so does holding " + drag + " and clicking or dragging on the background.") +
-        " Keep Masked, Keep Face Groups and Keep Texture apply." +
+        " Keep Masked, Keep Face Groups, Keep Thin Parts and Keep Texture apply." +
         (drag.empty() ? std::string() : " Holding " + drag + " and dragging on the model instead refreshes only the stretched triangles under the brush, at the Part's detail (dynamic topology's when it is on), without a remesh of the whole Part.") +
         " Both keys change in Preferences > Hotkeys.";
     ui::HelpText("Quick Remesh", nullptr, help.c_str(), "Tool > Remesh");
