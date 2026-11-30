@@ -1779,6 +1779,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "linked_parts") return double(app_.doc_.linkCount(app_.doc_.activePart)); // (#94: 1 = not linked)
     if (name == "part_moved") return app_.doc_.activePartInfo().moved() ? 1.0 : 0.0;
+    if (name == "array_items") return double(app_.doc_.activePartInfo().array.items()); // (core/PartArray.h: 1 = no array)
     // Primitive settings (core/PrimitiveKit.h): 1 while the active Part is still exactly the primitive Append made.
     if (name == "primitive_fresh") return primitiveFresh(app_.doc_, app_.doc_.activePart) ? 1.0 : 0.0;
     if (name == "primitive_segments") { // (the check first: after undo it finds the settings the mesh matches)

@@ -4000,6 +4000,19 @@ void App::syncScene() {
         scene.back().pbr = renderSettings_.pbr();
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
+        // active (no mask, face group colours or wireframe; dimmed with the other Parts), which also draws them at
+        // twice the frame rate of active ones (64 copies of 1.3M triangles, floor tier).
+        if (s.array.active() && scene.back().visible) {
+            const SceneMesh source = scene.back();
+            const std::vector<glm::mat4> places = arrayPlacements(s.array);
+            for (size_t k = 1; k < places.size(); ++k) {
+                scene.push_back(source);
+                scene.back().active = false;
+                scene.back().overlay = nullptr;
+                scene.back().model = places[k] * source.model; // (moves with the Part while the Gizmo drags it)
+            }
+        }
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.

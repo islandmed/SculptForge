@@ -876,6 +876,7 @@ void App::drawPartsContents() {
         ui::PinControl("Keep original");
     }
     drawBooleanSection();
+    drawArraySection();
     if (fontSmall_) ImGui::PushFont(fontSmall_);
     ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
     if (fontSmall_) ImGui::PopFont();
@@ -1041,6 +1042,182 @@ void App::drawBooleanSection() {
         }
     }
     if (fontSmall_) ImGui::PopFont();
+}
+
+Args App::arrayArgs(const ArraySpec& s) const {
+    auto vec = [](const glm::vec3& v) {
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%g,%g,%g", double(v.x), double(v.y), double(v.z));
+        return std::string(buf);
+    };
+    return {{"rule", std::string(arrayRuleName(s.rule))}, {"count", double(s.count)}, {"axis", std::string(1, char('x' + s.axis))},
+            {"center", vec(s.center)}, {"span", double(s.span)}, {"radius", double(s.radius)}, {"offset", vec(s.offset)},
+            {"grid", vec(glm::vec3(s.grid))}, {"spacing", vec(s.spacing)}, {"turns", double(s.turns)}, {"rise", double(s.rise)}};
+}
+
+// Array (core/PartArray.h): the active Part shown as copies placed by a rule, live until Apply. A row added after 0.14:
+// in the Classic layout only with Preferences > Interface > Show newer menu rows. One row (the rule) until there is an
+// array; then its settings, and Apply / Merge / Remove.
+void App::drawArraySection() {
+    if (!newerMenuRows()) return;
+    static constexpr const char* kPath = "Tool > Parts";
+    Part& part = doc_.activePartInfo();
+    if (!arrayLive_) arrayEdit_ = part.array;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float full = ImGui::GetContentRegionAvail().x;
+    const float half = (full - style.ItemSpacing.x) * 0.5f;
+    const float third = (full - 2.0f * style.ItemSpacing.x) / 3.0f;
+    // A slider held: the view follows (outside undo); let go: one part_array step from where it began.
+    bool commit = false;
+    const auto edited = [&] {
+        if (ImGui::IsItemActivated() && !arrayLive_) arrayBefore_ = part.array;
+        if (ImGui::IsItemEdited()) {
+            if (!arrayLive_) arrayBefore_ = part.array;
+            arrayLive_ = true;
+            clampArraySpec(arrayEdit_);
+            part.array = arrayEdit_;
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+    };
+
+    const char* const rules[] = {tr("None##array_rule"), tr("Radial##array_rule"), tr("Linear##array_rule"),
+                                 tr("Grid##array_rule"), tr("Spiral##array_rule")};
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Array"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    const int rule = int(arrayEdit_.rule);
+    if (ImGui::BeginCombo("##array_rule", rules[rule])) {
+        for (int k = 0; k < 5; ++k)
+            if (ImGui::Selectable(rules[k], k == rule) && k != rule) {
+                if (k == 0) runCommand("part_array_remove");
+                else runCommand("part_array", {{"rule", std::string(arrayRuleName(ArrayRule(k)))}});
+            }
+        ImGui::EndCombo();
+    }
+    ui::PinControl("Array");
+    ui::HelpText("Array", nullptr,
+                 "Copies of the active Part placed by a rule: a ring (Radial), a row (Linear), a Grid or a Spiral. They are "
+                 "drawn from the Part's own mesh, so sculpting it changes every copy and they cost almost no memory. Apply "
+                 "makes them linked Parts; Merge makes one mesh of them all. Each change is one undo step.",
+                 kPath);
+    if (arrayEdit_.rule == ArrayRule::None) return;
+
+    const float size = std::max(doc_.partBounds(doc_.activePart).extent().x, 1e-3f);
+    const float speed = size * 0.005f;
+    ArraySpec& e = arrayEdit_;
+    const bool turning = e.rule == ArrayRule::Radial || e.rule == ArrayRule::Spiral;
+    if (e.rule != ArrayRule::Grid) {
+        ImGui::SetNextItemWidth(turning ? half : -1.0f);
+        tray::SliderInt("##array_count", &e.count, 2, 64, tr("Count %d"), ImGuiSliderFlags_Logarithmic);
+        edited();
+        ui::HelpText("Count", nullptr, "How many items, the Part itself included (Ctrl+click to type up to 1024).", kPath);
+    }
+    if (turning) {
+        // The axis it turns about: X, Y or Z, as three small buttons.
+        ImGui::SameLine();
+        const float w = (ImGui::GetContentRegionAvail().x - 2.0f * style.ItemSpacing.x) / 3.0f;
+        for (int a = 0; a < 3; ++a) {
+            if (a) ImGui::SameLine();
+            const bool on = e.axis == a;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+            const char* labels[] = {"X##array_axis", "Y##array_axis", "Z##array_axis"};
+            if (ImGui::Button(labels[a], ImVec2(w, 0)) && !on) {
+                ArraySpec next = e;
+                next.axis = a;
+                runCommand("part_array", arrayArgs(next));
+            }
+            if (on) ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("The axis the copies turn about (through Centre)"));
+        }
+    }
+    switch (e.rule) {
+    case ArrayRule::Radial:
+        ImGui::SetNextItemWidth(half);
+        ui::SliderInside("##array_span", &e.span, 0.0f, 360.0f, tr("Span %.0f\xc2\xb0"));
+        edited();
+        ui::HelpText("Span", nullptr,
+                     "The angle the copies spread over: 360 makes a closed ring; less puts the last copy at the end of it.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat("##array_radius", &e.radius, speed, -100.0f * size, 100.0f * size, tr("Radius %.3f"));
+        edited();
+        ui::HelpText("Radius", nullptr, "Moves the ring's centre away from the Part, so the ring gets wider.", kPath);
+        break;
+    case ArrayRule::Spiral:
+        ImGui::SetNextItemWidth(third);
+        ui::SliderInside("##array_turns", &e.turns, 0.25f, 8.0f, tr("Turns %.2f"));
+        edited();
+        ui::HelpText("Turns", nullptr, "Whole turns from the first item to the last.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(third);
+        ImGui::DragFloat("##array_rise", &e.rise, speed, -1000.0f * size, 1000.0f * size, tr("Rise %.3f"));
+        edited();
+        ui::HelpText("Rise", nullptr, "How far the last item is from the first along the axis.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat("##array_radius", &e.radius, speed, -100.0f * size, 100.0f * size, tr("Radius %.3f"));
+        edited();
+        ui::HelpText("Radius", nullptr, "Moves the spiral's centre away from the Part, so it gets wider.", kPath);
+        break;
+    case ArrayRule::Linear:
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat3("##array_offset", &e.offset.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Offset", nullptr, "From one item to the next: X, Y, Z in scene units.", kPath);
+        break;
+    case ArrayRule::Grid:
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragInt3("##array_grid", &e.grid.x, 0.1f, 1, 64, "%d");
+        edited();
+        ui::HelpText("Grid", nullptr, "Items along X, Y and Z (up to 1024 in all).", kPath);
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat3("##array_spacing", &e.spacing.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Spacing", nullptr, "From one item to the next along X, Y and Z, in scene units.", kPath);
+        break;
+    case ArrayRule::None: break;
+    }
+    if (turning) {
+        ImGui::SetNextItemWidth(full - ui::ButtonWidth(tr("Origin##array_center")) - style.ItemSpacing.x);
+        ImGui::DragFloat3("##array_center", &e.center.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Centre", nullptr, "A point the axis goes through: X, Y, Z in scene units.", kPath);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(e.center == glm::vec3(0.0f));
+        if (ImGui::Button(tr("Origin##array_center"), ImVec2(-1, 0))) {
+            ArraySpec next = e;
+            next.center = glm::vec3(0.0f);
+            runCommand("part_array", arrayArgs(next));
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Put the centre back at the scene origin"));
+    }
+    if (commit) {
+        part.array = arrayBefore_; // (the step goes from where the drag began)
+        arrayLive_ = false;
+        runCommand("part_array", arrayArgs(arrayEdit_));
+    }
+    // Apply as linked Parts, Merge into one mesh, Remove.
+    if (ImGui::Button(tr("Apply##array"), ImVec2(third, 0))) runCommand("part_array_apply");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("Make the copies Parts: linked to this one (one shared mesh), each where it is shown"));
+    ui::PinControl("Apply##array");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(doc_.linkCount(doc_.activePart) > 1);
+    if (ImGui::Button(tr("Merge##array"), ImVec2(third, 0))) runCommand("part_array_apply", {{"merge", true}});
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr(doc_.linkCount(doc_.activePart) > 1
+                                       ? "This Part shares its mesh with linked Parts: Make Unique first, or Apply"
+                                       : "Merge every copy into this Part's mesh (real geometry: one mesh)"));
+    ui::PinControl("Merge##array");
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Remove##array"), ImVec2(-1, 0))) runCommand("part_array_remove");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("Take the array away (undo brings it back)"));
+    ui::PinControl("Remove##array");
 }
 
 std::string App::partFolderName(uint32_t id) const {
