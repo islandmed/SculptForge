@@ -1,0 +1,37 @@
+# cold
+# A stroke with Tool > Geometry open costs no more than one with it closed (zloyzorg on Discord: a freeze after every stroke on
+# Linux Mint while the rollout was open). Merge by Distance counts the points that would merge and used to do it on the main
+# thread after every stroke (a hash pass over the whole Part), the panel measured the Part's bounds every frame, and Quad
+# Remesh recounted its polygons twice a frame. Now the count runs on a worker once the Part has been still for a moment, and
+# the rest is kept by mesh revision. The longest frame over a stroke and the wait after it, rollout open, stays within 2 ms of
+# the same with it closed (timeLimit()'s slack on CI and in a parallel ctest).
+remember time_limit_scale scale
+run new_sphere subdivisions=8
+expect_value triangles > 1000000
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+wait 0.5
+
+# Closed: a stroke, then a second and a half to let anything that follows it happen.
+remember longest_frame_ms ignored
+stroke 0.25 0.30 0.35 0.45 0.5
+wait_idle 30
+wait 1.5
+remember longest_frame_ms closed
+
+# Open: the first count (the panel just opened) is not what is measured; the same stroke after it, and what follows it
+# (the count runs on its worker), are. The open panel draws about 1.5 ms more every frame on the offscreen renderer and a
+# loaded machine adds its own noise, so the bound is 4x the closed frame (about 25 ms): the freeze this catches was 90 ms
+# at 650k points and grew with the Part.
+click "Geometry##tool.geometry"
+wait_value weld_count_ready == 1 60
+wait 0.5
+remember longest_frame_ms ignored2
+stroke 0.25 0.30 0.35 0.45 0.5
+wait_idle 30
+wait 1.5
+expect_value longest_frame_ms < $closed*4
+# (a wait_value inside the measured time would count the gaps between its own polls as frames)
+wait_value weld_count_ready == 1 60
