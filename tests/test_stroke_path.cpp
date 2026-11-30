@@ -181,6 +181,25 @@ TEST(dab_queue_under_the_limit_is_untouched) {
     CHECK(one.thin(1) == 0 && one.size() == 1);
 }
 
+TEST(stroke_backlog_invariant_large_brushes_keep_their_queue) {
+    // The promise of the 25 ms queue (HardwareTier strokeBacklogMs) over every dab cost (0.05-300 ms) and brush size
+    // (1-2000 px): a brush of 240 px or more keeps exactly the queue it had at 50 ms (its dabs are not thinned harder),
+    // a larger brush never keeps fewer waiting dabs than a smaller one at the same cost, and no brush keeps fewer than
+    // the slow-dab floor (one dab, or kStrokeBacklogMinDabs where dabs are quick).
+    const double tier = 0.025, floorSeconds = 0.15;
+    for (double dab = 0.00005; dab <= 0.3; dab *= 1.25) {
+        size_t previous = 0;
+        for (float radius = 1.0f; radius <= 2000.0f; radius *= 1.1f) {
+            const size_t limit = strokeBacklogLimit(dab, -1, strokeBacklogSecondsFor(radius, tier), 4, floorSeconds);
+            const size_t floor = strokeBacklogLimit(dab, -1, 0.0, 4, floorSeconds);
+            CHECK(limit >= floor && limit >= 1);
+            CHECK(limit >= previous);
+            if (radius >= 240.0f) CHECK(limit == strokeBacklogLimit(dab, -1, 0.05, 4, floorSeconds));
+            previous = limit;
+        }
+    }
+}
+
 TEST(stroke_backlog_keeps_a_heavy_brush_near_the_pointer) {
     // About 50 ms of dabs may wait: a 45 ms dab on a 21M-triangle mesh keeps the floor of 4 (0.9.6 kept 24, a
     // second behind the pointer), a cheap dab keeps hundreds so a fast small brush keeps its spacing.
