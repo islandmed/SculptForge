@@ -24,8 +24,8 @@ struct CanvasRect {
 constexpr float kLibraryTileMin = 48.0f, kLibraryTileMax = 128.0f;
 
 struct UiLayout {
-    int version = 5; // 2: the top shelf has Dynamic; 3: the right shelf has Undo / Redo; 4: the left shelf has the stroke
-                     // popup; 5: the right shelf has Turntable, Ortho, Floor and Flat (older stored layouts get them on load)
+    int version = 6; // 2: the top shelf has Dynamic; 3: the right shelf has Undo / Redo; 4: the left shelf has the stroke
+                     // popup; 5: the right shelf has Turntable, Ortho, Floor and Flat; 6: Micro (older stored layouts get them on load)
     bool shelvesVisible = true, paletteBarVisible = true, leftHanded = false;
     bool leftTrayOpen = false, rightTrayOpen = true;
     bool rightTrayPeek = false; // not saved: on a narrow window the right tray shows only after it was asked for (a tap)

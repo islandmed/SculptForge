@@ -7523,6 +7523,8 @@ constexpr Entry kGerman[] = {
      "Dieser Schlüssel ist nach dem heutigen Tag datiert: Prüfe das Datum dieses Computers."},
     {"Cyclops by fxrtst",
      "Zyklop von fxrtst"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "Zeigt oder verbirgt das Mikrodetail: aus zeichnet die Oberfläche darunter, schneller bei einer großen Stufe. Striche auf einer Mikrostufe warten, solange sie verborgen ist; die Stufe bleibt erhalten."},
 };
 
 } // namespace

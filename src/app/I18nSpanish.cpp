@@ -6659,6 +6659,8 @@ constexpr Entry kSpanish[] = {
      "Esa clave tiene una fecha posterior a hoy: revisa la fecha de este ordenador."},
     {"Cyclops by fxrtst",
      "Cíclope por fxrtst"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "Muestra u oculta el detalle micro: apagado dibuja la superficie que hay debajo, más rápido en un nivel grande. Los trazos sobre un nivel micro esperan mientras está oculto; el nivel se conserva."},
 };
 
 } // namespace

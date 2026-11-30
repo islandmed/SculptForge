@@ -2063,7 +2063,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
                 if (o.id == m.id && o.visible && o.active) first = &o;
             MeshSlot& ms = slot(m.id);
             ms.overlay = first->active ? first->overlay : nullptr;
-            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr);
+            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
         drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model});
     }
@@ -2895,8 +2895,8 @@ void Renderer::drawPatches(const MeshSlot& s, GLenum mode, DrawPart part, GLint 
     if (primBaseLocation >= 0) gl::Uniform1i(primBaseLocation, -1);
 }
 
-void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr) {
-    if (mesh.micro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
+void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr, bool hideMicro) {
+    if (mesh.micro && !hideMicro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
         if (!s.micro) s.micro = std::make_shared<MicroRenderer>();
         s.micro->viewMoving = proxyUsed_; // (the last draw's: the view moving)
         s.micro->cameraMoving = cameraMoved_;

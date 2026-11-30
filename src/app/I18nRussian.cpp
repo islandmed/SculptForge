@@ -7397,6 +7397,8 @@ constexpr Entry kRussian[] = {
      "Дата этого ключа позже сегодняшней: проверьте дату на этом компьютере."},
     {"Cyclops by fxrtst",
      "Циклоп от fxrtst"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "Показать или скрыть микродетали. Выключено: рисуется поверхность под ними, быстрее на большом уровне. Пока микроуровень скрыт, мазки по нему ждут; сам уровень сохраняется."},
 };
 
 } // namespace

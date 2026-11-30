@@ -6532,6 +6532,8 @@ constexpr Entry kKorean[] = {
      "키 날짜가 오늘 이후입니다. 이 컴퓨터의 날짜를 확인하세요."},
     {"Cyclops by fxrtst",
      "사이클롭스 (작: fxrtst)"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "마이크로 디테일을 표시하거나 숨깁니다. 끄면 그 아래 표면을 그려 큰 레벨에서 더 빠릅니다. 숨겨져 있는 동안 마이크로 레벨 위의 스트로크는 대기하며, 레벨 자체는 유지됩니다."},
 };
 
 } // namespace

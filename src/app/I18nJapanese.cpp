@@ -7378,6 +7378,8 @@ constexpr Entry kJapanese[] = {
      "キーの日付が今日より後です。このコンピュータの日付を確認してください。"},
     {"Cyclops by fxrtst",
      "サイクロプス（作：fxrtst）"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "マイクロディテールの表示/非表示：オフにすると下のサーフェスを描画し、大きなレベルでは高速になります。非表示の間はマイクロレベル上のストロークは待機し、レベル自体は保持されます。"},
 };
 
 } // namespace
