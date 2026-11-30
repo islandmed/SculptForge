@@ -858,9 +858,9 @@ private:
               showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1, coarseGroups = -1,
               hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
-              lightCols = -1, lightPos = -1, lightSpot = -1, lightFall = -1, invProj = -1, occLightPos = -1;
+              lightCols = -1, lightPos = -1, lightSpot = -1, lightFall = -1, invProj = -1, occLightPos = -1; // invProj: placed lights and glass
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
-              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1, refract = -1, invProj = -1;
+              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1, refract = -1;
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15), and the
         // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11

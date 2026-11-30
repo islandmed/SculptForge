@@ -608,7 +608,7 @@ uniform vec3 uGlassTint;
 uniform vec3 uProjZ;
 uniform vec4 uRefract;
 uniform mat4 uProj;
-uniform mat4 uInvProj;
+// (uInvProj: declared with the placed lights' uniforms, above)
 uniform sampler2D uBackDepth;
 uniform sampler2D uSceneColor;
 uniform sampler2D uSceneDepth; // the opaque scene's depth (uRefract.x = 2: there; 1: the colour alone)
@@ -1571,7 +1571,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightSpot < 0) p.lightSpot = at("uLightSpot");
     p.lightFall = at("uLightFall[0]");
     if (p.lightFall < 0) p.lightFall = at("uLightFall");
-    p.invProj = at("uInvProj");
+    p.invProj = at("uInvProj"); // (placed lights and the glass pass)
     p.occLightPos = at("uOccLightPos");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
@@ -1604,7 +1604,6 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.glassTint = at("uGlassTint");
     p.projZ = at("uProjZ");
     p.refract = at("uRefract");
-    p.invProj = at("uInvProj");
     // Texture units: groups 1, lit sphere 2, UVs 3, painted texture 4, normal map 5, tangents 6, cluster table 7.
     gl::UseProgram(p.id);
     gl::Uniform1i(at("uGroupIds"), 1);
