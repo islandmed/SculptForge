@@ -1478,6 +1478,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(mirror_all_parts_2880 mirror_all_parts --size 2880x1800)
     sculptforge_ui_test(local_axes_pre_turned_1440 local_axes_pre_turned --size 1440x900) # a head already turned: Set local axes, and the saved axes
     sculptforge_ui_test(local_axes_pre_turned_2880 local_axes_pre_turned --size 2880x1800)
+    sculptforge_ui_test(material_set_1440 material_set --size 1440x900) # a material set on a sphere and a turned cube, and baked to a Fill layer
+    sculptforge_ui_test(material_set_2880 material_set --size 2880x1800)
     sculptforge_ui_test(color_panel_layers_menu_1440 color_panel_layers_menu --size 1440x900)
     sculptforge_ui_test(color_panel_layers_menu_2880 color_panel_layers_menu --size 2880x1800)
     sculptforge_ui_test(color_panel_layers_classic_1440 color_panel_layers_classic --size 1440x900) # off in the Classic layout
