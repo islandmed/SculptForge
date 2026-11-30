@@ -175,7 +175,11 @@ void App::registerGizmoActions() {
     auto mode = [this](GizmoMode m) {
         return [this, m] {
             if (drag_ == Drag::Guide) return;
-            const std::string guides = leaveGuides(); // (the buttons and keys, not setGizmoMode: Guides calls that itself)
+            std::string guides = leaveGuides(); // (the buttons and keys, not setGizmoMode: Guides calls that itself)
+            if (m == GizmoMode::Off) { // Draw: the brushes sculpt again, so the Face group brush ends (the gizmo modes end it in syncFaceGroupMode)
+                const std::string faceGroup = leaveFaceGroup();
+                if (!faceGroup.empty()) guides += guides.empty() ? faceGroup : " and " + faceGroup;
+            }
             setGizmoMode(gizmo_.mode == m && m != GizmoMode::Off ? GizmoMode::Off : m);
             if (!guides.empty()) status_ = "Left " + guides + ". " + status_;
         };
@@ -686,7 +690,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             Symmetry sym = symmetry_;
             if (sym.local) { // the active Part's centre and turn (its own: another Part's mirror is about its own)
                 sym.pivot = symmetryPivot(m);
-                sym.frame = m.localAxes;
+                sym.frame = m.frame.axes;
             }
             const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
             if (!session.begin(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff),

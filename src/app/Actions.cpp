@@ -207,7 +207,9 @@ bool parseSequence(std::string_view text, KeySequence& out) {
     const size_t at = text.find(kThen);
     if (at == std::string_view::npos) return false;
     if (!parseChord(text.substr(0, at), out.first) || !parseChord(text.substr(at + kThen.size()), out.second)) return false;
-    return out.first.key != out.second.key; // two different keys: no double tap
+    // Two different keys, or the very same chord twice (a double tap: a separate press, see handleKey); the same key
+    // with other modifiers (A then Shift+A) is neither.
+    return out.first.key != out.second.key || out.first == out.second;
 }
 
 std::string sequenceText(const KeySequence& s) { return chordText(s.first) + std::string(kThen) + chordText(s.second); }
@@ -391,8 +393,10 @@ bool ActionRegistry::handleKey(SDL_Keycode key, SDL_Keymod mods, bool repeat) {
         if (inTime) {
             // The waiting key then this one; or this key then the waiting one, when the waiting key is still held
             // (V went down before C, both down together: "C then V").
-            const Action* seq = actionForSequence({first, chord});
-            if (!seq && pending_.down) seq = actionForSequence({chord, first});
+            // The same key twice is a double tap: the first press has to be up again (a held key is one press).
+            const bool sameKey = first.key == chord.key;
+            const Action* seq = sameKey && pending_.down ? nullptr : actionForSequence({first, chord});
+            if (!seq && pending_.down && !sameKey) seq = actionForSequence({chord, first});
             if (seq) {
                 pending_ = {}; // the sequence replaces both keys' own actions
                 runAction(seq);
