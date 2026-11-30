@@ -108,6 +108,9 @@
             <li><span class="badge">Member request</span><span class="idea">🎨 Paint &amp; Materials: Glass material (transparent, with IOR, Fresnel and reflection controls, so it can be glass, water or diamond)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🔷 Topology: Relax Surface brush: even out pinched polygons only where you paint, keeping the shape, with a stored shape as the target (Relax, Stack &gt; Surface and Project Detail from a duplicate do it today)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: Classic Quick Menu (right click / Space): X-Ray, cursor and PBR toggles in the free space between the top brush spheres and the Add / Sub row (picture viewed 11-28)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Brush overlay visibility at small sizes: the falloff/value overlay covers the brush circle, so adjusting falloff for fine details is guesswork; make the overlay see-through or offset it (clips viewed 11-29)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">👁️ View &amp; Camera: F key twice: the first press frames as today, a second consecutive press frames tighter (less empty space around the model)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">👁️ View &amp; Camera: F frames only the visible geometry when part of the model is isolated (today it frames the whole object)</span><span class="st">Queued</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Become a member</a></p>
       </div>
@@ -138,6 +141,9 @@
             <tr><td>📦 Files &amp; Pipeline: Blender Bridge: update the base mesh and keep detail layers; shape keys back as layers</td><td class="st">Planned</td></tr>
             <tr><td>🔷 Topology: Manual retopology on the surface: draw polygons, strips, loops</td><td class="st">Planned</td></tr>
             <tr><td>⚡ Performance: Brushes on the graphics card (GPU sculpting)</td><td class="st">Planned</td></tr>
+            <tr><td>🔷 Topology: Keep Masked with a finely detailed mask and a low Resolution: an even seam on the rebuilt side too (no fans)</td><td class="st">Queued</td></tr>
+            <tr><td>🔷 Topology: Quad Remesh with Keep Masked: no folded polygons along the edge of the rebuilt area</td><td class="st">Queued</td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Face group brush: paint groups directly</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Paint brush blend modes (Multiply, Add, Screen, Overlay...)</td><td class="st">Queued</td></tr>
             <tr><td>📱 Android: publish the APK on F-Droid for easier install</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: My Panel, more draggable: Alt+drag any command or UI element into it (some can&#x27;t be dragged yet), and several custom panels, each shown or hidden with its own button</td><td class="st">Queued</td></tr>
@@ -216,7 +222,6 @@
             <tr><td>🖌️ Brushes: Move variants: (1) move without tearing polygons, (2) move only the connected surface, (3) parallel move (rigid translate), (4) elastic move; part of his feedback that Standard/Clay/Crease/Clay Rock feel wrong</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Preview window for the clicked mesh: a small window showing the Part you clicked</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Choose which tray a palette opens in when you click its name in the Classic top bar (it opens in the left tray; he works from the right one)</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Italian interface language (today English, Español, Traditional/Simplified Chinese, Japanese); English makes settings hard for Italian users</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: A general &#x27;Export FBX&#x27; in the File menu next to &#x27;Export FBX for Unreal&#x27; (today the general FBX is only the export_fbx command)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Record button: launch and save a screen recording of the whole app or only the 3D view (timelapse export of the history already exists)</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Scatter / kitbash: insert objects on a surface chosen at random from a predefined list, fitting snugly to each other by their sides or vertices, and following a line you draw with a brush (today: Insert set = manual pick; Tool &gt; Tube &gt; Repeat along curve = one Part, spacing + turn)</td><td class="st">Queued</td></tr>
@@ -307,6 +312,7 @@
             <tr><td>🧩 Parts &amp; Scene: Solidify button: add depth to a flat (single-sided) Part, so Extract can make a flat surface first and thickness comes later</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
             <tr><td>🖌️ Brushes: Higher-resolution, production-ready built-in alphas and brush packs for micro levels (sharper detail, fewer filler brushes)</td><td class="st">Shipped<span class="detail">in 0.13.10</span></td></tr>
             <tr><td>🎨 Paint &amp; Materials: Add your own HDRI environments from the Material panel (a button), not only via a folder in the SCULPTFORGE_HDRI_PATH variable</td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
+            <tr><td>⌨️ Interface: Italian interface language (today English, Español, Traditional/Simplified Chinese, Japanese); English makes settings hard for Italian users</td><td class="st">Shipped<span class="detail">in 0.14.6</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Script-made buttons and panels: a script as a shelf button or a My Panel entry (today no script can add UI; saved scripts run via File &gt; Script &gt; Run script file...)</td><td class="st">Shipped<span class="detail">in 0.13.8</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Python sf.ui: expose the main window&#x27;s native handle (HWND on Windows) so custom PySide dialogs can group with the main window</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Environment variable search path for Python scripts (like SCULPTFORGE_BRUSH_PATH), so scripts can live in shared folders</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
