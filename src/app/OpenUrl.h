@@ -32,6 +32,13 @@ bool launchWith(const std::string& url, const std::vector<std::string>& env, std
 // startup environment.
 bool launch(const std::string& url);
 
+// "Show in the file manager" (NativeDialog.h showInFolder). PATH is always passed as an argument, never through a shell:
+// a file:// URL for the folder on Linux, `open -R PATH` on macOS, explorer's `/select,"PATH"` parameter on Windows.
+// Plain functions so tests/test_open_url.cpp checks paths with spaces, quotes, `;` and non-ASCII on every platform.
+std::string fileUrlOf(const std::string& path);                 // file:// + the UTF-8 path, percent-encoded
+std::vector<std::string> macRevealArgv(const std::string& path); // {"/usr/bin/open", "-R", PATH} (PATH absolute)
+std::string explorerSelectParams(const std::string& path);      // `/select,"C:\a b\c.mp4"`; "" when PATH can't be quoted
+
 // The same URL at most once per `windowSec`: a double click, a key repeat or two handlers for one button.
 class Debounce {
 public:

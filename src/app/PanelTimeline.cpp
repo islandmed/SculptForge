@@ -8,6 +8,7 @@
 // side is core/Timeline.h; Help > Benchmark (proof mode) is in ProofMode.cpp.
 #include "app/App.h"
 #include "ai/VideoEncoder.h"
+#include "app/NativeDialog.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
@@ -17,6 +18,7 @@
 #include "core/Utf8Path.h"
 
 #include <IconsLucide.h>
+#include <imgui_internal.h> // (BringWindowToDisplayFront: the done notice)
 
 #include <algorithm>
 #include <chrono>
@@ -25,6 +27,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 
 namespace sf {
@@ -103,6 +106,16 @@ struct TimelineUiState {
     int timelapseRes = 0; // 0 = 1080p, 1 = 4K
     float timelapseSeconds = 20.0f;
     char timelapsePath[1024] = "";
+    std::string timelapseDir; // the last folder a timelapse was saved to (timeline.json); the default name goes there
+    std::mutex dialogMutex;   // Change... answers from the dialog's thread
+    std::string dialogAnswer;
+    bool dialogAnswered = false;
+    // The finished video: stays (path, Show in the file manager, Copy path) until dismissed with x or Esc.
+    struct Done {
+        bool open = false;
+        std::string path;
+        std::string summary;
+    } done;
     std::unique_ptr<TimelapseJob> job;
 };
 
@@ -117,6 +130,24 @@ std::string fitText(const std::string& text, float width) {
         if (!t.empty()) t.pop_back();
     }
     return t.empty() ? std::string() : t + "...";
+}
+
+// Shortens `text` with "..." in the middle to fit `width`: the folder gives way first, the file name stays whole.
+std::string fitMiddle(const std::string& text, float width) {
+    if (ImGui::CalcTextSize(text.c_str()).x <= width) return text;
+    const size_t cut = text.find_last_of("/\\");
+    std::string head = cut == std::string::npos ? std::string() : text.substr(0, cut);
+    std::string tail = cut == std::string::npos ? text : text.substr(cut);
+    while ((!head.empty() || !tail.empty()) && ImGui::CalcTextSize((head + "..." + tail).c_str()).x > width) {
+        if (!head.empty()) {
+            while (head.size() > 1 && (static_cast<unsigned char>(head.back()) & 0xC0) == 0x80) head.pop_back();
+            head.pop_back(); // (one whole character)
+        } else {
+            tail.erase(0, 1);
+            while (!tail.empty() && (static_cast<unsigned char>(tail.front()) & 0xC0) == 0x80) tail.erase(0, 1);
+        }
+    }
+    return head + "..." + tail;
 }
 
 std::string prefsFile(const std::string& configDir) { return configDir.empty() ? std::string() : configDir + "timeline.json"; }
@@ -135,6 +166,7 @@ void loadPrefs(TimelineUiState& s, const std::string& configDir, bool determinis
     s.record = j["record"].asBool(s.record);
     s.saveHistory = j["save_history"].asBool(s.saveHistory);
     s.compact = j["compact"].asBool(s.compact);
+    if (j["timelapse_dir"].isString()) s.timelapseDir = j["timelapse_dir"].asString();
 }
 
 void savePrefs(const TimelineUiState& s, const std::string& configDir, bool deterministic) {
@@ -144,6 +176,7 @@ void savePrefs(const TimelineUiState& s, const std::string& configDir, bool dete
     j.set("record", s.record);
     j.set("save_history", s.saveHistory);
     j.set("compact", s.compact);
+    if (!s.timelapseDir.empty()) j.set("timelapse_dir", s.timelapseDir);
     std::ofstream f(fsPathOf(prefsFile(configDir)));
     f << j.dump(true);
 }
@@ -278,9 +311,11 @@ bool App::timelapseStep(double budgetSeconds) {
             SDL_Log("%s", failure.c_str());
         } else {
             saved = j.encoder.finish(failure); // (a failure is said once to the log by the encoder)
-            if (saved)
-                status_ = "Timelapse saved: " + j.path + " (" + std::to_string(j.frames) + " frames, " +
-                          std::to_string(j.frames / j.fps) + " s)";
+            if (saved) {
+                const std::string summary = std::to_string(j.frames) + " frames, " + std::to_string(j.frames / j.fps) + " s";
+                status_ = "Timelapse saved: " + j.path + " (" + summary + ")";
+                timelineUi_->done = {true, j.path, summary}; // stays until dismissed (drawTimelapseDone)
+            }
         }
         if (!failure.empty()) {
             status_ = failure;
@@ -352,6 +387,60 @@ int App::runTimelapseCli() {
     return lastCommandOk_ ? 0 : 1;
 }
 
+// The finished timelapse: stays at the bottom of the canvas until dismissed (x, or Esc), so the path is still there
+// after the progress box closes and the status line moves on. Show in the file manager opens its folder with the
+// file selected where the OS allows; Copy path puts the exact path on the clipboard (on the click only).
+void App::drawTimelapseDone() {
+    if (!timelineUi_ || !timelineUi_->done.open || hideUi_ || cleanView_) return;
+    TimelineUiState::Done& d = timelineUi_->done;
+    const float sc = uiScale_;
+    const CanvasRect c = wholeCanvasRect();
+    // Above the strip when it runs along the bottom of the canvas, else above the canvas's bottom edge.
+    const float bottom = !uiPrefs_.timelineTop && timelineStripY_ >= 0.0f ? timelineStripY_ : c.y + c.h;
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, bottom - 14.0f * sc), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.96f);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+    ui::PushRole(theme::Role::Info);
+    const bool began = ImGui::Begin("##timelapse_done", nullptr, flags);
+    ui::PopRole();
+    bool close = false;
+    if (began) {
+        ui::RoleStrip(theme::Role::Info);
+        if (!ImGui::GetTopMostPopupModal()) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        const float width = std::min(520.0f * sc, std::max(240.0f * sc, c.w - 80.0f * sc));
+        ImGui::TextUnformatted(ICON_LC_FILM);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(tr("Timelapse saved"));
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%s)", d.summary.c_str());
+        ImGui::SameLine(width - ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.x);
+        if (ImGui::SmallButton(ICON_LC_X "##timelapse_done.close")) close = true;
+        ui::HelpText("Dismiss", nullptr, "Close this notice (Esc does too).", "Export timelapse");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(fitMiddle(d.path, width).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", d.path.c_str());
+        if (sf::dialogs::canShowInFolder()) {
+#if defined(__APPLE__)
+            const char* show = tr("Show in Finder###timelapse_done.show");
+#elif defined(_WIN32)
+            const char* show = tr("Show in Explorer###timelapse_done.show");
+#else
+            const char* show = tr("Show in Files###timelapse_done.show");
+#endif
+            if (ImGui::Button(show) && !sf::dialogs::showInFolder(d.path))
+                status_ = "Couldn't open the folder of " + d.path;
+            ImGui::SameLine();
+        }
+        if (ImGui::Button(tr("Copy path"))) ImGui::SetClipboardText(d.path.c_str());
+        // Esc closes it like the other notices (not over a dialog, nor while a field is being edited)
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetTopMostPopupModal() && !ImGui::IsAnyItemActive()) close = true;
+    }
+    ImGui::End();
+    if (close) d = {};
+}
+
 void App::drawTimelineUi() {
     // What the strip covers this frame (set where it is drawn below); framing keeps the model clear of it.
     timelineTopInset_ = 0.0f;
@@ -400,12 +489,30 @@ void App::drawTimelineUi() {
         if (!timelapseStep(0.05)) t = Timeline::of(doc_.undo);
         if (!t) return;
     }
+    { // Change... answered (the dialog's thread hands the chosen path over)
+        std::string chosen;
+        {
+            std::lock_guard lock(s.dialogMutex);
+            if (s.dialogAnswered) chosen = std::move(s.dialogAnswer);
+            s.dialogAnswered = false;
+        }
+        if (!chosen.empty()) {
+            std::filesystem::path p = fsPathOf(chosen);
+            if (p.extension().empty()) p += ".mp4";
+            std::snprintf(s.timelapsePath, sizeof s.timelapsePath, "%s", utf8Of(p).c_str());
+            s.timelapseDir = utf8Of(p.parent_path());
+            savePrefs(s, configDir_, uiConfigDeterministic_);
+        }
+    }
     if (s.timelapseDialog) {
         if (!s.timelapsePath[0]) {
             std::filesystem::path p;
             if (!doc_.path.empty()) p = fsPathOf(doc_.path).replace_extension().string() + "-timelapse.mp4";
             else if (const char* v = SDL_GetUserFolder(SDL_FOLDER_VIDEOS)) p = fsPathOf(v) / "sculptforge-timelapse.mp4";
             else p = "sculptforge-timelapse.mp4";
+            std::error_code ec;
+            if (!s.timelapseDir.empty() && std::filesystem::is_directory(fsPathOf(s.timelapseDir), ec))
+                p = fsPathOf(s.timelapseDir) / p.filename(); // the last folder chosen, the default name
             std::snprintf(s.timelapsePath, sizeof s.timelapsePath, "%s", utf8Of(p).c_str());
         }
         ImGui::OpenPopup("###timelapse.export");
@@ -418,8 +525,29 @@ void App::drawTimelineUi() {
         ImGui::RadioButton("4K", &s.timelapseRes, 1);
         ImGui::SetNextItemWidth(200 * uiScale_);
         ImGui::SliderFloat(tr("Length"), &s.timelapseSeconds, 5.0f, 90.0f, "%.0f s");
-        ImGui::SetNextItemWidth(420 * uiScale_);
-        ImGui::InputText(tr("File"), s.timelapsePath, sizeof s.timelapsePath);
+        // Where it goes: the folder and file name (shortened in the middle, the full path in the tooltip) and Change...
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(tr("Save to"));
+        ImGui::SameLine();
+        const float changeW = ImGui::CalcTextSize(tr("Change...")).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        const float pathW = std::max(160.0f * uiScale_, 420.0f * uiScale_ - ImGui::CalcTextSize(tr("Save to")).x -
+                                                              changeW - 2.0f * ImGui::GetStyle().ItemSpacing.x);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(fitMiddle(s.timelapsePath, pathW).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", s.timelapsePath);
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Change..."))) {
+            static const SDL_DialogFileFilter kVideo[] = {{"MP4 video", "mp4"}};
+            sf::dialogs::saveFile(
+                [](void* userdata, const char* const* files, int) {
+                    wakeMainLoop();
+                    auto* st = static_cast<TimelineUiState*>(userdata);
+                    std::lock_guard lock(st->dialogMutex);
+                    st->dialogAnswer = files && files[0] ? files[0] : "";
+                    st->dialogAnswered = !st->dialogAnswer.empty();
+                },
+                &s, window_, kVideo, 1, s.timelapsePath);
+        }
         if (ImGui::Button(tr("Export"))) {
             const bool k4 = s.timelapseRes == 1;
             startTimelapse(s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, s.timelapseSeconds, 30);

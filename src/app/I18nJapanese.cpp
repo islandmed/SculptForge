@@ -7376,6 +7376,14 @@ constexpr Entry kJapanese[] = {
      "キーが無効です。ウェルカムメールのキーをすべて貼り付けるか、そのメールに返信してください。"},
     {"That key is dated after today: check this computer's date.",
      "キーの日付が今日より後です。このコンピュータの日付を確認してください。"},
+    {"Save to", "保存先"},
+    {"Change...", "変更..."},
+    {"Timelapse saved", "タイムラプスを保存しました"},
+    {"Show in Finder", "Finderで表示"},
+    {"Show in Explorer", "エクスプローラーで表示"},
+    {"Show in Files", "ファイルで表示"},
+    {"Dismiss", "閉じる"},
+    {"Close this notice (Esc does too).", "この通知を閉じます(Escでも閉じます)。"},
 };
 
 } // namespace

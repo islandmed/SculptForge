@@ -10,10 +10,18 @@
 #include <cstring>
 #include <mutex>
 
-#ifdef __ANDROID__
-#include <chrono>
 #include <filesystem>
+#include <thread>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <spawn.h>
+#include <sys/wait.h>
+extern char** environ;
+#elif defined(_WIN32)
+#include <windows.h>
+
+#include <shellapi.h>
 #endif
 
 namespace sf::dialogs {
@@ -26,6 +34,7 @@ std::atomic<int> g_lastKind{int(Kind::None)};
 std::mutex g_mutex;
 std::string g_answer;
 bool g_haveAnswer = false;
+std::string g_revealed; // under g_mutex
 
 const char* kindName(Kind k) {
     switch (k) {
@@ -156,7 +165,64 @@ void setScripted(bool on) {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_answer.clear();
         g_haveAnswer = false;
+        g_revealed.clear();
     }
+}
+
+std::string lastRevealed() {
+    std::lock_guard lock(g_mutex);
+    return g_revealed;
+}
+
+bool canShowInFolder() {
+#ifdef __ANDROID__
+    return false;
+#else
+    return true;
+#endif
+}
+
+bool showInFolder(const std::string& path) {
+    if (path.empty() || !canShowInFolder()) return false;
+    if (suppressed()) { // a test or the offscreen driver: no file manager opens; the path is what a test asserts
+        {
+            std::lock_guard lock(g_mutex);
+            g_revealed = path;
+        }
+        intercept(Kind::Url, nullptr, nullptr);
+        SDL_Log("  (show in folder: %s)", path.c_str());
+        return true;
+    }
+    std::error_code ec;
+    const std::filesystem::path abs = std::filesystem::absolute(std::filesystem::path(std::u8string(path.begin(), path.end())), ec);
+    if (ec) return false;
+    const std::u8string u8 = abs.u8string();
+    const std::string full(u8.begin(), u8.end());
+#if defined(__APPLE__)
+    const std::vector<std::string> argv = opener::macRevealArgv(full);
+    std::vector<char*> a;
+    for (const std::string& s : argv) a.push_back(const_cast<char*>(s.c_str()));
+    a.push_back(nullptr);
+    pid_t pid = 0;
+    if (posix_spawn(&pid, a[0], nullptr, nullptr, a.data(), environ) != 0) return false;
+    std::thread([pid] { // `open` returns at once: reap it
+        int status = 0;
+        waitpid(pid, &status, 0);
+    }).detach();
+    return true;
+#elif defined(_WIN32)
+    const std::string params = opener::explorerSelectParams(full);
+    if (params.empty()) return false;
+    const int n = MultiByteToWideChar(CP_UTF8, 0, params.c_str(), -1, nullptr, 0);
+    if (n <= 0) return false;
+    std::wstring wide(size_t(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, params.c_str(), -1, wide.data(), n);
+    // explorer.exe gets the path as its parameter (no cmd.exe, no shell string); it selects the file in its folder.
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"explorer.exe", wide.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
+#else
+    const std::u8string dir = abs.parent_path().u8string();
+    return openUrl(opener::fileUrlOf(std::string(dir.begin(), dir.end())).c_str());
+#endif
 }
 
 void answerNext(std::string path) {

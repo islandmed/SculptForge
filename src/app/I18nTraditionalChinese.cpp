@@ -6163,6 +6163,14 @@ constexpr Entry kTraditionalChinese[] = {
      "該金鑰無效。請貼上歡迎信中的完整金鑰，或直接回覆該信件。"},
     {"That key is dated after today: check this computer's date.",
      "該金鑰的日期在今天之後：請檢查這台電腦的日期。"},
+    {"Save to", "儲存到"},
+    {"Change...", "變更..."},
+    {"Timelapse saved", "縮時影片已儲存"},
+    {"Show in Finder", "在 Finder 中顯示"},
+    {"Show in Explorer", "在檔案總管中顯示"},
+    {"Show in Files", "在「檔案」中顯示"},
+    {"Dismiss", "關閉"},
+    {"Close this notice (Esc does too).", "關閉此通知(按 Esc 也可以)。"},
 };
 
 } // namespace

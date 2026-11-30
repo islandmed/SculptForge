@@ -6165,6 +6165,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "该密钥无效。请粘贴欢迎邮件中的完整密钥，或回复该邮件。"},
     {"That key is dated after today: check this computer's date.",
      "该密钥的日期在今天之后：请检查这台电脑的日期。"},
+    {"Save to", "保存到"},
+    {"Change...", "更改..."},
+    {"Timelapse saved", "延时视频已保存"},
+    {"Show in Finder", "在访达中显示"},
+    {"Show in Explorer", "在资源管理器中显示"},
+    {"Show in Files", "在“文件”中显示"},
+    {"Dismiss", "关闭"},
+    {"Close this notice (Esc does too).", "关闭此通知(按 Esc 也可以)。"},
 };
 
 } // namespace
