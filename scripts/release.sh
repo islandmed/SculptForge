@@ -1259,35 +1259,27 @@ PY
 step_aur() {
     release_ready
     on_main
-    local sum
+    local sum pin iver isum pk=packaging/arch/PKGBUILD
     sum=$(tarball_sha)
-    if grep -q "^pkgver=$V\$" packaging/arch/PKGBUILD && grep -qF "'$sum'" packaging/arch/PKGBUILD; then
-        ok "packaging/arch/PKGBUILD already builds $V ($sum)"
+    # the Dear ImGui archive this release pins: the PKGBUILD must name the same version and checksum (the tag's patches fit only that one)
+    pin=$(python3 -I tools/release/aur_pkgbuild.py pin cmake/Fetch.cmake) ||
+        die "cmake/Fetch.cmake has no readable SF_PIN_imgui pin" "fix the pin or tools/release/aur_pkgbuild.py, commit, run again"
+    read -r iver isum <<<"$pin"
+    aur_current() { grep -q "^pkgver=$V\$" $pk && grep -qF "'$sum'" $pk && grep -q "^_imgui=$iver\$" $pk && grep -qF "'$isum'" $pk; }
+    if aur_current; then
+        ok "packaging/arch/PKGBUILD already builds $V ($sum, Dear ImGui $iver)"
         aur_push
         return
     fi
-    python3 - "$V" "$sum" <<'PY'
-import re, sys
-v, s = sys.argv[1], sys.argv[2]
-p = "packaging/arch/PKGBUILD"
-t = open(p, encoding="utf-8").read()
-t = re.sub(r"^pkgver=.*$", f"pkgver={v}", t, count=1, flags=re.M)
-t = re.sub(r"^pkgrel=.*$", "pkgrel=1", t, count=1, flags=re.M)
-t = re.sub(r"^sha256sums=\('[0-9a-f]{64}'", f"sha256sums=('{s}'", t, count=1, flags=re.M)
-# the Dear ImGui archive the release pins (cmake/Fetch.cmake): the PKGBUILD names the same version and checksum
-m = re.search(r"SF_PIN_imgui\s+\S+/tags/v([0-9.]+)\.tar\.gz\s+([0-9a-f]{64})", open("cmake/Fetch.cmake", encoding="utf-8").read())
-if m:
-    t = re.sub(r"^_imgui=.*$", f"_imgui={m.group(1)}", t, count=1, flags=re.M)
-    t = re.sub(r"(^sha256sums=\('[0-9a-f]{64}'\s*)'[0-9a-f]{64}'", rf"\g<1>'{m.group(2)}'", t, count=1, flags=re.M)
-open(p, "w", encoding="utf-8").write(t)
-PY
-    grep -q "^pkgver=$V\$" packaging/arch/PKGBUILD && grep -qF "'$sum'" packaging/arch/PKGBUILD ||
-        die "couldn't update packaging/arch/PKGBUILD" "set pkgver=$V, pkgrel=1 and the first sha256sums entry to $sum by hand, commit, run again"
+    python3 -I tools/release/aur_pkgbuild.py sync $pk "$V" "$sum" cmake/Fetch.cmake ||
+        die "couldn't update packaging/arch/PKGBUILD" "set pkgver=$V, pkgrel=1, the first sha256sums entry to $sum, _imgui=$iver and its checksum $isum by hand, commit, run again"
+    aur_current ||
+        die "packaging/arch/PKGBUILD still doesn't name $V, $sum, Dear ImGui $iver" "set pkgver=$V, pkgrel=1, the first sha256sums entry to $sum, _imgui=$iver and its checksum $isum by hand, commit, run again"
     (cd packaging/arch && makepkg --printsrcinfo > .SRCINFO) || die "makepkg --printsrcinfo failed" "run it in packaging/arch by hand, commit, run again"
     git add packaging/arch/PKGBUILD packaging/arch/.SRCINFO
     commit -m "AUR PKGBUILD builds $V"
     push_main
-    ok "PKGBUILD at $V, source checksum $sum (computed here)"
+    ok "PKGBUILD at $V, source checksum $sum (computed here), Dear ImGui $iver"
     aur_push
 }
 
