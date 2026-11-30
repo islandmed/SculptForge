@@ -1123,7 +1123,9 @@ glm::vec4 App::freeCanvasArea() const {
     return glm::vec4(0.0f, (top - c.y) / c.h, 1.0f, (bottom - c.y) / c.h);
 }
 
-void App::frameView(const AABB& box) { camera_.frame(box, freeCanvasArea()); }
+void App::frameView(const AABB& box, bool tight) {
+    camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+}
 
 void App::canvasRay(float x, float y, glm::vec3& origin, glm::vec3& dir) const {
     const CanvasRect c = canvasRect();

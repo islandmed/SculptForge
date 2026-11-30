@@ -664,14 +664,24 @@ void App::frameKeyPress() {
     const Uint64 window = Uint64(uiPrefs_.frameDoubleTapMs) * 1000000ull;
     const bool twice = lastFrameKeyNs_ != 0 && now - lastFrameKeyNs_ < window;
     lastFrameKeyNs_ = twice ? 0 : now;
-    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds());
-    else frameActivePart();
+    // Pressed again soon with the view where the last press left it: the same target, tighter; a third press, normal.
+    constexpr Uint64 kTightWindowNs = 1500000000ull;
+    const bool again = framePresses_ > 0 && now - lastFrameNs_ < kTightWindowNs && camera_.target == frameSeenTarget_ &&
+                       camera_.distance == frameSeenDistance_ && camera_.orientation() == frameSeenOrientation_;
+    const bool tight = again && framePresses_ == 1 && !twice;
+    framePresses_ = tight ? 2 : twice ? 0 : 1;
+    lastFrameNs_ = now;
+    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds(), tight);
+    else frameActivePart(tight);
+    frameSeenTarget_ = camera_.target;
+    frameSeenDistance_ = camera_.distance;
+    frameSeenOrientation_ = camera_.orientation();
 }
 
-void App::frameActivePart() {
+void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
-    if (b.valid()) frameView(b);
-    else frameView(sceneBounds());
+    if (b.valid()) frameView(b, tight);
+    else frameView(sceneBounds(), tight);
     noteViewInsideAnotherPart();
 }
 

@@ -1749,6 +1749,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Origin tools in the Gizmo panel and the Classic frame keys (tests/ui/origin_frame.sfui).
     sculptforge_ui_test(origin_frame_1440 origin_frame --size 1440x900)
     sculptforge_ui_test(origin_frame_2880 origin_frame --size 2880x1800)
+    # F twice frames tighter (tests/ui/frame_twice_tighter.sfui).
+    sculptforge_ui_test(frame_twice_tighter_1440 frame_twice_tighter --size 1440x900)
+    sculptforge_ui_test(frame_twice_tighter_2880 frame_twice_tighter --size 2880x1800)
     # #175's Preferences row in three languages at 1440 and 2880 px (tests/ui/slide_rotate_prefs.sfui).
     sculptforge_ui_test(slide_rotate_prefs_1440 slide_rotate_prefs --size 1440x900)
     sculptforge_ui_test(slide_rotate_prefs_2880 slide_rotate_prefs --size 2880x1800)

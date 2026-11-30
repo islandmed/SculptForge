@@ -2529,7 +2529,7 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
-    void frameView(const AABB& box); // camera_.frame into freeCanvasArea()
+    void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
     ShellGeometry shellGeometry() const; // every shell region for the current window (console rect, trays...)
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
@@ -3341,13 +3341,20 @@ private:
     void keyNavStep(const std::string& id);   // notes a press of a pan or zoom key
     int measureKeyNavStep(bool& draw); // --measure-key-nav, once a loop pass: -1 running, else the exit code
     void updateKeyNav(float dt);              // once a frame: the held ones keep moving the view
-    void frameActivePart();
+    void frameActivePart(bool tight = false);
     void noteViewInsideAnotherPart();                // after Frame: the camera sits inside another Part (an eye in its head)
     void notePressOnAnotherPart(float x, float y);   // a press the brush ignored because another Part is under it
     uint64_t pressHintKey_ = 0;                      // ... (active Part id << 32 | the other's) it last said, and when:
     Uint64 pressHintNs_ = 0;                         //     once per pair per half minute, orbiting over Parts is normal
     void frameKeyPress(); // F: the active Part, twice quickly the scene (Classic sculpting keys, several Parts)
     Uint64 lastFrameKeyNs_ = 0;
+    // A second F within 1.5 s with the camera where the first left it frames the same target with half the margin; the
+    // third goes back to the normal one (frameKeyPress).
+    Uint64 lastFrameNs_ = 0;
+    int framePresses_ = 0;
+    glm::vec3 frameSeenTarget_{0.0f};
+    float frameSeenDistance_ = 0.0f;
+    glm::quat frameSeenOrientation_{1.0f, 0.0f, 0.0f, 0.0f};
     void originMove(const char* which); // Gizmo Origin tools (Gizmo.cpp)
     // Focus Detail (prototype, FocusDetailApp.cpp): open a .sfdetail file; once a frame, the camera and brush.
     bool openFocusDetail(const std::string& path); // false: refused (status_ says why)
