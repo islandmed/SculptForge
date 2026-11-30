@@ -155,7 +155,7 @@ TEST(paint_brush_blend_modes_vertex_results) {
     CHECK(a.colors == b.colors);
 }
 
-TEST(paint_brush_blend_modes_keep_shape_symmetry_and_mask) {
+TEST(paint_brush_blend_modes_keep_shape_symmetry_and_mask_invariant) {
     // The promises a colour brush makes in every mode: the shape never moves, X symmetry paints both sides the same, a masked
     // vertex keeps its colour, and the colour stays inside the displayable range.
     for (int mode = 0; mode < kBlendModeCount; ++mode) {
