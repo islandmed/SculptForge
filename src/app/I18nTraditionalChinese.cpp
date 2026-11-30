@@ -2379,6 +2379,7 @@ constexpr Entry kTraditionalChinese[] = {
     // --- PanelMasking.cpp (tools/i18n/coverage.py) ---
     {"Shapes", "形狀"},
     {"Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away stay as they are.", "Lasso Mask、Rectangle Mask 與 Circle Mask 只遮罩面向你的部分: 遠側與背向的摺痕維持原狀。"},
+    {"The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through.", "Mask Pen 只遮罩面向你的部分: 薄部件的遠側維持原狀。取消勾選可穿透繪製。"},
     {"Mask by", "遮罩依據"},
     {"By peaks", "依凸起"},
     {"Mask ridges, peaks and sharp edges (replaces the mask; uses the mask strength)",

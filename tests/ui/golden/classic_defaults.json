@@ -225,6 +225,7 @@
     "remeshAfterStroke": false,
     "alongNormal": "invert_key",
     "connectedOnly": false,
+    "maskPenFrontFaces": true,
     "viewFalloff": false,
     "contactFacing": false,
     "facingAngle": 180,

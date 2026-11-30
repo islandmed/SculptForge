@@ -549,7 +549,7 @@ App::DabSettings App::dabSettings() const {
     st.pressureSize = pressureSizeOn();
     st.pressureStrength = pressureStrengthOn();
     st.invert = strokeInvert_;
-    st.frontFacesOnly = frontFacesOnly_;
+    st.frontFacesOnly = strokeMask_ ? uiPrefs_.maskPenFrontFaces : frontFacesOnly_; // (the Mask Pen has its own, on by default)
     st.connectedOnly = uiPrefs_.connectedOnly;
     st.viewFalloff = uiPrefs_.viewFalloff;
     st.contactFacing = uiPrefs_.contactFacing;

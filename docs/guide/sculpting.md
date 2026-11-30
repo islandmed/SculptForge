@@ -246,7 +246,7 @@ a million vertices takes about 10 ms, and about 16 ms with Connected only.
 | <kbd>Alt</kbd> | Inverts the brush for this stroke (see the table of brushes). For Move, Tendril, Elastic Tendril and KelvinGrab, which have nothing to invert, it moves the surface along the normal instead (below). |
 | <kbd>Shift</kbd> (before the stroke) | Smooths with the Smooth brush, whatever brush is active, at Smooth's own Intensity (or uses your [Shift brush](#shift-and-ctrl-brushes)). With the Paint brush active, <kbd>Shift</kbd> still smooths the shape. |
 | <kbd>Shift</kbd> (after the stroke started) | Draws a straight line from where you pressed <kbd>Shift</kbd>, snapped to 45 degree steps on screen. Let go of <kbd>Shift</kbd> to carry on freehand. |
-| <kbd>Ctrl</kbd> | Paints a mask instead of sculpting; <kbd>Ctrl</kbd>+<kbd>Alt</kbd> erases it. A <kbd>Ctrl</kbd>+click without dragging blurs the mask (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click sharpens it). See [Masking](masking.md). With a [Ctrl brush](#shift-and-ctrl-brushes) set, <kbd>Ctrl</kbd> on the model sculpts with it instead. |
+| <kbd>Ctrl</kbd> | Paints a mask instead of sculpting; <kbd>Ctrl</kbd>+<kbd>Alt</kbd> erases it. A <kbd>Ctrl</kbd>+click without dragging blurs the mask (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click sharpens it). The stroke masks only the side facing you (**Tool > Masking > Front faces only**, on by default). See [Masking](masking.md). With a [Ctrl brush](#shift-and-ctrl-brushes) set, <kbd>Ctrl</kbd> on the model sculpts with it instead. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> | Visibility gestures: isolate, hide and show face groups. See [Face Groups and visibility](face-groups.md). |
 
 ### Shift and Ctrl brushes
@@ -440,7 +440,7 @@ the **Stroke** tile on the left shelf. The top row holds the stroke types, then 
 |---|---|---|
 | **Add** / **Sub** | Brushes add to or subtract from the surface (the same switch as Add / Sub on the top shelf). | <kbd>Alt</kbd> (<kbd>Ctrl</kbd> in the Blender and Maya styles) |
 | **Smooth** | Strokes smooth. | <kbd>Shift</kbd> |
-| **Mask** | Strokes paint the mask (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
+| **Mask** | Strokes paint the mask on the side facing you (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
 | **Select** | Strokes draw the selection (hide) shape. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> |
 
 The keys are the ones your input style (**Edit > Preferences > Input > Style**) uses; each tile's corner shows them.

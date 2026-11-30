@@ -99,6 +99,8 @@ struct UiPrefs {
     int alongNormal = 0;
     // Brush falloff options (from the discussions): Connected only, View falloff (App::connectedOnly_ / viewFalloff_).
     bool connectedOnly = false;
+    // Mask Pen (the Ctrl-held mask brush): Front faces only, ON unless the user saved otherwise (App::dabSettings).
+    bool maskPenFrontFaces = true;
     bool viewFalloff = false;
     // Contact facing (DabParams::contactFacing): the surface under the cursor decides what moves; the angle, degrees.
     bool contactFacing = false;

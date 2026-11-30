@@ -478,6 +478,11 @@ void App::drawMaskingSection() {
                      tr("Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away "
                         "stay as they are."),
                      "Tool > Masking");
+    } else { // the Mask Pen keeps its own, on unless turned off (a stroke through a thin part left the far side masked)
+        ImGui::Checkbox(tr("Front faces only##maskpen"), &uiPrefs_.maskPenFrontFaces);
+        ui::HelpText("Front faces only", nullptr,
+                     tr("The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through."),
+                     "Tool > Masking");
     }
     ImGui::SetNextItemWidth(-1);
     if (float k = uiPrefs_.maskDarkness; ui::SliderInside("##maskdarkness", &k, 0.0f, 1.0f, "Mask Darkness %.2f"))

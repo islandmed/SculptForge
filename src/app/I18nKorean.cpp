@@ -355,6 +355,7 @@ constexpr Entry kKorean[] = {
     {"Depth %.2f", "깊이 %.2f"},
     {"Copy the active Part (%s)", "활성 파트(%s) 복사"},
     {"Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away stay as they are.", "Lasso Mask, Rectangle Mask 및 Circle Mask는 사용자를 향한 부분만 마스크합니다: 뒷면과 반대쪽으로 접힌 부분은 그대로 유지됩니다."},
+    {"The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through.", "Mask Pen은 사용자를 향한 부분만 마스크합니다: 얇은 파트의 뒷면은 그대로 유지됩니다. 끄면 관통해서 칠합니다."},
     {"How deep Cut In goes, or how far Cut Add stands out, as a share of the Part's size.",
      "파트 크기에 대한 비율로서 Cut In이 들어가는 깊이나 Cut Add가 돌출되는 정도입니다."},
     {"Invert (Alt)", "반전 (Alt)"},

@@ -370,6 +370,7 @@ constexpr Entry kRussian[] = {
     {"Copy the active Part (%s)", "Копировать активную Часть (%s)"},
     {"Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away stay as they are.", "Lasso Mask, Rectangle Mask и Circle Mask маскируют только то, что обращено к вам: обратная "
      "сторона и отвернутые складки остаются без изменений."},
+    {"The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through.", "Mask Pen маскирует только то, что обращено к вам: обратная сторона тонкой части остаётся как есть. Снимите галочку, чтобы красить насквозь."},
     {"How deep Cut In goes, or how far Cut Add stands out, as a share of the Part's size.",
      "Глубина захода Cut In или высота выступа Cut Add в долях от размера Части."},
     {"Invert (Alt)", "Инвертировать (Alt)"},

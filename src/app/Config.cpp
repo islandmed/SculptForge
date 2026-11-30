@@ -151,6 +151,7 @@ Json toJson(const UiPrefs& p) {
     j.set("remeshAfterStroke", p.remeshAfterStroke);
     j.set("alongNormal", std::string(p.alongNormal == 1 ? "always" : p.alongNormal == 2 ? "never" : "invert_key"));
     j.set("connectedOnly", p.connectedOnly);
+    j.set("maskPenFrontFaces", p.maskPenFrontFaces);
     j.set("viewFalloff", p.viewFalloff);
     j.set("contactFacing", p.contactFacing);
     j.set("facingAngle", double(p.facingAngle));
@@ -289,6 +290,7 @@ void fromJson(const Json& j, UiPrefs& p) {
         p.alongNormal = a == "always" ? 1 : a == "never" ? 2 : 0;
     }
     p.connectedOnly = j["connectedOnly"].asBool(p.connectedOnly);
+    p.maskPenFrontFaces = j["maskPenFrontFaces"].asBool(p.maskPenFrontFaces);
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
