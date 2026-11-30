@@ -1450,10 +1450,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(network_offline_2880 network_offline --size 2880x1800)
     # Quitting while the update check waits on a stalled local server, 10 times (the 50-run check under ASan is
     # `tests/quit_during_request.py --runs 50 --tls`): no crash, out within the 2 s network wait. Only with a
-    # transport (a build without libcurl fails every request at once: nothing is ever in flight).
-    # (Not on Windows for now: on the CI runner the app starts and quits cleanly, but its update request never reaches the
-    # test's local server within the run, so the test can't put a request in flight there (11-29, fix task quit-test-windows).)
-    if(Python3_Interpreter_FOUND AND NOT WIN32 AND TARGET CURL::libcurl)
+    # transport (WinHTTP on Windows; elsewhere a build without libcurl fails every request at once: nothing is ever in flight).
+    if(Python3_Interpreter_FOUND AND (WIN32 OR TARGET CURL::libcurl))
       sculptforge_runner(SF_QUIT_APP sculptforge)
       add_test(NAME ui_quit_during_request COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/quit_during_request.py
                --app ${SF_QUIT_APP} --runs 10 --tls --out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/quit_during_request)
