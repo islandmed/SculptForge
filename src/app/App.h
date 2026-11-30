@@ -3371,6 +3371,10 @@ private:
     void drawViewportToast();
     std::string viewportToast_;
     double viewportToastUntil_ = 0.0;
+    bool cleanViewJob_ = false; // a job ran in Clean view last frame (drawViewportToast)
+    std::string jobToast_;       // its status, a line of its own under the toast (Clean view hides the status bar)
+    double jobToastUntil_ = 0.0;
+    int viewportToastTexts_ = 0; // texts the toast has shown (UI tests: a job's progress changes on it)
     void drawHintsSection();
     // Intensity (0-100 on screen): Smooth's own while Shift is held or Smooth is the brush.
     void drawZIntensitySlider(const char* id);

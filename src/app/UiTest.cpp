@@ -239,6 +239,7 @@
 //                            roughness differs from the default), shown_mean_r (mean red the viewport is sent),
 //                            layer_channel_<id> (1 when the active texture layer has channel <id> on, e.g. roughness)
 //                            auto_uv_running, qremesh_running (QRemesh working in the background),
+//                            toast_texts (texts the 3D view's toast has shown),
 //                            longest_frame_ms (the longest real time between two frames since the last read; resets),
 //                            time_limit_scale (timeLimit()'s factor: 4 on CI or in a parallel ctest, else 1),
 //                            voxel_remesh_running, quick_remesh / remesh_after_stroke (Tool > Remesh, #121), stroke_stretched, remesh_skip_notes,
@@ -1469,6 +1470,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
     if (name == "clean_view") return app_.cleanView_ ? 1.0 : 0.0;
+    if (name == "toast_texts") return double(app_.viewportToastTexts_);
     // Everything the shell draws around the 3D view, in px squared (0 in Clean view): bars, shelves, trays, console.
     if (name == "chrome_area") {
         double a = 0.0;
