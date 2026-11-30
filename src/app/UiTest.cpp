@@ -119,7 +119,7 @@
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
-//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, glass_drawn, glass_thickness,
+//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -808,6 +808,42 @@ double Demo::query(const std::string& name, bool& known) const {
         const size_t i = size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4;
         // (rows as saved: top first)
         return 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2];
+    }
+    if (name.rfind("darkest_x@", 0) == 0) { // darkest_x@Y,X0,X1: the window fraction X of the darkest pixel of row Y between X0 and X1
+        float fy = 0.0f, x0 = 0.0f, x1 = 0.0f;
+        if (std::sscanf(name.c_str() + 10, "%f,%f,%f", &fy, &x0, &x1) != 3) {
+            known = false;
+            return 0.0;
+        }
+        if (lastShot_.empty()) return -1.0;
+        const int y = std::clamp(int(fy * float(lastShotH_)), 0, lastShotH_ - 1);
+        const int a = std::clamp(int(x0 * float(lastShotW_)), 0, lastShotW_ - 1), b = std::clamp(int(x1 * float(lastShotW_)), 0, lastShotW_ - 1);
+        int best = a;
+        double darkest = 1e9;
+        for (int x = std::min(a, b); x <= std::max(a, b); ++x) {
+            const size_t i = size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4;
+            const double l = 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2];
+            if (l < darkest) darkest = l, best = x;
+        }
+        return (double(best) + 0.5) / double(lastShotW_);
+    }
+    if (name.rfind("row_contrast@", 0) == 0 || name.rfind("row_min@", 0) == 0) { // row_contrast@Y,X0,X1: brightest minus darkest pixel (0-255) of row Y between X0 and X1; row_min@: the darkest
+        const bool contrast = name[4] == 'c';
+        float fy = 0.0f, x0 = 0.0f, x1 = 0.0f;
+        if (std::sscanf(name.c_str() + (contrast ? 13 : 8), "%f,%f,%f", &fy, &x0, &x1) != 3) {
+            known = false;
+            return 0.0;
+        }
+        if (lastShot_.empty()) return -1.0;
+        const int y = std::clamp(int(fy * float(lastShotH_)), 0, lastShotH_ - 1);
+        const int a = std::clamp(int(x0 * float(lastShotW_)), 0, lastShotW_ - 1), b = std::clamp(int(x1 * float(lastShotW_)), 0, lastShotW_ - 1);
+        double lo = 1e9, hi = -1e9;
+        for (int x = std::min(a, b); x <= std::max(a, b); ++x) {
+            const size_t i = size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4;
+            const double l = 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2];
+            lo = std::min(lo, l), hi = std::max(hi, l);
+        }
+        return contrast ? hi - lo : lo;
     }
     if (name.rfind("rgb_", 0) == 0 && name.size() > 5 && name[5] == '@') { // rgb_r@X,Y (or _g, _b): that channel 0-255 there
         const int k = name[4] == 'r' ? 0 : name[4] == 'g' ? 1 : name[4] == 'b' ? 2 : -1;
@@ -1532,6 +1568,9 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
     if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
     if (name == "glass_thickness") return app_.renderer_.glassThickness() ? 1.0 : 0.0; // ... with the thickness tint
+    if (name == "glass_refraction") return app_.renderer_.glassRefraction() ? 1.0 : 0.0; // ... bending the scene behind it (the colour copy)
+    if (name == "glass_refraction_setting") return app_.renderSettings_.glassRefraction ? 1.0 : 0.0; // (the view's setting, from the preference)
+    if (name == "part_glass_roughness") return double(app_.doc_.activePartInfo().glass.roughness);
     if (name == "clean_view") return app_.cleanView_ ? 1.0 : 0.0;
     if (name == "toast_texts") return double(app_.viewportToastTexts_);
     // Everything the shell draws around the 3D view, in px squared (0 in Clean view): bars, shelves, trays, console.

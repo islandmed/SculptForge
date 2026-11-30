@@ -5,6 +5,48 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.0
+
+```features
+date: 2026-11-30
+tagline: Glass, water and diamond Parts, a Face group brush, Paint blend modes, 18 new primitives and many requests from the community.
+highlight: Glass, water and diamond Parts
+highlight: Face group brush: paint face groups straight onto the model
+highlight: Paint blend modes: Multiply, Screen, Overlay and more on the Paint brush
+highlight: 18 new primitives: gears, bevelled boxes, coils, stairs and more
+highlight: Quad Remesh fuses a kitbash in one click
+title: Glass, water and diamond
+line: Render > Materials > This Part makes a Part see-through, with an index of refraction that bends the scene behind it, like water, glass or diamond.
+action: guide:pbr-painting.md
+title: Face group brush
+line: Pick Face Group in the brush picker and drag over the surface: the triangles under the brush join the group.
+action: guide:sculpting.md
+title: Paint blend modes
+line: Blend in Sculpt > Draw & Tablet sets how the Paint brush's colour mixes with what is there: Multiply, Screen, Overlay, Add, Darken, Lighten, or Erase.
+action: guide:vertex-paint.md
+```
+
+- **Glass, water and diamond**: **Render > Materials > This Part** makes a Part see-through, with an index of refraction (water, glass, diamond) that bends the scene behind it.
+- **Shape pack**: **Tool > Parts > Append** has 18 more primitives: rounded and bevelled boxes, gears, coils, stairs and more.
+- **Curves from edge loops**: **Tool > Geometry > Edges > Curve from Edges**, ready for Resample and Tube from curve, and **Fit Smooth**.
+- **Fuse Overlapping Pieces** (**Tool > Remesh > Quad Remesh**) fuses pieces that cross or sit inside one another.
+- **Remesh after each stroke** keeps a painted texture and asks first on a Part with levels.
+- **Face group brush**: paint face groups straight onto the model: pick **Face Group** in the brush picker (or **Tool > Face Groups**) and drag over the surface.
+- **Paint blend modes**: **Blend** in Sculpt > Draw & Tablet sets how the Paint brush's colour mixes with what is there: Multiply, Screen, Overlay, Add, Darken, Lighten and more, or Erase.
+- **Accumulate** (Sculpt > Brush): off, a stroke that crosses itself or turns back no longer piles up on the building brushes.
+- **Touch gestures** on a touch screen: two fingers undo, three redo, four go fullscreen; three-finger drags set the brush Size and Strength. *Requested by a member*
+- **Mask Pen** (<kbd>Ctrl</kbd>+drag) masks only what faces you; untick **Tool > Masking > Front faces only** to paint through.
+- **From mask preview**: hover **Face groups > From mask** and the faces it will take are outlined.
+- **Place at origin** (**Parts > Append**): a new Part's centre lands on the world origin, so symmetry works at once. *Requested by a member*
+- **Quick Menu view toggles**: **X-Ray**, **Cursor** and **PBR** under the Brush, Stroke, Alpha and Material tiles. *Requested by a member*
+- **Same key twice**: a two-key shortcut can be one key tapped twice, like A then A. *Requested by a member*
+- **Micro** button on the right shelf hides the micro detail to see the surface under it.
+- **F twice frames tighter**; **Tab over a shelf** hides only that shelf.
+- **Strokes on heavy meshes** follow the pen more closely, with no fewer dabs.
+- **Voxel Remesh** with **Keep Masked** joins a finely detailed mask with an even strip at a low Resolution.
+- **Fixed**: Redo after undoing Make Boolean Mesh brings the Part back; a project saved on Smooth no longer hands Smooth's settings to the next brush; a generator command that exits with an error after writing its mesh is imported with a note.
+- **Downloads carry their version** in the file name.
+
 ## Version 0.14.8
 
 ```features
