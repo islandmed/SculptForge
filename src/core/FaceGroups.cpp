@@ -214,10 +214,8 @@ std::vector<uint32_t> groupsByUvs(const Mesh& mesh) {
     });
 }
 
-std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
-    std::vector<uint32_t> groups = currentGroups(mesh);
-    const uint32_t id = nextFaceGroupId(mesh);
-    size_t n = 0;
+std::vector<uint32_t> trianglesFromMask(const Mesh& mesh) {
+    std::vector<uint32_t> taken;
     // A quad (two triangles) is decided as one, so the border never cuts a quad along its diagonal (the "teeth" along a
     // sharpened mask, #bug-reports 11-29): `u` is the partner of `t`; a visible pair is handled at its lower triangle.
     auto decide = [&](auto&& masked) {
@@ -228,9 +226,8 @@ std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
             const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
             if (pair && u < t) continue;
             if (masked(t, pair ? u : Mesh::kNoQuad)) {
-                groups[t] = id;
-                ++n;
-                if (pair) groups[u] = id, ++n;
+                taken.push_back(t);
+                if (pair) taken.push_back(u);
             }
         }
     };
@@ -251,7 +248,7 @@ std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
             return 2 * on > all;
         });
     }
-    if (n == 0 && mesh.hasMask()) { // (the base mesh's)
+    if (taken.empty() && mesh.hasMask()) { // (the base mesh's)
         // Average mask of the triangle's corners >= 0.5; a quad: the average of its four distinct corners.
         decide([&](uint32_t t, uint32_t u) {
             uint32_t corners[6];
@@ -267,7 +264,15 @@ std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
             return sum >= 0.5f * float(count);
         });
     }
-    if (changed) *changed = n;
+    return taken;
+}
+
+std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
+    std::vector<uint32_t> groups = currentGroups(mesh);
+    const uint32_t id = nextFaceGroupId(mesh);
+    const std::vector<uint32_t> taken = trianglesFromMask(mesh);
+    for (uint32_t t : taken) groups[t] = id;
+    if (changed) *changed = taken.size();
     return groups;
 }
 

@@ -48,8 +48,10 @@ Each button is one undo step.
 ### Group a region you painted
 
 1. Paint a mask over the region with <kbd>Ctrl</kbd> (see [Masking](masking.md)).
-2. Click **From mask** in **Tool > Face Groups**.
-3. <kbd>Ctrl</kbd> + drag on the background to clear the mask.
+2. Point at **From mask** in **Tool > Face Groups**: the faces it will take are outlined on the model (the mask is blended
+   across each face, so this shows where the border falls). They clear when the pointer leaves.
+3. Click **From mask**.
+4. <kbd>Ctrl</kbd> + drag on the background to clear the mask.
 
 ## Hide and show parts
 

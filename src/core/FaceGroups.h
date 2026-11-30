@@ -36,6 +36,9 @@ std::vector<uint32_t> groupsByConnectivity(const Mesh& mesh);
 // One group per UV island: visible triangles joined across edges whose UVs match at both ends (UV Groups).
 // Empty when the mesh has no UVs.
 std::vector<uint32_t> groupsByUvs(const Mesh& mesh);
+// The triangles groupsFromMask takes (the rule lives here, the From Mask preview draws the same list), the two of a
+// quad together, in ascending quad order. Empty when nothing is masked.
+std::vector<uint32_t> trianglesFromMask(const Mesh& mesh);
 // Visible triangles whose average vertex mask is >= 0.5 move to a new group (on a micro level with its own mask: more
 // than half of the triangle's grid points masked >= 0.5). The two triangles of a quad go together (the average of the
 // quad's four corners), so a group border never cuts a quad along its diagonal; a triangle mesh decides per triangle.
