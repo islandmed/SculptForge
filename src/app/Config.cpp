@@ -1940,7 +1940,7 @@ void App::beginShortcutCapture(const std::string& actionId, bool sequence) {
         const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
         if (hi.x > lo.x && hi.y > lo.y) shortcutAnchor_ = ImVec4(lo.x, lo.y, hi.x, hi.y);
     }
-    status_ = sequence ? "Press two different keys in a row for '" + a->label + "' (Esc cancels, Backspace removes them)"
+    status_ = sequence ? "Press two keys in a row for '" + a->label + "' (Esc cancels, Backspace removes them)"
                        : "Press a key for '" + a->label + "' (Esc cancels, Backspace clears)";
 }
 
@@ -1955,6 +1955,11 @@ void App::resolveShortcutConflict(bool replace) {
     }
     actions_.assignShortcut(c.actionId, c.chord, c.keepOthers);
     status_ = label + ": " + c.chord + " (was " + c.holders + ")";
+}
+
+static bool sameKeyTwice(const std::string& sequence) { // "A then A": a double tap, not two keys pressed together
+    KeySequence ks;
+    return parseSequence(sequence, ks) && ks.first == ks.second;
 }
 
 bool App::captureShortcutKey(SDL_Keycode key, SDL_Keymod mod) {
@@ -1999,13 +2004,13 @@ bool App::captureShortcutKey(SDL_Keycode key, SDL_Keymod mod) {
         if (captureSequence_) {
             if (captureFirst_.empty()) { // the first key: wait for the second
                 captureFirst_ = chord;
-                status_ = "Now the second key for '" + label + "' (a different one)";
+                status_ = "Now the second key for '" + label + "' (the same key again is a double tap)";
                 return true;
             }
             Chord first;
             parseChord(captureFirst_, first);
-            if (first.key == pressed.key) { // no double tap: keep waiting for a different key
-                status_ = "Two different keys, not the same key twice";
+            if (first.key == pressed.key && !(first == pressed)) { // the same key with other modifiers is neither a double tap nor two keys
+                status_ = "The same key twice needs the same modifiers (A then A)";
                 return true;
             }
             chord = captureFirst_ + std::string(kThen) + chord;
@@ -2019,7 +2024,7 @@ bool App::captureShortcutKey(SDL_Keycode key, SDL_Keymod mod) {
             return true;
         }
         actions_.assignShortcut(capturingShortcut_, chord, captureSequence_);
-        status_ = label + ": " + chord + (chord.find(kThen) != std::string::npos ? " (also works pressed together)" : "");
+        status_ = label + ": " + chord + (chord.find(kThen) == std::string::npos ? "" : sameKeyTwice(chord) ? " (a double tap: release the key between)" : " (also works pressed together)");
     }
     captureFirst_.clear();
     capturingShortcut_.clear();
@@ -2194,7 +2199,7 @@ void App::drawHelpConsoleUi() {
             else ui::Keycaps(now);
             ImGui::TextColored(col(ui::color::textDim), "%s",
                                captureController_ ? tr("Esc cancels, Backspace clears. A button that's bound already moves here.") :
-                               captureSequence_ ? tr("Two different keys. Esc cancels, Backspace removes the two-key shortcuts.")
+                               captureSequence_ ? tr("Two keys, or one key twice. Esc cancels, Backspace removes the two-key shortcuts.")
                                                 : tr("Esc cancels, Backspace clears. A key that's taken asks first."));
         }
         ImGui::End();
@@ -2711,6 +2716,11 @@ void drawShortcutCell(App& app, const Action& a, float s, const char* path) {
                              "both keys pressed together."
                            : "Click, then press the new key. Esc cancels, Backspace clears. Orange: changed from the default; "
                              "the arrow beside it puts the default back.";
+    for (const Chord& c : parseChords(chord))
+        if (reg.waitsForSequence(c)) { // this key also begins or ends a two-key shortcut: pressed alone it answers late
+            help = std::string(tr(help.c_str())) + " " + tr("This key is also part of a two-key shortcut, so pressed alone it runs once the Two-key window is up.");
+            break;
+        }
     if (!shared.empty()) help = std::string(tr("Also bound to:")) + " " + shared + ". " + help;
     ui::HelpText(title.c_str(), chord.c_str(), help.c_str(), path);
     ImGui::SameLine(0.0f, 2.0f * s);
@@ -2723,9 +2733,10 @@ void drawShortcutCell(App& app, const Action& a, float s, const char* path) {
     }
     if (sequenceClicked) app.beginShortcutCapture(a.id, true);
     ui::HelpText("Two keys in a row", nullptr,
-                 "Adds a second shortcut that takes two different keys one after the other, like A then S (within the Two-key "
-                 "window in Preferences > Input), or both pressed together. Each key still works alone if it is "
-                 "bound; it runs when the window is up and the other key did not come.",
+                 "Adds a second shortcut that takes two keys one after the other, like A then S (within the Two-key "
+                 "window in Preferences > Input), or both pressed together; or one key twice, like A then A (release it "
+                 "between). Each key still works alone if it is bound; it runs when the window is up and the other key "
+                 "did not come.",
                  path);
     if (padTile) {
         ImGui::SameLine(0.0f, 2.0f * s);
