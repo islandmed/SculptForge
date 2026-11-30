@@ -257,7 +257,7 @@
 //                            antialiasing (Preferences > Performance: 1, 2, 4, 8), view_samples (what the interactive
 //                            view draws with now: 1 while Fast Navigation moves a big scene), multithreading (1 on), threads (the shared pool's size), profile_threads (the saved profile's, for the next start),
 //                            last_stroke_dabs (dabs of the last finished stroke)
-//                            xray (1 on), view_resolution (percent), light_yaw / light_pitch (degrees),
+//                            xray (1 on), pbr_view (1 PBR, 0 Lit Sphere), view_resolution (percent), light_yaw / light_pitch (degrees),
 //                            light_intensity, light_ambient, render_aspect (Save Render's shape: 0 view, 1 1:1, 2 16:9,
 //                            3 9:16, 4 4:3)
 //                            dynamic (1 while dynamic topology is on), dynamic_detail (its Detail, 0-100)
@@ -1519,6 +1519,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "unlit") return app_.renderSettings_.unlit ? 1.0 : 0.0;
+    if (name == "pbr_view") return app_.renderSettings_.pbr() ? 1.0 : 0.0;
     if (name == "flat_shading") return app_.renderSettings_.flatShading ? 1.0 : 0.0;
     if (name == "gradient_background") return app_.renderSettings_.gradientBackground ? 1.0 : 0.0;
     if (name == "background_r" || name == "background_g" || name == "background_b") // 0-255, display values

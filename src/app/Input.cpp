@@ -242,6 +242,11 @@ void App::registerInputActions() {
         "model, and with this off, the ring is a flat circle on the screen.",
         [this] { uiPrefs_.cursorFollowsSurface = !uiPrefs_.cursorFollowsSurface; },
         [this] { return uiPrefs_.cursorFollowsSurface; });
+    add("view.cursor_surface", "Cursor", nullptr, "Quick Menu", "",
+        "The brush ring lies on the model under the pointer, turned to the form of the surface (on), or stays a flat "
+        "circle on the screen (off): the same switch as Preferences > Cursor > Cursor follows surface.",
+        [this] { uiPrefs_.cursorFollowsSurface = !uiPrefs_.cursorFollowsSurface; },
+        [this] { return uiPrefs_.cursorFollowsSurface; });
     add("cursor.hide_ring_stroking", "Hide ring while stroking", nullptr, "Preferences > Cursor", "",
         "While a stroke runs, show only the dot where the brush touches (and the symmetry dots), not the ring: "
         "nothing between you and the surface you are shaping. Off by default: the ring shows the brush size "
@@ -1259,6 +1264,13 @@ void App::drawQuickMenu() {
         drawAlphaTile("##qm_alpha", tileSize);
         ImGui::SameLine();
         drawMaterialTile("##qm_material", tileSize);
+        // The view toggles under the tiles (a member's request): X-Ray, the surface cursor and the PBR view, one row.
+        const float viewW = (4.0f * tile + ImGui::GetStyle().ItemSpacing.x) / 3.0f; // (the tiles' width less two gaps, over three)
+        ui::ActionButton(*this, "view.xray", ImVec2(viewW, 0));
+        ImGui::SameLine();
+        ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
+        ImGui::SameLine();
+        ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
         ImGui::EndGroup();
         ImGui::SameLine(0.0f, 8.0f * s);
         ImGui::BeginGroup();

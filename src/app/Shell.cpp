@@ -729,6 +729,12 @@ void App::registerShellActions() {
          "Material > Viewport Shading", "", "viewport_shading",
          [this] { runCommand("viewport_shading", {{"mode", std::string("pbr")}}); },
          [this] { return renderSettings_.pbr(); }, nullptr});
+    add({"view.pbr_toggle", "PBR", nullptr,
+         "The PBR view on and off: on shows the texture's material channels lit by an environment, off is the Lit "
+         "Sphere shading again (the same as Material > Viewport Shading).",
+         "Quick Menu", "", "viewport_shading",
+         [this] { runCommand("viewport_shading", {{"mode", std::string(renderSettings_.pbr() ? "lit_sphere" : "pbr")}}); },
+         [this] { return renderSettings_.pbr(); }, nullptr});
     add({"material.smooth", "Smooth", nullptr,
          "Smooth shading (the default): normals blend across polygons, so the surface reads as one form.", "Material", "",
          "", [this] { runCommand("set_shading", {{"mode", std::string("smooth")}}); },
