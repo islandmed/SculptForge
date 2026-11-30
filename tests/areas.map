@@ -315,6 +315,7 @@ test_transform              mesh
 test_tube                   mesh
 test_voxel_crease           mesh
 test_uv_editor              mesh
+test_uv_transfer            mesh
 test_deform_panel           mesh
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.

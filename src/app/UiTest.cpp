@@ -241,6 +241,8 @@
 //                            auto_uv_running, qremesh_running (QRemesh working in the background),
 //                            toast_texts (texts the 3D view's toast has shown),
 //                            longest_frame_ms (the longest real time between two frames since the last read; resets),
+//                            frame_spike (the longest frame over the median frame since the last read, resets: a slow or loaded
+//                            machine moves both, so a bar on it needs no absolute ms; under 8 frames reads 1e6),
 //                            time_limit_scale (timeLimit()'s factor: 4 on CI or in a parallel ctest, else 1),
 //                            voxel_remesh_running, quick_remesh / remesh_after_stroke (Tool > Remesh, #121), stroke_stretched, remesh_skip_notes,
 //                            voxel_keep_groups (Keep Face Groups), refresh_dabs (dabs of the last topology refresh drag), refresh_active,
@@ -920,6 +922,13 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "active_texture_layer") return hasTexture(m) && !m.texture->layers.empty() ? double(m.texture->activeLayer) : -1.0;
     if (name == "auto_uv_running") return app_.autoUv_ ? 1.0 : 0.0;
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
+    if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
+        std::vector<float> ms = std::exchange(frameMs_, {});
+        if (ms.size() < 8) return 1e6; // too few frames to judge: a main thread stuck for the whole window
+        const float longest = *std::max_element(ms.begin(), ms.end());
+        std::nth_element(ms.begin(), ms.begin() + ms.size() / 2, ms.end());
+        return double(longest) / std::max(1.0f, ms[ms.size() / 2]);
+    }
     if (name == "time_limit_scale") { // timeLimit()'s factor (tests/TestHarness.h): 4 on CI and in a parallel ctest
         if (const char* strict = std::getenv("SF_BENCH_LIMITS"); strict && std::string(strict) == "1") return 1.0;
         if (std::getenv("CI") || std::getenv("GITHUB_ACTIONS")) return 4.0;
@@ -2564,7 +2573,7 @@ enum class StepVerb { None,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
-    WaitIdle, WaitFor, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
+    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
@@ -2656,6 +2665,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"wait_real", StepVerb::WaitReal},
         {"wait_idle", StepVerb::WaitIdle},
         {"wait_for", StepVerb::WaitFor},
+        {"wait_file", StepVerb::WaitFile},
         {"expect", StepVerb::Expect}, {"expect_not", StepVerb::Expect},
         {"expect_clear", StepVerb::ExpectClear},
         {"expect_text", StepVerb::ExpectText}, {"expect_no_text", StepVerb::ExpectText},
@@ -4810,6 +4820,21 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (findItem(label, at)) return true;
             SDL_Delay(10);
             if (t > timeout) fail(line, "\"" + label + "\" did not appear within " + number(timeout) + " s");
+            return t > timeout;
+        });
+        break;
+    }
+    case StepVerb::WaitFile: { // wait_file NAME [S]: real time until NAME (beside the script) exists, e.g. a test's server signals it
+        if (!need(1)) return false;
+        const std::string name = w[1];
+        const auto file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) /
+                          std::filesystem::path(std::u8string(name.begin(), name.end()));
+        const float timeout = num(2, 10.0f);
+        steps_.push_back([this, line, name, file, timeout](float t) {
+            std::error_code ec;
+            if (std::filesystem::exists(file, ec)) return true;
+            SDL_Delay(5);
+            if (t > timeout) fail(line, name + " did not appear beside the script within " + number(timeout) + " s");
             return t > timeout;
         });
         break;
