@@ -1247,6 +1247,9 @@ void App::drawArraySection() {
     if (const int shown = partArrayShownItems(doc_, doc_.activePart); shown < part.array.items())
         ImGui::TextWrapped(tr("Showing %d of %d items: the copies' triangle limit. Lower the count to Apply."), shown,
                            part.array.items());
+    else if (const int drawn = partArrayDrawnItems(doc_, doc_.activePart); drawn < part.array.items()) // (glass: kMaxArrayGlassItems)
+        ImGui::TextWrapped(tr("Showing %d of %d items: glass copies are limited. Turn the glass off to see them all."), drawn,
+                           part.array.items());
     // Apply as linked Parts, Merge into one mesh, Remove.
     if (ImGui::Button(tr("Apply##array"), ImVec2(third, 0))) runCommand("part_array_apply");
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))

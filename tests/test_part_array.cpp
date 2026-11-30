@@ -327,6 +327,12 @@ TEST(part_array_triangle_limit) {
     // Merge has its own, lower limit (one real mesh): 8 x 327k is fine; 200 x 327k (65M, inside the view's 100M) isn't.
     CHECK(reg.execute(doc, "part_array", {{"count", 200.0}}).ok);
     CHECK(partArrayShownItems(doc, 0) == 200);
+    // The view draws a glass Part's copies up to kMaxArrayGlassItems (each is its own glass pass); the rest is untouched.
+    CHECK(partArrayDrawnItems(doc, 0) == 200);
+    CHECK(reg.execute(doc, "part_glass", {{"preset", "glass"}}).ok);
+    CHECK(partArrayDrawnItems(doc, 0) == kMaxArrayGlassItems && partArrayShownItems(doc, 0) == 200);
+    CHECK(reg.execute(doc, "part_glass", {{"preset", "none"}}).ok);
+    CHECK(partArrayDrawnItems(doc, 0) == 200);
     message.clear();
     CHECK(!applyPartArray(doc, 0, true, message));
     CHECK(message.find("apply the array as Parts instead") != std::string::npos);

@@ -29,6 +29,22 @@ wait 0.3
 shot glass-radial-8
 expect_value glass_items == 8
 
+# Past the glass limit (kMaxArrayGlassItems, 64: each glass copy is its own pass) the view draws 64; the panel says so.
+double_click "Parts/##array_count"
+type_here 100
+key enter
+expect_value array_items == 100
+camera 25 12
+wait 0.3
+shot glass-limit
+expect_value glass_items == 64
+double_click "Parts/##array_count"
+type_here 8
+key enter
+expect_value array_items == 8
+camera 20 10
+wait 0.3
+
 # No glass: no glass draws (the copies follow the source's look); undo brings them all back.
 run part_glass preset=off
 camera 25 12

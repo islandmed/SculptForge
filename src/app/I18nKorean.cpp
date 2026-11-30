@@ -6617,6 +6617,8 @@ constexpr Entry kKorean[] = {
     // Arrays (Tool > Parts > Array, core/PartArray.h)
     {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
      "%d / %d개 표시 중: 복사본의 삼각형 한도입니다. 적용하려면 개수를 줄이세요."},
+    {"Showing %d of %d items: glass copies are limited. Turn the glass off to see them all.",
+     "%d / %d개 표시 중: 유리 복사본은 개수가 제한됩니다. 모두 보려면 유리를 끄세요."},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "축이 통과하는 점: 씬 단위의 X, Y, Z."},
     {"Array",

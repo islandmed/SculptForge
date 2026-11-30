@@ -6300,6 +6300,8 @@ constexpr Entry kTraditionalChinese[] = {
     // Arrays (Tool > Parts > Array, core/PartArray.h)
     {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
      "顯示 %d / %d 項：副本的三角形上限。減少數量才能套用。"},
+    {"Showing %d of %d items: glass copies are limited. Turn the glass off to see them all.",
+     "顯示 %d / %d 項：玻璃副本數量有限。關閉玻璃即可顯示全部。"},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "軸穿過的點：以場景單位表示的 X、Y、Z。"},
     {"Array",

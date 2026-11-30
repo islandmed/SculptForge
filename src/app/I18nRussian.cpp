@@ -7474,6 +7474,8 @@ constexpr Entry kRussian[] = {
     // Arrays (Tool > Parts > Array, core/PartArray.h)
     {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
      "Показано %d из %d: предел треугольников для копий. Уменьшите число, чтобы применить."},
+    {"Showing %d of %d items: glass copies are limited. Turn the glass off to see them all.",
+     "Показано %d из %d: число стеклянных копий ограничено. Выключите стекло, чтобы увидеть все."},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "Точка, через которую проходит ось: X, Y, Z в единицах сцены."},
     {"Array",

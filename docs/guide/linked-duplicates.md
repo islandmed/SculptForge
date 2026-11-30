@@ -88,6 +88,10 @@ that sits on the axis starts with a radius of the Part's size, so the copies don
 All the arrays' copies in a project show up to 100 million triangles together; past that, the panel says how many items
 are shown, exports write those (and their message says how many), and **Apply** and **Merge** ask for a lower count.
 
+A Part that is glass draws each copy as its own glass, which costs more than an ordinary copy, so the view shows up to 64
+glass copies; the panel says how many. Exports, **Apply** and **Merge** still use every item, and turning the glass off
+shows them all.
+
 Every change is one undo step; drag a slider and the copies follow, then it is recorded when you let go.
 
 - The Part itself stays where it is: sculpt, mask and paint it as always, and every copy follows. **Symmetry**

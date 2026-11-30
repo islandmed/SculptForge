@@ -166,6 +166,11 @@ int partArrayShownItems(const Document& doc, int i) {
     }
 }
 
+int partArrayDrawnItems(const Document& doc, int i) {
+    const int shown = partArrayShownItems(doc, i);
+    return shown > 1 && doc.parts[size_t(i)].glass.active() ? std::min(shown, kMaxArrayGlassItems) : shown;
+}
+
 void noteArrayExport(const Document& doc) {
     int shown = 0, items = 0;
     for (int i = 0; i < doc.partCount(); ++i)

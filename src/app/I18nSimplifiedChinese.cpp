@@ -6302,6 +6302,8 @@ constexpr Entry kSimplifiedChinese[] = {
     // Arrays (Tool > Parts > Array, core/PartArray.h)
     {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
      "显示 %d / %d 项：副本的三角形上限。减少数量才能应用。"},
+    {"Showing %d of %d items: glass copies are limited. Turn the glass off to see them all.",
+     "显示 %d / %d 项：玻璃副本数量有限。关闭玻璃即可显示全部。"},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "轴穿过的点：以场景单位表示的 X、Y、Z。"},
     {"Array",
