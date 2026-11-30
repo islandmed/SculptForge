@@ -262,6 +262,7 @@
 //                            2 DragDot, 3 Spray, 4 LazyMouse), vdms (VDM brush maps), vdm_files (.sfvdm in the library)
 //                            z_intensity, smooth_intensity, rgb_intensity (0-100), focal_shift (-100..100), draw_size,
 //                            size_popup_open (the S / U / I / O slider), size_knob_x / size_knob_y (its knob, pixels),
+//                            size_popup_x0 / _y0 / _x1 / _y1 (its window), size_popup_clear (1: the window does not touch the ring's box, 0: it does, -1: closed),
 //                            quickmenu_open, right_click_menu, space_camera, space_held, air_strokes, radial_open / radial_menu (-1 none) / radial_held /
 //                            radial_hover / radial_ran (radial menus: open, the menu, held by its key or button, the
 //                            slot pointed at, the slot run last), radial_menus, radial_slots_N, stroke_popup_open / stroke_popup_held / stroke_popup_hover / stroke_popup_picked (the stroke popup: items are strokes 0-4, then Add, Sub, Smooth, Mask, Select, then the shapes 10-16), stroke_latch (0 none, 1 Smooth, 2 Mask, 3 Select), stroke_latch_badge (1: the "on, Esc turns it off" label is drawn in the corner of the canvas), invert_toggle, sculpt_mods (the held keys as sculpting reads them: Shift 1, Ctrl 2, Alt 4), lazy_mouse (the Lazy Stroke type),
@@ -1240,6 +1241,20 @@ double Demo::query(const std::string& name, bool& known) const {
         ImVec2 knob(-1.0f, -1.0f);
         const bool open = PickerUi::sliderKnob(knob);
         return name == "size_popup_open" ? (open ? 1.0 : 0.0) : name == "size_knob_x" ? knob.x : knob.y;
+    }
+    if (name == "size_popup_x0" || name == "size_popup_y0" || name == "size_popup_x1" || name == "size_popup_y1" ||
+        name == "size_popup_clear") { // the pop-up's window; _clear: 1 when it does not touch the ring's bounding box (small rings)
+        ImVec2 lo(-1.0f, -1.0f), hi(-1.0f, -1.0f), at(0.0f, 0.0f);
+        PickerUi::Slider which;
+        float value;
+        const bool open = PickerUi::sliderRect(lo, hi) && PickerUi::sliderPreview(app_, at, which, value);
+        if (name == "size_popup_clear") {
+            if (!open) return -1.0;
+            const float r = app_.sizeRingPreviewPx_;
+            const bool apart = hi.x <= at.x - r || lo.x >= at.x + r || hi.y <= at.y - r || lo.y >= at.y + r;
+            return apart ? 1.0 : 0.0;
+        }
+        return name == "size_popup_x0" ? lo.x : name == "size_popup_y0" ? lo.y : name == "size_popup_x1" ? hi.x : hi.y;
     }
     if (name == "lazy_mouse") return app_.strokeType_ == StrokeType::LazyMouse ? 1.0 : 0.0;
     // Precision work (Precision.cpp)
