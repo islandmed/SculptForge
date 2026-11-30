@@ -16,6 +16,7 @@
 #include "core/BrushRecipe.h"
 #include "core/BrushSettings.h"
 
+#include <algorithm>
 #include <cstdio>
 
 using namespace sf;
@@ -305,6 +306,24 @@ float roughness(const Mesh& after, const std::vector<glm::vec3>& before, float e
     return worst;
 }
 
+// Shading noise the stroke added: over the vertices it moved, the 99th percentile of how far a vertex's normal turns from
+// its ring's mean normal (1 - cosine), less the same before the stroke. Teeth along a crease edge show here first.
+float normalNoise(Mesh after, const Mesh& beforeMesh) {
+    after.recomputeAllNormals();
+    const auto dev = [](const Mesh& m, uint32_t v) {
+        glm::vec3 mean(0.0f);
+        for (uint32_t u : m.neighbors(v)) mean += m.normals[u];
+        const float l = glm::length(mean);
+        return l > 0.0f ? 1.0f - glm::dot(m.normals[v], mean / l) : 0.0f;
+    };
+    std::vector<float> d;
+    for (uint32_t v = 0; v < after.vertexCount(); ++v)
+        if (glm::distance(after.positions[v], beforeMesh.positions[v]) > 1e-5f) d.push_back(std::max(0.0f, dev(after, v) - dev(beforeMesh, v)));
+    if (d.empty()) return 0.0f;
+    std::sort(d.begin(), d.end());
+    return d[size_t(0.99 * double(d.size() - 1))];
+}
+
 // A line of dabs on the unit sphere's front, seen from +z, from (x0, y0) to (x1, y1).
 void line(Document& d, BrushType t, float x0, float y0, float x1, float y1, float radius, float strength, const AutoMask* am) {
     const int n = int(std::ceil(glm::length(glm::vec2(x1 - x0, y1 - y0)) / (0.15f * radius))) + 1;
@@ -330,7 +349,7 @@ TEST(auto_mask_no_runaway_on_creases_and_rims) {
     AutoMask cavity = only(AutoMask::Cavity), ridges = cavity, view = only(AutoMask::ViewAngle);
     ridges.cavityInvert = true;
     const AutoMask* cases[] = {nullptr, &cavity, &ridges};
-    float rough[3] = {};
+    float rough[3] = {}, noise[3] = {};
     size_t folded[3] = {};
     for (int c = 0; c < 3; ++c) {
         Document d = sphereDoc();
@@ -340,6 +359,8 @@ TEST(auto_mask_no_runaway_on_creases_and_rims) {
             d.undo.push(d.sculptor.endStroke());
         }
         const std::vector<glm::vec3> before = d.mesh.positions;
+        Mesh beforeMesh = d.mesh;
+        beforeMesh.recomputeAllNormals();
         for (int pass = 0; pass < 2; ++pass) {
             CHECK(d.sculptor.beginStroke(d.mesh, "Standard"));
             line(d, BrushType::Standard, pass ? 0.5f : -0.5f, 0.0f, pass ? -0.5f : 0.5f, 0.02f, 0.3f, 1.0f, cases[c]);
@@ -347,7 +368,9 @@ TEST(auto_mask_no_runaway_on_creases_and_rims) {
         }
         rough[c] = roughness(d.mesh, before, edge);
         folded[c] = geom::foldedFaces(before, d.mesh);
+        noise[c] = normalNoise(d.mesh, beforeMesh);
     }
+    std::printf("creases: normal noise p99 off %.4f cavity %.4f ridges %.4f\n", noise[0], noise[1], noise[2]);
     std::printf("creases: roughness off %.3f cavity %.3f ridges %.3f | folded off %zu cavity %zu ridges %zu\n", rough[0], rough[1],
                 rough[2], folded[0], folded[1], folded[2]);
     for (int c = 1; c < 3; ++c) {
