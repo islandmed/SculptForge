@@ -888,8 +888,12 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                                                                                    : brushName(brush_));
             }
             paintMode_ = benchPaint;
-            if (benchFaceGroup) setFaceGroupMode(true);
-            else leaveFaceGroup();
+            if (benchFaceGroup) {
+                setFaceGroupMode(true);
+                renderSettings_.showFaceGroups = false; // (the colours are a shading cost of their own: measure the brush)
+            } else {
+                leaveFaceGroup();
+            }
             radiusPx_ = r.phases.back().radiusPx;
             strength_ = spec.strength;
             p.cx = c.x + c.w * 0.5f;
