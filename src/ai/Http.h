@@ -5,6 +5,7 @@
 // so no extra dependency needs to be shipped. Call from a worker thread.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -64,6 +65,29 @@ uint64_t httpRequestCount();
 void resetHttpRequestCount(); // (the warm UI test server, between scripts: app/UiServe.h)
 // False in a build without libcurl (non-Windows): every request fails at once. Tests that talk to a local server skip.
 bool httpSupported();
+
+// Quitting: every request in progress ends within about a second ("cancelled"), and new ones fail at once.
+// resumeHttp undoes it (--ui-serve: the next script's app in the same process). httpAborted: that, or this thread's
+// owner (below) is stopping.
+void abortHttp();
+void resumeHttp();
+bool httpAborted();
+// ai/HttpWorkers.h: requests made on this thread also end once `*flag` is true (null: none); cancelRequests(flag) is
+// called after setting it (WinHTTP closes that owner's open requests; curl's callbacks read the flag).
+void bindRequestCancel(const std::atomic<bool>* flag);
+void cancelRequests(const std::atomic<bool>* flag);
+
+// Test runs use no network. Offline: a request to anywhere but this machine (localhost, 127.x, ::1: the UI tests'
+// local stand-ins) fails at once (kTestOfflineError), and the network features answer that themselves without asking
+// (the update check: App::readFeedText). SF_NETWORK_GUARD=1 (CI runs the UI tests with it): such a request ends
+// the process instead (exit code 86, the URL on stderr), so a test that would reach the network fails.
+void setTestOffline(bool on);
+bool testOffline();
+bool isLocalUrl(const std::string& url);
+inline constexpr const char* kTestOfflineError = "offline: UI tests use no network";
+// What every request passes before anything is sent (also app/AndroidHttp.h's own GET): quitting, test runs, the
+// studio's list. False, with `error`, when it may not be sent.
+bool requestAllowed(const std::string& url, std::string& error);
 
 inline HttpResponse httpPostJson(const std::string& url, const std::vector<std::string>& headers, const std::string& body,
                                  int timeoutSeconds = 120) {

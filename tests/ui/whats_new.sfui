@@ -2,10 +2,10 @@
 # block); Esc closes it, Try it opens the feature, Full release notes opens the guide chapter, which shows the last
 # three versions in full and folds the older ones into groups.
 # The window is pinned to 0.12.0's five cards (SF_WHATS_NEW_VERSION; the chapter starts at 0.11.0), so this stays valid
-# after each release; the guide chapter below is pinned to 0.14.5 (SF_GUIDE_VERSION), so it checks 0.14.5's section
+# after each release; the guide chapter below is pinned to 0.14.8 (SF_GUIDE_VERSION), so it checks 0.14.8's section
 # before and after the release.
 env SF_WHATS_NEW_VERSION 0.12.0
-env SF_GUIDE_VERSION 0.14.5
+env SF_GUIDE_VERSION 0.14.8
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 run new_sphere subdivisions=3
 click "Help##palette.help"
@@ -55,12 +55,12 @@ wait 0.3
 expect_value whats_new_open == 0
 expect_value guide_open == 1
 expect_guide whats-new.md
-expect_text "Version 0.14.5"
-expect_text "Voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider."
-expect_text "Version 0.14.4"
-expect_text "Both sides of a mirrored Micro stroke shade as you sculpt, and Monochrome reaches the last orange corners."
-expect_text "Version 0.14.3"
-expect_text "SculptForge on Android as a free early build, HDRIs of your own, a Clean view, Monochrome colours and Focus Detail on Windows."
+expect_text "Version 0.14.8"
+expect_text "Quad Remesh keeps your UV map, and Bridge sends to the other app again."
+expect_text "Version 0.14.7"
+expect_text "Focus Detail draws on Macs again, Android updates install in place, and Keep Masked rebuilds right up to the mask."
+expect_text "Version 0.14.6"
+expect_text "Six new interface languages, pen drags that stay smooth on sliders and colour pickers, and Mirror for every Part."
 expect_value whats_new_contents == 6   # 3 versions in full, then the groups of older versions (the chapter starts at 0.11.0)
 expect_value whats_new_expanded == 1
 shot whats-new-guide

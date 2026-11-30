@@ -205,6 +205,15 @@ bool Document::applyPartStep(PartStep& step) {
     return true;
 }
 
+bool Document::awayRedoValid() const {
+    return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
+           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+}
+
+const std::string& Document::redoLabel() const {
+    return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
+}
+
 bool Document::extractPreviewCurrent() const {
     if (!extractPreview.id) return false;
     const int i = partIndex(extractPreview.id);
@@ -316,6 +325,30 @@ AABB Document::partBounds(int i) const {
         b.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
                                          c & 4 ? local.max.z : local.min.z, 1.0f)));
     return b;
+}
+
+std::string Document::buriedPartNote(uint32_t* otherId) const {
+    if (!activePartInfo().visible) return {};
+    const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
+    const AABB a = partBounds(activePart);
+    if (!a.valid()) return {};
+    auto count = [](size_t n) {
+        return n >= 1'000'000 ? std::to_string(n / 100'000 / 10) + "." + std::to_string(n / 100'000 % 10) + "M"
+                              : std::to_string(n / 1000) + "k";
+    };
+    for (int i = 0; i < partCount(); ++i) {
+        if (i == activePart || !parts[size_t(i)].visible) continue;
+        const size_t theirs = partMesh(i).triangleCount();
+        if (theirs < mine * 20) continue;
+        const AABB b = partBounds(i);
+        if (!b.valid()) continue;
+        const glm::vec3 slack = glm::vec3(0.05f * glm::length(b.extent()));
+        if (!glm::all(glm::greaterThanEqual(a.min, b.min - slack)) || !glm::all(glm::lessThanEqual(a.max, b.max + slack))) continue;
+        if (otherId) *otherId = parts[size_t(i)].id;
+        return "You're sculpting '" + activePartInfo().name + "' (" + count(mine) + ") inside '" + parts[size_t(i)].name + "' (" +
+               count(theirs) + "): the strokes poke through it. Pick the other Part, or hide this one.";
+    }
+    return {};
 }
 
 AABB Document::visibleBounds() const {
@@ -494,6 +527,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
+    if (m.frame.identity()) m.frame = mesh.frame; // and where it is (a remesh keeps Local symmetry's axes)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.

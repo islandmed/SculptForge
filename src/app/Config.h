@@ -39,13 +39,14 @@ struct UiPrefs {
     bool startupSplash = true;  // the logo while a slow start-up runs (read early from ui.json: StartupSplash.h)
     std::string libraryFolder;  // "" = Documents/SculptForge
     bool alphabeticalPalettes = false; // strict A-Z palette bar (default: File, Edit first)
+    bool appendAtOrigin = false; // Parts > Append puts the new Part's box centre on 0,0,0 (off: beside the visible model on +X, as always)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export
     // sizes, Measure), and the unit the numbers in OBJ and PLY files are read in (STL is millimetres by convention).
     std::string lengthUnit = "mm", fileUnit = "m";
-    std::string language = "en"; // Preferences > Interface: the interface language, "en", "es", "zh-TW", "zh-CN" or "ja" (app/I18n.h)
+    std::string language = "en"; // Preferences > Interface: the interface language, "en", "es", "zh-TW", "zh-CN", "ja", "it", "pt-BR", "fr" or "de" (app/I18n.h)
     int cameraNotch = 0;        // keep the UI out of a laptop's camera notch: 0 automatic, 1 always, 2 never
     // View > Orbit lock (rotation): 0 free, about the screen axes; 1 turntable (Y up); 2 about world X only; 3 about
     // world Z only (Camera::orbitAbout). Saved as "orbitLock", and "turntable" for older versions.
@@ -74,6 +75,20 @@ struct UiPrefs {
     bool mayaZoomHorizontal = true;
     bool invertZoom = false;
     bool invertTwist = false; // two-finger twist rolls the view against the fingers (touch and trackpad, Preferences > Input)
+    // Touch screen gestures over the 3D view (Touch.cpp, Preferences > Input), each on its own: a two-finger tap
+    // undoes, a three-finger tap redoes, a four-finger tap toggles fullscreen, three fingers dragging up and down
+    // change the brush Size and left and right the Intensity. On for Android, where touch is the way in; a desktop
+    // touch screen opts in (a stray tap there shouldn't undo).
+#ifdef __ANDROID__
+    static constexpr bool kTouchGesturesDefault = true;
+#else
+    static constexpr bool kTouchGesturesDefault = false;
+#endif
+    bool touchTapUndo = kTouchGesturesDefault;
+    bool touchTapRedo = kTouchGesturesDefault;
+    bool touchTapFullscreen = kTouchGesturesDefault;
+    bool touchDragSize = kTouchGesturesDefault;
+    bool touchDragIntensity = kTouchGesturesDefault;
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for
@@ -99,6 +114,8 @@ struct UiPrefs {
     int alongNormal = 0;
     // Brush falloff options (from the discussions): Connected only, View falloff (App::connectedOnly_ / viewFalloff_).
     bool connectedOnly = false;
+    // Mask Pen (the Ctrl-held mask brush): Front faces only, ON unless the user saved otherwise (App::dabSettings).
+    bool maskPenFrontFaces = true;
     bool viewFalloff = false;
     // Contact facing (DabParams::contactFacing): the surface under the cursor decides what moves; the angle, degrees.
     bool contactFacing = false;

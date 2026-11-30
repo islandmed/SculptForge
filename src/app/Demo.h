@@ -41,6 +41,7 @@ public:
     static std::vector<std::string> names();
     bool load(const std::string& name, std::string& error);
 
+    void reportIdConflicts(); // (Demo.cpp)
     void update(float dt);   // before the UI is built: plays the timeline
     void drawOverlay();      // inside the ImGui frame: captions and cursor
     bool finished() const { return step_ >= steps_.size(); }
@@ -182,6 +183,7 @@ private:
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
+    std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
     std::vector<int> stepLines_;              // the script line each step came from
     std::vector<std::string> scriptLines_;    // the script's lines, for the report
     std::vector<double> lineSeconds_;         // real seconds spent on each line
@@ -189,6 +191,7 @@ private:
     // The longest real time between two frames since it was last read (UI tests: longest_frame_ms; reading resets it).
     std::chrono::steady_clock::time_point lastFrame_{};
     mutable double longestFrameMs_ = 0.0;
+    mutable std::vector<float> frameMs_;  // every frame's real ms since frame_spike was last read (UI tests: frame_spike)
     int stride_ = 1;
     ImVec2 mouse_{960, 540};
     bool buttonDown_ = false;

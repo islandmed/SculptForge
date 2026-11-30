@@ -13,6 +13,7 @@
 #include "core/Parts.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/UndoBatch.h"
 
 #include <chrono>
 #include <cmath>
@@ -286,6 +287,44 @@ TEST(boolean_make_mesh_and_undo) {
     CHECK(doc.partCount() == int(before));
     CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible);
     CHECK(doc.findPart("Boolean") < 0);
+}
+
+// Redo after undoing a made Boolean Part: the Part comes back (active, sources hidden, same mesh), over and over.
+TEST(boolean_make_mesh_undo_redo) {
+    for (const char* how : {"make_boolean_mesh", "boolean_parts"}) {
+        Document doc = makeScene();
+        const bool pair = std::string(how) == "boolean_parts";
+        if (pair) {
+            CHECK(run(doc, how, {{"op", std::string("subtract")}, {"a", std::string("Base")}, {"b", std::string("Bolt")}}).ok);
+        } else {
+            CHECK(run(doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+            CHECK(run(doc, "part_boolean", {{"name", std::string("Bolt")}, {"mode", std::string("subtract")}}).ok);
+            CHECK(run(doc, how).ok);
+        }
+        const int count = doc.partCount();
+        const uint32_t id = doc.activePartInfo().id;
+        const Mesh made = doc.mesh;
+        const uint64_t hash = sceneHash(doc, HashScope::Mesh);
+        for (int round = 0; round < 3; ++round) {
+            CHECK(run(doc, "undo").ok);
+            CHECK(doc.partCount() == count - 1);
+            CHECK(doc.findPart("Boolean") < 0);
+            CHECK(doc.parts[0].visible && doc.parts[1].visible);
+            CHECK(run(doc, "redo").ok);
+            CHECK(doc.partCount() == count);
+            CHECK(doc.activePartInfo().id == id && doc.activePartInfo().name == "Boolean");
+            CHECK(!doc.parts[0].visible && !doc.parts[1].visible);
+            CHECK(doc.mesh.positions == made.positions && doc.mesh.triangles == made.triangles);
+            CHECK(sceneHash(doc, HashScope::Mesh) == hash);
+        }
+        // It is still one undo step of the Part itself after the redo.
+        CHECK(run(doc, "undo").ok);
+        CHECK(doc.partCount() == count - 1);
+        // A new edit on the Part that is active now ends the redo.
+        CHECK(run(doc, "mask_all").ok);
+        CHECK(!run(doc, "redo").ok || doc.partCount() == count - 1);
+        CHECK(doc.findPart("Boolean") < 0);
+    }
 }
 
 TEST(boolean_parts_pair_and_options) {

@@ -600,11 +600,16 @@ HardwareProfile Calibrator::profile(const ProfileOverrides& overrides, const Pro
     return mapProfile(hw_, cal_, overrides, previous);
 }
 
+bool applyFloorThreadCount() {
+    if (!simulatedFloorTier()) return false;
+    // (4 cores; the renderer leaves out GL 4.4 buffer storage: Renderer::persistentUpload)
+    if (!ThreadPool::setSharedThreadCount(4) && ThreadPool::shared().threads() != 4)
+        SDL_Log("Threads: the pool started before the floor tier's 4 were set: %d (not a floor-tier run)", ThreadPool::shared().threads());
+    return true;
+}
+
 void applyCachedThreadCount() {
-    if (simulatedFloorTier()) { // (4 cores; the renderer leaves out GL 4.4 buffer storage: Renderer::persistentUpload)
-        ThreadPool::setSharedThreadCount(4);
-        return;
-    }
+    if (applyFloorThreadCount()) return;
     HardwareProfile cached;
     if (loadHardwareProfile(hardwareProfilePath(), cached) && cached.settings.threads > 0 &&
         !ThreadPool::setSharedThreadCount(cached.settings.threads)) // (#184: the pool was made first, at the default 16)

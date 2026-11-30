@@ -1,0 +1,13 @@
+# A palette in a window of its own: its scroll bar drags (tpqz.draw, 0.14.5: the bar turned held and the content stayed). The
+# window gets the same SDL events its own event path does, from the mouse and from the pen; the body must scroll to the end.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+panel_drag_bar palette.tool mouse
+expect_value panel_scroll_max > 100
+expect_value panel_scroll_y > 100
+panel_drag_bar palette.tool close
+expect_value detached_panels == 0
+panel_drag_bar palette.tool pen
+expect_value panel_scroll_y > 100
+panel_drag_bar palette.tool close
+expect_value detached_panels == 0

@@ -115,6 +115,19 @@ struct TubeShape {
     bool empty() const { return points.empty(); }
 };
 
+// A Part's frame: `axes` (columns, orthonormal, right-handed; turned by whole-Part rotations), `origin` (where the Part's own
+// origin has gone: the point a whole-Part transform moves like any other) and `scale` (the uniform size the Part was given;
+// for a non-uniform scale the cube root of the volume change, so approximate there). local = axes^T (world - origin) / scale.
+// Identity for a Part nobody moved. Local symmetry reads the axes; its planes go through the Part's centre (symmetryPivot).
+struct PartFrame {
+    glm::mat3 axes{1.0f};
+    glm::vec3 origin{0.0f};
+    float scale = 1.0f;
+    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f; }
+    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale; }
+    bool operator!=(const PartFrame& o) const { return !(*this == o); }
+};
+
 class Mesh {
 public:
     std::vector<glm::vec3> positions;
@@ -260,6 +273,11 @@ public:
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
 
+    // Where the Part is, in its own terms: a frame that whole-Part transforms (the Gizmo, `transform`, unmasked) and Mirror
+    // keep up to date, so what follows the Part (Local symmetry's planes, a triplanar projection) follows it. Undo steps swap
+    // it (UndoRecord::frame); projects save it (the optional Part field "frame").
+    PartFrame frame;
+
     size_t vertexCount() const { return positions.size(); }
     size_t triangleCount() const { return triangles.size(); }
 
@@ -340,6 +358,9 @@ public:
     // renumbered, so possibly >= triangleCount()) since the last upload. A renderer can patch those instead of
     // a full upload; topologyDirty still means everything. Cleared by clearDirty().
     std::vector<uint32_t> changedTriangles;
+    // The Face group brush (core/FaceGroups.h faceGroupDab): triangles whose face group changed since the last upload.
+    // A renderer re-sends just those groups; facesDirty still means every per-triangle state. Cleared by clearDirty().
+    std::vector<uint32_t> groupChanged;
 
     void markDirty(uint32_t v) {
         dirtyBegin = std::min(dirtyBegin, v);

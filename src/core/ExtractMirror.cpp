@@ -514,14 +514,108 @@ Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
     for (auto& p : out.tube.points) p.position[axis] = 2.0f * pivot - p.position[axis];
     for (auto& t : out.triangles) std::swap(t.y, t.z);
     for (size_t t = 0; t * 3 + 2 < out.uvs.size(); ++t) std::swap(out.uvs[3 * t + 1], out.uvs[3 * t + 2]);
+    // The Part's frame flips with it: the axes become S F S (still a proper rotation, det +1), its origin is reflected, its scale stays.
+    if (out.frame.axes != glm::mat3(1.0f)) {
+        glm::mat3 flip(1.0f);
+        flip[axis][axis] = -1.0f;
+        out.frame.axes = flip * out.frame.axes * flip;
+    }
+    out.frame.origin[axis] = 2.0f * pivot - out.frame.origin[axis];
     out.rebuildTopology();
     out.recomputeAllNormals();
     return out;
 }
 
+bool mirrorSuggestsVisibleParts(const Document& doc) {
+    const int a = doc.activePart;
+    if (doc.linkCount(a) > 1) return true;
+    const Part& active = doc.parts[size_t(a)];
+    const AABB box = doc.partBounds(a);
+    for (int i = 0; i < doc.partCount(); ++i) {
+        if (doc.checkedOut(i) || !doc.parts[size_t(i)].visible || doc.partMesh(i).vertexCount() == 0) continue;
+        if (active.folder && doc.parts[size_t(i)].folder == active.folder) return true;
+        const glm::vec3 c = doc.partBounds(i).center();
+        if (box.valid() && glm::all(glm::greaterThanEqual(c, box.min)) && glm::all(glm::lessThanEqual(c, box.max))) return true;
+    }
+    return false;
+}
+
 namespace {
 
 using T = ParamSpec::Type;
+
+// Undoable mesh replacement for Part `i`, active (or linked to the active one) or not.
+void replacePartMeshUndoable(Document& doc, int i, Mesh m, const std::string& label) {
+    if (doc.checkedOut(i)) {
+        doc.replaceMeshUndoable(std::move(m), label);
+        return;
+    }
+    PartData& d = *doc.parts[size_t(i)].data;
+    UndoRecord r;
+    r.label = label;
+    r.mesh = std::make_unique<Mesh>(std::move(d.mesh));
+    d.mesh = std::move(m);
+    d.mesh.topologyDirty = true;
+    d.bvhDirty = true;
+    d.undo.push(std::move(r));
+    doc.modified = true;
+}
+
+// Mirror across several Parts (`visibleOnly`: the visible ones, else all): they flip about the same plane in the scene,
+// through the origin or through the centre of their combined bounds. Linked copies share one mesh, so the copies of a
+// mesh flip together when any is chosen; a mesh with a moved copy flips in its own space and each copy's transform takes
+// the plane, so world = transform * mesh stays exact. Every step carries one batch id: the undo command takes them as one.
+// `flipped` = how many Parts moved (false: none to mirror).
+bool mirrorSeveralParts(Document& doc, bool visibleOnly, const std::vector<int>& axes, bool center, int& flipped) {
+    struct Group {
+        std::vector<int> parts; // the Parts sharing one mesh
+        bool chosen = false;
+    };
+    std::vector<Group> groups;
+    AABB combined;
+    for (int i = 0; i < doc.partCount(); ++i) {
+        const Part& p = doc.parts[size_t(i)];
+        auto g = std::find_if(groups.begin(), groups.end(), [&](const Group& o) { return doc.parts[size_t(o.parts[0])].data == p.data; });
+        if (g == groups.end()) g = groups.insert(groups.end(), Group{});
+        g->parts.push_back(i);
+        if (doc.partMesh(i).vertexCount() == 0 || (visibleOnly && !p.visible)) continue;
+        g->chosen = true;
+        combined.expand(doc.partBounds(i));
+    }
+    if (!combined.valid()) return false;
+    const glm::vec3 c = combined.center();
+    flipped = 0;
+    bool activeFlipped = false;
+    UndoBatchScope batch;
+    for (const Group& g : groups) {
+        if (!g.chosen) continue;
+        const bool moved = std::any_of(g.parts.begin(), g.parts.end(), [&](int i) { return doc.parts[size_t(i)].moved(); });
+        Mesh m = doc.partMesh(g.parts[0]);
+        std::vector<glm::mat4> placed;
+        for (int i : g.parts) placed.push_back(doc.parts[size_t(i)].transform);
+        for (int axis : axes) {
+            const float plane = center ? c[axis] : 0.0f;
+            m = mirrorFlip(m, axis, moved ? 0.0f : plane);
+            if (!moved) continue;
+            glm::mat4 scene(1.0f), own(1.0f); // the flip about the scene's plane, and about the mesh's own origin
+            scene[axis][axis] = own[axis][axis] = -1.0f;
+            scene[3][axis] = 2.0f * plane;
+            for (glm::mat4& t : placed) t = scene * t * own;
+        }
+        replacePartMeshUndoable(doc, g.parts[0], std::move(m), "Mirror");
+        if (moved)
+            for (size_t k = 0; k < g.parts.size(); ++k) doc.setPartTransform(g.parts[k], placed[k], "Mirror");
+        flipped += int(g.parts.size());
+        if (std::find(g.parts.begin(), g.parts.end(), doc.activePart) != g.parts.end()) activeFlipped = true;
+    }
+    if (!activeFlipped) { // a hidden (or empty) active Part: it still gets a step in the batch, or its Undo would take its own last one
+        UndoRecord mark;
+        mark.label = "Mirror";
+        mark.frame = std::make_unique<PartFrame>(doc.mesh.frame); // (undo and redo swap it with itself: nothing changes)
+        doc.undo.push(std::move(mark));
+    }
+    return true;
+}
 
 std::string triangles(size_t n) { return std::to_string(n) + " triangles"; }
 
@@ -629,24 +723,38 @@ void registerExtractMirrorCommands(CommandRegistry& reg) {
              }});
 
     reg.add({"mirror",
-             "(Tool > Reshape): flip the active Part across a plane, by default the one through "
-             "the origin that symmetry and Make Symmetric use. One undo step.",
+             "(Tool > Reshape): flip the active Part (or the visible or all Parts) across a plane, by default the one "
+             "through the origin that symmetry and Make Symmetric use. One undo step.",
              {{"axis", T::String, "Axis to flip along: x (default), y or z; several (xz) in turn.", false},
-              {"pivot", T::String, "origin (default) or center (flip in place about the Part's centre).", false}},
+              {"pivot", T::String,
+               "origin (default) or center (flip in place about the Part's centre; with several Parts, about the "
+               "centre of their combined bounds).",
+               false},
+              {"parts", T::String,
+               "Which Parts flip: active (default), visible or all. Several Parts flip about the same plane, so the "
+               "Eyes of a head follow it.",
+               false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  std::vector<int> axes;
                  if (!parseAxes(argString(a, "axis", "x"), axes)) return {false, "Bad axis (expected x, y, z or e.g. xz)"};
                  const std::string pivot = argString(a, "pivot", "origin");
                  const bool center = pivot == "center" || pivot == "centre";
                  if (!center && pivot != "origin") return {false, "Bad pivot '" + pivot + "' (origin or center)"};
+                 const std::string which = argString(a, "parts", "active");
+                 if (which != "active" && which != "visible" && which != "all")
+                     return {false, "Bad parts '" + which + "' (active, visible or all)"};
+                 std::string names;
+                 for (int axis : axes) names += axisName(axis);
+                 if (which != "active") {
+                     int n = 0;
+                     if (!mirrorSeveralParts(doc, which == "visible", axes, center, n)) return {false, "There is no Part to mirror"};
+                     return {true, "Mirrored " + std::to_string(n) + (n == 1 ? " Part" : " Parts") + " across " + names +
+                                       (center ? " (about their centre)" : "")};
+                 }
                  if (doc.mesh.vertexCount() == 0) return {false, "The Part is empty"};
                  const glm::vec3 c = doc.mesh.bounds().center();
                  Mesh m = doc.mesh;
-                 std::string names;
-                 for (int axis : axes) {
-                     m = mirrorFlip(m, axis, center ? c[axis] : 0.0f);
-                     names += axisName(axis);
-                 }
+                 for (int axis : axes) m = mirrorFlip(m, axis, center ? c[axis] : 0.0f);
                  doc.replaceMeshUndoable(std::move(m), "Mirror");
                  return {true, "Mirrored across " + names + (center ? " (about its centre)" : "")};
              }});

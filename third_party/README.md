@@ -6,7 +6,7 @@ package manager should supply, is not here: it is fetched at configure time, pin
 
 | Folder | What | Version | Licence | Upstream | Used for |
 |---|---|---|---|---|---|
-| `stb/` | `stb_image.h`, `stb_image_write.h` | commit `013ac3be` | MIT or public domain | https://github.com/nothings/stb | Loading images, writing PNG |
+| `stb/` | `stb_image.h`, `stb_image_write.h` | commit `013ac3be`, one local patch (`SOURCE.txt`) | MIT or public domain | https://github.com/nothings/stb | Loading images, writing PNG |
 | `ufbx/` | `ufbx.h`, `ufbx.c` | 0.23.1 (commit `5955c5c`) | MIT or public domain | https://github.com/ufbx/ufbx | FBX import |
 | `xatlas/` | `xatlas.h`, `xatlas.cpp` | commit `f700c77`, with two local fixes marked `SculptForge:` | MIT | https://github.com/jpcy/xatlas | Automatic UV unwrapping |
 | `mikktspace/` | `mikktspace.h`, `mikktspace.c` | commit `3e895b4` | zlib | https://github.com/mmikk/MikkTSpace | Tangent frames for baked normal maps |

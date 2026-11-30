@@ -5,7 +5,7 @@
 which of them the table has no translation for.
 
     tools/i18n/coverage.py              counts and percent per language
-    tools/i18n/coverage.py --missing    also every missing string (es, zh-TW, zh-CN, ja, or --lang es)
+    tools/i18n/coverage.py --missing    also every missing string (es, zh-TW, zh-CN, ja, fr, de, or --lang es)
     tools/i18n/coverage.py --check      exit 1 unless every language is at 100% (ctest i18n_coverage)
     tools/i18n/coverage.py --json       the strings and what each language lacks, for scripts
     tools/i18n/coverage.py --raw        literals ImGui shows without tr(): not translatable until wrapped in tr()
@@ -37,8 +37,12 @@ SRC = ROOT / "src" / "app"
 KEEP = Path(__file__).resolve().parent / "keep_english.txt"
 RAW_ALLOW = Path(__file__).resolve().parent / "raw_allow.txt"
 LANGS = {"es": SRC / "I18nSpanish.cpp", "zh-TW": SRC / "I18nTraditionalChinese.cpp",
-         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp"}
-SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp"}
+         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp",
+         "it": SRC / "I18nItalian.cpp", "pt-BR": SRC / "I18nBrazilianPortuguese.cpp",
+         "fr": SRC / "I18nFrench.cpp", "de": SRC / "I18nGerman.cpp",
+         "ru": SRC / "I18nRussian.cpp", "ko": SRC / "I18nKorean.cpp"}
+SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp",
+              "I18nItalian.cpp", "I18nBrazilianPortuguese.cpp", "I18nFrench.cpp", "I18nGerman.cpp", "I18nRussian.cpp", "I18nKorean.cpp"}
 
 # tr() and trPath() translate their argument; every function or lambda that passes one of its parameters on to them
 # (or to another such function) is found in the sources (wrappers()): ui::Checkbox, ui::HelpText, hint()... A name
@@ -100,6 +104,12 @@ DYNAMIC = {
         "Switched off", "May be slow to start"],
     "ai/AiPolicy.h kPrivacyLine (PanelAi.cpp)": [
         "Your art is never uploaded or used for training. AI features run only when you use them and can be turned off."],
+    "app/Support.h launchAppealCopy, kLaunchAppealCloseTip, kLaunchAppealShareLine (PanelLaunchAppeal.cpp, the cards)": [
+        "Help keep SculptForge going", "A small independent team builds it in the open. Members keep it going.",
+        "Free for everyone, funded by the people who use it.", "Every release is free. Members make the next one possible.",
+        "Early builds", "Monthly feature vote", "Requests built first", "$5 a month or $48 a year",
+        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too.",
+        "Cyclops by fxrtst"],
     "core/RadialMenu.cpp radialButtonLabel": ["None", "Middle mouse button", "Mouse back button", "Mouse forward button",
                                               "Pen lower button", "Pen upper button", "Pen third button",
                                               "Right mouse button"],

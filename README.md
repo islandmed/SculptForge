@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.14.5:</strong> voxel Remesh follows deep creases, game controller buttons run any action, and X-Ray gets a See-through slider (<a href="https://sculptforge.app/guide/quick-tour.md#voxel-remesh">how it works</a>)
+  <strong>New in 0.14.8:</strong> quad Remesh keeps your UV map, and Bridge sends to the other app again (<a href="https://sculptforge.app/guide/blender.md">how it works</a>)
 </p>
 
 <p align="center">

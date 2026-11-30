@@ -41,6 +41,8 @@ is on). How much each stroke masks is set by **Mask Strength** in **Tool > Maski
 lower values build up a soft, partial mask over several strokes. Mask strokes always use a round tip, whatever
 alpha you have selected, and a **Drag Stamp** stroke masks with dabs along the path instead of one stamp.
 
+With **X** symmetry on, mask strokes are mirrored too: turn **X** off first to mask one side only. For a harder edge, lower **Falloff** (hover the canvas and press <kbd>O</kbd>; a negative value gives a wider solid centre), use a lasso or rectangle mask, or paint the mask and click **Sharpen** in the Masking panel.
+
 On macOS, <kbd>Cmd</kbd> works wherever this guide says <kbd>Ctrl</kbd>.
 
 ## Mask with a lasso, rectangle or circle
@@ -52,7 +54,7 @@ the stroke (**Dots**, **Lasso**, **Rect** or **Circle**). The same shapes sit at
 
 | Shape | <kbd>Ctrl</kbd> + drag |
 |---|---|
-| **Mask Pen** (default) | Paints the mask with the brush, as described above. |
+| **Mask Pen** (default) | Paints the mask with the brush, as described above. It masks only what faces you, so the far side of a thin part such as an ear stays unmasked; untick **Front faces only** (under the shape buttons) to paint through. |
 | **Lasso Mask** | Draws a free-hand outline that closes back to where you started. Everything inside is masked. |
 | **Rectangle Mask** | Draws a rectangle. Everything inside is masked. |
 | **Circle Mask** | Draws a circle or ellipse from its centre: the press is the centre, the cursor sets the width and the height. Everything inside is masked. |
@@ -134,7 +136,7 @@ its hint. Every button is one undo step.
 | **Lasso Mask** | Mask what is inside a free shape you draw. | `mask_lasso` |
 | **Rectangle Mask** | Mask what is inside a rectangle. | `mask_rect` |
 
-**Front faces only** (lasso and rectangle) masks only what faces you. **Mask Strength** is how much each stroke,
+**Front faces only** masks only what faces you (on for the Mask Pen, off for the shapes until you tick it). **Mask Strength** is how much each stroke,
 shape or **Mask by** button masks (0.01 to 1).
 
 **Mask by**: build a whole mask at once. Each one replaces the current mask.
@@ -225,7 +227,7 @@ opposite.
 
 ### Turn a mask into a face group
 
-Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. See
+Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. Point at the button first and the faces it will take are outlined. See
 [Face Groups and visibility](face-groups.md).
 
 ## Masks and painting

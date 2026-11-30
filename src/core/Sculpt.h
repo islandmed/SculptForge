@@ -57,6 +57,14 @@ inline bool isKelvinletBrush(BrushType t) {
            t == BrushType::KelvinSnake || t == BrushType::DetailClone;
 }
 
+// The brushes that pile up under repeated dabs, so Accumulate means something: they add, cut or pull to a plane. (The grabs, Smooth, Nudge,
+// Tendril and Morph follow the stroke or settle by themselves, Layer already stops at one height: the switch is hidden there.)
+// (Clay Block's flat slab is not one: capping its pull vertex by vertex crumples the slab, 40 faces turned over in the invariant test.)
+inline bool brushAccumulates(BrushType t) {
+    return t == BrushType::Standard || t == BrushType::Clay || t == BrushType::Inflate ||
+           t == BrushType::Crease || t == BrushType::Pinch || t == BrushType::SharpCrease;
+}
+
 // The brush's stored name: the key projects, brush files, hotkeys ("brush.sharpcrease") and scripts (stroke
 // brush=SharpCrease) use. brushFromName also reads the names older versions wrote (core/LegacyNames.h).
 const char* brushName(BrushType type);
@@ -78,6 +86,10 @@ struct DabParams {
     glm::vec3 alphaUp{0.0f, 1.0f, 0.0f}; // world direction of the alpha's top edge (screen up, or rotated)
     float focal = 0.0f;                  // classic Falloff, -1..1 (brushFalloff; alphaFalloff with an alpha)
     const VectorDisplacement* vdm = nullptr; // the Vdm brush's map (null = the built-in Horn); top edge = alphaUp
+    // Accumulate (the brush's own switch, on = how every brush worked): off, a stroke that crosses itself or turns back does not pile
+    // up where it passes twice: within one stroke a vertex moves at most as far from where the stroke found it as the strongest
+    // single dab moved it (Sculptor::capToSingleDab). Only the brushes that build on the surface (brushAccumulates).
+    bool accumulate = true;
     // Smooth: keep the volume (#40). A Taubin step, one shrink then one inflate, removes bumps as the plain
     // (Laplacian) smooth does without shrinking the form. Not on micro levels (they smooth plainly).
     bool keepVolume = false;
@@ -321,6 +333,9 @@ public:
     // the stroke's undo step restores them. Each vertex is recorded once per stroke.
     void recordMask(const Mesh& mesh, uint32_t v);
     void recordColor(const Mesh& mesh, uint32_t v);
+    // The Face group brush (core/FaceGroups.h faceGroupDab) calls this before writing mesh.facegroups[t] (after
+    // ensureFaceGroups()). Each triangle is recorded once per stroke.
+    void recordFaceGroup(const Mesh& mesh, uint32_t t);
 
     UndoRecord endStroke();
     bool strokeActive() const { return active_; }
@@ -553,10 +568,11 @@ private:
     uint32_t pinchDab_ = 0;
     float dupWeight_ = 1.0f; // (copies of a pinching recipe's dab on one spot: the first does them all, this many times over)
 public:
-    // The bytes a pinching recipe's stroke holds (0 between strokes: endStroke frees them).
+    // The bytes a pinching recipe's (or an Accumulate-off) stroke holds (0 between strokes: endStroke frees them).
     size_t pinchStateBytes() const {
         return pinchStamp_.capacity() * sizeof(uint32_t) + pinchStart_.capacity() * sizeof(glm::vec3) + pinchDabStamp_.capacity() * sizeof(uint32_t) +
-               pinchTaper_.capacity() * sizeof(float) + clayStart_.bytes();
+               pinchTaper_.capacity() * sizeof(float) + clayStart_.bytes() +
+               capStamp_.capacity() * sizeof(uint32_t) + capStart_.capacity() * sizeof(glm::vec3) + capMax_.capacity() * sizeof(float);
     }
 
 private:
@@ -687,6 +703,7 @@ private:
     UndoRecord record_;
     // A bit per vertex: recorded in record_'s positions / mask / colours (cleared from those lists).
     std::vector<uint64_t> touched_, masked_, colored_;
+    std::vector<uint64_t> grouped_; // a bit per triangle: recorded in record_.facegroups
     uint64_t strokeId_ = 0;
     // Trim on a thin Part (shell, wing, Extract sheet; Sculpt.cpp partThinness): decided once per Part (this mesh, this many
     // triangles), not per stroke: a solid form folded by rough strokes (a huge brush with Front faces only) reads thin by volume.
@@ -766,6 +783,13 @@ private:
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
+
+    // Accumulate off (DabParams::accumulate): where each vertex stood when this stroke first reached it (capStamp_ = the stroke that
+    // wrote it) and the largest single-dab move it has had since; the stroke keeps it within that of its start. Freed by endStroke.
+    void capToSingleDab(const Mesh& mesh, std::vector<glm::vec3>& d);
+    std::vector<uint32_t> capStamp_;
+    std::vector<glm::vec3> capStart_;
+    std::vector<float> capMax_;
 
     // Layer brush: per-stroke height already applied to each vertex.
     void prepareLayer(const Mesh& mesh, float height);
