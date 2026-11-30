@@ -43,6 +43,7 @@ lower values build up a soft, partial mask over several strokes. Mask strokes fo
 **Lazy Stroke** as they do when sculpting), with symmetry, and they use the brush's alpha and Falloff, so a Square
 alpha masks a square and a pattern masks its pattern; pick **No alpha** (the plain round tip) for a round dab.
 A Ctrl+drag that starts off the model still draws the mask rectangle, whatever the stroke type.
+On a Micro level the stamp types work, but the alpha does not shape the mask yet: it uses the round tip.
 
 With **X** symmetry on, mask strokes are mirrored too: turn **X** off first to mask one side only. For a harder edge, lower **Falloff** (hover the canvas and press <kbd>O</kbd>; a negative value gives a wider solid centre), use a lasso or rectangle mask, or paint the mask and click **Sharpen** in the Masking panel.
 
