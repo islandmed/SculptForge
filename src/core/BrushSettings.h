@@ -10,6 +10,7 @@
 
 #include "core/AlphaOptions.h"
 #include "core/Json.h"
+#include "core/PaintLayer.h"
 #include "core/PenPressure.h"
 #include "core/Stroke.h"
 
@@ -23,6 +24,7 @@ struct BrushToolSettings {
     float strength = 0.5f;      // Intensity, 0..1
     float focal = 0.0f;         // Falloff, -1..1
     float rgbIntensity = 1.0f;  // paint strength, 0..1
+    uint8_t paintBlend = 0;     // how paint mixes with the colour there: a BlendMode, or kBrushBlendErase (Normal = 0)
     StrokeType stroke = StrokeType::Dots;
     float sprayScatter = 1.0f;  // Spray's scatter (fraction of the brush size)
     float lazyRadius = 40.0f;   // LazyMouse's string (pixels)

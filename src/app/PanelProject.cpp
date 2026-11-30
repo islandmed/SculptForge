@@ -586,6 +586,7 @@ void App::storeProjectSettings() {
     brush.set("smooth_keep_volume", smoothKeepVolume_);
     brush.set("smooth_group_borders", smoothGroupBorders_);
     brush.set("rgb_intensity", double(rgbIntensity_));
+    if (paintBlend_ != 0) brush.set("paint_blend", brushBlendId(paintBlend_));
     brush.set("focal_shift", double(focalShift_));
     brush.set("invert", invertToggle_);
     brush.set("front_faces_only", frontFacesOnly_);
@@ -782,6 +783,7 @@ void App::applyProjectSettings() {
         readFloat(b, "strength", strength_);
         readFloat(b, "smooth_strength", smoothStrength_);
         readFloat(b, "rgb_intensity", rgbIntensity_);
+        if (!parseBrushBlend(b["paint_blend"].asString(), paintBlend_)) paintBlend_ = 0;
         readFloat(b, "focal_shift", focalShift_);
         radiusPx_ = clampDrawSize(radiusPx_);
         strength_ = std::clamp(strength_, 0.0f, 1.0f);

@@ -485,6 +485,8 @@ void App::paintAt(const DabParams& dab) {
     }
     p.strength = rgbIntensity_ * dabStrengthScale_; // paint has its own strength (Colour intensity)
     if (strokeSculpt_) p.invert = false; // Rgb while sculpting lays colour on Sub too (#186); only the Paint brush erases on Alt
+    if (paintBlend_ == kBrushBlendErase) p.invert = p.invert || !strokeSculpt_; // the Erase blend is Alt held (Paint brush only)
+    else p.paintBlend = BlendMode(paintBlend_);
     if (texturePainter_.active()) { // the brush material: colour plus the material channels it paints
         BrushMaterial m = doc_.paintMaterial;
         m.color = doc_.paintColor;

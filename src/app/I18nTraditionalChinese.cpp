@@ -1895,6 +1895,9 @@ constexpr Entry kTraditionalChinese[] = {
     {"Below 0: a broad, hard tip. Above 0: a soft point.", "低於 0：寬而硬的筆尖。高於 0：柔和的尖端。"},
     {"How strongly the brush changes the surface.", "筆刷改變表面的強度。"},
     {"Colour intensity %.0f", "色彩強度 %.0f"},
+    {"Blend", "混合"},
+    {"How painted colour mixes with the colour already there, with the paint layers' maths (Multiply, Screen, Overlay, ...); Erase paints back to white. Each brush keeps its own.",
+     "繪製的顏色如何與既有顏色混合，計算方式與繪製圖層相同(Multiply、Screen、Overlay 等)；Erase 會塗回白色。每個筆刷各自記住。"},
     {"Colour intensity", "色彩強度"},
     {"How strongly painting colours the surface.", "繪製為表面上色的強度。"},
     // --- LibraryBrowser.cpp (tools/i18n/coverage.py) ---

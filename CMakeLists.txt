@@ -1725,6 +1725,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(paint_intensity_1440 paint_intensity --size 1440x900) # #164: the top bar's Intensity at 1440
     sculptforge_ui_test(paint_shift_smooth_1440 paint_shift_smooth --size 1440x900) # Shift smooths the colour, never the shape
     sculptforge_ui_test(paint_shift_smooth_2880 paint_shift_smooth --size 2880x1800)
+    sculptforge_ui_test(paint_blend_mode_1440 paint_blend_mode --size 1440x900) # the Paint brush's Blend mode
+    sculptforge_ui_test(paint_blend_mode_2880 paint_blend_mode --size 2880x1800)
     sculptforge_ui_test(rgb_sub_1440 rgb_sub --size 1440x900)  # #186: Rgb lays colour on Sub strokes
     sculptforge_ui_test(rgb_sub_2880 rgb_sub --size 2880x1800)
     sculptforge_ui_test(tablet_view_speed_1024 tablet_view_speed --size 1024x768)
