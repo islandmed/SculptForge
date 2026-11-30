@@ -1,5 +1,6 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "app/UserGlyphs.h"
 #include "app/UserGuide.h"
 #include "app/NativeDialog.h"
 
@@ -110,14 +111,14 @@ std::string lower(std::string s) {
     return s;
 }
 
-float textWidth(ImFont* f, const std::string& s) { return f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, s.c_str()).x; }
+float textWidth(ImFont* f, const std::string& s) { return f->CalcTextSizeA(f->LegacySize, FLT_MAX, 0.0f, s.c_str()).x; }
 
 // Draws TEXT and slants it (Inter has no italic in the atlas: shear the glyph quads instead).
 void drawText(ImDrawList* dl, ImFont* f, ImVec2 p, ImU32 col, const std::string& s, bool italic) {
     const int start = dl->VtxBuffer.Size;
-    dl->AddText(f, f->FontSize, p, col, s.c_str());
+    dl->AddText(f, f->LegacySize, p, col, s.c_str());
     if (!italic) return;
-    const float base = p.y + f->FontSize * 0.8f;
+    const float base = p.y + f->LegacySize * 0.8f;
     for (int i = start; i < dl->VtxBuffer.Size; ++i) dl->VtxBuffer[i].pos.x += (base - dl->VtxBuffer[i].pos.y) * 0.2f;
 }
 
@@ -293,21 +294,21 @@ private:
         }
         if (sp.kbd) {
             ImFont* kf = st_.regular;
-            const float h = kf->FontSize + 4.0f * s_;
+            const float h = kf->LegacySize + 4.0f * s_;
             const ImVec2 a(at.x + 2.0f * s_, at.y + (lh - h) * 0.5f), b(at.x + p.width - 2.0f * s_, a.y + h);
             dl->AddRectFilled(a, b, theme::u32(theme::frame), 3.0f * s_);
             dl->AddRect(a, b, kBoxEdge(), 3.0f * s_);
-            dl->AddText(kf, kf->FontSize, ImVec2(a.x + 5.0f * s_, a.y + 2.0f * s_), ui::color::accent, p.text.c_str());
+            dl->AddText(kf, kf->LegacySize, ImVec2(a.x + 5.0f * s_, a.y + 2.0f * s_), ui::color::accent, p.text.c_str());
             return;
         }
         if (sp.path) {
             ImFont* kf = st_.regular;
-            const float h = kf->FontSize + 6.0f * s_;
+            const float h = kf->LegacySize + 6.0f * s_;
             const float w = p.width - (p.chevron ? 16.0f * s_ : 0.0f) - 2.0f * s_;
             const ImVec2 a(at.x + 1.0f * s_, at.y + (lh - h) * 0.5f), b(a.x + w, a.y + h);
             dl->AddRectFilled(a, b, theme::u32(theme::frame), h * 0.5f);
             dl->AddRect(a, b, kBoxEdge(), h * 0.5f);
-            dl->AddText(kf, kf->FontSize, ImVec2(a.x + 6.0f * s_, a.y + 3.0f * s_), kStrong(), p.text.c_str());
+            dl->AddText(kf, kf->LegacySize, ImVec2(a.x + 6.0f * s_, a.y + 3.0f * s_), kStrong(), p.text.c_str());
             if (p.chevron) { // a small ">" between the steps
                 const float cx = b.x + 8.0f * s_, cy = at.y + lh * 0.5f, d = 3.0f * s_;
                 const ImVec2 pts[3] = {ImVec2(cx - d * 0.6f, cy - d), ImVec2(cx + d * 0.6f, cy), ImVec2(cx - d * 0.6f, cy + d)};
@@ -316,9 +317,9 @@ private:
             return;
         }
         float tx = at.x;
-        const float ty = at.y + (lh - f->FontSize) * 0.5f;
+        const float ty = at.y + (lh - f->LegacySize) * 0.5f;
         if (sp.code) {
-            dl->AddRectFilled(ImVec2(at.x, ty - 1.0f * s_), ImVec2(at.x + p.width, ty + f->FontSize + 1.0f * s_), kInlineCodeBg(),
+            dl->AddRectFilled(ImVec2(at.x, ty - 1.0f * s_), ImVec2(at.x + p.width, ty + f->LegacySize + 1.0f * s_), kInlineCodeBg(),
                               3.0f * s_);
             tx += 3.0f * s_;
         }
@@ -328,7 +329,7 @@ private:
                 for (size_t at2 = low.find(w); at2 != std::string::npos; at2 = low.find(w, at2 + w.size())) {
                     const float x0 = tx + textWidth(f, p.text.substr(0, at2));
                     const float x1 = tx + textWidth(f, p.text.substr(0, at2 + w.size()));
-                    dl->AddRectFilled(ImVec2(x0 - 1.0f * s_, ty - 1.0f * s_), ImVec2(x1 + 1.0f * s_, ty + f->FontSize + 1.0f * s_),
+                    dl->AddRectFilled(ImVec2(x0 - 1.0f * s_, ty - 1.0f * s_), ImVec2(x1 + 1.0f * s_, ty + f->LegacySize + 1.0f * s_),
                                       kHighlight(), 2.0f * s_);
                 }
         }
@@ -338,7 +339,7 @@ private:
         else if (sp.bold && st_.labelColor && &sp == firstSpan_) col = st_.labelColor;
         else if (sp.bold && !st_.heading) col = kStrong();
         drawText(dl, f, ImVec2(tx, ty), col, p.text, sp.italic);
-        if (hovered) dl->AddLine(ImVec2(r0.x, ty + f->FontSize), ImVec2(r1.x, ty + f->FontSize), kLink(), 1.0f * s_);
+        if (hovered) dl->AddLine(ImVec2(r0.x, ty + f->LegacySize), ImVec2(r1.x, ty + f->LegacySize), kLink(), 1.0f * s_);
     }
 
 public:
@@ -393,10 +394,8 @@ void UserGuide::addFonts(float scale) {
     cfg.FontDataOwnedByAtlas = false;
     cfg.OversampleH = 2;
     auto add = [&](float size, bool bold = true) {
-        return bold ? io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
-                                                     int(assets::fontSemiBold_size), size * scale, &cfg)
-                    : io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
-                                                     int(assets::fontRegular_size), size * scale, &cfg);
+        return bold ? glyphs::addFont(assets::fontSemiBold, size_t(assets::fontSemiBold_size), size * scale, cfg, glyphs::kLatin)
+                    : glyphs::addFont(assets::fontRegular, size_t(assets::fontRegular_size), size * scale, cfg, glyphs::kLatin);
     };
     // Reading text a step above the 15 px UI font (the guide, What's New, the update banner).
     body_ = add(kReadingSize, false);
@@ -816,10 +815,10 @@ void UserGuide::drawSearchResults(App& app) {
         // Chapter (small), section (bold, wrapped), then up to three lines of snippet.
         const float textW = w - 12.0f * s;
         const std::string where = h.section.empty() ? ch.title : h.section;
-        const ImVec2 whereSize = bold->CalcTextSizeA(bold->FontSize, FLT_MAX, textW, where.c_str());
-        const ImVec2 snipSize = small->CalcTextSizeA(small->FontSize, FLT_MAX, textW, h.snippet.c_str());
-        const float snipH = std::min(snipSize.y, small->FontSize * 3.0f);
-        const float rowH = small->FontSize + 2.0f * s + whereSize.y + 3.0f * s + snipH + 12.0f * s;
+        const ImVec2 whereSize = bold->CalcTextSizeA(bold->LegacySize, FLT_MAX, textW, where.c_str());
+        const ImVec2 snipSize = small->CalcTextSizeA(small->LegacySize, FLT_MAX, textW, h.snippet.c_str());
+        const float snipH = std::min(snipSize.y, small->LegacySize * 3.0f);
+        const float rowH = small->LegacySize + 2.0f * s + whereSize.y + 3.0f * s + snipH + 12.0f * s;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool selected = h.chapter == place_.chapter && h.block == pendingBlock_;
         if (ImGui::Selectable(("##guide.hit." + std::to_string(i)).c_str(), selected, 0, ImVec2(w, rowH))) {
@@ -843,13 +842,13 @@ void UserGuide::drawSearchResults(App& app) {
         dl->PushClipRect(p, ImVec2(p.x + w, p.y + rowH - 4.0f * s), true);
         const float x = p.x + 6.0f * s;
         float ty = p.y + 5.0f * s;
-        dl->AddText(small, small->FontSize, ImVec2(x, ty), theme::u32(theme::accent, 0.85f), ch.title.c_str());
-        ty += small->FontSize + 2.0f * s;
-        dl->AddText(bold, bold->FontSize, ImVec2(x, ty), kStrong(), where.c_str(), nullptr, textW);
+        dl->AddText(small, small->LegacySize, ImVec2(x, ty), theme::u32(theme::accent, 0.85f), ch.title.c_str());
+        ty += small->LegacySize + 2.0f * s;
+        dl->AddText(bold, bold->LegacySize, ImVec2(x, ty), kStrong(), where.c_str(), nullptr, textW);
         ty += whereSize.y + 3.0f * s;
         // Snippet with the match marked: the highlight goes on the wrapped line the match falls on.
         const float sy = ty;
-        dl->AddText(small, small->FontSize, ImVec2(x, sy), kDim(), h.snippet.c_str(), nullptr, textW);
+        dl->AddText(small, small->LegacySize, ImVec2(x, sy), kDim(), h.snippet.c_str(), nullptr, textW);
         if (h.matchLength && h.matchStart + h.matchLength <= h.snippet.size()) {
             // Find the wrapped line and x of the match by measuring the snippet prefix with wrapping.
             const char* begin = h.snippet.c_str();
@@ -861,14 +860,14 @@ void UserGuide::drawSearchResults(App& app) {
                 if (wrap > begin + h.matchStart) break;
                 lineStart = wrap;
                 while (lineStart < begin + h.snippet.size() && *lineStart == ' ') ++lineStart;
-                ly += small->FontSize;
+                ly += small->LegacySize;
             }
-            const float mx0 = x + small->CalcTextSizeA(small->FontSize, FLT_MAX, 0, lineStart, begin + h.matchStart).x;
-            const float mx1 = mx0 + small->CalcTextSizeA(small->FontSize, FLT_MAX, 0, begin + h.matchStart,
+            const float mx0 = x + small->CalcTextSizeA(small->LegacySize, FLT_MAX, 0, lineStart, begin + h.matchStart).x;
+            const float mx1 = mx0 + small->CalcTextSizeA(small->LegacySize, FLT_MAX, 0, begin + h.matchStart,
                                                          begin + h.matchStart + h.matchLength)
                                          .x;
-            dl->AddRectFilled(ImVec2(mx0 - 1, ly), ImVec2(mx1 + 1, ly + small->FontSize), kHighlight(), 2.0f * s);
-            dl->AddText(small, small->FontSize, ImVec2(mx0, ly), kStrong(), begin + h.matchStart,
+            dl->AddRectFilled(ImVec2(mx0 - 1, ly), ImVec2(mx1 + 1, ly + small->LegacySize), kHighlight(), 2.0f * s);
+            dl->AddText(small, small->LegacySize, ImVec2(mx0, ly), kStrong(), begin + h.matchStart,
                         begin + h.matchStart + h.matchLength);
         }
         dl->PopClipRect();
@@ -884,7 +883,7 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
     st.regular = regular;
     st.bold = bodyBold_ ? bodyBold_ : app.boldFont() ? app.boldFont() : regular;
     st.mono = app.consoleFont();
-    st.lineHeight = std::round(regular->FontSize * 1.55f);
+    st.lineHeight = std::round(regular->LegacySize * 1.55f);
     LinkClick click;
     const std::vector<std::string>* hl = highlight_.empty() ? nullptr : &highlight_;
     auto flow = [&](const Spans& spans, ImVec2 at, float w, const FlowStyle& style, const Span* label = nullptr) {
@@ -901,7 +900,7 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
         hs.heading = b.level == 1 ? h1_ : b.level == 2 ? h2_ : demoteHeadings_ ? bodyBold_ : h3_; // (What's New's groups)
         if (!hs.heading) hs.heading = st.bold;
         hs.color = kHeading();
-        hs.lineHeight = std::round(hs.heading->FontSize * 1.3f);
+        hs.lineHeight = std::round(hs.heading->LegacySize * 1.3f);
         const float top = index == 0 ? 0.0f : (b.level == 1 ? 8.0f : b.level == 2 ? 22.0f : 14.0f) * s;
         h = top + flow(b.spans, ImVec2(o.x, o.y + top), width, hs);
         if (b.level <= 2) {
@@ -923,8 +922,8 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
             } else {
                 const std::string n = std::to_string(b.number) + ".";
                 const float nw = textWidth(regular, n);
-                dl->AddText(regular, regular->FontSize,
-                            ImVec2(o.x + indent - 7.0f * s - nw, o.y + (st.lineHeight - regular->FontSize) * 0.5f), kDim(),
+                dl->AddText(regular, regular->LegacySize,
+                            ImVec2(o.x + indent - 7.0f * s - nw, o.y + (st.lineHeight - regular->LegacySize) * 0.5f), kDim(),
                             n.c_str());
             }
         }
@@ -966,7 +965,7 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
     case BlockKind::Code: {
         ImFont* mono = st.mono;
         const float pad = 10.0f * s;
-        const float lh = std::round(mono->FontSize * 1.4f);
+        const float lh = std::round(mono->LegacySize * 1.4f);
         const float cw = std::max(1.0f, textWidth(mono, "M"));
         const size_t cols = size_t(std::max(8.0f, (width - pad * 2.0f) / cw));
         std::vector<std::string> lines;
@@ -987,7 +986,7 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
             dl->AddRectFilled(o, b1, kCodeBg(), 4.0f * s);
             dl->AddRect(o, b1, kBoxEdge(), 4.0f * s);
             for (size_t i = 0; i < lines.size(); ++i)
-                dl->AddText(mono, mono->FontSize, ImVec2(o.x + pad, o.y + pad + float(i) * lh + (lh - mono->FontSize) * 0.5f),
+                dl->AddText(mono, mono->LegacySize, ImVec2(o.x + pad, o.y + pad + float(i) * lh + (lh - mono->LegacySize) * 0.5f),
                             kText(), lines[i].c_str());
             // A Copy button while the pointer is over the block.
             if (ImGui::IsMouseHoveringRect(o, b1) && ImGui::IsWindowHovered()) {
@@ -1081,7 +1080,7 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
         const float ih = w * float(t->height) / float(std::max(1, t->width));
         const float x = o.x + (width - w) * 0.5f;
         const bool caption = !b.alt.empty() && !b.hero;
-        const ImVec2 capSize = small->CalcTextSizeA(small->FontSize, FLT_MAX, width * 0.9f, b.alt.c_str());
+        const ImVec2 capSize = small->CalcTextSizeA(small->LegacySize, FLT_MAX, width * 0.9f, b.alt.c_str());
         h = ih + (caption ? capSize.y + 8.0f * s : 0.0f);
         const float r = (b.hero ? 10.0f : 4.0f) * s;
         if (dl) {
@@ -1253,18 +1252,18 @@ float UserGuide::drawWhatsNewBand(App& app, ImVec2 at, float width, const std::s
     // A short accent rule, the title with the date on the right, and one line under it.
     dl->AddRectFilled(at, ImVec2(at.x + 40.0f * s, at.y + 3.0f * s), theme::u32(theme::accent), 1.5f * s);
     float y = at.y + 14.0f * s;
-    dl->AddText(head, head->FontSize, ImVec2(at.x, y), theme::u32(theme::textBright), title.c_str());
+    dl->AddText(head, head->LegacySize, ImVec2(at.x, y), theme::u32(theme::textBright), title.c_str());
     ImGui::LogText("%s\n", title.c_str());
     if (!right.empty()) {
-        const float rw = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, right.c_str()).x;
-        dl->AddText(small, small->FontSize, ImVec2(at.x + width - rw, y + head->FontSize - small->FontSize - 2.0f * s),
+        const float rw = small->CalcTextSizeA(small->LegacySize, FLT_MAX, 0.0f, right.c_str()).x;
+        dl->AddText(small, small->LegacySize, ImVec2(at.x + width - rw, y + head->LegacySize - small->LegacySize - 2.0f * s),
                     kDim(), right.c_str());
     }
-    y += std::round(head->FontSize * 1.3f);
+    y += std::round(head->LegacySize * 1.3f);
     if (!line.empty()) {
         const float lw = std::min(width, 680.0f * s);
-        const ImVec2 ls = regular->CalcTextSizeA(regular->FontSize, FLT_MAX, lw, line.c_str());
-        dl->AddText(regular, regular->FontSize, ImVec2(at.x, y + 2.0f * s), kDim(), line.c_str(), nullptr, lw);
+        const ImVec2 ls = regular->CalcTextSizeA(regular->LegacySize, FLT_MAX, lw, line.c_str());
+        dl->AddText(regular, regular->LegacySize, ImVec2(at.x, y + 2.0f * s), kDim(), line.c_str(), nullptr, lw);
         ImGui::LogText("%s\n", line.c_str());
         y += ls.y + 4.0f * s;
     }
@@ -1286,7 +1285,7 @@ float UserGuide::drawWhatsNewCards(App& app, const whatsnew::Version& v, ImVec2 
         float rowH = 0.0f;
         for (int c = 0; c < cols && row * cols + c < n; ++c) { // the row's height: its tallest words
             const auto& card = v.cards[size_t(row * cols + c)];
-            rowH = std::max(rowH, ph + pad + bold->CalcTextSizeA(bold->FontSize, FLT_MAX, cw - pad * 2.0f, card.title.c_str()).y +
+            rowH = std::max(rowH, ph + pad + bold->CalcTextSizeA(bold->LegacySize, FLT_MAX, cw - pad * 2.0f, card.title.c_str()).y +
                                       4.0f * s + regular->CalcTextSizeA(lineSize, FLT_MAX, cw - pad * 2.0f, card.line.c_str()).y +
                                       12.0f * s + ImGui::GetFrameHeight() + pad);
         }
@@ -1310,9 +1309,9 @@ float UserGuide::drawWhatsNewCards(App& app, const whatsnew::Version& v, ImVec2 
             dl->AddRect(p0, p1, theme::u32(hot ? theme::accent : theme::text, hot ? 0.55f : 0.10f), r, 0, 1.0f);
             float ty = p0.y + ph + pad;
             const float tw = cw - pad * 2.0f;
-            dl->AddText(bold, bold->FontSize, ImVec2(p0.x + pad, ty), theme::u32(theme::textBright), card.title.c_str(), nullptr, tw);
+            dl->AddText(bold, bold->LegacySize, ImVec2(p0.x + pad, ty), theme::u32(theme::textBright), card.title.c_str(), nullptr, tw);
             ImGui::LogText("%s\n", card.title.c_str());
-            ty += bold->CalcTextSizeA(bold->FontSize, FLT_MAX, tw, card.title.c_str()).y + 4.0f * s;
+            ty += bold->CalcTextSizeA(bold->LegacySize, FLT_MAX, tw, card.title.c_str()).y + 4.0f * s;
             dl->AddText(regular, lineSize, ImVec2(p0.x + pad, ty), kDim(), card.line.c_str(), nullptr, tw);
             ImGui::LogText("%s\n", card.line.c_str());
             const bool guideLink = card.action.rfind("guide:", 0) == 0;
@@ -1329,7 +1328,7 @@ float UserGuide::drawWhatsNewCards(App& app, const whatsnew::Version& v, ImVec2 
 bool UserGuide::drawWhatsNewToggle(App& app, ImVec2 at, float width, const std::string& id, bool open, float& h) {
     const float s = app.uiScale_;
     ImFont* bold = bodyBold_ ? bodyBold_ : ImGui::GetFont();
-    h = bold->FontSize + 14.0f * s;
+    h = bold->LegacySize + 14.0f * s;
     ImGui::SetCursorScreenPos(at);
     const bool clicked = ImGui::InvisibleButton(("All changes##wn." + id).c_str(), ImVec2(width, h));
     const bool hot = ImGui::IsItemHovered();
@@ -1337,13 +1336,13 @@ bool UserGuide::drawWhatsNewToggle(App& app, ImVec2 at, float width, const std::
     const ImU32 c = theme::u32(hot ? theme::accent : theme::text);
     dl->AddLine(ImVec2(at.x, at.y), ImVec2(at.x + width, at.y), theme::u32(theme::sectionRule));
     // A chevron (drawn: the reading font has no icons), right when folded, down when open.
-    const ImVec2 m(at.x + 6.0f * s, at.y + 7.0f * s + bold->FontSize * 0.5f);
+    const ImVec2 m(at.x + 6.0f * s, at.y + 7.0f * s + bold->LegacySize * 0.5f);
     const float r = 4.0f * s;
     const ImVec2 pts[3] = {open ? ImVec2(m.x - r, m.y - r * 0.5f) : ImVec2(m.x - r * 0.5f, m.y - r),
                            open ? ImVec2(m.x, m.y + r * 0.5f) : ImVec2(m.x + r * 0.5f, m.y),
                            open ? ImVec2(m.x + r, m.y - r * 0.5f) : ImVec2(m.x - r * 0.5f, m.y + r)};
     dl->AddPolyline(pts, 3, theme::u32(theme::accent), 0, 1.8f * s);
-    dl->AddText(bold, bold->FontSize, ImVec2(at.x + 20.0f * s, at.y + 7.0f * s), c, "All changes");
+    dl->AddText(bold, bold->LegacySize, ImVec2(at.x + 20.0f * s, at.y + 7.0f * s), c, "All changes");
     ImGui::LogText("All changes\n");
     return clicked;
 }
@@ -1387,8 +1386,8 @@ float UserGuide::drawWhatsNew(App& app, ImVec2 origin, float width) {
     }
     if (!wn.groups.empty() && place_.chapter == page) {
         ImFont* small = app.boldFont() ? app.boldFont() : ImGui::GetFont();
-        dl->AddText(small, small->FontSize, ImVec2(origin.x, origin.y + y), kDim(), "EARLIER VERSIONS");
-        y += small->FontSize + 18.0f * s;
+        dl->AddText(small, small->LegacySize, ImVec2(origin.x, origin.y + y), kDim(), "EARLIER VERSIONS");
+        y += small->LegacySize + 18.0f * s;
     }
     for (const whatsnew::Group& g : wn.groups) {
         if (place_.chapter != page) break;
@@ -1416,9 +1415,9 @@ float UserGuide::drawWhatsNew(App& app, ImVec2 origin, float width) {
                 blockY_[size_t(v.heading)] = y;
                 ImFont* head = h3_ ? h3_ : ImGui::GetFont();
                 const std::string title = "Version " + v.version;
-                dl->AddText(head, head->FontSize, ImVec2(origin.x, origin.y + y), theme::u32(theme::accent), title.c_str());
+                dl->AddText(head, head->LegacySize, ImVec2(origin.x, origin.y + y), theme::u32(theme::accent), title.c_str());
                 ImGui::LogText("%s\n", title.c_str());
-                y += std::round(head->FontSize * 1.4f);
+                y += std::round(head->LegacySize * 1.4f);
                 demoteHeadings_ = true; // its "###" sit under the version's title
                 y = layoutBlocks(app, v.first, v.end, origin, prose, y);
                 demoteHeadings_ = false;

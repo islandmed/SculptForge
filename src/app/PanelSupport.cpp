@@ -384,8 +384,8 @@ void App::drawSupportUi() {
         keepWindowInView(room); // (title bar and X inside the view, however the window was placed)
         {
             const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-            const float pad = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
-            welcomeXRect_ = ImVec4(wp.x + ws.x - pad - fs, wp.y + pad, wp.x + ws.x - pad, wp.y + pad + fs); // (ImGui's close button)
+            const float padX = ImGui::GetStyle().FramePadding.x, padY = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
+            welcomeXRect_ = ImVec4(wp.x + ws.x - padX - fs, wp.y + padY, wp.x + ws.x - padX, wp.y + padY + fs); // (ImGui's close button)
         }
         if (fit < 1.0f) ImGui::SetWindowFontScale(fit);
         if (welcomeOpen) {

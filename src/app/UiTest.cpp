@@ -1297,9 +1297,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "font_density") return double(app_.fontDensity_ * 100.0f); // the font atlas's px per logical px, x100
     if (name == "glyph_texels") { // measured in the atlas: the default font's "M", texels per logical px, x100
         const ImFontAtlas* a = ImGui::GetIO().Fonts;
-        const ImFontGlyph* g = ImGui::GetFont() ? ImGui::GetFont()->FindGlyphNoFallback('M') : nullptr;
-        if (!g || a->TexHeight <= 0 || g->Y1 <= g->Y0) return 0.0;
-        return 100.0 * double(g->V1 - g->V0) * double(a->TexHeight) / double(g->Y1 - g->Y0);
+        const ImFont* f = ImGui::GetFont();
+        const ImFontGlyph* g = f ? const_cast<ImFont*>(f)->GetFontBaked(f->LegacySize)->FindGlyphNoFallback('M') : nullptr;
+        if (!g || !a->TexData || a->TexData->Height <= 0 || g->Y1 <= g->Y0) return 0.0;
+        return 100.0 * double(g->V1 - g->V0) * double(a->TexData->Height) / double(g->Y1 - g->Y0);
     }
     if (name == "dabs") return double(app_.dabAccuracy_.count);
     if (name == "stroke_type") return double(int(app_.strokeType_)); // 0 Dots, 1 DragRect, 2 DragDot, 3 Spray, 4 LazyMouse
@@ -1881,12 +1882,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "glyphs_merged") return double(glyphs::mergedCount());       // typed characters taken from other fonts
     if (name == "font_atlas_kpx") { // the font atlas texture, thousands of pixels (its size: memory, upload time)
         const ImFontAtlas* a = ImGui::GetIO().Fonts;
-        return std::round(double(a->TexWidth) * double(a->TexHeight) / 1000.0);
+        return a->TexData ? std::round(double(a->TexData->Width) * double(a->TexData->Height) / 1000.0) : 0.0;
     }
     if (name == "font_height") { // the default UI font's size in pixels, as rasterised in the atlas
         const ImGuiIO& io = ImGui::GetIO();
         const ImFont* f = io.FontDefault ? io.FontDefault : io.Fonts->Fonts.empty() ? nullptr : io.Fonts->Fonts[0];
-        return f ? double(f->FontSize) : 0.0;
+        return f ? double(f->LegacySize) : 0.0;
     }
     if (name == "frame_height") return double(ImGui::GetFrameHeight()); // a button's height: font + style padding
     if (name == "panel_width") return double(app_.shell_.rightShelf.w); // the right shelf, 52 logical px

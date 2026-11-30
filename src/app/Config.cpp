@@ -5,6 +5,7 @@
 // the Preferences > Saving & Layouts / Interface / Hotkeys / Library sections, the F1
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
+#include "app/UserGlyphs.h"
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -502,8 +503,7 @@ void App::addHelpFonts(float scale) {
     ImFontConfig cfg;
     cfg.FontDataOwnedByAtlas = false;
     cfg.OversampleH = 2;
-    fontHelpTitle_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
-                                                    int(assets::fontSemiBold_size), 15.0f * scale, &cfg);
+    fontHelpTitle_ = glyphs::addFont(assets::fontSemiBold, size_t(assets::fontSemiBold_size), 15.0f * scale, cfg, glyphs::kLatin);
         ImFontConfig icons;
     icons.MergeMode = true;
     icons.PixelSnapH = true;
@@ -511,12 +511,12 @@ void App::addHelpFonts(float scale) {
     icons.GlyphMinAdvanceX = 15.0f * scale;
     icons.GlyphOffset = ImVec2(0, 2.0f * scale);
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size), 15.0f * scale,
-                                   &icons, kUsedIconRanges);
+                                   &icons);
     mergeCjkFont(15.0f * scale, true);
     // ProggyClean (ships inside Dear ImGui) is a pixel font: keep it at whole multiples of 13 px.
     ImFontConfig mono;
     mono.SizePixels = 13.0f * std::max(1.0f, std::floor(scale + 0.25f));
-    fontConsole_ = io.Fonts->AddFontDefault(&mono);
+    fontConsole_ = io.Fonts->AddFontDefaultBitmap(&mono); // (1.92 picks a scalable vector face for AddFontDefault: keep the pixel font)
 }
 
 bool App::mirrorVisibleParts() const {
@@ -2795,7 +2795,7 @@ void cellLabel(const char* text) {
     }
     ImVec2 pos = ImGui::GetCursorScreenPos();
     pos.y += ImGui::GetStyle().FramePadding.y;
-    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), pos, ImVec2(pos.x + avail, pos.y + size.y), pos.x + avail, pos.x + avail,
+    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), pos, ImVec2(pos.x + avail, pos.y + size.y), pos.x + avail,
                               text, nullptr, &size);
     ImGui::Dummy(ImVec2(avail, ImGui::GetFrameHeight()));
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text);
@@ -2965,7 +2965,7 @@ void drawLookMiniature(ImDrawList* dl, ImVec2 a, ImVec2 b, const looks::Palette&
         dl->AddCircleFilled(ImVec2(c.x - r * 0.3f, c.y - r * 0.3f), r * 0.55f, col(0xb0b0b4));
     }
     if (!font) font = ImGui::GetFont();
-    dl->AddText(font, font->FontSize, ImVec2(a.x + g + 6.0f * s, b.y - g - font->FontSize - 3.0f * s), col(pal.text), name);
+    dl->AddText(font, font->LegacySize, ImVec2(a.x + g + 6.0f * s, b.y - g - font->LegacySize - 3.0f * s), col(pal.text), name);
 }
 
 } // namespace config

@@ -77,10 +77,9 @@ endif()
 sf_fetch_declare(imgui DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(imgui)
 
-# imgui_draw.cpp is built from a copy with two changes for text people type (src/app/UserGlyphs.cpp), which falls back
-# to the system's fonts: ImFont::FindGlyph reports a missing glyph (GImFontMissingGlyph), and AddFont keeps a font
-# passed with FontDataOwnedByAtlas = false where it is instead of copying it per font size (1.91.9 copies: a 19 MB
-# system font merged into nine sizes cost 190 MB; every font the app adds stays alive while the atlas does). The
+# imgui_draw.cpp is built from a copy with a change for text people type (src/app/UserGlyphs.cpp), which falls back
+# to the system's fonts: the glyph loader reports a character no font has (GImFontMissingGlyph). (1.91.9 also copied a font
+# passed with FontDataOwnedByAtlas = false per font size; since 1.92 it keeps it where it is, so that patch is gone.) The
 # fetched or packaged sources are left as they are; an ImGui whose code differs stops the configure here.
 file(READ ${imgui_SOURCE_DIR}/imgui_draw.cpp SF_IMGUI_DRAW)
 function(sf_imgui_patch from to)
@@ -91,33 +90,34 @@ function(sf_imgui_patch from to)
   string(REPLACE "${from}" "${to}" patched "${SF_IMGUI_DRAW}")
   set(SF_IMGUI_DRAW "${patched}" PARENT_SCOPE)
 endfunction()
-sf_imgui_patch("ImFontGlyph* ImFont::FindGlyph(ImWchar c)
+sf_imgui_patch("// Find glyph, load if necessary, return fallback if missing
+ImFontGlyph* ImFontBaked::FindGlyph(ImWchar c)
 {
-    if (c >= (size_t)IndexLookup.Size)
-        return FallbackGlyph;
-    const ImU16 i = IndexLookup.Data[c];
-    if (i == (ImU16)-1)
-        return FallbackGlyph;
-    return &Glyphs.Data[i];
-}" "void (*GImFontMissingGlyph)(ImFont* font, ImWchar c) = NULL; // SculptForge (cmake/Dependencies.cmake)
-ImFontGlyph* ImFont::FindGlyph(ImWchar c)
+    if (c < (size_t)IndexLookup.Size) IM_LIKELY
+    {
+        const int i = (int)IndexLookup.Data[c];
+        if (i == IM_FONTGLYPH_INDEX_NOT_FOUND)
+            return &Glyphs.Data[FallbackGlyphIndex];
+" "void (*GImFontMissingGlyph)(ImFont* font, ImWchar c) = NULL; // SculptForge (cmake/Dependencies.cmake)
+// Find glyph, load if necessary, return fallback if missing
+ImFontGlyph* ImFontBaked::FindGlyph(ImWchar c)
 {
-    const ImU16 i = c < (size_t)IndexLookup.Size ? IndexLookup.Data[c] : (ImU16)-1;
-    if (i == (ImU16)-1)
+    if (c < (size_t)IndexLookup.Size) IM_LIKELY
     {
-        if (GImFontMissingGlyph)
-            GImFontMissingGlyph(this, c);
-        return FallbackGlyph;
-    }
-    return &Glyphs.Data[i];
-}")
-sf_imgui_patch("    if (!new_font_cfg.FontDataOwnedByAtlas)
-    {
-        new_font_cfg.FontData = IM_ALLOC(new_font_cfg.FontDataSize);
-        new_font_cfg.FontDataOwnedByAtlas = true;
-        memcpy(new_font_cfg.FontData, font_cfg->FontData, (size_t)new_font_cfg.FontDataSize);
-    }
-" "    // SculptForge: FontDataOwnedByAtlas = false data is the caller's, alive while the atlas is (no copy).
+        const int i = (int)IndexLookup.Data[c];
+        if (i == IM_FONTGLYPH_INDEX_NOT_FOUND)
+        {
+            if (GImFontMissingGlyph)
+                GImFontMissingGlyph(OwnerFont, c); // (SculptForge: drawn again as the fallback)
+            return &Glyphs.Data[FallbackGlyphIndex];
+        }
+")
+sf_imgui_patch("    ImFontGlyph* glyph = ImFontBaked_BuildLoadGlyph(this, c, NULL);
+    return glyph ? glyph : &Glyphs.Data[FallbackGlyphIndex];
+" "    ImFontGlyph* glyph = ImFontBaked_BuildLoadGlyph(this, c, NULL);
+    if (!glyph && GImFontMissingGlyph)
+        GImFontMissingGlyph(OwnerFont, c); // (SculptForge)
+    return glyph ? glyph : &Glyphs.Data[FallbackGlyphIndex];
 ")
 # Wrapping Japanese and Chinese: a run without spaces is cut wherever the line ends, which could start a line with 、。」 or
 # end one with 「（, or cut "Forge Spheres" in the middle of a Latin name inside a Japanese sentence. Where a word too long
@@ -150,46 +150,37 @@ static bool SfNoLineEnd(unsigned int c)
 static bool SfAsciiAlnum(unsigned int c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
 
 // Simple word-wrapping for English, not full-featured. Please submit failing cases!")
-sf_imgui_patch("    const char* word_end = text;
-    const char* prev_word_end = NULL;
-    bool inside_word = true;
-
-    const char* s = text;
-    IM_ASSERT(text_end != NULL);
-    while (s < text_end)
-    {
-        unsigned int c = (unsigned int)*s;" "    const char* word_end = text;
-    const char* prev_word_end = NULL;
-    bool inside_word = true;
+sf_imgui_patch("    int prev_type = ImWcharClass_Other;
+    const bool keep_blanks = (flags & ImDrawTextFlags_WrapKeepBlanks) != 0;
+" "    int prev_type = ImWcharClass_Other;
+    const bool keep_blanks = (flags & ImDrawTextFlags_WrapKeepBlanks) != 0;
     const char* sf_prev = NULL;            // SculptForge: the character before s, and the Latin run that ends there
     unsigned int sf_prev_c = 0;
     const char* sf_run = NULL;             // (a run of ASCII letters and digits that follows non-ASCII text)
-
-    const char* s = text;
-    IM_ASSERT(text_end != NULL);
-    while (s < text_end)
-    {
-        unsigned int c = (unsigned int)*s;")
-sf_imgui_patch("            // Words that cannot possibly fit within an entire line will be cut anywhere.
-            if (word_width < wrap_width)
-                s = prev_word_end ? prev_word_end : word_end;
-            break;
-        }
-
-        s = next_s;" "            // Words that cannot possibly fit within an entire line will be cut anywhere.
-            if (word_width < wrap_width)
-                s = prev_word_end ? prev_word_end : word_end;
-            else if (sf_prev && sf_prev > text)
+")
+sf_imgui_patch("        if (span_width + blank_width + line_width > wrap_width)
+        {
+            if (span_width + blank_width > wrap_width)
+                break;
+" "        if (span_width + blank_width + line_width > wrap_width)
+        {
+            if (span_width + blank_width > wrap_width)
             {
-                if (SfNoLineStart(c) || SfNoLineEnd(sf_prev_c))
-                    s = sf_prev;
-                else if (SfAsciiAlnum(c) && sf_run && sf_run > text)
-                    s = sf_run;
+                // A word too long for the line is cut here (SculptForge: not before a closing mark, not after an opening one)
+                if (sf_prev && sf_prev > text)
+                {
+                    if (SfNoLineStart(c) || SfNoLineEnd(sf_prev_c))
+                        s = sf_prev;
+                    else if (SfAsciiAlnum(c) && sf_run && sf_run > text)
+                        s = sf_run;
+                }
+                break;
             }
-            break;
-        }
-
-        if (SfAsciiAlnum(c))
+")
+sf_imgui_patch("        prev_type = curr_type;
+        s = next_s;
+    }
+" "        if (SfAsciiAlnum(c))
         {
             if (!(sf_prev && SfAsciiAlnum(sf_prev_c)))
                 sf_run = (sf_prev && sf_prev_c >= 0x80) ? s : NULL;
@@ -198,7 +189,10 @@ sf_imgui_patch("            // Words that cannot possibly fit within an entire l
             sf_run = NULL;
         sf_prev = s;
         sf_prev_c = c;
-        s = next_s;")
+        prev_type = curr_type;
+        s = next_s;
+    }
+")
 file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp.new "${SF_IMGUI_DRAW}")
 configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp COPYONLY)
 
@@ -229,7 +223,7 @@ extern void (*g_SfItemLabel)(ImGuiID, const char*);
 #define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); } while (0)
 #endif
 ")
-sf_imgui_widgets_patch("        // Tabbing or CTRL+click on Slider turns it into an input box
+sf_imgui_widgets_patch("        // Tabbing or Ctrl+Click on Slider turns it into an input box
         const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
         const bool make_active = (clicked || g.NavActivateId == id);
         if (make_active && clicked)
@@ -271,8 +265,8 @@ sf_imgui_widgets_patch("    if (state != NULL)
         state->TextSrc = (is_readonly || state->TextA.Data == NULL) ? buf : state->TextA.Data;
     }
 ")
-sf_imgui_widgets_patch("IsItemDeactivatedAfterEdit() && !is_readonly && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0)"
-"IsItemDeactivatedAfterEdit() && !is_readonly && g.InputTextDeactivatedState.TextA.Data && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0) // (SculptForge: gh#184)")
+sf_imgui_widgets_patch("            if (!is_readonly && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0)"
+"            if (!is_readonly && g.InputTextDeactivatedState.TextA.Data && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0) // (SculptForge: gh#184)")
 # A slider, a drag box and a text box keep ImGuiItemStatusFlags_Inputable on the item (ImGui only hands it to the test hook, which is
 # off in a normal run): the touch long press must not start on a control that takes its value from a drag (src/app/Ui.cpp ItemIsValueBox).
 sf_imgui_widgets_patch("    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | (temp_input_allowed ? ImGuiItemStatusFlags_Inputable : 0));"
@@ -313,6 +307,31 @@ sf_imgui_core_patch("#ifdef IMGUI_ENABLE_TEST_ENGINE
     if (id != 0)
         IMGUI_TEST_ENGINE_ITEM_ADD(id, g.LastItemData.NavRect, &g.LastItemData);
 #endif
+")
+# Tab leaves a text field in a window made with NoNav (the shell's trays: a slider's typed number, Tab to the next field, #184 tests).
+# 1.93 skips the tabbing request for any NoNavInputs window; here it is kept while a text field has the focus.
+sf_imgui_core_patch("    if (window == NULL || g.NavWindowingTarget != NULL || (window->Flags & ImGuiWindowFlags_NoNavInputs) || !g.ConfigNavEnableTabbing)
+        return;
+" "    const bool sf_typing = g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID; // (SculptForge)
+    if (window == NULL || g.NavWindowingTarget != NULL || ((window->Flags & ImGuiWindowFlags_NoNavInputs) && !sf_typing) || !g.ConfigNavEnableTabbing)
+        return;
+")
+sf_imgui_core_patch("        if ((g.NavMoveFlags & ImGuiNavMoveFlags_FocusApi) || (window->Flags & ImGuiWindowFlags_NoNavInputs) == 0)
+        {
+            const bool is_tabbing"
+"        if ((g.NavMoveFlags & ImGuiNavMoveFlags_FocusApi) || (window->Flags & ImGuiWindowFlags_NoNavInputs) == 0
+            || ((g.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing) && g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID)) // (SculptForge: Tab out of a text field)
+        {
+            const bool is_tabbing")
+# 1.92 rounds every font size to whole pixels; the UI scale (125 %: 15 -> 18.75 px) and the layout built on the exact size
+# (src/app/UiScale.h) expect the fractional size the fonts were always rasterised at (1.91 did not round).
+sf_imgui_core_patch("    final_size = GetRoundedFontSize(final_size);
+" "    // (SculptForge: not rounded, see cmake/Dependencies.cmake)
+")
+# A child window keeps its parent's SetWindowFontScale (1.91 multiplied FontWindowScaleParents into the size; 1.92 dropped it): the
+# welcome window's scrolling body, the command palette's rows and the other windows that scale their text and then open a child.
+sf_imgui_core_patch("            final_size *= window->FontWindowScale;
+" "            final_size *= window->FontWindowScale * window->FontWindowScaleParents; // (SculptForge: children keep the parent's scale)
 ")
 file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new "${SF_IMGUI_CORE}")
 configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp COPYONLY)

@@ -74,7 +74,7 @@ void tileFrame(ImDrawList* dl, const CanvasRect& r, bool focused) {
     if (!theme::look.tiled || theme::look.outlines == 0 || r.w <= 0.0f || r.h <= 0.0f) return;
     focused = focused && theme::look.outlines == 2;
     const ImFontAtlas* atlas = ImGui::GetIO().Fonts;
-    const float s = atlas && !atlas->Fonts.empty() ? atlas->Fonts[0]->FontSize / 15.0f : 1.0f; // the UI scale
+    const float s = atlas && !atlas->Fonts.empty() ? atlas->Fonts[0]->LegacySize / 15.0f : 1.0f; // the UI scale
     const float t = std::max(1.0f, std::floor(s + 0.25f));
     const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
     dl->PushClipRect(a, b, false);
@@ -262,9 +262,9 @@ void centredText(ImDrawList* dl, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, co
 
 // Text clipped to `width` with an ellipsis, by whole characters (a Chinese name cut mid-character drew U+FFFD).
 std::string elide(ImFont* font, const std::string& text, float width) {
-    if (font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text.c_str()).x <= width) return text;
+    if (font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0.0f, text.c_str()).x <= width) return text;
     std::string s = text;
-    while (!s.empty() && font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, (s + "...").c_str()).x > width) {
+    while (!s.empty() && font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0.0f, (s + "...").c_str()).x > width) {
         // One whole UTF-8 character: its continuation bytes, then its lead byte (half a Chinese character drew as "?").
         while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();
         if (!s.empty()) s.pop_back();
@@ -278,11 +278,11 @@ std::string elide(ImFont* font, const std::string& text, float width) {
 bool fitCaption(ImDrawList* dl, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, const std::string& text) {
     if (!font) font = ImGui::GetFont();
     const float width = b.x - a.x;
-    const float full = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text.c_str()).x;
-    float size = font->FontSize;
+    const float full = font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0.0f, text.c_str()).x;
+    float size = font->LegacySize;
     if (full > width) {
-        size = std::floor(font->FontSize * width / std::max(full, 1.0f)); // text width scales with the size
-        if (size < font->FontSize * 0.8f) return false;
+        size = std::floor(font->LegacySize * width / std::max(full, 1.0f)); // text width scales with the size
+        if (size < font->LegacySize * 0.8f) return false;
     }
     const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
     dl->AddText(font, size, ImVec2(std::floor((a.x + b.x - ts.x) * 0.5f), std::floor((a.y + b.y - ts.y) * 0.5f)), col, text.c_str());
@@ -353,7 +353,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     ImFont* caption = look == int(ui::Look::IconLabel) ? app.fontTiny_ : app.fontSmall_;
     // On the left shelf (Stroke popup) a caption that doesn't fit is shrunk or left out, never cut (fitCaption).
     const bool leftShelf = std::strcmp(ImGui::GetCurrentWindow()->Name, kShelfWindows[kShelfLeft]) == 0;
-    const float capH = caption ? caption->FontSize + 2.0f * s : 14.0f * s;
+    const float capH = caption ? caption->LegacySize + 2.0f * s : 14.0f * s;
     if (look == int(ui::Look::IconLabel)) {
         // Right-shelf toggles are options (Mask, Paint, Wire): on is a raised grey with an accent bar down the
         // side that faces the canvas, off is quiet; only a mode action gets the accent fill.
@@ -411,7 +411,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     // The hotkey digit (1-9, 0) in the corner shows brush shortcuts.
     const std::string key = app.actions().shortcutText(a.id);
     if (key.size() == 1 && caption)
-        dl->AddText(caption, caption->FontSize, ImVec2(p0.x + 3 * s, p0.y + 1 * s), theme::u32(theme::textDim), key.c_str());
+        dl->AddText(caption, caption->LegacySize, ImVec2(p0.x + 3 * s, p0.y + 1 * s), theme::u32(theme::textDim), key.c_str());
     // The Shift / Ctrl brush (Shift+click / Ctrl+click a tile, ModifierBrush.cpp): a small badge in the top right.
     if (type >= 0 && app.fontTiny_) {
         float y = p0.y + 1.0f * s;
@@ -419,10 +419,10 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
             if (app.modifierBrushes().brush(slot) != type) continue;
             ImFont* f = app.fontTiny_;
             const char* text = modifierSlotName(slot);
-            const ImVec2 ts = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, text);
+            const ImVec2 ts = f->CalcTextSizeA(f->LegacySize, FLT_MAX, 0.0f, text);
             const ImVec2 b1(p1.x - 1.0f * s, y + ts.y + 1.0f * s), b0(b1.x - ts.x - 4.0f * s, y);
             dl->AddRectFilled(b0, b1, theme::u32(theme::accent, alpha), theme::rounding(3.0f * s));
-            dl->AddText(f, f->FontSize, ImVec2(b0.x + 2.0f * s, b0.y + 0.5f * s), theme::u32(theme::textOnAccent, alpha), text);
+            dl->AddText(f, f->LegacySize, ImVec2(b0.x + 2.0f * s, b0.y + 0.5f * s), theme::u32(theme::textOnAccent, alpha), text);
             y = b1.y + 1.0f * s;
         }
     }
@@ -1869,9 +1869,9 @@ void App::drawStatusBar(const ShellGeometry& g) {
     // The bar's readouts in the look's small font: monospace in the looks, Inter in Classic.
     ImFont* monoSmall = theme::look.id != 0 && fontMonoSmall_ ? fontMonoSmall_ : fontSmall_ ? fontSmall_ : ImGui::GetFont();
     ImFont* bold = fontBold_ ? fontBold_ : ImGui::GetFont();
-    auto textW = [](ImFont* f, const std::string& t) { return f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, t.c_str()).x; };
+    auto textW = [](ImFont* f, const std::string& t) { return f->CalcTextSizeA(f->LegacySize, FLT_MAX, 0.0f, t.c_str()).x; };
     auto textAt = [&](ImFont* f, float x, const ImVec4& col, const std::string& t) {
-        dl->AddText(f, f->FontSize, ImVec2(std::floor(x), std::floor(o.y + (h - f->FontSize) * 0.5f)), theme::u32(col), t.c_str());
+        dl->AddText(f, f->LegacySize, ImVec2(std::floor(x), std::floor(o.y + (h - f->LegacySize) * 0.5f)), theme::u32(col), t.c_str());
         return x + textW(f, t);
     };
 
@@ -2571,7 +2571,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
         if (headers == Headers::Ascii) { // [ TOOL ]--------------- up to the end icon
             const float x0 = tp.x + ImGui::CalcTextSize(title.c_str()).x + 4.0f * s, x1 = p.x + w - h - 2.0f * s;
             ImFont* f = ImGui::GetFont();
-            const float cw = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, "\xe2\x94\x80").x;
+            const float cw = f->CalcTextSizeA(f->LegacySize, FLT_MAX, 0.0f, "\xe2\x94\x80").x;
             std::string run;
             for (float x = x0; cw > 0.0f && x + cw <= x1; x += cw) run += "\xe2\x94\x80";
             dl->AddText(ImVec2(x0, tp.y), theme::u32(theme::accent, 0.55f), run.c_str());
@@ -3256,7 +3256,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
                      "Draw");
     } else if (item.rfind("widget.tile.", 0) == 0) {
         const float w = fitW(std::floor((shell_.narrow ? 60.0f : 76.0f) * s * shelfFit_[shelf]));
-        const ImVec2 size(w, w + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
+        const ImVec2 size(w, w + (fontSmall_ ? fontSmall_->LegacySize : 12.0f) + 4.0f * s);
         centre(w);
         if (item == "widget.tile.brush") drawBrushTile("##tile.brush", size);
         else if (item == "widget.tile.stroke") drawStrokeTile("##tile.stroke", size);
@@ -3363,7 +3363,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const bool on = found >= 0 && doc_.activeBrush == found && !paintMode_;
         if (ImGui::IsItemHovered()) dl->AddRectFilled(a, b, theme::u32(theme::buttonHover, 0.55f), theme::rounding(4.0f * s));
-        const float capH = (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 2.0f * s;
+        const float capH = (fontSmall_ ? fontSmall_->LegacySize : 12.0f) + 2.0f * s;
         const float pic = size.y - capH;
         ImTextureID tex = found >= 0 ? recipeThumbnail(doc_.brushes[size_t(found)]) : ImTextureID(0);
         const ImVec2 c((a.x + b.x) * 0.5f, a.y + pic * 0.5f);
@@ -3373,13 +3373,13 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
             centredText(dl, fontSmall_, ImVec2(a.x, a.y), ImVec2(b.x, a.y + pic), theme::u32(theme::textDim), ICON_LC_CIRCLE_ALERT);
         else drawBrushIcon(dl, c, pic * 0.36f, int(BrushType::Standard));
         if (found >= 0)
-            dl->AddText(fontSmall_, fontSmall_ ? fontSmall_->FontSize : 12.0f, ImVec2(a.x + 2.0f * s, a.y), theme::u32(theme::accent),
+            dl->AddText(fontSmall_, fontSmall_ ? fontSmall_->LegacySize : 12.0f, ImVec2(a.x + 2.0f * s, a.y), theme::u32(theme::accent),
                         ICON_LC_SPARKLE);
         // Its key (a brush set gives it one, #143) in the other corner, as the built-in tiles show theirs.
         const std::string chord = actions_.shortcutText(item);
         if (chord.size() == 1 && fontSmall_) {
-            const float kw = fontSmall_->CalcTextSizeA(fontSmall_->FontSize, FLT_MAX, 0.0f, chord.c_str()).x;
-            dl->AddText(fontSmall_, fontSmall_->FontSize, ImVec2(b.x - kw - 3.0f * s, a.y + 1.0f * s), theme::u32(theme::textDim), chord.c_str());
+            const float kw = fontSmall_->CalcTextSizeA(fontSmall_->LegacySize, FLT_MAX, 0.0f, chord.c_str()).x;
+            dl->AddText(fontSmall_, fontSmall_->LegacySize, ImVec2(b.x - kw - 3.0f * s, a.y + 1.0f * s), theme::u32(theme::textDim), chord.c_str());
         }
         if (on) dl->AddRect(a, b, theme::u32(theme::accent), theme::rounding(4.0f * s), 0, 2.0f * s);
         centredText(dl, fontSmall_, ImVec2(a.x, b.y - capH), b, theme::u32(found < 0 ? theme::textDim : on ? theme::accent : theme::text),
@@ -3771,7 +3771,7 @@ bool App::canvasNavButton(const char* id, const char* icon, const char* englishL
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(a, b, theme::u32(active ? theme::accent : hovered ? theme::buttonHover : theme::frame), theme::rounding(4.0f * s));
-    const float capH = (fontTiny_ ? fontTiny_->FontSize : 10.0f) + 2.0f * s;
+    const float capH = (fontTiny_ ? fontTiny_->LegacySize : 10.0f) + 2.0f * s;
     const ImU32 fg = theme::u32(active ? theme::textOnAccent : theme::text);
     if (size.y < kCaptionTileH * s) { // a right shelf shrunk to fit: the icon alone, the name in the tooltip
         centredText(dl, fontIcons_, a, b, fg, icon);
@@ -3806,7 +3806,7 @@ bool tileFrame(const char* id, ImVec2 size, ui::TileLift& lift, ImFont* font, co
     const bool hovered = ImGui::IsItemHovered();
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float capH = (font ? font->FontSize : 12.0f) + 4.0f * s;
+    const float capH = (font ? font->LegacySize : 12.0f) + 4.0f * s;
     pic0 = a;
     pic1 = ImVec2(b.x, b.y - capH);
     dl->AddRectFilled(pic0, pic1, theme::u32(theme::tile), theme::rounding(4.0f * s));
@@ -3879,7 +3879,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         centredText(dl, fontIcons_, a, b, IM_COL32(255, 255, 255, 220), ICON_LC_PAINTBRUSH);
     } else {
         drawBrushIcon(dl, c, r, recipe ? int(BrushType::Standard) : int(brush_));
-        if (recipe) dl->AddText(fontSmall_, fontSmall_ ? fontSmall_->FontSize : 12.0f, ImVec2(a.x + 4 * s, a.y + 3 * s),
+        if (recipe) dl->AddText(fontSmall_, fontSmall_ ? fontSmall_->LegacySize : 12.0f, ImVec2(a.x + 4 * s, a.y + 3 * s),
                                 theme::u32(theme::accent), ICON_LC_SPARKLE);
     }
     if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));

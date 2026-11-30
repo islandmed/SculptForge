@@ -781,7 +781,7 @@ int App::runUiTest(int w, int h, int fps) {
         keepImGuiOnPen();
         ImGuiIO& io = ImGui::GetIO();
         io.DisplaySize = ImVec2(float(w), float(h));
-        io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+        io.DisplayFramebufferScale = ImVec2(fontDensity_, fontDensity_); // (the density the fonts are baked at; the draw data goes back to 1 below)
         io.DeltaTime = dt;
         ImGui::NewFrame();
         ImGui::LogToBuffer(0); // capture every drawn string (0: don't auto-open tree nodes)
@@ -791,6 +791,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        ImGui::GetDrawData()->FramebufferScale = ImVec2(1.0f, 1.0f); // (the capture is w x h)
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         lap(frameMs[2]);
@@ -1019,12 +1020,13 @@ int App::runRecording() {
         keepImGuiOnPen();
         ImGuiIO& io = ImGui::GetIO();
         io.DisplaySize = ImVec2(float(w), float(h));
-        io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+        io.DisplayFramebufferScale = ImVec2(fontDensity_, fontDensity_); // (as above)
         io.DeltaTime = dt;
         ImGui::NewFrame();
         drawUi();
         demo_->drawOverlay();
         ImGui::Render();
+        ImGui::GetDrawData()->FramebufferScale = ImVec2(1.0f, 1.0f);
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1806,7 +1808,6 @@ void App::applyUiScale() {
     uiScale_ = scale;
     ImGui::GetIO().Fonts->Clear();
     buildUiFonts(scale);
-    if (ImGui::GetIO().BackendRendererUserData) ImGui_ImplOpenGL3_DestroyFontsTexture(); // the next NewFrame uploads it
     applyLook();
 }
 
@@ -1843,17 +1844,15 @@ void App::mergeCjkFont(float px, bool bold) {
         cjk.MergeMode = true;
         cjk.FontDataOwnedByAtlas = false;
         cjk.OversampleH = 1; // dense glyphs: oversampling only grows the atlas
-        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), int(size), px, &cjk, ranges);
+        glyphs::addFont(data, size_t(size), px, cjk, ranges);
     };
     {
         ImFontConfig cyr;
         cyr.MergeMode = true;
         cyr.FontDataOwnedByAtlas = false;
-        cyr.OversampleH = 2; // the same as the Latin it sits beside
-        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
-            const_cast<unsigned char*>(bold ? assets::fontSemiBold : assets::fontRegular),
-            int(bold ? assets::fontSemiBold_size : assets::fontRegular_size), px, &cyr,
-            fontsLanguage_ == Language::Russian ? kCyrillic : kRussianName);
+        cyr.OversampleH = fontDensity_ >= 2.0f ? 1 : 2; // the same as the Latin it sits beside
+        glyphs::addFont(bold ? assets::fontSemiBold : assets::fontRegular, size_t(bold ? assets::fontSemiBold_size : assets::fontRegular_size), px, cyr,
+                        fontsLanguage_ == Language::Russian ? kCyrillic : kRussianName);
     }
     // The interface's own face first: a codepoint both have (中文) keeps the glyph merged first.
     const bool traditional = fontsLanguage_ == Language::TraditionalChinese;
@@ -1888,9 +1887,10 @@ void App::buildUiFonts(float scale) {
     // Inter (SIL OFL), embedded in the binary. Rasterised at the final size for crisp text.
     ImFontConfig fontConfig;
     fontConfig.FontDataOwnedByAtlas = false;
-    fontConfig.OversampleH = 2;
-    fontRegular_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular), int(assets::fontRegular_size),
-                                                  15.0f * scale, &fontConfig);
+    fontDensity_ = targetFontDensity(scale);
+    const int oversample = fontDensity_ >= 2.0f ? 1 : 2; // (a density of 2 already places glyphs finely; 2x more only grows the atlas)
+    fontConfig.OversampleH = oversample;
+    fontRegular_ = glyphs::addFont(assets::fontRegular, size_t(assets::fontRegular_size), 15.0f * scale, fontConfig, glyphs::kLatin);
     // Lucide icons (ISC/MIT) merged into the UI font, so ICON_LC_* strings work in any label.
     {
                 ImFontConfig icons;
@@ -1900,7 +1900,7 @@ void App::buildUiFonts(float scale) {
         icons.GlyphMinAdvanceX = 15.0f * scale;
         icons.GlyphOffset = ImVec2(0, 2.0f * scale);
         io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size),
-                                       15.0f * scale, &icons, kUsedIconRanges);
+                                       15.0f * scale, &icons);
         mergeCjkFont(15.0f * scale);
     }
     // Shell fonts: 12 px captions and 10 px right-shelf labels (with icons), large shelf icons, SemiBold titles.
@@ -1913,28 +1913,25 @@ void App::buildUiFonts(float scale) {
             icons.GlyphMinAdvanceX = size * scale;
             icons.GlyphOffset = ImVec2(0, size * 0.13f * scale);
             io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size),
-                                           size * scale, &icons, kUsedIconRanges);
+                                           size * scale, &icons);
             mergeCjkFont(size * scale, bold);
         };
-        fontSmall_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
-                                                    int(assets::fontRegular_size), 12.0f * scale, &fontConfig);
+        fontSmall_ = glyphs::addFont(assets::fontRegular, size_t(assets::fontRegular_size), 12.0f * scale, fontConfig, glyphs::kLatin);
         addIcons(12.0f);
-        fontTiny_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
-                                                   int(assets::fontRegular_size), 10.5f * scale, &fontConfig);
+        fontTiny_ = glyphs::addFont(assets::fontRegular, size_t(assets::fontRegular_size), 10.5f * scale, fontConfig, glyphs::kLatin);
         mergeCjkFont(10.5f * scale);
-        fontBold_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
-                                                   int(assets::fontSemiBold_size), 15.0f * scale, &fontConfig);
+        fontBold_ = glyphs::addFont(assets::fontSemiBold, size_t(assets::fontSemiBold_size), 15.0f * scale, fontConfig, glyphs::kLatin);
         addIcons(15.0f, true);
                 ImFontConfig big;
         big.PixelSnapH = true;
         big.FontDataOwnedByAtlas = false;
         fontIcons_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size),
-                                                    20.0f * scale, &big, kUsedIconRanges);
+                                                    20.0f * scale, &big);
     }
     { // JetBrains Mono (SIL OFL) for the looks (Preferences > Interface > Look), with the icons and box drawing.
         static const ImWchar kMonoRanges[] = {0x0020, 0x00FF, 0x2010, 0x2027, 0x2190, 0x21FF, 0x2500, 0x259F, 0x25A0, 0x25FF, 0};
                 auto addMono = [&](const unsigned char* data, unsigned long long size, float px) {
-            ImFont* f = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), int(size), px * scale, &fontConfig, kMonoRanges);
+            ImFont* f = glyphs::addFont(data, size_t(size), px * scale, fontConfig, kMonoRanges);
             ImFontConfig icons;
             icons.MergeMode = true;
             icons.PixelSnapH = true;
@@ -1942,7 +1939,7 @@ void App::buildUiFonts(float scale) {
             icons.GlyphMinAdvanceX = px * scale;
             icons.GlyphOffset = ImVec2(0, px * 0.13f * scale);
             io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size), px * scale,
-                                           &icons, kUsedIconRanges);
+                                           &icons);
             mergeCjkFont(px * scale);
             return f;
         };
@@ -1957,31 +1954,20 @@ void App::buildUiFonts(float scale) {
     }
     { // The support card's display sizes (PanelSupportCard.cpp): Latin only, so the atlas grows by a few glyphs.
         static const ImWchar kCardRanges[] = {0x0020, 0x00FF, 0x2014, 0x2014, 0x2019, 0x2019, 0x2026, 0x2026, 0};
-        fontCardTitle_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
-                                                        int(assets::fontSemiBold_size), 40.0f * scale, &fontConfig, kCardRanges);
-        fontCardHead_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
-                                                       int(assets::fontSemiBold_size), 21.0f * scale, &fontConfig, kCardRanges);
-        fontCardBody_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
-                                                       int(assets::fontRegular_size), 16.5f * scale, &fontConfig, kCardRanges);
+        fontCardTitle_ = glyphs::addFont(assets::fontSemiBold, size_t(assets::fontSemiBold_size), 40.0f * scale, fontConfig, kCardRanges);
+        fontCardHead_ = glyphs::addFont(assets::fontSemiBold, size_t(assets::fontSemiBold_size), 21.0f * scale, fontConfig, kCardRanges);
+        fontCardBody_ = glyphs::addFont(assets::fontRegular, size_t(assets::fontRegular_size), 16.5f * scale, fontConfig, kCardRanges);
     }
     addHelpFonts(scale); // Ctrl-help titles (Inter SemiBold) and the console (ProggyClean)
     guide_.addFonts(scale); // User Guide headings
     if (recording) { // the demo captions, sized for the video
-        fontCaption_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
-                                                      int(assets::fontSemiBold_size), float(options_.height) * 0.042f,
-                                                      &fontConfig);
-        fontCaptionSub_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
-                                                         int(assets::fontRegular_size), float(options_.height) * 0.024f,
-                                                         &fontConfig);
+        fontCaption_ = glyphs::addFont(assets::fontSemiBold, size_t(assets::fontSemiBold_size), float(options_.height) * 0.042f, fontConfig, glyphs::kLatin);
+        fontCaptionSub_ = glyphs::addFont(assets::fontRegular, size_t(assets::fontRegular_size), float(options_.height) * 0.024f, fontConfig, glyphs::kLatin);
     }
     // At the window's pixel density (Retina, a scaled Wayland output): the same sizes in logical px, the glyphs drawn
-    // with as many texels as the screen has pixels. Every font above, the help, guide and typed-glyph ones included.
-    fontDensity_ = targetFontDensity(scale);
+    // with as many texels as the screen has pixels. ImGui 1.92 bakes each size at the frame's density
+    // (io.DisplayFramebufferScale, from the window; the capture and UI-test frames set it to fontDensity_).
     io.Fonts->Flags |= ImFontAtlasFlags_NoPowerOfTwoHeight; // (GL 3 takes any height; rounding up wasted up to half)
-    for (ImFontConfig& src : io.Fonts->Sources) {
-        src.RasterizerDensity = fontDensity_;
-        if (fontDensity_ >= 2.0f) src.OversampleH = 1; // the density already places glyphs finely; 2x more only grows the atlas
-    }
 }
 
 // ---------------------------------------------------------------------------

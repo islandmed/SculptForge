@@ -14,8 +14,8 @@ set(SF_PIN_SDL3 https://github.com/libsdl-org/SDL/releases/download/release-3.2.
 # the tablet's own cursor. (Windows and macOS stay on 3.2.30 until they are checked on real tablets.)
 set(SF_PIN_SDL3_linux https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz
     9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3)
-set(SF_PIN_imgui https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.tar.gz
-    3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c)
+set(SF_PIN_imgui https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
+    ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af)
 set(SF_PIN_mbedtls https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2
     a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6)
 set(SF_PIN_libdatachannel https://github.com/paullouisageneau/libdatachannel/archive/refs/tags/v0.24.6.tar.gz

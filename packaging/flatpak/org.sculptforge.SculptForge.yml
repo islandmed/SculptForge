@@ -78,8 +78,8 @@ modules:
         sha256: 9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
         dest: _deps-src/SDL3
       - type: archive
-        url: https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.tar.gz
-        sha256: 3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c
+        url: https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
+        sha256: ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af
         dest: _deps-src/imgui
       - type: archive
         url: https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2

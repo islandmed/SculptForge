@@ -1206,7 +1206,7 @@ void App::drawQuickMenu() {
     const float s = uiScale_;
     const float tile = 56.0f * s;
     // As on the left shelf: a square picture with its caption under it (a square tile squashed the thumbnails).
-    const ImVec2 tileSize(tile, tile + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
+    const ImVec2 tileSize(tile, tile + (fontSmall_ ? fontSmall_->LegacySize : 12.0f) + 4.0f * s);
     const float width = 4 * tile + 3 * ImGui::GetStyle().ItemSpacing.x + 188.0f * s;
     ImGui::SetNextWindowPos(ImVec2(quickMenu_.at.x - width * 0.5f, quickMenu_.at.y - tile * 0.5f), ImGuiCond_Appearing);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);

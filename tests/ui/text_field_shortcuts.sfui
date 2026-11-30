@@ -17,9 +17,9 @@ expect_value masked == 0
 key ctrl+a
 key ctrl+c
 key ctrl+v
+key ctrl+y # (nothing to redo yet: the field keeps its "2")
 key ctrl+x
 key ctrl+z
-key ctrl+y
 key b
 key x
 key s

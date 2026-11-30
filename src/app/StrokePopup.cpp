@@ -296,11 +296,11 @@ void App::drawStrokePopup() {
                 label = std::string(kShapes[i].kind) + " " + kShapes[i].label;
         ImFont* font = fontSmall_ ? fontSmall_ : ImGui::GetFont();
         auto pill = [&](const char* text, ImVec2 a) {
-            const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text);
+            const ImVec2 ts = font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0.0f, text);
             const ImVec2 b(a.x + ts.x + 12.0f * s, a.y + ts.y + 6.0f * s);
             fg->AddRectFilled(a, b, theme::u32(theme::panelBg, 0.92f), (b.y - a.y) * 0.5f);
             fg->AddRect(a, b, theme::u32(theme::accent), (b.y - a.y) * 0.5f, 0, 1.0f * s);
-            fg->AddText(font, font->FontSize, ImVec2(a.x + 6.0f * s, a.y + 3.0f * s), theme::u32(theme::textBright), text);
+            fg->AddText(font, font->LegacySize, ImVec2(a.x + 6.0f * s, a.y + 3.0f * s), theme::u32(theme::textBright), text);
             return ts.x + 12.0f * s;
         };
         if (!io.WantCaptureMouse && canvasRect().contains(mouseX_, mouseY_) && radial_.menu < 0 && !quickMenu_.open)
@@ -310,7 +310,7 @@ void App::drawStrokePopup() {
             char text[160];
             std::snprintf(text, sizeof text, tr("%s on  \xc2\xb7  Esc turns it off"), label.c_str());
             const CanvasRect c = canvasRect();
-            const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text);
+            const ImVec2 ts = font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0.0f, text);
             pill(text, ImVec2(c.x + (c.w - ts.x - 12.0f * s) * 0.5f, c.y + 44.0f * s)); // below the history strip
         }
         return;
@@ -333,10 +333,10 @@ void App::drawStrokePopup() {
     ImFont* tiny = fontTiny_ ? fontTiny_ : small;
     auto header = [&](int section, const char* title, const char* note) {
         const float y = o.y + g.sectionTop(section);
-        const float ty = y + (g.header - small->FontSize) * 0.5f - 1.0f * s;
-        fg->AddText(small, small->FontSize, ImVec2(o.x + g.pad, ty), theme::u32(theme::textDim), title);
-        const ImVec2 ns = tiny->CalcTextSizeA(tiny->FontSize, FLT_MAX, 0.0f, note);
-        fg->AddText(tiny, tiny->FontSize, ImVec2(o.x + size.x - g.pad - ns.x, y + (g.header - tiny->FontSize) * 0.5f - 1.0f * s),
+        const float ty = y + (g.header - small->LegacySize) * 0.5f - 1.0f * s;
+        fg->AddText(small, small->LegacySize, ImVec2(o.x + g.pad, ty), theme::u32(theme::textDim), title);
+        const ImVec2 ns = tiny->CalcTextSizeA(tiny->LegacySize, FLT_MAX, 0.0f, note);
+        fg->AddText(tiny, tiny->LegacySize, ImVec2(o.x + size.x - g.pad - ns.x, y + (g.header - tiny->LegacySize) * 0.5f - 1.0f * s),
                     theme::u32(theme::textDim), note);
     };
     header(0, "Stroke", "Let go over one, or click  \xc2\xb7  Esc");
@@ -375,23 +375,23 @@ void App::drawStrokePopup() {
             fg->AddText(ImGui::GetFont(), fs, ImVec2(a.x + (g.tile - gs.x) * 0.5f, a.y + (g.tile - gs.y) * 0.5f + 2.0f * s),
                         theme::u32(on ? theme::accent : theme::text), glyph);
             if (*corner) {
-                const ImVec2 ks = tiny->CalcTextSizeA(tiny->FontSize, FLT_MAX, 0.0f, corner);
-                fg->AddText(tiny, tiny->FontSize, ImVec2(b.x - ks.x - 4.0f * s, a.y + 3.0f * s), theme::u32(theme::textDim),
+                const ImVec2 ks = tiny->CalcTextSizeA(tiny->LegacySize, FLT_MAX, 0.0f, corner);
+                fg->AddText(tiny, tiny->LegacySize, ImVec2(b.x - ks.x - 4.0f * s, a.y + 3.0f * s), theme::u32(theme::textDim),
                             corner);
             }
         }
-        const ImVec2 ls = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, label);
-        fg->AddText(small, small->FontSize, ImVec2(a.x + (is.x - ls.x) * 0.5f, iconB.y + (g.label - ls.y) * 0.5f - 2.0f * s),
+        const ImVec2 ls = small->CalcTextSizeA(small->LegacySize, FLT_MAX, 0.0f, label);
+        fg->AddText(small, small->LegacySize, ImVec2(a.x + (is.x - ls.x) * 0.5f, iconB.y + (g.label - ls.y) * 0.5f - 2.0f * s),
                     theme::u32(on || hot ? theme::textBright : theme::textOff), label);
     }
     // The hovered item's line of help under the panel (Ctrl-hover help doesn't reach a foreground drawing).
     if (strokePopup_.hover >= 0 && !strokePopupIsStroke(strokePopup_.hover)) {
         const char* help = strokePopupIsShape(strokePopup_.hover) ? kShapes[int(strokePopupShape(strokePopup_.hover))].help
                                                                  : kModifiers[int(strokePopupModifier(strokePopup_.hover))].help;
-        const ImVec2 hs = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.0f, help);
+        const ImVec2 hs = small->CalcTextSizeA(small->LegacySize, FLT_MAX, 0.0f, help);
         const ImVec2 a(o.x, o.y + size.y + 4.0f * s), b(o.x + hs.x + 14.0f * s, a.y + hs.y + 8.0f * s);
         fg->AddRectFilled(a, b, theme::u32(theme::panelBg, 0.95f), theme::rounding(4.0f * s));
-        fg->AddText(small, small->FontSize, ImVec2(a.x + 7.0f * s, a.y + 4.0f * s), theme::u32(theme::text), help);
+        fg->AddText(small, small->LegacySize, ImVec2(a.x + 7.0f * s, a.y + 4.0f * s), theme::u32(theme::text), help);
     }
 }
 

@@ -6,7 +6,7 @@ and find them there next time.
 
 ## Choice: one OS window per detached panel, not ImGui multi-viewports
 
-We build Dear ImGui 1.91.9 from the master line. Its multi-viewport feature (`ImGuiConfigFlags_ViewportsEnable`)
+We build Dear ImGui 1.93.1 from the master line. Its multi-viewport feature (`ImGuiConfigFlags_ViewportsEnable`)
 needs the docking branch, and with viewports on **every ImGui coordinate becomes a desktop coordinate**: the main
 viewport sits at the window's screen position. The shell (`computeShell`, `beginShellWindow`), the brush ring, the
 stroke popup, radial menus, overlays on the foreground draw list and every `canvasRect()` test mix SDL window

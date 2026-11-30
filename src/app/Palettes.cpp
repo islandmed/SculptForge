@@ -125,7 +125,7 @@ ImVec4 checkMark() { return theme::look.id == 0 ? theme::rgb(0xd8d8d8) : theme::
 // Phosphor's rules: a run of box-drawing lines from x0 to x1 on the text's centre line, in the current font.
 void asciiRule(ImDrawList* dl, float x0, float x1, float y, ImU32 col) {
     ImFont* f = ImGui::GetFont();
-    const float cw = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.0f, "\xe2\x94\x80").x;
+    const float cw = f->CalcTextSizeA(f->LegacySize, FLT_MAX, 0.0f, "\xe2\x94\x80").x;
     if (cw <= 0.0f || x1 - x0 < cw) return;
     std::string run;
     for (float x = x0; x + cw <= x1; x += cw) run += "\xe2\x94\x80";

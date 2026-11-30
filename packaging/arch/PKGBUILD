@@ -12,14 +12,14 @@ depends=('sdl3>=3.4.18' 'curl' 'zstd' 'libgcc' 'libstdc++' 'glibc' 'libglvnd' 'h
 makedepends=('cmake')
 optdepends=('ollama: local AI for the Brush Lab'
             'ffmpeg: recording demo videos (sculptforge --record)')
-_imgui=1.91.9
+_imgui=1.93.1
 _glm=1.0.1
 _wasmtime=51.0.0 # the plugin sandbox (cmake/Fetch.cmake pins the same archives)
 source=("$pkgname-$pkgver.tar.gz::https://github.com/islandmed/SculptForge/archive/refs/tags/v$pkgver.tar.gz"
         "imgui-$_imgui.tar.gz::https://github.com/ocornut/imgui/archive/refs/tags/v$_imgui.tar.gz"
         "glm-$_glm.tar.gz::https://github.com/g-truc/glm/archive/refs/tags/$_glm.tar.gz")
 sha256sums=('f26d10ae1807534353d5cc521ea452fe80757180cbfdb4dd03e3a94858996c1b'
-            '3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c'
+            'ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af'
             '9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c')
 source_x86_64=("https://github.com/bytecodealliance/wasmtime/releases/download/v$_wasmtime/wasmtime-v$_wasmtime-x86_64-linux-c-api.tar.xz")
 source_aarch64=("https://github.com/bytecodealliance/wasmtime/releases/download/v$_wasmtime/wasmtime-v$_wasmtime-aarch64-linux-c-api.tar.xz")

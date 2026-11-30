@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #if defined(__linux__) || defined(__FreeBSD__)
@@ -37,7 +38,7 @@
 #pragma warning(pop)
 #endif
 
-// Called by ImFont::FindGlyph for a character the font lacks (cmake/Dependencies.cmake adds it to imgui_draw.cpp).
+// Called by ImFontBaked::FindGlyph for a character the font lacks (cmake/Dependencies.cmake adds it to imgui_draw.cpp).
 extern void (*GImFontMissingGlyph)(ImFont* font, ImWchar c);
 
 namespace sf::glyphs {
@@ -78,8 +79,7 @@ State& state() {
     return s;
 }
 
-void onMissing(ImFont* font, ImWchar c) {
-    if (!font->FallbackGlyph) return;  // the atlas build probing the font (a space in the icons-only font)
+void onMissing(ImFont*, ImWchar c) {
     if (c < 0x20 || c == 0x7F) return; // control characters (tab, newline) are never drawn
     State& s = state();
     ++s.missingThisFrame;
@@ -320,9 +320,27 @@ void merge(float px) {
         cfg.FontDataOwnedByAtlas = false;
         cfg.OversampleH = 1; // as the bundled Chinese glyphs: dense, and oversampling only grows the atlas
         cfg.FontNo = src->index;
-        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(src->data), int(src->size), px, &cfg,
-                                                   src->ranges.data());
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(src->data), int(src->size), px, &cfg, nullptr);
     }
+}
+
+ImFont* addFont(const unsigned char* data, size_t size, float px, const ImFontConfig& config, const ImWchar* include) {
+    ImFontConfig cfg = config;
+    std::vector<ImWchar> exclude; // (ImGui keeps its own copy; a small list: 32 ranges at most)
+    if (include && *include) {
+        std::vector<std::pair<ImWchar, ImWchar>> keep;
+        for (const ImWchar* r = include; r[0]; r += 2) keep.emplace_back(r[0], r[1]);
+        std::sort(keep.begin(), keep.end());
+        ImWchar next = 1; // (a list ends at a 0)
+        for (const auto& [a, b] : keep) {
+            if (a > next) exclude.insert(exclude.end(), {next, ImWchar(a - 1)});
+            next = std::max(next, ImWchar(b + 1));
+        }
+        exclude.insert(exclude.end(), {next, ImWchar(IM_UNICODE_CODEPOINT_MAX)});
+        exclude.push_back(0);
+        cfg.GlyphExcludeRanges = exclude.data();
+    }
+    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), int(size), px, &cfg, nullptr);
 }
 
 void endFrame() {

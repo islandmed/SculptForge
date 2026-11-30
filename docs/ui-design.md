@@ -1,6 +1,6 @@
 # SculptForge UI spec: the shell
 
-Status: design spec, ready to implement. Target: Dear ImGui **1.91.9** (pinned in `cmake/Dependencies.cmake`, non-docking), SDL3, OpenGL.
+Status: design spec, ready to implement. Target: Dear ImGui **1.93.1** (pinned in `cmake/Dependencies.cmake`, non-docking), SDL3, OpenGL.
 
 ## 0. Goals and non-goals
 
@@ -541,13 +541,13 @@ tools/looks/shots.sfui.
   io.Fonts->AddFontFromMemoryTTF((void*)assets::fontLucide, int(assets::fontLucide_size), 15.0f * scale, &ic, kIconRanges);
   ```
   Repeat the merge for the 12 px shelf font. In the right shelf, use a separate non-merged 20 px Lucide font for the large icons.
-  - With ImGui >= 1.92 (dynamic fonts), the glyph ranges can be dropped. Not relevant on 1.91.9.
+  - With ImGui >= 1.92 (dynamic fonts), the glyph ranges can be dropped (we still pass them).
 - **Glyphs to use** (check each name against the pinned header): `brush, paintbrush, spray-can, move-3d, rotate-3d, scale-3d, scan (frame), hand (pan), zoom-in, grid-3x3 (wireframe), eye, eye-off, boxes (parts), layers, droplet (mask), shapes (facegroups), palette (color), circle-dashed (alpha), sun (material), image, folder, folder-open, save, undo-2, redo-2, search, square-terminal, circle-help, settings, sparkles (AI), wand-sparkles, package (export), gamepad-2 (game ready), panel-left, panel-right, chevron-*, x`.
 - Sculpt-specific visuals (brushes, alphas, materials, models) use **rendered thumbnails** (§6), not glyphs. No icon set has good sculpting-brush icons.
 
 ---
 
-## 12. ImGui constraints (non-docking 1.91.9)
+## 12. ImGui constraints (non-docking 1.93.1)
 
 Works without the docking branch:
 - Fixed shells as windows with `NoDecoration|NoMove|NoResize|NoSavedSettings|NoBringToFrontOnFocus|NoScrollWithMouse` (trays scroll inside a child), placed every frame.
@@ -610,4 +610,4 @@ Create these with real declarations and **stub** implementations, so all three s
 - [R15] Lucide licence: https://lucide.dev/license
 - [R16] IconFontCppHeaders (zlib; IconsLucide.h, ImGui merge example): https://github.com/juliettef/IconFontCppHeaders
 - [R17] Material Symbols guide (Apache-2.0): https://developers.google.com/fonts/docs/material_symbols
-- Dear ImGui font merging: https://github.com/ocornut/imgui/blob/v1.91.9/docs/FONTS.md
+- Dear ImGui font merging: https://github.com/ocornut/imgui/blob/v1.93.1/docs/FONTS.md
