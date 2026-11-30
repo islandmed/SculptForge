@@ -6167,6 +6167,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "该密钥的日期在今天之后：请检查这台电脑的日期。"},
     {"Cyclops by fxrtst",
      "独眼巨人（作者：fxrtst）"},
+    {"Curve from Edges",
+     "边转曲线"},
+    {"Make a Curve Part along the selected edges (an edge loop stays a closed loop): its points are the vertices. Resample, Fit and Tube from curve in Tool > Tube work on it. Separate lines of edges make one curve each.",
+     "沿所选边创建曲线部件（循环边将保持闭合）：顶点即为其控制点。Tool > Tube 中的\"重新采样\"、\"拟合\"和\"曲线转管\"均可对其生效。每条独立的边线将各自生成一条曲线。"},
+    {"Fit Smooth",
+     "平滑拟合"},
+    {"A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to edit. Undo brings the points back.",
+     "生成尽量少点的平滑曲线：仅保留与当前线条偏离在半个半径以内的最少点数。由多个点构成的折线（来自边或逐点点击创建）将转变为易于编辑的平滑曲线。撤销可恢复原有控制点。"},
 };
 
 } // namespace

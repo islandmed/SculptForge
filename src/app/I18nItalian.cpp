@@ -3837,6 +3837,14 @@ constexpr Entry kItalian[] = {
      "La data della chiave è successiva a oggi: controlla la data di questo computer."},
     {"Cyclops by fxrtst",
      "Ciclope di fxrtst"},
+    {"Curve from Edges",
+     "Curva da spigoli"},
+    {"Make a Curve Part along the selected edges (an edge loop stays a closed loop): its points are the vertices. Resample, Fit and Tube from curve in Tool > Tube work on it. Separate lines of edges make one curve each.",
+     "Crea una parte curva lungo gli spigoli selezionati (un anello di spigoli resta chiuso): i suoi punti sono i vertici. Ricampiona, Adatta levigato e Tubo da curva in Tool > Tube agiscono su di essa. Ogni linea di spigoli separata forma la propria curva."},
+    {"Fit Smooth",
+     "Adatta levigato"},
+    {"A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to edit. Undo brings the points back.",
+     "Una curva levigata con il minor numero di punti necessario: mantiene il minor numero di punti che restano entro mezzo raggio dalla linea attuale. Una polilinea con molti punti (da spigoli o cliccata punto per punto) diventa una curva levigata facile da modificare. Annulla ripristina i punti."},
 };
 
 } // namespace

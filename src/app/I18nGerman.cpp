@@ -7523,6 +7523,14 @@ constexpr Entry kGerman[] = {
      "Dieser Schlüssel ist nach dem heutigen Tag datiert: Prüfe das Datum dieses Computers."},
     {"Cyclops by fxrtst",
      "Zyklop von fxrtst"},
+    {"Curve from Edges",
+     "Kurve aus Kanten"},
+    {"Make a Curve Part along the selected edges (an edge loop stays a closed loop): its points are the vertices. Resample, Fit and Tube from curve in Tool > Tube work on it. Separate lines of edges make one curve each.",
+     "Erstellt ein Kurventeil entlang der ausgewählten Kanten (ein Kanten-Loop bleibt geschlossen): Seine Punkte sind die Eckpunkte. Neu abtasten, Glatt einpassen und Röhre aus Kurve unter Tool > Tube wirken darauf. Getrennte Kantenlinien ergeben je eine Kurve."},
+    {"Fit Smooth",
+     "Glatt einpassen"},
+    {"A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to edit. Undo brings the points back.",
+     "Eine glatte Kurve mit so wenigen Punkten wie nötig: Behält die wenigsten Punkte, die innerhalb eines halben Radius der jetzigen Linie bleiben. Ein Polygonzug aus vielen Punkten (aus Kanten oder Punkt für Punkt geklickt) wird zu einer glatten Kurve, die leicht zu bearbeiten ist. Rückgängig holt die Punkte zurück."},
 };
 
 } // namespace

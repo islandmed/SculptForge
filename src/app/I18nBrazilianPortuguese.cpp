@@ -3837,6 +3837,14 @@ constexpr Entry kPortuguese[] = {
      "Essa chave tem data posterior a hoje: verifique a data deste computador."},
     {"Cyclops by fxrtst",
      "Ciclope por fxrtst"},
+    {"Curve from Edges",
+     "Curva de arestas"},
+    {"Make a Curve Part along the selected edges (an edge loop stays a closed loop): its points are the vertices. Resample, Fit and Tube from curve in Tool > Tube work on it. Separate lines of edges make one curve each.",
+     "Cria uma parte de curva ao longo das arestas selecionadas (um loop de arestas continua fechado): seus pontos são os vértices. Reamostrar, Ajustar suave e Tubo a partir de curva em Tool > Tube funcionam nela. Cada linha de arestas separada gera sua própria curva."},
+    {"Fit Smooth",
+     "Ajustar suave"},
+    {"A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to edit. Undo brings the points back.",
+     "Uma curva suave com o mínimo de pontos necessário: mantém a menor quantidade de pontos dentro de meio raio da linha atual. Uma polilinha com muitos pontos (de arestas ou clicada ponto a ponto) se torna uma curva suave fácil de editar. Desfazer restaura os pontos."},
 };
 
 } // namespace

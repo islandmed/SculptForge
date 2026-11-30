@@ -7378,6 +7378,14 @@ constexpr Entry kJapanese[] = {
      "キーの日付が今日より後です。このコンピュータの日付を確認してください。"},
     {"Cyclops by fxrtst",
      "サイクロプス（作：fxrtst）"},
+    {"Curve from Edges",
+     "エッジからカーブ"},
+    {"Make a Curve Part along the selected edges (an edge loop stays a closed loop): its points are the vertices. Resample, Fit and Tube from curve in Tool > Tube work on it. Separate lines of edges make one curve each.",
+     "選択したエッジに沿ってカーブパーツを作成します（エッジループは閉じたループを維持）：頂点がそのポイントになります。Tool > Tube 内のリサンプル、フィット、カーブからチューブが適用可能です。分離したエッジ列はそれぞれ1本のカーブになります。"},
+    {"Fit Smooth",
+     "スムーズフィット"},
+    {"A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to edit. Undo brings the points back.",
+     "必要最小限のポイント数によるスムーズなカーブ：現在のラインから半径の半分以内に収まる最小限のポイントを保持します。多くのポイントで構成されたポリライン（エッジ由来、またはクリックして配置したもの）が編集しやすい滑らかなカーブに変換されます。元に戻すでポイントを復元できます。"},
 };
 
 } // namespace
