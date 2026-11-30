@@ -356,6 +356,7 @@ glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::v
 
 namespace {
 bool g_creaseSnap = true; // (tests: setVoxelCreaseSnap)
+bool g_keepLattice = true; // (tests: setVoxelKeepLatticeVertices)
 
 // Segment pq through the inside of triangle abc (Moller-Trumbore; touching an edge or a corner doesn't count).
 bool segmentCrossesTriangle(const glm::vec3& p, const glm::vec3& q, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
@@ -375,6 +376,7 @@ bool segmentCrossesTriangle(const glm::vec3& p, const glm::vec3& q, const glm::v
 } // namespace
 
 void setVoxelCreaseSnap(bool on) { g_creaseSnap = on; }
+void setVoxelKeepLatticeVertices(bool on) { g_keepLattice = on; }
 
 // Creases under two voxels wide (gh#240: wrinkles on a decimated head came out stair-stepped). Surface nets puts each
 // vertex at the mean of its cell's edge crossings, interpolated linearly between samples a voxel apart, so a groove
@@ -861,6 +863,31 @@ bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid
     grid.dims = dims;
     grid.cell = cell;
     grid.origin = box.center() - glm::vec3(dims - 1) * 0.5f * cell;
+    grid.values.assign(grid.size(), 0.0f);
+    return true;
+}
+
+bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& lattice) {
+    if (!box.valid()) return false;
+    resolution = std::max(resolution, 4);
+    const glm::vec3 ext = glm::max(box.extent(), glm::vec3(1e-6f));
+    const double asked = double(std::max({ext.x, ext.y, ext.z})) / double(resolution);
+    constexpr double kSteps = 32.0; // (ladder steps per octave)
+    const double cell = double(float(std::exp2(std::floor(std::log2(asked) * kSteps) / kSteps)));
+    const glm::dvec3 lo = glm::floor(glm::dvec3(box.min) / cell) - double(padding), hi = glm::ceil(glm::dvec3(box.max) / cell) + double(padding);
+    lattice.cell = float(cell);
+    lattice.dims = glm::ivec3(hi - lo) + 1;
+    lattice.origin = glm::vec3(lo * cell);
+    return true;
+}
+
+bool makeStableVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {
+    VoxelLattice l;
+    if (!voxelLattice(box, resolution, padding, l)) return false;
+    if (double(l.dims.x) * l.dims.y * l.dims.z > double(maxCells)) return false;
+    grid.dims = l.dims;
+    grid.cell = l.cell;
+    grid.origin = l.origin;
     grid.values.assign(grid.size(), 0.0f);
     return true;
 }
@@ -1694,6 +1721,110 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
 }
 
 namespace {
+// A remesh of a surface that is itself a remesh result (gh#240, Voxel Remesh again on an unchanged mesh): the grid is the same
+// lattice, but surface nets cuts a sharp crease or ridge a little each pass, and the crease pass can only snap to the surface
+// it is given, so detail faded pass by pass. A new vertex within kKeepReach of a source vertex in a lattice cell holding at
+// most two (a remesh result has one per cell, two where a crease's walls share it; a dense sculpt has many and is left as it
+// was) takes that vertex's position, each source vertex once (mutual nearest). An unchanged surface is then a fixed point, and a stroke
+// elsewhere changes only the cells it touched. Returns how many vertices were kept.
+// Only a source that looks like a remesh result takes part: quads (surface nets makes pairs) and edges about one cell long
+// (median within 0.7-1.5 cells, 90% within 0.35-2). A decimated or hand-built surface, even with a vertex or two per cell,
+// keeps what the mesher made of it (a vertex snapped onto its thin triangles folds the crease).
+constexpr float kKeepReach = 0.25f; // cells
+bool looksLikeRemeshResult(const Mesh& source, float cell) {
+    const size_t nt = source.triangles.size();
+    if (nt == 0 || source.quadPartners.size() != nt) return false;
+    const size_t step = std::max<size_t>(1, nt / 20000);
+    size_t paired = 0, total = 0, inside = 0;
+    std::vector<float> lengths;
+    for (size_t t = 0; t < nt; t += step) {
+        const uint32_t u = source.quadPartners[t];
+        paired += u < nt && source.quadPartners[u] == t;
+        ++total;
+        const glm::uvec3 tri = source.triangles[t];
+        for (int k = 0; k < 3; ++k) {
+            const float l = glm::distance(source.positions[tri[k]], source.positions[tri[(k + 1) % 3]]) / cell;
+            lengths.push_back(l);
+            inside += l >= 0.35f && l <= 2.0f;
+        }
+    }
+    if (paired * 10 < total * 9 || inside * 10 < lengths.size() * 9) return false;
+    std::nth_element(lengths.begin(), lengths.begin() + long(lengths.size() / 2), lengths.end());
+    const float median = lengths[lengths.size() / 2];
+    return median >= 0.7f && median <= 1.5f;
+}
+size_t keepLatticeVertices(Mesh& out, const Mesh& source, int resolution) {
+    const size_t ns = source.positions.size(), no = out.positions.size();
+    VoxelLattice lat;
+    if (!g_keepLattice || ns == 0 || no == 0 || !voxelLattice(source.bounds(), resolution, 4, lat)) return 0;
+    if (!looksLikeRemeshResult(source, lat.cell)) return 0;
+    const float inv = 1.0f / lat.cell;
+    auto pack = [](const glm::ivec3& c) {
+        return (uint64_t(uint32_t(c.x + (1 << 20))) << 42) | (uint64_t(uint32_t(c.y + (1 << 20))) << 21) | uint64_t(uint32_t(c.z + (1 << 20)));
+    };
+    auto cellOf = [&](const glm::vec3& p) { return glm::ivec3(glm::floor((p - lat.origin) * inv)); };
+    constexpr uint32_t kNone = ~0u, kMany = ~0u - 1;
+    constexpr int kPerCell = 2;
+    size_t cap = 16;
+    while (cap < 2 * ns) cap <<= 1;
+    std::vector<uint64_t> keys(cap, ~0ull);
+    std::vector<std::array<uint32_t, kPerCell>> val(cap, {kNone, kNone});
+    auto slotOf = [&](uint64_t k) { return size_t((k * 0x9E3779B97F4A7C15ull) >> 20) & (cap - 1); };
+    for (uint32_t i = 0; i < ns; ++i) {
+        const glm::vec3& p = source.positions[i];
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+        const uint64_t k = pack(cellOf(p));
+        size_t h = slotOf(k);
+        while (keys[h] != ~0ull && keys[h] != k) h = (h + 1) & (cap - 1);
+        if (keys[h] == ~0ull) keys[h] = k;
+        if (val[h][0] == kNone) val[h][0] = i;
+        else if (val[h][1] == kNone) val[h][1] = i;
+        else val[h][0] = kMany;
+    }
+    static const std::array<uint32_t, kPerCell> kEmpty = {kNone, kNone};
+    auto lookup = [&](const glm::ivec3& c) -> const std::array<uint32_t, kPerCell>& {
+        const uint64_t k = pack(c);
+        for (size_t h = slotOf(k); keys[h] != ~0ull; h = (h + 1) & (cap - 1))
+            if (keys[h] == k) return val[h];
+        return kEmpty;
+    };
+    std::vector<uint32_t> pick(no, kNone);
+    std::vector<float> pickDist(no, 0.0f);
+    poolFor(no, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            const glm::vec3 p = out.positions[v];
+            const glm::vec3 q = (p - lat.origin) * inv;
+            const glm::ivec3 c = glm::ivec3(glm::floor(q));
+            const glm::vec3 f = q - glm::vec3(c);
+            glm::ivec3 lo(0), hi(0);
+            for (int a = 0; a < 3; ++a) lo[a] = f[a] < kKeepReach ? -1 : 0, hi[a] = f[a] > 1.0f - kKeepReach ? 1 : 0;
+            float best = kKeepReach * lat.cell;
+            for (int z = lo.z; z <= hi.z; ++z)
+                for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x) {
+                        const auto& in = lookup(c + glm::ivec3(x, y, z));
+                        if (in[0] == kMany) continue;
+                        for (uint32_t i : in) {
+                            if (i == kNone) continue;
+                            const float d = glm::distance(p, source.positions[i]);
+                            if (d < best) best = d, pick[v] = i, pickDist[v] = d;
+                        }
+                    }
+        }
+    }, 1 << 13);
+    std::vector<uint32_t> owner(ns, kNone);
+    std::vector<float> ownerDist(ns, 1e30f);
+    for (uint32_t v = 0; v < no; ++v)
+        if (pick[v] != kNone && pickDist[v] < ownerDist[pick[v]]) owner[pick[v]] = v, ownerDist[pick[v]] = pickDist[v];
+    size_t kept = 0;
+    for (uint32_t i = 0; i < ns; ++i)
+        if (owner[i] != kNone) out.positions[owner[i]] = source.positions[i], ++kept;
+    if (kept) out.markAllDirty();
+    return kept;
+}
+} // namespace
+
+namespace {
 // The Resolution hint (gh#240): when the crease pass lost at least 64 crease vertices, and 1 in 20 of them (not one stray
 // crease: most of a head's are eyelids, lips and ears, which come through), the Resolution that makes those creases'
 // typical width two voxels, rounded up to the slider's step, if it fits the free memory; else none.
@@ -1772,6 +1903,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
             else if (error && error->empty()) *error = "Remesh produced no surface";
             return {};
         }
+        if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
         const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
         if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
         noteFineCreases(mesh, resolution, creases, notes);
@@ -1781,7 +1913,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         step(1.0f);
         return out;
     }
-    if (mesh.triangleCount() == 0 || !makeVoxelGrid(mesh.bounds(), resolution, 4, grid)) {
+    if (mesh.triangleCount() == 0 || !makeStableVoxelGrid(mesh.bounds(), resolution, 4, grid)) {
         if (error) *error = mesh.triangleCount() == 0 ? "The mesh is empty" : "Resolution too high for this mesh";
         return {};
     }
@@ -1826,6 +1958,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         out.recomputeAllNormals();
         noteFineCreases(mesh, resolution, creases, notes);
     }
+    if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
     // (a few voxels: never detail at a remesh resolution. Where the sign test opened a sealed crease, the tip of a groove
     // under a voxel wide can leave one-voxel pieces of its own.)
     const bool rims = sealedOpened > 0 || creases.splitCells > 0;
