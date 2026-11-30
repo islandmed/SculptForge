@@ -23,7 +23,8 @@ struct Rig {
     fs::path dir;
     std::string good; // a valid .glb the fake scripts copy to {output}
     Rig() {
-        dir = fs::temp_directory_path() / ("sf_generator_cmd_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        // (a space and "(x86)" in the folder, as in "Program Files (x86)": the script path and {output} both carry them)
+        dir = fs::temp_directory_path() / ("sf gen (x86) " + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(dir);
         good = (dir / "good.glb").string();
         std::string err;

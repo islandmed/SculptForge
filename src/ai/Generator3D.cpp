@@ -125,7 +125,9 @@ GeneratorResult runGenerator(const std::string& commandTemplate, const std::stri
     const std::filesystem::path errFile(std::u8string(errPath.begin(), errPath.end()));
     std::filesystem::remove(errFile, ec);
 #if defined(_WIN32)
-    cmd = "\"(" + cmd + ") 2>" + shellQuote(errPath) + "\""; // cmd.exe strips one level of outer quotes
+    // cmd.exe strips one level of outer quotes. No ( ) group around the command: an unquoted ")" in the user's command (or a
+    // path like "Program Files (x86)") would end it early; so the redirect covers the last command of a chain.
+    cmd = "\"" + cmd + " 2>" + shellQuote(errPath) + "\"";
 #else
     cmd = "{ " + cmd + "\n} 2>" + shellQuote(errPath);
 #endif
