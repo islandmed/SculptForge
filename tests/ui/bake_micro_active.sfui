@@ -11,6 +11,7 @@ expect_value part0_undo_steps == 1
 click "Geometry/Bake Micro"
 expect_status Baked Micro
 expect_status is hidden
+expect_value viewport_toast_up == 1
 expect_value parts == 2
 expect_value active_part == 1
 expect_value visible_parts == 1
@@ -44,3 +45,7 @@ run part_select index=0
 expect_value buried_note == 1
 stroke 0.3 0.4 0.7 0.45
 expect_status You're sculpting
+expect_value viewport_toast_up == 1
+# The next stroke takes the note down (it isn't shown twice for the same pair).
+stroke 0.35 0.55 0.65 0.6
+expect_value viewport_toast_up == 0

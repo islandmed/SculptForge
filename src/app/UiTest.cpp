@@ -1776,6 +1776,7 @@ double Demo::query(const std::string& name, bool& known) const {
         const int i = name[4] - '0';
         return i < doc.partCount() ? double(doc.partUndo(i).undoCount()) : -1.0;
     }
+    if (name == "viewport_toast_up") return !app_.viewportToast_.empty() && ImGui::GetTime() < app_.viewportToastUntil_ ? 1.0 : 0.0;
     if (name == "buried_note") return doc.buriedPartNote().empty() ? 0.0 : 1.0; // the active Part sits inside a much denser visible one
     if (name == "edited_parts") { // Parts with undo history (the active one's lives in doc.undo)
         int n = 0;

@@ -3086,9 +3086,14 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
     strokePaint_ = strokeColourSmooth_ || (strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_));
     strokeSculpt_ = !(strokePaint_ && paintMode_);
     if (strokeSculpt_) { // a coarse Part inside a much denser one (after a bake): say so, once per pair
+        if (!buriedToast_.empty() && viewportToast_ == buriedToast_) viewportToastUntil_ = 0.0; // (the next stroke takes it down)
+        buriedToast_.clear();
         uint32_t denseId = 0;
         const std::string note = doc_.buriedPartNote(&denseId);
-        if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
+        if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) {
+            toastInViewport(note, 6.0);
+            buriedToast_ = note;
+        }
     }
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).

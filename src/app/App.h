@@ -930,6 +930,7 @@ private:
     // Voxel Remesh's fine-crease hint, once per Part (id) and Resolution a session: a remesh at the default every
     // starter head triggers would otherwise repeat it every time (cto 11-25).
     std::set<std::pair<uint32_t, int>> creaseHintShown_;
+    std::string buriedToast_; // that note while it is up: the next stroke takes it down
     std::set<std::pair<uint32_t, uint32_t>> buriedHintShown_; // (active Part id, dense Part id): the "sculpting inside" note, once each
     bool voxelKeepMasked_ = false; // Voxel Remesh's Keep Masked (#43)
     bool voxelKeepGroups_ = false; // Voxel Remesh's Keep Face Groups (core/Voxel.h transferFaceGroups)

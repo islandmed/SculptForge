@@ -604,7 +604,11 @@ void App::initActions() {
         "triangles in a fraction of the memory (300M take about 0.4 GB). The Micro slider sets how fine.");
     add("geometry.micro_delete", "Delete Micro", "Tool > Geometry", nullptr, [this] { runCommand("micro_delete"); }, nullptr,
         "micro_delete", nullptr, [this] { return hasMicro(doc_.mesh); });
-    add("geometry.micro_bake", "Bake Micro", "Tool > Geometry", nullptr, [this] { runCommand("micro_bake"); }, nullptr, "micro_bake",
+    add("geometry.micro_bake", "Bake Micro", "Tool > Geometry", nullptr, [this] {
+            runCommand("micro_bake");
+            if (lastCommandOk_) toastInViewport(status_, 6.0); // (the status bar elides the "is hidden" half in a narrow bar)
+        },
+        nullptr, "micro_bake",
         nullptr, [this] { return hasMicro(doc_.mesh); },
         "Turn the micro level into a regular mesh in a new Part (for export or tools that need real geometry).");
     add("geometry.micro_export", "Export Displacement", "Tool > Geometry", nullptr,
