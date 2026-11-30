@@ -208,7 +208,8 @@ int App::viewSamples() {
     const bool moving = drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || perf_.framesStill < 8;
     size_t triangles = 0;
     for (int i = 0; i < doc_.partCount(); ++i)
-        if (doc_.parts[size_t(i)].visible) triangles += doc_.partMesh(i).triangleCount();
+        if (doc_.parts[size_t(i)].visible) // (an array's copies are drawn in full too: core/PartArray.h)
+            triangles += doc_.partMesh(i).triangleCount() * size_t(partArrayShownItems(doc_, i));
     perf_.movingNow = moving;
     perf_.sceneTriangles = triangles;
     // Turbo (View > Turbo): the lighter proxy from half the threshold, and no antialiasing while the view moves or a

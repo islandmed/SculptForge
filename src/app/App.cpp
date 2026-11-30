@@ -4001,8 +4001,8 @@ void App::syncScene() {
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
-        // active (no mask, face group colours or wireframe; dimmed with the other Parts), which also draws them at
-        // twice the frame rate of active ones (64 copies of 1.3M triangles, floor tier).
+        // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
+        // the light proxy while the view moves, as it counts linked Parts.
         if (s.array.active() && scene.back().visible) {
             const SceneMesh source = scene.back();
             const std::vector<glm::mat4> places = arrayPlacements(s.array);
