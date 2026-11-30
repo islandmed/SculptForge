@@ -34,9 +34,9 @@ struct VoxelGrid {
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
 
 // The grid Voxel Remesh uses (gh#240): fixed in space, so an untouched surface resamples onto the lattice it already
-// sits on. The cell size is the requested one (longest side / resolution) rounded down to a ladder of 1/32 octave steps
-// (at most 2.2% finer than asked), and the origin is a whole number of cells, so a remesh's own bounds (a little off its
-// source's) give the same lattice again. `padding` empty cells surround the box.
+// sits on. The cell size is the requested one (longest side / resolution) rounded to the nearest step of a ladder of 1/32
+// octave (within 1.1% of it, up or down, so no systematic extra cells), and the origin is a whole number of cells, so a
+// remesh's own bounds (a little off its source's) give the same lattice again. `padding` empty cells surround the box.
 struct VoxelLattice {
     glm::ivec3 dims{0};
     glm::vec3 origin{0.0f};

@@ -96,8 +96,8 @@ Part and Resolution in a session, and not when you have already raised the Resol
 The voxels sit on a fixed grid in the Part's own space, the same for the same Resolution, so remeshing again
 without changing anything gives the same wireframe and the same creases instead of slowly smoothing them; after a
 stroke, only the area it touched is rebuilt. (Detail finer than a voxel is still
-rounded to the grid: raise the Resolution for finer work.) The voxel size is rounded down to a fixed step, so a
-Resolution can give voxels up to 2% finer than the slider says.
+rounded to the grid: raise the Resolution for finer work.) The voxel size is rounded to a fixed step, so a
+Resolution can give voxels up to 1% finer or coarser than the slider says.
 
 512 is safe on an 8 GB computer: a 28M-triangle scan remeshes at 512 in about 8 s (14 s on 4 cores) into about
 760,000 triangles; a round 2M-triangle sculpt, which fills its box, in about 3 s (5 s on 4 cores) into about 2.5

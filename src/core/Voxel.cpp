@@ -873,7 +873,7 @@ bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& la
     const glm::vec3 ext = glm::max(box.extent(), glm::vec3(1e-6f));
     const double asked = double(std::max({ext.x, ext.y, ext.z})) / double(resolution);
     constexpr double kSteps = 32.0; // (ladder steps per octave)
-    const double cell = double(float(std::exp2(std::floor(std::log2(asked) * kSteps) / kSteps)));
+    const double cell = double(float(std::exp2(std::round(std::log2(asked) * kSteps) / kSteps)));
     const glm::dvec3 lo = glm::floor(glm::dvec3(box.min) / cell) - double(padding), hi = glm::ceil(glm::dvec3(box.max) / cell) + double(padding);
     lattice.cell = float(cell);
     lattice.dims = glm::ivec3(hi - lo) + 1;
