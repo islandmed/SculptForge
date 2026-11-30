@@ -686,6 +686,11 @@ TEST(nightly_edge_loop_ring_walk_scales) {
     std::printf("  ring walk: 4x the quads took %.2fx\n", ringRatio);
     const double meshRatio = ringScaling(80, 64, 9, ringAndMesh);
     std::printf("  ring walk + a mesh pass: 4x the quads took %.2fx\n", meshRatio);
+#if !defined(__APPLE__)
+    // Not on macOS: on the M1 runner the 4x topology arrays miss the cache, so a time ratio can't tell the ring walk
+    // from an O(mesh) pass (Packages 11-30: 3.12x vs 3.82x). The numbers still print above; a count of the elements
+    // touched replaces this timing (0.15.0).
     CHECK(meshRatio > 2.5);
     CHECK(ringRatio < meshRatio - 0.75);
+#endif
 }
