@@ -1539,6 +1539,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(keep_strokes_editable_checkbox_tablet keep_strokes_editable_checkbox --size 1024x768)
     sculptforge_ui_test(primitives_kit_1440 primitives_kit --size 1440x900) # Parts > Append primitive settings, Solidify
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
+    sculptforge_ui_test(append_at_origin_1440 append_at_origin --size 1440x900) # Parts > Append > Place at origin
+    sculptforge_ui_test(append_at_origin_2880 append_at_origin --size 2880x1800)
+    sculptforge_ui_test(append_at_origin_classic_1440 append_at_origin_classic --size 1440x900)
+    sculptforge_ui_test(append_at_origin_classic_2880 append_at_origin_classic --size 2880x1800)
     sculptforge_ui_test(render_lights_1440 render_lights --size 1440x900) # Material > Light > Lights, Shadow strength
     sculptforge_ui_test(render_lights_2880 render_lights --size 2880x1800)
     sculptforge_ui_test(render_lights_balance_1440 render_lights_balance --size 1440x900) # several lights share one light's exposure

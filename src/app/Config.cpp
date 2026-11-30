@@ -167,6 +167,7 @@ Json toJson(const UiPrefs& p) {
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
+    j.set("appendAtOrigin", p.appendAtOrigin);
     j.set("appendLowPoly", p.appendLowPoly);
     j.set("showHiddenSelection", p.showHiddenSelection);
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
@@ -312,6 +313,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
+    p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
     p.appendLowPoly = j["appendLowPoly"].asBool(p.appendLowPoly);
     p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;

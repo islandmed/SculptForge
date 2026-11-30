@@ -612,6 +612,9 @@ constexpr Entry kGerman[] = {
     {"Axis", "Achse"},
     {"The shape's axis: up (Y), or along X or Z", "Die Achse der Form: nach oben (Y) oder entlang X oder Z"},
     {"Low-poly (Polygon mode)", "Low-Poly (Polygon-Modus)"},
+    {"Place at origin", "Am Ursprung platzieren"},
+    {"New Parts land with the centre of their box on the world origin (0, 0, 0), so symmetry works at once; off: beside the visible model, on +X.",
+     "Neue Teile landen mit der Mitte ihrer Box auf dem Weltursprung (0, 0, 0), sodass die Symmetrie sofort funktioniert; aus: neben dem sichtbaren Modell, auf +X."},
     {"Show hidden selection", "Verborgene Auswahl anzeigen"},
     {"Draw the selected points, edges and faces on the far side of the model too, dimmer than the visible ones.",
      "Ausgewählte Punkte, Kanten und Flächen auch auf der abgewandten Seite des Modells zeichnen, "

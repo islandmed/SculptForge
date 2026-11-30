@@ -614,6 +614,9 @@ constexpr Entry kFrench[] = {
     {"Axis", "Axe"},
     {"The shape's axis: up (Y), or along X or Z", "L'axe de la forme: vers le haut (Y), ou le long de X ou Z"},
     {"Low-poly (Polygon mode)", "Low-poly (mode Polygone)"},
+    {"Place at origin", "Placer à l'origine"},
+    {"New Parts land with the centre of their box on the world origin (0, 0, 0), so symmetry works at once; off: beside the visible model, on +X.",
+     "Les nouvelles Pièces se posent avec le centre de leur boîte sur l'origine du monde (0, 0, 0), la symétrie fonctionne donc tout de suite ; désactivé : à côté du modèle visible, sur +X."},
     {"Show hidden selection", "Afficher la sélection masquée"},
     {"Draw the selected points, edges and faces on the far side of the model too, dimmer than the visible ones.",
      "Dessiner également les points, arêtes et faces sélectionnés sur la face arrière du modèle, plus "
