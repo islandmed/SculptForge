@@ -17,6 +17,7 @@ expect_value camera_distance == $normal
 wait 0.5
 key f
 orbit 40 0
+wait 0.5
 key f
 expect_value camera_distance == $normal
 # Too long between the presses: normal.
