@@ -75,6 +75,20 @@ struct UiPrefs {
     bool mayaZoomHorizontal = true;
     bool invertZoom = false;
     bool invertTwist = false; // two-finger twist rolls the view against the fingers (touch and trackpad, Preferences > Input)
+    // Touch screen gestures over the 3D view (Touch.cpp, Preferences > Input), each on its own: a two-finger tap
+    // undoes, a three-finger tap redoes, a four-finger tap toggles fullscreen, three fingers dragging up and down
+    // change the brush Size and left and right the Intensity. On for Android, where touch is the way in; a desktop
+    // touch screen opts in (a stray tap there shouldn't undo).
+#ifdef __ANDROID__
+    static constexpr bool kTouchGesturesDefault = true;
+#else
+    static constexpr bool kTouchGesturesDefault = false;
+#endif
+    bool touchTapUndo = kTouchGesturesDefault;
+    bool touchTapRedo = kTouchGesturesDefault;
+    bool touchTapFullscreen = kTouchGesturesDefault;
+    bool touchDragSize = kTouchGesturesDefault;
+    bool touchDragIntensity = kTouchGesturesDefault;
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for

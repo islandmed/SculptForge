@@ -142,6 +142,11 @@ Json toJson(const UiPrefs& p) {
     j.set("mouseOrbitSpeed", p.mouseOrbitSpeed);
     j.set("invertZoom", p.invertZoom);
     j.set("invertTwist", p.invertTwist);
+    j.set("touchTapUndo", p.touchTapUndo);
+    j.set("touchTapRedo", p.touchTapRedo);
+    j.set("touchTapFullscreen", p.touchTapFullscreen);
+    j.set("touchDragSize", p.touchDragSize);
+    j.set("touchDragIntensity", p.touchDragIntensity);
     j.set("keyNavSpeed", p.keyNavSpeed);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
@@ -282,6 +287,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.mouseOrbitSpeed = clampMouseOrbitSpeed(float(j["mouseOrbitSpeed"].asNumber(p.mouseOrbitSpeed)));
     p.invertZoom = j["invertZoom"].asBool(p.invertZoom);
     p.invertTwist = j["invertTwist"].asBool(p.invertTwist);
+    p.touchTapUndo = j["touchTapUndo"].asBool(p.touchTapUndo);
+    p.touchTapRedo = j["touchTapRedo"].asBool(p.touchTapRedo);
+    p.touchTapFullscreen = j["touchTapFullscreen"].asBool(p.touchTapFullscreen);
+    p.touchDragSize = j["touchDragSize"].asBool(p.touchDragSize);
+    p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);
     p.quickRemesh = j["quickRemeshOff"].asBool(false) ? 0 : j["quickRemesh"].asBool(false) ? 1 : -1;
