@@ -2292,6 +2292,7 @@ static GLenum noteGlError(const char* what) {
 // UVs of every drawn triangle in draw order (looked up by that plus gl_PrimitiveID). The wireframe's edges and
 // motion proxies are rebuilt on next need.
 void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone) {
+    ++s.faceUploads;
     const size_t nt = mesh.triangleCount();
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const bool overlay = s.overlay && s.overlay->colors.size() == nt && nt > 0;

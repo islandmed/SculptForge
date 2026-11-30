@@ -87,6 +87,19 @@ TEST(facegroup_brush_invariant_exact_reach_no_vertex_moves) {
     CHECK(other == 0);
 }
 
+TEST(facegroup_brush_invariant_big_reach_is_exact_on_many_blocks) {
+    // The candidates of a big brush are tested in parallel blocks (faceGroupDab): on the dense sphere a brush this wide has
+    // many blocks, and its region must still be exactly the triangles in reach, a second dab on the same spot changing nothing.
+    Document doc = geom::denseSphere();
+    const glm::vec3 c = glm::normalize(glm::vec3(-0.5f, 0.4f, 0.77f));
+    const float radius = 0.7f;
+    const size_t changed = stroke(doc, {c, c}, radius, 9, false, noSymmetry());
+    const std::set<uint32_t> want = reach(doc.mesh, c, radius);
+    CHECK(want.size() > 100000); // (many blocks of 8192 candidates: the pool runs them)
+    CHECK(changed == want.size()); // (the second dab found them all already in the group)
+    CHECK(inGroup(doc.mesh, 9) == want);
+}
+
 TEST(facegroup_brush_stroke_undo_redo_exact) {
     Document doc = makeDoc(makeIcosphere(5));
     const std::vector<uint32_t> before(doc.mesh.triangleCount(), 0u);

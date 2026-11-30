@@ -1897,6 +1897,7 @@ private:
     // The Face group brush (PanelFaceGroupBrush.cpp, core/FaceGroups.h faceGroupDab): a stroke gives the triangles under
     // the brush a face group. A mode beside the brushes, as Guides: picking any other brush (or the Gizmo) leaves it.
     void setFaceGroupMode(bool on);
+    void prepareFaceGroups(); // the mesh's group array and its first full upload, before a stroke needs them
     std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
     void syncFaceGroupMode();     // leaves the mode when another brush was picked
     void beginFaceGroupStroke(float x, float y, const RayHit& hit);

@@ -7,6 +7,7 @@
 #include "core/Micro.h"
 #include "core/ScreenSelect.h"
 #include "core/SurfaceQuery.h"
+#include "core/ThreadPool.h"
 
 #include <algorithm>
 #include <chrono>
@@ -213,16 +214,41 @@ size_t faceGroupDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabPar
         region.clear();
         float nearest = std::numeric_limits<float>::max();
         uint32_t nearestTri = ~0u;
-        for (uint32_t t : candidates) {
-            if (mesh.triangleHidden(t)) continue;
-            const glm::uvec3& tri = mesh.triangles[t];
-            glm::vec3 bary;
-            const glm::vec3 q = closestPointOnTriangle(center, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], bary);
-            const float d = glm::distance(q, center);
-            if (d < nearest && (!p.frontFacesOnly || glm::dot(faceNormal(mesh, t), viewDir) <= 0.0f)) nearest = d, nearestTri = t;
-            if (d > p.radius) continue;
-            if (p.frontFacesOnly && glm::dot(faceNormal(mesh, t), viewDir) > 0.0f) continue;
-            region.push_back(t);
+        // A big brush on a big mesh tests millions of candidates: blocks of them in parallel (read-only), their results joined
+        // in block order, so the region (and the nearest triangle, the first of equals) is what a serial pass would find.
+        constexpr size_t kBlock = 8192;
+        struct Part {
+            std::vector<uint32_t> region;
+            float nearest = std::numeric_limits<float>::max();
+            uint32_t nearestTri = ~0u;
+        };
+        static thread_local std::vector<Part> parts;
+        const size_t blocks = (candidates.size() + kBlock - 1) / kBlock;
+        if (parts.size() < blocks) parts.resize(blocks);
+        // (a thread_local named inside the lambda would be the pool thread's own: bind this thread's first)
+        std::vector<Part>& blockParts = parts;
+        const std::vector<uint32_t>& tested = candidates;
+        poolFor(tested.size(), [&](size_t b, size_t e) {
+            Part& part = blockParts[b / kBlock];
+            part.region.clear();
+            part.nearest = std::numeric_limits<float>::max();
+            part.nearestTri = ~0u;
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t t = tested[i];
+                if (mesh.triangleHidden(t)) continue;
+                const glm::uvec3& tri = mesh.triangles[t];
+                glm::vec3 bary;
+                const glm::vec3 q = closestPointOnTriangle(center, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], bary);
+                const float d = glm::distance(q, center);
+                const bool facing = !p.frontFacesOnly || glm::dot(faceNormal(mesh, t), viewDir) <= 0.0f;
+                if (d < part.nearest && facing) part.nearest = d, part.nearestTri = t;
+                if (d > p.radius || !facing) continue;
+                part.region.push_back(t);
+            }
+        }, kBlock);
+        for (size_t b = 0; b < blocks; ++b) {
+            region.insert(region.end(), blockParts[b].region.begin(), blockParts[b].region.end());
+            if (blockParts[b].nearest < nearest) nearest = blockParts[b].nearest, nearestTri = blockParts[b].nearestTri;
         }
         if (region.empty() && nearestTri != ~0u && mesh.micro) region.push_back(nearestTri); // (the base triangle under the dab)
         // A quad goes whole: its other half joins when it is visible too.

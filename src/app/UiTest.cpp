@@ -964,6 +964,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "facegroup_new_per_stroke") return app_.faceGroupNewPerStroke_ ? 1.0 : 0.0;
     if (name == "group_errors") // the active Part's group buffer on the GPU against its face groups (Renderer::groupErrors)
         return double(app_.renderer_.groupErrors(app_.doc_.parts[size_t(app_.doc_.activePart)].id, app_.displayedMesh()));
+    if (name == "face_uploads") return double(app_.renderer_.faceUploads(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     if (name == "group_updates") return double(app_.renderer_.groupUpdates(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
     if (name == "triangles_mod_chunk") return double(app_.doc_.mesh.triangleCount() % UploadOrder::kChunkTriangles);
     if (name == "facegroup_of_triangle_0") return double(app_.doc_.mesh.facegroupAt(0));

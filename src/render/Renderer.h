@@ -403,6 +403,12 @@ public:
             if (s.id == id) return s.fullUploads;
         return 0;
     }
+    // Uploads of the per-triangle data of mesh slot `id` (tests): a Face group stroke after the first sends none (updateGroups).
+    uint64_t faceUploads(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.faceUploads;
+        return 0;
+    }
     // Syncs of mesh slot `id` that sent vertices (tests): a Gizmo drag of a whole Part sends none until its release.
     uint64_t vertexSyncs(uint32_t id) const {
         for (const MeshSlot& s : slots_)
@@ -562,6 +568,7 @@ private:
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
         bool groupsSmall = false;             // groupData holds 16-bit ids (R16UI)
         uint64_t groupUpdates = 0;            // (tests) updateGroups calls that sent groups
+        uint64_t faceUploads = 0;             // (tests) uploadFaces calls
         std::vector<uint32_t> groupChunk;     // per chunk of UploadOrder::kChunkTriangles mesh triangles: its first drawn index (updateGroups)
         bool fresh = true; // nothing uploaded yet
         bool regrid = false; // a stroke's vertex left the position grid (prepareStrokeUpload): the next sync re-sends everything

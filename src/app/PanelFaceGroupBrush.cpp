@@ -59,6 +59,14 @@ std::string App::leaveFaceGroup() {
     return "Face group brush";
 }
 
+void App::prepareFaceGroups() {
+    // A mesh without groups gets its array now (and its per-triangle data goes up whole, once) so that a press only paints:
+    // the strokes after it re-send the few groups they change (Renderer::updateGroups).
+    if (doc_.mesh.hasFaceGroups() || doc_.mesh.triangleCount() == 0) return;
+    doc_.mesh.ensureFaceGroups();
+    doc_.mesh.facesDirty = true;
+}
+
 void App::setFaceGroupMode(bool on) {
     if (on == faceGroupMode_) return;
     if (!on) {
@@ -72,6 +80,7 @@ void App::setFaceGroupMode(bool on) {
     if (polyMode_) setPolyMode(false);
     leaveDrawModes();
     faceGroupMode_ = true;
+    prepareFaceGroups(); // (on picking the brush, not in the first stroke's frames)
     faceGroupFrom_ = {brush_, doc_.activeBrush, paintMode_};
     renderSettings_.showFaceGroups = true; // (the brush is for what it shows; Groups in the right shelf turns it off)
     status_ = faceGroupNewPerStroke_
@@ -122,12 +131,7 @@ void App::beginFaceGroupStroke(float x, float y, const RayHit& hit) {
     strokeInvert_ = (inputMods() & SDL_KMOD_ALT) != 0 || (erasing() && eraserAction() == PenAction::Invert);
     uint32_t group = faceGroupNewPerStroke_ ? nextFaceGroupId(doc_.mesh) : faceGroupCurrent_;
     if (strokeInvert_) group = doc_.mesh.facegroupAt(hit.triangle);
-    // A mesh without groups gets its array now, with the first press (one full upload of the per-triangle data): the
-    // strokes after it only re-send the few groups they change (Renderer::updateGroups).
-    if (!doc_.mesh.hasFaceGroups() && doc_.mesh.triangleCount() > 0) {
-        doc_.mesh.ensureFaceGroups();
-        doc_.mesh.facesDirty = true;
-    }
+    prepareFaceGroups(); // (a mesh that got here without them: another Part, a new mesh)
     // Groups are not layered: the stroke always targets the base (a layer's weight never stops it).
     if (!doc_.sculptor.beginStroke(doc_.mesh, strokeInvert_ ? "Take Back Face Group" : "Face Group", -1)) return;
     strokeFaceGroup_ = true;
