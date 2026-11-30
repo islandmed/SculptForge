@@ -15,6 +15,8 @@ testers:
   - Any OS: download a texture set (PNG) from a CC0 site, unzip it, Import set... and pick its folder; check the window names each file's channel, then Import and apply it.
   - Windows and macOS at 150-200% display scaling: the grid's balls are sharp and the names under them fit.
 ---
-Stacked on feat/pbr-library (core, import, render, bake). The bundled sets are built by tools/materials/build_bundled_sets.py
+Stacked on feat/pbr-library-2 (core, import, render, bake; on Part B, feat/local-axes-saved-2). The bundled sets are built by tools/materials/build_bundled_sets.py
 (sources in assets/materials/sets/SOURCES.md, THIRD_PARTY_NOTICES.md); the ball pictures by core/MaterialSetPreview.cpp on the
 thumbnail workers, cached on disk.
+core/MaterialSet.cpp: planesSerial() is std::atomic here (this branch's change): the Library's thumbnail workers call
+packMaterialSetPlanes off the main thread, which core alone never did.

@@ -9,6 +9,7 @@
 #include "core/Mesh.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -136,8 +137,8 @@ void scanLibrary() {
     scanned() = true;
 }
 
-uint64_t& planesSerial() {
-    static uint64_t s = 0;
+std::atomic<uint64_t>& planesSerial() { // (atomic: the Library's thumbnail workers pack planes too)
+    static std::atomic<uint64_t> s{0};
     return s;
 }
 

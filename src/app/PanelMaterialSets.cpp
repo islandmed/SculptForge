@@ -141,6 +141,10 @@ void resetMaterialSetGlobals() {
     ui.selected.clear();
     ui.pressId.clear();
     ui.dragging = ui.editing = ui.importOpen = ui.scrollToSelected = false;
+    ui.importFolder.clear();
+    ui.plan = {};
+    ui.importName[0] = '\0';
+    ui.normalGreen = 0;
     {
         std::lock_guard<std::mutex> lock(ui.chosenMutex);
         ui.chosen.clear();
@@ -156,9 +160,11 @@ void App::applyMaterialSetTo(const std::string& id, int part) {
     if (part >= 0) args["part"] = double(part); // (a number is an index; text is a Part's name)
     // The pattern sized to the Part (core/MaterialSetPreview.h patternSizeFor): a head and a full figure show the same grain.
     const int index = part >= 0 && part < doc_.partCount() ? part : doc_.activePart;
-    const AABB b = doc_.partMesh(index).bounds();
-    if (const MaterialSet* set = findMaterialSet(id))
-        args["tile_scale"] = double(patternSizeFor(*set, b.valid() ? glm::length(b.max - b.min) : 0.0f));
+    // The Part's size where the projection measures it: its own frame (Mesh::frame) divides by the frame's scale.
+    const Mesh& mesh = doc_.partMesh(index);
+    const AABB b = mesh.bounds();
+    const float size = b.valid() ? glm::length(b.max - b.min) / std::max(mesh.frame.scale, 1e-9f) : 0.0f;
+    if (const MaterialSet* set = findMaterialSet(id)) args["tile_scale"] = double(patternSizeFor(*set, size));
     runCommand("material_set", args);
 }
 
@@ -274,7 +280,10 @@ void App::drawMaterialSetLibrary() {
     ImGui::EndDisabled();
     ui::HelpText("Remove material set", nullptr, "Take the set off the active Part.", kPath);
 
-    if (worn.empty()) return;
+    if (worn.empty()) {
+        ui.editing = false; // (the set came off mid-drag: undo or a script; nothing to put back)
+        return;
+    }
     // The worn set's projection, live on the Part while dragging, one undo step when let go.
     const MaterialSet* wornSet = findMaterialSet(worn.id);
     ImGui::TextDisabled(tr("On %s: %s"), active.name.c_str(), wornSet ? shownName(*wornSet) : worn.id.c_str());

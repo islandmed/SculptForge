@@ -158,7 +158,7 @@ def verify(dl, pins):
 def fetch(dl, pins):
     os.makedirs(dl, exist_ok=True)
     for name, url in downloads():
-        if name not in pins:
+        if name not in pins or pins[name][0] != url:
             sys.exit(f"{name}: no pin in SOURCES.md for {url}")
         path = os.path.join(dl, name)
         if not (os.path.isfile(path) and sha256(path) == pins[name][1]):
