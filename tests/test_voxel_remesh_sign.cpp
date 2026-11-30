@@ -15,9 +15,11 @@
 #include "core/Primitives.h"
 #include "core/StarterMeshes.h"
 #include "core/SurfaceQuery.h"
+#include "core/SurfaceNetsCell.h"
 #include "core/Voxel.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -364,6 +366,76 @@ TEST(nightly_voxel_remesh_creases_at_reporter_resolution) { checkCreaseSlabs(752
 // The same slabs and checks as the reporter-resolution nightly, at Resolution 160 (about 0.6 s here): without the gh#240 fixes the
 // slanted 2.5-voxel crease makes 7 pinched edges (the dense grid and the brick grid give the same mesh, so the dense one is used).
 TEST(voxel_remesh_invariant_creases_small) { checkCreaseSlabs(160); }
+
+namespace {
+// Where a groove falls against the voxel grid must not matter (gh#240 follow-up): the same slab with its grooves shifted by a fraction
+// of a cell. The fractions are the ones that exposed the mesher's phase dependence (Resolution 752, 2.5-voxel creases: 1 pinched edge,
+// clean, clean, 3 pieces, 3 pieces); the grooves move, the slab's bounds (and so the grid) stay. At a Resolution that is a multiple
+// of 4 the slab's flat top lies exactly on a grid plane (the thickness is a whole number of cells), at another it falls between two.
+constexpr float kGroovePhases[] = {0.0f, 0.25f, 0.5f, 0.75f, -0.3f, 0.37f};
+
+void checkCreasePhases(int resolution, std::initializer_list<float> widths, std::initializer_list<bool> wobbles) {
+    const float cell = kSize / float(resolution);
+    for (float cells : widths)
+        for (bool wobble : wobbles)
+            for (float phaseCells : kGroovePhases) {
+                const Mesh source = creasedSlab(cells * cell, 12.0f * cell, wobble, phaseCells * cell);
+                std::string error;
+                const Mesh out = voxelRemesh(source, resolution, &error);
+                const std::string tag = "res " + std::to_string(resolution) + " width " + std::to_string(cells) + " wobble " +
+                                        std::to_string(int(wobble)) + " phase " + std::to_string(phaseCells) + ": ";
+                CHECK_MSG(out.triangleCount() > 0, tag + error);
+                if (out.triangleCount() == 0) continue;
+                const CreaseError e = measure(source, out, cell, 0.25f);
+                CHECK_MSG(e.pieces == 1, tag + std::to_string(e.pieces) + " pieces");
+                CHECK_MSG(nonManifoldEdges(out) == 0, tag + std::to_string(nonManifoldEdges(out)) + " non-manifold edges");
+                CHECK_MSG(openEdges(out) == 0, tag + "open edges");
+                CHECK_MSG(e.worstOut < 2.1f, tag + std::to_string(e.worstOut) + " cells off the source");
+            }
+}
+} // namespace
+
+// All six phases, grooves 1.5-3 voxels wide, straight and slanted: one piece, manifold, no split rim. Before the fix 7 of the 48 cases
+// at Resolution 120 had 3-6 pinched edges (a 1.5-voxel groove, a 2-voxel slanted one at one phase) and 5 of 36 at 400 had 2-4 pieces.
+TEST(voxel_remesh_invariant_crease_phase_small) { checkCreasePhases(120, {1.5f, 2.0f, 2.5f, 3.0f}, {false, true}); }
+// The same at a Resolution (123) where the slab's top falls between two grid planes.
+TEST(voxel_remesh_invariant_crease_phase_small_off_plane) { checkCreasePhases(123, {1.5f, 2.0f, 2.5f, 3.0f}, {false, true}); }
+TEST(nightly_voxel_remesh_crease_phase_at_reporter_resolution) { checkCreasePhases(752, {2.0f, 3.0f}, {false, true}); }
+
+// A cell whose two diagonal walls on one face are one piece again through its other faces meets the neighbour across that face
+// twice: four quads on one edge. The field of a 1-voxel ridge over a 1-voxel pit (what a groove one voxel wide leaves) is meshed as one
+// manifold surface, and the table says which configurations are the bad ones (SurfaceNetsCell.h).
+TEST(voxel_remesh_invariant_ridge_over_pit_meshes_manifold) {
+    VoxelGrid grid;
+    grid.dims = {8, 8, 8};
+    grid.cell = 1.0f;
+    grid.origin = {0, 0, 0};
+    std::vector<float> f(grid.size(), -1.0f);
+    auto set = [&](int x, int y, int z, float v) { f[grid.index(x, y, z)] = v; };
+    for (int x = 1; x <= 6; ++x)
+        for (int y = 1; y <= 6; ++y)
+            for (int z = 1; z <= 3; ++z) set(x, y, z, 1.0f); // the slab
+    for (int y = 1; y <= 6; ++y) set(3, y, 4, 0.5f); // a ridge one sample wide on top
+    set(3, 3, 3, -0.5f);                              // and a pit of one sample under it: the face y = 3 is a checkerboard
+    const SurfaceNetsCells& t = SurfaceNetsCells::get();
+    size_t bad = 0;
+    for (int cfg = 0; cfg < 256; ++cfg) bad += t.badCorners[size_t(cfg)] != 0;
+    CHECK_MSG(bad > 0, "no bad configuration in the table");
+    CHECK(t.badCorners[0] == 0 && t.badCorners[255] == 0);
+    size_t badCells = 0; // (the field has one: the repair has something to do)
+    for (int z = 0; z + 1 < grid.dims.z; ++z)
+        for (int y = 0; y + 1 < grid.dims.y; ++y)
+            for (int x = 0; x + 1 < grid.dims.x; ++x) {
+                std::array<float, 8> c;
+                for (int k = 0; k < 8; ++k) c[size_t(k)] = f[grid.index(x + (k & 1), y + (k >> 1 & 1), z + (k >> 2 & 1))];
+                badCells += t.badCorners[size_t(SurfaceNetsCells::key(c, 0.0f))] != 0;
+            }
+    CHECK_MSG(badCells > 0, "the field has no bad cell");
+    const Mesh m = meshFromField(grid, f, 0.0f, 0);
+    CHECK(m.triangleCount() > 0);
+    CHECK_MSG(nonManifoldEdges(m) == 0, std::to_string(nonManifoldEdges(m)) + " non-manifold edges");
+    CHECK_MSG(openEdges(m) == 0, "open edges");
+}
 
 // Dropping the loose bits of a rim must not drop real detail: a separate small sphere (2.2 voxels in radius, under the 64 voxels
 // of volume a speck is) beside the head is a shell of the source itself and survives the remesh at 200.

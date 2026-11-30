@@ -21,6 +21,10 @@ glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::v
 // The least |distance| (in cells) a sample gets: one exactly on the source (the tip line of a crease on a sample plane, Resolution 2048 of
 // gh#240) is inside or outside by the sign pass, but +0 reads as outside to the surface nets, which made zero-thickness membranes along it.
 constexpr float kOnSurface = 1e-3f;
+// Loose samples (the sign pass's despeckle): one within this many cells of the source is on its surface and stays whatever its neighbours (the
+// tip line of a crease at Resolution 2048). It was half a cell, which kept the 1-2 samples a tenth to a quarter cell off a groove's mouth
+// (on the grid plane of a flat top, at some grid phases): a fin along the whole groove, a piece of its own.
+constexpr float kLooseOnSurface = 0.02f;
 
 struct CreaseReport {
     size_t creases = 0, fine = 0;

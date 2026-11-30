@@ -965,47 +965,74 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
     std::vector<int32_t> cellVertex(cellSlice * size_t(cells.z), -1);
     auto cellIndex = [&](int x, int y, int z) { return (size_t(z) * size_t(cells.y) + size_t(y)) * size_t(cells.x) + size_t(x); };
 
+    // The samples a bad cell's repair changed (SurfaceNetsCell.h): read-only while the passes run.
+    std::unordered_map<size_t, float> patched;
+    auto F = [&](size_t i) {
+        if (patched.empty()) return f[i];
+        const auto it = patched.find(i);
+        return it == patched.end() ? f[i] : it->second;
+    };
     // One vertex per cell that the surface passes through (surface nets). Slices run in parallel, each numbering its
     // own vertices; the slices' counts then give the global numbers, in the same z, y, x order as a serial scan.
     const SurfaceNetsCells& cells3 = SurfaceNetsCells::get();
     std::atomic<size_t> split{0};
     std::vector<std::vector<glm::vec3>> slicePositions(size_t(cells.z));
-    poolFor(size_t(cells.z), [&](size_t zb, size_t ze) {
-        for (int z = int(zb); z < int(ze); ++z) {
-            std::vector<glm::vec3>& out = slicePositions[size_t(z)];
-            for (int y = 0; y < cells.y; ++y)
-                for (int x = 0; x < cells.x; ++x) {
-                    std::array<float, 8> c;
-                    int inside = 0;
-                    for (int k = 0; k < 8; ++k) {
-                        c[size_t(k)] = f[grid.index(x + (k & 1), y + ((k >> 1) & 1), z + ((k >> 2) & 1))];
-                        inside += c[size_t(k)] > iso;
-                    }
-                    if (inside == 0 || inside == 8) continue;
-                    const int config = SurfaceNetsCells::key(c, iso);
-                    glm::vec3 sum[4] = {glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f)};
-                    int crossings[4] = {0, 0, 0, 0};
-                    for (int a = 0; a < 8; ++a)
-                        for (int axis = 0; axis < 3; ++axis) {
-                            if (a >> axis & 1) continue;
-                            const int b = a | 1 << axis;
-                            const float fa = c[size_t(a)], fb = c[size_t(b)];
-                            if ((fa > iso) == (fb > iso)) continue;
-                            const float t = (iso - fa) / (fb - fa);
-                            const glm::vec3 pa(a & 1, (a >> 1) & 1, (a >> 2) & 1);
-                            const glm::vec3 pb(b & 1, (b >> 1) & 1, (b >> 2) & 1);
-                            const int piece = cells3.piece[size_t(config)][size_t(SurfaceNetsCells::edgeId(a, axis))];
-                            sum[piece] += glm::mix(pa, pb, t);
-                            ++crossings[piece];
+    std::vector<std::vector<glm::ivec3>> sliceBad(size_t(cells.z));
+    auto vertexPass = [&] {
+        poolFor(size_t(cells.z), [&](size_t zb, size_t ze) {
+            for (int z = int(zb); z < int(ze); ++z) {
+                std::vector<glm::vec3>& out = slicePositions[size_t(z)];
+                for (int y = 0; y < cells.y; ++y)
+                    for (int x = 0; x < cells.x; ++x) {
+                        std::array<float, 8> c;
+                        int inside = 0;
+                        for (int k = 0; k < 8; ++k) {
+                            c[size_t(k)] = F(grid.index(x + (k & 1), y + ((k >> 1) & 1), z + ((k >> 2) & 1)));
+                            inside += c[size_t(k)] > iso;
                         }
-                    const int pieces = cells3.count[size_t(config)];
-                    if (pieces > 1) split.fetch_add(1, std::memory_order_relaxed);
-                    const int32_t first = int32_t(out.size());
-                    cellVertex[cellIndex(x, y, z)] = pieces == 1 ? first : -(first + 2); // (a cell of several pieces: -(first + 2))
-                    for (int i = 0; i < pieces; ++i) out.push_back(grid.position(x, y, z) + sum[i] / float(crossings[i]) * grid.cell);
-                }
+                        if (inside == 0 || inside == 8) continue;
+                        const int config = SurfaceNetsCells::key(c, iso);
+                        if (cells3.badCorners[size_t(config)]) sliceBad[size_t(z)].push_back({x, y, z});
+                        glm::vec3 sum[4] = {glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f)};
+                        int crossings[4] = {0, 0, 0, 0};
+                        for (int a = 0; a < 8; ++a)
+                            for (int axis = 0; axis < 3; ++axis) {
+                                if (a >> axis & 1) continue;
+                                const int b = a | 1 << axis;
+                                const float fa = c[size_t(a)], fb = c[size_t(b)];
+                                if ((fa > iso) == (fb > iso)) continue;
+                                const float t = (iso - fa) / (fb - fa);
+                                const glm::vec3 pa(a & 1, (a >> 1) & 1, (a >> 2) & 1);
+                                const glm::vec3 pb(b & 1, (b >> 1) & 1, (b >> 2) & 1);
+                                const int piece = cells3.piece[size_t(config)][size_t(SurfaceNetsCells::edgeId(a, axis))];
+                                sum[piece] += glm::mix(pa, pb, t);
+                                ++crossings[piece];
+                            }
+                        const int pieces = cells3.count[size_t(config)];
+                        if (pieces > 1) split.fetch_add(1, std::memory_order_relaxed);
+                        const int32_t first = int32_t(out.size());
+                        cellVertex[cellIndex(x, y, z)] = pieces == 1 ? first : -(first + 2); // (a cell of several pieces: -(first + 2))
+                        for (int i = 0; i < pieces; ++i) out.push_back(grid.position(x, y, z) + sum[i] / float(crossings[i]) * grid.cell);
+                    }
+            }
+        }, 1);
+    };
+    vertexPass();
+    {
+        // Cells whose one piece meets a diagonal face twice (a groove a voxel wide: four quads on one edge): change the sample
+        // nearest the surface and number the vertices again. Only a degenerate crease has any, so the usual remesh runs once.
+        std::vector<glm::ivec3> bad;
+        for (auto& v : sliceBad) bad.insert(bad.end(), v.begin(), v.end());
+        if (!bad.empty()) {
+            cells3.repairBadCells(bad, cells, iso, [&](int x, int y, int z) { return F(grid.index(x, y, z)); },
+                                  [&](int x, int y, int z, float v) { return patched[grid.index(x, y, z)] = v, true; });
+            std::fill(cellVertex.begin(), cellVertex.end(), -1);
+            for (auto& v : slicePositions) v.clear();
+            split = 0;
+            for (auto& v : sliceBad) v.clear();
+            vertexPass();
         }
-    }, 1);
+    }
     if (splitCells) *splitCells = split.load();
     if (!poll.at(1, 5)) return stop();
     std::vector<size_t> firstVertex(size_t(cells.z) + 1, 0);
@@ -1031,12 +1058,12 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
             for (int y = 0; y < dims.y; ++y)
                 for (int x = 0; x < dims.x; ++x) {
                     const glm::ivec3 p(x, y, z);
-                    const bool in0 = f[grid.index(x, y, z)] > iso;
+                    const bool in0 = F(grid.index(x, y, z)) > iso;
                     for (int axis = 0; axis < 3; ++axis) {
                         glm::ivec3 q = p;
                         q[axis] += 1;
                         if (q[axis] >= dims[axis]) continue;
-                        const bool in1 = f[grid.index(q.x, q.y, q.z)] > iso;
+                        const bool in1 = F(grid.index(q.x, q.y, q.z)) > iso;
                         if (in0 == in1) continue;
                         const int u = (axis + 1) % 3, v = (axis + 2) % 3;
                         if (p[u] < 1 || p[v] < 1 || p[u] > cells[u] - 1 || p[v] > cells[v] - 1 || p[axis] > cells[axis] - 1)
@@ -1051,7 +1078,7 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
                             int32_t vtx = cellVertex[cellIndex(c.x, c.y, c.z)];
                             if (vtx < -1) { // (a cell of several pieces: the one holding this grid edge)
                                 std::array<float, 8> cv;
-                                for (int j = 0; j < 8; ++j) cv[size_t(j)] = f[grid.index(c.x + (j & 1), c.y + ((j >> 1) & 1), c.z + ((j >> 2) & 1))];
+                                for (int j = 0; j < 8; ++j) cv[size_t(j)] = F(grid.index(c.x + (j & 1), c.y + ((j >> 1) & 1), c.z + ((j >> 2) & 1)));
                                 const int config = SurfaceNetsCells::key(cv, iso);
                                 const glm::ivec3 lo = p - c;
                                 vtx = -vtx - 2 + cells3.piece[size_t(config)][size_t(SurfaceNetsCells::edgeId(lo.x | lo.y << 1 | lo.z << 2, axis))];
@@ -1545,7 +1572,7 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
     // signs as they are, then applied (VoxelSparse.cpp does the same on the bricks).
     {
         constexpr float kBand = 3.0f;
-        constexpr float kMin = 0.5f; // (a sample within half a cell of the source is on its surface: the tip line of a crease at Resolution 2048 stays as it is)
+        constexpr float kMin = kLooseOnSurface;
         constexpr int kT = 3; // (a wire of one voxel has 2 inside neighbours; what keeps a real fin or wire is the source's own side)
         const size_t X0 = size_t(dims.x), S0 = X0 * size_t(dims.y);
         std::vector<std::vector<uint32_t>> flips(size_t(dims.z));

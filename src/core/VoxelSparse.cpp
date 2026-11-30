@@ -481,7 +481,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
     // decided on the signs as they are, then applied.
     {
         constexpr float kBand = 3.0f;
-        constexpr float kMin = 0.5f; // (a sample within half a cell of the source is on its surface: the tip line of a crease at Resolution 2048 stays as it is)
+        constexpr float kMin = kLooseOnSurface;
         constexpr int kT = 3; // (a wire of one voxel has 2 inside neighbours; what keeps a real fin or wire is the source's own side)
         const glm::ivec3 dirs0[6] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
         std::vector<std::vector<uint64_t>> flips((g.at.size() + 255) / 256);
@@ -573,6 +573,8 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
     const glm::ivec3 cells = g.dims - 1;
     if (glm::any(glm::lessThan(cells, glm::ivec3(1)))) return {};
     std::vector<std::vector<glm::vec3>> slicePositions(size_t(cells.z));
+    std::vector<std::vector<glm::ivec3>> sliceBad(size_t(cells.z));
+    auto vertexPass = [&] {
     poolFor(size_t(cells.z), [&](size_t zb, size_t ze) {
         for (int z = int(zb); z < int(ze); ++z) {
             std::vector<glm::vec3>& out = slicePositions[size_t(z)];
@@ -589,6 +591,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                         }
                         if (inside == 0 || inside == 8) continue;
                         const int config = SurfaceNetsCells::key(c, iso);
+                        if (cells3.badCorners[size_t(config)]) sliceBad[size_t(z)].push_back({x, y, z});
                         glm::vec3 sum[4] = {glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f)};
                         int crossings[4] = {0, 0, 0, 0};
                         for (int a = 0; a < 8; ++a)
@@ -615,6 +618,26 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
             }
         }
     }, 1);
+    };
+    vertexPass();
+    {
+        // Cells whose one piece meets a diagonal face twice (SurfaceNetsCell.h; Voxel.cpp does the same on the dense grid): change the
+        // sample nearest the surface, number the vertices again.
+        std::vector<glm::ivec3> bad;
+        for (auto& v : sliceBad) bad.insert(bad.end(), v.begin(), v.end());
+        if (!bad.empty()) {
+            cells3.repairBadCells(bad, cells, iso, [&](int x, int y, int z) { return fAt(x, y, z); }, [&](int x, int y, int z, float v) {
+                const int64_t i = g.find(x, y, z);
+                if (i < 0) return false;
+                f[size_t(i)] = v;
+                return true;
+            });
+            std::fill(cellVertex.begin(), cellVertex.end(), -1);
+            for (auto& v : slicePositions) v.clear();
+            split = 0;
+            vertexPass();
+        }
+    }
     if (creases) creases->splitCells = split.load();
     std::vector<size_t> firstVertex(size_t(cells.z) + 1, 0);
     for (size_t z = 0; z < size_t(cells.z); ++z) firstVertex[z + 1] = firstVertex[z] + slicePositions[z].size();
