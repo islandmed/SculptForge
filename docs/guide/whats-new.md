@@ -15,7 +15,7 @@ highlight: Android: release builds are signed with a stable key, so a new versio
 highlight: Voxel Remesh with Keep Masked rebuilds the whole unmasked surface up to an even seam (#244)
 highlight: Quad Remesh shows its progress in Clean view and handles long thin horns
 title: Focus Detail on a Mac
-line: Micro levels past 300 million triangles, streamed with Focus Detail, drew nothing on a Mac. They draw again, as on Windows and Linux.
+line: Very dense Micro levels streamed with Focus Detail drew nothing on a Mac. They draw again, as on Windows and Linux.
 action: guide:performance.md
 title: Android updates in place
 line: Release builds of the Android app are now signed with a stable key: a new version installs over the previous one and keeps your projects.
@@ -25,7 +25,7 @@ line: Voxel Remesh with Keep Masked on a sparse mesh rebuilds the whole unmasked
 action: guide:geometry.md
 ```
 
-- **macOS: Focus Detail** draws very dense Micro levels again (over 300 million triangles, or a project saved with a
+- **macOS: Focus Detail** draws very dense Micro levels again (levels streamed from a detail file, or a project saved with a
   `.sfdetail` file). Reported by Fenix.
 - **Android**: release builds are signed with a stable key, so a new version installs over the previous one.
 - **Voxel Remesh** with **Keep Masked** on a sparse mesh rebuilds the whole unmasked surface up to an even seam, and
