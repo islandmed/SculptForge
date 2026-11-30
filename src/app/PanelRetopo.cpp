@@ -144,6 +144,7 @@ void App::startQRemesh() {
     o.keepGroups = retopo_.keepGroups;
     o.detectEdges = retopo_.detectEdges;
     o.useVertexPaint = retopo_.useVertexPaint;
+    o.fuseOverlapping = retopo_.fuseOverlapping;
     o.symmetryAxis = retopo_.symmetry ? symmetryAxis(symmetry_) : -1;
     o.guides = doc_.qremeshGuides;
     o.guideStrength = std::clamp(curvesStrength_, 0.0f, 100.0f) / 100.0f;
@@ -163,6 +164,7 @@ void App::startQRemesh() {
     if (o.keepGroups) job->args["keep_groups"] = true;
     if (!o.detectEdges) job->args["detect_edges"] = false;
     if (o.useVertexPaint) job->args["use_vertexpaint"] = true;
+    if (o.fuseOverlapping) job->args["fuse_overlapping"] = true;
     if (o.symmetryAxis >= 0) job->args["symmetry"] = std::string(1, char('x' + o.symmetryAxis));
     if (job->keepOriginal) job->args["keep_original"] = true;
     if (!keep.empty()) job->args["keep_masked"] = true;
@@ -966,6 +968,12 @@ void App::drawQRemeshContents() {
     ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x); // the right column, inside the section indent
     ImGui::Checkbox(tr("Keep Masked##qremesh"), &retopo_.keepMasked);
     ui::HelpText("Keep Masked", nullptr, kKeepMaskedHelp, kQRemeshPath);
+    ImGui::Checkbox(tr("Fuse Overlapping Pieces"), &retopo_.fuseOverlapping);
+    ui::HelpText("Fuse Overlapping Pieces", nullptr,
+                 "Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed "
+                 "surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay "
+                 "separate. Off: each piece is remeshed on its own.",
+                 kQRemeshPath);
     if (hasTexture(doc_.mesh)) // only matters for a painted Part
         drawKeepTextureCheckbox("Keep Texture##qremesh", kQRemeshPath);
     drawQRemeshGuideControls();
@@ -987,6 +995,7 @@ void App::drawQRemeshReport() {
     if (q.measured)
         ImGui::TextDisabled(tr("Distance to the sculpt: %.3f%% mean, %.2f%% max"), double(q.meanDistance), double(q.hausdorff));
     if (st.fallbackPieces) ImGui::TextDisabled(tr("%zu piece(s) used the legacy method"), st.fallbackPieces);
+    if (st.fusedPieces) ImGui::TextDisabled(tr("%zu overlapping pieces fused into one surface"), st.fusedPieces);
     ui::HelpText("Quality Report", nullptr,
                  "How clean the new topology is: poles are vertices with other than four edges (fewer is cleaner), "
                  "corners off square measure how far quad corners are from 90 degrees, and the distance is how far the "

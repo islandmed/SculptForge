@@ -271,8 +271,8 @@ TEST(fill_layer_command_undo_and_projects) {
 
 TEST(material_recipes_are_data_and_wear_the_model) {
     const auto& list = builtinMaterialRecipes();
-    CHECK(list.size() == 6);
-    for (const MaterialRecipe& r : list) CHECK(!r.name.empty() && !r.description.empty() && r.layers.size() >= 2);
+    CHECK(list.size() == 10); // (6 Fill-layer recipes, 4 glass looks: Clear Glass, Water, Diamond, Frosted Glass)
+    for (const MaterialRecipe& r : list) CHECK(!r.name.empty() && !r.description.empty() && (r.hasMaterial || r.layers.size() >= 2));
     CHECK(findMaterialRecipe("Worn Metal") && findMaterialRecipe("painted_edges") && !findMaterialRecipe("glitter"));
     Document doc = makeDoc(trenchPart());
     CommandRegistry reg;
