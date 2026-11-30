@@ -28,6 +28,13 @@ click "From mask"
 expect_value groups == 2
 expect_status triangles
 
+# The click ends the preview: the button keeps ImGui's focus, but only keyboard navigation counts, so with the pointer on
+# the canvas the new group shows by its own colours (artist-qa 8f4aa6dd: the outline stuck until the mask was cleared).
+hover_window 0.5 0.5
+wait_idle 3
+expect_value from_mask_preview == 0
+expect_value from_mask_drawn == 0
+
 # Quad mesh with part hidden: the preview follows the rule's quads (one polygon each), the hidden stretch is left out.
 run new_sphere subdivisions=3
 run qremesh target=400 adaptive=0 quality=false

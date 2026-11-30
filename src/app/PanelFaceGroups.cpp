@@ -93,7 +93,7 @@ void App::drawFaceGroupsSection() {
     ui::PinControl("By pieces");
     ImGui::SameLine();
     if (ImGui::Button(tr("From mask"), ImVec2(half, 0))) group("facegroup_from_mask");
-    if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) previewFromMask();
+    if (ImGui::IsItemHovered() || ui::HoveredOrFocused(ImGui::GetItemID())) previewFromMask(); // (focus: keyboard navigation only, a click leaves it on the button)
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Masked triangles become a new group"));
     ui::PinControl("From mask");
     if (ImGui::Button(tr("Merge visible"), ImVec2(half, 0))) group("facegroup_merge_visible");
