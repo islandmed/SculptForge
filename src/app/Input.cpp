@@ -664,14 +664,14 @@ void App::frameKeyPress() {
     const Uint64 window = Uint64(uiPrefs_.frameDoubleTapMs) * 1000000ull;
     const bool twice = lastFrameKeyNs_ != 0 && now - lastFrameKeyNs_ < window;
     lastFrameKeyNs_ = twice ? 0 : now;
-    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds());
+    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameShown();
     else frameActivePart();
 }
 
 void App::frameActivePart() {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
-    if (b.valid()) frameView(b);
-    else frameView(sceneBounds());
+    if (b.valid()) frameShown(doc_.activePart);
+    else frameShown();
     noteViewInsideAnotherPart();
 }
 

@@ -449,7 +449,7 @@
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
 //                            glyphs_merged (typed characters taken from other fonts: SF_FALLBACK_FONTS, the system's),
 //                            font_atlas_kpx (the font atlas texture, thousands of pixels)
-//   expect_value model_top_clear / model_bottom_clear (px between the model's projected bounding box and the bands
+//   expect_value model_top_clear / model_bottom_clear (px between the shown model's projected vertices and the bands
 //                            framing keeps it clear of: the open Library, the Sculpt Timeline strip; < 0: under one),
 //                            camera_shift_y (the lens shift framing set, x1000; + up), left_shelf_width + colour_cell_min (logical px: the left column, its smallest colour cell), left_column_clipped (left shelf
 //                            items past its visible bottom)
@@ -523,6 +523,25 @@
 namespace sf {
 
 namespace {
+// Calls f(ndc.x, ndc.y) for every vertex of a shown triangle (visible Parts, triangles not hidden), projected by `vp`;
+// false when one is behind the eye.
+template <class F> bool forShownProjected(const Document& doc, const glm::mat4& vp, F&& f) {
+    bool ok = true;
+    for (int i = 0; i < doc.partCount(); ++i) {
+        if (!doc.parts[size_t(i)].visible) continue;
+        const Mesh& m = doc.partMesh(i);
+        const glm::mat4 world = vp * doc.parts[size_t(i)].transform;
+        for (size_t k = 0; k < m.triangles.size(); ++k) {
+            if (m.triangleHidden(uint32_t(k))) continue;
+            for (int c = 0; c < 3; ++c) {
+                const glm::vec4 p = world * glm::vec4(m.positions[m.triangles[k][c]], 1.0f);
+                if (p.w <= 0.0f) ok = false;
+                else f(p.x / p.w, p.y / p.w);
+            }
+        }
+    }
+    return ok;
+}
 // mark_view / view_vs_mark / view_nearer_mark: the 3D view as the GPU holds it now (no sync: what the user would see this frame), 480 x 270.
 std::vector<uint8_t> gViewMark, gViewMarkOther; // (mark_view, mark_view other)
 bool renderLiveView(App& app, std::vector<uint8_t>& out, const Camera& camera, const RenderSettings& settings, Renderer& renderer) {
@@ -1841,23 +1860,26 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "camera_moving") return app_.cameraMoving() ? 1.0 : 0.0;
     // The side view the axis gizmo names under it (0-5: +X +Y +Z -X -Y -Z, as axis_click), -1 between views.
     if (name == "axis_view") return double(axisGizmoAligned(app_.axisGizmoLayout()));
-    // The model's projected bounding box against the free area framing fits it into (App::freeCanvasArea: the canvas
+    // The shown model's projected vertices against the free area framing fits it into (App::freeCanvasArea: the canvas
     // less the open Library and the Sculpt Timeline strip), px: >= 0 when it clears the band above (below) it.
     if (name == "model_top_clear" || name == "model_bottom_clear") {
         const auto c = app_.canvasRect();
         const glm::vec4 area = app_.freeCanvasArea();
-        const AABB b = app_.sceneBounds();
-        if (!b.valid()) return -1e9;
         const glm::mat4 vp = app_.camera_.projection() * app_.camera_.view();
         float top = 1e9f, bottom = -1e9f;
-        for (int k = 0; k < 8; ++k) {
-            const glm::vec3 p((k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y, (k & 4) ? b.max.z : b.min.z);
-            const glm::vec4 h = vp * glm::vec4(p, 1.0f);
-            if (h.w <= 0.0f) return -1e9;
-            const float y = c.y + (1.0f - h.y / h.w) * 0.5f * c.h;
+        auto at = [&](float ndcY) {
+            const float y = c.y + (1.0f - ndcY) * 0.5f * c.h;
             top = std::min(top, y);
             bottom = std::max(bottom, y);
-        }
+        };
+        if (!forShownProjected(doc, vp, [&](float, float y) { at(y); })) return -1e9; // (the shown geometry; Frame fits that)
+        if (const AABB b = app_.doc_.splats.empty() ? AABB() : app_.doc_.splats.bounds(0.9f); b.valid()) // (and any splats)
+            for (int k = 0; k < 8; ++k) {
+                const glm::vec4 h = vp * glm::vec4((k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y, (k & 4) ? b.max.z : b.min.z, 1.0f);
+                if (h.w <= 0.0f) return -1e9;
+                at(h.y / h.w);
+            }
+        if (top > bottom) return -1e9;
         return name == "model_top_clear" ? double(top - (c.y + area.y * c.h)) : double(c.y + area.w * c.h - bottom);
     }
     // Where the scene's bounding-box centre is on the screen, px from the canvas's top-left (the view turned about the
@@ -2272,6 +2294,23 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "cursor_ring") return app_.ringShown_ ? 1.0 : 0.0;
     if (name == "hide_ring_while_stroking") return app_.uiPrefs_.hideRingWhileStroking ? 1.0 : 0.0;
     if (name == "cursor_follows_surface") return app_.uiPrefs_.cursorFollowsSurface ? 1.0 : 0.0;
+    if (name == "shown_fill" || name == "shown_inside") {
+        // Frame (F): what the view's free area (the canvas less its bands) holds of the SHOWN geometry (visible Parts, triangles
+        // not hidden): shown_fill = the larger of its width and height as a share of the area's (about 0.93 right after F);
+        // shown_inside = 1 when every shown vertex is inside the area.
+        const glm::vec4 area = app_.freeCanvasArea();
+        glm::vec2 lo(1e30f), hi(-1e30f);
+        bool inside = true, any = false;
+        const float x0 = area.x * 2.0f - 1.0f, x1 = area.z * 2.0f - 1.0f; // (NDC: y is up)
+        const float y0 = 1.0f - area.w * 2.0f, y1 = 1.0f - area.y * 2.0f;
+        inside = forShownProjected(doc, app_.camera_.projection() * app_.camera_.view(), [&](float x, float y) {
+            lo = glm::min(lo, glm::vec2(x, y)), hi = glm::max(hi, glm::vec2(x, y)), any = true;
+            if (x < x0 - 1e-4f || x > x1 + 1e-4f || y < y0 - 1e-4f || y > y1 + 1e-4f) inside = false;
+        }) && inside;
+        if (!any) return 0.0;
+        if (name == "shown_inside") return inside ? 1.0 : 0.0;
+        return std::max(double((hi.x - lo.x) / std::max(x1 - x0, 1e-6f)), double((hi.y - lo.y) / std::max(y1 - y0, 1e-6f)));
+    }
     if (name == "camera_yaw") return glm::degrees(app_.camera_.yaw);
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;

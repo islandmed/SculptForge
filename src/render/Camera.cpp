@@ -115,17 +115,21 @@ void Camera::zoom(float steps) { distance = std::clamp(distance * std::pow(0.88f
 
 void Camera::frame(const AABB& box, const glm::vec4& area) {
     if (!box.valid()) return;
-    target = box.center();
-    float radius = std::max(glm::length(box.extent()) * 0.5f, 1e-4f);
+    frameSphere(box.center(), glm::length(box.extent()) * 0.5f, area, 1.1f);
+}
+
+void Camera::frameSphere(const glm::vec3& centre, float radius, const glm::vec4& area, float margin) {
+    target = centre;
+    radius = std::max(radius, 1e-4f);
     // The area's share of the view's height, or of its width if that is the tighter (in heights); the whole view
     // in a landscape window is 1, as before.
     const float x0 = std::clamp(area.x, 0.0f, 1.0f), y0 = std::clamp(area.y, 0.0f, 1.0f);
     const float x1 = std::clamp(area.z, x0, 1.0f), y1 = std::clamp(area.w, y0, 1.0f);
     float fit = std::min(y1 - y0, (x1 - x0) * std::max(aspect, 1e-3f));
-    if (area == glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) fit = 1.0f; // the whole view: exactly as before
+    if (area == glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) fit = std::min(1.0f, std::max(aspect, 1e-3f)); // the whole view: its height, or its width in a portrait window
     fit = std::max(fit, 0.05f);
     const float half = std::atan(fit * std::tan(fovY * 0.5f));
-    distance = radius / std::sin(half) * 1.1f;
+    distance = radius / std::sin(half) * margin;
     shift = glm::vec2(x0 + x1 - 1.0f, 1.0f - (y0 + y1));
 }
 

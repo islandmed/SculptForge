@@ -52,6 +52,10 @@ public:
     // The whole box in view, centred. `area` is the part of the view to fit it into, as fractions of the view's
     // width and height from its top left (x0, y0, x1, y1): the box is fitted to that and centred on it.
     void frame(const AABB& box, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
+    // The same for a sphere (centre, radius): it fills the tighter of the area's height and width, `margin` times its size
+    // (1.07 = a 7% border). What Frame uses, with the sphere round the shown vertices (tighter than the box's diagonal).
+    void frameSphere(const glm::vec3& centre, float radius, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f),
+                     float margin = 1.1f);
 
     // Ray through a window coordinate (origin top-left).
     void screenRay(float x, float y, float width, float height, glm::vec3& origin, glm::vec3& dir) const;
