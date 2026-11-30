@@ -1970,6 +1970,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Preferences > Interface > Mask colour and the mask in it (tests/ui/sizes/mask_colour.sfui).
     sculptforge_ui_test(mask_colour_1440 sizes/mask_colour --size 1440x900)
     sculptforge_ui_test(mask_colour_1440_200 sizes/mask_colour --size 2880x1800)
+    # The monkey's seeds start from one input style and Size (the Blender style's F once left a 1 px brush for every later seed).
+    sculptforge_ui_test(monkey_state_reset_1440 sizes/monkey_state_reset --size 1440x900)
+    sculptforge_ui_test(monkey_state_reset_1440_200 sizes/monkey_state_reset --size 2880x1800)
     # A shorter window: the view toggles fold into one View button (tests/ui/sizes/view_toggles_short.sfui).
     sculptforge_ui_test(view_toggles_1024 sizes/view_toggles_short --size 1024x768)
     sculptforge_ui_test(view_toggles_1024_200 sizes/view_toggles_short --size 2048x1536)

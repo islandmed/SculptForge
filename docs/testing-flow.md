@@ -252,6 +252,9 @@ cover the class (src/app/UiTestModes.cpp); both run in T0 whenever the app chang
   undo / redo, panels, mode toggles, view changes), then Esc and a brush, and the same invariants plus: the mesh is
   valid (finite, indices in range, watertight if it was), and undo back to the start restores it bit for bit.
   `ui_monkey_many` (tests/ui/nightly/, T3) runs 200 more seeds.
+  Every seed starts from the same input style and sliders (`input_style sculptforge`, `reset_sliders`): preferences are
+  not latches, and the Blender style's F (Size pop-up) once left a 0.5 px brush that made a plain stroke touch no vertex in
+  every later seed. The generator frames by `action view.frame`, never by the key F (Size in the Blender style).
 - **A failure** names the case (`[mode tube.draw (Draw Tube), exit Esc]`, `[monkey 53]`) and writes its script beside
   the shots (`ui-shots/<test>/replay-*.sfui`), which replays on its own. `tools/test/shrink_sfui.py APP REPLAY` cuts a
   monkey replay down to the fewest actions that still fail the same way (50 actions to 2 in 15 s). Failures inside a
