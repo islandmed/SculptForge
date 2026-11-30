@@ -7521,6 +7521,8 @@ constexpr Entry kGerman[] = {
      "Dieser Schlüssel hat nicht funktioniert. Füge den ganzen Schlüssel aus der Willkommens-E-Mail ein oder antworte auf diese E-Mail."},
     {"That key is dated after today: check this computer's date.",
      "Dieser Schlüssel ist nach dem heutigen Tag datiert: Prüfe das Datum dieses Computers."},
+    {"Cyclops by fxrtst",
+     "Zyklop von fxrtst"},
 };
 
 } // namespace

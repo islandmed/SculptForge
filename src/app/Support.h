@@ -234,6 +234,7 @@ struct SupportCardPrefs {
     unsigned milestonesShown = 0; // bits: 1 starts, 2 sculpting hours, 4 saves
     std::string appealVersion;   // the app version the appeal card last showed in (once per version)
     int64_t appealHiddenUntil = 0; // "I'm already a member" without a sign-in: no launch appeal before this (0: none)
+    int appealHero = -1;         // the launch appeal's picture last shown (nextAppealHero; -1: none yet)
     bool updateOwed = false;     // the appeal took the update card's place: that small card shows at the next start
     SupportFeed feed;            // the last update check's "support" block (the card's honest line)
     std::string memberKey;       // the pasted member key's text ("member_key"; kept as it is, re-verified at each start)
@@ -340,6 +341,12 @@ inline const LaunchAppealCopy& launchAppealCopy(int variant) {
 }
 // The tooltip on Maybe later and the x (and on Not now of the cards it replaces, while it is on).
 inline constexpr const char* kLaunchAppealCloseTip = "Closes this. It opens again the next time you start SculptForge.";
+// The two pictures take turns, one per launch the appeal opens in: the last one shown is kept in the prefs (appeal_hero),
+// never shown yet = the silver lion first (owner 11-29). 0: the silver lion (our render); 1: fxrtst's Cyclops, shown with
+// their credit on it (their written consent covers this panel only: never the website or socials).
+inline constexpr int kAppealHeroCount = 2;
+inline int nextAppealHero(int lastShown) { return lastShown == 0 ? 1 : 0; }
+inline constexpr const char* kCyclopsCaption = "Cyclops by fxrtst";
 inline constexpr const char* kLaunchAppealShareLine = "Can't pay right now? Sharing helps too.";
 inline constexpr double kShareCopiedSeconds = 2.0; // "Link copied" on the Copy button
 

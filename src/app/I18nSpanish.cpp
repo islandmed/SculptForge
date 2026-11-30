@@ -6657,6 +6657,8 @@ constexpr Entry kSpanish[] = {
      "Esa clave no funcionó. Pega la clave completa del correo de bienvenida o responde a ese correo."},
     {"That key is dated after today: check this computer's date.",
      "Esa clave tiene una fecha posterior a hoy: revisa la fecha de este ordenador."},
+    {"Cyclops by fxrtst",
+     "Cíclope por fxrtst"},
 };
 
 } // namespace

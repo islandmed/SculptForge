@@ -29,6 +29,9 @@ Each time you start SculptForge, a panel asks for help: why memberships matter, 
 membership page in your browser), **Visit the shop** and **Maybe later**. It waits until the welcome, What's New and the
 tour are closed, and never opens mid-stroke or while something runs.
 
+Its picture changes from one start to the next: a sculpt of ours, then a community member's sculpt with the artist's
+name on it.
+
 One click closes it: **Maybe later**, the **x** or **Esc**. Nothing waits and your work is never blocked. It doesn't
 come back until the next start.
 

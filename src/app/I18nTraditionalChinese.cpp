@@ -6163,6 +6163,8 @@ constexpr Entry kTraditionalChinese[] = {
      "該金鑰無效。請貼上歡迎信中的完整金鑰，或直接回覆該信件。"},
     {"That key is dated after today: check this computer's date.",
      "該金鑰的日期在今天之後：請檢查這台電腦的日期。"},
+    {"Cyclops by fxrtst",
+     "獨眼巨人（作者：fxrtst）"},
 };
 
 } // namespace

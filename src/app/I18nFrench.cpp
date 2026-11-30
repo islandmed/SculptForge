@@ -7643,6 +7643,8 @@ constexpr Entry kFrench[] = {
      "Cette clé n'a pas fonctionné. Collez la clé complète de l'e-mail de bienvenue, ou répondez à cet e-mail."},
     {"That key is dated after today: check this computer's date.",
      "Cette clé est datée d'après aujourd'hui : vérifiez la date de cet ordinateur."},
+    {"Cyclops by fxrtst",
+     "Cyclope par fxrtst"},
 };
 
 } // namespace

@@ -3835,6 +3835,8 @@ constexpr Entry kItalian[] = {
      "Chiave non valida. Incolla l'intera chiave dall'email di benvenuto o rispondi a quell'email."},
     {"That key is dated after today: check this computer's date.",
      "La data della chiave è successiva a oggi: controlla la data di questo computer."},
+    {"Cyclops by fxrtst",
+     "Ciclope di fxrtst"},
 };
 
 } // namespace

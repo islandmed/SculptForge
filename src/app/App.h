@@ -767,6 +767,7 @@ private:
     bool launchAppealShown_ = false;            // shown in this launch (never twice)
     bool launchAppealOpen_ = false;
     int launchAppealVariant_ = 0;               // the copy (Support.h launchAppealVariant)
+    int launchAppealHero_ = 0;                  // the picture (Support.h nextAppealHero), chosen as it opens
     double launchAppealOpenedAt_ = 0.0;         // seconds (ImGui clock): the fade in
     double shareCopiedAt_ = -1.0;               // seconds (ImGui clock): "Link copied" for kShareCopiedSeconds
     LaunchAppealGate launchAppealGate() const;
