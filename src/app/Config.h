@@ -177,6 +177,7 @@ struct UiPrefs {
     int antialiasing = 4;       // samples per pixel in the 3D view: 1 (off), 2, 4 or 8
     bool fastNavigation = true; // big scenes draw without antialiasing while the view moves
     int viewResolution = 100;   // the 3D view's resolution, % of the window's (#80): 100, 75 or 50
+    bool glassRefraction = true; // glass Parts bend the scene behind them (one colour copy a frame while one is visible)
     // View > Split view (#171; SplitView.cpp): a second live view of the scene. 0 off, 1 beside (left | right), 2 below
     // (top / bottom). splitLens: each pane's direction, [0] the left / top pane, [1] the right / bottom one: 0 free
     // (perspective, orbits as any view), 1 front, 2 right, 3 top (orthographic, the direction stays put; pan and zoom

@@ -781,10 +781,10 @@ void App::registerShellActions() {
     partGlass("part.glass_off", "Off", "none", "The active Part is an ordinary opaque Part again.");
     partGlass("part.glass_water", "Water", "water",
               "Make the active Part water: see-through with an index of 1.33 and a faint blue-green tint that deepens where it is thick. "
-              "The view shows it clear with Fresnel reflections; it does not bend what is behind it. Saved in the project and in glTF.");
+              "The view bends the scene behind it by that index (screen space) with Fresnel reflections. Saved in the project and in glTF.");
     partGlass("part.glass_glass", "Glass", "glass",
-              "Make the active Part glass: see-through with an index of 1.5. The view shows it clear with Fresnel reflections; "
-              "it does not bend what is behind it. Saved in the project and in glTF.");
+              "Make the active Part glass: see-through with an index of 1.5. The view bends the scene behind it by that index "
+              "(screen space) with Fresnel reflections. Saved in the project and in glTF.");
     partGlass("part.glass_diamond", "Diamond", "diamond",
               "Make the active Part diamond: see-through with an index of 2.42, so its edges mirror the environment strongly. "
               "Fire and caustics are not drawn in the view: the Render Bridge renders those. Saved in the project and in glTF.");
