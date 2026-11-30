@@ -1274,6 +1274,11 @@ t = open(p, encoding="utf-8").read()
 t = re.sub(r"^pkgver=.*$", f"pkgver={v}", t, count=1, flags=re.M)
 t = re.sub(r"^pkgrel=.*$", "pkgrel=1", t, count=1, flags=re.M)
 t = re.sub(r"^sha256sums=\('[0-9a-f]{64}'", f"sha256sums=('{s}'", t, count=1, flags=re.M)
+# the Dear ImGui archive the release pins (cmake/Fetch.cmake): the PKGBUILD names the same version and checksum
+m = re.search(r"SF_PIN_imgui\s+\S+/tags/v([0-9.]+)\.tar\.gz\s+([0-9a-f]{64})", open("cmake/Fetch.cmake", encoding="utf-8").read())
+if m:
+    t = re.sub(r"^_imgui=.*$", f"_imgui={m.group(1)}", t, count=1, flags=re.M)
+    t = re.sub(r"(^sha256sums=\('[0-9a-f]{64}'\s*)'[0-9a-f]{64}'", rf"\g<1>'{m.group(2)}'", t, count=1, flags=re.M)
 open(p, "w", encoding="utf-8").write(t)
 PY
     grep -q "^pkgver=$V\$" packaging/arch/PKGBUILD && grep -qF "'$sum'" packaging/arch/PKGBUILD ||
