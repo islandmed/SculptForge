@@ -382,7 +382,8 @@ void App::drawMaterialSetPopups() {
     }
     // A fixed width in the middle of the window: the notes wrap instead of widening it past the screen.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    // (centred every frame: its height is known only after the first)
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(std::min(480.0f * s, vp->Size.x - 32.0f * s), 0.0f), ImGuiCond_Always);
     if (ImGui::BeginPopupModal("##matsetimport", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
         ImGui::TextUnformatted(tr("Import material set"));
