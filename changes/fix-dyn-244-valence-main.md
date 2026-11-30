@@ -1,0 +1,7 @@
+---
+whats_new: **Dynamic topology** no longer knots a detailed head into a hub of thousands of thin triangles that freezes the brush for seconds a dab.
+fixed: Dynamic topology on a dense, painted head could grow one vertex into a hub of thousands of spokes (a long sliver split again and again, each split giving its apex one more spoke, or a dense patch collapsed onto one vertex), and every later operation walked that fan: a single Clay or Smooth dab took 3 to 100 seconds on some machines. A split, a collapse and a sliver flip no longer grow one vertex past 16 triangles; the other passes reshape the sliver instead. On 24 painted-head trajectories the slowest dab went from 18 s to 0.15 s and no fan grew past 16 (#244). Reported by @cheteron (#244).
+testers:
+  - Dynamic on, a painted dense head: Clay and Smooth strokes at varied sizes, overlapping, a minute of sculpting. No dab stalls, the brush never freezes.
+---
+tests/test_dyn_fold_needle.cpp drives the scenes (crease, open edge, thin shell, fine cluster, across the mirror plane, existing needles and spikes) and measures folds, needle reach, how far a strand stands out, max valence, triangle growth and ms per dab; the nightly case runs each guard off on its own, and a sweep of 8 jittered trajectories of the painted-head Dynamic row (no dab over 2 s, no fan) runs on Linux, macOS and Windows CI. SF_DYN_TRACE=1 prints every topology operation that makes a fold.
