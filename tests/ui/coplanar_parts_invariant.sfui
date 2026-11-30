@@ -22,11 +22,16 @@ run transform scale=1.0100503,1.0100503,1.0100503 pivot=origin
 wait 0.5
 expect_value view_others_marks == 0
 
-# A sparser garment (decimated) under the body: its flatter triangles stay behind too.
-run part_select index=1
+# A sparser garment (decimated) under the body: its flatter triangles stay behind too. (Decimated from a 500k rod: decimating the
+# 2M one took 9.5 s on the PC; the garment's 60k triangles are the same.)
+run new_sphere triangles=500000
+run transform scale=0.08,0.08,1 pivot=origin
+run part_duplicate
+run paint_fill color=0.06,0.06,0.06
 run decimate triangles=60000
 run transform scale=0.99,0.99,0.99 pivot=origin
 run part_select index=0
+camera 20 80
 wait 0.5
 expect_value view_others_marks == 0
 shot coplanar-parts
