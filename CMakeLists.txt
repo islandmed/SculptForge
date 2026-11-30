@@ -364,9 +364,9 @@ if(MSVC)
   target_compile_options(sculptforge_core PRIVATE /W4 /utf-8 /permissive-)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang") # clang-cl: the float rules of the GCC/Clang branch below
     # clang-cl's driver ignores the GCC spellings ("unknown argument ignored") and its default is -ffp-contract=on
-    # (fused multiply-adds wherever the target has them, e.g. Windows on ARM). /clang: hands them to clang itself, after
-    # /fp:precise (which would otherwise set contraction back on).
-    target_compile_options(sculptforge_core PRIVATE /fp:precise /clang:-ffp-contract=off /clang:-fno-fast-math)
+    # (fused multiply-adds wherever the target has them, e.g. Windows on ARM). /clang: hands them to clang itself
+    # (no /fp:precise beside them: it is the default, and clang warns that -ffp-contract=off overrides its model).
+    target_compile_options(sculptforge_core PRIVATE /clang:-ffp-contract=off /clang:-fno-fast-math)
   endif()
   target_compile_definitions(sculptforge_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
 else()
