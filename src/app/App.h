@@ -307,9 +307,10 @@ private:
     bool openUnhideConfirm_ = false;
     // #173: Voxel Remesh, Quad Remesh and Decimate drop the subdivision levels; on a Part with levels they ask first
     // (Freeze Levels and Proceed / Cancel). Same shape as unhideAllows; `skip` for automatic remeshes.
-    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false);
+    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false, std::function<void()> cancelled = nullptr);
     std::string levelsOperation_;
     std::function<void()> levelsProceed_;
+    std::function<void()> levelsCancelled_; // run when the dialog is cancelled (Remesh after each stroke remembers it)
     bool openLevelsConfirm_ = false;
     bool levelsConfirmed_ = false; // Freeze Levels and Proceed was clicked: the next levelsAllow lets it through
     void drawDetailSlider(const char* id);
@@ -1886,6 +1887,7 @@ private:
         float adaptive = 0.5f;
         bool keepGroups = false, detectEdges = true, useVertexPaint = false, symmetry = true, keepOriginal = false;
         bool keepMasked = false; // Keep Masked (#43): the masked area stays as it is (core/KeepMasked.h)
+        bool fuseOverlapping = false; // Fuse Overlapping Pieces (QRemeshOptions::fuseOverlapping)
         float projectDist = 0.02f;
         int projectBlur = 0;
         bool projectMean = false, projectGeometry = true, projectVertexPaint = true;
@@ -3480,6 +3482,7 @@ private:
     // smooths the other way (keeping the volume, or plainly when Smooth keeps volume) for the rest of the stroke.
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
+    uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the
     // brush left and brings back the picked brush's own Size, Intensity, Falloff, Colour intensity, stroke and
@@ -3510,6 +3513,7 @@ private:
     void shippedPenPressure(); // the current brush's own pen pressure, as shipped (or its recipe's)
     void registerPenPressureCommand(); // brush_pen_pressure (#122)
     void syncAlphaTile();     // the brush's Tile onto the current alpha
+    void registerPaintBlendCommand(); // brush_paint_blend
     void registerAlphaOptionsCommand(); // brush_alpha_options (#76) and brush_alpha_pool
     void registerAlphaPoolCommand();    // brush_alpha_pool
     void drawAlphaPool();               // the Alpha palette's Pool row (PanelBrushes.cpp)

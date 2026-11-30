@@ -34,6 +34,7 @@ void BrushToolSettings::clamp() {
     rgbIntensity = std::clamp(rgbIntensity, 0.0f, 1.0f);
     sprayScatter = std::clamp(sprayScatter, 0.0f, 4.0f);
     lazyRadius = std::clamp(lazyRadius, 0.0f, 400.0f);
+    if (paintBlend >= kBrushBlendCount) paintBlend = 0;
     if (int(stroke) < 0 || stroke >= StrokeType::Count) stroke = StrokeType::Dots;
     alphaOptions.clamp();
 }
@@ -44,6 +45,7 @@ Json BrushToolSettings::toJson() const {
     j.set("z_intensity", double(strength));
     j.set("focal_shift", double(focal));
     j.set("rgb_intensity", double(rgbIntensity));
+    if (paintBlend != 0) j.set("paint_blend", brushBlendId(paintBlend)); // (only when set: other files stay as they were)
     j.set("stroke", kStrokeIds[int(stroke)]);
     j.set("spray_scatter", double(sprayScatter));
     j.set("lazy_radius", double(lazyRadius));
@@ -72,6 +74,7 @@ void BrushToolSettings::applyJson(const Json& j) {
     readFloat(j, "z_intensity", strength);
     readFloat(j, "focal_shift", focal);
     readFloat(j, "rgb_intensity", rgbIntensity);
+    if (j["paint_blend"].isString() && !parseBrushBlend(j["paint_blend"].asString(), paintBlend)) paintBlend = 0;
     readFloat(j, "spray_scatter", sprayScatter);
     readFloat(j, "lazy_radius", lazyRadius);
     for (int i = 0; i < int(StrokeType::Count); ++i)
@@ -121,6 +124,7 @@ BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const
         next.pressureSize = own.pressureSize;
         next.pressureStrength = own.pressureStrength;
         next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
+        next.paintBlend = own.paintBlend; // (a blend mode belongs to the brush it was set on: Multiply never follows to the next)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)
     }
     if (shareSizeIntensity) {

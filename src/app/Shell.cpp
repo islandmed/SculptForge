@@ -729,6 +729,12 @@ void App::registerShellActions() {
          "Material > Viewport Shading", "", "viewport_shading",
          [this] { runCommand("viewport_shading", {{"mode", std::string("pbr")}}); },
          [this] { return renderSettings_.pbr(); }, nullptr});
+    add({"view.pbr_toggle", "PBR", nullptr,
+         "The PBR view on and off: on shows the texture's material channels lit by an environment, off is the Lit "
+         "Sphere shading again (the same as Material > Viewport Shading).",
+         "Quick Menu", "", "viewport_shading",
+         [this] { runCommand("viewport_shading", {{"mode", std::string(renderSettings_.pbr() ? "lit_sphere" : "pbr")}}); },
+         [this] { return renderSettings_.pbr(); }, nullptr});
     add({"material.smooth", "Smooth", nullptr,
          "Smooth shading (the default): normals blend across polygons, so the surface reads as one form.", "Material", "",
          "", [this] { runCommand("set_shading", {{"mode", std::string("smooth")}}); },
@@ -760,6 +766,28 @@ void App::registerShellActions() {
                    "The active Part always shades smooth, whatever the scene's shading. Saved in the project.");
     partShading("part.shading_flat", "Flat", Shading::Flat,
                    "The active Part always shades flat (faceted), whatever the scene's shading. Saved in the project.");
+    // Glass, water, diamond (core/PartGlass.h): a preset sets the look, the sliders below the row refine it.
+    auto partGlass = [this, &add](const char* id, const char* label, const char* preset, const char* description) {
+        const std::string name = preset;
+        add({id, label, nullptr, description, "Material > This Part", "", "part_glass",
+             [this, name] { runCommand("part_glass", {{"preset", name}}); },
+             [this, name] {
+                 const PartGlass& g = doc_.activePartInfo().glass;
+                 GlassPreset p;
+                 return name == "none" ? !g.active() : g.active() && parseGlassPreset(name, p) && std::abs(g.ior - glassPresetIor(p)) < 0.005f;
+             },
+             nullptr});
+    };
+    partGlass("part.glass_off", "Off", "none", "The active Part is an ordinary opaque Part again.");
+    partGlass("part.glass_water", "Water", "water",
+              "Make the active Part water: see-through with an index of 1.33 and a faint blue-green tint that deepens where it is thick. "
+              "The view bends the scene behind it by that index (screen space) with Fresnel reflections. Saved in the project and in glTF.");
+    partGlass("part.glass_glass", "Glass", "glass",
+              "Make the active Part glass: see-through with an index of 1.5. The view bends the scene behind it by that index "
+              "(screen space) with Fresnel reflections. Saved in the project and in glTF.");
+    partGlass("part.glass_diamond", "Diamond", "diamond",
+              "Make the active Part diamond: see-through with an index of 2.42, so its edges mirror the environment strongly. "
+              "Fire and caustics are not drawn in the view: the Render Bridge renders those. Saved in the project and in glTF.");
     flag("view.mesh", "Show Mesh", ICON_LC_BOX, "Render", "", &renderSettings_.showMesh, "Draw the sculpt.");
     add({"view.fullscreen", "Fullscreen", ICON_LC_MAXIMIZE, "Fill the screen with SculptForge (again: back to a window).",
          "Render", "F11", "",
@@ -3689,6 +3717,7 @@ void App::drawDynamicOffer() {
         Demo::pushScope("Levels");
         if (!doc_.mesh.multires) {
             levelsProceed_ = nullptr;
+            levelsCancelled_ = nullptr;
             ImGui::CloseCurrentPopup();
         } else {
             const int n = subdivLevelCount(doc_.mesh);
@@ -3702,12 +3731,14 @@ void App::drawDynamicOffer() {
             if (ImGui::Button(tr("Freeze Levels and Proceed"))) {
                 ImGui::CloseCurrentPopup();
                 levelsConfirmed_ = true;
+                levelsCancelled_ = nullptr;
                 if (std::function<void()> proceed = std::exchange(levelsProceed_, nullptr)) proceed();
                 levelsConfirmed_ = false;
             }
             ImGui::SameLine();
             if (ImGui::Button(tr("Cancel##remesh_levels")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 levelsProceed_ = nullptr;
+                if (std::function<void()> cancelled = std::exchange(levelsCancelled_, nullptr)) cancelled();
                 ImGui::CloseCurrentPopup();
             }
         }
@@ -4090,11 +4121,12 @@ bool App::unhideAllows(const char* operation, std::function<void()> proceed, boo
     return false;
 }
 
-bool App::levelsAllow(const char* operation, std::function<void()> proceed, bool skip) {
+bool App::levelsAllow(const char* operation, std::function<void()> proceed, bool skip, std::function<void()> cancelled) {
     if (levelsConfirmed_) return true;
     if (skip || !doc_.mesh.multires || subdivLevelCount(doc_.mesh) == 0 || !uiPrefs_.confirmRemeshLevels) return true;
     levelsOperation_ = operation;
     levelsProceed_ = std::move(proceed);
+    levelsCancelled_ = std::move(cancelled);
     openLevelsConfirm_ = true;
     return false;
 }

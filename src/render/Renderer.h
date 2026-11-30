@@ -6,6 +6,7 @@
 #include "core/LitSphere.h"
 #include "core/MaterialSet.h"
 #include "core/Mesh.h"
+#include "core/PartGlass.h"
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
@@ -152,6 +153,10 @@ struct RenderSettings {
     // display only: no material, mesh or export reads it.
     bool xray = false;
     float xrayOpacity = 0.3f;
+    // Glass Parts (core/PartGlass.h) show the opaque scene behind them bent by their index (screen-space refraction: one copy
+    // of the colour target per frame while a glass Part is visible, mipmapped when one is frosted). Off: the scene behind is
+    // seen straight, as slice 1 drew it (the Preferences > Performance switch for the floor tier).
+    bool glassRefraction = true;
     // The 3D view's resolution as a share of the window's (#80): lower draws fewer pixels on slow GPUs and scales
     // the picture up (Renderer::drawView). 1 = full resolution.
     float resolutionScale = 1.0f;
@@ -201,6 +206,7 @@ struct SceneMesh {
     std::shared_ptr<const MaterialSetPlanes> materialPlanes;
     TriplanarParams materialParams;
     PartFrame materialFrame; // the Part's frame (Mesh::frame): the projection lives in it and follows the Part
+    PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -236,12 +242,13 @@ public:
     // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
     // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
     static int meshProgramKey(int features) {
+        if (features & kGlass) features &= ~kMatSet; // (glass draws no material set)
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
-        // (a material set: PBR view only, in place of the painted texture and normal map: no TEXTURED or NORMALMAP with MATSET)
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | ((features & kFocus) ? kFocus : kTiles);
+        // (a material set is PBR-only and takes the place of the painted texture and normal map)
         if (features & kMatSet) features = (features & kPbr) ? features & ~(kTextured | kNormalMap) : features & ~kMatSet;
-        return features & 511; // (kMatSet, bit 256, is dropped above for a micro level)
+        return features & 1023;
     }
     static std::string meshProgramDefines(int features) {
         features = meshProgramKey(features);
@@ -258,14 +265,15 @@ public:
         if (features & kFlat) d += "#define FLAT\n";
         if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
         if (features & kPbr) d += "#define PBR\n";
-        if (features & kMatSet) d += "#define MATSET\n";
+        if ((features & kMatSet) && !(features & kMicro)) d += "#define MATSET\n";
+        if (features & kGlass) d += "#define GLASS\n";
         return d;
     }
     // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
-        for (int bit : {kMatSet, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
+        for (int bit : {kGlass, kMatSet, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
     }
@@ -323,6 +331,13 @@ public:
     // Part `id` has a painted texture (or UV checker) this GPU cannot show on the model (too many triangles for its
     // limits): painting still goes into the texture, the model draws without it. The panel says so.
     bool textureNotShown(uint32_t id) const;
+    // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
+    // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
+    bool glassDrawn() const { return glassDrawnLast_; }
+    bool glassThickness() const { return backDepthReady_; }
+    // ... and whether it bent the scene behind it (false: the setting is off, SF_GLASS_NO_REFRACTION is set, or the copy
+    // of the colour target failed on this driver: the scene behind is then seen straight).
+    bool glassRefraction() const { return glassRefractionLast_; }
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
     bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
@@ -469,7 +484,7 @@ public:
     // The stroke-only programs (predictive preview, draft normals) compiled so far: drawSlot warms them before a stroke.
     int strokePrograms() const {
         int n = 0;
-        for (int f = 0; f < 256; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
+        for (size_t f = 0; f < std::size(programs_); ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
@@ -829,19 +844,21 @@ private:
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
               lightCols = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
-              pbrCavity = -1, viewToEnv = -1, sh = -1;
+              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1, refract = -1, invProj = -1;
         GLint setParams = -1, setHasEmissive = -1; // MATSET: 1 / tile scale, cos and sin of the rotation, blend sharpness
         GLint setLocal = -1, setAxes = -1;         // MATSET: mesh -> the Part's frame (mat4), and its axes (mat3)
-        // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).
+        // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15), and the
+        // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
+        GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
         GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
-                         kPbr = 128, kMatSet = 256; // kMatSet: a material set by triplanar projection (PBR view, never with kMicro)
+                         kPbr = 128, kGlass = 256, kMatSet = 512; // kGlass: the see-through Parts' shading (their own pass); kMatSet: a material set by triplanar projection (PBR view, never with kMicro)
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
-    MeshProgram programs_[512];
+    MeshProgram programs_[1024];
     void drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);
@@ -858,6 +875,8 @@ private:
         uint64_t matSerial = 0;  // the material set it wears (MaterialSetPlanes::serial, matSets_), 0 = none
         TriplanarParams matParams{};
         PartFrame matFrame{};
+        PartGlass glass;
+        bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
     // One material set on the GPU: the four planes as textures (colour and emissive sRGB, repeat wrap, mipmapped).
     struct MaterialSetGpu {
@@ -872,6 +891,40 @@ private:
     PartFrame frameMatFrame_;
     const MaterialSetGpu* ensureMaterialSet(const MaterialSetPlanes& planes); // uploaded on first sight
     void freeMaterialSets(bool unusedOnly);
+    // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
+    // then its front faces, blended with a Fresnel opacity. glassPass_: 0 = not in a glass pass, 1 = the blended
+    // faces, 2 = the back faces' depth into backDepthTex_ (the front faces read it for the thickness tint), 3 = the opaque
+    // Parts' depth into sceneDepthTex_ (drawItem then draws the opaque Parts, not the glass ones).
+    void drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, int targetHeight, const RenderSettings& settings);
+    void setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const;
+    bool ensureBackDepth(int width, int height);
+    void freeBackDepth();
+    // Screen-space refraction: the opaque scene (what the frame holds before the glass pass) copied into a texture the glass
+    // shaders sample where the refracted view ray lands; its mip chain is the frosted blur. One copy per frame, only while a
+    // glass Part is visible; freed with the back-depth target when the last one goes.
+    bool copySceneColor(GLuint readFbo, int width, int height, bool mips);
+    void freeSceneColor();
+    GLuint sceneColorTex_ = 0, sceneColorFbo_ = 0;
+    // ... and the opaque scene's depth beside it: its own depth-only target, drawn by a depth pass of the opaque Parts just
+    // before the glass pass (not a blit: a multisample depth blit is silently a no-op on some drivers, Mesa on Apple
+    // silicon 11-29), so a refracted ray that lands on something in front of the glass is not shown through it; without
+    // the target (a driver that can't make it) the colour alone refracts.
+    bool ensureSceneDepth(int width, int height);
+    void freeSceneDepth();
+    GLuint sceneDepthTex_ = 0, sceneDepthFbo_ = 0, sceneDepthRb_ = 0;
+    int sceneDepthW_ = 0, sceneDepthH_ = 0, sceneDepthFailedW_ = 0, sceneDepthFailedH_ = 0;
+    int sceneColorW_ = 0, sceneColorH_ = 0, sceneColorFailedW_ = 0, sceneColorFailedH_ = 0;
+    GLuint sceneColorFailedFbo_ = 0;   // (the failure is remembered per target: the window may refuse what the view target gives)
+    bool sceneColorReady_ = false;     // this frame's copy is there (the glass pass samples it)
+    bool sceneDepthReady_ = false;     // ... with the depth
+    bool glassRefractionLast_ = false; // ... was, at the last glass pass
+    int glassPass_ = 0;
+    PartGlass glassCur_;
+    float glassScale_ = 1.0f; // the drawn Part's model scale (view-space lengths)
+    GLuint backDepthTex_ = 0, backDepthFbo_ = 0, backDepthRb_ = 0;
+    int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
+    bool backDepthReady_ = false;
+    bool glassDrawnLast_ = false;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order
