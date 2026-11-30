@@ -4701,12 +4701,13 @@ constexpr Entry kFrench[] = {
     {"Press two keys in a row for '%s'", "Appuyez successivement sur deux touches pour '%s'"},
     {"then...", "puis..."},
     {"press 2 keys...", "appuyez sur 2 touches..."},
-    {"Two different keys. Esc cancels, Backspace removes the two-key shortcuts.", "Deux touches différentes. Esc annule, Backspace supprime les raccourcis à deux touches."},
+    {"Two keys, or one key twice. Esc cancels, Backspace removes the two-key shortcuts.",
+     "Deux touches, ou une touche deux fois. Échap annule, Retour arrière supprime les raccourcis à deux touches."},
     {"Two keys in a row", "Deux touches successives"},
-    {"Adds a second shortcut that takes two different keys one after the other, like A then S (within the Two-key window in Preferences > Input), or both pressed together. Each key still works alone if it is bound; it runs when the window is up and the other key did not come.", "Ajoute un second raccourci nécessitant deux touches différentes l'une après l'autre, comme A "
-     "puis S (dans la limite du délai Two-key window dans Préférences > Input), ou les deux enfoncées "
-     "simultanément. Chaque touche fonctionne toujours seule si elle est assignée; elle s'exécute "
-     "lorsque le délai expire et que l'autre touche n'a pas été pressée."},
+    {"Adds a second shortcut that takes two keys one after the other, like A then S (within the Two-key window in Preferences > Input), or both pressed together; or one key twice, like A then A (release it between). Each key still works alone if it is bound; it runs when the window is up and the other key did not come.",
+     "Ajoute un deuxième raccourci qui utilise deux touches l'une après l'autre, comme A puis S (dans la Délai entre deux touches dans Préférences > Entrée), ou les deux enfoncées ensemble ; ou une touche deux fois, comme A puis A (relâchez entre les deux). Chaque touche fonctionne toujours seule si elle est assignée ; elle s'exécute lorsque la fenêtre est écoulée et que l'autre touche n'est pas arrivée."},
+    {"This key is also part of a two-key shortcut, so pressed alone it runs once the Two-key window is up.",
+     "Cette touche fait également partie d'un raccourci à deux touches ; ainsi, lorsqu'elle est pressée seule, elle s'exécute une fois la Délai entre deux touches écoulée."},
     {"Reset to default", "Réinitialiser aux valeurs par défaut"},
     {"Pan left", "Panoramique gauche"},
     {"Pan right", "Panoramique droite"},

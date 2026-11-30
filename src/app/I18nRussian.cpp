@@ -4485,12 +4485,13 @@ constexpr Entry kRussian[] = {
     {"Press two keys in a row for '%s'", "Нажмите две клавиши подряд для '%s'"},
     {"then...", "затем..."},
     {"press 2 keys...", "нажмите 2 клавиши..."},
-    {"Two different keys. Esc cancels, Backspace removes the two-key shortcuts.", "Две разные клавиши. Esc отменяет, Backspace удаляет двухклавишные сочетания."},
+    {"Two keys, or one key twice. Esc cancels, Backspace removes the two-key shortcuts.",
+     "Две клавиши или одна клавиша дважды. Esc отменяет, Backspace удаляет сочетания из двух клавиш."},
     {"Two keys in a row", "Две клавиши подряд"},
-    {"Adds a second shortcut that takes two different keys one after the other, like A then S (within the Two-key window in Preferences > Input), or both pressed together. Each key still works alone if it is bound; it runs when the window is up and the other key did not come.", "Добавляет второе сочетание, требующее двух разных клавиш одна за другой, например A, затем S (в "
-     "пределах интервала для двух клавиш в Preferences > Input), или нажатых одновременно. Каждая "
-     "клавиша по-прежнему работает отдельно, если она назначена; ее действие срабатывает по истечении "
-     "интервала, если вторая клавиша не была нажата."},
+    {"Adds a second shortcut that takes two keys one after the other, like A then S (within the Two-key window in Preferences > Input), or both pressed together; or one key twice, like A then A (release it between). Each key still works alone if it is bound; it runs when the window is up and the other key did not come.",
+     "Добавляет второе сочетание, использующее две клавиши последовательно, например A затем S (в пределах Окна двух клавиш в Настройки > Ввод), или обе нажатые одновременно; либо одну клавишу дважды, например A затем A (отпустите между нажатиями). Каждая клавиша по-прежнему работает отдельно, если она назначена; действие выполняется, когда окно истекло, а вторая клавиша не была нажата."},
+    {"This key is also part of a two-key shortcut, so pressed alone it runs once the Two-key window is up.",
+     "Эта клавиша также является частью сочетания из двух клавиш, поэтому при одиночном нажатии она срабатывает, как только истекает Интервал для двух клавиш."},
     {"Reset to default", "Сбросить по умолчанию"},
     {"Pan left", "Панорамировать влево"},
     {"Pan right", "Панорамировать вправо"},
