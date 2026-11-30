@@ -20,7 +20,7 @@ inline constexpr char kNamePrefix[] = "\x47\x6F\x5A\x4D\x65\x73\x68\x5F"; // bef
 // The shared bridge folder: %PUBLIC%\\<kVendorFolder> on Windows, kMacRoot on macOS.
 inline constexpr char kVendorFolder[] = "\x50\x69\x78\x6F\x6C\x6F\x67\x69\x63"; // the vendor folder
 inline constexpr char kMacRoot[] = "\x2F\x55\x73\x65\x72\x73\x2F\x53\x68\x61\x72\x65\x64\x2F\x50\x69\x78\x6F\x6C\x6F\x67\x69\x63"; // the macOS shared folder
-inline constexpr char kInboxFolder[] = "\x47\x6F\x5A\x42\x72\x75\x73\x68"; // the folder the object list lives in
+inline constexpr char kInboxFolder[] = "\x47\x6F\x5A\x42\x72\x75\x73\x68"; // the folder the object list lives in (the names are pinned by a test)
 inline constexpr char kProjectsFolder[] = "\x47\x6F\x5A\x50\x72\x6F\x6A\x65\x63\x74\x73"; // where sent meshes go
 inline constexpr char kAppsFolder[] = "\x47\x6F\x5A\x41\x70\x70\x73"; // one folder per registered application
 inline constexpr char kObjectList[] = "\x47\x6F\x5A\x5F\x4F\x62\x6A\x65\x63\x74\x4C\x69\x73\x74\x2E\x74\x78\x74"; // the paths of the meshes sent
