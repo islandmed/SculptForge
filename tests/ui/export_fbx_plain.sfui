@@ -1,0 +1,10 @@
+# File > Export FBX... (plain, no LODs) sits beside Export FBX for Unreal..., in the File menu and in the search.
+run ui_look look=classic layout=classic
+ui_scale 100
+run new_sphere subdivisions=3
+wait_idle 5
+click "File##palette.file"
+expect "Export FBX...##file.export_fbx_plain"
+expect "Export FBX for Unreal...##file.export_fbx"
+shot file_menu_export_fbx
+key escape
