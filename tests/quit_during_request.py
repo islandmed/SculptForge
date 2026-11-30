@@ -6,8 +6,9 @@
 A local server on 127.0.0.1 takes the update check's request and never finishes it: "stall" never answers, "drip"
 sends a byte every 30 ms (the worker is busy in its callbacks while the app quits), "tls" holds the TCP connection
 for a random moment and then starts a TLS handshake (the worker is inside the TLS library while the app quits; the
-crash this guards against). Runs alternate stall and drip (plus tls with --tls, needs the openssl command). No real
-site is contacted: SF_NETWORK_GUARD=1 ends the run if anything else is asked for.
+crash this guards against). The script waits until the request has started (a slow machine's frames can hold the
+worker back), then 0.4 s more for the connection. Runs alternate stall and drip (plus tls with --tls, needs the openssl
+command). No real site is contacted: SF_NETWORK_GUARD=1 ends the run if anything else is asked for.
 
 Each run must exit 0, print no sanitizer report or crash, and take at most --max-shutdown-ms to shut down
 (SF_STARTUP_TIMES; the network wait is capped at 2 s). The 50-run check under ASan: --runs 50 --tls.
@@ -29,6 +30,7 @@ SCRIPT = """run ui_look look=classic layout=classic
 run new_sphere subdivisions=1
 click "Help##palette.help"
 click "Check for updates##help.check_updates"
+wait_value http_requests >= 1 20
 wait_real 0.4
 """
 

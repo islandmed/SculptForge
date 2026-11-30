@@ -230,6 +230,13 @@ std::wstring widen(const std::string& s) {
 
 std::string lastError(const char* what) { return std::string(what) + " failed (error " + std::to_string(GetLastError()) + ")"; }
 
+// A loopback address (a studio's local mirror, the tests' local servers) never goes through a proxy: the system's
+// automatic proxy lookup (WPAD, can take seconds on a cold machine) would only delay the connection.
+HINTERNET openSession(const std::string& url) {
+    return WinHttpOpen(L"SculptForge/0.1", isLocalUrl(url) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+}
+
 struct Handle {
     HINTERNET h = nullptr;
     ~Handle() {
@@ -304,8 +311,7 @@ HttpResponse streamWin(const std::string& method, const std::string& url, const 
     std::wstring fullPath = path;
     if (uc.lpszExtraInfo && uc.dwExtraInfoLength) fullPath.append(uc.lpszExtraInfo, uc.dwExtraInfoLength);
 
-    Handle session{WinHttpOpen(L"SculptForge/0.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-                               WINHTTP_NO_PROXY_BYPASS, 0)};
+    Handle session{openSession(url)};
     if (!session.h) {
         r.error = lastError("WinHttpOpen");
         return r;
@@ -392,8 +398,7 @@ HttpResponse getOnceWin(const std::string& method, const std::string& url, const
     }
     std::wstring fullPath = path;
     if (uc.lpszExtraInfo && uc.dwExtraInfoLength) fullPath.append(uc.lpszExtraInfo, uc.dwExtraInfoLength);
-    Handle session{WinHttpOpen(L"SculptForge/0.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-                               WINHTTP_NO_PROXY_BYPASS, 0)};
+    Handle session{openSession(url)};
     if (!session.h) {
         r.error = lastError("WinHttpOpen");
         return r;
