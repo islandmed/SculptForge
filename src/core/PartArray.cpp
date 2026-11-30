@@ -252,6 +252,11 @@ bool applyPartArray(Document& doc, int i, bool merge, std::string& message) {
             message = name + " is linked to other Parts: Make Unique first, or apply the array as Parts";
             return false;
         }
+        if (const uint64_t tris = uint64_t(doc.partMesh(i).triangleCount()) * places.size(); tris > kMaxArrayMergeTriangles) {
+            message = "Merging would make " + std::to_string(tris) + " triangles (more than " +
+                      std::to_string(kMaxArrayMergeTriangles / 1'000'000) + "M): apply the array as Parts instead (they share one mesh)";
+            return false;
+        }
         doc.selectPart(i);
         // Each copy in the Part's own space (its transform stays as it is): inverse(transform) * place * transform.
         const glm::mat4 t = doc.parts[size_t(i)].transform, inv = glm::inverse(t);

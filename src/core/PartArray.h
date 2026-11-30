@@ -30,6 +30,8 @@ constexpr int kMaxArrayItems = 1024;
 // before it): the view draws, exports write and the bounds hold only the copies inside it, and Apply refuses an array
 // that passes it (a crafted or over-sculpted project can't ask for billions of triangles).
 constexpr uint64_t kMaxArrayTriangles = 100'000'000;
+// Most triangles Apply > Merge makes: one real mesh, unlike the copies the view draws from one (a lower limit).
+constexpr uint64_t kMaxArrayMergeTriangles = 40'000'000;
 
 // Part::array. Every place is in scene space and goes before the Part's own transform (world = place * transform).
 struct ArraySpec {
@@ -80,7 +82,7 @@ ArraySpec arraySpecFromJson(const Json& j);
 
 // Apply: the copies become Parts. `merge` false: linked Parts (one mesh, each placed; Make Unique breaks a link),
 // named "<name> 2", "<name> 3"... after the source. true: one mesh, the source's (refused when the source is linked
-// to other Parts). Both are refused when the copies pass kMaxArrayTriangles. One undo step, which brings the array back.
+// to other Parts, or past kMaxArrayMergeTriangles). Both are refused when the copies pass kMaxArrayTriangles. One undo step, which brings the array back.
 // `message` says what happened or why not.
 bool applyPartArray(Document& doc, int i, bool merge, std::string& message);
 

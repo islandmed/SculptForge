@@ -97,7 +97,8 @@ Every change is one undo step; drag a slider and the copies follow, then it is r
 - **Apply** turns the copies into linked Parts named `<name> 2`, `<name> 3`..., each where its copy was. They still
   share the mesh; **Make Unique** breaks a link.
 - **Merge** puts every copy into the Part's own mesh, as real geometry (each copy gets its own face group). A Part
-  that is linked to others can't merge (they share its mesh): Make Unique first, or Apply.
+  that is linked to others can't merge (they share its mesh): Make Unique first, or Apply. Merge stops at 40 million
+  triangles (one real mesh); past that, Apply (the Parts share one mesh).
 - **Remove** takes the array away. Apply, Merge and Remove are one undo step each; undo brings the array back.
 - Projects keep the array; versions before it open the Part alone. Every export writes the copies: glTF, GLB and
   USD as instances of one mesh, OBJ, STL, PLY and FBX as geometry where they are shown.

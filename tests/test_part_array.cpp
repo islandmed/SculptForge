@@ -324,6 +324,14 @@ TEST(part_array_triangle_limit) {
     // Under the limit again: every item shows.
     CHECK(reg.execute(doc, "part_array", {{"count", 8.0}}).ok);
     CHECK(partArrayShownItems(doc, 0) == 8);
+    // Merge has its own, lower limit (one real mesh): 8 x 327k is fine; 200 x 327k (65M, inside the view's 100M) isn't.
+    CHECK(reg.execute(doc, "part_array", {{"count", 200.0}}).ok);
+    CHECK(partArrayShownItems(doc, 0) == 200);
+    message.clear();
+    CHECK(!applyPartArray(doc, 0, true, message));
+    CHECK(message.find("apply the array as Parts instead") != std::string::npos);
+    CHECK(doc.partCount() == 1 && doc.mesh.triangleCount() == tris);
+    CHECK(reg.execute(doc, "part_array", {{"count", 8.0}}).ok);
     const CommandResult whole = reg.execute(doc, "export_glb", {{"path", glb}});
     CHECK(whole.ok && whole.message.find("triangle limit") == std::string::npos);
     std::filesystem::remove(glb);
