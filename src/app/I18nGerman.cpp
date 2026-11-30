@@ -7601,8 +7601,8 @@ constexpr Entry kGerman[] = {
     // Arrays (Tool > Parts > Array, core/PartArray.h)
     {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
      "%d von %d Elementen angezeigt: das Dreieckslimit der Kopien. Verringere die Anzahl, um anzuwenden."},
-    {"Showing %d of %d items: glass copies are limited. Turn the glass off to see them all.",
-     "%d von %d Elementen angezeigt: Glaskopien sind begrenzt. Schalte das Glas aus, um alle zu sehen."},
+    {"%d of %d copies are drawn as glass; the rest show solid. Lower the count to see them all as glass.",
+     "%d von %d Kopien werden als Glas gezeichnet, die übrigen erscheinen massiv. Verringere die Anzahl, um alle als Glas zu sehen."},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "Ein Punkt, durch den die Achse verläuft: X, Y, Z in Szeneneinheiten."},
     {"Array",

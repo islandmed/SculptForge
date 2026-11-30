@@ -7,7 +7,7 @@ added: **Arrays** (Tool > Parts > Array): copies of the active Part placed by a 
   radius), up to 1024 items. The copies are drawn from the Part's own mesh, so sculpting it changes them all and they
   cost almost no memory. Apply turns them into linked Parts, Merge into one mesh, Remove takes them away; each change
   is one undo step. Saved in projects (older versions open the Part alone); exports write the copies (glTF, GLB and
-  USD as instances). A glass Part's copies draw as glass too (the view shows up to 64 of them, the panel says so).
+  USD as instances). A glass Part's copies draw as glass too (up to 64, fewer for a dense Part; the rest show solid and the panel says so).
   Commands `part_array`, `part_array_apply`, `part_array_remove`.
 testers:
   - Any OS: Tool > Parts > Array > Radial on a sphere moved off the origin: a ring of 6 round the origin. Drag Count

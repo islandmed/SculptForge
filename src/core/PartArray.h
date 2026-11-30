@@ -30,10 +30,12 @@ constexpr int kMaxArrayItems = 1024;
 // before it): the view draws, exports write and the bounds hold only the copies inside it, and Apply refuses an array
 // that passes it (a crafted or over-sculpted project can't ask for billions of triangles).
 constexpr uint64_t kMaxArrayTriangles = 100'000'000;
-// Most items the view draws of a Part that is glass (core/PartGlass.h): each glass copy draws its own back-depth, tint and
-// refraction pass (measured 0.2 ms each on the floor laptop: 1024 copies took 220 ms a frame), so the glass look shows this
-// many; exports, Apply and Merge keep all of them.
+// Most items of a Part that is glass (core/PartGlass.h) the view draws as glass: each glass copy is its own back-depth, tint
+// and refraction pass (0.2 ms each on the floor laptop: 1024 light copies took 220 ms a frame, 64 of a 1.3M-triangle Part
+// p99 110 ms), so it is at most kMaxArrayGlassItems, and fewer while their triangles pass kGlassArrayTriangles. The copies
+// past it are drawn solid, in the normal pass; exports, Apply and Merge keep every item.
 constexpr int kMaxArrayGlassItems = 64;
+constexpr uint64_t kGlassArrayTriangles = 20'000'000;
 // Most triangles Apply > Merge makes: one real mesh, unlike the copies the view draws from one (a lower limit).
 constexpr uint64_t kMaxArrayMergeTriangles = 40'000'000;
 
@@ -75,8 +77,9 @@ std::vector<glm::mat4> partArrayCopies(const Document& doc, int i);
 // kMaxArrayTriangles. 1 without an array.
 int partArrayShownItems(const Document& doc, int i);
 
-// How many of Part `i`'s items the view draws: partArrayShownItems, and at most kMaxArrayGlassItems while the Part is glass.
-int partArrayDrawnItems(const Document& doc, int i);
+// How many of Part `i`'s shown items (the source first) the view draws as glass: partArrayShownItems for a Part that is not
+// glass; else at most kMaxArrayGlassItems and kGlassArrayTriangles worth (at least the source). The rest are drawn solid.
+int partArrayGlassItems(const Document& doc, int i);
 
 // For exports: when the limit cut any visible Part's copies, adds "N of M array items exported (triangle limit)" to the
 // document's notice (the command's message says it: the console, macros and the AI link see it, not only the panel).

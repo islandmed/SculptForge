@@ -166,9 +166,12 @@ int partArrayShownItems(const Document& doc, int i) {
     }
 }
 
-int partArrayDrawnItems(const Document& doc, int i) {
+int partArrayGlassItems(const Document& doc, int i) {
     const int shown = partArrayShownItems(doc, i);
-    return shown > 1 && doc.parts[size_t(i)].glass.active() ? std::min(shown, kMaxArrayGlassItems) : shown;
+    if (shown <= 1 || !doc.parts[size_t(i)].glass.active()) return shown;
+    const uint64_t tris = std::max<uint64_t>(1, doc.partMesh(i).triangleCount());
+    const uint64_t byTriangles = std::max<uint64_t>(1, kGlassArrayTriangles / tris);
+    return int(std::min<uint64_t>(uint64_t(std::min(shown, kMaxArrayGlassItems)), byTriangles));
 }
 
 void noteArrayExport(const Document& doc) {
