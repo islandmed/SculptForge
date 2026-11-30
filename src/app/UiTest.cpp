@@ -2135,6 +2135,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "light_count") return double(app_.renderSettings_.lights.size()); // added lights (Material > Light > Lights)
     if (name == "added_light_yaw") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().yaw);
     if (name == "added_light_intensity") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().intensity);
+    // The last added light, placed (Point, Spot): its kind (0 direction, 1 Point, 2 Spot), position, range, cone, the
+    // light the Transform gizmo is on (1-based; 0 none).
+    if (name == "added_light_kind") return app_.renderSettings_.lights.empty() ? -1.0 : double(int(app_.renderSettings_.lights.back().kind));
+    if (name == "added_light_x" || name == "added_light_y" || name == "added_light_z")
+        return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().position[name[12] - 'x']);
+    if (name == "added_light_range") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().range);
+    if (name == "added_light_pitch") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().pitch);
+    if (name == "added_light_cone") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().cone);
+    if (name == "light_gizmo") return app_.lightGizmoOn() ? double(app_.lightGizmo_ + 1) : 0.0;
+    if (name == "light_gizmo_x") return app_.lightGizmoOn() ? double(app_.renderSettings_.lights[size_t(app_.lightGizmo_)].position.x) : 0.0;
     if (name == "shadow_strength") return double(app_.renderSettings_.shadowStrength);
     if (name == "lights_balance") return double(viewLightsBalance(app_.renderSettings_.lights)); // 1 = each light as its slider says
     if (name == "shadow_light_count") { // added lights that cast the shadows (0 or 1)

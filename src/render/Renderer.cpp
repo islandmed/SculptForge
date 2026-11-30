@@ -481,9 +481,20 @@ uniform vec2 uLightLevels;    // light intensity, ambient
 uniform float uAlpha;         // X-Ray: the see-through Parts' opacity (1 = opaque)
 uniform int uOccAlpha;        // 1: alpha carries the shading normal's facing to the shadow light (render/Occlusion.h)
 uniform vec3 uOccLight;       // that light, view space
+uniform vec4 uOccLightPos;    // ... a placed one: its position (view space), w = 1 (then the facing is per pixel)
 uniform int uLightCount;      // added lights (RenderSettings::lights; 0 = none, the view as it always drew)
 uniform vec3 uLightDir[4];    // towards each one, view space
 uniform vec3 uLightCol[4];    // its linear colour times its intensity
+uniform vec4 uLightPos[4];    // a placed light (ViewLight::placed): xyz its position (view space), w 1 Point, 2 Spot; w 0 a direction
+uniform vec4 uLightSpot[4];   // a Spot: xyz the way it points (view space), w the cosine at its cone's edge
+uniform vec4 uLightFall[4];   // a placed light: its range, falloff, and a Spot's cosine inside its soft edge
+uniform mat4 uInvProj;        // the inverse projection: a pixel's view-space position (placed lights)
+// The pixel's point in view space, from its depth (every program has it: no varying to add).
+vec3 fragViewPos() {
+    vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec4 p = uInvProj * vec4(ndc, gl_FragCoord.z * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+}
 vec3 gShadeN = vec3(0.0, 0.0, 1.0); // (main sets it: the normal the pixel is shaded with)
 uniform int uTwoSided;        // 1: back faces shade with the normal turned towards the viewer; 0: the motion proxy,
                               // whose folds face backwards on the outside of the surface
@@ -503,7 +514,8 @@ vec4 finish(vec3 c) {
 #endif
     // Opaque Parts under view shadows: alpha = the smooth normal's facing to the light (0.5 + 0.5 N.L), which the
     // shadow pass reads instead of the faceted normal it would rebuild from the depth, then sets back to 1.
-    if (uOccAlpha == 1 && uAlpha >= 1.0) return vec4(g, 0.5 + 0.5 * dot(gShadeN, uOccLight));
+    if (uOccAlpha == 1 && uAlpha >= 1.0)
+        return vec4(g, 0.5 + 0.5 * dot(gShadeN, uOccLightPos.w > 0.5 ? normalize(uOccLightPos.xyz - fragViewPos()) : uOccLight));
     return vec4(g, uAlpha);
 }
 )" // (two literals: MSVC stops at ~16K characters a literal, C2026; tools/dev/check_literals.py)
@@ -522,17 +534,37 @@ vec3 groupColor(uint id) {
 vec3 faceColor(uint c) {
     return pow(vec3(float(c & 255u), float((c >> 8) & 255u), float((c >> 16) & 255u)) / 255.0, vec3(2.2));
 }
+// Light i at the view-space point P: the direction towards it (L) and the share of it that reaches P. A direction
+// reaches everywhere; a placed light fades to nothing at its range (keep in sync with sf::placedLightFalloff), a
+// Spot also across its cone's soft edge (sf::spotConeFactor). Light passes through every surface (a Point inside
+// a hollow or see-through Part lights its inside walls: the lantern); only Shadows & AO casts shadows.
+float lightReach(int i, vec3 P, out vec3 L) {
+    L = uLightDir[i];
+    if (uLightPos[i].w < 0.5) return 1.0;
+    vec3 d = uLightPos[i].xyz - P;
+    float dist = length(d);
+    L = dist > 1e-6 ? d / dist : vec3(0.0, 0.0, 1.0);
+    float x = dist / max(uLightFall[i].x, 1e-6);
+    if (x >= 1.0) return 0.0;
+    float x2 = x * x, w = 1.0 - x2 * x2;
+    float k = w * w * mix(1.0, 1.0 / (1.0 + 8.0 * x2), uLightFall[i].y);
+    if (uLightPos[i].w > 1.5) k *= smoothstep(uLightSpot[i].w, uLightFall[i].z, dot(-L, uLightSpot[i].xyz));
+    return k;
+}
 // The added lights on the Lit Sphere and studio shading: Lambert diffuse in the surface's colour and a small
 // Blinn highlight per light, in the material's own units (no tone map here, so a light at 1 adds about half
 // the surface colour on a facing surface, like the studio key does).
 vec3 addedLights(vec3 n, vec3 v, vec3 albedo, float shine) {
     vec3 sum = vec3(0.0);
+    vec3 P = fragViewPos();
     for (int i = 0; i < uLightCount; ++i) {
-        vec3 L = uLightDir[i];
+        vec3 L;
+        float reach = lightReach(i, P, L);
+        if (reach <= 0.0) continue;
         float ndl = max(dot(n, L), 0.0);
         // (the highlight fades out as the surface turns away from the light: no glint from a light behind it)
         float sp = pow(max(dot(n, normalize(L + v)), 0.0), shine) * 0.18 * smoothstep(0.0, 0.08, dot(n, L));
-        sum += uLightCol[i] * (albedo * ndl * 0.55 + sp);
+        sum += uLightCol[i] * (albedo * ndl * 0.55 + sp) * reach;
     }
     return sum;
 }
@@ -602,10 +634,12 @@ vec3 toneMapped(vec3 c) {
 vec3 directLights(vec3 albedo, vec3 n, vec3 v, float rough, float metal, vec3 F0, float NdotV) {
     vec3 sum = vec3(0.0);
     float a = max(rough * rough, 0.002), a2 = a * a;
+    vec3 P = fragViewPos();
     for (int i = 0; i < uLightCount; ++i) {
-        vec3 L = uLightDir[i];
+        vec3 L;
+        float reach = lightReach(i, P, L);
         float NdotL = dot(n, L);
-        if (NdotL <= 0.0) continue;
+        if (NdotL <= 0.0 || reach <= 0.0) continue;
         vec3 H = normalize(L + v);
         float NdotH = max(dot(n, H), 0.0), VdotH = max(dot(v, H), 0.0);
         float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
@@ -613,7 +647,7 @@ vec3 directLights(vec3 albedo, vec3 n, vec3 v, float rough, float metal, vec3 F0
         float Vis = 0.5 / (NdotL * sqrt(NdotV * NdotV * (1.0 - a2) + a2) + NdotV * sqrt(NdotL * NdotL * (1.0 - a2) + a2) + 1e-5);
         vec3 F = F0 + (1.0 - F0) * pow(clamp(1.0 - VdotH, 0.0, 1.0), 5.0);
         vec3 kd = (1.0 - F) * (1.0 - metal);
-        sum += (kd * albedo + D * Vis * F * 3.14159265) * uLightCol[i] * NdotL;
+        sum += (kd * albedo + D * Vis * F * 3.14159265) * uLightCol[i] * (NdotL * reach);
     }
     return sum;
 }
@@ -1374,6 +1408,14 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightDirs < 0) p.lightDirs = at("uLightDir");
     p.lightCols = at("uLightCol[0]");
     if (p.lightCols < 0) p.lightCols = at("uLightCol");
+    p.lightPos = at("uLightPos[0]");
+    if (p.lightPos < 0) p.lightPos = at("uLightPos");
+    p.lightSpot = at("uLightSpot[0]");
+    if (p.lightSpot < 0) p.lightSpot = at("uLightSpot");
+    p.lightFall = at("uLightFall[0]");
+    if (p.lightFall < 0) p.lightFall = at("uLightFall");
+    p.invProj = at("uInvProj");
+    p.occLightPos = at("uOccLightPos");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
     p.hasPaint = at("uHasPaint");
@@ -3556,6 +3598,7 @@ void Renderer::prepareOcclusion(const RenderSettings& settings, bool pbr, const 
     if (!box.valid()) return;
     const float r = std::max(0.5f * glm::length(box.max - box.min), 1e-5f);
     OcclusionParams& o = frameOcclusion_;
+    o.placed = o.spot = false;
     o.ao = settings.ambientOcclusion;
     o.shadows = settings.shadows;
     o.aoStrength = settings.aoStrength;
@@ -3584,6 +3627,15 @@ void Renderer::prepareOcclusion(const RenderSettings& settings, bool pbr, const 
             const float k = std::max(l.intensity, 0.0f) * glm::dot(glm::max(l.color, glm::vec3(0.0f)), glm::vec3(0.2126f, 0.7152f, 0.0722f));
             o.light = viewLightDirection(l.yaw, l.pitch);
             o.shadowDarkness = std::clamp(k / (k + 0.5f), 0.3f, 0.75f);
+            o.placed = l.placed(); // (a placed light: the pass marches towards its position, per pixel)
+            if (o.placed) {
+                o.lightPos = glm::vec3(view * glm::vec4(l.position, 1.0f));
+                o.light = glm::vec3(0.0f, 0.0f, 1.0f); // (unused)
+                o.range = std::max(l.range, 1e-5f);
+                o.spot = l.kind == ViewLight::Kind::Spot;
+                o.spotAxis = -glm::mat3(view) * viewLightDirection(l.yaw, l.pitch);
+                o.spotCos = std::cos(glm::radians(std::clamp(l.cone, kSpotConeMin, kSpotConeMax) * 0.5f));
+            }
             break;
         }
     o.shadowDarkness = shadowDarknessFor(o.shadowDarkness, settings.shadowStrength);
@@ -3981,6 +4033,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     if (!references_.empty()) drawReferences(true, view, proj, camera.ortho, viewAspect); // (Behind the model)
 
     frameView_ = view;
+    frameCamera_ = view;
     frameProj_ = proj;
     frameViewport_ = inset ? glm::vec4(float(viewport.x), float(viewport.y), float(viewport.w), float(viewport.h))
                            : glm::vec4(0.0f, 0.0f, float(targetWidth), float(targetHeight));
@@ -4546,19 +4599,89 @@ void Renderer::setLightUniforms(const MeshProgram& p, const RenderSettings& sett
     const bool occ = frameOcclusionWanted_ && frameOcclusion_.shadows;
     gl::Uniform1i(p.occAlpha, occ ? 1 : 0);
     if (occ) gl::Uniform3fv(p.occLight, 1, glm::value_ptr(glm::normalize(frameOcclusion_.light)));
+    const bool occPlaced = occ && frameOcclusion_.placed;
+    const glm::vec4 occPos(frameOcclusion_.lightPos, occPlaced ? 1.0f : 0.0f);
+    gl::Uniform4fv(p.occLightPos, 1, glm::value_ptr(occPos));
+    bool anyPlaced = occPlaced;
     // The added lights: direction towards each (view space) and colour times intensity; none = the shader's old path.
     const int count = std::min(int(settings.lights.size()), kMaxViewLights);
     gl::Uniform1i(p.lightCount, count);
     if (count > 0) {
         glm::vec3 dirs[kMaxViewLights], cols[kMaxViewLights];
+        glm::vec4 pos[kMaxViewLights], spot[kMaxViewLights], fall[kMaxViewLights];
         const float balance = viewLightsBalance(settings.lights);
         for (int i = 0; i < count; ++i) {
             const ViewLight& l = settings.lights[size_t(i)];
             dirs[i] = viewLightDirection(l.yaw, l.pitch);
             cols[i] = glm::max(l.color, glm::vec3(0.0f)) * (std::max(l.intensity, 0.0f) * balance);
+            pos[i] = spot[i] = fall[i] = glm::vec4(0.0f);
+            if (!l.placed()) continue;
+            // (world -> the camera's view space: the normals are there whatever Part is drawn)
+            anyPlaced = true;
+            pos[i] = glm::vec4(glm::vec3(frameCamera_ * glm::vec4(l.position, 1.0f)), l.kind == ViewLight::Kind::Spot ? 2.0f : 1.0f);
+            const float half = glm::radians(std::clamp(l.cone, kSpotConeMin, kSpotConeMax) * 0.5f);
+            const float soft = std::clamp(l.softness, 0.0f, 1.0f);
+            const float cosOuter = std::cos(half), cosInner = std::max(std::cos(half * (1.0f - soft)), cosOuter + 1e-4f);
+            spot[i] = glm::vec4(-glm::mat3(frameCamera_) * dirs[i], cosOuter);
+            fall[i] = glm::vec4(std::max(l.range, 1e-5f), std::clamp(l.falloff, 0.0f, 1.0f), cosInner, 0.0f);
+            dirs[i] = glm::vec3(0.0f, 0.0f, 1.0f); // (unused: the shader takes the direction from the position)
         }
         gl::Uniform3fv(p.lightDirs, count, glm::value_ptr(dirs[0]));
         gl::Uniform3fv(p.lightCols, count, glm::value_ptr(cols[0]));
+        gl::Uniform4fv(p.lightPos, count, glm::value_ptr(pos[0]));
+        gl::Uniform4fv(p.lightSpot, count, glm::value_ptr(spot[0]));
+        gl::Uniform4fv(p.lightFall, count, glm::value_ptr(fall[0]));
+    }
+    if (anyPlaced) gl::UniformMatrix4fv(p.invProj, 1, GL_FALSE, glm::value_ptr(glm::inverse(frameProj_)));
+}
+
+float placedLightFalloff(float distance, float range, float falloff) {
+    const float x = distance / std::max(range, 1e-6f);
+    if (!(x < 1.0f)) return 0.0f;
+    const float x2 = x * x, w = 1.0f - x2 * x2;
+    const float f = std::clamp(falloff, 0.0f, 1.0f);
+    return w * w * ((1.0f - f) + f / (1.0f + 8.0f * x2));
+}
+
+float spotConeFactor(float cosAngle, float coneDegrees, float softness) {
+    const float half = glm::radians(std::clamp(coneDegrees, kSpotConeMin, kSpotConeMax) * 0.5f);
+    const float cosOuter = std::cos(half), cosInner = std::max(std::cos(half * (1.0f - std::clamp(softness, 0.0f, 1.0f))), cosOuter + 1e-4f);
+    const float t = std::clamp((cosAngle - cosOuter) / (cosInner - cosOuter), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+glm::vec2 yawPitchOf(const glm::vec3& direction) {
+    const float len = glm::length(direction);
+    if (!(len > 1e-9f)) return glm::vec2(0.0f);
+    const glm::vec3 d = direction / len;
+    return glm::vec2(glm::degrees(std::atan2(d.x, d.z)), glm::degrees(std::asin(std::clamp(d.y, -1.0f, 1.0f))));
+}
+
+ViewLight placedLightPreset(ViewLight::Kind kind, const glm::vec3& centre, float size, const glm::vec3& right,
+                            const glm::vec3& up, const glm::vec3& towardsEye) {
+    ViewLight l;
+    l.kind = kind;
+    size = std::max(size, 1e-4f);
+    // Up and to the left in front, as the Key comes from: a point a little nearer (it lights the near side), a spot
+    // further off so its cone takes in the model.
+    const float away = kind == ViewLight::Kind::Spot ? 0.8f : 0.5f;
+    l.position = centre + glm::normalize(-0.6f * right + 0.5f * up + 0.6f * towardsEye) * (size * away);
+    l.range = size * (kind == ViewLight::Kind::Spot ? 3.0f : 2.0f);
+    l.falloff = 1.0f;
+    l.color = kind == ViewLight::Kind::Spot ? glm::vec3(1.0f) : glm::vec3(1.0f, 0.85f, 0.62f); // a point: a warm bulb
+    l.intensity = kind == ViewLight::Kind::Spot ? 1.5f : 1.2f; // (they fall off: a little above a direction's 1)
+    l.cone = 40.0f;
+    l.softness = 0.3f;
+    const glm::vec2 yp = yawPitchOf(l.position - centre);
+    l.yaw = yp.x, l.pitch = yp.y;
+    return l;
+}
+
+const char* viewLightKindName(ViewLight::Kind kind) {
+    switch (kind) {
+    case ViewLight::Kind::Point: return "Point";
+    case ViewLight::Kind::Spot: return "Spot";
+    default: return "Directional";
     }
 }
 

@@ -25,6 +25,13 @@ struct OcclusionParams {
     float aoSoftness = 0.4f;   // 0..1: the blur's width
     float aoRadius = 0.1f;     // view-space units: how far around a point occluders count
     glm::vec3 light{0.0f, 0.0f, 1.0f}; // view space, towards the key light
+    // A placed light (ViewLight::placed) casts them instead: the ray marches towards its position (view space), no
+    // further than the light, and only where it reaches (its range, a Spot's cone).
+    bool placed = false, spot = false;
+    glm::vec3 lightPos{0.0f};
+    float range = 1.0f;
+    glm::vec3 spotAxis{0.0f, 0.0f, -1.0f}; // view space, the way the spot points
+    float spotCos = 0.0f;                  // the cosine at its cone's edge
     float shadowDarkness = 0.6f;       // 0..1: the share of the light a shadow takes away
     float shadowSoftness = 0.35f;      // 0..1: penumbra width
     float shadowLength = 0.5f;         // view-space units the ray marches

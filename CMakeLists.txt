@@ -1534,6 +1534,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
     sculptforge_ui_test(render_lights_1440 render_lights --size 1440x900) # Material > Light > Lights, Shadow strength
     sculptforge_ui_test(render_lights_2880 render_lights --size 2880x1800)
+    sculptforge_ui_test(render_placed_lights_1440 render_placed_lights --size 1440x900) # Point and Spot lights in the scene
+    sculptforge_ui_test(render_placed_lights_2880 render_placed_lights --size 2880x1800)
     sculptforge_ui_test(render_lights_balance_1440 render_lights_balance --size 1440x900) # several lights share one light's exposure
     sculptforge_ui_test(render_lights_balance_2880 render_lights_balance --size 2880x1800)
     sculptforge_ui_test(render_bridge_1440 render_bridge --size 1440x900) # File > Render with... (the Render window)

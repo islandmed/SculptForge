@@ -27,16 +27,44 @@ namespace sf {
 
 class MicroRenderer;
 
-// An added view light (RenderSettings::lights).
+// An added view light (RenderSettings::lights): a direction that turns with the view (Key, Fill, Rim), or a Point or
+// Spot light placed in the scene (owner 11-30): a position in world space that the Transform gizmo moves.
 struct ViewLight {
     enum class Role : uint8_t { Key = 0, Fill = 1, Rim = 2 };
+    enum class Kind : uint8_t { Directional = 0, Point = 1, Spot = 2 };
     Role role = Role::Key;
-    float yaw = 0.0f, pitch = 0.0f; // degrees, as RenderSettings::lightYaw / lightPitch (view space)
+    Kind kind = Kind::Directional;
+    // Directional: degrees, as RenderSettings::lightYaw / lightPitch (view space). Spot: where it points from, in world
+    // space (the direction from what it lights towards the light, yaw about +Y from +Z, pitch up): viewLightDirection.
+    float yaw = 0.0f, pitch = 0.0f;
     glm::vec3 color{1.0f};         // linear RGB
     float intensity = 1.0f;        // 0..3
     bool shadows = false;          // the view's cast shadows come from this light (one light at most; a Key starts so)
+    // Point and Spot: where it is (world), how far it reaches (world units: no light past it) and how it fades on the
+    // way (0 even up to the edge of its range .. 1 bright near it, falling off as a real light does: placedLightFalloff).
+    glm::vec3 position{0.0f};
+    float range = 2.0f;
+    float falloff = 1.0f;
+    float cone = 45.0f;      // Spot: the cone's full angle, degrees (kSpotConeMin..kSpotConeMax)
+    float softness = 0.3f;   // Spot: the share of the cone its edge fades over, 0 (hard) .. 1
+    bool placed() const { return kind != Kind::Directional; }
 };
 constexpr int kMaxViewLights = 4;
+constexpr float kSpotConeMin = 5.0f, kSpotConeMax = 170.0f;
+// How much of a placed light reaches distance d (0 at its range and past it): keep in sync with the mesh shader's
+// lightReach.
+float placedLightFalloff(float distance, float range, float falloff);
+// A spot's share of the light at `cosAngle` from its axis (1 inside the soft edge, 0 outside the cone): keep in sync
+// with the mesh shader's lightReach.
+float spotConeFactor(float cosAngle, float coneDegrees, float softness);
+// A Point or Spot light of its kind placed around a model centred on `centre` of size `size` (bounding-box diagonal):
+// up and to the left in front of it (the camera's `right` / `up` / `towardsEye`, world space), reaching past it; a
+// spot is aimed at the centre.
+ViewLight placedLightPreset(ViewLight::Kind kind, const glm::vec3& centre, float size, const glm::vec3& right,
+                            const glm::vec3& up, const glm::vec3& towardsEye);
+// The yaw / pitch (degrees) of a direction, as viewLightDirection reads them back.
+glm::vec2 yawPitchOf(const glm::vec3& direction);
+const char* viewLightKindName(ViewLight::Kind kind); // "Directional", "Point", "Spot"
 constexpr float kXrayMinOpacity = 0.03f; // X-Ray at 100% See-through still leaves a faint ghost (never an invisible Part)
 // What a light of that role starts as: the key from the upper left front, a cool fill from the right, a rim from
 // behind and above. The names are what the interface shows.
@@ -132,11 +160,12 @@ struct RenderSettings {
     // shipped with (the light's own share, Occlusion.h shadowDarkness), 2 = black shadows, 0 = none (shadowDarknessFor).
     float shadowStrength = 1.0f;
     bool occlusionInLitSphere = false;
-    // Added lights (Material > Light > Lights): up to kMaxViewLights directional lights on top of the material's
+    // Added lights (Material > Light > Lights): up to kMaxViewLights lights on top of the material's
     // own light (Lit Sphere / studio) or the environment (PBR), each a role it started as (Key, Fill, Rim), a
     // direction in view space (yaw / pitch as the light above: they turn with the camera), a linear colour and an
     // intensity. None by default: the view draws exactly as it did. The one with `shadows` on (a Key starts with
-    // it) is the light the cast shadows come from (Shadows & AO). Saved in the project.
+    // it) is the light the cast shadows come from (Shadows & AO). Point and Spot lights sit in the scene instead
+    // (ViewLight::placed). Saved in the project.
     std::vector<ViewLight> lights;
     // Lit Sphere and studio lighting (#80): the light turned from where the material has it, in degrees about the
     // view's up axis (yaw, + to the right) and its side axis (pitch, + up), its intensity (a multiplier) and an
@@ -764,6 +793,7 @@ private:
     size_t lastDrawn_ = 0;
     // The frame draw() is drawing: matrices, the view's rectangle (x, y, w, h) and its culling.
     glm::mat4 frameView_{1.0f}, frameProj_{1.0f};
+    glm::mat4 frameCamera_{1.0f}; // the camera's view of the frame (frameView_ less a moved Part's model): placed lights
     glm::vec4 frameViewport_{0.0f};
     CullView frameCull_;
     glm::mat3 frameNormalFix_{1.0f}; // see normalFixFor; identity but inside drawItem
@@ -778,7 +808,7 @@ private:
               showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1,
               hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
-              lightCols = -1;
+              lightCols = -1, lightPos = -1, lightSpot = -1, lightFall = -1, invProj = -1, occLightPos = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
               pbrCavity = -1, viewToEnv = -1, sh = -1;
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).

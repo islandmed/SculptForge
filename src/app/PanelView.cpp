@@ -10,12 +10,14 @@
 #include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "core/Mesh.h"
+#include "core/PathStroke.h"
 #include "core/TierConfig.h"
 #include "core/VertexPaint.h"
 
 #include <IconsLucide.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -115,18 +117,27 @@ void App::registerViewUiCommands() {
                        return {true, buf};
                    }});
     commands_.add({"lights",
-                   "Added lights (Material > Light > Lights): up to four directional lights on top of the material's light "
-                   "or the PBR environment, each a Key, Fill or Rim to start with, then its own direction (as `light`: "
-                   "it turns with the view), colour and intensity. The one with `shadows` on (a Key starts so) casts the "
+                   "Added lights (Material > Light > Lights): up to four lights on top of the material's light "
+                   "or the PBR environment. A Key, Fill or Rim is a direction (as `light`: it turns with the view); a Point "
+                   "or Spot light sits in the scene, at a position the Transform gizmo moves, and reaches as far as its range. "
+                   "Each has a colour and intensity. The one with `shadows` on (a Key starts so) casts the "
                    "view's shadows (Shadows & AO). With no light named, the settings go to the last one. Saved in the project.",
-                   {{"add", T::String, "key, fill or rim: add a light with that role's starting direction, colour and intensity.", false},
+                   {{"add", T::String, "key, fill or rim: add a light with that role's starting direction, colour and intensity; "
+                                       "point or spot: a light placed up and to the left of the shown model (a spot aimed at it).", false},
                     {"remove", T::String, "The light to remove, 1 to 4 (as listed), or all.", false},
                     {"light", T::Number, "Which light the other arguments set, 1 to 4 (default: the last one).", false},
                     {"yaw", T::Number, "Degrees about the view's up axis, + to the right (-180 to 180).", false},
                     {"pitch", T::Number, "Degrees up (+) or down (-) (-90 to 90).", false},
                     {"color", T::String, "Its colour: a name, #rrggbb or r,g,b (0 to 1).", false},
                     {"intensity", T::Number, "Brightness, 0 to 3.", false},
-                    {"shadows", T::Bool, "This light casts the view's shadows (it takes them over from the others).", false}},
+                    {"shadows", T::Bool, "This light casts the view's shadows (it takes them over from the others).", false},
+                    {"position", T::String, "Point or Spot: where it is, x,y,z in scene units.", false},
+                    {"range", T::Number, "Point or Spot: how far it reaches, in scene units (no light past it).", false},
+                    {"falloff", T::Number, "Point or Spot: 0 even up to its range .. 1 bright near it, fading as a real light does.", false},
+                    {"cone", T::Number, "Spot: the cone's full angle, 5 to 170 degrees.", false},
+                    {"softness", T::Number, "Spot: how much of the cone its edge fades over, 0 (hard) to 1.", false},
+                    {"aim", T::String, "Spot: model (point it at the shown model's centre) or x,y,z (a point to point it at). "
+                                       "Its yaw and pitch are then the way back towards it, in scene axes.", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        std::vector<ViewLight>& lights = renderSettings_.lights;
                        if (a.contains("remove")) {
@@ -140,18 +151,38 @@ void App::registerViewUiCommands() {
                                    return {false, lights.empty() ? "lights: no light to remove" : "lights: remove is 1 to " + std::to_string(lights.size()) + " or all"};
                                lights.erase(lights.begin() + (n - 1));
                            }
+                           lightGizmo_ = -1; // (the indices moved: the gizmo goes back to the Part)
                        }
+                       // The shown model's centre and size (a placed light starts around it, a spot aims at it).
+                       const auto shown = [this](glm::vec3& centre, float& size) {
+                           const AABB b = sceneBounds();
+                           centre = b.valid() ? b.center() : camera_.target;
+                           size = b.valid() ? std::max(glm::length(b.extent()), 1e-3f) : 2.0f;
+                       };
                        if (a.contains("add")) {
-                           ViewLight::Role role;
-                           if (!parseViewLightRole(argString(a, "add"), role)) return {false, "lights: add is key, fill or rim"};
+                           std::string what = argString(a, "add");
+                           for (char& c : what) c = char(std::tolower(static_cast<unsigned char>(c)));
+                           ViewLight::Role role = ViewLight::Role::Key;
+                           const bool point = what == "point", spot = what == "spot";
+                           if (!point && !spot && !parseViewLightRole(what, role))
+                               return {false, "lights: add is key, fill, rim, point or spot"};
                            if (int(lights.size()) >= kMaxViewLights) return {false, "lights: four lights at most (remove one first)"};
                            ViewLight l = viewLightPreset(role);
+                           if (point || spot) {
+                               glm::vec3 centre;
+                               float size;
+                               shown(centre, size);
+                               const glm::mat4 toWorld = glm::inverse(camera_.view());
+                               l = placedLightPreset(point ? ViewLight::Kind::Point : ViewLight::Kind::Spot, centre, size,
+                                                     glm::vec3(toWorld[0]), glm::vec3(toWorld[1]), glm::vec3(toWorld[2]));
+                           }
                            for (const ViewLight& other : lights)
                                if (other.shadows) l.shadows = false; // (the light already casting them keeps them)
                            lights.push_back(l);
                        }
                        const bool sets = a.contains("yaw") || a.contains("pitch") || a.contains("color") || a.contains("intensity") ||
-                                         a.contains("shadows");
+                                         a.contains("shadows") || a.contains("position") || a.contains("range") || a.contains("falloff") ||
+                                         a.contains("cone") || a.contains("softness") || a.contains("aim");
                        if (sets || a.contains("light")) {
                            if (lights.empty()) return {false, "lights: no light yet (add=key, fill or rim)"};
                            const int n = int(std::lround(argNumber(a, "light", double(lights.size()))));
@@ -170,14 +201,48 @@ void App::registerViewUiCommands() {
                                if (l.shadows)
                                    for (ViewLight& other : lights) other.shadows = &other == &l;
                            }
+                           const bool placedArgs = a.contains("position") || a.contains("range") || a.contains("falloff") ||
+                                                   a.contains("cone") || a.contains("softness") || a.contains("aim");
+                           if (placedArgs && !l.placed())
+                               return {false, "lights: position, range, falloff, cone, softness and aim are for a point or spot light"};
+                           if ((a.contains("cone") || a.contains("softness") || a.contains("aim")) && l.kind != ViewLight::Kind::Spot)
+                               return {false, "lights: cone, softness and aim are for a spot light"};
+                           if (a.contains("position")) {
+                               glm::vec3 p;
+                               if (!parseVec3(argString(a, "position"), p) || !std::isfinite(p.x + p.y + p.z))
+                                   return {false, "lights: position is x,y,z"};
+                               l.position = p;
+                           }
+                           if (a.contains("range")) {
+                               const double r = argNumber(a, "range", l.range);
+                               if (!(r > 0.0) || !std::isfinite(r)) return {false, "lights: range is above 0"};
+                               l.range = float(r);
+                           }
+                           l.falloff = std::clamp(float(argNumber(a, "falloff", l.falloff)), 0.0f, 1.0f);
+                           l.cone = std::clamp(float(argNumber(a, "cone", l.cone)), kSpotConeMin, kSpotConeMax);
+                           l.softness = std::clamp(float(argNumber(a, "softness", l.softness)), 0.0f, 1.0f);
+                           if (a.contains("aim")) {
+                               glm::vec3 at;
+                               float size;
+                               if (argString(a, "aim") == "model") shown(at, size);
+                               else if (!parseVec3(argString(a, "aim"), at)) return {false, "lights: aim is model or x,y,z"};
+                               if (glm::length(l.position - at) < 1e-6f) return {false, "lights: the spot is at that point already"};
+                               const glm::vec2 yp = yawPitchOf(l.position - at);
+                               l.yaw = yp.x, l.pitch = yp.y;
+                           }
                        }
                        if (lights.empty()) return {true, "Lights: none added"};
                        std::string said = "Lights:";
                        for (size_t i = 0; i < lights.size(); ++i) {
                            const ViewLight& l = lights[i];
-                           char buf[96];
-                           std::snprintf(buf, sizeof buf, "%s %zu %s (%.0f, %.0f) x%.2f%s", i ? "," : "", i + 1, viewLightRoleName(l.role),
-                                         double(l.yaw), double(l.pitch), double(l.intensity), l.shadows ? " shadows" : "");
+                           char buf[192];
+                           if (l.placed())
+                               std::snprintf(buf, sizeof buf, "%s %zu %s at (%.3g, %.3g, %.3g) range %.3g x%.2f%s", i ? "," : "", i + 1,
+                                             viewLightKindName(l.kind), double(l.position.x), double(l.position.y), double(l.position.z),
+                                             double(l.range), double(l.intensity), l.shadows ? " shadows" : "");
+                           else
+                               std::snprintf(buf, sizeof buf, "%s %zu %s (%.0f, %.0f) x%.2f%s", i ? "," : "", i + 1, viewLightRoleName(l.role),
+                                             double(l.yaw), double(l.pitch), double(l.intensity), l.shadows ? " shadows" : "");
                            said += buf;
                        }
                        return {true, said};
@@ -506,11 +571,13 @@ void App::drawLightControls() {
     drawAddedLightControls();
 }
 
-// Material > Light > Lights: the added lights. Each row: its pad, its role, colour and intensity, and a remove
-// button; under them Add Key / Fill / Rim (gone at four). Every change runs `lights`.
+// Material > Light > Lights: the added lights. Each row: its pad (a placed light: its Move button), its role,
+// colour and intensity, and a remove button; a placed light's range and falloff (a Spot's cone, softness and aim)
+// under it; then Add Key / Fill / Rim and Point / Spot (gone at four). Every change runs `lights`.
 void App::drawAddedLightControls() {
     constexpr const char* kPath = "Material > Light > Lights";
     std::vector<ViewLight>& lights = renderSettings_.lights;
+    lightsUiFrame_ = ImGui::GetFrameCount(); // (the placed lights' markers show while these do)
     const float s = uiScale_;
     const float side = std::floor(std::min(ImGui::GetFrameHeightWithSpacing() * 2.0f - ImGui::GetStyle().ItemSpacing.y,
                                            ImGui::GetContentRegionAvail().x * 0.3f));
@@ -519,25 +586,39 @@ void App::drawAddedLightControls() {
     ui::HelpText("Lights", nullptr,
                  "Up to four lights of your own on top of the material's light or the PBR environment: a Key (the main "
                  "light; it starts with the view's shadows), a Fill (soft, from the other side) and a Rim (from behind, "
-                 "along the edges). Each has a direction pad, a colour, an intensity and a Shadows tick (one light casts "
-                 "them). Together they add one light's worth of exposure: a second light shares it with the first instead "
-                 "of piling on, up to the strongest light's own intensity. Saved in the project.",
+                 "along the edges) turn with the view; a Point (a bulb) and a Spot (a cone) sit in the scene where you "
+                 "place them with the Transform gizmo and reach as far as their range. Each has a colour, an intensity "
+                 "and a Shadows tick (one light casts them). Together they add one light's worth of exposure: a second "
+                 "light shares it with the first instead of piling on, up to the strongest light's own intensity. Saved "
+                 "in the project.",
                  kPath);
     int removeAt = -1;
     for (size_t i = 0; i < lights.size(); ++i) {
         ViewLight& l = lights[i];
         ImGui::PushID(int(i));
-        bool reset = false;
-        if (lightPad("##pad", side, s, true, l.yaw, l.pitch, reset))
-            runCommand("lights", {{"light", double(i + 1)}, {"yaw", double(l.yaw)}, {"pitch", double(l.pitch)}});
-        if (reset) {
-            const ViewLight preset = viewLightPreset(l.role);
-            runCommand("lights", {{"light", double(i + 1)}, {"yaw", double(preset.yaw)}, {"pitch", double(preset.pitch)}});
+        if (l.placed()) { // its Move button: the Transform gizmo on it (again: back to the Part)
+            const bool on = lightGizmoOn() && lightGizmo_ == int(i);
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            if (ui::GlyphButton("##place", ICON_LC_MOVE_3D, ImVec2(side, side))) putGizmoOnLight(on ? -1 : int(i));
+            if (on) ImGui::PopStyleColor();
+            ui::HelpText("Move light", nullptr,
+                         "Put the Transform gizmo on this light: drag its arrows to move it in the scene (a Spot's rings aim "
+                         "it, its balls scale its range). With the gizmo on, a click on a light's dot picks that light. "
+                         "Click again, or Q, to go back to the Part.",
+                         kPath);
+        } else {
+            bool reset = false;
+            if (lightPad("##pad", side, s, true, l.yaw, l.pitch, reset))
+                runCommand("lights", {{"light", double(i + 1)}, {"yaw", double(l.yaw)}, {"pitch", double(l.pitch)}});
+            if (reset) {
+                const ViewLight preset = viewLightPreset(l.role);
+                runCommand("lights", {{"light", double(i + 1)}, {"yaw", double(preset.yaw)}, {"pitch", double(preset.pitch)}});
+            }
+            ui::HelpText("Light direction", nullptr,
+                         "Drag on the ball to move this light around the model (the dot is the light; past the edge it goes round "
+                         "the back and shows as a ring); double-click puts it back where its role starts.",
+                         kPath);
         }
-        ui::HelpText("Light direction", nullptr,
-                     "Drag on the ball to move this light around the model (the dot is the light; past the edge it goes round "
-                     "the back and shows as a ring); double-click puts it back where its role starts.",
-                     kPath);
         ImGui::SameLine();
         ImGui::BeginGroup();
         glm::vec3 srgb = linearToSrgb(l.color);
@@ -550,7 +631,11 @@ void App::drawAddedLightControls() {
         ui::HelpText("Colour", nullptr, "The light's colour: warm for a key, cool for a fill, white for a rim.", kPath);
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(tr(l.role == ViewLight::Role::Fill ? "Fill light" : l.role == ViewLight::Role::Rim ? "Rim light" : "Key light"));
+        ImGui::TextUnformatted(tr(l.kind == ViewLight::Kind::Point ? "Point light"
+                                  : l.kind == ViewLight::Kind::Spot ? "Spot light"
+                                  : l.role == ViewLight::Role::Fill ? "Fill light"
+                                  : l.role == ViewLight::Role::Rim  ? "Rim light"
+                                                                    : "Key light"));
         ImGui::SameLine();
         bool shadows = l.shadows;
         if (ui::Checkbox((std::string(tr("Shadows")) + "##castshadows").c_str(), &shadows))
@@ -568,6 +653,7 @@ void App::drawAddedLightControls() {
         ui::HelpText("Intensity", nullptr,
                      "How bright this light is. With several lights, the brightest one's intensity is the total they share.", kPath);
         ImGui::EndGroup();
+        if (l.placed()) drawPlacedLightControls(int(i));
         ImGui::PopID();
     }
     if (removeAt >= 0) runCommand("lights", {{"remove", std::to_string(removeAt + 1)}});
@@ -587,7 +673,56 @@ void App::drawAddedLightControls() {
         if (ImGui::Button(tr(kAdds[k].label), ImVec2(w, 0))) runCommand("lights", {{"add", std::string(kAdds[k].role)}});
         ui::HelpText(kAdds[k].title, nullptr, full ? "Four lights at most: remove one to add another." : kAdds[k].help, kPath);
     }
+    // The placed ones, under the Key and Fill buttons.
+    static constexpr Add kPlaced[] = {
+        {"Point light##lights.add_point", "Point light", "point",
+         "Add a point light: a warm bulb up and to the left of the model that shines every way and fades with distance. "
+         "Move it with the Transform gizmo; inside a hollow or see-through Part it lights the inside."},
+        {"Spot light##lights.add_spot", "Spot light", "spot",
+         "Add a spot light: a cone of light from up and to the left, aimed at the model. Move it with the Transform gizmo, "
+         "aim it with its rings or Aim at the model."}};
+    ImGui::Dummy(ImVec2(ImGui::CalcTextSize(tr("Add")).x, 0.0f));
+    for (int k = 0; k < 2; ++k) {
+        ImGui::SameLine();
+        if (ImGui::Button(tr(kPlaced[k].label), ImVec2(w, 0))) runCommand("lights", {{"add", std::string(kPlaced[k].role)}});
+        ui::HelpText(kPlaced[k].title, nullptr, full ? "Four lights at most: remove one to add another." : kPlaced[k].help, kPath);
+    }
     ImGui::EndDisabled();
+}
+
+// A placed light's own controls, under its row: Range and Falloff; a Spot's Cone, Softness and Aim at the model.
+void App::drawPlacedLightControls(int index) {
+    constexpr const char* kPath = "Material > Light > Lights";
+    ViewLight& l = renderSettings_.lights[size_t(index)];
+    const double n = double(index + 1);
+    // Range in scene units, on a scale that goes with the shown model's size (a slider's ends; typed values can be past them).
+    const AABB shown = sceneBounds();
+    const float size = shown.valid() ? std::max(glm::length(shown.extent()), 1e-3f) : 2.0f;
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##range", &l.range, size * 0.05f, size * 8.0f, tr("Range %.3g"), ImGuiSliderFlags_Logarithmic);
+    l.range = std::max(l.range, 1e-4f);
+    if (ImGui::IsItemDeactivatedAfterEdit()) runCommand("lights", {{"light", n}, {"range", double(l.range)}});
+    ui::HelpText("Range", nullptr,
+                 "How far this light reaches, in scene units: nothing past it is lit. The gizmo's balls scale it too.", kPath);
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##falloff", &l.falloff, 0.0f, 1.0f, tr("Falloff %.2f"));
+    if (ImGui::IsItemDeactivatedAfterEdit()) runCommand("lights", {{"light", n}, {"falloff", double(l.falloff)}});
+    ui::HelpText("Falloff", nullptr,
+                 "How the light fades on its way out: 0 stays even almost to the edge of its range, 1 is bright close to it "
+                 "and fades as a real bulb does.",
+                 kPath);
+    if (l.kind != ViewLight::Kind::Spot) return;
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##cone", &l.cone, kSpotConeMin, kSpotConeMax, tr("Cone %.0f deg"));
+    if (ImGui::IsItemDeactivatedAfterEdit()) runCommand("lights", {{"light", n}, {"cone", double(l.cone)}});
+    ui::HelpText("Cone", nullptr, "How wide the spot's cone of light is, edge to edge, in degrees.", kPath);
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##softness", &l.softness, 0.0f, 1.0f, tr("Softness %.2f"));
+    if (ImGui::IsItemDeactivatedAfterEdit()) runCommand("lights", {{"light", n}, {"softness", double(l.softness)}});
+    ui::HelpText("Softness", nullptr, "How soft the cone's edge is: 0 a hard circle of light, 1 fading all the way from its centre.",
+                 kPath);
+    if (ImGui::Button(tr("Aim at the model##lights.aim"), ImVec2(-1, 0))) runCommand("lights", {{"light", n}, {"aim", std::string("model")}});
+    ui::HelpText("Aim at the model", nullptr, "Point this spot at the middle of the shown model.", kPath);
 }
 
 } // namespace sf

@@ -4149,6 +4149,7 @@ void App::drawUi() {
     const ImVec2 mouse(mouseX_, mouseY_);
     drawStencilOverlay(); // the Stencil and, in Adjust, its handles (StencilOverlay.cpp)
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
+    drawLightMarkers(); // placed lights (Gizmo.cpp)
     drawGizmo(); // Transform gizmo handles and panel (Gizmo.cpp)
     drawQRemeshGuides(); // QRemesh Guides curves (PanelRetopo.cpp)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)

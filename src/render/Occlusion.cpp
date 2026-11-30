@@ -48,7 +48,10 @@ uniform int uOrtho;
 uniform int uAo, uShadows;
 uniform float uRadius, uShadowLen, uShadowSoft, uThick;
 uniform vec3 uLight;
-uniform sampler2D uColor; // the drawn view: alpha = the shading normal's facing to uLight (0.5 + 0.5 N.L)
+uniform vec4 uLightPos;   // a placed light: its position (view space), w = 1 (uLight is then per pixel, towards it)
+uniform vec4 uLightCone;  // ... its range (x); a Spot: the way it points (view space; yzw) and
+uniform float uSpotCos;   // ... the cosine at its cone's edge (-2: no cone)
+uniform sampler2D uColor; // the drawn view: alpha = the shading normal's facing to the light (0.5 + 0.5 N.L)
 out vec4 fragColor;
 // World units a full-res pixel spans at view depth z (z < 0 in front of the eye).
 float pixelSize(float z) { return (uOrtho == 1 ? 2.0 : 2.0 * max(-z, 1e-6)) / (uProj[1][1] * uViewport.w); }
@@ -104,21 +107,31 @@ void main() {
     // (the mesh's own smooth normal, not the faceted one from the depth: a low-poly mesh shades smooth, and its facets
     // would otherwise stripe the shadow's edge along a grazing light)
     float facing = texelFetch(uColor, p, 0).a * 2.0 - 1.0;
-    if (uShadows == 1 && facing > -0.25) {
+    vec3 light = uLight;
+    float shadowLen = uShadowLen, reach = 1.0;
+    if (uLightPos.w > 0.5) { // a placed light: towards it, no further, and none where its light doesn't reach
+        vec3 d = uLightPos.xyz - P;
+        float dist = length(d);
+        light = dist > 1e-6 ? d / dist : vec3(0.0, 0.0, 1.0);
+        shadowLen = min(shadowLen, max(dist - px * 2.0, 0.0));
+        reach = 1.0 - smoothstep(0.85, 1.0, dist / max(uLightCone.x, 1e-6));
+        if (uSpotCos > -1.5) reach *= smoothstep(uSpotCos - 0.02, uSpotCos + 0.02, dot(-light, uLightCone.yzw));
+    }
+    if (uShadows == 1 && facing > -0.25 && reach > 0.0) {
         // A cone around the light, wider with Softness: the penumbra. Three rays a pixel, a third of a turn apart in the
         // cone (each pixel's set turned by its noise), so the edge is a smooth gradient after the blur, not grain.
-        vec3 t1 = normalize(abs(uLight.z) < 0.9 ? cross(uLight, vec3(0.0, 0.0, 1.0)) : cross(uLight, vec3(1.0, 0.0, 0.0)));
-        vec3 t2 = cross(uLight, t1);
+        vec3 t1 = normalize(abs(light.z) < 0.9 ? cross(light, vec3(0.0, 0.0, 1.0)) : cross(light, vec3(1.0, 0.0, 0.0)));
+        vec3 t2 = cross(light, t1);
         const int R = 3, S = 16;
         for (int r = 0; r < R; ++r) {
             float u = fract(noise + float(r) / float(R));
             float ang = u * 6.2831853, spread = uShadowSoft * 0.16 * sqrt((float(r) + 0.5) / float(R));
-            vec3 L = normalize(uLight + (t1 * cos(ang) + t2 * sin(ang)) * spread);
+            vec3 L = normalize(light + (t1 * cos(ang) + t2 * sin(ang)) * spread);
             vec3 start = P + n * (px * 2.0) + L * px;
             float jitter = fract(noise * 7.13 + float(r) * 0.618);
             for (int i = 0; i < S; ++i) {
                 float t = (float(i) + jitter) / float(S);
-                vec3 Q = start + L * (t * t * uShadowLen + px * float(i)); // denser near the point: contact shadows
+                vec3 Q = start + L * (t * t * shadowLen + px * float(i)); // denser near the point: contact shadows
                 vec2 sp = toPixel(Q);
                 if (any(lessThan(sp, uViewport.xy)) || any(greaterThanEqual(sp, uViewport.xy + uViewport.zw))) break;
                 ivec2 q = ivec2(sp);
@@ -132,7 +145,7 @@ void main() {
                 }
             }
         }
-        shadow *= smoothstep(-0.25, 0.3, facing); // (turned away it is dark already: no double darkening)
+        shadow *= smoothstep(-0.25, 0.3, facing) * reach; // (turned away it is dark already: no double darkening)
     }
     fragColor = vec4(ao, shadow, packDepth(-P.z / uRange));
 }
@@ -377,6 +390,11 @@ bool OcclusionPass::apply(const OcclusionParams& p, GLuint drawFbo, GLuint resol
         gl::Uniform1f(at("uThick"), p.thickness);
         const glm::vec3 l = glm::normalize(p.light);
         gl::Uniform3fv(at("uLight"), 1, glm::value_ptr(l));
+        const glm::vec3 axis = glm::length(p.spotAxis) > 1e-6f ? glm::normalize(p.spotAxis) : glm::vec3(0.0f, 0.0f, -1.0f);
+        const glm::vec4 pos(p.lightPos, p.placed ? 1.0f : 0.0f), cone(p.range, axis);
+        gl::Uniform4fv(at("uLightPos"), 1, glm::value_ptr(pos));
+        gl::Uniform4fv(at("uLightCone"), 1, glm::value_ptr(cone));
+        gl::Uniform1f(at("uSpotCos"), p.placed && p.spot ? p.spotCos : -2.0f);
         gl::DrawArrays(GL_TRIANGLES, 0, 3);
     }
     // 2. The blur: across, then down (back into the first target).

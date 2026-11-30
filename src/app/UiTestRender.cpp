@@ -65,6 +65,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
         return true;
     }
     // render_cell NAME mode=... [min=F] [size=PX] [splats=1] [target=X,Y,Z distance=D: a close-up, the camera D from that point]
+    // [lights=1|placed|point [brighter=F: the share of the box (a close-up: the view) they must brighten]]
     if (w.size() < 3) {
         error = "'render_cell' needs NAME mode=lit|pbr|flat|wire|groups";
         return false;
@@ -77,7 +78,8 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
     float distance = 0.0f; // 0 = frame the scene
     glm::vec3 target(0.0f);
     bool splats = false;
-    bool lights = false;
+    std::string lights; // "": none added; "1": Key, Fill, Rim, Fill; "placed": Point, Spot, Key, Fill; "point": one Point at the centre
+    double brighterMin = -1.0; // brighter=F: the share of the box the added lights brighten (-1: not asked)
     for (size_t i = 2; i < w.size(); ++i) {
         if (w[i].rfind("mode=", 0) == 0) mode = w[i].substr(5);
         else if (w[i].rfind("min=", 0) == 0) floor = std::strtod(w[i].c_str() + 4, nullptr);
@@ -92,7 +94,8 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
             }
         }
         else if (w[i] == "splats=1") splats = true;
-        else if (w[i] == "lights=1") lights = true; // four added lights (Key, Fill, Rim, Fill: Material > Light > Lights)
+        else if (w[i] == "lights=1" || w[i] == "lights=placed" || w[i] == "lights=point") lights = w[i].substr(7); // (Material > Light > Lights)
+        else if (w[i].rfind("brighter=", 0) == 0) brighterMin = std::strtod(w[i].c_str() + 9, nullptr);
         else {
             error = "'render_cell': unknown argument '" + w[i] + "'";
             return false;
@@ -103,7 +106,11 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
         return false;
     }
     const std::string name = w[1];
-    steps_.push_back([this, line, name, mode, floor, most, occlusionMin, size, splats, lights, distance, target](float t) {
+    if (brighterMin >= 0.0 && lights.empty()) {
+        error = "'render_cell': brighter= needs lights=1|placed|point";
+        return false;
+    }
+    steps_.push_back([this, line, name, mode, floor, most, occlusionMin, brighterMin, size, splats, lights, distance, target](float t) {
         if (t == 0.0f) return false; // a settled frame
         App& app = app_;
         const RenderSettings saved = app.renderSettings_;
@@ -112,9 +119,25 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
         s.flatShading = mode == "flat";
         s.wireframe = mode == "wire";
         s.showFaceGroups = mode == "groups";
-        if (lights)
+        if (lights == "1")
             s.lights = {viewLightPreset(ViewLight::Role::Key), viewLightPreset(ViewLight::Role::Fill), viewLightPreset(ViewLight::Role::Rim),
                         viewLightPreset(ViewLight::Role::Fill)};
+        if (lights == "placed" || lights == "point") { // around the shown model, as `lights add=point|spot` places them
+            const AABB b = app.sceneBounds();
+            const glm::vec3 c = b.valid() ? b.center() : glm::vec3(0.0f);
+            const float d = b.valid() ? glm::length(b.extent()) : 2.0f;
+            const ViewLight point = placedLightPreset(ViewLight::Kind::Point, c, d, glm::vec3(1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1));
+            const ViewLight spot = placedLightPreset(ViewLight::Kind::Spot, c, d, glm::vec3(-1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1));
+            s.lights = {point, spot, viewLightPreset(ViewLight::Role::Key), viewLightPreset(ViewLight::Role::Fill)};
+            s.lights[2].shadows = false; // (the placed Point casts them: the pass's per-pixel path)
+            s.lights[0].shadows = true;
+            if (lights == "point") { // the lantern: a Point at the middle of the model, reaching past it
+                s.lights = {point};
+                s.lights[0].position = c;
+                s.lights[0].range = d;
+                s.lights[0].intensity = 2.0f;
+            }
+        }
         s.gradientBackground = false;
         s.backgroundColor = glm::vec3(0.06f, 0.30f, 0.12f); // (unlike any shaded surface's colour)
         s.dimInactive = false;
@@ -179,6 +202,26 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
                 if (p % 4 != 3) prepassDiff = std::max(prepassDiff, std::abs(int(img.rgba[p]) - int(corner.rgba[p])));
             if (!app.renderer_.splatColorPrepass()) prepassDiff = 256; // (both drawn per corner: nothing compared)
         }
+        // The same view without the added lights: the share of the box they brightened (by more than 12/765 of red + green + blue).
+        double brightened = -1.0;
+        if (ok && brighterMin >= 0.0) {
+            Image plain;
+            plain.width = plain.height = size;
+            const std::vector<ViewLight> keep = s.lights;
+            s.lights.clear();
+            ok = app.renderer_.renderToImage(cam, size, size, s, plain.rgba, err);
+            s.lights = keep;
+            size_t lighter = 0;
+            for (size_t p = 0; ok && p + 3 < img.rgba.size(); p += 4) {
+                int rise = 0;
+                for (int ch = 0; ch < 3; ++ch) rise += int(img.rgba[p + size_t(ch)]) - int(plain.rgba[p + size_t(ch)]);
+                if (rise > 12) ++lighter;
+            }
+            // (a close-up fills the view: its share of the whole image; otherwise of the model's box)
+            const RenderCoverage box = measureRenderCoverage(img, cam, bounds);
+            const double area = distance > 0.0f ? double(size) * double(size) : double(box.boxW) * double(box.boxH);
+            brightened = area > 0.0 ? double(lighter) / area : 0.0;
+        }
         // The same view with AO and shadows off: the share of the box they darkened (by more than 12/765 of red + green + blue).
         double darkened = -1.0;
         if (ok && occlusionMin >= 0.0) {
@@ -211,7 +254,17 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
             r = measureRenderCoverage(img, cam, bounds);
             lastRenderCoverage_ = r.coverage;
             char buf[200];
-            if (most >= 0.0) {
+            // A close-up from inside the model (the lantern) has no box and no background to compare with: only the lights' share counts.
+            const glm::vec3 eye = cam.position();
+            const bool inside = distance > 0.0f && glm::all(glm::greaterThan(eye, bounds.min)) && glm::all(glm::lessThan(eye, bounds.max));
+            if (inside) {
+                if (brightened < 0.0) why = "the camera is inside the model: give brighter=F";
+                else if (brightened < brighterMin) {
+                    std::snprintf(buf, sizeof buf, "the added lights brighten %.1f%% of the view from inside, wanted %.1f%%",
+                                  brightened * 100.0, brighterMin * 100.0);
+                    why = buf;
+                }
+            } else if (most >= 0.0) {
                 if (r.coverage > most) {
                     std::snprintf(buf, sizeof buf, "too much is drawn: %.0f%% of its %dx%d px box differs from the background, wanted at most %.0f%%",
                                   r.coverage * 100.0, r.boxW, r.boxH, most * 100.0);
@@ -223,6 +276,10 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
                 why = buf;
             } else if (r.colors < 6) {
                 std::snprintf(buf, sizeof buf, "the model is one flat colour (%d distinct colours in %.0f%% of its box)", r.colors, r.coverage * 100.0);
+                why = buf;
+            } else if (brightened >= 0.0 && brightened < brighterMin) {
+                std::snprintf(buf, sizeof buf, "the added lights brighten %.1f%% of the box, wanted %.1f%% (they don't reach the model?)",
+                              brightened * 100.0, brighterMin * 100.0);
                 why = buf;
             } else if (darkened >= 0.0 && darkened < occlusionMin) {
                 std::snprintf(buf, sizeof buf, "ambient occlusion and shadows darken %.1f%% of the box, wanted %.1f%% (the multisample depth they read is empty?)",

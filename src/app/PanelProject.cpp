@@ -546,6 +546,16 @@ void App::storeProjectSettings() {
             o.set("color", vec3Json(l.color));
             o.set("intensity", double(l.intensity));
             o.set("shadows", l.shadows);
+            if (l.placed()) { // a Point or Spot light (older versions read its yaw, pitch, colour and intensity as a Key)
+                o.set("kind", std::string(l.kind == ViewLight::Kind::Spot ? "spot" : "point"));
+                o.set("position", vec3Json(l.position));
+                o.set("range", double(l.range));
+                o.set("falloff", double(l.falloff));
+                if (l.kind == ViewLight::Kind::Spot) {
+                    o.set("cone", double(l.cone));
+                    o.set("softness", double(l.softness));
+                }
+            }
             lights.push(o);
         }
         render.set("lights", lights);
@@ -743,6 +753,18 @@ void App::applyProjectSettings() {
                 l.color = glm::clamp(l.color, 0.0f, 1.0f);
                 l.intensity = std::clamp(float(o["intensity"].asNumber(l.intensity)), 0.0f, 3.0f);
                 l.shadows = o["shadows"].asBool(l.shadows);
+                const std::string kind = o["kind"].isString() ? o["kind"].asString() : std::string();
+                if (kind == "point" || kind == "spot") {
+                    l.kind = kind == "spot" ? ViewLight::Kind::Spot : ViewLight::Kind::Point;
+                    glm::vec3 pos(0.0f);
+                    readVec3(o["position"], pos);
+                    if (std::isfinite(pos.x + pos.y + pos.z)) l.position = pos;
+                    const double range = o["range"].asNumber(l.range);
+                    l.range = std::isfinite(range) && range > 0.0 ? float(range) : l.range;
+                    l.falloff = std::clamp(float(o["falloff"].asNumber(l.falloff)), 0.0f, 1.0f);
+                    l.cone = std::clamp(float(o["cone"].asNumber(l.cone)), kSpotConeMin, kSpotConeMax);
+                    l.softness = std::clamp(float(o["softness"].asNumber(l.softness)), 0.0f, 1.0f);
+                }
                 for (const ViewLight& other : lights)
                     if (other.shadows) l.shadows = false; // (one light casts the shadows)
                 lights.push_back(l);

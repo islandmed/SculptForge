@@ -2927,6 +2927,18 @@ private:
     void registerViewUiCommands();
     void drawLightControls();
     void drawAddedLightControls(); // Material > Light > Lights (PanelView.cpp)
+    void drawPlacedLightControls(int index); // ... a Point or Spot light's range, falloff, cone, softness and aim
+    // Placed lights (Point, Spot; owner 11-30): the Transform gizmo on one of them moves it (arrows, squares, centre),
+    // turns a Spot's aim (rings) and scales its range (balls), instead of the Part; a light's Move button or a click on its
+    // marker (Transform gizmo on) puts it there, and any other gizmo mode change takes it off (Gizmo.cpp).
+    int lightGizmo_ = -1;                          // the light (index in renderSettings_.lights) the gizmo is on, -1 none
+    struct LightDrag { bool on = false; ViewLight start; } lightDrag_;
+    int lightsUiFrame_ = -10;                      // the ImGui frame the Lights controls last drew (markers show then)
+    bool lightGizmoOn() const;                     // the gizmo is on a placed light that is still there
+    void putGizmoOnLight(int index);               // and Move mode on (-1: off the light, back to the Part)
+    int lightMarkerAt(float x, float y) const;     // the placed light whose marker is under x, y (-1: none)
+    void drawLightMarkers();                       // the placed lights' markers over the canvas
+    void echoLightGizmo(const char* what);         // the console line that repeats a gizmo change to the light
     void drawSaveRenderControls();
     LibraryRoots library_;
     FolderScanner libraryScanner_;

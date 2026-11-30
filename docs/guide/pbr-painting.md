@@ -132,6 +132,24 @@ intensity is the total they share. In the PBR view they light the material chann
 the lights turn with the view, like the material's light. None are there until you add one, and they are saved with
 the project (`lights add=key`, `lights light=1 color=ff8040 intensity=1.5`, `lights remove=all`).
 
+**Point light** and **Spot light** (the second row of Add buttons) are lights you place in the scene instead: they stay
+where you put them as the view turns. A Point shines every way, like a bulb; a Spot shines a cone. Each starts up and to
+the left of the model (a Spot aimed at it) and shows as a dot in its colour while the Lights controls or the Transform
+gizmo are open. Its **Move** button (the cross of arrows, where a direction light has its ball) puts the Transform gizmo
+on it: drag the arrows or squares to move it, a Spot's rings to aim it, the balls to scale its range; with the gizmo on, a
+click on a light's dot picks that light, and <kbd>Q</kbd> (or Move again) goes back to the Part. Under the light:
+
+- **Range**: how far it reaches, in scene units; nothing past it is lit.
+- **Falloff**: 0 stays even almost to the edge of the range, 1 is bright close to the light and fades as a real bulb does.
+- A Spot also has **Cone** (its full angle), **Softness** (0 a hard circle of light, 1 fading from the centre out) and
+  **Aim at the model**.
+
+Light passes through every surface, so a Point inside a hollow or see-through Part lights its inside walls (a lantern's
+flame behind glass). With **Shadows** ticked a placed light casts the view's shadows, traced from each point towards
+the light through the drawn view: like the other view shadows, what the view can't see (an occluder off screen or behind
+another surface) casts nothing. Scripts: `lights add=point`, `lights add=spot`,
+`lights light=2 position=0,1,1 range=3 falloff=1 aim=model cone=40 softness=0.3`.
+
 ![The environment behind the model: Outdoor Sky with the AgX tone map](images/pbr-environment.jpg)
 
 The view stays as fast as Lit Sphere: lighting is precomputed per environment (on a worker thread when you

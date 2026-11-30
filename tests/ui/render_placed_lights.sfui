@@ -1,0 +1,119 @@
+# Point and Spot lights placed in the scene (Material > Light > Lights, the `lights` command; owner 11-30): a position the
+# Transform gizmo moves, a range they reach (nothing past it), a falloff, a Spot's cone, softness and aim. They light the
+# model, more where they are near; they cast the view's shadows when ticked; they are saved in the project.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_head
+camera 25 5
+key f
+run lights remove=all
+run view_shadows ao=off shadows=off
+wait 0.3
+remember view_mean_luma none_mean
+shot no-lights
+
+# A point light: up and to the left of the head, warm; it brightens the view.
+run lights add=point
+expect_value light_count == 1
+expect_value added_light_kind == 1
+expect_value added_light_range > 0
+expect_value shadow_light_count == 0
+wait 0.3
+expect_value view_mean_luma > $none_mean+2
+remember view_mean_luma point_mean
+shot point
+
+# Its range: a tiny one reaches nothing; even falloff (0) is brighter at the same range than a real bulb's (1).
+run lights range=0.001
+wait 0.3
+expect_value view_mean_luma < $none_mean+0.5
+run lights range=1 falloff=1
+wait 0.3
+remember view_mean_luma bulb_mean
+run lights falloff=0
+wait 0.3
+expect_value view_mean_luma > $bulb_mean+1
+run lights falloff=1
+
+# Moved behind the head (well past its back): the front goes back towards no light.
+run lights position=0,0,-1 range=0.8
+expect_value added_light_z == -1
+wait 0.3
+expect_value view_mean_luma < $point_mean
+run lights position=-0.12,0.15,0.2 range=1
+
+# A spot, aimed at the head; a narrow cone lights less of it than a wide one.
+run lights add=spot
+expect_value light_count == 2
+expect_value added_light_kind == 2
+run lights light=1 intensity=0
+run lights light=2 aim=model cone=150 softness=0.2
+expect_value added_light_cone == 150
+wait 0.3
+remember view_mean_luma wide_mean
+shot spot-wide
+run lights light=2 cone=12
+wait 0.3
+expect_value view_mean_luma < $wide_mean
+shot spot-narrow
+run lights light=2 cone=60 softness=0.5
+run lights light=1 intensity=1.2
+
+# Aiming: straight down from above the head points the cone down (pitch = the way back up, +90).
+run lights light=2 position=0,1,0 aim=0,0,0
+expect_value added_light_pitch > 89
+run lights light=2 position=-0.2,0.2,0.35 aim=model
+
+# The Spot casts the view's shadows (the pass marches towards its position).
+run view_shadows ao=on shadows=on lit_sphere=true
+run lights light=2 shadows=true
+expect_value shadow_light_count == 1
+wait 0.3
+shot spot-shadows
+run view_shadows ao=off shadows=off lit_sphere=false
+
+# Errors: placed settings on a direction, a Spot's on a Point, bad values.
+run lights add=key
+run_fails lights light=3 range=2
+run_fails lights light=1 cone=30
+run_fails lights light=2 position=1,2
+run_fails lights light=2 range=0
+run_fails lights light=2 aim=nowhere
+run lights remove=3
+
+# Saved in the project.
+run lights light=1 position=0.25,0.5,0.75 range=3.5 falloff=0.4
+run save_project path=sf_ui_placed_lights.sfproj
+run lights remove=all
+expect_value light_count == 0
+run open path=sf_ui_placed_lights.sfproj
+expect_value light_count == 2
+expect_value added_light_kind == 2
+expect_value added_light_cone == 60
+run lights light=1
+expect_status "1 Point at (0.25, 0.5, 0.75) range 3.5"
+
+# The Transform gizmo on a light: its Move button, then a drag on an arrow moves the light, not the head (one light, placed
+# where `add` puts it: beside the head, on screen).
+run lights remove=all
+run lights add=point
+click "Material##palette.material"
+wait 0.2
+wheel_item "Unlit##unlit" 0 -10
+wait 0.2
+shot material-placed-lights
+click "##place"
+wait 0.2
+expect_value light_gizmo > 0
+remember light_gizmo_x before_x
+remember undo_steps steps
+gizmo_drag move_x 80 0
+wait 0.2
+expect_value light_gizmo > 0
+expect_value light_gizmo_x > $before_x+0.01
+expect_value undo_steps == $steps
+shot gizmo-on-light
+key q
+expect_value light_gizmo == 0
+key escape
+
+run lights remove=all

@@ -9,7 +9,8 @@
 #
 # RULE (qa-plan.md): a new render path, shading mode or GPU limit adds its cells here in the same branch. A mode that is a
 # setting of the view (AO, shadows) goes in render_cell's list of modes (src/app/UiTestRender.cpp) and as a line per path below;
-# lights=1 draws the cell with four added lights (Material > Light > Lights), the shader's other path.
+# lights=1 draws the cell with four added lights (Material > Light > Lights), the shader's other path; lights=placed with a
+# Point and a Spot placed around the model (and a Key, a Fill), brighter=F: they must brighten F of the box.
 # cold: the matrix sets a GL limit and an environment variable; a warm server keeps neither between scripts.
 run new_sphere subdivisions=2
 # the PBR view builds its environment once, in the background: wait for it, then the cells ask for what they want
@@ -24,6 +25,12 @@ render_cell "Lit Sphere x small" mode=lit
 render_cell "PBR x small" mode=pbr
 render_cell "Lit Sphere x small, four lights" mode=lit lights=1
 render_cell "PBR x small, four lights" mode=pbr lights=1
+render_cell "Lit Sphere x small, placed lights" mode=lit lights=placed brighter=0.3
+render_cell "PBR x small, placed lights" mode=pbr lights=placed brighter=0.3
+render_cell "flat x small, placed lights" mode=flat lights=placed brighter=0.3
+# the lantern: the camera inside the sphere, looking at its far wall's inside; a Point at the centre lights it
+render_cell "Lit Sphere x a point light inside (the lantern)" mode=lit lights=point target=0,0,-1 distance=0.5 brighter=0.5
+render_cell "PBR x a point light inside (the lantern)" mode=pbr lights=point target=0,0,-1 distance=0.5 brighter=0.5
 render_cell "flat x small" mode=flat
 render_cell "wire x small" mode=wire
 # (face groups: a second group in front, Show Face Groups on)
@@ -38,6 +45,7 @@ render_cell "face groups x small" mode=groups
 run new_head
 wait 0.3
 render_cell "PBR x AO and shadows, multisample depth" mode=pbr occlusion=0.02
+render_cell "PBR x AO and shadows from a placed point light" mode=pbr lights=placed occlusion=0.02
 run new_sphere subdivisions=4
 
 # --- textured (a painted texture, core/Texture.h): UVs in a texture buffer, and in a 2D texture past a small GPU's buffer limit
@@ -84,6 +92,8 @@ render_cell "Lit Sphere x dense Micro" mode=lit
 render_cell "PBR x dense Micro" mode=pbr
 render_cell "Lit Sphere x dense Micro, four lights" mode=lit lights=1
 render_cell "PBR x dense Micro, four lights" mode=pbr lights=1
+render_cell "Lit Sphere x dense Micro, placed lights" mode=lit lights=placed brighter=0.3
+render_cell "PBR x dense Micro, placed lights" mode=pbr lights=placed brighter=0.3
 render_cell "flat x dense Micro" mode=flat
 render_cell "wire x dense Micro" mode=wire
 run mask_by_facing x=0 y=0 z=1 angle=50
@@ -105,6 +115,7 @@ render_cell "Lit Sphere x Focus Detail" mode=lit
 render_cell "PBR x Focus Detail" mode=pbr
 render_cell "Lit Sphere x Focus Detail, four lights" mode=lit lights=1
 render_cell "PBR x Focus Detail, four lights" mode=pbr lights=1
+render_cell "Lit Sphere x Focus Detail, placed lights" mode=lit lights=placed brighter=0.3
 render_cell "flat x Focus Detail" mode=flat
 render_cell "wire x Focus Detail" mode=wire
 render_cell "Lit Sphere x Focus Detail, above the stored level" mode=lit target=0,0,1 distance=0.03

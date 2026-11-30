@@ -263,6 +263,7 @@ void App::setGizmoMode(GizmoMode mode) {
         left += left.empty() ? "Polygon mode" : " and Polygon mode";
     }
     gizmo_.mode = mode;
+    lightGizmo_ = -1; // (putGizmoOnLight sets it again after)
     gizmo_.snapNext = false;
     gizmo_.hover = GizmoHandle::None;
     status_ = mode == GizmoMode::Move     ? "Move: drag the arrows, squares or centre (Alt+drag: the gizmo only)"
@@ -293,6 +294,11 @@ std::vector<int> App::gizmoTargets() const {
 }
 
 void App::updateGizmoPivot() {
+    if (lightGizmoOn()) { // a placed light: the gizmo sits on it
+        gizmo_.pivot = renderSettings_.lights[size_t(lightGizmo_)].position;
+        gizmo_.centreKey = 0; // (the Part's centre again when the gizmo leaves the light)
+        return;
+    }
     // Recomputed only when the scene changes: a new undo step, another Part, the options.
     uint64_t key = uint64_t(doc_.activePartInfo().id) * 1000003u ^ doc_.undo.revision() * 7919u ^
                    doc_.mesh.vertexCount() * 31u ^ (gizmo_.all ? 2u : 0u) ^ (gizmo_.useMask ? 4u : 0u) ^
@@ -555,6 +561,10 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     updateGizmoPivot();
     const bool alt = (mod & SDL_KMOD_ALT) != 0;
     const GizmoHandle h = gizmoHandleAt(x, y);
+    if (const int marker = h == H::None && !alt ? lightMarkerAt(x, y) : -1; marker >= 0) {
+        putGizmoOnLight(marker);
+        return true;
+    }
     if (h == H::None) {
         RayHit hit;
         const int st = alt ? pickPartNear(x, y, &hit) : pickPart(x, y, &hit); // (Alt+click picks as the Part click does)
@@ -576,12 +586,12 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     }
 
     // Polygon mode moves the selection and nothing else: with nothing selected a drag on a handle says so (PanelPolygon.cpp).
-    if (polyMode_ && !alt && doc_.polySelection.empty()) {
+    if (polyMode_ && !alt && doc_.polySelection.empty() && !lightGizmoOn()) {
         status_ = "Nothing selected: pick points, edges or faces first (click, Shift adds, drag a box), then move them";
         return true;
     }
     gizmo_.handle = h;
-    gizmo_.pivotOnly = alt;
+    gizmo_.pivotOnly = alt && !lightGizmoOn(); // (a light has no pivot of its own: Alt+drag moves it too)
     gizmo_.startPivot = gizmo_.pivot;
     gizmo_.startFrame = gizmo_.orientSurface ? gizmo_.frame : glm::mat3(1.0f);
     gizmo_.startMouse = ImVec2(x, y);
@@ -638,6 +648,15 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     gizmo_.sessions.clear();
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
+    if (lightGizmoOn()) { // a placed light: it moves, nothing else
+        lightDrag_.on = true;
+        lightDrag_.start = renderSettings_.lights[size_t(lightGizmo_)];
+        gizmo_.gpu.clear();
+        gizmo_.gpuModel = glm::mat4(1.0f);
+        gizmo_.pending = false;
+        drag_ = Drag::Gizmo;
+        return true;
+    }
     if (!gizmo_.pivotOnly && !gizmo_.all && !gizmo_.folder && tubeGizmoBegin()) { // a Tube Part: its points move, not its mesh
         gizmo_.gpu.clear();
         gizmo_.gpuModel = glm::mat4(1.0f);
@@ -802,6 +821,19 @@ void App::gizmoDragTo(float x, float y) {
     }
     gizmo_.current = t;
     gizmo_.gpuModel = t.matrix();
+    if (lightDrag_.on) { // a placed light: arrows move it, rings turn a Spot's aim, balls scale its range
+        if (!lightGizmoOn()) return;
+        ViewLight& l = renderSettings_.lights[size_t(lightGizmo_)];
+        const ViewLight& l0 = lightDrag_.start;
+        l.position = l0.position + t.translate;
+        if (isRotate(h) && l.kind == ViewLight::Kind::Spot) {
+            const glm::vec2 yp = yawPitchOf(glm::mat3_cast(t.rotate) * viewLightDirection(l0.yaw, l0.pitch));
+            l.yaw = yp.x, l.pitch = yp.y;
+        }
+        if (isScale(h)) l.range = std::max(l0.range * t.scale.x * t.scale.y * t.scale.z, 1e-4f);
+        gizmo_.pivot = l.position;
+        return;
+    }
     if (tubeGizmo_.on) { // a Tube Part's points (PanelTube.cpp)
         tubeGizmoApply(t);
         return;
@@ -844,6 +876,13 @@ void App::gizmoRelease() {
     const std::string readout = std::move(gizmo_.readout);
     gizmo_.handle = H::None;
     gizmo_.readout.clear();
+    if (lightDrag_.on) { // a placed light: no undo step (lights are view settings, as their sliders), a console line
+        lightDrag_.on = false;
+        if (!lightGizmoOn()) return;
+        echoLightGizmo(isRotate(h) ? "Light turned" : isScale(h) ? "Light range" : "Light moved");
+        status_ += " (" + readout + ")";
+        return;
+    }
     if (tubeGizmo_.on) { // a Tube Part's points: one undo step, the gizmo follows them
         const MeshTransform t = gizmo_.current;
         const glm::mat3 frameBefore = gizmo_.frame;
@@ -960,6 +999,18 @@ void App::applyGizmoNumbers() {
         return;
     }
     const glm::mat3 f = gizmoFrame();
+    if (lightGizmoOn()) { // a placed light: moved, a Spot turned, its range scaled
+        ViewLight& l = renderSettings_.lights[size_t(lightGizmo_)];
+        l.position += move;
+        if (l.kind == ViewLight::Kind::Spot && rot != glm::vec3(0.0f)) {
+            const glm::vec2 yp = yawPitchOf(glm::mat3_cast(eulerRotation(rot, f)) * viewLightDirection(l.yaw, l.pitch));
+            l.yaw = yp.x, l.pitch = yp.y;
+        }
+        l.range = std::max(l.range * scale, 1e-4f);
+        gizmo_.pivot = l.position;
+        echoLightGizmo("Light transformed");
+        return;
+    }
     if (!gizmo_.all && !gizmo_.folder && tubeGizmoBegin()) { // a Tube Part: its points, as one step
         MeshTransform t;
         t.pivot = gizmo_.pivot;
@@ -1012,7 +1063,7 @@ void App::drawGizmo() {
     if (!gizmoActive()) return;
     if (drag_ != Drag::Gizmo) updateGizmoPivot();
     drawGizmoPanel();
-    if (!doc_.activePartInfo().visible) return;
+    if (!doc_.activePartInfo().visible && !lightGizmoOn()) return;
     const ImVec2 mouse(mouseX_, mouseY_);
     const bool overCanvas = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(mouse.x, mouse.y);
     gizmo_.hover = drag_ == Drag::Gizmo ? gizmo_.handle
@@ -1312,6 +1363,93 @@ void App::drawGizmoContents(bool compact) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     ImGui::TextWrapped("%s", tr("Shift snaps (15 deg, grid, 10%). Alt+drag the gizmo: move it only. Alt+click the model: pivot there."));
     ImGui::PopStyleColor();
+}
+
+
+// ---------------------------------------------------------------------------
+// Placed lights (Point, Spot): the gizmo on a light, its marker
+// ---------------------------------------------------------------------------
+
+bool App::lightGizmoOn() const {
+    return gizmoActive() && lightGizmo_ >= 0 && size_t(lightGizmo_) < renderSettings_.lights.size() &&
+           renderSettings_.lights[size_t(lightGizmo_)].placed();
+}
+
+void App::putGizmoOnLight(int index) {
+    if (drag_ == Drag::Gizmo) return;
+    const bool placed = index >= 0 && size_t(index) < renderSettings_.lights.size() && renderSettings_.lights[size_t(index)].placed();
+    if (!placed) {
+        if (lightGizmoOn()) setGizmoMode(gizmo_.mode); // (back to the Part, in the same mode)
+        return;
+    }
+    if (!gizmoActive() || gizmo_.mode == GizmoMode::Scale) setGizmoMode(GizmoMode::Move);
+    else setGizmoMode(gizmo_.mode);
+    lightGizmo_ = index;
+    updateGizmoPivot();
+    const ViewLight& l = renderSettings_.lights[size_t(index)];
+    status_ = std::string(l.kind == ViewLight::Kind::Spot ? "Spot light" : "Point light") +
+              ": drag the arrows to move it" + (l.kind == ViewLight::Kind::Spot ? ", the rings (R) to aim it" : "") +
+              ". Q or W goes back to the Part";
+}
+
+int App::lightMarkerAt(float x, float y) const {
+    int best = -1;
+    float bestD = 11.0f * uiScale_; // (the marker's radius and a little more)
+    for (size_t i = 0; i < renderSettings_.lights.size(); ++i) {
+        const ViewLight& l = renderSettings_.lights[i];
+        ImVec2 p;
+        if (!l.placed() || !gizmoProject(l.position, p)) continue;
+        const float d = std::sqrt(dist2(p, ImVec2(x, y)));
+        if (d < bestD) bestD = d, best = int(i);
+    }
+    return best;
+}
+
+void App::echoLightGizmo(const char* what) {
+    const ViewLight& l = renderSettings_.lights[size_t(lightGizmo_)];
+    Args args;
+    args["light"] = double(lightGizmo_ + 1);
+    args["position"] = vecText(l.position);
+    args["range"] = double(l.range);
+    if (l.kind == ViewLight::Kind::Spot) {
+        args["yaw"] = double(l.yaw);
+        args["pitch"] = double(l.pitch);
+    }
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "%s: %s %d at (%.3g, %.3g, %.3g), range %.3g", what, viewLightKindName(l.kind), lightGizmo_ + 1,
+                  double(l.position.x), double(l.position.y), double(l.position.z), double(l.range));
+    status_ = buf;
+    consoleEcho("lights", args, {true, status_});
+}
+
+// Each placed light, while the Lights controls show or the Transform gizmo is on: a dot in its colour ringed dark and
+// light (it reads on any background), a Spot's short stroke the way it points, the one the gizmo is on ringed brighter.
+void App::drawLightMarkers() {
+    if (!gizmoActive() && ImGui::GetFrameCount() - lightsUiFrame_ > 2) return;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const CanvasRect cr = canvasRect();
+    dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
+    const float s = uiScale_;
+    for (size_t i = 0; i < renderSettings_.lights.size(); ++i) {
+        const ViewLight& l = renderSettings_.lights[i];
+        ImVec2 p;
+        if (!l.placed() || !gizmoProject(l.position, p)) continue;
+        const glm::vec3 c = linearToSrgb(glm::clamp(l.color, 0.0f, 1.0f));
+        const ImU32 fill = IM_COL32(int(c.x * 255.0f), int(c.y * 255.0f), int(c.z * 255.0f), 255);
+        if (l.kind == ViewLight::Kind::Spot) {
+            ImVec2 q;
+            const glm::vec3 aim = -viewLightDirection(l.yaw, l.pitch);
+            if (gizmoProject(l.position + aim * (gizmoWorldSize() * 0.6f), q)) {
+                dl->AddLine(p, q, IM_COL32(0, 0, 0, 160), 4.0f * s);
+                dl->AddLine(p, q, fill, 2.0f * s);
+            }
+        }
+        const bool on = lightGizmoOn() && int(i) == lightGizmo_;
+        dl->AddCircleFilled(p, 6.0f * s, fill, 20);
+        dl->AddCircle(p, 6.5f * s, IM_COL32(0, 0, 0, 200), 20, 1.5f * s);
+        dl->AddCircle(p, 8.0f * s, on ? IM_COL32(255, 220, 90, 255) : IM_COL32(255, 255, 255, 170), 20, (on ? 2.0f : 1.2f) * s);
+    }
+    dl->PopClipRect();
 }
 
 } // namespace sf
