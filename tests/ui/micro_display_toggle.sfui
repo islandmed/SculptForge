@@ -1,0 +1,24 @@
+# Micro in the right shelf shows or hides the micro level (default shown). Hidden: the surface under it is drawn and a
+# stroke on the micro level waits with a status note; the level is kept; shown again, strokes work.
+run new_sphere subdivisions=4
+orbit 30 -15
+# No micro level: no button.
+expect_not "Micro##view.micro"
+click "Geometry##tool.geometry"
+click "Geometry/Add Micro"
+expect_status "Added micro"
+expect_value show_micro == 1
+expect_value micro_step >= 0
+click "Micro##view.micro"
+expect_value show_micro == 0
+expect_value micro_step >= 0
+key b
+key s
+key t
+stroke 0.3 0.4 0.7 0.45
+expect_status Micro detail is hidden
+expect_value part0_undo_steps == 1
+click "Micro##view.micro"
+expect_value show_micro == 1
+stroke 0.3 0.4 0.7 0.45
+expect_value part0_undo_steps == 2

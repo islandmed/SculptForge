@@ -158,6 +158,15 @@ inline size_t strokeBacklogLimit(double dabSeconds, long fixed = -1, double back
     return limit;
 }
 
+// The queued work for a brush `radiusPx` wide: `tierSeconds` (the tier's stroke_backlog_ms) up to 120 px, rising to
+// twice it at 240 px and above. A large brush's dab is cheap on a fast GPU machine (RTX 3060, 450M scan): at 25 ms its
+// queue thinned to 7-8 dabs a stroke where 50 ms kept 12, and its lag p50 went from ~270 to ~1000 ms; small brushes
+// gain from the shorter queue (25 px: 68 -> 40 ms there, 91 -> 68 ms on the floor tier).
+inline double strokeBacklogSecondsFor(float radiusPx, double tierSeconds) {
+    const double t = std::clamp((double(radiusPx) - 120.0) / 120.0, 0.0, 1.0);
+    return tierSeconds * (1.0 + t);
+}
+
 // Dabs waiting to be placed.
 class DabQueue {
 public:

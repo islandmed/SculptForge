@@ -147,13 +147,13 @@ private:
     bool moved_ = false;
     bool keepOp_ = false;
     bool whole_ = false; // every vertex at full weight, one mirror (begin)
-    // A whole, unmasked turn of the base mesh also turns Mesh::localAxes (Local symmetry follows the Part): `axes0_` is
-    // what they were at begin; the step keeps it for undo.
-    bool turnsAxes_ = false;
+    // A whole, unmasked transform of the base mesh also moves Mesh::frame (the Part follows what moves it: Local symmetry's
+    // planes, a triplanar projection): `frame0_` is what it was at begin; the step keeps it for undo.
+    bool turnsFrame_ = false;
+    PartFrame frame0_;
     glm::vec3 centre_{0.0f};     // the mirror planes' point and axes (Local symmetry: the Part's centre and turn)
     glm::mat3 frame_{1.0f};
     bool turnedMirror_ = false;  // them not the world's (begin)
-    glm::mat3 axes0_{1.0f};
     Symmetry mirror_{false, false, false}; // as asked for in begin
     MeshTransform last_;                   // the last transform applied
 

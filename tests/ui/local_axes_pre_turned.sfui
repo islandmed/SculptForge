@@ -1,0 +1,77 @@
+# A head that is already turned (a file from before the axes were saved, an import): its axes are the world's, so Local symmetry mirrors
+# across the wrong planes. Set local axes puts them right (by command here, and the gizmo button's enabled state), projects keep them.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+input_style classic
+run new_head
+wait 0.3
+action transform.symmetry_local
+expect_value symmetry_local == 1
+brush_size 25
+run transform rotate=0,15,0
+run reset_local_axes
+wait 0.2
+action view.reset
+wait 0.3
+expect_value local_axes_turned == 0
+
+# The turn is told to Local symmetry: the matching feature gets the other stroke.
+run set_local_axes orient=0,15,0
+expect_value local_axes_turned == 1
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+remember masked set_axes_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+expect_value masked > $set_axes_eye_one*1.9
+expect_value masked < $set_axes_eye_one*2.1
+shot set_axes_eye
+key ctrl+z
+wait 0.2
+
+# Saved with the project and still right after reopening it.
+run save_project path=sf_ui_local_axes.sfproj
+run reset_local_axes
+expect_value local_axes_turned == 0
+run open path=sf_ui_local_axes.sfproj
+wait 0.5
+expect_value local_axes_turned == 1
+expect_value symmetry_local == 1
+action view.reset
+wait 0.3
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+remember masked reopened_eye_one
+expect_value masked > 0
+key ctrl+z
+wait 0.2
+key x
+hold ctrl
+stroke 0.30 0.38 0.36 0.38
+hold none
+wait 0.3
+expect_value masked > $reopened_eye_one*1.9
+expect_value masked < $reopened_eye_one*2.1
+shot reopened_eye
+key ctrl+z
+wait 0.2
+
+# The gizmo button: enabled once the gizmo is oriented to a surface (Alt+drag a ring turns the gizmo only).
+run reset_local_axes
+action tool.rotate
+click "Surface##gizmo.orient_surface"
+click "Transform##palette.transform"
+expect "Set local axes from gizmo##transform.set_local_axes"
+shot gizmo-button
+key escape

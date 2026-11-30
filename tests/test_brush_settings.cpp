@@ -40,6 +40,48 @@ TEST(brush_settings_switch_keeps_each_brush) {
     CHECK(brushSettingsKey("Standard", "Clay Slab") != standard);
 }
 
+// A project saved on Smooth (or a session begun there) loads Smooth's Size, Falloff, stroke and alpha as the live values:
+// the next brush picked must not start with Smooth's cursor and tip.
+TEST(brush_settings_smooth_spread_invariant) {
+    const std::string smooth = brushSettingsKey("Smooth"), clay = brushSettingsKey("Clay"), standard = brushSettingsKey("Standard");
+    BrushToolSettings live;
+    live.radiusPx = 240.0f;
+    live.focal = 0.7f;
+    live.strength = 0.4f;
+    live.stroke = StrokeType::Spray;
+    live.alphaName = "Pores";
+    { // reopened on Smooth: nothing else known
+        BrushSettingsStore store;
+        const BrushToolSettings c = store.switchBrush(smooth, clay, live);
+        CHECK(c.radiusPx == BrushToolSettings().radiusPx);
+        CHECK(c.focal == 0.0f);
+        CHECK(c.stroke == StrokeType::Dots);
+        CHECK(c.alphaName == "Round");
+        CHECK(c.strength == 0.4f); // (Intensity is the live one: Smooth keeps its own)
+        // and Smooth gets its own back
+        BrushToolSettings tuned = c;
+        tuned.radiusPx = 30.0f;
+        CHECK(store.switchBrush(clay, smooth, tuned) == live);
+    }
+    { // a brush used before Smooth: a new brush after it takes that brush's values, not Smooth's
+        BrushSettingsStore store;
+        BrushToolSettings st;
+        st.radiusPx = 50.0f;
+        st.alphaName = "Round";
+        store.switchBrush(smooth, standard, live);       // (session begins on Smooth)
+        store.switchBrush(standard, smooth, st);         // Standard left with `st`
+        const BrushToolSettings c = store.switchBrush(smooth, clay, live);
+        CHECK(c == st);
+    }
+    { // a brush that has its own values keeps them
+        BrushSettingsStore store;
+        BrushToolSettings own;
+        own.radiusPx = 77.0f;
+        store.switchBrush(clay, smooth, own);
+        CHECK(store.switchBrush(smooth, clay, live) == own);
+    }
+}
+
 TEST(brush_settings_share_size_and_intensity) {
     BrushSettingsStore store;
     store.shareSizeIntensity = true;
@@ -66,6 +108,7 @@ TEST(brush_settings_save_load_reset) {
     s.strength = 0.25f;
     s.focal = 0.5f;
     s.rgbIntensity = 0.3f;
+    s.paintBlend = uint8_t(BlendMode::Multiply);
     s.stroke = StrokeType::LazyMouse;
     s.lazyRadius = 80.0f;
     s.alphaName = "brick";
@@ -178,6 +221,32 @@ TEST(brush_settings_pen_pressure_per_brush) {
 
     // A reset gives the brush's shipped pen pressure back.
     CHECK(again.reset("builtin:Move").pressureSize == PenPressure::Off);
+}
+
+// Accumulate is each brush's own: on by default, a brush not used yet has its own (not the last brush's off), saved files keep it,
+// and a file from before it has none (on).
+TEST(brush_settings_accumulate_per_brush) {
+    BrushSettingsStore store;
+    BrushToolSettings clay;
+    CHECK(clay.accumulate && clay.toJson()["accumulate"].isNull()); // (on writes nothing: files stay as they were)
+    clay.accumulate = false;
+    CHECK(!clay.toJson()["accumulate"].asBool(true));
+    const BrushToolSettings other = store.switchBrush("builtin:Clay", "builtin:Inflate", clay);
+    CHECK(other.accumulate);                                  // (Inflate has not been used: its own, on)
+    const BrushToolSettings back = store.switchBrush("builtin:Inflate", "builtin:Clay", other);
+    CHECK(!back.accumulate);                                  // (Clay comes back as it was left)
+    store.store("builtin:Clay", clay);
+    BrushSettingsStore again;
+    again.applyJson(store.toJson());
+    BrushToolSettings got;
+    CHECK(again.savedFor("builtin:Clay", got) && !got.accumulate);
+    CHECK(again.reset("builtin:Clay").accumulate);
+    Json j;
+    std::string err;
+    CHECK(Json::parse(R"({"draw_size":50})", j, err));
+    BrushToolSettings old;
+    old.applyJson(j);
+    CHECK(old.accumulate);
 }
 
 // #122: a custom brush carries its pen pressure in its .sfbrush; older files (and Use global) write nothing.
@@ -320,4 +389,27 @@ TEST(path_stroke_alpha_angle_invariant) {
     Mesh turned = before.mesh;
     turned.positions = b;
     CHECK(geom::flippedFaces(before.mesh.positions, turned) == 0); // ...and tears nothing
+}
+
+TEST(brush_settings_paint_blend_is_per_brush) {
+    BrushToolSettings s;
+    s.paintBlend = kBrushBlendErase;
+    BrushToolSettings back;
+    back.applyJson(s.toJson());
+    CHECK(back.paintBlend == kBrushBlendErase);
+    // Normal is not written (files of other brushes stay as they were); an unknown id or a file from before reads as Normal.
+    CHECK(!BrushToolSettings{}.toJson().has("paint_blend"));
+    Json j = Json::object();
+    j.set("paint_blend", "sparkle");
+    BrushToolSettings odd;
+    odd.paintBlend = 3;
+    odd.applyJson(j);
+    CHECK(odd.paintBlend == 0);
+    // A brush set to Multiply keeps it; the next brush not used yet starts Normal (the mode never follows).
+    BrushSettingsStore store;
+    BrushToolSettings mult;
+    mult.paintBlend = uint8_t(BlendMode::Multiply);
+    const BrushToolSettings other = store.switchBrush("builtin:Paint", "builtin:Clay", mult);
+    CHECK(other.paintBlend == 0);
+    CHECK(store.switchBrush("builtin:Clay", "builtin:Paint", other).paintBlend == uint8_t(BlendMode::Multiply));
 }

@@ -1,0 +1,55 @@
+# The Face group brush (feat/face-group-paint-brush): pick it, drag over the model, and the triangles under the brush
+# join a new face group (the group colours turn on). One stroke is one undo step; Shift+click picks the group to paint
+# with, Alt+drag takes a group back, picking another brush leaves the mode; Esc leaves it too.
+run new_sphere subdivisions=5
+orbit 40 -20
+key f
+expect_value groups == 1
+action brush.facegroup
+expect_value facegroup_mode == 1
+expect_value show_facegroups == 1
+expect_value facegroup_new_per_stroke == 1
+expect_status "Face group brush"
+brush_size 60
+shot facegroup-brush-ready
+
+# A stroke across the middle: a new group, and the brush card shows its colour.
+stroke 0.25 0.5 0.75 0.5
+expect_value groups == 2
+expect_value facegroup_current == 1
+shot facegroup-brush-1
+
+# A second stroke makes a third group; each stroke is one undo step.
+stroke 0.25 0.7 0.75 0.7
+expect_value groups == 3
+key ctrl+z
+expect_value groups == 2
+key ctrl+z
+expect_value groups == 1
+key ctrl+shift+z
+key ctrl+shift+z
+expect_value groups == 3
+
+# Shift+click on the first stroke picks its group: the next stroke paints with it (no new group).
+hold shift
+stroke 0.5 0.5 0.5 0.5
+hold none
+expect_value facegroup_new_per_stroke == 0
+expect_value facegroup_current == 1
+stroke 0.25 0.3 0.75 0.3
+expect_value groups == 3
+shot facegroup-brush-picked
+
+# Alt+drag along the picked group takes it back, to the neighbour it touches.
+hold alt
+stroke 0.25 0.5 0.75 0.5
+hold none
+shot facegroup-brush-taken-back
+
+# The brush is a mode beside the brushes: another brush leaves it.
+action brush.clay
+expect_value facegroup_mode == 0
+action brush.facegroup
+expect_value facegroup_mode == 1
+key escape
+expect_value facegroup_mode == 0

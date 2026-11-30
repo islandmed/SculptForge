@@ -45,7 +45,7 @@ UiLayout standardLayout() {
     l.rightShelf = {"edit.undo",  "edit.redo",       "sep",
                     "view.frame", "widget.nav.move", "widget.nav.zoom", "widget.nav.rotate", "view.turntable",
                     "view.ortho", "view.floor_grid", "sep",
-                    "view.wire", "view.facegroups", "view.mask",       "view.vertexpaint",    "view.flat_shading", "sep",
+                    "view.wire", "view.facegroups", "view.mask",       "view.vertexpaint",    "view.micro", "view.flat_shading", "sep",
                     "part.solo", "view.splats"};
     l.bottomShelf = {"brush.standard", "brush.clay",    "brush.clayblock", "brush.sharpcrease", "brush.move",
                      "brush.smooth",   "brush.inflate", "brush.pinch",       "brush.flatten",     "brush.crease",
@@ -70,7 +70,7 @@ UiLayout standardLayout(int shellLayout) {
     l.rightShelf = {"edit.undo",  "edit.redo",       "sep",
                     "view.frame", "widget.nav.move", "widget.nav.zoom", "widget.nav.rotate", "view.turntable",
                     "view.ortho", "view.floor_grid", "sep",
-                    "view.wire", "view.facegroups", "view.mask",       "view.vertexpaint",    "view.flat_shading", "sep",
+                    "view.wire", "view.facegroups", "view.mask",       "view.vertexpaint",    "view.micro", "view.flat_shading", "sep",
                     "part.solo", "view.splats"};
     return l;
 }
@@ -79,6 +79,7 @@ Json toJson(const UiLayout& l) {
     Json j = Json::object();
     j.set("version", double(l.version));
     j.set("shelvesVisible", l.shelvesVisible);
+    if (l.shelvesHidden) j.set("shelvesHidden", double(l.shelvesHidden));
     j.set("paletteBarVisible", l.paletteBarVisible);
     j.set("leftHanded", l.leftHanded);
     j.set("leftTrayOpen", l.leftTrayOpen);
@@ -161,6 +162,7 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     auto flag = [&](const char* key, bool& v) { v = j[key].asBool(v); };
     auto number = [&](const char* key, float& v) { v = float(j[key].asNumber(v)); };
     flag("shelvesVisible", out.shelvesVisible);
+    out.shelvesHidden = int(j["shelvesHidden"].asNumber(0.0)) & 15;
     flag("paletteBarVisible", out.paletteBarVisible);
     flag("leftHanded", out.leftHanded);
     flag("leftTrayOpen", out.leftTrayOpen);
@@ -216,6 +218,12 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
         };
         after("widget.nav.rotate", {"view.turntable", "view.ortho", "view.floor_grid"});
         after("view.vertexpaint", {"view.flat_shading"});
+    }
+    // Version 6 added Micro (show or hide a micro level) after Paint in stored right shelves.
+    if (int(j["version"].asNumber(1)) < 6 && j["rightShelf"].isArray() &&
+        std::find(out.rightShelf.begin(), out.rightShelf.end(), "view.micro") == out.rightShelf.end()) {
+        const auto at = std::find(out.rightShelf.begin(), out.rightShelf.end(), "view.vertexpaint");
+        if (at != out.rightShelf.end()) out.rightShelf.insert(at + 1, "view.micro");
     }
     readStrings(j["bottomShelf"], out.bottomShelf);
     flag("consoleOpen", out.consoleOpen);

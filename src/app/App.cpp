@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
@@ -1073,7 +1074,6 @@ constexpr int kCaretTickMs = 530;      // a text field has the keyboard: redraw 
 constexpr double kAfterChangeSeconds = 0.25; // a poller changed something: draw for this long
 constexpr double kStrokeBudgetSeconds = 0.010; // a frame's share of placing a stroke's dabs; the rest waits for the next
 constexpr float kRightClickSlop = 4.0f;        // pixels a right press may move and still be a click (#22)
-constexpr double kStrokeBacklogSeconds = 0.05; // queued dabs beyond this much work are thinned (strokeTo)
 constexpr size_t kStrokeBacklogMinDabs = 4;    // ... but never fewer dabs than this waiting
 constexpr double kStrokeBacklogFloorSeconds = 0.15; // ... unless that is more than this much work (at least one)
 
@@ -2503,6 +2503,8 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         if (previewLod_ < 0 && pick(x, y, hit)) {
             if (maskMod) beginMaskStroke(x, y);
+            else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
+            else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
             else beginStroke(x, y, hit);
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
         } else if (blenderStyle()) {
@@ -2992,6 +2994,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Quad Remesh Guides off";
         return;
     }
+    if (key == SDLK_ESCAPE && faceGroupMode_ && drag_ != Drag::Stroke) { // the Face group brush off (PanelFaceGroupBrush.cpp)
+        leaveFaceGroup();
+        status_ = "Face group brush off";
+        return;
+    }
     if (key == SDLK_ESCAPE && polyMode_ && drag_ == Drag::None) { // Polygon mode off (PanelPolygon.cpp)
         setPolyMode(false);
         return;
@@ -3087,6 +3094,11 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
+        status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
+        drag_ = Drag::Orbit;
+        return;
+    }
     refreshSymmetryPivot(); // (local symmetry: the active Part's centre as the stroke starts)
     strokeBrush_ = activeBrush();
     strokeSlot_ = heldSlot(); // a Shift / Ctrl brush: its own Intensity (ModifierBrush.cpp)
@@ -3298,11 +3310,11 @@ void App::strokeTo(float x, float y) {
         x = lazy.x;
         y = lazy.y;
     }
-    if (strokeType_ == StrokeType::DragRect && !strokeMask_) { // mask strokes paint dots
+    if (strokeType_ == StrokeType::DragRect && !strokeMask_ && !strokeFaceGroup_) { // mask and face group strokes paint dots
         dragRectTo(x, y);
         return;
     }
-    if (strokeType_ == StrokeType::DragDot && !strokeMask_) {
+    if (strokeType_ == StrokeType::DragDot && !strokeMask_ && !strokeFaceGroup_) {
         dragDotTo(x, y);
         return;
     }
@@ -3344,7 +3356,7 @@ void App::strokeTo(float x, float y) {
     lastStrokePressure_ = p1;
     if (interactiveStrokes_) {
         // Too far behind the pointer: place every second waiting dab only (a wider spacing under load). The limit
-        // is in time, not dabs: what the last dabs cost says how many are kStrokeBacklogSeconds of work, and never
+        // is in time, not dabs: what the last dabs cost says how many are the tier's strokeBacklogMs of work, and never
         // fewer than kStrokeBacklogMinDabs. A light mesh places hundreds of dabs a frame, so a small brush moved
         // fast keeps its spacing (several input samples arrive before each frame); on a heavy mesh the brush stays
         // near the pointer (a floor of 24 dabs was a second of work behind it at 21M triangles, and releasing
@@ -3358,7 +3370,9 @@ void App::strokeTo(float x, float y) {
             const char* env = std::getenv("SF_BACKLOG_FLOOR_MS");
             return env && *env ? std::max(0.0, std::strtod(env, nullptr)) / 1000.0 : kStrokeBacklogFloorSeconds;
         }();
-        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, kStrokeBacklogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+        // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
+        const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
+        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
@@ -3525,6 +3539,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.strength = (st.brush == BrushType::Smooth ? st.smoothStrength : st.strength) * dabStrengthScale_;
     p.keepVolume = st.brush == BrushType::Smooth && st.smoothKeepVolume;
     p.groupBorders = st.brush == BrushType::Smooth && st.smoothGroupBorders;
+    p.accumulate = st.accumulate || st.recipe != nullptr; // (a custom brush's own engine has no such cap)
     p.pressure = st.pressureStrength ? pressure : 1.0f;
     p.invert = st.invert;
     p.frontFacesOnly = st.frontFacesOnly;
@@ -3544,6 +3559,10 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     if (st.mask) {
         p.strength = st.maskStrength;
         doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
+        return;
+    }
+    if (st.faceGroup) { // the Face group brush (PanelFaceGroupBrush.cpp); invert (Alt) takes the group's border back
+        faceGroupDab(doc_.sculptor, doc_.mesh, doc_.bvh, p, st.faceGroupId, st.invert, st.symmetry);
         return;
     }
     p.alpha = st.alpha;
@@ -3620,7 +3639,7 @@ void App::endStroke() {
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
     doc_.sculptor.microBaseFuse = false;
-    if (stampPlaced_ && !strokeMask_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
+    if (stampPlaced_ && !strokeMask_ && !strokeFaceGroup_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;
         if (strokeType_ == StrokeType::DragRect) dragRectTo(stampCursor_.x, stampCursor_.y, true);
         else if (strokeType_ == StrokeType::DragDot) dragDotTo(stampCursor_.x, stampCursor_.y, true);
@@ -3737,7 +3756,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
-        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" &&
+        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
         name != "viewport_shading" &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
@@ -3958,7 +3977,7 @@ void App::processPendingFiles() {
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}});
+            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
             if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
@@ -4015,6 +4034,8 @@ void App::syncScene() {
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().glass = s.glass;
+        scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
     }
@@ -4168,14 +4189,16 @@ void App::drawUi() {
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
     drawGizmo(); // Transform gizmo handles and panel (Gizmo.cpp)
     drawQRemeshGuides(); // QRemesh Guides curves (PanelRetopo.cpp)
+    syncFaceGroupMode(); // (a brush picked another way leaves the Face group brush)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)
     drawPolyOverlay();   // Polygon mode: the selected points / edges / faces (PanelPolygon.cpp)
+    drawFromMaskPreview(); // the faces From Mask would take, while its button is hovered (PanelFaceGroups.cpp)
     drawUvEditorOverlay(); // UV seams on the model, the Seam tool's cursor (PanelUvEditor.cpp)
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
-    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, guidesMode_ ? 1 : 0};
+    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};
     if (brushNow != drawModesBrush_) {
         if (drawModesBrush_[0] >= 0 && drag_ != Drag::Tube && drag_ != Drag::Insert) leaveDrawModesStatus();
         drawModesBrush_ = brushNow;
@@ -5709,7 +5732,10 @@ void App::drawBrushCursor() {
                 : shownBrush == BrushType::Smooth    ? IM_COL32(120, 200, 255, 200)
                 : inverted                         ? IM_COL32(255, 110, 110, 200)
                                                    : IM_COL32(255, 190, 120, 200);
-    if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
+    if (!masking && faceGroupMode_) { // Face group brush: ring in the group's colour (the next group's, or the picked one)
+        const glm::vec3 gc = linearToSrgb(facegroupColor(drag_ == Drag::Stroke && strokeFaceGroup_ ? strokeFaceGroupId_ : faceGroupShown()));
+        col = ImGui::GetColorU32(ImVec4(gc.x, gc.y, gc.z, 0.95f));
+    } else if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
         const glm::vec3 pc = linearToSrgb(inverted ? glm::vec3(1.0f) : doc_.paintColor);
         col = ImGui::GetColorU32(ImVec4(pc.x, pc.y, pc.z, 0.9f));
     }
@@ -5743,7 +5769,14 @@ void App::drawBrushCursor() {
     // Options that are easy to leave on and then wonder why Smooth and the other brushes do nothing (Front faces only skips the
     // inner side of a thin Part, #bug-reports; Smooth face group borders only moves nothing on a mesh without borders and is saved
     // with the scene; Shift in Paint mode smooths the colour, not the shape): say so by the cursor while it applies.
-    frontFacesTagShown_ = frontFacesOnly_ && !masking && !sizeRingPreview_;
+    // Front faces only: the tag shows for about 2 s when the option is switched on (not at the start, not on every stroke),
+    // then fades; the Brush palette keeps saying it is on.
+    const double tagNow = ImGui::GetTime();
+    if (frontFacesOnly_ && frontFacesSeen_ == 0) frontFacesTagUntil_ = tagNow + 2.0;
+    frontFacesSeen_ = frontFacesOnly_ ? 1 : 0;
+    const float frontTagFade = std::clamp(float((frontFacesTagUntil_ - tagNow) / 0.5), 0.0f, 1.0f); // 1 until the last half second
+    frontFacesTagShown_ = frontFacesOnly_ && frontTagFade > 0.0f && !masking && !sizeRingPreview_;
+    if (frontFacesTagShown_) redrawIn(0.05); // (a frame for the fade, asleep or not)
     smoothBordersTagShown_ = smoothGroupBorders_ && shownBrush == BrushType::Smooth && !doc_.mesh.hasFaceGroups() && !masking &&
                              !sizeRingPreview_;
     smoothColourTagShown_ = paintMode_ && shownBrush == BrushType::Smooth && !masking && !sizeRingPreview_;
@@ -5751,14 +5784,16 @@ void App::drawBrushCursor() {
                            smoothBordersTagShown_ ? tr("Smooth face group borders only") : nullptr,
                            smoothColourTagShown_ ? tr("Shift smooths the colour; Sculpt mode smooths the shape") : nullptr};
     float tagY = c.y + r + 6.0f * uiScale_;
-    for (const char* label : tags) {
+    for (int ti = 0; ti < 3; ++ti) {
+        const char* label = tags[ti];
         if (!label) continue;
+        const float fade = ti == 0 ? frontTagFade : 1.0f;
         const ImVec2 size = ImGui::CalcTextSize(label);
         const float pad = 3.0f * uiScale_;
         const ImVec2 at0(c.x - size.x * 0.5f, tagY);
         dl->AddRectFilled(ImVec2(at0.x - pad, at0.y - pad), ImVec2(at0.x + size.x + pad, at0.y + size.y + pad),
-                          IM_COL32(20, 20, 24, 190), 3.0f * uiScale_);
-        dl->AddText(at0, IM_COL32(255, 210, 130, 255), label);
+                          IM_COL32(20, 20, 24, int(190.0f * fade)), 3.0f * uiScale_);
+        dl->AddText(at0, IM_COL32(255, 210, 130, int(255.0f * fade)), label);
         tagY += size.y + 2.0f * pad + 2.0f * uiScale_;
     }
     if (!sizeRingPreview_) drawPrecisionCursor(dl, c, r, col); // Steady Stroke's string, the precision drag, the size in mm (Precision.cpp; the pop-up shows the size itself)
