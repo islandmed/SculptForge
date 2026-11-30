@@ -2342,22 +2342,23 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     s.uvsWanted = wantUvs;
     s.uvsLost = uvsExist && !textured;
     if (s.uvsLost) SDL_Log("Texture not shown: %zu triangles need %zu UV texels, past this GPU's limits (texture buffer %d texels)", drawn, drawn * 3, maxTexels);
-    std::vector<uint32_t> drawnTris(groups || textured ? drawn : 0);
-    if (!drawnTris.empty()) poolFor(nc, [&](size_t c0, size_t c1) {
+    // The drawn triangles in draw order are kept only for the UVs (and the normal map's tangents); the groups are read as the
+    // order is walked: a copy of the order the size of the mesh (112 MB on Lucy 28M) is not made for them.
+    std::vector<uint32_t> drawnTris(textured ? drawn : 0);
+    visibleGroups_.resize(groups ? drawn : 0);
+    if (textured || groups) poolFor(nc, [&](size_t c0, size_t c1) {
         for (size_t c = c0; c < c1; ++c) {
-            uint32_t* out = drawnTris.data() + s.primBase[c];
             if (s.drawCount[c] == 0) continue; // (nothing drawn: hidden, or drawn by a patch)
+            size_t at = s.primBase[c];
             for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
                 const uint32_t t = s.order.triangle(uint32_t(c), i);
-                if (!hidden || !mesh.hidden[t]) *out++ = t;
+                if (hidden && mesh.hidden[t]) continue;
+                if (textured) drawnTris[at] = t;
+                if (groups) visibleGroups_[at] = overlay ? s.overlay->colors[t] : mesh.facegroups[t];
+                ++at;
             }
         }
     }, 16);
-    visibleGroups_.resize(groups ? drawn : 0);
-    if (groups)
-        poolFor(drawn, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) visibleGroups_[i] = overlay ? s.overlay->colors[drawnTris[i]] : mesh.facegroups[drawnTris[i]];
-        }, 1 << 16);
     s.hasGroups = groups && !visibleGroups_.empty() && visibleGroups_.size() <= size_t(std::max(maxTexels, 0));
     std::vector<uint32_t>().swap(s.groupChunk); // (built again by the next updateGroups)
     s.overlayColors = overlay && s.hasGroups;
@@ -2455,11 +2456,17 @@ bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
                 s.groupChunk[chunk] = s.primBase[c] + i;
             }
     }
+    // The chunks the changed triangles are in (a flag per chunk, not a sort: a big brush changes millions of triangles a frame).
+    static thread_local std::vector<uint8_t> marked;
     static thread_local std::vector<uint32_t> changed;
-    changed.assign(mesh.groupChanged.begin(), mesh.groupChanged.end());
-    for (uint32_t& t : changed) t /= kChunk;
-    std::sort(changed.begin(), changed.end());
-    changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
+    marked.assign(chunks, 0);
+    for (uint32_t t : mesh.groupChanged) {
+        if (t / kChunk >= chunks) return false;
+        marked[t / kChunk] = 1;
+    }
+    changed.clear();
+    for (size_t c = 0; c < chunks; ++c)
+        if (marked[c]) changed.push_back(uint32_t(c));
     const size_t bytesPerId = s.groupsSmall ? 2 : 4;
     static thread_local std::vector<uint8_t> staging;
     staging.clear();
@@ -2481,10 +2488,14 @@ bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
     }
     if (staging.empty()) return true;
     upload_.stage(staging.data(), staging.size()); // (render/BufferUpload.h: copies on the GPU where BufferSubData loses the device)
+    // One copy per run of changed chunks that follow each other on the GPU too (a big brush changes thousands of them).
+    auto chunkCount = [&](uint32_t chunk) { return size_t(std::min<size_t>(kChunk, nt - size_t(chunk) * kChunk)); };
     size_t from = 0;
-    for (uint32_t chunk : changed) {
-        const uint32_t count = uint32_t(std::min<size_t>(kChunk, nt - size_t(chunk) * kChunk));
-        upload_.copy(s.groupData, from, size_t(s.groupChunk[chunk]) * bytesPerId, count * bytesPerId);
+    for (size_t k = 0; k < changed.size();) {
+        const size_t dst = s.groupChunk[changed[k]];
+        size_t count = chunkCount(changed[k]);
+        for (++k; k < changed.size() && s.groupChunk[changed[k]] == dst + count; ++k) count += chunkCount(changed[k]);
+        upload_.copy(s.groupData, from, dst * bytesPerId, count * bytesPerId);
         from += count * bytesPerId;
     }
     BufferUpload::done();

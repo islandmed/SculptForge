@@ -298,9 +298,9 @@ size_t faceGroupDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabPar
         for (size_t i = 0; i < mine.size(); ++i)
             if (take[i] != kUnassigned) set(mine[i], take[i]);
     }
-    // A micro level's renderer re-sends its base triangles' records whole; so does a big change (a renderer sends a few
-    // thousand triangles' groups, not a share of the mesh).
-    if (changed && (mesh.micro || mesh.groupChanged.size() > std::max<size_t>(4096, mesh.triangleCount() / 16))) {
+    // A micro level's renderer re-sends its base triangles' records whole; so does a change of a quarter of the mesh (the
+    // renderer sends the changed chunks of groups: a few MB for a big brush on Lucy 28M, far less than the whole data).
+    if (changed && (mesh.micro || mesh.groupChanged.size() > std::max<size_t>(4096, mesh.triangleCount() / 4))) {
         mesh.facesDirty = true;
         mesh.groupChanged.clear();
     }
