@@ -1,3 +1,10 @@
+# Testers: Windows on ARM (Snapdragon), big meshes without a driver crash
+Needs a Windows 11 laptop with a Snapdragon (ARM) CPU; its OpenGL is Microsoft's "OpenGL Compatibility Pack". Before this fix, orbiting a mesh of a million triangles could lose the graphics device and crash.
+- Start SculptForge, **Help > Copy log to clipboard**, and find the lines "OpenGL ... on ..." and "Driver setting: GALLIUM_THREAD=0 (for Mesa over D3D12)". Paste both to us (if the second is missing, tell us your laptop model).
+- **Sphere**, then **Add Level** (Ctrl+D) until it has a million triangles or more. Orbit fast for a minute, zoom in and out, switch **Wire** on and off. Good: no crash, no black or frozen view.
+- Sculpt 20 strokes with Clay and Standard, then **Tool > Geometry > Add Micro** and 10 more strokes. Good: every stroke shows, no crash.
+- Tell us how orbiting feels (smooth, a little slow, very slow) next to a smaller mesh.
+
 # Testers: Focus Detail on Windows (very dense Micro levels streamed from disk)
 Needs a real Windows 10 or 11 PC (the automated tests run on CI machines without a real graphics card). An SSD helps but isn't required. Tell us how much RAM you have; 16 GB or more is best.
 - Start from a head (**File > New from Starter Mesh...**, or your own head scan). Press **Add Level** (Ctrl+D) until it has about 60,000 triangles or more, then press **Tool > Geometry > Add Micro** until the panel says "Streamed: full detail loads where you look and sculpt" (about 300 million micro triangles). How long did that take, and did the app stay responsive?

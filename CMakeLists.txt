@@ -79,6 +79,7 @@ add_library(sculptforge_core STATIC
   src/core/Benchmark.cpp
   src/core/BenchPack.cpp
   src/core/HardwareProfile.cpp
+  src/core/DriverEnv.cpp
   src/core/FrameGovernor.cpp
   src/core/PerfTrace.cpp
   src/core/TierConfig.cpp

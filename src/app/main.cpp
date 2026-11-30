@@ -17,6 +17,7 @@
 #include "core/UpdateCheck.h"
 #include "core/Benchmark.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/Utf8Path.h"
 #include "core/ExitWatchdog.h"
 #include "core/Wavelet.h"
@@ -515,6 +516,7 @@ static void androidEnvironment() {
 #endif
 
 int main(int argc, char** argv) {
+    sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();
 #endif
