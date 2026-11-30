@@ -194,7 +194,7 @@
 //                            viewport_cursor (the system cursor: 0 arrow, 1 text, 7 hand, 100 crosshair; #73),
 //                            panel_drag_scrolls (left / middle drags that scrolled a panel, #100), panel_drag_scroll_y,
 //                            drag_cursor (the same, at the end of the last button_drag, before letting go; #88),
-//                            smooth_keep_volume (Brush > Smooth keeps volume), stroke_keep_volume (1 when Smooth
+//                            accumulate (Brush > Accumulate, this brush's own), smooth_keep_volume (Brush > Smooth keeps volume), stroke_keep_volume (1 when Smooth
 //                            dabs keep the volume now: the option, flipped by letting go of Shift mid-stroke),
 //                            smooth_group_borders (Brush > Smooth face group borders only, #81),
 //                            moved_out (summed movement along the snapshot's normals: > 0 out, < 0 in),
@@ -1119,6 +1119,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     // classic feel (Input.cpp): the intensities and Falloff as shown (0-100, -100..100).
     if (name == "z_intensity") return std::round(app_.strength_ * 100.0f);
+    if (name == "accumulate") return app_.accumulate_ ? 1.0 : 0.0;
     if (name == "smooth_keep_volume") return app_.smoothKeepVolume_ ? 1.0 : 0.0;
     if (name == "smooth_group_borders") return app_.smoothGroupBorders_ ? 1.0 : 0.0;
     if (name == "stroke_keep_volume") return app_.dabSettings().smoothKeepVolume ? 1.0 : 0.0; // (Smooth's dabs)

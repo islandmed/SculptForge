@@ -2457,6 +2457,9 @@ constexpr Entry kFrench[] = {
     // --- Palettes.cpp (tools/i18n/coverage.py) ---
     {"Brushes subtract instead of add. Holding Alt flips it for one stroke.",
      "Les pinceaux soustraient au lieu d'ajouter. Maintenir Alt l'inverse pour un trait."},
+    {"Accumulate", "Accumuler"},
+    {"This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing or a second pass over the same spot leaves what one dab would. On (the default): strokes pile up as before. Only for the brushes that build on the surface.",
+     "Interrupteur propre à ce pinceau. Désactivé : au sein d'un trait, un point se déplace au maximum d'autant qu'une seule touche le déplacerait, de sorte qu'un croisement ou un second passage au même endroit laisse ce qu'une seule touche laisserait. Activé (par défaut) : les traits s'accumulent comme auparavant. Uniquement pour les pinceaux qui construisent sur la surface."},
     {"Connected only", "Connecté uniquement"},
     {"Lock plane", "Verrouiller le plan"},
     {"Crisp edge", "Bord net"},

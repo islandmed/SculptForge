@@ -2364,6 +2364,9 @@ constexpr Entry kRussian[] = {
     // --- Palettes.cpp (tools/i18n/coverage.py) ---
     {"Brushes subtract instead of add. Holding Alt flips it for one stroke.",
      "Кисти вычитают вместо добавления. Удерживание Alt инвертирует действие на один мазок."},
+    {"Accumulate", "Накапливать"},
+    {"This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing or a second pass over the same spot leaves what one dab would. On (the default): strokes pile up as before. Only for the brushes that build on the surface.",
+     "Собственный переключатель этой кисти. Выкл.: в пределах одного штриха точка смещается максимум настолько, насколько ее смещает одно касание, поэтому пересечение или повторный проход по тому же месту оставляет результат одного касания. Вкл. (по умолчанию): штрихи наслаиваются, как и раньше. Только для кистей, наращивающих поверхность."},
     {"Connected only", "Только связные"},
     {"Lock plane", "Блокировать плоскость"},
     {"Crisp edge", "Четкое ребро"},

@@ -1939,6 +1939,9 @@ constexpr Entry kSimplifiedChinese[] = {
     // --- Palettes.cpp (tools/i18n/coverage.py) ---
     {"Brushes subtract instead of add. Holding Alt flips it for one stroke.",
      "笔刷改为减去而非增加。按住 Alt 可在单一笔触中反转。"},
+    {"Accumulate", "累积"},
+    {"This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing or a second pass over the same spot leaves what one dab would. On (the default): strokes pile up as before. Only for the brushes that build on the surface.",
+     "此笔刷的独立开关。关闭：在单次笔画内，点的移动距离最多不超过单次点印所移动的距离，因此在同一位置交叉或再次经过同一位置只会保留单次点印的效果。开启（默认）：笔画会像之前一样堆叠累积。仅适用于在表面建立结构的笔刷。"},
     {"Connected only", "仅限相连"},
     {"Lock plane", "锁定平面"},
     {"Crisp edge", "锐利边缘"},

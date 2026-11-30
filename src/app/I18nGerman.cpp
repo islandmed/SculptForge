@@ -2428,6 +2428,9 @@ constexpr Entry kGerman[] = {
     // --- Palettes.cpp (tools/i18n/coverage.py) ---
     {"Brushes subtract instead of add. Holding Alt flips it for one stroke.",
      "Pinsel subtrahieren statt hinzuzufügen. Halten von Alt kehrt dies für einen Strich um."},
+    {"Accumulate", "Akkumulieren"},
+    {"This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing or a second pass over the same spot leaves what one dab would. On (the default): strokes pile up as before. Only for the brushes that build on the surface.",
+     "Eigener Schalter dieses Pinsels. Aus: Innerhalb eines Strichs bewegt sich ein Punkt maximal so weit, wie ihn ein einzelner Tupfer bewegt, sodass ein Kreuzen oder ein zweiter Durchgang über dieselbe Stelle das hinterlässt, was ein einzelner Tupfer hinterlassen würde. Ein (Standard): Striche häufen sich wie zuvor an. Nur für Pinsel, die auf der Oberfläche aufbauen."},
     {"Connected only", "Nur Verbundene"},
     {"Lock plane", "Ebene sperren"},
     {"Crisp edge", "Scharfe Kante"},

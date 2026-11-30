@@ -239,6 +239,20 @@ Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases 
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
 
+### Accumulate
+
+**Sculpt > Brush > Accumulate** is each brush's own switch for what a stroke does where it crosses itself or turns
+back. On, the default and how every brush has always worked, the stroke piles up: go over a spot twice and it is raised
+(or cut) about twice as much. Off, a point moves within one stroke at most as far as the strongest single dab moves
+it, so a loop, a crossing or a pass back over the same spot leaves what one dab would. Lift the pen and the next
+stroke starts over, so a second stroke still builds on the first.
+
+It is there for the brushes that build on the surface: **Draw**, **Clay**, **Inflate**, **Crease**, **Pinch** and
+**Sharp Crease**. The others have no such switch (the grab brushes follow the stroke, **Smooth** settles
+by itself, **Layer** already stops at one height, **Clay Block** builds its flat slab whole), and neither do custom brushes. The setting belongs to the brush: it
+is remembered per brush and **Save Brush Settings** keeps it. With dynamic topology or on a micro level the brush
+accumulates as before.
+
 ## Modifier keys while sculpting
 
 | Hold | Effect |

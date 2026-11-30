@@ -2117,6 +2117,9 @@ constexpr Entry kKorean[] = {
     // --- Palettes.cpp (tools/i18n/coverage.py) ---
     {"Brushes subtract instead of add. Holding Alt flips it for one stroke.",
      "브러시가 추가하는 대신 깎아냅니다. Alt를 누르고 있으면 단일 스트로크 동안 반전됩니다."},
+    {"Accumulate", "누적"},
+    {"This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing or a second pass over the same spot leaves what one dab would. On (the default): strokes pile up as before. Only for the brushes that build on the surface.",
+     "이 브러시 전용 스위치입니다. 끄기: 한 번의 스트로크 내에서 점은 최대 한 번의 탭으로 이동하는 만큼만 이동하므로, 같은 지점을 교차하거나 다시 지나가도 한 번의 탭에 해당하는 결과만 남습니다. 켜기(기본값): 이전처럼 스트로크가 누적됩니다. 표면 위에 형태를 쌓는 브러시에만 적용됩니다."},
     {"Connected only", "연결된 부분만"},
     {"Lock plane", "평면 잠금"},
     {"Crisp edge", "선명한 가장자리"},

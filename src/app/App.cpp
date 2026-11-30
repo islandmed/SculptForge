@@ -3508,6 +3508,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.strength = (st.brush == BrushType::Smooth ? st.smoothStrength : st.strength) * dabStrengthScale_;
     p.keepVolume = st.brush == BrushType::Smooth && st.smoothKeepVolume;
     p.groupBorders = st.brush == BrushType::Smooth && st.smoothGroupBorders;
+    p.accumulate = st.accumulate || st.recipe != nullptr; // (a custom brush's own engine has no such cap)
     p.pressure = st.pressureStrength ? pressure : 1.0f;
     p.invert = st.invert;
     p.frontFacesOnly = st.frontFacesOnly;
