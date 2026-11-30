@@ -89,7 +89,7 @@ All the arrays' copies in a project show up to 100 million triangles together; p
 are shown, exports write those (and their message says how many), and **Apply** and **Merge** ask for a lower count.
 
 A Part that is glass draws each copy as its own glass, which costs more than an ordinary copy, so the view draws up to 64
-copies (fewer for a dense Part, about 20 million triangles in all) as glass and shows the rest solid; the panel says how
+copies (fewer for a dense Part, about 16 million triangles in all) as glass and shows the rest solid; the panel says how
 many. Exports, **Apply** and **Merge** still use every item.
 
 Every change is one undo step; drag a slider and the copies follow, then it is recorded when you let go.

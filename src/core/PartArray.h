@@ -35,7 +35,7 @@ constexpr uint64_t kMaxArrayTriangles = 100'000'000;
 // p99 110 ms), so it is at most kMaxArrayGlassItems, and fewer while their triangles pass kGlassArrayTriangles. The copies
 // past it are drawn solid, in the normal pass; exports, Apply and Merge keep every item.
 constexpr int kMaxArrayGlassItems = 64;
-constexpr uint64_t kGlassArrayTriangles = 20'000'000;
+constexpr uint64_t kGlassArrayTriangles = 16'000'000;
 // Most triangles Apply > Merge makes: one real mesh, unlike the copies the view draws from one (a lower limit).
 constexpr uint64_t kMaxArrayMergeTriangles = 40'000'000;
 
