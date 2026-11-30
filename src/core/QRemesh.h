@@ -72,8 +72,8 @@ struct QRemeshOptions {
     // distance to the sculpt. Costs a closest-point query per vertex of both.
     bool measureQuality = true;
     // Fuse Overlapping Pieces: pieces that cross or sit inside one another (a kitbash) first become one closed surface
-    // (a Voxel Remesh of just those pieces, finer than the quads), so the result has no faces inside it. Pieces that
-    // overlap nothing are remeshed as they are.
+    // (their exact boolean union, so the seams stay crisp; voxels for a piece that isn't closed), so the result has no
+    // faces inside it. Pieces that overlap nothing are remeshed as they are.
     bool fuseOverlapping = false;
 };
 

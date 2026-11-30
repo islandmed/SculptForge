@@ -9,6 +9,7 @@
 #include "core/QRemesh.h"
 
 #include "core/FaceGroups.h"
+#include "core/MeshBoolean.h"
 #include "core/Parallel.h"
 #include "core/QRemeshInternal.h"
 #include "core/SurfaceQuery.h"
@@ -1774,10 +1775,67 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
 
 }
 
-// Fuse Overlapping Pieces: the pieces of `source` that cross or sit inside one another become one closed surface (a
-// Voxel Remesh of just those pieces, its voxels a quarter of the wanted quad edge), the others are left as they are.
-// Two pieces overlap when an edge of one crosses a triangle of the other, or one lies inside the other. `fused`: how
-// many pieces went into a fused surface (0: nothing overlapped, `out` untouched).
+// Folded polygons (two sharing an edge face more than 120 degrees apart) where fused pieces leave a corner narrower than a
+// quad: the vertices around each fold move to the middle of their neighbours, a ring at a time, until none is left (the
+// corner is smaller than a quad, so the shape moves less than one). Returns the folds left (0 unless it gave up).
+size_t unfoldCorners(Mesh& m) {
+    const size_t nt = m.triangles.size(), nv = m.positions.size();
+    std::vector<std::vector<uint32_t>> nbr(nv);
+    std::unordered_map<uint64_t, std::vector<uint32_t>> faces;
+    for (uint32_t t = 0; t < nt; ++t)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = m.triangles[t][k], b = m.triangles[t][(k + 1) % 3];
+            faces[edgeKey(a, b)].push_back(t);
+            nbr[a].push_back(b);
+        }
+    auto folds = [&](std::vector<uint8_t>* at) {
+        std::vector<vec3> n(nt);
+        for (uint32_t t = 0; t < nt; ++t) {
+            const glm::uvec3 a = m.triangles[t];
+            n[t] = glm::cross(m.positions[a.y] - m.positions[a.x], m.positions[a.z] - m.positions[a.x]);
+        }
+        for (uint32_t t = 0; t < nt; ++t)
+            if (const uint32_t u = m.quadPartnerAt(t); u != Mesh::kNoQuad && u > t) n[t] = n[u] = n[t] + n[u];
+        size_t count = 0;
+        for (const auto& [key, f] : faces) {
+            if (f.size() != 2) continue;
+            const float la = glm::length(n[f[0]]), lb = glm::length(n[f[1]]);
+            if (!(la > 0.0f && lb > 0.0f) || glm::dot(n[f[0]], n[f[1]]) < -0.5f * la * lb) {
+                ++count;
+                if (at) at[0][uint32_t(key >> 32)] = at[0][uint32_t(key & 0xffffffffu)] = 1;
+            }
+        }
+        return count;
+    };
+    std::vector<uint8_t> moving(nv, 0);
+    size_t left = folds(&moving);
+    for (int round = 0; left > 0 && round < 30; ++round) {
+        std::vector<uint8_t> grown = moving; // the region grows a ring every few rounds that don't settle it
+        if (round % 3 == 2)
+            for (uint32_t v = 0; v < nv; ++v)
+                if (moving[v]) for (uint32_t w : nbr[v]) grown[w] = 1;
+        moving = grown;
+        for (int it = 0; it < 4; ++it) {
+            std::vector<vec3> next = m.positions;
+            for (uint32_t v = 0; v < nv; ++v) {
+                if (!moving[v] || nbr[v].empty()) continue;
+                vec3 c(0.0f);
+                for (uint32_t w : nbr[v]) c += m.positions[w];
+                next[v] = c / float(nbr[v].size());
+            }
+            m.positions = std::move(next);
+        }
+        std::vector<uint8_t> more(nv, 0);
+        left = folds(&more);
+        for (uint32_t v = 0; v < nv; ++v) moving[v] |= more[v];
+    }
+    return left;
+}
+
+// Fuse Overlapping Pieces: the pieces of `source` that cross or sit inside one another become one closed surface (their
+// exact boolean union; the voxel union for a piece that isn't closed), the others are left as they are. Two pieces
+// overlap when an edge of one crosses a triangle of the other, or one lies inside the other. `fused`: how many pieces
+// went into a fused surface (0: nothing overlapped, `out` untouched).
 bool fuseOverlappingPieces(const Mesh& source, int targetQuads, bool keepGroups, Mesh& out, size_t& fused,
                            std::string& error, const std::function<bool(float)>& progress) {
     fused = 0;
@@ -1855,25 +1913,56 @@ bool fuseOverlappingPieces(const Mesh& source, int targetQuads, bool keepGroups,
     for (size_t p = 0; p < count; ++p) fused += overlaps[p];
     if (fused == 0) return true;
 
-    const Mesh together = extractTriangles(source, inFused);
+    // Each group of overlapping pieces: the exact boolean union, one piece after another, so the seams where they meet
+    // stay crisp edges (Keep Hard Edges puts a loop on them) and every other triangle is the piece's own. A piece that
+    // isn't closed or intersects itself goes the voxel way instead (booleanMeshes), its voxels a quarter of a quad edge.
     const float edge = float(std::sqrt(area / double(std::max(targetQuads, 1))));
-    const vec3 ext = together.bounds().extent();
-    const float longest = std::max({ext.x, ext.y, ext.z});
-    const int resolution = std::clamp(int(std::ceil(4.0f * longest / std::max(edge, 1e-30f))), 64, 1024);
-    std::string err;
-    const Mesh shell = voxelRemesh(together, resolution, &err, [&](float f) { return !progress || progress(0.5f + 0.5f * f); },
-                             false, keepGroups);
-    if (shell.triangleCount() == 0) {
-        error = "Quad Remesh (Fuse Overlapping Pieces): " + (err.empty() ? std::string("the fused surface is empty") : err);
-        return false;
+    std::vector<std::vector<uint32_t>> members(count);
+    for (uint32_t p = 0; p < count; ++p)
+        if (overlaps[p]) members[cluster.find(p)].push_back(p);
+    auto pieceMesh = [&](uint32_t p) {
+        std::vector<uint8_t> keep(nt, 0);
+        for (uint32_t t : tris[p]) keep[t] = 1;
+        return extractTriangles(source, keep);
+    };
+    Mesh shell;
+    size_t step = 0;
+    for (const std::vector<uint32_t>& group : members) {
+        if (group.empty()) continue;
+        Mesh acc = pieceMesh(group[0]);
+        for (size_t k = 1; k < group.size(); ++k) {
+            if (progress && !progress(0.5f + 0.5f * float(++step) / float(fused))) return false;
+            const Mesh next = pieceMesh(group[k]);
+            AABB both = acc.bounds();
+            both.expand(next.bounds());
+            const vec3 ext = both.extent();
+            BooleanOptions bo;
+            bo.voxelResolution = std::clamp(int(std::ceil(4.0f * std::max({ext.x, ext.y, ext.z}) / std::max(edge, 1e-30f))), 64, 512);
+            Mesh joined;
+            std::string err;
+            if (!booleanMeshes(acc, next, BooleanOp::Union, joined, err, bo)) {
+                error = "Quad Remesh (Fuse Overlapping Pieces): " + err;
+                return false;
+            }
+            acc = std::move(joined);
+        }
+        const uint32_t base = uint32_t(shell.positions.size());
+        shell.positions.insert(shell.positions.end(), acc.positions.begin(), acc.positions.end());
+        for (const glm::uvec3& t : acc.triangles) shell.triangles.push_back(t + glm::uvec3(base));
+        if (keepGroups)
+            for (uint32_t t = 0; t < acc.triangles.size(); ++t) shell.facegroups.push_back(acc.facegroupAt(t));
     }
+    if (!keepGroups) shell.facegroups.clear();
+    // Mask and paint from the pieces as they were (the union keeps neither everywhere).
+    const Mesh together = extractTriangles(source, inFused);
+    if (together.hasMask() || together.hasColors()) transferRemeshPaint(together, shell);
     for (uint8_t& k : inFused) k = !k;
     const Mesh rest = extractTriangles(source, inFused); // the pieces that overlap nothing, as they are
     // A plain mesh of the two (positions, mask, paint and, for Follow Face Groups, the groups): all qremesh reads.
     const bool mask = rest.hasMask() || shell.hasMask(), colors = rest.hasColors() || shell.hasColors(),
                groups = keepGroups && (rest.hasFaceGroups() || shell.hasFaceGroups());
     out = Mesh();
-    for (const Mesh* m : {&rest, &shell}) {
+    for (const Mesh* m : {&rest, static_cast<const Mesh*>(&shell)}) {
         const uint32_t base = uint32_t(out.positions.size());
         out.positions.insert(out.positions.end(), m->positions.begin(), m->positions.end());
         for (const glm::uvec3& t : m->triangles) out.triangles.push_back(t + glm::uvec3(base));
@@ -1939,6 +2028,10 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             QRemeshStats fusedStats;
             const bool ok = qremesh(fused, rest, out, error, [&](float f) { return !progress || progress(0.2f + 0.8f * f); },
                                     &fusedStats);
+            if (ok) {
+                unfoldCorners(out);
+                out.recomputeAllNormals();
+            }
             fusedStats.fusedPieces = count;
             fusedStats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
             if (ok && stats) *stats = fusedStats;

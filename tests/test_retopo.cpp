@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <set>
 #include <vector>
 #ifdef __linux__
@@ -185,6 +186,58 @@ TEST(qremesh_fuse_invariant_kitbash_boxes_and_neighbours) {
     CHECK(qremesh(lone, o, without, err));
     CHECK(ws.fusedPieces == 0);
     CHECK(with.positions == without.positions && with.triangles == without.triangles);
+}
+
+// The artist's kitbash (artist-qa 11-30): two low-poly boxes crossing a box and a sphere left a crumpled knot of folded
+// quads in the narrow inner corner. Fused, no two polygons sharing an edge may face more than 120 degrees apart.
+TEST(qremesh_fuse_invariant_no_folds_in_a_kitbash_corner) {
+    CommandRegistry reg;
+    Document doc;
+    auto run = [&](const char* cmd, Args a = {}) { CHECK(reg.execute(doc, cmd, a).ok); };
+    run("new_sphere", {{"subdivisions", 5.0}});
+    auto add = [&](const char* type, double size, glm::vec3 at, bool lowPoly) {
+        run("part_append", {{"type", std::string(type)}, {"size", size}, {"low_poly", lowPoly}});
+        run("center_on_origin");
+        char t[96];
+        std::snprintf(t, sizeof t, "%g,%g,%g", double(at.x), double(at.y), double(at.z));
+        run("transform", {{"translate", std::string(t)}, {"masked", false}});
+    };
+    add("cube", 0.8, {0.9f, 0.6f, 0.3f}, false);
+    add("cylinder", 0.7, {-0.9f, -0.5f, 0.2f}, false);
+    add("cube", 0.5, {0.2f, -0.9f, 0.6f}, true);
+    add("cube", 0.5, {0.45f, -0.75f, 0.7f}, true);
+    run("part_merge_visible");
+    const Mesh kit = doc.mesh;
+    for (int target : {2000, 5000, 20000}) {
+        QRemeshOptions o;
+        o.targetQuads = target;
+        o.fuseOverlapping = true;
+        Mesh out;
+        std::string err;
+        QRemeshStats st;
+        CHECK(qremesh(kit, o, out, err, {}, &st));
+        // Polygon normals (a quad's two halves together), then the angle across every edge between two polygons.
+        std::vector<glm::vec3> n(out.triangles.size());
+        for (uint32_t t = 0; t < out.triangles.size(); ++t) {
+            const glm::uvec3 a = out.triangles[t];
+            n[t] = glm::cross(out.positions[a.y] - out.positions[a.x], out.positions[a.z] - out.positions[a.x]);
+        }
+        for (uint32_t t = 0; t < out.triangles.size(); ++t)
+            if (const uint32_t u = out.quadPartnerAt(t); u != Mesh::kNoQuad && u > t) n[t] = n[u] = n[t] + n[u];
+        std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> faces;
+        for (uint32_t t = 0; t < out.triangles.size(); ++t)
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t a = out.triangles[t][k], b = out.triangles[t][(k + 1) % 3];
+                faces[{std::min(a, b), std::max(a, b)}].push_back(t);
+            }
+        size_t folds = 0;
+        for (const auto& [e, f] : faces)
+            if (f.size() == 2 && glm::dot(glm::normalize(n[f[0]]), glm::normalize(n[f[1]])) < -0.5f) ++folds;
+        std::printf("  kit %d: %zu pieces fused, %zu quads, %zu folded edges\n", target, st.fusedPieces, st.quads, folds);
+        CHECK(st.fusedPieces == 5);
+        checkQuadMesh(out, true, "kit");
+        CHECK(folds == 0);
+    }
 }
 
 TEST(qremesh_sculpt_target_counts) {

@@ -1,5 +1,6 @@
-# Quad Remesh > Fuse Overlapping Pieces: a kitbash (a sphere with a box and a cylinder pushed into it, merged into one
-# Part) comes out as one closed quad shell with no faces inside; off by default, Ctrl-hover explains it.
+# Quad Remesh > Fuse Overlapping Pieces: a kitbash (a sphere with a box and a cylinder pushed into it and two low-poly
+# boxes crossing them, merged into one Part) comes out as one closed quad shell with no faces inside and no folds in the
+# narrow corner the small boxes leave; off by default, Ctrl-hover explains it.
 run new_sphere subdivisions=5
 run part_append type=cube size=0.8
 run center_on_origin
@@ -7,6 +8,12 @@ run transform translate=0.9,0.6,0.3 masked=false
 run part_append type=cylinder size=0.7
 run center_on_origin
 run transform translate=-0.9,-0.5,0.2 masked=false
+run part_append type=cube size=0.5 low_poly=true
+run center_on_origin
+run transform translate=0.2,-0.9,0.6 masked=false
+run part_append type=cube size=0.5 low_poly=true
+run center_on_origin
+run transform translate=0.45,-0.75,0.7 masked=false
 run part_merge_visible
 click "Geometry##tool.geometry"
 expect "QRemesh/Fuse Overlapping Pieces"
@@ -19,10 +26,14 @@ hold none
 click "QRemesh/Fuse Overlapping Pieces"
 click "QRemesh/Quad Remesh"
 wait_idle 180
-expect_status "fused 3 overlapping pieces"
+expect_status "fused 5 overlapping pieces"
 expect_value quad_percent == 100
 click "Frame##view.frame"
 shot fuse-panel
 click "Wire##view.wire"
 shot fuse-overlap-wire
+camera 25 15
+zoom 2.2
+wait 0.3
+shot fuse-corner-wire-close
 click "Wire##view.wire"
