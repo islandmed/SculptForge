@@ -67,7 +67,9 @@ UV map, colour, mask and face sets are updated.
 **When the topology changes** (Add Level, a remesh, Quad Remesh, Subdivide...), the object's mesh is rebuilt from what
 SculptForge sent. The object keeps its transform, materials, modifiers and the names of its active UV map and
 colour attribute; things tied to the old faces (material per face, shape keys) can't follow and are reset. The
-seams and the other UV maps are reset too, unless you turn on **Carry seams and UV maps** (below).
+active UV map comes back from SculptForge, with its name, its islands and its seams following the old ones (Quad
+Remesh keeps it). The seams and the other UV maps are reset, unless you turn on **Carry seams and UV maps** (below);
+the status line names every UV map that was reset.
 
 ## Modifiers
 
@@ -85,12 +87,15 @@ In the SculptForge tab:
 - **Receive automatically**: after a send, load what SculptForge sends back as soon as it arrives (on by
   default). Off: click **Receive from SculptForge** yourself.
 - **Carry seams and UV maps** (off by default): when the topology changes, copy the object's seams and its other UV
-  maps (not the active one, which SculptForge sends) onto the new faces from the closest point of the old surface,
-  instead of resetting them. Each new face corner takes the UVs of the old surface just under it, and a new edge
-  becomes a seam when it runs along an old one, so both follow the new faces only roughly: transferred UVs can stretch
-  where the new faces are much bigger or smaller than the old ones, or split across new edges, and a seam can be a
-  row of edges wider or thinner than it was. Check the UV Editor after a remesh. It adds about 5 seconds per million
-  face corners to the receive (a search per corner: a million quads is about 20 seconds). Material per face and shape keys are not carried.
+  maps (not the active one, which SculptForge sends) onto the new faces, instead of resetting them. Each new face
+  takes the island of the old face under it, and each of its corners the UVs of the closest point of that island
+  alone, so a face next to a seam never reads the island across it; every map keeps its name, and the active and
+  render maps stay as they were. A new edge becomes a seam when the faces on its two sides were on different sides
+  of an old seam (or of a UV border next to one), so the seams follow the old ones, as a row of edges that is
+  stepped where a seam crosses the new faces at an angle. UVs can stretch where the new faces are much bigger than
+  the old ones and a new face straddles a seam; check the UV Editor after a remesh. It adds about 5 seconds per
+  million face corners for each UV map to the receive (a search per corner: a million quads is about 20 seconds).
+  A UV map Blender has no room for is named on the status line. Material per face and shape keys are not carried.
 
 In SculptForge's **File > Blender**:
 

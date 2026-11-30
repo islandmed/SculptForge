@@ -395,6 +395,7 @@ def test_carry_invariants():
     me = cube.data
     check(len(me.polygons) > 6, "Carry (off): new topology")
     check([l.name for l in me.uv_layers] == [active], "Carry (off): the other UV map is reset: " + str([l.name for l in me.uv_layers]))
+    check("without the UV map Second" in bridge.state.message, "Carry (off): the message names the UV map that was reset: " + bridge.state.message)
     check(not any(e.use_seam for e in me.edges), "Carry (off): the seams are reset")
 
     bridge.prefs().carry_uv_seams = True
@@ -404,6 +405,7 @@ def test_carry_invariants():
     check("carried" in bridge.state.message, "Carry (on): the message says so: " + bridge.state.message)
     check(len(me.polygons) > 6, "Carry (on): new topology")
     check(me.uv_layers.active is not None and me.uv_layers.active.name == active, "Carry (on): the sent UV map stays active")
+    check([l.name for l in me.uv_layers if l.active_render] == [active], "Carry (on): and stays the one that renders")
     second = me.uv_layers.get("Second")
     check(second is not None, "Carry (on): the second UV map came across")
     if second is not None:
@@ -416,7 +418,7 @@ def test_carry_invariants():
         np.add.at(centre, face_of, co[loop_vert])
         centre /= totals[:, None]
         corner = co[loop_vert]
-        nudge = 0.1 * np.linalg.norm(centre[face_of] - corner, axis=1)
+        nudge = exchange.CARRY_INSET * np.linalg.norm(centre[face_of] - corner, axis=1)
         dist = np.array([tree.find_nearest(tuple(p))[3] for p in corner.tolist()])
         err = np.linalg.norm(arr(second.data, "uv", 2) - corner[:, :2], axis=1)
         # The UV is the planar position of the old surface point found for a point `nudge` inside the face, which is
@@ -467,14 +469,15 @@ def test_carry_cost():
     for e in new.edges:
         e.use_seam = False
     start = time.perf_counter()
-    seams, maps = bridge.carry_over(new, src, first)
+    seams, maps, dropped = bridge.carry_over(new, src, first)
+    check(not dropped, "Carry (cost mesh): no UV map is dropped")
     spent = time.perf_counter() - start
     corners = len(new.loops)
     print("carry over: %d corners, %d seam edges, %.2f s (%.1f s per million corners)" % (corners, seams, spent, spent / corners * 1e6))
     check(maps == 1 and new.uv_layers.get("Second") is not None, "Carry (cost mesh): the second UV map came across")
     got = arr(new.uv_layers["Second"].data, "uv", 2)
-    # Each corner lands inside its own face: off by at most half that face's UV size (the point searched is a tenth of
-    # the way to the face centre, and may fall in the face's other triangle). Faces over the sphere's u wrap are left out.
+    # Each corner lands inside its own face: off by at most half that face's UV size (the point searched is a hair
+    # inside the face, and may fall in the face's other triangle). Faces over the sphere's u wrap are left out.
     starts = arr(me.polygons, "loop_start", 1, np.int32)
     totals = np.diff(np.append(starts, len(me.loops)))
     face_of = np.repeat(np.arange(len(me.polygons)), totals)

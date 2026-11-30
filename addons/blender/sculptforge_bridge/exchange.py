@@ -276,20 +276,142 @@ def barycentric(p, a, b, c):
     return np.stack([1.0 - v - w, v, w], axis=1)
 
 
-def seam_samples(a, b, spacing, limit=4_000_000):
-    """Points along the segments a -> b (each (n, 3)), no further apart than `spacing` (raised when that would
-    exceed `limit` points), with the unit direction of the segment each point came from. Returns (points, directions)."""
-    d = b - a
-    length = np.linalg.norm(d, axis=1)
-    spacing = max(float(spacing), 1e-12)
-    count = np.ceil(length / spacing).astype(np.int64) + 1
-    if count.sum() > limit:
-        count = np.ceil(length / (spacing * count.sum() / limit)).astype(np.int64) + 1
-    owner = np.repeat(np.arange(len(a)), count)
-    first = np.cumsum(count) - count
-    t = (np.arange(len(owner)) - first[owner]) / np.maximum(count[owner] - 1, 1)
-    unit = d / np.maximum(length, 1e-30)[:, None]
-    return a[owner] + d[owner] * t[:, None], unit[owner]
+def components(n, a, b):
+    """Connected components of the graph on `n` nodes with edges a[i] - b[i]: one label (0 .. k - 1) per node."""
+    label = np.arange(n)
+    while len(a):
+        la, lb = label[a], label[b]
+        if (la == lb).all():
+            break
+        low = np.minimum(la, lb)
+        np.minimum.at(label, la, low)
+        np.minimum.at(label, lb, low)
+        while True:  # (pointer jumping: every label becomes its root's)
+            up = label[label]
+            if (up == label).all():
+                break
+            label = up
+    return np.unique(label, return_inverse=True)[1].ravel() if n else label
+
+
+def next_loop(starts, totals):
+    """The loop after each loop in its polygon (the last one wraps to the polygon's first)."""
+    nxt = np.arange(1, int(totals.sum()) + 1)
+    nxt[starts + totals - 1] = starts
+    return nxt
+
+
+def edge_pairs(loop_edge):
+    """(l1, l2): the two loops on each edge that has exactly two (the faces on either side), one pair per edge."""
+    order = np.argsort(loop_edge, kind="stable")
+    sorted_edge = loop_edge[order]
+    first = np.flatnonzero(np.r_[True, sorted_edge[1:] != sorted_edge[:-1]])
+    two = first[np.diff(np.r_[first, len(order)]) == 2]
+    return order[two], order[two + 1]
+
+
+def uv_continuous(l1, l2, loop_vert, nxt, uv, eps):
+    """For the loop pairs of `edge_pairs`: True where both ends of the shared edge have the same UV (within `eps`)
+    in both faces, i.e. the edge is not a UV border."""
+    same = loop_vert[l1] == loop_vert[l2]  # (a mirrored neighbour runs the edge the same way: its start is ours)
+    start2 = np.where(same[:, None], uv[l2], uv[nxt[l2]])
+    end2 = np.where(same[:, None], uv[nxt[l2]], uv[l2])
+    return np.maximum(np.abs(uv[l1] - start2).max(axis=1), np.abs(uv[nxt[l1]] - end2).max(axis=1)) <= eps
+
+
+def weld_uvs(vertex, group, uv, cell):
+    """Corners of one vertex and `group` (UV island) whose UVs fall in the same `cell`-sized square of UV space
+    take their mean, so the closest-point noise of neighbouring faces does not leave a hairline gap at every vertex."""
+    if len(uv) == 0 or cell <= 0.0:
+        return uv
+    q = np.floor(uv / cell).astype(np.int64)
+    key = np.stack([vertex.astype(np.int64), group.astype(np.int64), q[:, 0], q[:, 1]], axis=1)
+    _, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    n = int(inv.max()) + 1
+    count = np.maximum(np.bincount(inv, minlength=n), 1)
+    mean = np.stack([np.bincount(inv, uv[:, 0].astype(np.float64), n), np.bincount(inv, uv[:, 1].astype(np.float64), n)], axis=1)
+    return (mean / count[:, None])[inv].astype(np.float32)
+
+
+def carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers):
+    """The pieces an old mesh's UV maps cut its surface into: ({name: label per polygon}, label per polygon of the
+    pieces its seam edges (`seam`, per edge) cut it into, the polygons that touch a seam). The last two are None
+    without seams. `layers` maps names to the UV of each corner. Polygons are in one piece of a map when the UVs
+    of its islands run on over the edge between them."""
+    nf = len(starts)
+    face_of = np.repeat(np.arange(nf), totals)
+    nxt = next_loop(starts, totals)
+    l1, l2 = edge_pairs(loop_edge)
+    labels = {}
+    for name, uv in layers.items():
+        joined = uv_continuous(l1, l2, loop_vert, nxt, uv, 1e-5)
+        labels[name] = components(nf, face_of[l1[joined]], face_of[l2[joined]])
+    cut, near = None, None
+    if seam.any():
+        apart = ~seam[loop_edge[l1]]
+        cut = components(nf, face_of[l1[apart]], face_of[l2[apart]])
+        on_seam = np.zeros(int(loop_vert.max()) + 1, dtype=bool)
+        on_seam[loop_vert[seam[loop_edge]]] = True
+        on_seam[loop_vert[nxt[seam[loop_edge]]]] = True
+        near = np.zeros(nf, dtype=bool)
+        near[face_of[on_seam[loop_vert]]] = True
+    return labels, cut, near
+
+
+CARRY_INSET = 0.02  # a new corner looks up the old surface this far (of the way to its face's centre) inside its face, to pick its side of a seam
+
+
+def carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, nearest):
+    """UV maps and seams for a rebuilt mesh (positions `co`, corners `loop_vert`, polygons `starts` / `totals`, the
+    edge of each corner `loop_edge`, `ne` edges) from `carry_source`'s `src`. `nearest(tris, points)` gives, for
+    each point, the closest old triangle among `tris` (None = all) and the closest point on it.
+
+    Every new face takes its island of each UV map from the old face under its centre, and every corner the UVs of
+    the closest point of that island alone, so a face next to a seam never reads the island across it. A new edge is
+    a seam when the faces on its two sides lie in different pieces of the old surface (cut by its seams), or, next
+    to an old seam, when the UVs (of `sent_uv`, the active map SculptForge sent, else the first carried map) split there.
+    Returns ({name: UVs per corner}, per-edge seam flags or None)."""
+    nf, nl = len(starts), len(loop_vert)
+    face_of = np.repeat(np.arange(nf), totals)
+    centre = np.zeros((nf, 3))
+    np.add.at(centre, face_of, co[loop_vert])
+    centre /= np.maximum(totals, 1)[:, None]
+    corner = co[loop_vert]
+    query = corner + CARRY_INSET * (centre[face_of] - corner)
+    anchor_tri, _ = nearest(None, centre)
+    anchor_poly = src["tri_poly"][anchor_tri]
+    nxt = next_loop(starts, totals)
+    old = src["co"]
+    maps, reference, scale = {}, sent_uv, 0.0
+    for name, uv in src["layers"].items():
+        piece = src["labels"][name]
+        loop_piece = piece[anchor_poly][face_of]
+        tri_piece = piece[src["tri_poly"]]
+        got = np.zeros((nl, 2), dtype=np.float32)
+        for island in np.unique(loop_piece):
+            sel = np.flatnonzero(loop_piece == island)
+            hit_tri, hit = nearest(np.flatnonzero(tri_piece == island), query[sel])
+            tv, tl = src["tri_verts"][hit_tri], src["tri_loops"][hit_tri]
+            w = barycentric(hit, old[tv[:, 0]], old[tv[:, 1]], old[tv[:, 2]])
+            got[sel] = uv[tl[:, 0]] * w[:, :1] + uv[tl[:, 1]] * w[:, 1:2] + uv[tl[:, 2]] * w[:, 2:3]
+        edge_uv = np.linalg.norm(got[nxt] - got, axis=1)
+        typical = float(np.median(edge_uv)) if nl else 0.0
+        maps[name] = weld_uvs(loop_vert, loop_piece, got, 0.2 * typical)
+        if reference is None:
+            reference, scale = maps[name], typical
+    seam = None
+    if src["seam_labels"] is not None:
+        l1, l2 = edge_pairs(loop_edge)
+        gap = src["seam_labels"][anchor_poly][face_of[l1]] != src["seam_labels"][anchor_poly][face_of[l2]]
+        if reference is not None:
+            # A UV border that is no seam of the old mesh (islands nobody marked) is not made one: only where an old seam is.
+            eps = 1e-5 if sent_uv is not None else 0.4 * scale
+            at_seam = src["seam_near"][anchor_poly][face_of[l1]] | src["seam_near"][anchor_poly][face_of[l2]]
+            gap |= ~uv_continuous(l1, l2, loop_vert, nxt, reference, eps) & at_seam
+        seam = np.zeros(ne, dtype=bool)
+        seam[loop_edge[l1][gap]] = True
+    return maps, seam
 
 
 def bridge_name(name):
