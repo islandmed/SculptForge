@@ -230,6 +230,14 @@ it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastIt
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
 
+**Slop check** (tools/ci/slop_check.py, T0 `--build`, no build, seconds; `ctest -R slop_check` runs its fixtures). Looks at the branch's
+ADDED lines only and names file:line, the rule and why: a function that grew past 150 lines, a block of 10+ lines already in src/ or
+tools/ (whitespace and comments ignored), a new function with another one's body, a TODO/FIXME/XXX with no `#issue` or queue id, a new
+src/ file no test or areas.map line names, a new `constexpr bool` / CMake option / environment variable nothing else mentions.
+REPORT-ONLY: exit 0, the run summary lists the hits (locally they go to ~/Work/.sf/stats/slop.tsv) until `ENFORCE` in the script names
+rules; a rule that catches nothing real in 30 days is deleted. There is no escape comment: a false positive is fixed in the rule.
+`~/Work/.sf/stats/code_health.py` (weekly timer) counts the same things per area into stats/code-health.md.
+
 ## Modes and the monkey
 
 A mode that won't let go (Draw Tube or Append > Insert taking every drag after another brush was picked) breaks the
