@@ -7,4 +7,4 @@ fixed: **Brush settings stuck on Smooth's** (Discord): a brush not used yet took
 testers:
   - Pick Smooth, save the project, reopen it, pick Clay: Clay's cursor and falloff are the default ones, not Smooth's.
 ---
-Core: BrushSettingsStore::switchBrush (tests/test_brush_settings.cpp, brush_settings_smooth_does_not_spread_to_a_new_brush).
+Core: BrushSettingsStore::switchBrush (tests/test_brush_settings.cpp, brush_settings_smooth_spread_invariant).

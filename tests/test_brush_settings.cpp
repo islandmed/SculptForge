@@ -42,7 +42,7 @@ TEST(brush_settings_switch_keeps_each_brush) {
 
 // A project saved on Smooth (or a session begun there) loads Smooth's Size, Falloff, stroke and alpha as the live values:
 // the next brush picked must not start with Smooth's cursor and tip.
-TEST(brush_settings_smooth_does_not_spread_to_a_new_brush) {
+TEST(brush_settings_smooth_spread_invariant) {
     const std::string smooth = brushSettingsKey("Smooth"), clay = brushSettingsKey("Clay"), standard = brushSettingsKey("Standard");
     BrushToolSettings live;
     live.radiusPx = 240.0f;
