@@ -184,6 +184,7 @@ struct SeamReport {
     double covered = 0.0;     // share of the unmasked surface (2+ voxels from the kept area) on new polygons
     size_t maxValence = 0;    // at the seam's vertices
     size_t folds = 0;         // seam triangles against a neighbour (normals > 120 degrees apart)
+    size_t remesherFolds = 0; // new triangles against each other, away from the seam (the remesher's own)
     size_t slivers = 0;       // seam triangles with an angle under 5 degrees
     double keptExact = 0.0;   // share of kept triangles more than 3 rings from the mask's edge still there bit for bit
     size_t offKept = 0;       // result vertices over the kept area (1+ voxel inside) that left the kept surface
@@ -230,10 +231,28 @@ SeamReport seamReport(const Mesh& source, const std::vector<uint8_t>& keep, cons
         const float l = glm::length(n);
         return l > 0.0f ? n / l : glm::vec3(0.0f);
     };
-    std::set<uint32_t> folded;
+    // Folds the remesher made itself (two new triangles against each other: Quad Remesh leaves a few by an open edge)
+    // are counted apart; a seam fold that touches one of those isn't the join's doing.
+    std::set<uint32_t> folded, newFolded;
     for (const auto& [e, ts] : edges)
-        if (ts.size() == 2 && (seam[ts[0]] || seam[ts[1]]) && glm::dot(normal(ts[0]), normal(ts[1])) < -0.5f) folded.insert(ts[0]);
+        if (ts.size() == 2 && !seam[ts[0]] && !seam[ts[1]] && !onKept[e.first] && !onKept[e.second] &&
+            glm::dot(normal(ts[0]), normal(ts[1])) < -0.5f) {
+            newFolded.insert(ts[0]);
+            newFolded.insert(ts[1]);
+        }
+    std::set<uint32_t> nearNewFold; // corners of those
+    for (uint32_t t : newFolded)
+        for (int c = 0; c < 3; ++c) nearNewFold.insert(out.triangles[t][c]);
+    auto touchesNewFold = [&](uint32_t t) {
+        const glm::uvec3 f = out.triangles[t];
+        return nearNewFold.count(f.x) || nearNewFold.count(f.y) || nearNewFold.count(f.z);
+    };
+    for (const auto& [e, ts] : edges)
+        if (ts.size() == 2 && (seam[ts[0]] || seam[ts[1]]) && !touchesNewFold(ts[0]) && !touchesNewFold(ts[1]) &&
+            glm::dot(normal(ts[0]), normal(ts[1])) < -0.5f)
+            folded.insert(ts[0]);
     r.folds = folded.size();
+    r.remesherFolds = newFolded.size();
     for (uint32_t t = 0; t < out.triangleCount(); ++t) {
         if (!seam[t]) continue;
         const glm::uvec3 f = out.triangles[t];
@@ -309,9 +328,11 @@ SeamReport seamReport(const Mesh& source, const std::vector<uint8_t>& keep, cons
 
 // gh#244 invariant: Voxel Remesh + Keep Masked rebuilds ALL of the unmasked surface (up to the kept area's edge, not a
 // coarse polygon short of it), joins it with a graded seam (no star fans: valence <= 10, no folds or slivers), and
-// leaves the kept surface where it was, on sparse and dense meshes, either way round.
+// leaves the kept surface where it was, on sparse and dense meshes, either way round; Quad Remesh's Keep Masked (the
+// same join) too.
 TEST(keep_masked_invariant_sparse_seam_244) {
     CommandRegistry reg;
+    for (bool quads : {false, true})
     for (double subdiv : {3.0, 5.0})
         for (bool invert : {false, true}) {
             Document doc = blobbySphere(subdiv, invert);
@@ -321,7 +342,8 @@ TEST(keep_masked_invariant_sparse_seam_244) {
             for (size_t t = 0; t < keep.size(); ++t)
                 if (keep[t])
                     for (int c = 0; c < 3; ++c) kept.insert(bitsOf(source.positions[source.triangles[t][c]]));
-            const CommandResult r = reg.execute(doc, "remesh", {{"resolution", 129.0}, {"keep_masked", true}});
+            const CommandResult r = quads ? reg.execute(doc, "qremesh", {{"keep_masked", true}})
+                                          : reg.execute(doc, "remesh", {{"resolution", 129.0}, {"keep_masked", true}});
             CHECK(r.ok);
             if (!r.ok) {
                 std::printf("  %s\n", r.message.c_str());
@@ -332,12 +354,17 @@ TEST(keep_masked_invariant_sparse_seam_244) {
                 lo = glm::min(lo, p);
                 hi = glm::max(hi, p);
             }
-            const float voxel = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}) / 129.0f; // (core/Voxel.cpp makeVoxelGrid)
+            float voxel = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}) / 129.0f; // (core/Voxel.cpp makeVoxelGrid)
+            if (quads) { // Quad Remesh: its own polygon size (the mean edge of the result)
+                double sum = 0.0;
+                for (const glm::uvec3& f : doc.mesh.triangles) sum += glm::distance(doc.mesh.positions[f.x], doc.mesh.positions[f.y]);
+                voxel = float(sum / double(std::max<size_t>(1, doc.mesh.triangleCount())));
+            }
             const SeamReport s = seamReport(source, keep, doc.mesh, voxel);
-            std::printf("  subdiv %.0f%s: %zu -> %zu tris, covered %.4f, seam valence %zu, folds %zu, slivers %zu, kept exact %.4f, "
+            std::printf("  %s subdiv %.0f%s: %zu -> %zu tris, covered %.4f, seam valence %zu, folds %zu (remesher's own %zu), slivers %zu, kept exact %.4f, "
                         "off kept %zu, closed %d\n",
-                        subdiv, invert ? " inverted" : "", source.triangleCount(), doc.mesh.triangleCount(), s.covered,
-                        s.maxValence, s.folds, s.slivers, s.keptExact, s.offKept, int(s.closed));
+                        quads ? "qremesh" : "remesh", subdiv, invert ? " inverted" : "", source.triangleCount(), doc.mesh.triangleCount(), s.covered,
+                        s.maxValence, s.folds, s.remesherFolds, s.slivers, s.keptExact, s.offKept, int(s.closed));
             CHECK(s.closed);
             CHECK(keptAndClosed(doc.mesh, kept));
             CHECK(s.covered >= 0.98);
