@@ -216,6 +216,134 @@ TEST(facegroup_from_mask) {
     CHECK(d.mesh.hasMask()); // the mask itself is left alone
 }
 
+// The From Mask preview draws trianglesFromMask: it is exactly the set From Mask regroups (the shared rule), on a sharpened
+// mask, with part of the mesh hidden, and nothing for an unmasked mesh.
+TEST(facegroup_from_mask_preview_list_is_what_it_takes) {
+    Document d = makeDoc(makeIcosphere(4));
+    CommandRegistry reg;
+    CHECK(trianglesFromMask(d.mesh).empty());
+    d.mesh.ensureMask();
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v)
+        d.mesh.mask[v] = std::clamp(1.0f - std::abs(d.mesh.positions[v].y - 0.1f) / 0.3f, 0.0f, 1.0f);
+    CHECK(reg.execute(d, "mask_sharpen").ok);
+    d.mesh.hidden.assign(d.mesh.triangleCount(), 0);
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) // (a hidden stretch is never taken)
+        if (centroid(d.mesh, t).x > 0.6f) d.mesh.hidden[t] = 1;
+    const std::vector<uint32_t> list = trianglesFromMask(d.mesh);
+    CHECK(!list.empty() && list.size() < d.mesh.triangleCount());
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    size_t taken = 0, listed = 0, mismatch = 0;
+    std::vector<uint8_t> in(d.mesh.triangleCount(), 0);
+    for (uint32_t t : list) in[t] = 1, ++listed;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        taken += d.mesh.facegroupAt(t) == 1u ? 1 : 0;
+        if ((d.mesh.facegroupAt(t) == 1u) != (in[t] != 0)) ++mismatch;
+    }
+    CHECK(mismatch == 0 && taken == listed);
+}
+
+// Bug (RichardAMcC, 11-29): From Mask on a sharpened mask must only regroup the triangles that are there: no splits along the
+// border, every triangle in exactly one group, the border on the 0.5 mask level (within one triangle), one undo step.
+TEST(facegroup_from_mask_never_changes_topology) {
+    Document d = makeDoc(makeIcosphere(4));
+    CommandRegistry reg;
+    d.mesh.ensureMask();
+    // A soft band round the equator (like a painted, then blurred lip mask), sharpened with the command the panel runs.
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v)
+        d.mesh.mask[v] = std::clamp(1.0f - std::abs(d.mesh.positions[v].y - 0.1f) / 0.3f, 0.0f, 1.0f);
+    CHECK(reg.execute(d, "mask_sharpen").ok);
+    const size_t tris = d.mesh.triangleCount(), verts = d.mesh.vertexCount();
+    const std::vector<glm::uvec3> trisBefore = d.mesh.triangles;
+    const uint64_t undoBefore = d.undo.revision();
+
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    CHECK(d.mesh.triangleCount() == tris && d.mesh.vertexCount() == verts);
+    CHECK(d.mesh.triangles == trisBefore);
+    CHECK(d.mesh.facegroups.size() == tris); // one group per triangle (an id each, none left out)
+    CHECK(d.undo.revision() == undoBefore + 1); // one undo step
+
+    // The border follows the 0.5 level: a triangle whose corners are all >= 0.5 is in, all < 0.5 is out; only the
+    // triangles that straddle it may go either way.
+    int wrong = 0, inside = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        const auto& tri = d.mesh.triangles[t];
+        const float a = d.mesh.maskAt(tri.x), b = d.mesh.maskAt(tri.y), c = d.mesh.maskAt(tri.z);
+        const bool in = d.mesh.facegroupAt(t) == 1u;
+        inside += in ? 1 : 0;
+        if ((std::min({a, b, c}) >= 0.5f && !in) || (std::max({a, b, c}) < 0.5f && in)) ++wrong;
+    }
+    CHECK(wrong == 0 && inside > 0 && size_t(inside) < tris);
+
+    CHECK(reg.execute(d, "undo").ok);
+    CHECK(d.mesh.triangleCount() == tris && visibleFaceGroupCount(d.mesh) == 1);
+}
+
+// The same on a quad mesh: a quad's two triangles go together, so the border has no "teeth" (a quad cut along its diagonal).
+TEST(facegroup_from_mask_keeps_quads_whole) {
+    Document d = makeDoc(makeQuadSphere(16));
+    CommandRegistry reg;
+    CHECK(d.mesh.hasQuads());
+    d.mesh.ensureMask();
+    // A tilted, soft band: its border crosses quads at every angle (the diagonal ones are the ones that used to split).
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+        const glm::vec3 p = glm::normalize(d.mesh.positions[v]);
+        d.mesh.mask[v] = std::clamp(1.0f - std::abs(p.y + 0.4f * p.x - 0.1f) / 0.25f, 0.0f, 1.0f);
+    }
+    CHECK(reg.execute(d, "mask_sharpen").ok);
+    const size_t tris = d.mesh.triangleCount();
+    const std::vector<glm::uvec3> trisBefore = d.mesh.triangles;
+    const uint32_t id = nextFaceGroupId(d.mesh);
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    CHECK(d.mesh.triangles == trisBefore && d.mesh.hasQuads());
+    int split = 0, inside = 0, pairs = 0;
+    for (uint32_t t = 0; t < tris; ++t) {
+        inside += d.mesh.facegroupAt(t) == id ? 1 : 0;
+        const uint32_t u = d.mesh.quadPartners[t];
+        if (u == Mesh::kNoQuad || u < t) continue;
+        ++pairs;
+        split += d.mesh.facegroupAt(t) != d.mesh.facegroupAt(u) ? 1 : 0;
+    }
+    CHECK(pairs > 0 && inside > 0 && size_t(inside) < tris);
+    CHECK(split == 0);
+    // Each quad is in when the average mask of its four corners reaches 0.5.
+    int wrong = 0;
+    for (uint32_t t = 0; t < tris; ++t) {
+        const uint32_t u = d.mesh.quadPartners[t];
+        if (u == Mesh::kNoQuad || u < t) continue;
+        std::set<uint32_t> corners;
+        for (uint32_t k : {t, u})
+            for (uint32_t v : {trisBefore[k].x, trisBefore[k].y, trisBefore[k].z}) corners.insert(v);
+        float sum = 0.0f;
+        for (uint32_t v : corners) sum += d.mesh.maskAt(v);
+        wrong += (sum >= 0.5f * float(corners.size())) != (d.mesh.facegroupAt(t) == id) ? 1 : 0;
+    }
+    CHECK(wrong == 0);
+}
+
+// A quad with one half hidden: the visible half still decides (alone), whichever half is the lower triangle.
+TEST(facegroup_from_mask_quad_with_hidden_half) {
+    Document d = makeDoc(makeQuadSphere(8));
+    CommandRegistry reg;
+    d.mesh.ensureMask();
+    std::fill(d.mesh.mask.begin(), d.mesh.mask.end(), 1.0f); // everything masked
+    d.mesh.hidden.assign(d.mesh.triangleCount(), 0);
+    int lowHidden = 0, highHidden = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount() && lowHidden + highHidden < 8; ++t) {
+        const uint32_t u = d.mesh.quadPartners[t];
+        if (u == Mesh::kNoQuad || u < t) continue;
+        const bool hideLow = (lowHidden <= highHidden); // alternate: the lower half hidden, then the higher half
+        d.mesh.hidden[hideLow ? t : u] = 1;
+        (hideLow ? lowHidden : highHidden)++;
+    }
+    CHECK(lowHidden > 0 && highHidden > 0);
+    const uint32_t id = nextFaceGroupId(d.mesh);
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    int wrong = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t)
+        wrong += (d.mesh.facegroupAt(t) == id) == (d.mesh.hidden[t] == 0) ? 0 : 1; // visible in, hidden left alone
+    CHECK(wrong == 0);
+}
+
 TEST(visibility_isolate_hide_invert_show) {
     Document d = makeDoc(makeTwoSpheres());
     const size_t n = d.mesh.triangleCount(), half = n / 2;

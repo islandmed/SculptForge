@@ -1,0 +1,24 @@
+# The light ball (Render > Materials > Light), dragged by finger or pen (ebarranco, 11-28: on a Wacom pen it stalled on slow drags, the same
+# half-second hold that froze the sliders): the press of a drag widget is a drag, never a long press, however slow.
+run new_sphere subdivisions=3
+click "Render##menu.render"
+click "Materials##section.material"
+expect "##lightpad"
+expect_value touch_pin_armed == 0
+expect_value light_yaw == 0
+# A slow slide (12 px over 2 s): the light follows and no menu opens.
+touch_slide "##lightpad" 2.0 12
+expect_value touch_pin_menu == 0
+expect_value touch_pin_armed == 0
+expect_value light_yaw != 0
+run light yaw=0 pitch=0
+# The same with the pen.
+pen_slide "##lightpad" 2.0 12
+expect_value touch_pin_menu == 0
+expect_value touch_pin_armed == 0
+expect_value light_yaw != 0
+# Resting still on the ball is a press, not a hold.
+run light yaw=0 pitch=0
+touch_hold "##lightpad" 1.2
+expect_value touch_pin_menu == 0
+expect_value touch_pin_armed == 0

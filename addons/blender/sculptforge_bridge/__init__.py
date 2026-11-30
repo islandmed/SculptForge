@@ -21,7 +21,7 @@
 bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml instead)
     "name": "SculptForge Bridge",
     "author": "SculptForge contributors",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > SculptForge, Object menu, File > Import / Export",
     "description": "Send meshes and Gaussian splats to SculptForge and back, updating the objects in place",
@@ -52,6 +52,8 @@ class _State:
     launched = 0.0       # when this session last started SculptForge (time.time())
     seen = -1            # revision last loaded (or present when the add-on started)
     message = ""         # last result, shown in the panel
+    carried = []         # (seam edges, UV maps, UV maps that could not be carried) carried over by the receive in progress
+    reset = []           # UV maps the receive in progress had to reset (rebuilt mesh, Carry seams and UV maps off)
 
 
 state = _State()
@@ -188,6 +190,103 @@ def write_attributes(me, g, loops, corner, face_poly, names):
         sets.data.foreach_set("value", values)
 
 
+def carry_source(me, active):
+    """What a rebuilt mesh can take over from `me` before its geometry goes: its seams and the UV maps other than
+    `active` (the one SculptForge sends; "" when it sends none, then every map is carried). Per map, the pieces of
+    the surface its UVs cut it into (the islands), so a new face can look up its own island only. None when there is
+    nothing to carry."""
+    others = [layer.name for layer in me.uv_layers if layer.name != active]
+    ne, nl, nf, nv = len(me.edges), len(me.loops), len(me.polygons), len(me.vertices)
+    seam = np.zeros(ne, dtype=bool)
+    if ne:
+        try:
+            me.edges.foreach_get("use_seam", seam)
+        except (TypeError, RuntimeError):
+            seam = np.fromiter((e.use_seam for e in me.edges), dtype=bool, count=ne)
+    if not others and not seam.any():
+        return None
+    src = {"co": _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64), "layers": {}, "labels": {}, "seam_labels": None, "seam_near": None,
+           "active": me.uv_layers.active.name if me.uv_layers.active else "",
+           "render": next((layer.name for layer in me.uv_layers if layer.active_render), "")}
+    if not len(me.loops):
+        return src
+    starts = _get(me.polygons, "loop_start", nf, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)  # (loop_total is gone in newer Blenders)
+    me.calc_loop_triangles()
+    nt = len(me.loop_triangles)
+    src["tri_verts"] = _get(me.loop_triangles, "vertices", nt, np.int32, 3)
+    src["tri_loops"] = _get(me.loop_triangles, "loops", nt, np.int32, 3)
+    src["tri_poly"] = _get(me.loop_triangles, "polygon_index", nt, np.int32)
+    src["layers"] = {name: _get(me.uv_layers[name].data, "uv", nl, np.float32, 2) for name in others}
+    src["labels"], src["seam_labels"], src["seam_near"] = exchange.carry_pieces(
+        starts, totals, _get(me.loops, "vertex_index", nl, np.int32), _get(me.loops, "edge_index", nl, np.int32), seam, src["layers"])
+    return src
+
+
+def _nearest_in(src):
+    """`exchange.carry_maps`' nearest(tris, points): the closest of the old triangles `tris` to each point."""
+    from mathutils import bvhtree
+    old, tri_verts = src["co"], src["tri_verts"]
+
+    def nearest(tris, points):
+        tris = np.arange(len(tri_verts)) if tris is None else tris
+        used, compact = np.unique(tri_verts[tris], return_inverse=True)
+        tree = bvhtree.BVHTree.FromPolygons(old[used].tolist(), compact.reshape(-1, 3).tolist())
+        hit = np.zeros((len(points), 3))
+        index = np.zeros(len(points), dtype=np.int64)
+        for i, q in enumerate(points.tolist()):
+            location, _normal, found, _dist = tree.find_nearest(q)
+            if found is None:  # (never for a mesh with triangles)
+                location, found = q, 0
+            hit[i] = location
+            index[i] = found
+        return tris[index], hit
+
+    return nearest
+
+
+def carry_over(me, src, active, sent=False):
+    """Puts the seams and UV maps of `carry_source` on the rebuilt `me` (see exchange.carry_maps); `active` is the
+    UV map to leave active, `sent` that SculptForge sent its UVs (they are in `me` already). Returns (number of
+    seam edges, number of UV maps, names of the UV maps that could not be carried)."""
+    nv, nl, nf, ne = len(me.vertices), len(me.loops), len(me.polygons), len(me.edges)
+    co = _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64)
+    seams, maps, dropped = 0, 0, []
+    if not nl or "tri_verts" not in src or not len(src["tri_verts"]):
+        return seams, maps, list(src["layers"])
+    starts = _get(me.polygons, "loop_start", nf, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)
+    loop_vert = _get(me.loops, "vertex_index", nl, np.int32)
+    loop_edge = _get(me.loops, "edge_index", nl, np.int32)
+    layer = me.uv_layers.get(active) if sent else None
+    sent_uv = _get(layer.data, "uv", nl, np.float32, 2) if layer is not None else None
+    got, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, _nearest_in(src))
+    for name, uv in got.items():
+        layer = me.uv_layers.get(name)
+        if layer is None:
+            try:
+                layer = me.uv_layers.new(name=name)
+            except RuntimeError:  # (more UV maps than Blender allows)
+                dropped.append(name)
+                continue
+        layer.data.foreach_set("uv", uv.ravel())
+        maps += 1
+    for name in (active, src.get("active", "")):  # (by name: adding a layer moves the others)
+        if name and me.uv_layers.get(name) is not None:
+            me.uv_layers.active = me.uv_layers[name]
+            break
+    if src.get("render") and me.uv_layers.get(src["render"]) is not None:
+        me.uv_layers[src["render"]].active_render = True
+    if seam is not None:
+        try:
+            me.edges.foreach_set("use_seam", seam)
+        except (TypeError, RuntimeError):
+            for i in np.flatnonzero(seam).tolist():
+                me.edges[i].use_seam = True
+        seams = int(seam.sum())
+    return seams, maps, dropped
+
+
 def update_object(obj, g):
     """Puts a received mesh (world space) into an existing object, keeping its transform, materials and
     modifiers. Returns "updated" (same topology: positions and attributes only) or "rebuilt"."""
@@ -212,9 +311,18 @@ def update_object(obj, g):
             g.faces, g.uvs = exchange.reverse_faces(g.faces, g.uvs)
         if me.shape_keys is not None:
             obj.shape_key_clear()
+        p = prefs()
+        sends_uv = g.uvs is not None
+        keep = names["uv"] if sends_uv else ""  # (SculptForge's map is written below; with none sent, every map is carried)
+        carry = carry_source(me, keep) if p is not None and p.carry_uv_seams else None
+        lost = [layer.name for layer in me.uv_layers if layer.name != keep] if carry is None else []
         loops = set_geometry(me, positions, g.faces)
         corner = np.tile(np.arange(4), (len(g.faces), 1))
         write_attributes(me, g, loops, corner, np.arange(len(g.faces)), names)
+        if carry is not None:
+            state.carried.append(carry_over(me, carry, names["uv"], sends_uv))
+        elif lost:
+            state.reset.extend(lost)
         result = "rebuilt"
     me.update()
     return result
@@ -599,6 +707,8 @@ def receive(context):
                 return "ERROR", "SculptForge sent Gaussian splats. %s (this is Blender %s)" % (NEEDS_53, bpy.app.version_string)
             skipped = "; the splats were skipped: %s" % e
     counts = {"updated": 0, "rebuilt": 0, "new": 0}
+    state.carried = []
+    state.reset = []
     disabled = 0
     keys = 0
     previous = context.mode
@@ -641,6 +751,16 @@ def receive(context):
         message += "; turned off %d modifier%s applied when sending" % (disabled, "" if disabled == 1 else "s")
     if keys:
         message += "; %d shape key%s" % (keys, "" if keys == 1 else "s")
+    if state.carried:
+        message += "; carried %d seam edge%s and %d UV map%s over to the new faces" % (
+            sum(c[0] for c in state.carried), "" if sum(c[0] for c in state.carried) == 1 else "s",
+            sum(c[1] for c in state.carried), "" if sum(c[1] for c in state.carried) == 1 else "s")
+        dropped = [name for c in state.carried for name in c[2]]
+        if dropped:
+            message += "; could not carry the UV map%s %s (Blender's limit on UV maps)" % ("" if len(dropped) == 1 else "s", ", ".join(dropped))
+    if state.reset:
+        message += "; the new faces start without the UV map%s %s (turn on Carry seams and UV maps to keep them)" % (
+            "" if len(state.reset) == 1 else "s", ", ".join(state.reset))
     return "INFO", message
 
 
@@ -819,6 +939,7 @@ class SCULPTFORGE_PT_panel(bpy.types.Panel):
         if p is not None:
             layout.prop(p, "modifiers", text="Modifiers")
             layout.prop(p, "auto_receive")
+            layout.prop(p, "carry_uv_seams", text="Carry seams and UV maps")
         running = exchange.sculptforge_running(exchange_root(p))
         layout.label(text="SculptForge is running" if running else "SculptForge is not running",
                      icon="CHECKMARK" if running else "INFO")
@@ -862,6 +983,13 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
         name="Receive automatically",
         description="After a send, load what SculptForge sends back as soon as it arrives (checked once a second)",
         default=True)
+    carry_uv_seams: BoolProperty(
+        name="Carry seams and UV maps over a remesh",
+        description="When SculptForge changes an object's topology (a remesh, Add Level, Subdivide...), copy its seams "
+                    "and its other UV maps onto the new faces from the closest point of the old surface, instead of "
+                    "resetting them. Transferred UVs can stretch, or split across new edges, and a seam follows the "
+                    "new edges only roughly; it adds about 5 s per million face corners to the receive. Off: they are reset",
+        default=False)
     classic_keys: BoolProperty(
         name="Classic sculpting keys in Sculpt Mode",
         description="S / U / O for Size / Intensity / Falloff, B for the brush list, Space for the quick "
@@ -879,6 +1007,7 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
         layout.label(text="Exchange folder: " + exchange_root(self))
         layout.prop(self, "modifiers")
         layout.prop(self, "auto_receive")
+        layout.prop(self, "carry_uv_seams")
         layout.prop(self, "classic_keys")
         if self.classic_keys:
             box = layout.box()

@@ -5,9 +5,11 @@
 #include "core/EnvironmentMath.h"
 #include "core/LitSphere.h"
 #include "core/Mesh.h"
+#include "core/PartGlass.h"
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/BufferUpload.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
@@ -70,6 +72,7 @@ struct RenderSettings {
     bool showFaceGroups = false; // colour each face group (see face groupColor)
     int litsphere = defaultLitSphere(); // built-in Lit Sphere material (core/Lit Sphere.h), Soft Clay; -1 = studio clay lighting
     bool showMesh = true;
+    bool showMicro = true;      // a micro level is drawn (off: the base surface under it; strokes on it wait, App::beginStroke)
     bool showSplats = true;
     float splatOpacity = 1.0f; // global fade for using a capture as reference
     bool splatViewColor = true; // splats' view-dependent colour (SH degree >= 1); else their plain colour
@@ -190,8 +193,10 @@ struct SceneMesh {
                             // outlining the triangles, quad diagonals included, until they are)
     bool flat = false;      // flat shading: each triangle shows its own face normal (faceted)
     bool pbr = false;       // the view shades PBR: upload the texture's material channels and their tangents
+    bool hideMicro = false; // draw the base surface, not the micro level on it (RenderSettings::showMicro)
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
+    PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -224,11 +229,37 @@ public:
     // The warm UI test server (app/UiServe.h): shaders linked once and kept for the next Renderer in the same GL
     // context (and the driver check init makes); false frees them.
     static void keepPrograms(bool keep);
+    // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
+    // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
+    static int meshProgramKey(int features) {
+        if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
+        // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
+        return features & 511;
+    }
+    static std::string meshProgramDefines(int features) {
+        features = meshProgramKey(features);
+        std::string d;
+        if (features & kMicro)
+            d += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
+        // (a micro level's kWide, kFocus and kTiles reuse the ghost, paint and per-triangle bits: never GHOST, PAINT or PRIM there;
+        // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
+        if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
+        if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
+        if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
+        if (features & kTextured) d += "#define TEXTURED\n";
+        if (features & kNormalMap) d += "#define NORMALMAP\n";
+        if (features & kFlat) d += "#define FLAT\n";
+        if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
+        if (features & kPbr) d += "#define PBR\n";
+        if (features & kGlass) d += "#define GLASS\n";
+        return d;
+    }
     // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
-        for (int bit : {kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
+        for (int bit : {kGlass, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
             if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
     }
@@ -282,6 +313,10 @@ public:
     // Part `id` has a painted texture (or UV checker) this GPU cannot show on the model (too many triangles for its
     // limits): painting still goes into the texture, the model draws without it. The panel says so.
     bool textureNotShown(uint32_t id) const;
+    // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
+    // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
+    bool glassDrawn() const { return glassDrawnLast_; }
+    bool glassThickness() const { return backDepthReady_; }
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
     bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
@@ -356,6 +391,9 @@ public:
     // A draft stroke on Part `id` (0: none): the clusters its uploads moved draw with per-pixel face normals
     // (theirs are stale) until refineStrokeBounds.
     void setDraftNormals(uint32_t id);
+    // GPU slots of the Part (a vertex in several clusters has several) whose cavity bits differ from the vertex's first
+    // slot (tests; -1 while the Part is drawn another way).
+    long long cavityCopyMismatches(uint32_t id, const Mesh& mesh);
     // refineStrokeBounds on the solver thread at a stroke's end, after prepareStrokeUpload: the exact bounds go
     // into `up` and commitStrokeUpload sets them.
     void refineStrokeBoundsInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
@@ -385,10 +423,30 @@ public:
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
+    // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
+    uint64_t groupUpdates(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.groupUpdates;
+        return 0;
+    }
+    size_t groupErrors(uint32_t id, const Mesh& mesh);
+    // Bits per id of mesh slot `id`'s group buffer (tests): 16 when every id fits, else 32; 0 without groups.
+    int groupBits(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.hasGroups ? (s.groupsSmall ? 16 : 32) : 0;
+        return 0;
+    }
     // Full uploads of mesh slot `id` (tests): a stroke that remeshes must not send the whole Part every frame.
     uint64_t fullUploads(uint32_t id) const {
         for (const MeshSlot& s : slots_)
             if (s.id == id) return s.fullUploads;
+        return 0;
+    }
+    // Uploads of the per-triangle data of mesh slot `id` (tests): a Face group stroke after the first sends none (updateGroups).
+    uint64_t faceUploads(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.faceUploads;
         return 0;
     }
     // Syncs of mesh slot `id` that sent vertices (tests): a Gizmo drag of a whole Part sends none until its release.
@@ -405,7 +463,7 @@ public:
     // The stroke-only programs (predictive preview, draft normals) compiled so far: drawSlot warms them before a stroke.
     int strokePrograms() const {
         int n = 0;
-        for (int f = 0; f < 256; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
+        for (int f = 0; f < 512; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
@@ -548,6 +606,10 @@ private:
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
+        bool groupsSmall = false;             // groupData holds 16-bit ids (R16UI)
+        uint64_t groupUpdates = 0;            // (tests) updateGroups calls that sent groups
+        uint64_t faceUploads = 0;             // (tests) uploadFaces calls
+        std::vector<uint32_t> groupChunk;     // per chunk of UploadOrder::kChunkTriangles mesh triangles: its first drawn index (updateGroups)
         bool fresh = true; // nothing uploaded yet
         bool regrid = false; // a stroke's vertex left the position grid (prepareStrokeUpload): the next sync re-sends everything
         bool outOfMemory = false; // the last full upload ran out of GPU memory: not drawn
@@ -571,6 +633,9 @@ private:
         // Coarse levels (buildCoarseLevels at the first sync over the budget, again after a new layout). Clusters an
         // edit moved draw in full (coarseDirty) until the first sync without new edits updates their levels.
         GLuint coarseVao = 0, coarseVertices = 0, coarseIndices = 0, coarseColors = 0, coarseMask = 0; // (colours RGBA8, mask R8)
+        GLuint coarseGroupBuf = 0;           // per cell: its face group id (R32UI, attribute 4)
+        bool coarseGroupsOn = false;         // the cells' groups are built and uploaded: a coarse level can show group colours
+        bool coarseGroupsStale = true;       // to build whole again (a new layout, new levels, or a full upload of the groups)
         std::unique_ptr<CoarseLevels> coarse;
         std::vector<uint8_t> coarseDirty;
         std::vector<uint32_t> coarsePending; // the dirty clusters, to update
@@ -625,7 +690,8 @@ private:
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
-    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false);
+    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false,
+              bool hideMicro = false);
     void uploadVertices(MeshSlot& s, const Mesh& mesh, bool full);
     // `computed`: the bounds are already current (only the totals are left).
     void updateBounds(MeshSlot& s, const Mesh& mesh, bool all, bool computed = false);
@@ -647,6 +713,7 @@ private:
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
+    void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
     size_t triangleBudget(const RenderSettings& settings) const;
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
@@ -668,6 +735,10 @@ private:
     // `indicesDone`: the index buffer and drawCount are already written (a full upload writes them while
     // building the layout).
     void uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone = false);
+    // The Face group brush's strokes: re-sends the groups of the triangles Mesh::groupChanged lists, a chunk at a time (a few
+    // hundred bytes), where uploadFaces would rebuild the whole per-triangle state. False when it can't (hidden triangles,
+    // patches, quads, a new id past 16 bits, no group buffer yet): the caller then does the full upload.
+    bool updateGroups(MeshSlot& s, const Mesh& mesh);
     void uploadIndices(MeshSlot& s, const Mesh& mesh);
     // Dynamic topology patches: notePatches marks what Mesh::changedTriangles touched, preparePatches rebuilds
     // the stale ones on the CPU (each false when a full upload is due instead: too many, or a patch too big),
@@ -747,22 +818,22 @@ private:
         GLint normalFix = -1;
         GLint uvWidth = -1;
         GLint view = -1, proj = -1, gridOrigin = -1, gridStep = -1, viewport = -1, projScale = -1, baseColor = -1, paint = -1,
-              showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1,
+              showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1, coarseGroups = -1,
               hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
               lightCols = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
-              pbrCavity = -1, viewToEnv = -1, sh = -1;
+              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1;
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).
         GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
         GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
-                         kPbr = 128;
+                         kPbr = 128, kGlass = 256; // kGlass: the see-through Parts' shading (their own pass)
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
     static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
-    MeshProgram programs_[256];
+    MeshProgram programs_[512];
     void drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);
@@ -776,10 +847,27 @@ private:
         bool flat;
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
+        PartGlass glass;
+        bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
+    // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
+    // then its front faces, blended with a Fresnel opacity. glassPass_: 0 = not in a glass pass, 1 = the blended
+    // faces, 2 = the back faces' depth into backDepthTex_ (the front faces read it for the thickness tint).
+    void drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, int targetHeight, const RenderSettings& settings);
+    void setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const;
+    bool ensureBackDepth(int width, int height);
+    void freeBackDepth();
+    int glassPass_ = 0;
+    PartGlass glassCur_;
+    float glassScale_ = 1.0f; // the drawn Part's model scale (view-space lengths)
+    GLuint backDepthTex_ = 0, backDepthFbo_ = 0, backDepthRb_ = 0;
+    int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
+    bool backDepthReady_ = false;
+    bool glassDrawnLast_ = false;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order
+    BufferUpload upload_;                 // updateGroups' partial updates, as GPU copies where BufferSubData is unsafe (render/BufferUpload.h)
     std::vector<uint32_t> visibleGroups_; // scratch for uploadFaces
     std::vector<glm::vec2> visibleUvs_;   // scratch for uploadFaces
     std::vector<GLuint> litsphereTextures_; // one per lit sphere (core/Lit Sphere.h): the built-ins, then custom ones

@@ -1235,6 +1235,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     SubdivLevelCache& cache = *stack->cache;
     std::shared_ptr<PaintTexture> texture = mesh.texture;
     std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets; // (the Part's, not a level's)
+    const PartFrame partFrame = mesh.frame; // (the Part's, not a level's)
     const bool toTexture = mesh.paintToTexture;
     const SubdivLevel& wantLevel = stack->levels[size_t(level)];
     const std::shared_ptr<Mesh> want = wantLevel.data;
@@ -1286,6 +1287,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     mesh.multires = std::move(stack);
     mesh.texture = std::move(texture);
     mesh.selectionSets = std::move(selectionSets);
+    mesh.frame = partFrame;
     mesh.paintToTexture = toTexture;
     if (!taken) {
         mesh.rebuildTopology();
@@ -2764,9 +2766,11 @@ void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh) {
         std::shared_ptr<PaintTexture> texture = mesh.texture;
         std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets;
         const bool toTexture = mesh.paintToTexture;
+        const PartFrame partFrame = mesh.frame;
         mesh = leanCopy(*r.plain);
         mesh.texture = std::move(texture);
         mesh.selectionSets = std::move(selectionSets);
+        mesh.frame = partFrame;
         mesh.paintToTexture = toTexture;
         mesh.rebuildTopology();
         mesh.recomputeAllNormals();

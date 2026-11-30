@@ -995,7 +995,9 @@ step_release() {
     release_apk
 }
 
-# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the CI runner's debug key so they install) go onto the
+# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the permanent Android key by android.yml's job android-release-sign,
+# which waits for the owner's approval of the android-release deployment: scripts/android-verify.sh checks every APK against the pin in
+# scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing) go onto the
 # release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
 # $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
 # release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
@@ -1033,12 +1035,12 @@ release_apk() {
     for r in "${targets[@]}"; do [ -z "$(apk_lacks "$r")" ] || todo+=("$r"); done
     if [ "${#todo[@]}" -eq 0 ]; then ok "the Android APKs are already on ${targets[*]} $T"; return 0; fi
     sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { apk_missing "no APKs on $T: $T is not a commit here"; return 0; }
-    id=$(gh run list -R "$REPO" -w android.yml -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+    id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     if [ -z "$id" ]; then # (0.13.1: a re-stage made a commit no Android run had built; the members' release came out empty)
         echo "   no Android run for ${sha:0:8}: starting android.yml on $T ..."
         gh workflow run android.yml -R "$REPO" --ref "$T" >/dev/null 2>&1 || true
         for _ in $(seq 1 ${SF_APK_POLLS:-30}); do
-            id=$(gh run list -R "$REPO" -w android.yml -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+            id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
             [ -n "$id" ] && break
             sleep "${SF_APK_POLL_S:-10}"
         done
@@ -1047,10 +1049,15 @@ release_apk() {
             return 0
         fi
     fi
-    if [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" != completed ]; then
-        echo "   waiting for the Android run $id ..."
-        gh_watch "$id" >/dev/null 2>&1 || true
-    fi
+    # (the signing job waits for the owner's click on the android-release deployment: never hold the release on it)
+    for _ in $(seq 1 ${SF_APK_RUN_POLLS:-40}); do
+        [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" = completed ] && break
+        if [ "$(gh run view "$id" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Sign the release APKs" and .status == "waiting")] | length' 2>/dev/null || echo 0)" != 0 ]; then
+            apk_missing "the android-release deployment of run $id waits for the owner's approval (https://github.com/$REPO/actions/runs/$id): approve it, then the release adds the APKs"
+            return 0
+        fi
+        sleep "${SF_APK_RUN_S:-30}"
+    done
     c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
     if [ "$c" != success ] && [ "$c" != cancelled ] && declare -F infra_retry >/dev/null; then # (a dependency download refused: one rerun, like every other CI run here)
         echo "   the Android run $id is \"${c:-unknown}\": rerunning its failed jobs once ..."
@@ -1062,13 +1069,15 @@ release_apk() {
         return 0
     fi
     mkdir -p "$dir"
-    for abi in arm64-v8a x86_64; do
-        gh run download "$id" -R "$REPO" -n "sculptforge-android-test-$abi" -D "$dir/$abi" >/dev/null 2>&1 ||
-            apk_missing "no $abi APK from run $id (an artifact expires after 14 days)"
-    done
+    gh run download "$id" -R "$REPO" -n sculptforge-android-release -D "$dir/release" >/dev/null 2>&1 ||
+        apk_missing "no signed APKs from run $id (an artifact expires after 14 days)"
     local files=()
     while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.apk' | sort)
     [ "${#files[@]}" -gt 0 ] || { apk_missing "no APK files from run $id: the release ships without them"; return 0; }
+    if ! "${SF_ANDROID_VERIFY:-$PWD/scripts/android-verify.sh}" "${files[@]}"; then
+        apk_missing "REFUSED: the Android APKs of run $id are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded; look at the run before anything else"
+        return 0
+    fi
     sums="$dir/SHA256SUMS-android.txt"
     : > "$sums"
     for f in "${files[@]}"; do printf '%s  %s\n' "$(sha256 "$f")" "$(basename "$f")" >> "$sums"; n=$((n + 1)); done

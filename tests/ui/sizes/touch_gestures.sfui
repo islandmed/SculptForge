@@ -1,0 +1,21 @@
+# Preferences > Input > Touch gestures (tests/ui/touch_gestures.sfui drives them), for the look review at 1440 logical px
+# (CMake: ui_touch_gestures_1440 at 100 %, ui_touch_gestures_1440_200 at 200 %): the five switches, all on, and the brush
+# Size readout a three-finger drag shows over the model.
+logical_width 1440
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+click "Two-finger tap undoes##input.touch_tap_undo"
+click "Three-finger tap redoes##input.touch_tap_redo"
+click "Four-finger tap toggles fullscreen##input.touch_tap_fullscreen"
+click "Three fingers up/down: Size##input.touch_drag_size"
+click "Three fingers left/right: Intensity##input.touch_drag_intensity"
+wait 0.3
+shot classic_prefs
+click "Preferences##palette.preferences"
+mouse_move 0.5 0.5
+wait 0.2
+key f
+touch_multi 3 0.5 0.5 0 -80 0.1
+shot classic_size_drag

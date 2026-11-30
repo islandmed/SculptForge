@@ -85,7 +85,7 @@ camera.
 | Roll (turn about the view axis) | <kbd>Shift</kbd>+click the background, let go of <kbd>Shift</kbd>, then drag (Maya style: hold <kbd>Alt</kbd>, add <kbd>Ctrl</kbd>, left-drag sideways) |
 | Pan | <kbd>Alt</kbd>+left-drag on the background, <kbd>Alt</kbd>+right-drag, or middle-drag |
 | Zoom | Mouse wheel (toward the middle of the view, or toward the pointer with **Edit > Preferences > Input > Wheel zooms toward the pointer**, on in the Maya style); <kbd>Alt</kbd>+left-drag on the background, then let go of <kbd>Alt</kbd> and keep dragging; <kbd>Ctrl</kbd>+right-drag; <kbd>Ctrl</kbd>+middle-drag; <kbd>Ctrl</kbd>+left-drag on the background when nothing is masked (not with the Classic sculpting keys) |
-| Frame the model | <kbd>F</kbd> (Blender style: <kbd>Home</kbd>), or **Frame** on the right shelf. Classic sculpting keys, several Parts: <kbd>F</kbd> frames the active Part, <kbd>F</kbd> twice quickly frames the whole scene (**Frame scene** can take a key of its own) |
+| Frame the model | <kbd>F</kbd> (Blender style: <kbd>Home</kbd>), or **Frame** on the right shelf. Classic sculpting keys, several Parts: <kbd>F</kbd> frames the active Part, <kbd>F</kbd> twice quickly frames the whole scene (**Frame scene** can take a key of its own). Press <kbd>F</kbd> again within a second and a half, without moving the view, and the same target is framed with half the margin; a third press goes back to the normal margin |
 | Front, right, top view | <kbd>Numpad 1</kbd>, <kbd>Numpad 3</kbd>, <kbd>Numpad 7</kbd>; <kbd>Ctrl</kbd> for the back, left and bottom |
 | Front, side, top or bottom view with the mouse | Click an end of the axis gizmo in the canvas corner, or a dot of the orientation widget (it glides there) |
 | Orthographic on or off | <kbd>Numpad 5</kbd> |
@@ -178,6 +178,24 @@ A twist starts rolling once the fingers have turned about 10 degrees, so a pinch
 With a rotation lock on (Turntable, X axis or Z axis), a twist does nothing: the view stays upright, and a pinch still zooms. If the roll goes against your fingers, turn on **Edit > Preferences > Input > Invert twist**.
 On a touch screen a single finger waits a moment for a second one before it sculpts; if the second finger lands
 after a stroke has started, the stroke ends there and the fingers take over the view (one undo removes the stroke).
+
+### Touch gestures: taps and the three-finger drag
+
+Quick taps and a three-finger drag on the model do the everyday jobs without a button. They are on by default on
+Android and off on a desktop touch screen; each has its own switch under **Edit > Preferences > Input > Touch gestures**.
+
+| Gesture (on the 3D view) | Does |
+|---|---|
+| Tap with two fingers | Undo |
+| Tap with three fingers | Redo |
+| Tap with four fingers | Fullscreen on or off |
+| Drag three fingers up or down | Brush Size: up bigger, down smaller |
+| Drag three fingers left or right | Intensity: right stronger, left weaker |
+
+A tap is short and still: all the fingers land together, stay put and lift within about a third of a second. Fingers
+that slide, pinch or twist, or rest longer, navigate as before and never undo anything. A hand of five fingers is
+ignored. The three-finger drag locks to up and down or to left and right as soon as it starts, so it changes only
+one of Size and Intensity; the new value shows on screen as you drag. Trackpads keep their own system gestures.
 
 ## The right-shelf navigation buttons
 

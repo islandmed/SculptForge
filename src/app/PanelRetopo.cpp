@@ -20,6 +20,7 @@
 #include "core/Texture.h"
 #include "core/QuickRemesh.h"
 #include "core/TextureTransfer.h"
+#include "core/UvTransfer.h"
 #include "core/Voxel.h"
 
 #include <IconsLucide.h>
@@ -152,6 +153,7 @@ void App::startQRemesh() {
     job->cancel = std::make_shared<std::atomic<bool>>(false);
     job->result = std::make_shared<Mesh>();
     job->stats = std::make_shared<QRemeshStats>();
+    o.passes = job->passes;
     job->error = std::make_shared<std::string>();
     job->part = doc_.activePartInfo().id;
     job->triangles = doc_.mesh.triangleCount();
@@ -187,10 +189,13 @@ void App::startQRemesh() {
             if (ok) *result = std::move(stitched);
             else *error = "Quad Remesh (Keep Masked): " + *error;
         }
-        if (ok) *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
-            progress->store(share + (1.0f - share) * f);
-            return !cancel->load();
-        });
+        if (ok) {
+            *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
+                progress->store(share + (1.0f - share) * f);
+                return !cancel->load();
+            });
+            if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
+        }
         if (ok && cancel->load()) {
             ok = false;
             *error = "Quad Remesh cancelled";
@@ -413,7 +418,15 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     if (!unhideAllows("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button))
         return;
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
-    if (!levelsAllow("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button)) return;
+    // The key and the button's own remesh go on (the levels' undo notice says so); a remesh nobody asked for after a stroke
+    // asks first, and a Cancel is remembered for the Part (its note says why, once, instead of asking after every stroke).
+    std::function<void()> declined;
+    if (trigger == RemeshTrigger::AfterStroke)
+        declined = [this, part = doc_.activePartInfo().id] {
+            if (remeshSkipNoted_.insert({part, 0}).second) toastInViewport(remeshSkippedNote(0));
+        };
+    if (!levelsAllow("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger == RemeshTrigger::Quick, std::move(declined)))
+        return;
     Args args{{"resolution", double(voxelResolution_)}};
     if (voxelKeepMasked_) args["keep_masked"] = true;
     bool allowSwap = false;
@@ -637,12 +650,14 @@ void App::strokeEndedForRemesh(const UndoRecord& stroke) {
     if (!uiPrefs_.remeshAfterStroke || stroke.positions.empty() || stroke.layer >= 0 || stroke.topology || stroke.mesh ||
         stroke.micro || stroke.subdiv)
         return;
-    // Not where a remesh would throw work away unasked: subdivision levels, sculpt layers, a painted texture. A stroke that
-    // would have remeshed says so once per Part and reason, or the checkbox looks broken.
-    const int reason = doc_.mesh.multires ? 0 : !doc_.mesh.layers.empty() ? 1 : (hasTexture(doc_.mesh) && keepTexture_) ? 2 : -1;
+    // Subdivision levels: the remesh asks first (the levels confirm), and a Cancel is remembered for the Part. A painted
+    // texture is carried over (Keep Texture) in the background. Sculpt layers would be baked into the shape with no way to
+    // keep them, so a stroke that would have remeshed such a Part says so once, or the checkbox looks broken.
+    const uint32_t part = doc_.activePartInfo().id;
+    const int reason = !doc_.mesh.layers.empty() ? 1 : doc_.mesh.multires && remeshSkipNoted_.count({part, 0}) ? 0 : -1;
     const StrokeStretch s = strokeStretch(doc_.mesh, stroke.positions.indices, stroke.positions.values);
     if (reason >= 0) {
-        if (stretchWantsRemesh(s) && remeshSkipNoted_.insert({doc_.activePartInfo().id, reason}).second)
+        if (stretchWantsRemesh(s) && remeshSkipNoted_.insert({part, reason}).second)
             toastInViewport(remeshSkippedNote(reason)); // (also the status line, which elides a note this long)
         return;
     }
@@ -654,8 +669,7 @@ void App::strokeEndedForRemesh(const UndoRecord& stroke) {
 std::string App::remeshSkippedNote(int reason) {
     const char* const why[] = {
         tr("Remesh after each stroke: skipped, this Part has subdivision levels (a remesh would remove them). %s"),
-        tr("Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s"),
-        tr("Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s")};
+        tr("Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s")};
     const std::string key = quickRemeshOn() ? actions_.shortcutText("geometry.quick_remesh") : std::string();
     char way[160], line[512];
     if (key.empty()) std::snprintf(way, sizeof way, "%s", tr("Tool > Remesh > Remesh remeshes it anyway."));
@@ -697,9 +711,7 @@ bool App::quickRemeshDragDown(float x, float y) {
 // ---------------------------------------------------------------------------
 
 void App::refreshTopologyDown(float x, float y, const RayHit& hit) {
-    std::string why = dyntopoBlocker(doc_.mesh);
-    // A painted texture lives on the UVs a remesh drops (as Remesh after each stroke passes such a Part over).
-    if (why.empty() && hasTexture(doc_.mesh) && keepTexture_) why = "this Part has a painted texture (a refresh would drop its UVs)";
+    const std::string why = dyntopoBlocker(doc_.mesh); // (a painted texture and sculpt layers are kept: dynamic topology's transfer)
     if (!why.empty()) {
         status_ = "Refresh topology: " + why + ". " + actions_.shortcutText("geometry.quick_remesh_drag") +
                   " on the background remeshes the whole Part";
@@ -787,8 +799,9 @@ void App::drawQuickRemeshContents() {
     ui::HelpText("Remesh after each stroke", nullptr,
                  "After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the "
                  "active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke "
-                 "made meanwhile remeshes again. Each remesh is one undo step. Not on a Part with subdivision levels, "
-                 "sculpt layers or a painted texture.",
+                 "made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks "
+                 "first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part "
+                 "with sculpt layers.",
                  "Tool > Remesh");
 }
 
@@ -796,7 +809,10 @@ void App::pollQRemesh() {
     pollVoxelRemesh(); // polled with QRemesh, its sibling rebuild job
     if (!qremesh_) return;
     if (qremesh_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        status_ = "Quad Remesh: " + std::to_string(int(qremesh_->progress->load() * 100.0f)) + "%";
+        // (a retry of a piece that didn't come out clean says so: the bar then moves on slower, not back)
+        const int retry = qremesh_->passes->load();
+        status_ = "Quad Remesh: " + std::to_string(int(qremesh_->progress->load() * 100.0f)) + "%" +
+                  (retry > 0 ? " (retry " + std::to_string(retry) + ")" : "");
         return;
     }
     if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
@@ -827,6 +843,17 @@ void App::pollQRemesh() {
     consoleEcho("qremesh", job->args, r);
 }
 
+// The Part's polygons for the panel's line and the Target buttons: counted once per mesh revision (a pass over the Part's
+// triangles, twice a frame, while Tool > Geometry was open).
+size_t App::polygonCount() {
+    const uint64_t key = meshCheckKey();
+    if (key != polygonKey_) {
+        polygons_ = faceCount(doc_.mesh);
+        polygonKey_ = key;
+    }
+    return polygons_;
+}
+
 void App::drawQRemeshContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
@@ -852,7 +879,7 @@ void App::drawQRemeshContents() {
         ui::ActionButton(*this, "geometry.qremesh", ImVec2(half, 0));
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled(tr("%zu polygons"), faceCount(doc_.mesh));
+        ImGui::TextDisabled(tr("%zu polygons"), polygonCount());
     }
 
     {
@@ -870,7 +897,7 @@ void App::drawQRemeshContents() {
                  "About how many quads Quad Remesh makes (Ctrl+click to type a number). 100% sets it to the Part's "
                  "current polygon count; 50% and 200% halve and double the Target, click after click.",
                  kQRemeshPath);
-    const size_t faces = faceCount(doc_.mesh);
+    const size_t faces = polygonCount();
     // 50% / 200% act on the Target itself, so clicks add up (50k, 25k, 12.5k); until the Target has been set they start
     // from the Part's polygon count, which is also what 100% sets. Clamped to 100..2M with a note at the limit.
     auto setTarget = [&](double k, bool fromTarget) {

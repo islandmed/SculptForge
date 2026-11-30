@@ -1,9 +1,12 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/FaceGroups.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
 #include "app/App.h"
+#include "ai/Http.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -40,6 +43,8 @@
 #include "app/Demo.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
+#include "app/ItemNotes.h"
+#include "core/BuildStamp.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
@@ -104,6 +109,8 @@ extern const unsigned char fontCjkSc[];
 extern const unsigned long long fontCjkSc_size;
 extern const unsigned char fontCjkJp[];
 extern const unsigned long long fontCjkJp_size;
+extern const unsigned char fontCjkKo[];
+extern const unsigned long long fontCjkKo_size;
 extern const unsigned char appIcon[];
 extern const unsigned long long appIcon_size;
 extern const unsigned char appIconSmall[];
@@ -159,6 +166,8 @@ bool App::usesProfileThreads(const AppOptions& options) {
 
 bool App::init(const AppOptions& options) {
     options_ = options;
+    ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
+    ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
     StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -205,13 +214,16 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
+    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
         if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
         else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
+        timer.step("joystick, SpaceMouse");
         // Game controllers for their buttons (Controller.cpp); also not fatal.
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
+        timer.step("gamepad");
     }
 
     glWindowAttributes();
@@ -293,6 +305,7 @@ bool App::init(const AppOptions& options) {
     }
     SDL_Log("OpenGL %s on %s", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)),
             reinterpret_cast<const char*>(gl::GetString(GL_RENDERER)));
+    if (!driverenv::applied().empty()) SDL_Log("Driver setting: %s", driverenv::applied().c_str()); // (core/DriverEnv.h)
 
     std::string err;
     if (!renderer_.init(err)) {
@@ -314,7 +327,13 @@ bool App::init(const AppOptions& options) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
+    // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).
+    const bool strictPopups = !options.uiTest.empty() || *devCommit() != '\0';
+    ui::SetStrictDebugPopups(strictPopups);
+    ui::ConfigureDebugPopups(io, strictPopups);
+    ui::itemNotes().checkIds = !options.uiTest.empty(); // a UI test fails on an ID two items share (Demo::update)
     if (const std::string pref = userDataDir(); !pref.empty()) {
         iniPath_ = pref + "imgui.ini";
         io.IniFilename = iniPath_.c_str();
@@ -432,6 +451,17 @@ bool App::init(const AppOptions& options) {
 }
 
 void App::shutdown() {
+    // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
+    // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
+    ai::abortHttp();
+    struct JoinWorkers {
+        App& app;
+        ~JoinWorkers() {
+            app.networkWorkersLeft_ = app.httpWorkers_.stop();
+            if (app.networkWorkersLeft_) // (stderr: SDL may be gone by now)
+                std::fprintf(stderr, "SculptForge: %zu network request(s) didn't stop in time\n", app.networkWorkersLeft_);
+        }
+    } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
@@ -1042,7 +1072,6 @@ constexpr int kCaretTickMs = 530;      // a text field has the keyboard: redraw 
 constexpr double kAfterChangeSeconds = 0.25; // a poller changed something: draw for this long
 constexpr double kStrokeBudgetSeconds = 0.010; // a frame's share of placing a stroke's dabs; the rest waits for the next
 constexpr float kRightClickSlop = 4.0f;        // pixels a right press may move and still be a click (#22)
-constexpr double kStrokeBacklogSeconds = 0.05; // queued dabs beyond this much work are thinned (strokeTo)
 constexpr size_t kStrokeBacklogMinDabs = 4;    // ... but never fewer dabs than this waiting
 constexpr double kStrokeBacklogFloorSeconds = 0.15; // ... unless that is more than this much work (at least one)
 
@@ -1793,16 +1822,22 @@ void App::requestUiScale() {
     redrawIn(0.0);
 }
 
-// Noto Sans CJK TC, SC and JP (SIL OFL), each cut down to its table's characters (tools/i18n/subset_cjk_font.py), merged
+// Noto Sans CJK TC, SC, JP and KR (SIL OFL), each cut down to its table's characters (tools/i18n/subset_cjk_font.py), merged
 // into the font added just before: in Traditional Chinese all of TC, in Simplified Chinese all of SC (mainland glyph
-// shapes), in Japanese all of JP. Otherwise only the languages' own names (繁體中文, 简体中文, 日本語: the Preferences
-// buttons) are merged, so the atlas stays Latin-sized.
-void App::mergeCjkFont(float px) {
+// shapes), in Japanese all of JP, in Korean all of KR. Otherwise only the languages' own names (繁體中文, 简体中文, 日本語,
+// 한국어: the Preferences buttons) are merged, so the atlas stays Latin-sized. Russian needs no extra font: Inter has
+// Cyrillic, merged from the same Inter (SemiBold for a bold font) in a Russian interface, and only the letters of
+// Русский otherwise.
+void App::mergeCjkFont(float px, bool bold) {
     // CJK punctuation, full-width forms and the unified ideographs; the subset has only what the table uses.
     static const ImWchar kCjkRanges[] = {0x2000, 0x206F, 0x3000, 0x30FF, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF, 0};
+    static const ImWchar kHangulRanges[] = {0x2000, 0x206F, 0x3000, 0x303F, 0x3130, 0x318F, 0xAC00, 0xD7AF, 0xFF00, 0xFFEF, 0};
     static const ImWchar kTraditionalName[] = {0x4E2D, 0x4E2D, 0x6587, 0x6587, 0x7E41, 0x7E41, 0x9AD4, 0x9AD4, 0}; // 中文繁體
     static const ImWchar kSimplifiedName[] = {0x4E2D, 0x4E2D, 0x4F53, 0x4F53, 0x6587, 0x6587, 0x7B80, 0x7B80, 0};  // 中体文简
     static const ImWchar kJapaneseName[] = {0x65E5, 0x65E5, 0x672C, 0x672C, 0x8A9E, 0x8A9E, 0};                     // 日本語
+    static const ImWchar kKoreanName[] = {0xAD6D, 0xAD6D, 0xC5B4, 0xC5B4, 0xD55C, 0xD55C, 0};                       // 한국어
+    static const ImWchar kCyrillic[] = {0x0400, 0x04FF, 0};
+    static const ImWchar kRussianName[] = {0x0420, 0x0420, 0x0438, 0x043A, 0x0441, 0x0441, 0x0443, 0x0443, 0};     // Русский
     auto merge = [px](const unsigned char* data, unsigned long long size, const ImWchar* ranges) {
         ImFontConfig cjk;
         cjk.MergeMode = true;
@@ -1810,15 +1845,28 @@ void App::mergeCjkFont(float px) {
         cjk.OversampleH = 1; // dense glyphs: oversampling only grows the atlas
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), int(size), px, &cjk, ranges);
     };
+    {
+        ImFontConfig cyr;
+        cyr.MergeMode = true;
+        cyr.FontDataOwnedByAtlas = false;
+        cyr.OversampleH = 2; // the same as the Latin it sits beside
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
+            const_cast<unsigned char*>(bold ? assets::fontSemiBold : assets::fontRegular),
+            int(bold ? assets::fontSemiBold_size : assets::fontRegular_size), px, &cyr,
+            fontsLanguage_ == Language::Russian ? kCyrillic : kRussianName);
+    }
     // The interface's own face first: a codepoint both have (中文) keeps the glyph merged first.
     const bool traditional = fontsLanguage_ == Language::TraditionalChinese;
     const bool simplified = fontsLanguage_ == Language::SimplifiedChinese;
     const bool japanese = fontsLanguage_ == Language::Japanese;
+    const bool korean = fontsLanguage_ == Language::Korean;
     if (japanese) merge(assets::fontCjkJp, assets::fontCjkJp_size, kCjkRanges);
     if (simplified) merge(assets::fontCjkSc, assets::fontCjkSc_size, kCjkRanges);
+    if (korean) merge(assets::fontCjkKo, assets::fontCjkKo_size, kHangulRanges);
     merge(assets::fontCjk, assets::fontCjk_size, traditional ? kCjkRanges : kTraditionalName);
     if (!simplified) merge(assets::fontCjkSc, assets::fontCjkSc_size, kSimplifiedName);
     if (!japanese) merge(assets::fontCjkJp, assets::fontCjkJp_size, kJapaneseName);
+    if (!korean) merge(assets::fontCjkKo, assets::fontCjkKo_size, kKoreanName);
     glyphs::merge(px); // what people typed that the bundled fonts lack, from the system's fonts (UserGlyphs.h)
 }
 
@@ -1829,7 +1877,9 @@ void App::buildUiFonts(float scale) {
     { // the bundled fonts a typed character is looked for in first: the interface's Chinese face, then Inter
         const bool tc = fontsLanguage_ == Language::TraditionalChinese;
         const bool jp = fontsLanguage_ == Language::Japanese;
-        const glyphs::Embedded embedded[] = {{jp ? assets::fontCjkJp : tc ? assets::fontCjk : assets::fontCjkSc, size_t(jp ? assets::fontCjkJp_size : tc ? assets::fontCjk_size : assets::fontCjkSc_size)},
+        const bool ko = fontsLanguage_ == Language::Korean;
+        const glyphs::Embedded embedded[] = {{ko ? assets::fontCjkKo : jp ? assets::fontCjkJp : tc ? assets::fontCjk : assets::fontCjkSc,
+                                              size_t(ko ? assets::fontCjkKo_size : jp ? assets::fontCjkJp_size : tc ? assets::fontCjk_size : assets::fontCjkSc_size)},
                                              {tc ? assets::fontCjkSc : assets::fontCjk, size_t(tc ? assets::fontCjkSc_size : assets::fontCjk_size)},
                                              {assets::fontRegular, size_t(assets::fontRegular_size)}};
         glyphs::install(embedded, 3, !options_.uiTest.empty());
@@ -1855,7 +1905,7 @@ void App::buildUiFonts(float scale) {
     }
     // Shell fonts: 12 px captions and 10 px right-shelf labels (with icons), large shelf icons, SemiBold titles.
     {
-        auto addIcons = [&](float size) {
+        auto addIcons = [&](float size, bool bold = false) {
                         ImFontConfig icons;
             icons.MergeMode = true;
             icons.PixelSnapH = true;
@@ -1864,7 +1914,7 @@ void App::buildUiFonts(float scale) {
             icons.GlyphOffset = ImVec2(0, size * 0.13f * scale);
             io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size),
                                            size * scale, &icons, kUsedIconRanges);
-            mergeCjkFont(size * scale);
+            mergeCjkFont(size * scale, bold);
         };
         fontSmall_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
                                                     int(assets::fontRegular_size), 12.0f * scale, &fontConfig);
@@ -1874,7 +1924,7 @@ void App::buildUiFonts(float scale) {
         mergeCjkFont(10.5f * scale);
         fontBold_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
                                                    int(assets::fontSemiBold_size), 15.0f * scale, &fontConfig);
-        addIcons(15.0f);
+        addIcons(15.0f, true);
                 ImFontConfig big;
         big.PixelSnapH = true;
         big.FontDataOwnedByAtlas = false;
@@ -2103,7 +2153,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         // (Nor under a floating window the pointer only now reached: ImGui's hover is a frame behind, #161.)
         // (Nor while the S / U / I / O pop-up follows the pointer: that click keeps or cancels the value.)
         if (!io.WantCaptureMouse && canvasRect().contains(e.button.x, e.button.y) &&
-            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !pressSpent_) {
+            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_) {
             mouseClicks_ = e.button.clicks;
             pointerEventNs_ = e.button.timestamp; // (the pen predictor's first sample)
             onMouseDown(e.button.x, e.button.y, e.button.button);
@@ -2441,6 +2491,8 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         if (previewLod_ < 0 && pick(x, y, hit)) {
             if (maskMod) beginMaskStroke(x, y);
+            else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
+            else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
             else beginStroke(x, y, hit);
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
         } else if (blenderStyle()) {
@@ -2925,6 +2977,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Quad Remesh Guides off";
         return;
     }
+    if (key == SDLK_ESCAPE && faceGroupMode_ && drag_ != Drag::Stroke) { // the Face group brush off (PanelFaceGroupBrush.cpp)
+        leaveFaceGroup();
+        status_ = "Face group brush off";
+        return;
+    }
     if (key == SDLK_ESCAPE && polyMode_ && drag_ == Drag::None) { // Polygon mode off (PanelPolygon.cpp)
         setPolyMode(false);
         return;
@@ -3020,6 +3077,11 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
+        status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
+        drag_ = Drag::Orbit;
+        return;
+    }
     refreshSymmetryPivot(); // (local symmetry: the active Part's centre as the stroke starts)
     strokeBrush_ = activeBrush();
     strokeSlot_ = heldSlot(); // a Shift / Ctrl brush: its own Intensity (ModifierBrush.cpp)
@@ -3040,6 +3102,11 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
     strokeColourSmooth_ = strokeBrush_ == BrushType::Smooth && paintMode_;
     strokePaint_ = strokeColourSmooth_ || (strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_));
     strokeSculpt_ = !(strokePaint_ && paintMode_);
+    if (strokeSculpt_) { // a coarse Part inside a much denser one (after a bake): say so, once per pair
+        uint32_t denseId = 0;
+        const std::string note = doc_.buriedPartNote(&denseId);
+        if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
+    }
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).
     discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
@@ -3226,11 +3293,11 @@ void App::strokeTo(float x, float y) {
         x = lazy.x;
         y = lazy.y;
     }
-    if (strokeType_ == StrokeType::DragRect && !strokeMask_) { // mask strokes paint dots
+    if (strokeType_ == StrokeType::DragRect && !strokeMask_ && !strokeFaceGroup_) { // mask and face group strokes paint dots
         dragRectTo(x, y);
         return;
     }
-    if (strokeType_ == StrokeType::DragDot && !strokeMask_) {
+    if (strokeType_ == StrokeType::DragDot && !strokeMask_ && !strokeFaceGroup_) {
         dragDotTo(x, y);
         return;
     }
@@ -3272,7 +3339,7 @@ void App::strokeTo(float x, float y) {
     lastStrokePressure_ = p1;
     if (interactiveStrokes_) {
         // Too far behind the pointer: place every second waiting dab only (a wider spacing under load). The limit
-        // is in time, not dabs: what the last dabs cost says how many are kStrokeBacklogSeconds of work, and never
+        // is in time, not dabs: what the last dabs cost says how many are the tier's strokeBacklogMs of work, and never
         // fewer than kStrokeBacklogMinDabs. A light mesh places hundreds of dabs a frame, so a small brush moved
         // fast keeps its spacing (several input samples arrive before each frame); on a heavy mesh the brush stays
         // near the pointer (a floor of 24 dabs was a second of work behind it at 21M triangles, and releasing
@@ -3286,7 +3353,9 @@ void App::strokeTo(float x, float y) {
             const char* env = std::getenv("SF_BACKLOG_FLOOR_MS");
             return env && *env ? std::max(0.0, std::strtod(env, nullptr)) / 1000.0 : kStrokeBacklogFloorSeconds;
         }();
-        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, kStrokeBacklogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+        // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
+        const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
+        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
@@ -3453,6 +3522,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.strength = (st.brush == BrushType::Smooth ? st.smoothStrength : st.strength) * dabStrengthScale_;
     p.keepVolume = st.brush == BrushType::Smooth && st.smoothKeepVolume;
     p.groupBorders = st.brush == BrushType::Smooth && st.smoothGroupBorders;
+    p.accumulate = st.accumulate || st.recipe != nullptr; // (a custom brush's own engine has no such cap)
     p.pressure = st.pressureStrength ? pressure : 1.0f;
     p.invert = st.invert;
     p.frontFacesOnly = st.frontFacesOnly;
@@ -3472,6 +3542,10 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     if (st.mask) {
         p.strength = st.maskStrength;
         doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
+        return;
+    }
+    if (st.faceGroup) { // the Face group brush (PanelFaceGroupBrush.cpp); invert (Alt) takes the group's border back
+        faceGroupDab(doc_.sculptor, doc_.mesh, doc_.bvh, p, st.faceGroupId, st.invert, st.symmetry);
         return;
     }
     p.alpha = st.alpha;
@@ -3548,7 +3622,7 @@ void App::endStroke() {
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
     doc_.sculptor.microBaseFuse = false;
-    if (stampPlaced_ && !strokeMask_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
+    if (stampPlaced_ && !strokeMask_ && !strokeFaceGroup_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;
         if (strokeType_ == StrokeType::DragRect) dragRectTo(stampCursor_.x, stampCursor_.y, true);
         else if (strokeType_ == StrokeType::DragDot) dragDotTo(stampCursor_.x, stampCursor_.y, true);
@@ -3665,7 +3739,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
-        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" &&
+        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
         name != "viewport_shading" &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
@@ -3886,7 +3960,7 @@ void App::processPendingFiles() {
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}});
+            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
             if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
@@ -3943,6 +4017,8 @@ void App::syncScene() {
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().glass = s.glass;
+        scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
     }
@@ -4096,14 +4172,16 @@ void App::drawUi() {
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
     drawGizmo(); // Transform gizmo handles and panel (Gizmo.cpp)
     drawQRemeshGuides(); // QRemesh Guides curves (PanelRetopo.cpp)
+    syncFaceGroupMode(); // (a brush picked another way leaves the Face group brush)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)
     drawPolyOverlay();   // Polygon mode: the selected points / edges / faces (PanelPolygon.cpp)
+    drawFromMaskPreview(); // the faces From Mask would take, while its button is hovered (PanelFaceGroups.cpp)
     drawUvEditorOverlay(); // UV seams on the model, the Seam tool's cursor (PanelUvEditor.cpp)
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
-    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, guidesMode_ ? 1 : 0};
+    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};
     if (brushNow != drawModesBrush_) {
         if (drawModesBrush_[0] >= 0 && drag_ != Drag::Tube && drag_ != Drag::Insert) leaveDrawModesStatus();
         drawModesBrush_ = brushNow;
@@ -4244,6 +4322,7 @@ void App::drawUi() {
     drawHelpConsoleUi(); // console, command palette, Controls (F1), Ctrl-hover help: last, on top
     drawWhatsNew();      // What's New after an update or from the Help menu (WhatsNewPopup.cpp)
     drawSupportCard();   // the support card at launch, over everything (PanelSupportCard.cpp)
+    drawLaunchAppeal();  // the launch appeal, over everything (PanelLaunchAppeal.cpp)
 }
 
 void App::drawLayersContents() {
@@ -4295,7 +4374,7 @@ void App::drawLayersContents() {
     }
 
     ImGui::Separator();
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("+ Add").x - ImGui::GetStyle().FramePadding.x * 2 -
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("+ Add")).x - ImGui::GetStyle().FramePadding.x * 2 -
                             ImGui::GetStyle().ItemSpacing.x);
     bool enter = ImGui::InputText("##newlayer", newLayerName_, sizeof newLayerName_,
                                   ImGuiInputTextFlags_EnterReturnsTrue);
@@ -4445,14 +4524,14 @@ void App::sendBrushRequest(const std::string& text) {
     busyTime_ = 0.0f;
 
     if (!ai::aiEnabled()) return; // (the Brush Lab is closed then; requestBrush refuses too)
-    // Detached worker with its own copies, so quitting never waits on the network.
+    // A network worker with its own copies: quitting cancels it and waits 2 s at most (ai/HttpWorkers.h).
     auto promise = std::make_shared<std::promise<BrushReply>>();
     pendingBrush_ = promise->get_future();
-    std::thread([promise, settings = aiSettings_, history = chat_] {
+    httpWorkers_.start([promise, settings = aiSettings_, history = chat_] {
         BrushReply reply;
         reply.suggestion = ai::requestBrush(settings, history, &reply.raw);
         promise->set_value(std::move(reply));
-    }).detach();
+    });
 }
 
 void App::pollBrushRequest() {
@@ -4474,6 +4553,7 @@ void App::pollBrushRequest() {
 }
 
 void App::drawRecipeEditor(BrushRecipe& recipe) {
+    ImGui::PushID("recipe"); // its own ID scope: "Front faces only" here and in the brush panel are two items (tpqz.draw, 0.14.5)
     char name[64];
     std::snprintf(name, sizeof name, "%s", recipe.name.c_str());
     ImGui::SetNextItemWidth(-1);
@@ -4519,6 +4599,7 @@ void App::drawRecipeEditor(BrushRecipe& recipe) {
     if (ImGui::Button(tr("Install .sfbrush..."), ImVec2(half, 0)))
         sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::LoadBrush)], window_, kBrushFilters, 2,
                                nullptr, false);
+    ImGui::PopID();
 }
 
 bool App::beginPanel(const char* name, bool* open, float width) {
@@ -4579,11 +4660,11 @@ void App::drawAiSettings() {
             askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [] {})) {
             auto promise = std::make_shared<std::promise<ModelList>>();
             pendingModels_ = promise->get_future();
-            std::thread([promise, settings = aiSettings_] {
+            httpWorkers_.start([promise, settings = aiSettings_] {
                 ModelList list;
                 list.models = ai::listModels(settings, list.error);
                 promise->set_value(std::move(list));
-            }).detach();
+            });
         }
         ImGui::EndDisabled();
         if (pendingModels_.valid() && pendingModels_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -4913,13 +4994,13 @@ void App::drawComfyUi() {
         askToSend(ai::comfyTarget(comfyUrl_), SendPanel::Generate3D, [] {})) {
         auto promise = std::make_shared<std::promise<ComfyCheck>>();
         pendingComfyCheck_ = promise->get_future();
-        std::thread([promise, url = std::string(comfyUrl_)] {
+        httpWorkers_.start([promise, url = std::string(comfyUrl_)] {
             ComfyCheck check;
             ai::comfy::ServerInfo info;
             check.ok = ai::comfy::checkServer(url, info, check.message);
             if (check.ok) check.message = "Connected: " + info.summary();
             promise->set_value(std::move(check));
-        }).detach();
+        });
     }
     ImGui::EndDisabled();
     if (pendingComfyCheck_.valid() && pendingComfyCheck_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -5634,7 +5715,10 @@ void App::drawBrushCursor() {
                 : shownBrush == BrushType::Smooth    ? IM_COL32(120, 200, 255, 200)
                 : inverted                         ? IM_COL32(255, 110, 110, 200)
                                                    : IM_COL32(255, 190, 120, 200);
-    if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
+    if (!masking && faceGroupMode_) { // Face group brush: ring in the group's colour (the next group's, or the picked one)
+        const glm::vec3 gc = linearToSrgb(facegroupColor(drag_ == Drag::Stroke && strokeFaceGroup_ ? strokeFaceGroupId_ : faceGroupShown()));
+        col = ImGui::GetColorU32(ImVec4(gc.x, gc.y, gc.z, 0.95f));
+    } else if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
         const glm::vec3 pc = linearToSrgb(inverted ? glm::vec3(1.0f) : doc_.paintColor);
         col = ImGui::GetColorU32(ImVec4(pc.x, pc.y, pc.z, 0.9f));
     }
@@ -5657,16 +5741,25 @@ void App::drawBrushCursor() {
         const ImU32 solid = (col & 0x00ffffff) | 0xff000000;
         dl->AddCircle(c, r, IM_COL32(0, 0, 0, 170), 64, 4.0f * uiScale_);
         dl->AddCircle(c, r, solid, 64, 2.0f * uiScale_);
+        const bool smallRing = r < kSmallRingPx * uiScale_; // the pop-up sits beside it (Pickers.cpp); the tint below stays see-through
+        if (smallRing && which == PickerUi::Slider::FocalShift) drawFalloffPreviewRing(dl, c, r, 1.0f);
         if (sizeRingPreviewIntensity_) { // Intensity: a disc whose radius is the strength, an opacity ring at its rim
             const float rr = r * std::clamp(sizeRingPreviewValue_, 0.0f, 1.0f);
-            dl->AddCircleFilled(c, rr, (solid & 0x00ffffff) | (150u << 24), 64);
+            dl->AddCircleFilled(c, rr, (solid & 0x00ffffff) | ((smallRing ? 45u : 150u) << 24), 64);
             dl->AddCircle(c, rr, IM_COL32(255, 255, 255, 230), 64, 1.5f * uiScale_);
         }
     }
     // Options that are easy to leave on and then wonder why Smooth and the other brushes do nothing (Front faces only skips the
     // inner side of a thin Part, #bug-reports; Smooth face group borders only moves nothing on a mesh without borders and is saved
     // with the scene; Shift in Paint mode smooths the colour, not the shape): say so by the cursor while it applies.
-    frontFacesTagShown_ = frontFacesOnly_ && !masking && !sizeRingPreview_;
+    // Front faces only: the tag shows for about 2 s when the option is switched on (not at the start, not on every stroke),
+    // then fades; the Brush palette keeps saying it is on.
+    const double tagNow = ImGui::GetTime();
+    if (frontFacesOnly_ && frontFacesSeen_ == 0) frontFacesTagUntil_ = tagNow + 2.0;
+    frontFacesSeen_ = frontFacesOnly_ ? 1 : 0;
+    const float frontTagFade = std::clamp(float((frontFacesTagUntil_ - tagNow) / 0.5), 0.0f, 1.0f); // 1 until the last half second
+    frontFacesTagShown_ = frontFacesOnly_ && frontTagFade > 0.0f && !masking && !sizeRingPreview_;
+    if (frontFacesTagShown_) redrawIn(0.05); // (a frame for the fade, asleep or not)
     smoothBordersTagShown_ = smoothGroupBorders_ && shownBrush == BrushType::Smooth && !doc_.mesh.hasFaceGroups() && !masking &&
                              !sizeRingPreview_;
     smoothColourTagShown_ = paintMode_ && shownBrush == BrushType::Smooth && !masking && !sizeRingPreview_;
@@ -5674,14 +5767,16 @@ void App::drawBrushCursor() {
                            smoothBordersTagShown_ ? tr("Smooth face group borders only") : nullptr,
                            smoothColourTagShown_ ? tr("Shift smooths the colour; Sculpt mode smooths the shape") : nullptr};
     float tagY = c.y + r + 6.0f * uiScale_;
-    for (const char* label : tags) {
+    for (int ti = 0; ti < 3; ++ti) {
+        const char* label = tags[ti];
         if (!label) continue;
+        const float fade = ti == 0 ? frontTagFade : 1.0f;
         const ImVec2 size = ImGui::CalcTextSize(label);
         const float pad = 3.0f * uiScale_;
         const ImVec2 at0(c.x - size.x * 0.5f, tagY);
         dl->AddRectFilled(ImVec2(at0.x - pad, at0.y - pad), ImVec2(at0.x + size.x + pad, at0.y + size.y + pad),
-                          IM_COL32(20, 20, 24, 190), 3.0f * uiScale_);
-        dl->AddText(at0, IM_COL32(255, 210, 130, 255), label);
+                          IM_COL32(20, 20, 24, int(190.0f * fade)), 3.0f * uiScale_);
+        dl->AddText(at0, IM_COL32(255, 210, 130, int(255.0f * fade)), label);
         tagY += size.y + 2.0f * pad + 2.0f * uiScale_;
     }
     if (!sizeRingPreview_) drawPrecisionCursor(dl, c, r, col); // Steady Stroke's string, the precision drag, the size in mm (Precision.cpp; the pop-up shows the size itself)

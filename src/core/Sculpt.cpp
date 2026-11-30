@@ -406,6 +406,7 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
     const glm::vec3 pivot = sym.local ? sym.pivot : glm::vec3(0.0f);
     const int n = sym.radialOn() ? std::clamp(sym.radial, 1, Symmetry::kMaxRadial) : 1;
     const int axis = std::clamp(sym.radialAxis, 0, 2);
+    const bool turned = sym.local && sym.frame != glm::mat3(1.0f);
     std::vector<SymCopy> out;
     for (const glm::vec3& s : Sculptor::mirrors(sym))
         for (int k = 0; k < n; ++k) {
@@ -426,6 +427,7 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
             }
             SymCopy copy;
             copy.m = glm::mat3(glm::vec3(s.x, 0, 0), glm::vec3(0, s.y, 0), glm::vec3(0, 0, s.z)) * r;
+            if (turned) copy.m = sym.frame * copy.m * glm::transpose(sym.frame); // the Part's own axes
             copy.pivot = pivot;
             bool repeated = false;
             for (const SymCopy& o : out) {
@@ -441,11 +443,15 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
 glm::vec3 symmetryPivot(const Mesh& mesh) {
     const size_t n = mesh.positions.size();
     if (n == 0) return glm::vec3(0.0f);
+    // The box is taken in the Part's own axes (a turned Part's centre is the middle of the box round it, not round
+    // its world-aligned shadow); the identity frame is the plain world box.
+    const bool turned = mesh.frame.axes != glm::mat3(1.0f);
+    const glm::mat3 toFrame = glm::transpose(mesh.frame.axes);
     constexpr size_t kBlock = 1 << 16;
     std::vector<AABB> boxes((n + kBlock - 1) / kBlock);
     poolFor(n, [&](size_t b, size_t e) {
         AABB box;
-        for (size_t i = b; i < e; ++i) box.expand(mesh.positions[i]);
+        for (size_t i = b; i < e; ++i) box.expand(turned ? toFrame * mesh.positions[i] : mesh.positions[i]);
         boxes[b / kBlock] = box;
     }, kBlock);
     AABB all;
@@ -453,7 +459,7 @@ glm::vec3 symmetryPivot(const Mesh& mesh) {
         all.expand(b.min);
         all.expand(b.max);
     }
-    return all.center();
+    return turned ? mesh.frame.axes * all.center() : all.center();
 }
 
 std::vector<size_t> symmetryInverses(std::span<const SymCopy> copies) {
@@ -497,6 +503,7 @@ void Sculptor::clearRecorded() {
     clearBits(touched_, record_.positions.indices);
     clearBits(masked_, record_.mask.indices);
     clearBits(colored_, record_.colors.indices);
+    clearBits(grouped_, record_.facegroups.indices);
 }
 
 bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
@@ -513,6 +520,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
         masked_.assign(words, 0);
         colored_.assign(words, 0);
     }
+    if (const size_t triWords = (mesh.triangleCount() + 63) / 64; grouped_.size() != triWords) grouped_.assign(triWords, 0);
     ++strokeId_;
     nonFiniteDabs = 0;
     draft_ = draftStrokes && !dyntopo.enabled;
@@ -928,6 +936,13 @@ void Sculptor::recordMask(const Mesh& mesh, uint32_t v) {
     record_.mask.add(v, mesh.maskAt(v));
 }
 
+void Sculptor::recordFaceGroup(const Mesh& mesh, uint32_t t) {
+    if (!active_) return;
+    if (grouped_.size() * 64 <= t) grouped_.resize(size_t(t >> 6) + 1, 0);
+    if (!markBit(grouped_, t)) return;
+    record_.facegroups.add(t, mesh.facegroupAt(t));
+}
+
 void Sculptor::recordColor(const Mesh& mesh, uint32_t v) {
     if (!active_ || !markBit(colored_, v)) return;
     if (dynTopo_.active()) {
@@ -1214,6 +1229,7 @@ UndoRecord Sculptor::endStroke() {
     std::vector<uint32_t>().swap(pinchStamp_), std::vector<glm::vec3>().swap(pinchStart_);
     std::vector<uint32_t>().swap(pinchDabStamp_), std::vector<float>().swap(pinchTaper_);
     clayStart_ = StartStore();
+    std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
     clearRecorded();
     active_ = false;
     grabVerts_.clear();
@@ -1297,7 +1313,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         ++timings.dabs;
         return;
     }
-    lastFusable_ = adaptiveDabs && isPlaneKernelBrush(type) && type != BrushType::Trim && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
+    lastFusable_ = adaptiveDabs && !(!p.accumulate && brushAccumulates(type)) && isPlaneKernelBrush(type) && type != BrushType::Trim && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
                    !p.frontFacesOnly && !p.connectedOnly && !p.viewFalloff && !p.contactFacing && !dyntopo.enabled;
     if (batching_ && batchable(mesh, type, p, sym)) { // a fused batch's (SculptBatch.cpp)
         pending_.push_back({type, p, sym});
@@ -1553,7 +1569,9 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         trimSheet = thinPart_;
     }
     // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region's plane from an even sample of its vertices.
-    adaptiveDab_ = (adaptiveDabs || analyticNormals) && !dynTopo_.active() && !draft_ && verts_.size() >= kAdaptiveMinVertices &&
+    // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
+    const bool capStroke = !p.accumulate && brushAccumulates(type) && !dynTopo_.active() && !draft_;
+    adaptiveDab_ = (adaptiveDabs || analyticNormals) && !dynTopo_.active() && !draft_ && !capStroke && verts_.size() >= kAdaptiveMinVertices &&
                    type != BrushType::Smooth && type != BrushType::SmoothPeaks && type != BrushType::Layer && type != BrushType::Morph &&
                    // (an alpha's fine pattern or Clay Block's square tip, which turn with the area normal, and the brushes that move along each vertex's own normal amplify a
                    // hair's difference in the normals the next dabs read)
@@ -1574,7 +1592,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     }
     // The normals a later mirror copy of this dab reads, carried now (earlyNormals_); not where the exact path's rings
     // matter (masks, an alpha, dynamic topology, the draft) or the brush isn't a plane brush.
-    const bool analyticEarly = earlyNormals_ && !adaptiveDab_ && isPlaneKernelBrush(type) && !trimSheet && !p.viewFalloff && !useAlpha && !useStencil && !facing &&
+    const bool analyticEarly = earlyNormals_ && !adaptiveDab_ && !capStroke && isPlaneKernelBrush(type) && !trimSheet && !p.viewFalloff && !useAlpha && !useStencil && !facing &&
                                !dynTopo_.active() && !draft_ && mesh.normals.size() == mesh.vertexCount() &&
                                mesh.mask.size() != mesh.vertexCount() && !mesh.hasHidden();
     // Clay weighs a vertex that lies far below its plane (more than 0.6 of the radius: the foot of a wall, at the edge of the reach) by
@@ -1921,6 +1939,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     // (Tendril is left as it was: the app pulls its tip under the cursor in many tiny steps, and a pulled horn folds into its own
     // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
     if (type == BrushType::Nudge && verts_.size() <= kLimitVerts) limitFolds(mesh, scratch_);
+    if (capStroke) capToSingleDab(mesh, scratch_);
     displaceAll(mesh, verts_, scratch_);
     if (type == BrushType::Nudge) {
         std::vector<float> w(verts_.size());
@@ -3185,6 +3204,34 @@ void Sculptor::restoreStroke(Mesh& mesh, BVH& bvh) {
         std::fill(layerStamp_.begin(), layerStamp_.end(), 0);
         layerEpoch_ = 1;
     }
+}
+
+// Accumulate off: each vertex's move, as the mask lets it through, is cut so that the vertex ends within the strongest single dab's move of
+// where the stroke first found it: the first dab moves it freely, later ones only while they carry it further than any dab did alone, so a
+// crossing or a second pass leaves what one dab would. The cut keeps the direction of the vertex's net move from its start.
+void Sculptor::capToSingleDab(const Mesh& mesh, std::vector<glm::vec3>& d) {
+    const size_t count = mesh.vertexCount();
+    if (capStamp_.size() != count) {
+        capStamp_.assign(count, 0);
+        capStart_.assign(count, glm::vec3(0.0f));
+        capMax_.assign(count, 0.0f);
+    }
+    const uint32_t stamp = uint32_t(strokeId_);
+    const auto& pos = mesh.positions;
+    poolFor(verts_.size(), [&](size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i) {
+            const uint32_t v = verts_[i];
+            const float k = vertexInfluence(mesh, v);
+            if (k <= 0.0f) continue;
+            if (capStamp_[v] != stamp) capStamp_[v] = stamp, capStart_[v] = pos[v], capMax_[v] = 0.0f;
+            const glm::vec3 step = d[i] * k;
+            const float most = std::max(capMax_[v], glm::length(step));
+            capMax_[v] = most;
+            const glm::vec3 net = pos[v] + step - capStart_[v];
+            const float len = glm::length(net);
+            if (len > most) d[i] = (capStart_[v] + net * (most / len) - pos[v]) / k;
+        }
+    });
 }
 
 // Sizes the Layer brush state and starts a fresh height map for each new stroke.

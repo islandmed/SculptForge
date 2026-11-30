@@ -251,6 +251,116 @@ TEST(mirror_flip) {
     CHECK(!reg.execute(doc, "mirror", {{"pivot", std::string("somewhere")}}).ok);
 }
 
+namespace {
+
+// A head-and-eyes scene: Part 0 "Head" (a sphere), Part 1 "Eyes" (a small sphere in front of it, at +Z), both on the
+// origin plane's other side in X so a flip across X or Z has an effect on each.
+Document headAndEyes() {
+    Document doc;
+    CommandRegistry reg;
+    reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}});
+    for (auto& p : doc.mesh.positions) p += glm::vec3(0.3f, 0.0f, 0.2f);
+    doc.mesh.recomputeAllNormals();
+    Mesh eyes = makeIcosphere(2, 0.15f);
+    for (auto& p : eyes.positions) p += glm::vec3(0.4f, 0.1f, 0.9f);
+    eyes.recomputeAllNormals();
+    doc.addPart(std::move(eyes), "Eyes", false);
+    return doc;
+}
+
+AABB boundsOf(Document& doc, int i) { return doc.partBounds(i); }
+
+} // namespace
+
+TEST(mirror_all_parts_flip_about_one_plane) {
+    for (const char* pivot : {"origin", "center"})
+        for (const char* axis : {"x", "z"}) {
+            Document doc = headAndEyes();
+            CommandRegistry reg;
+            const int a = axis[0] == 'x' ? 0 : 2;
+            const AABB head0 = boundsOf(doc, 0), eyes0 = boundsOf(doc, 1);
+            AABB all = head0;
+            all.expand(eyes0);
+            const float plane = std::string(pivot) == "center" ? all.center()[a] : 0.0f;
+            const CommandResult r = reg.execute(doc, "mirror", {{"axis", std::string(axis)}, {"pivot", std::string(pivot)},
+                                                                {"parts", std::string("visible")}});
+            CHECK(r.ok);
+            for (int i = 0; i < 2; ++i) {
+                const AABB before = i == 0 ? head0 : eyes0, after = boundsOf(doc, i);
+                CHECK(std::abs(after.min[a] - (2.0f * plane - before.max[a])) < 1e-5f);
+                CHECK(std::abs(after.max[a] - (2.0f * plane - before.min[a])) < 1e-5f);
+                for (int o : {0, 1, 2})
+                    if (o != a) CHECK(std::abs(after.min[o] - before.min[o]) < 1e-6f && std::abs(after.max[o] - before.max[o]) < 1e-6f);
+                CHECK(signedVolume(doc.partMesh(i)) > 0.0); // still outward
+            }
+            // One undo step puts both back (the active Part's undo takes the Eyes' step with it).
+            CHECK(reg.execute(doc, "undo").ok);
+            for (int i = 0; i < 2; ++i) {
+                const AABB before = i == 0 ? head0 : eyes0, after = boundsOf(doc, i);
+                CHECK(std::abs(after.min[a] - before.min[a]) < 1e-6f && std::abs(after.max[a] - before.max[a]) < 1e-6f);
+            }
+            CHECK(reg.execute(doc, "redo").ok);
+            CHECK(std::abs(boundsOf(doc, 1).min[a] - (2.0f * plane - eyes0.max[a])) < 1e-5f);
+        }
+}
+
+TEST(mirror_parts_active_leaves_the_others_and_hidden_parts_wait_for_all) {
+    Document doc = headAndEyes();
+    CommandRegistry reg;
+    const AABB eyes0 = boundsOf(doc, 1);
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("z")}}).ok); // as before: only the active Part
+    CHECK(std::abs(boundsOf(doc, 1).min.z - eyes0.min.z) < 1e-6f);
+    CHECK(reg.execute(doc, "undo").ok);
+    doc.parts[1].visible = false;
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("z")}, {"parts", std::string("visible")}}).ok);
+    CHECK(std::abs(boundsOf(doc, 1).min.z - eyes0.min.z) < 1e-6f); // hidden: left alone
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("z")}, {"parts", std::string("all")}}).ok);
+    CHECK(std::abs(boundsOf(doc, 1).max.z + eyes0.min.z) < 1e-5f);
+    CHECK(!reg.execute(doc, "mirror", {{"parts", std::string("some")}}).ok);
+}
+
+TEST(mirror_visible_parts_with_a_hidden_active_part_undoes_as_one_step) {
+    // The Head is hidden and active, the Eyes visible: only the Eyes flip, and Undo / Redo from the active Part take that one
+    // step (not the Head's own last one). Each Part gets a step of its own first, so a wrong undo would be seen.
+    Document doc = headAndEyes();
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "mask_all").ok);   // an earlier step on the Head
+    doc.parts[0].visible = false;
+    const AABB eyes0 = boundsOf(doc, 1);
+    const size_t steps = doc.undo.undoCount();
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("z")}, {"parts", std::string("visible")}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(std::abs(boundsOf(doc, 1).max.z + eyes0.min.z) < 1e-5f);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.activePart == 0);
+    CHECK(std::abs(boundsOf(doc, 1).min.z - eyes0.min.z) < 1e-6f); // the Eyes are back
+    CHECK(doc.undo.undoCount() == steps);                          // and the Head's mask step was not taken
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(std::abs(boundsOf(doc, 1).max.z + eyes0.min.z) < 1e-5f);
+    CHECK(doc.activePart == 0);
+}
+
+TEST(mirror_all_parts_with_the_eyes_active_and_a_moved_linked_copy) {
+    Document doc = headAndEyes();
+    CommandRegistry reg;
+    doc.selectPart(1); // the Eyes active: the Head's step goes on its own history
+    const int copy = doc.linkedDuplicate(1, glm::vec3(0.5f, 0.0f, 0.0f)); // moved copy sharing the Eyes
+    CHECK(doc.parts[size_t(copy)].moved());
+    const AABB head0 = boundsOf(doc, 0), eyes0 = boundsOf(doc, 1), copy0 = boundsOf(doc, copy);
+    CHECK(reg.execute(doc, "mirror", {{"axis", std::string("x")}, {"parts", std::string("all")}}).ok);
+    // The copy lands where the plane puts it in the scene, not where flipping its own mesh would.
+    const AABB c1 = boundsOf(doc, copy), e1 = boundsOf(doc, 1), h1 = boundsOf(doc, 0);
+    CHECK(std::abs(c1.min.x + copy0.max.x) < 1e-5f && std::abs(c1.max.x + copy0.min.x) < 1e-5f);
+    CHECK(std::abs(e1.min.x + eyes0.max.x) < 1e-5f);
+    CHECK(std::abs(h1.min.x + head0.max.x) < 1e-5f);
+    CHECK(glm::determinant(glm::mat3(doc.parts[size_t(copy)].transform)) > 0.0f);
+    CHECK(reg.execute(doc, "undo").ok);
+    const AABB c2 = boundsOf(doc, copy);
+    CHECK(std::abs(c2.min.x - copy0.min.x) < 1e-5f && std::abs(c2.max.x - copy0.max.x) < 1e-5f);
+    CHECK(std::abs(boundsOf(doc, 0).min.x - head0.min.x) < 1e-5f);
+}
+
 TEST(extract_triangle_corners_border) {
     // The top face of a cube: a square edge with four sharp corners. The rim is quads, without the corners'
     // with Corners, and triangles all along with Border.
