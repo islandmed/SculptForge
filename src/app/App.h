@@ -369,6 +369,8 @@ private:
     bool surfaceCursorShown_ = false; // the last cursor drawn lay on the surface (UI tests: surface_cursor)
     bool smoothColourTagShown_ = false;  // the last cursor drawn carried the Shift-in-Paint-mode tag (smooth_colour_tag)
     bool smoothBordersTagShown_ = false; // the last cursor drawn carried the "Smooth: face group borders only" tag (UI tests: smooth_borders_tag)
+    int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
+    double frontFacesTagUntil_ = 0.0; // ImGui time: the cursor tag shows until then, fading over its last half second
     bool frontFacesTagShown_ = false; // the last cursor drawn carried the "Front faces only" tag (UI tests: front_faces_tag)
     bool ringShown_ = true;           // the last cursor drawn had its ring (UI tests: cursor_ring)
     void updateTitle();

@@ -373,6 +373,7 @@ constexpr Entry kGerman[] = {
     {"Copy the active Part (%s)", "Aktives Teil (%s) kopieren"},
     {"Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away stay as they are.", "Lasso Mask, Rectangle Mask und Circle Mask maskieren nur, was dir zugewandt ist: die Rückseite "
      "und abgewandte Falten bleiben unverändert."},
+    {"The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through.", "Der Mask Pen maskiert nur, was dir zugewandt ist: die Rückseite eines dünnen Teils bleibt, wie sie ist. Abwählen, um hindurchzumalen."},
     {"How deep Cut In goes, or how far Cut Add stands out, as a share of the Part's size.",
      "Wie tief Cut In eindringt oder wie weit Cut Add hervorsteht, als Anteil der Teilgröße."},
     {"Invert (Alt)", "Invertieren (Alt)"},

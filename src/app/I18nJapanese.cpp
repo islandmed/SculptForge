@@ -3227,6 +3227,7 @@ constexpr Entry kJapanese[] = {
     {"Shapes",
      "シェイプ"},
     {"Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away stay as they are.", "Lasso Mask、Rectangle Mask、Circle Mask はこちら向きだけをマスクする: 向こう側と背を向けた折り目はそのまま。"},
+    {"The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through.", "Mask Pen はこちら向きだけをマスクする: 薄いパートの向こう側はそのまま。オフにすると突き抜けて塗る。"},
     {"Mask by",
      "マスク基準"},
     {"By peaks",
