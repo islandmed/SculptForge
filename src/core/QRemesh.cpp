@@ -8,9 +8,11 @@
 // THIRD_PARTY_NOTICES.md.
 #include "core/QRemesh.h"
 
+#include "core/FaceGroups.h"
 #include "core/Parallel.h"
 #include "core/QRemeshInternal.h"
 #include "core/SurfaceQuery.h"
+#include "core/Voxel.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1772,6 +1774,121 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
 
 }
 
+// Fuse Overlapping Pieces: the pieces of `source` that cross or sit inside one another become one closed surface (a
+// Voxel Remesh of just those pieces, its voxels a quarter of the wanted quad edge), the others are left as they are.
+// Two pieces overlap when an edge of one crosses a triangle of the other, or one lies inside the other. `fused`: how
+// many pieces went into a fused surface (0: nothing overlapped, `out` untouched).
+bool fuseOverlappingPieces(const Mesh& source, int targetQuads, bool keepGroups, Mesh& out, size_t& fused,
+                           std::string& error, const std::function<bool(float)>& progress) {
+    fused = 0;
+    const size_t nt = source.triangles.size();
+    UnionFind byVertex(source.positions.size());
+    for (const glm::uvec3& t : source.triangles) {
+        byVertex.parent[byVertex.find(t.y)] = byVertex.find(t.x);
+        byVertex.parent[byVertex.find(t.z)] = byVertex.find(t.x);
+    }
+    std::vector<uint32_t> pieceOf(nt), id(source.positions.size(), kNone);
+    size_t count = 0;
+    for (size_t t = 0; t < nt; ++t) {
+        const uint32_t r = byVertex.find(source.triangles[t].x);
+        if (id[r] == kNone) id[r] = uint32_t(count++);
+        pieceOf[t] = id[r];
+    }
+    if (count < 2) return true;
+    std::vector<std::vector<uint32_t>> tris(count);
+    std::vector<AABB> box(count);
+    double area = 0.0;
+    for (size_t t = 0; t < nt; ++t) {
+        const glm::uvec3 tri = source.triangles[t];
+        tris[pieceOf[t]].push_back(uint32_t(t));
+        for (int k = 0; k < 3; ++k) box[pieceOf[t]].expand(source.positions[tri[k]]);
+        area += 0.5 * glm::length(glm::cross(source.positions[tri.y] - source.positions[tri.x],
+                                             source.positions[tri.z] - source.positions[tri.x]));
+    }
+    std::vector<TriangleBVH> bvh(count); // built when a piece's box first meets another's
+    auto tree = [&](size_t p) -> const TriangleBVH& {
+        if (bvh[p].empty()) {
+            std::vector<glm::uvec3> T;
+            T.reserve(tris[p].size());
+            for (uint32_t t : tris[p]) T.push_back(source.triangles[t]);
+            bvh[p].build(source.positions, std::move(T));
+        }
+        return bvh[p];
+    };
+    // An edge of piece a through a triangle of piece b; or a's first vertex inside b (the nearest wall along a ray
+    // faces away from it, so a closed b is round it).
+    auto crosses = [&](size_t a, size_t b) {
+        const TriangleBVH& tb = tree(b);
+        for (uint32_t t : tris[a]) {
+            const glm::uvec3 tri = source.triangles[t];
+            for (int k = 0; k < 3; ++k) {
+                const vec3 p = source.positions[tri[k]], q = source.positions[tri[(k + 1) % 3]];
+                SurfaceHit hit;
+                if (tb.raycast(p, q - p, 1.0f, hit)) return true;
+            }
+        }
+        const vec3 p = source.positions[source.triangles[tris[a].front()].x];
+        const vec3 dir = glm::normalize(vec3(0.5773f, 0.5774f, 0.5775f));
+        SurfaceHit hit;
+        const float reach = 2.0f * glm::length(box[b].extent()) + glm::length(p - box[b].center());
+        return tb.raycast(p, dir, reach, hit) && glm::dot(tb.faceNormal(hit.prim), dir) > 0.0f;
+    };
+    std::vector<uint32_t> order(count);
+    std::iota(order.begin(), order.end(), 0u);
+    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return box[a].min.x < box[b].min.x; });
+    UnionFind cluster(count);
+    std::vector<uint8_t> overlaps(count, 0);
+    for (size_t i = 0; i < count; ++i) {
+        if (progress && !progress(0.5f * float(i) / float(count))) return false;
+        const AABB& A = box[order[i]];
+        for (size_t j = i + 1; j < count && box[order[j]].min.x <= A.max.x; ++j) {
+            const AABB& B = box[order[j]];
+            if (B.min.y > A.max.y || B.max.y < A.min.y || B.min.z > A.max.z || B.max.z < A.min.z) continue;
+            const uint32_t a = order[i], b = order[j];
+            if (cluster.find(a) == cluster.find(b) || !(crosses(a, b) || crosses(b, a))) continue;
+            cluster.parent[cluster.find(b)] = cluster.find(a);
+            overlaps[a] = overlaps[b] = 1;
+        }
+    }
+    std::vector<uint8_t> inFused(nt, 0);
+    for (size_t t = 0; t < nt; ++t) inFused[t] = overlaps[pieceOf[t]];
+    for (size_t p = 0; p < count; ++p) fused += overlaps[p];
+    if (fused == 0) return true;
+
+    const Mesh together = extractTriangles(source, inFused);
+    const float edge = float(std::sqrt(area / double(std::max(targetQuads, 1))));
+    const vec3 ext = together.bounds().extent();
+    const float longest = std::max({ext.x, ext.y, ext.z});
+    const int resolution = std::clamp(int(std::ceil(4.0f * longest / std::max(edge, 1e-30f))), 64, 1024);
+    std::string err;
+    const Mesh shell = voxelRemesh(together, resolution, &err, [&](float f) { return !progress || progress(0.5f + 0.5f * f); },
+                             false, keepGroups);
+    if (shell.triangleCount() == 0) {
+        error = "Quad Remesh (Fuse Overlapping Pieces): " + (err.empty() ? std::string("the fused surface is empty") : err);
+        return false;
+    }
+    for (uint8_t& k : inFused) k = !k;
+    const Mesh rest = extractTriangles(source, inFused); // the pieces that overlap nothing, as they are
+    // A plain mesh of the two (positions, mask, paint and, for Follow Face Groups, the groups): all qremesh reads.
+    const bool mask = rest.hasMask() || shell.hasMask(), colors = rest.hasColors() || shell.hasColors(),
+               groups = keepGroups && (rest.hasFaceGroups() || shell.hasFaceGroups());
+    out = Mesh();
+    for (const Mesh* m : {&rest, &shell}) {
+        const uint32_t base = uint32_t(out.positions.size());
+        out.positions.insert(out.positions.end(), m->positions.begin(), m->positions.end());
+        for (const glm::uvec3& t : m->triangles) out.triangles.push_back(t + glm::uvec3(base));
+        for (uint32_t v = 0; v < m->positions.size(); ++v) {
+            if (mask) out.mask.push_back(m->maskAt(v));
+            if (colors) out.colors.push_back(m->colorAt(v));
+        }
+        for (uint32_t t = 0; t < m->triangles.size(); ++t)
+            if (groups) out.facegroups.push_back(m->facegroupAt(t));
+    }
+    out.rebuildTopology();
+    out.recomputeAllNormals();
+    return true;
+}
+
 } // namespace
 
 bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error,
@@ -1808,6 +1925,26 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         return false;
     }
     const int target = std::clamp(opt.targetQuads, 16, 2'000'000);
+    if (opt.fuseOverlapping) {
+        // Fuse Overlapping Pieces: the overlapping pieces become one closed surface (the first fifth of the bar), and
+        // that is what gets the quads; mask, paint and groups come through the fused surface.
+        Mesh fused;
+        size_t count = 0;
+        if (!fuseOverlappingPieces(source, target, opt.keepGroups && source.hasFaceGroups(), fused, count, error,
+                                   [&](float f) { return report(0.2f * f); }))
+            return false;
+        if (count > 0) {
+            QRemeshOptions rest = opt;
+            rest.fuseOverlapping = false;
+            QRemeshStats fusedStats;
+            const bool ok = qremesh(fused, rest, out, error, [&](float f) { return !progress || progress(0.2f + 0.8f * f); },
+                                    &fusedStats);
+            fusedStats.fusedPieces = count;
+            fusedStats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            if (ok && stats) *stats = fusedStats;
+            return ok;
+        }
+    }
     const int askedAxis = opt.symmetryAxis >= 0 && opt.symmetryAxis <= 2 ? opt.symmetryAxis : -1;
     QRemeshStats st;
 
