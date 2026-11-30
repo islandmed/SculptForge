@@ -20,6 +20,7 @@ file/Save  # (same)
 file/Save As...  # (same)
 file/Save Visible Parts As...  # (same)
 generate/generate.ai/(no label)*  # the prompt boxes (text typed each time)
+material/material.sets/##matset_*  # the material set grid: one tile per set in the library (imports add tiles); the section goes on My Panel
 preferences/preferences.hotkeys/##hotkeys_filter  # search box
 preferences/preferences.hotkeys/(no label)*  # the shortcut table's rows: one per action, edited in place
 preferences/preferences.input/##radial.*  # the Radial Menus editor: its rows are a list of slots, not settings
