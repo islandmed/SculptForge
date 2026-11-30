@@ -358,6 +358,9 @@ public:
     // renumbered, so possibly >= triangleCount()) since the last upload. A renderer can patch those instead of
     // a full upload; topologyDirty still means everything. Cleared by clearDirty().
     std::vector<uint32_t> changedTriangles;
+    // The Face group brush (core/FaceGroups.h faceGroupDab): triangles whose face group changed since the last upload.
+    // A renderer re-sends just those groups; facesDirty still means every per-triangle state. Cleared by clearDirty().
+    std::vector<uint32_t> groupChanged;
 
     void markDirty(uint32_t v) {
         dirtyBegin = std::min(dirtyBegin, v);

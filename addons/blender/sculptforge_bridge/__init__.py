@@ -52,7 +52,8 @@ class _State:
     launched = 0.0       # when this session last started SculptForge (time.time())
     seen = -1            # revision last loaded (or present when the add-on started)
     message = ""         # last result, shown in the panel
-    carried = []         # (seam edges, UV maps) carried over by the receive in progress
+    carried = []         # (seam edges, UV maps, UV maps that could not be carried) carried over by the receive in progress
+    reset = []           # UV maps the receive in progress had to reset (rebuilt mesh, Carry seams and UV maps off)
 
 
 state = _State()
@@ -191,9 +192,11 @@ def write_attributes(me, g, loops, corner, face_poly, names):
 
 def carry_source(me, active):
     """What a rebuilt mesh can take over from `me` before its geometry goes: its seams and the UV maps other than
-    `active` (SculptForge sends that one). None when there is nothing to carry."""
+    `active` (the one SculptForge sends; "" when it sends none, then every map is carried). Per map, the pieces of
+    the surface its UVs cut it into (the islands), so a new face can look up its own island only. None when there is
+    nothing to carry."""
     others = [layer.name for layer in me.uv_layers if layer.name != active]
-    ne = len(me.edges)
+    ne, nl, nf, nv = len(me.edges), len(me.loops), len(me.polygons), len(me.vertices)
     seam = np.zeros(ne, dtype=bool)
     if ne:
         try:
@@ -202,86 +205,86 @@ def carry_source(me, active):
             seam = np.fromiter((e.use_seam for e in me.edges), dtype=bool, count=ne)
     if not others and not seam.any():
         return None
-    nv = len(me.vertices)
-    src = {"co": _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64), "layers": {}, "seams": None}
-    if others and len(me.loops):
-        me.calc_loop_triangles()
-        nt = len(me.loop_triangles)
-        src["tri_verts"] = _get(me.loop_triangles, "vertices", nt, np.int32, 3)
-        src["tri_loops"] = _get(me.loop_triangles, "loops", nt, np.int32, 3)
-        for name in others:
-            src["layers"][name] = _get(me.uv_layers[name].data, "uv", len(me.loops), np.float32, 2)
-    if seam.any():
-        ends = _get(me.edges, "vertices", ne, np.int32, 2)[seam]
-        src["seams"] = (src["co"][ends[:, 0]], src["co"][ends[:, 1]])
+    src = {"co": _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64), "layers": {}, "labels": {}, "seam_labels": None, "seam_near": None,
+           "active": me.uv_layers.active.name if me.uv_layers.active else "",
+           "render": next((layer.name for layer in me.uv_layers if layer.active_render), "")}
+    if not len(me.loops):
+        return src
+    starts = _get(me.polygons, "loop_start", nf, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)  # (loop_total is gone in newer Blenders)
+    me.calc_loop_triangles()
+    nt = len(me.loop_triangles)
+    src["tri_verts"] = _get(me.loop_triangles, "vertices", nt, np.int32, 3)
+    src["tri_loops"] = _get(me.loop_triangles, "loops", nt, np.int32, 3)
+    src["tri_poly"] = _get(me.loop_triangles, "polygon_index", nt, np.int32)
+    src["layers"] = {name: _get(me.uv_layers[name].data, "uv", nl, np.float32, 2) for name in others}
+    src["labels"], src["seam_labels"], src["seam_near"] = exchange.carry_pieces(
+        starts, totals, _get(me.loops, "vertex_index", nl, np.int32), _get(me.loops, "edge_index", nl, np.int32), seam, src["layers"])
     return src
 
 
-def carry_over(me, src, active):
-    """Puts the seams and UV maps of `carry_source` on the rebuilt `me`, by the closest point of the old surface:
-    each new face corner takes the UVs of the old surface under a point just inside its face; a new edge is a seam
-    when it runs along an old seam. Returns (number of seam edges, number of UV maps)."""
-    from mathutils import bvhtree, kdtree
+def _nearest_in(src):
+    """`exchange.carry_maps`' nearest(tris, points): the closest of the old triangles `tris` to each point."""
+    from mathutils import bvhtree
+    old, tri_verts = src["co"], src["tri_verts"]
+
+    def nearest(tris, points):
+        tris = np.arange(len(tri_verts)) if tris is None else tris
+        used, compact = np.unique(tri_verts[tris], return_inverse=True)
+        tree = bvhtree.BVHTree.FromPolygons(old[used].tolist(), compact.reshape(-1, 3).tolist())
+        hit = np.zeros((len(points), 3))
+        index = np.zeros(len(points), dtype=np.int64)
+        for i, q in enumerate(points.tolist()):
+            location, _normal, found, _dist = tree.find_nearest(q)
+            if found is None:  # (never for a mesh with triangles)
+                location, found = q, 0
+            hit[i] = location
+            index[i] = found
+        return tris[index], hit
+
+    return nearest
+
+
+def carry_over(me, src, active, sent=False):
+    """Puts the seams and UV maps of `carry_source` on the rebuilt `me` (see exchange.carry_maps); `active` is the
+    UV map to leave active, `sent` that SculptForge sent its UVs (they are in `me` already). Returns (number of
+    seam edges, number of UV maps, names of the UV maps that could not be carried)."""
     nv, nl, nf, ne = len(me.vertices), len(me.loops), len(me.polygons), len(me.edges)
     co = _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64)
-    maps = 0
-    if src["layers"] and nl and src.get("tri_verts") is not None and len(src["tri_verts"]):
-        old = src["co"]
-        tree = bvhtree.BVHTree.FromPolygons(old.tolist(), src["tri_verts"].tolist())
-        loop_vert = _get(me.loops, "vertex_index", nl, np.int32)
-        starts = _get(me.polygons, "loop_start", nf, np.int32)
-        totals = np.diff(np.append(starts, nl)).astype(np.int32)  # (loop_total is gone in newer Blenders)
-        face_of = np.repeat(np.arange(nf), totals)
-        centre = np.zeros((nf, 3))
-        np.add.at(centre, face_of, co[loop_vert])
-        centre /= np.maximum(totals, 1)[:, None]
-        # Just inside the face (a tenth of the way to its centre), so a corner on an island border picks its own side.
-        query = co[loop_vert] + 0.1 * (centre[face_of] - co[loop_vert])
-        hit = np.zeros((nl, 3))
-        tri = np.zeros(nl, dtype=np.int64)
-        find = tree.find_nearest
-        for i, q in enumerate(query.tolist()):
-            location, _normal, index, _dist = find(q)
-            if index is None:  # (never for a mesh with triangles)
-                location, index = q, 0
-            hit[i] = location
-            tri[i] = index
-        tv = src["tri_verts"][tri]
-        w = exchange.barycentric(hit, old[tv[:, 0]], old[tv[:, 1]], old[tv[:, 2]])
-        prior = me.uv_layers.active.name if me.uv_layers.active else ""  # (by name: adding a layer moves the others)
-        for name, uv in src["layers"].items():
-            if me.uv_layers.get(name) is not None:
-                continue
+    seams, maps, dropped = 0, 0, []
+    if not nl or "tri_verts" not in src or not len(src["tri_verts"]):
+        return seams, maps, list(src["layers"])
+    starts = _get(me.polygons, "loop_start", nf, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)
+    loop_vert = _get(me.loops, "vertex_index", nl, np.int32)
+    loop_edge = _get(me.loops, "edge_index", nl, np.int32)
+    layer = me.uv_layers.get(active) if sent else None
+    sent_uv = _get(layer.data, "uv", nl, np.float32, 2) if layer is not None else None
+    got, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, _nearest_in(src))
+    for name, uv in got.items():
+        layer = me.uv_layers.get(name)
+        if layer is None:
             try:
                 layer = me.uv_layers.new(name=name)
             except RuntimeError:  # (more UV maps than Blender allows)
-                break
-            tl = src["tri_loops"][tri]
-            layer.data.foreach_set("uv", (uv[tl[:, 0]] * w[:, :1] + uv[tl[:, 1]] * w[:, 1:2] + uv[tl[:, 2]] * w[:, 2:3])
-                                   .astype(np.float32).ravel())
-            maps += 1
-        if prior:
-            me.uv_layers.active = me.uv_layers[prior]
-    seams = 0
-    if src["seams"] is not None and ne:
-        ends = _get(me.edges, "vertices", ne, np.int32, 2)
-        a, b = co[ends[:, 0]], co[ends[:, 1]]
-        length = np.linalg.norm(b - a, axis=1)
-        tol = 0.6 * float(np.median(length)) if len(length) else 0.0
-        points, direction = exchange.seam_samples(src["seams"][0], src["seams"][1], max(tol * 0.5, 1e-9))
-        kd = kdtree.KDTree(len(points))
-        for i, point in enumerate(points.tolist()):
-            kd.insert(point, i)
-        kd.balance()
-        mid = ((a + b) * 0.5).tolist()
-        along = (b - a) / np.maximum(length, 1e-30)[:, None]
-        for i, point in enumerate(mid):
-            _co, index, dist = kd.find(point)
-            # Close to an old seam and running along it (not across it, not on a triangle diagonal).
-            if index is not None and dist <= tol and abs(float(np.dot(along[i], direction[index]))) >= 0.8:
+                dropped.append(name)
+                continue
+        layer.data.foreach_set("uv", uv.ravel())
+        maps += 1
+    for name in (active, src.get("active", "")):  # (by name: adding a layer moves the others)
+        if name and me.uv_layers.get(name) is not None:
+            me.uv_layers.active = me.uv_layers[name]
+            break
+    if src.get("render") and me.uv_layers.get(src["render"]) is not None:
+        me.uv_layers[src["render"]].active_render = True
+    if seam is not None:
+        try:
+            me.edges.foreach_set("use_seam", seam)
+        except (TypeError, RuntimeError):
+            for i in np.flatnonzero(seam).tolist():
                 me.edges[i].use_seam = True
-                seams += 1
-    return seams, maps
+        seams = int(seam.sum())
+    return seams, maps, dropped
 
 
 def update_object(obj, g):
@@ -309,13 +312,17 @@ def update_object(obj, g):
         if me.shape_keys is not None:
             obj.shape_key_clear()
         p = prefs()
-        carry = carry_source(me, names["uv"]) if p is not None and p.carry_uv_seams else None
+        sends_uv = g.uvs is not None
+        keep = names["uv"] if sends_uv else ""  # (SculptForge's map is written below; with none sent, every map is carried)
+        carry = carry_source(me, keep) if p is not None and p.carry_uv_seams else None
+        lost = [layer.name for layer in me.uv_layers if layer.name != keep] if carry is None else []
         loops = set_geometry(me, positions, g.faces)
         corner = np.tile(np.arange(4), (len(g.faces), 1))
         write_attributes(me, g, loops, corner, np.arange(len(g.faces)), names)
         if carry is not None:
-            seams, maps = carry_over(me, carry, names["uv"])
-            state.carried.append((seams, maps))
+            state.carried.append(carry_over(me, carry, names["uv"], sends_uv))
+        elif lost:
+            state.reset.extend(lost)
         result = "rebuilt"
     me.update()
     return result
@@ -701,6 +708,7 @@ def receive(context):
             skipped = "; the splats were skipped: %s" % e
     counts = {"updated": 0, "rebuilt": 0, "new": 0}
     state.carried = []
+    state.reset = []
     disabled = 0
     keys = 0
     previous = context.mode
@@ -744,9 +752,15 @@ def receive(context):
     if keys:
         message += "; %d shape key%s" % (keys, "" if keys == 1 else "s")
     if state.carried:
-        message += "; carried %d seam edge%s and %d other UV map%s over to the new faces" % (
+        message += "; carried %d seam edge%s and %d UV map%s over to the new faces" % (
             sum(c[0] for c in state.carried), "" if sum(c[0] for c in state.carried) == 1 else "s",
             sum(c[1] for c in state.carried), "" if sum(c[1] for c in state.carried) == 1 else "s")
+        dropped = [name for c in state.carried for name in c[2]]
+        if dropped:
+            message += "; could not carry the UV map%s %s (Blender's limit on UV maps)" % ("" if len(dropped) == 1 else "s", ", ".join(dropped))
+    if state.reset:
+        message += "; the new faces start without the UV map%s %s (turn on Carry seams and UV maps to keep them)" % (
+            "" if len(state.reset) == 1 else "s", ", ".join(state.reset))
     return "INFO", message
 
 

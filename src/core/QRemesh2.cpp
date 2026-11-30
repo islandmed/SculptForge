@@ -1207,6 +1207,7 @@ bool remeshPieceV2(const WorkMesh& piece, int axis, double wantQuads, const QRem
         const bool ok = remeshPieceOnce(piece, axis, wantQuads, opt, diag, guides, report, out, cancelled, d);
         if (cancelled) return false;
         if (!ok && out.why == "hard edges") continue;
+        if (!ok && out.why == "proxy overgrown") return false; // (finer densities only grow it more: the legacy method)
         if (ok && quadsManifold(out.mesh.P.size(), out.mesh.quads, out.mesh.tris)) return true;
         if (ok) out.why = "not manifold";
     }
@@ -1378,6 +1379,22 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     mark("remesh");
     std::vector<uint32_t> vmap;
     Proxy proxy = pb.result(&vmap);
+    // The refinements below (sharp tips, Size Variation) may make the proxy at most kGrowth times this even one's
+    // triangles. Long thin horns pulled with Move are sharp along their whole length, so each tip pass refined all of
+    // them: a 20k-triangle sculpt's proxy went 49k -> 65k -> 209k -> 266k triangles and its grid map solve took two
+    // minutes at ~65% (a member, 0.14.5). Capping the refinement there cut the horns' tips off (40% of the model's
+    // size); the legacy method keeps them (7-8%) in 4-6 s, so such a piece goes to it ("proxy overgrown"), as
+    // pieces Quad Remesh 2 can't do well already do. kGrowth 3: the thin and medium horns grow 4.3x and 3.5x,
+    // milder horns 1.4x, the head, sphere and a dense sculpt at most 1x (11-29).
+    const size_t evenTris = proxy.T.size();
+    const double kGrowth = tune("SF_QR2_GROWCAP", 3.0f);
+    auto overGrown = [&](const char* what) {
+        const size_t now = pb.result().T.size();
+        if (timing) std::fprintf(stderr, "  v2 %s pass: proxy %zu triangles, %.2fx the even one\n", what, now, double(now) / double(evenTris));
+        if (double(now) <= kGrowth * double(evenTris)) return false;
+        out.why = "proxy overgrown";
+        return true;
+    };
     // Sharp tips (Oslen's horn): a point finer than the proxy carries a whole cap's angle defect on a few vertices, and
     // the field would put one singularity of index 2/4 or more there, which no quad vertex can be: the grid map then
     // folds across the whole part. A tip is a cluster of vertices with more than 60 degrees of defect each and 270 in
@@ -1477,6 +1494,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             tipRelB(proxy, vmap, relB);
             pb.remesh(L0, relB, 2);
             if (isCancelled()) return false;
+            if (overGrown("tip")) return false;
             vmap.clear();
             proxy = pb.result(&vmap);
             findTips(proxy);
@@ -1611,6 +1629,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
         if (!tips.empty()) tipRelB(proxy, vmap, relB);
         pb.remesh(L0, relB, 2);
         if (isCancelled()) return false;
+        if (overGrown("adaptive")) return false;
         vmap.clear();
         proxy = pb.result(&vmap);
         demoteSoftEdges(proxy);

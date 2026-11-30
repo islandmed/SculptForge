@@ -62,6 +62,7 @@ Json BrushToolSettings::toJson() const {
     }
     j.set("pen_pressure_size", penPressureId(pressureSize)); // (always written: a missing one is the brush's default)
     j.set("pen_pressure_strength", penPressureId(pressureStrength));
+    if (!accumulate) j.set("accumulate", false); // (on is the default: files stay as they were)
     return j;
 }
 
@@ -90,6 +91,7 @@ void BrushToolSettings::applyJson(const Json& j) {
     a.tileY = int(j["alpha_tile_y"].asNumber(a.tileY));
     pressureSize = penPressureFromId(j["pen_pressure_size"].asString(), pressureSize);
     pressureStrength = penPressureFromId(j["pen_pressure_strength"].asString(), pressureStrength);
+    accumulate = j["accumulate"].asBool(accumulate);
     clamp();
 }
 
@@ -99,14 +101,26 @@ std::string brushSettingsKey(const std::string& builtinName, const std::string& 
 
 BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const std::string& to,
                                                   const BrushToolSettings& current) {
+    const bool fromSmooth = from == brushSettingsKey(brushName(BrushType::Smooth));
     if (!from.empty()) session_[from] = current;
+    if (!from.empty() && !fromSmooth) lastSolid_ = current, hasLastSolid_ = true;
     BrushToolSettings next = current; // a brush not used yet: the current values, nothing jumps
+    // ...but not Smooth's: its Size, Falloff, stroke and alpha are for smoothing (a project saved on Smooth, or a session
+    // that began there, has no other brush's values to go back to: Clay picked next kept Smooth's cursor and tip).
+    if (fromSmooth && !known(to)) {
+        next = hasLastSolid_ ? lastSolid_ : BrushToolSettings();
+        if (!hasLastSolid_) { // (Intensity and Colour intensity are the live ones: Smooth has its own Intensity)
+            next.strength = current.strength;
+            next.rgbIntensity = current.rgbIntensity;
+        }
+    }
     if (auto it = session_.find(to); it != session_.end()) next = it->second;
     else if (auto s = saved_.find(to); s != saved_.end()) next = s->second;
     else {
         const BrushToolSettings own = shipped(to); // ...except pen pressure, the brush's own (a grab brush's Size off)
         next.pressureSize = own.pressureSize;
         next.pressureStrength = own.pressureStrength;
+        next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)
     }
     if (shareSizeIntensity) {

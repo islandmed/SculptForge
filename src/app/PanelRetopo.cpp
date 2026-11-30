@@ -20,6 +20,7 @@
 #include "core/Texture.h"
 #include "core/QuickRemesh.h"
 #include "core/TextureTransfer.h"
+#include "core/UvTransfer.h"
 #include "core/Voxel.h"
 
 #include <IconsLucide.h>
@@ -152,6 +153,7 @@ void App::startQRemesh() {
     job->cancel = std::make_shared<std::atomic<bool>>(false);
     job->result = std::make_shared<Mesh>();
     job->stats = std::make_shared<QRemeshStats>();
+    o.passes = job->passes;
     job->error = std::make_shared<std::string>();
     job->part = doc_.activePartInfo().id;
     job->triangles = doc_.mesh.triangleCount();
@@ -187,10 +189,13 @@ void App::startQRemesh() {
             if (ok) *result = std::move(stitched);
             else *error = "Quad Remesh (Keep Masked): " + *error;
         }
-        if (ok) *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
-            progress->store(share + (1.0f - share) * f);
-            return !cancel->load();
-        });
+        if (ok) {
+            *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
+                progress->store(share + (1.0f - share) * f);
+                return !cancel->load();
+            });
+            if (!cancel->load()) *note += carryUvsNote(*source, *result, keepTexture);
+        }
         if (ok && cancel->load()) {
             ok = false;
             *error = "Quad Remesh cancelled";
@@ -796,7 +801,10 @@ void App::pollQRemesh() {
     pollVoxelRemesh(); // polled with QRemesh, its sibling rebuild job
     if (!qremesh_) return;
     if (qremesh_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        status_ = "Quad Remesh: " + std::to_string(int(qremesh_->progress->load() * 100.0f)) + "%";
+        // (a retry of a piece that didn't come out clean says so: the bar then moves on slower, not back)
+        const int retry = qremesh_->passes->load();
+        status_ = "Quad Remesh: " + std::to_string(int(qremesh_->progress->load() * 100.0f)) + "%" +
+                  (retry > 0 ? " (retry " + std::to_string(retry) + ")" : "");
         return;
     }
     if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
@@ -827,6 +835,17 @@ void App::pollQRemesh() {
     consoleEcho("qremesh", job->args, r);
 }
 
+// The Part's polygons for the panel's line and the Target buttons: counted once per mesh revision (a pass over the Part's
+// triangles, twice a frame, while Tool > Geometry was open).
+size_t App::polygonCount() {
+    const uint64_t key = meshCheckKey();
+    if (key != polygonKey_) {
+        polygons_ = faceCount(doc_.mesh);
+        polygonKey_ = key;
+    }
+    return polygons_;
+}
+
 void App::drawQRemeshContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
@@ -852,7 +871,7 @@ void App::drawQRemeshContents() {
         ui::ActionButton(*this, "geometry.qremesh", ImVec2(half, 0));
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled(tr("%zu polygons"), faceCount(doc_.mesh));
+        ImGui::TextDisabled(tr("%zu polygons"), polygonCount());
     }
 
     {
@@ -870,7 +889,7 @@ void App::drawQRemeshContents() {
                  "About how many quads Quad Remesh makes (Ctrl+click to type a number). 100% sets it to the Part's "
                  "current polygon count; 50% and 200% halve and double the Target, click after click.",
                  kQRemeshPath);
-    const size_t faces = faceCount(doc_.mesh);
+    const size_t faces = polygonCount();
     // 50% / 200% act on the Target itself, so clicks add up (50k, 25k, 12.5k); until the Target has been set they start
     // from the Part's polygon count, which is also what 100% sets. Clamped to 100..2M with a note at the limit.
     auto setTarget = [&](double k, bool fromTarget) {

@@ -29,6 +29,9 @@ Each time you start SculptForge, a panel asks for help: why memberships matter, 
 membership page in your browser), **Visit the shop** and **Maybe later**. It waits until the welcome, What's New and the
 tour are closed, and never opens mid-stroke or while something runs.
 
+Its picture changes from one start to the next: a sculpt of ours, then a community member's sculpt with the artist's
+name on it.
+
 One click closes it: **Maybe later**, the **x** or **Esc**. Nothing waits and your work is never blocked. It doesn't
 come back until the next start.
 
@@ -42,7 +45,7 @@ browser, for you to edit, send or cancel.
 <summary>Who sees it, and how to stop it</summary>
 
 Members never see it. **I'm already a member** signs in with GitHub (as member builds do) and hides it for good. If
-the sign-in doesn't go through (cancelled, or the account isn't on the member list yet), it stays away for 30 days.
+the sign-in doesn't go through (cancelled, or the account isn't on the member list yet), it stays away for 3 days.
 
 No GitHub account? Your welcome mail has a **member key** (it starts with SFMK-). Click **I'm already a member**, paste
 the key into the field under the sign-in and click **Use key**: SculptForge thanks you by your member code and no
