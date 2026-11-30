@@ -542,6 +542,10 @@ void App::firstDab(float x, float y) {
     }
     firstDabPending_ = false;
     lastStrokePressure_ = strokePressure();
+    if (strokeMask_ && (strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot)) {
+        beginMaskStamp(x, y); // the stamp types of a mask stroke (PanelMasking.cpp)
+        return;
+    }
     if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
     else dabAt(x, y, lastStrokePressure_, true);
 }

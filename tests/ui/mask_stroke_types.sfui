@@ -1,0 +1,193 @@
+# Mask strokes follow the brush's stroke type and alpha (a member's question: Drag Stamp with the Mask brush painted dots).
+# Ctrl+drag that starts on the model is a mask stroke: Dots, Drag Stamp (the drag sets the size), Slide Stamp (one stamp of
+# the brush Size), Spray and Lazy Stroke each mask; the alpha shapes the stamp (a Square reaches further than the round tip);
+# symmetry mirrors a stamp; one undo step each. Ctrl+drag that STARTS OFF the model still draws the mask rectangle, whatever
+# the stroke type.
+run new_sphere subdivisions=6
+input_style classic
+camera 0 0
+key f
+brush_size 40
+key x
+expect_value symmetry_x == 0
+expect_value masked == 0
+expect_value mask_shape == 0
+
+# Dots: a drag across the middle.
+action stroke.type.dots
+expect_value stroke_type == 0
+hold ctrl
+drag_path 0.4 0.5 0.6 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked > 100
+remember masked dots
+expect_value can_undo == 1
+key ctrl+z
+expect_value masked == 0
+
+# Drag Stamp: one stamp, sized by the drag. A longer drag masks more, and the mask is one stamp (a disc), not a path.
+action stroke.type.drag_stamp
+expect_value stroke_type == 1
+hold ctrl
+drag_path 0.5 0.5 0.56 0.5 keep
+wait 0.2
+expect_value stroking == 1
+expect_value masked > 20
+shot drag_stamp_small
+release
+hold none
+wait_value stroking == 0 10
+remember masked small_stamp
+expect_value masked > 20
+key ctrl+z
+expect_value masked == 0
+hold ctrl
+drag_path 0.5 0.5 0.62 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked > $small_stamp
+remember masked big_stamp
+shot drag_stamp_big
+# One undo step takes the whole stamp (the live presses leave nothing behind).
+key ctrl+z
+expect_value masked == 0
+expect_value undo_steps == 0
+
+# The alpha shapes the stamp: a Square reaches into its corners, so it masks more than the round tip at the same drag.
+run brush_set_alpha name=square
+hold ctrl
+drag_path 0.5 0.5 0.62 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked > $big_stamp
+shot drag_stamp_square
+key ctrl+z
+expect_value masked == 0
+run brush_set_alpha name=round
+
+# Ctrl+Alt unmasks with the stamp, too.
+hold ctrl
+drag_path 0.5 0.5 0.62 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked == $big_stamp
+hold ctrl+alt
+drag_path 0.5 0.5 0.62 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked == 0
+key ctrl+z
+key ctrl+z
+expect_value masked == 0
+
+# Symmetry: a stamp to the right of the middle masks its mirror on the left, as many vertices each side.
+key x
+expect_value symmetry_x == 1
+hold ctrl
+drag_path 0.65 0.5 0.75 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked_pos_x > 20
+expect_value masked_neg_x > 20
+remember masked_neg_x neg_side
+expect_value masked_pos_x == $neg_side
+shot drag_stamp_symmetry
+key ctrl+z
+expect_value masked == 0
+key x
+expect_value symmetry_x == 0
+
+# Slide Stamp: one stamp of the brush Size where the pointer lets go.
+action stroke.type.slide_stamp
+expect_value stroke_type == 2
+hold ctrl
+drag_path 0.4 0.5 0.6 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked > 20
+expect_value masked < $dots
+shot slide_stamp
+key ctrl+z
+expect_value masked == 0
+
+# Spray and Lazy Stroke mask along the path.
+action stroke.type.spray
+expect_value stroke_type == 3
+hold ctrl
+drag_path 0.4 0.5 0.6 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked > 20
+key ctrl+z
+expect_value masked == 0
+action stroke.type.lazy
+expect_value stroke_type == 4
+hold ctrl
+drag_path 0.4 0.5 0.6 0.5
+hold none
+wait_value stroking == 0 10
+expect_value masked > 20
+key ctrl+z
+expect_value masked == 0
+
+# Ctrl+drag that starts off the model: the mask rectangle, with every stroke type (Drag Stamp is on first).
+action stroke.type.dots
+hold ctrl
+drag_path -0.3 -0.05 0.45 1.3 keep
+expect_value selection_shown == 1
+release
+hold none
+expect_value selection_shown == 0
+expect_value masked > 2000
+remember masked rect_dots
+key ctrl+z
+expect_value masked == 0
+action stroke.type.drag_stamp
+hold ctrl
+drag_path -0.3 -0.05 0.45 1.3 keep
+expect_value selection_shown == 1
+release
+hold none
+expect_value selection_shown == 0
+expect_value masked == $rect_dots
+key ctrl+z
+expect_value masked == 0
+action stroke.type.slide_stamp
+hold ctrl
+drag_path -0.3 -0.05 0.45 1.3 keep
+expect_value selection_shown == 1
+release
+hold none
+expect_value masked == $rect_dots
+shot rectangle_slide_stamp
+
+# On a micro level the stamp is pressed into the level's own mask and put back with each move (round tip; the alpha is not
+# used there yet): a Drag Stamp masks, a longer drag masks more, and one undo step takes it.
+key ctrl+z
+run new_sphere subdivisions=5
+run micro_divide level=3
+wait_idle 120
+camera 0 0
+key f
+wait_idle 30
+brush_size 40
+action stroke.type.drag_stamp
+hold ctrl
+drag_path 0.5 0.5 0.56 0.5
+hold none
+wait_idle 30
+expect_value micro_masked > 0
+remember micro_masked micro_small
+key ctrl+z
+wait_idle 30
+expect_value micro_masked == 0
+hold ctrl
+drag_path 0.5 0.5 0.62 0.5
+hold none
+wait_idle 30
+expect_value micro_masked > $micro_small
+shot micro_drag_stamp
+key ctrl+z
+wait_idle 30
+expect_value micro_masked == 0

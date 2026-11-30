@@ -93,6 +93,25 @@ void App::beginMaskStroke(float x, float y) {
     if (!maskClickPending_) firstDab(x, y);
 }
 
+// Drag Stamp / Slide Stamp with the Mask brush: the same stamp state a sculpt stroke sets up (App.cpp beginStroke), then
+// the stamp follows the drag (dragRectTo / dragDotTo press it into the mask, with symmetry).
+void App::beginMaskStamp(float x, float y) {
+    RayHit hit;
+    if (!pick(x, y, hit)) return;
+    stampJitter_ = alphaJitterAngle(alphaOptions_.jitter, stampSeed_);
+    stampAlpha_ = alphaPool_ && !alphaPool_->empty() ? alphaPool_->pick(stampSeed_) : nullptr; // (one alpha per stamp)
+    stampPressure_.reset();
+    stampPlaced_ = false;
+    slideTurn_.reset();
+    slideKeysAtStart_ = inputMods();
+    if (strokeType_ == StrokeType::DragRect) {
+        dragAnchor_ = glm::vec2(x, y);
+        dragAnchorHit_ = hit.position;
+        return; // the stamp appears once the drag gives it a size
+    }
+    dragDotTo(x, y);
+}
+
 void App::maskClickRelease() {
     maskClickPending_ = false;
     const bool sharpen = strokeInvert_;

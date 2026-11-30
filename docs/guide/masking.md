@@ -38,8 +38,11 @@ model's own colours, darkened); **Mask darkness** there sets how much of it show
 
 Mask strokes use the current **Size**, symmetry and, with a pen, pressure (when **Pressure > Strength**
 is on). How much each stroke masks is set by **Mask Strength** in **Tool > Masking** (0.01 to 1, default 1):
-lower values build up a soft, partial mask over several strokes. Mask strokes always use a round tip, whatever
-alpha you have selected, and a **Drag Stamp** stroke masks with dabs along the path instead of one stamp.
+lower values build up a soft, partial mask over several strokes. Mask strokes follow the brush's stroke type
+(**Drag Stamp** masks one stamp sized by the drag, **Slide Stamp** one stamp of the brush Size, **Spray** and
+**Lazy Stroke** as they do when sculpting), with symmetry, and they use the brush's alpha and Falloff, so a Square
+alpha masks a square and a pattern masks its pattern; pick **No alpha** (the plain round tip) for a round dab.
+A Ctrl+drag that starts off the model still draws the mask rectangle, whatever the stroke type.
 
 On macOS, <kbd>Cmd</kbd> works wherever this guide says <kbd>Ctrl</kbd>.
 

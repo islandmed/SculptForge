@@ -571,9 +571,17 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
     }
     auto clock = std::chrono::steady_clock::now();
     std::vector<float>& mask = mesh.ensureMask();
+    // The brush's alpha shapes the stamp as it does a sculpt dab: on the view plane, turned by alphaUp, reaching its
+    // square's corners (the round tip when there is none).
+    const bool useAlpha = p.alpha && !p.alpha->empty();
     for (const SymCopy& mirror : copies(sym)) {
         const glm::vec3 center = mirror.point(p.center), viewDir = mirror.dir(p.viewDir);
-        brushRegion(mesh, bvh, center, viewDir, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
+        glm::vec3 aUp = mirror.dir(p.alphaUp);
+        aUp -= viewDir * glm::dot(aUp, viewDir);
+        aUp = glm::length(aUp) > 1e-6f ? glm::normalize(aUp) : glm::vec3(0, 1, 0);
+        const glm::vec3 aRight = glm::cross(aUp, -viewDir) * mirror.handedness(); // (a mirror reflects the stamp)
+        brushRegion(mesh, bvh, center, viewDir, p.radius * (useAlpha ? kAlphaReach : 1.0f), p.connectedOnly, p.viewFalloff, verts_,
+                    connected_, useAlpha && p.stampFootprint);
         // New values in parallel; recording and writing them in order.
         weights_.resize(verts_.size());
         poolFor(verts_.size(), [&](size_t b, size_t e) {
@@ -581,7 +589,14 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
                 const uint32_t v = verts_[i];
                 weights_[i] = -1.0f; // unchanged
                 if (p.frontFacesOnly && glm::dot(mesh.normals[v], viewDir) > 0.0f) continue;
-                const float a = s * brushFalloff(brushDistance(mesh.positions[v], center, viewDir, p.viewFalloff), p.radius, p.focal);
+                float f;
+                if (useAlpha) {
+                    const glm::vec3 o = mesh.positions[v] - center;
+                    f = p.alpha->stamp(glm::dot(o, aRight) / p.radius, glm::dot(o, aUp) / p.radius, p.focal);
+                } else {
+                    f = brushFalloff(brushDistance(mesh.positions[v], center, viewDir, p.viewFalloff), p.radius, p.focal);
+                }
+                const float a = s * f;
                 if (a <= 0.0f) continue;
                 const float m = p.invert ? mask[v] * (1.0f - a) : mask[v] + (1.0f - mask[v]) * a;
                 if (m != mask[v]) weights_[i] = m;

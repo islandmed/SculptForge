@@ -3173,6 +3173,14 @@ void Sculptor::restoreStroke(Mesh& mesh, BVH& bvh) {
                 pl->alpha[record_.paintAlpha.indices[i]] = record_.paintAlpha.values[i];
         compositePaint(mesh, ci); // marks dirty: paint-only strokes return before updateNormals marks anything
     }
+    // Mask laid down by the stroke so far (a Mask stamp re-pressed with the drag; the record keeps each value from before the stroke).
+    if (!record_.mask.empty() && mesh.hasMask()) {
+        const auto& mi = record_.mask.indices;
+        for (size_t i = 0; i < mi.size(); ++i) {
+            mesh.mask[mi[i]] = record_.mask.values[i];
+            mesh.markDirty(mi[i]);
+        }
+    }
     if (record_.positions.empty()) return;
     auto& target = mesh.layerTarget(layer_);
     const auto& idx = record_.positions.indices;

@@ -3226,12 +3226,13 @@ void App::strokeTo(float x, float y) {
         x = lazy.x;
         y = lazy.y;
     }
-    if (strokeType_ == StrokeType::DragRect && !strokeMask_) { // mask strokes paint dots
-        dragRectTo(x, y);
-        return;
-    }
-    if (strokeType_ == StrokeType::DragDot && !strokeMask_) {
-        dragDotTo(x, y);
+    if (strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot) {
+        if (strokeMask_ && firstDabPending_) { // (a mask stamp's anchor is set by its first dab: the pen's pressure first)
+            firstDab(x, y);
+            if (firstDabPending_) return;
+        }
+        if (strokeType_ == StrokeType::DragRect) dragRectTo(x, y);
+        else dragDotTo(x, y);
         return;
     }
     { // Shift pressed after the stroke began: a straight line
@@ -3469,11 +3470,6 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
         dabView_->lastHit = hit.position; // (the solver thread's: the main thread reads it as the batch is committed)
         dabView_->lastHitSeen = true;
     }
-    if (st.mask) {
-        p.strength = st.maskStrength;
-        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
-        return;
-    }
     p.alpha = st.alpha;
     // Alpha options (#76): the fixed angle, the jitter and (Follow stroke direction) Blender's Rake, on top of
     // Spray's own turn. Custom and Community brushes get them too: dabRecipe turns their alpha by alphaUp.
@@ -3493,6 +3489,12 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     }
     lastDabAngle_ = dabAngle_;
     p.alphaUp = cam.orientation() * glm::vec3(-std::sin(dabAngle_), std::cos(dabAngle_), 0.0f); // screenUpVector
+    if (st.mask) { // the mask stroke: the same alpha and its options, the Mask Strength for the weight
+        p.strength = st.maskStrength;
+        haveLastDab_ = true;
+        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
+        return;
+    }
     p.vdm = st.vdm;
     if (st.stencil.active()) { // the Stencil (#155): each vertex takes the image where it shows in this view
         const CanvasRect cr = dabView_ ? dabView_->canvas : canvasRect();
@@ -3548,7 +3550,7 @@ void App::endStroke() {
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
     doc_.sculptor.microBaseFuse = false;
-    if (stampPlaced_ && !strokeMask_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
+    if (stampPlaced_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;
         if (strokeType_ == StrokeType::DragRect) dragRectTo(stampCursor_.x, stampCursor_.y, true);
         else if (strokeType_ == StrokeType::DragDot) dragDotTo(stampCursor_.x, stampCursor_.y, true);

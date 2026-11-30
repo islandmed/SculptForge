@@ -997,6 +997,7 @@ private:
     void drawMaskingSection();
     bool maskButton(const char* id, const char* hint, int art, float width, bool selected = false);
     void beginMaskStroke(float x, float y);
+    void beginMaskStamp(float x, float y);
     void maskCanvasMove(float x, float y);
     void maskCanvasRelease();
     bool maskSelectMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
