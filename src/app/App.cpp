@@ -5714,7 +5714,14 @@ void App::drawBrushCursor() {
     // Options that are easy to leave on and then wonder why Smooth and the other brushes do nothing (Front faces only skips the
     // inner side of a thin Part, #bug-reports; Smooth face group borders only moves nothing on a mesh without borders and is saved
     // with the scene; Shift in Paint mode smooths the colour, not the shape): say so by the cursor while it applies.
-    frontFacesTagShown_ = frontFacesOnly_ && !masking && !sizeRingPreview_;
+    // Front faces only: the tag shows for about 2 s when the option is switched on (not at the start, not on every stroke),
+    // then fades; the Brush palette keeps saying it is on.
+    const double tagNow = ImGui::GetTime();
+    if (frontFacesOnly_ && frontFacesSeen_ == 0) frontFacesTagUntil_ = tagNow + 2.0;
+    frontFacesSeen_ = frontFacesOnly_ ? 1 : 0;
+    const float frontTagFade = std::clamp(float((frontFacesTagUntil_ - tagNow) / 0.5), 0.0f, 1.0f); // 1 until the last half second
+    frontFacesTagShown_ = frontFacesOnly_ && frontTagFade > 0.0f && !masking && !sizeRingPreview_;
+    if (frontFacesTagShown_) redrawIn(0.05); // (a frame for the fade, asleep or not)
     smoothBordersTagShown_ = smoothGroupBorders_ && shownBrush == BrushType::Smooth && !doc_.mesh.hasFaceGroups() && !masking &&
                              !sizeRingPreview_;
     smoothColourTagShown_ = paintMode_ && shownBrush == BrushType::Smooth && !masking && !sizeRingPreview_;
@@ -5722,14 +5729,16 @@ void App::drawBrushCursor() {
                            smoothBordersTagShown_ ? tr("Smooth face group borders only") : nullptr,
                            smoothColourTagShown_ ? tr("Shift smooths the colour; Sculpt mode smooths the shape") : nullptr};
     float tagY = c.y + r + 6.0f * uiScale_;
-    for (const char* label : tags) {
+    for (int ti = 0; ti < 3; ++ti) {
+        const char* label = tags[ti];
         if (!label) continue;
+        const float fade = ti == 0 ? frontTagFade : 1.0f;
         const ImVec2 size = ImGui::CalcTextSize(label);
         const float pad = 3.0f * uiScale_;
         const ImVec2 at0(c.x - size.x * 0.5f, tagY);
         dl->AddRectFilled(ImVec2(at0.x - pad, at0.y - pad), ImVec2(at0.x + size.x + pad, at0.y + size.y + pad),
-                          IM_COL32(20, 20, 24, 190), 3.0f * uiScale_);
-        dl->AddText(at0, IM_COL32(255, 210, 130, 255), label);
+                          IM_COL32(20, 20, 24, int(190.0f * fade)), 3.0f * uiScale_);
+        dl->AddText(at0, IM_COL32(255, 210, 130, int(255.0f * fade)), label);
         tagY += size.y + 2.0f * pad + 2.0f * uiScale_;
     }
     if (!sizeRingPreview_) drawPrecisionCursor(dl, c, r, col); // Steady Stroke's string, the precision drag, the size in mm (Precision.cpp; the pop-up shows the size itself)
