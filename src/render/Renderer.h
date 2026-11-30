@@ -8,6 +8,7 @@
 #include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/BufferUpload.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
@@ -70,6 +71,7 @@ struct RenderSettings {
     bool showFaceGroups = false; // colour each face group (see face groupColor)
     int litsphere = defaultLitSphere(); // built-in Lit Sphere material (core/Lit Sphere.h), Soft Clay; -1 = studio clay lighting
     bool showMesh = true;
+    bool showMicro = true;      // a micro level is drawn (off: the base surface under it; strokes on it wait, App::beginStroke)
     bool showSplats = true;
     float splatOpacity = 1.0f; // global fade for using a capture as reference
     bool splatViewColor = true; // splats' view-dependent colour (SH degree >= 1); else their plain colour
@@ -190,6 +192,7 @@ struct SceneMesh {
                             // outlining the triangles, quad diagonals included, until they are)
     bool flat = false;      // flat shading: each triangle shows its own face normal (faceted)
     bool pbr = false;       // the view shades PBR: upload the texture's material channels and their tangents
+    bool hideMicro = false; // draw the base surface, not the micro level on it (RenderSettings::showMicro)
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
 };
@@ -413,10 +416,30 @@ public:
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
+    // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
+    uint64_t groupUpdates(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.groupUpdates;
+        return 0;
+    }
+    size_t groupErrors(uint32_t id, const Mesh& mesh);
+    // Bits per id of mesh slot `id`'s group buffer (tests): 16 when every id fits, else 32; 0 without groups.
+    int groupBits(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.hasGroups ? (s.groupsSmall ? 16 : 32) : 0;
+        return 0;
+    }
     // Full uploads of mesh slot `id` (tests): a stroke that remeshes must not send the whole Part every frame.
     uint64_t fullUploads(uint32_t id) const {
         for (const MeshSlot& s : slots_)
             if (s.id == id) return s.fullUploads;
+        return 0;
+    }
+    // Uploads of the per-triangle data of mesh slot `id` (tests): a Face group stroke after the first sends none (updateGroups).
+    uint64_t faceUploads(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.faceUploads;
         return 0;
     }
     // Syncs of mesh slot `id` that sent vertices (tests): a Gizmo drag of a whole Part sends none until its release.
@@ -576,6 +599,10 @@ private:
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
+        bool groupsSmall = false;             // groupData holds 16-bit ids (R16UI)
+        uint64_t groupUpdates = 0;            // (tests) updateGroups calls that sent groups
+        uint64_t faceUploads = 0;             // (tests) uploadFaces calls
+        std::vector<uint32_t> groupChunk;     // per chunk of UploadOrder::kChunkTriangles mesh triangles: its first drawn index (updateGroups)
         bool fresh = true; // nothing uploaded yet
         bool regrid = false; // a stroke's vertex left the position grid (prepareStrokeUpload): the next sync re-sends everything
         bool outOfMemory = false; // the last full upload ran out of GPU memory: not drawn
@@ -599,6 +626,9 @@ private:
         // Coarse levels (buildCoarseLevels at the first sync over the budget, again after a new layout). Clusters an
         // edit moved draw in full (coarseDirty) until the first sync without new edits updates their levels.
         GLuint coarseVao = 0, coarseVertices = 0, coarseIndices = 0, coarseColors = 0, coarseMask = 0; // (colours RGBA8, mask R8)
+        GLuint coarseGroupBuf = 0;           // per cell: its face group id (R32UI, attribute 4)
+        bool coarseGroupsOn = false;         // the cells' groups are built and uploaded: a coarse level can show group colours
+        bool coarseGroupsStale = true;       // to build whole again (a new layout, new levels, or a full upload of the groups)
         std::unique_ptr<CoarseLevels> coarse;
         std::vector<uint8_t> coarseDirty;
         std::vector<uint32_t> coarsePending; // the dirty clusters, to update
@@ -653,7 +683,8 @@ private:
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
-    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false);
+    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false,
+              bool hideMicro = false);
     void uploadVertices(MeshSlot& s, const Mesh& mesh, bool full);
     // `computed`: the bounds are already current (only the totals are left).
     void updateBounds(MeshSlot& s, const Mesh& mesh, bool all, bool computed = false);
@@ -675,6 +706,7 @@ private:
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
+    void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
     size_t triangleBudget(const RenderSettings& settings) const;
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
@@ -696,6 +728,10 @@ private:
     // `indicesDone`: the index buffer and drawCount are already written (a full upload writes them while
     // building the layout).
     void uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone = false);
+    // The Face group brush's strokes: re-sends the groups of the triangles Mesh::groupChanged lists, a chunk at a time (a few
+    // hundred bytes), where uploadFaces would rebuild the whole per-triangle state. False when it can't (hidden triangles,
+    // patches, quads, a new id past 16 bits, no group buffer yet): the caller then does the full upload.
+    bool updateGroups(MeshSlot& s, const Mesh& mesh);
     void uploadIndices(MeshSlot& s, const Mesh& mesh);
     // Dynamic topology patches: notePatches marks what Mesh::changedTriangles touched, preparePatches rebuilds
     // the stale ones on the CPU (each false when a full upload is due instead: too many, or a patch too big),
@@ -775,7 +811,7 @@ private:
         GLint normalFix = -1;
         GLint uvWidth = -1;
         GLint view = -1, proj = -1, gridOrigin = -1, gridStep = -1, viewport = -1, projScale = -1, baseColor = -1, paint = -1,
-              showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1,
+              showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1, coarseGroups = -1,
               hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
               lightCols = -1;
@@ -808,6 +844,7 @@ private:
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order
+    BufferUpload upload_;                 // updateGroups' partial updates, as GPU copies where BufferSubData is unsafe (render/BufferUpload.h)
     std::vector<uint32_t> visibleGroups_; // scratch for uploadFaces
     std::vector<glm::vec2> visibleUvs_;   // scratch for uploadFaces
     std::vector<GLuint> litsphereTextures_; // one per lit sphere (core/Lit Sphere.h): the built-ins, then custom ones

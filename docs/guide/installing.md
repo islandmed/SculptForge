@@ -27,7 +27,7 @@ first time you open it, and how to build it from source.
 
 ## Download
 
-Each link below downloads the newest version. Pick the one for your system:
+Each link below downloads the newest version, and on this website the saved file's name carries the version number. Pick the one for your system:
 
 | System | Download | How to install |
 |---|---|---|

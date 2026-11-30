@@ -547,6 +547,10 @@ void App::finishPaintStroke(UndoRecord& record) {
 // C: the colour under the pointer, from the nearest visible Part (not only the active one): its texture or vertex paint, or
 // for a Part without either the colour the view shows it in (the base colour). Every miss says so in the status bar.
 void App::pickColorUnderCursor() {
+    if (faceGroupMode_) { // the Face group brush: C picks the group under the cursor
+        pickFaceGroupUnderCursor();
+        return;
+    }
     doc_.syncBvh();
     if (!canvasRect().contains(mouseX_, mouseY_)) {
         toastInViewport("Nothing to pick: point at a Part in the 3D view, then press C");

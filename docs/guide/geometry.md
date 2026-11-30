@@ -139,8 +139,9 @@ What happens to your data:
 - **Keep Masked** (off by default): masked areas stay exactly where they are, detail included, and only the rest
   is remeshed, right up to the mask's edge. The new surface is joined to the masked area along the mask's edge by a
   narrow strip of triangles, so the model stays closed. On a sparse mesh the masked triangles along the edge are
-  split (their surface stays exactly where it was) down to the new polygons' size, so the strip is even, with no
-  fans of long triangles. A triangle counts as masked when all three of its corners are at least half masked.
+  split (their surface stays exactly where it was) down to the new polygons' size, and with a finely detailed mask
+  at a low Resolution the new surface's edge is split down to the mask's spacing, so the strip is even either way,
+  with no fans of long triangles. A triangle counts as masked when all three of its corners are at least half masked.
   A ragged mask edge is tidied by itself (#67): where it touches itself the corner triangles are remeshed, masked
   spots smaller than the new polygons are remeshed with the rest, and narrow gaps between masked areas are kept;
   the status line says when it did. If it still can't be joined, the status line says what to change (blur or grow

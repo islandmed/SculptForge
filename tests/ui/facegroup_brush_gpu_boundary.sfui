@@ -1,0 +1,44 @@
+# The group buffer's width at the edge of 16 bits. A full upload writes 16-bit ids straight into the GPU buffer when the largest
+# id is 0xFFFF or less, and 32-bit ids when it is 0x10000: each side of the edge, from a fresh full upload (a hidden group makes
+# every stroke send the whole Part), must read back equal to the mesh's groups (group_errors == 0) at the width it should have.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+camera 0 0
+key f
+wait_idle 30
+# A front cap in its own face group, hidden: from here on a stroke of the Face group brush is a full upload, not a partial one.
+run mask_by_facing x=0 y=0 z=1 angle=30
+run facegroup_from_mask
+run mask_clear
+run hide_facegroup group=1
+wait_idle 30
+action brush.facegroup
+brush_size 60
+stroke 0.2 0.5 0.8 0.5
+expect_value group_errors == 0
+expect_value group_bits == 16
+# The largest id that fits 16 bits.
+remember face_uploads before
+facegroup_pick 65535
+stroke 0.2 0.35 0.8 0.35
+expect_value face_uploads > $before
+expect_value facegroup_current == 65535
+expect_value group_bits == 16
+expect_value group_errors == 0
+# One past it: the buffer widens to 32 bits.
+remember face_uploads before
+facegroup_pick 65536
+stroke 0.2 0.65 0.8 0.65
+expect_value face_uploads > $before
+expect_value group_bits == 32
+expect_value group_errors == 0
+# A stroke back in small ids keeps the wide buffer right (65536 is still on the mesh)...
+facegroup_pick 3
+stroke 0.2 0.5 0.8 0.5
+expect_value group_bits == 32
+expect_value group_errors == 0
+# ...and undoing the strokes that put 65536 there narrows it again.
+key ctrl+z
+key ctrl+z
+expect_value group_bits == 16
+expect_value group_errors == 0

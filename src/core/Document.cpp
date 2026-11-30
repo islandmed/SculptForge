@@ -198,6 +198,15 @@ bool Document::applyPartStep(PartStep& step) {
     return true;
 }
 
+bool Document::awayRedoValid() const {
+    return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
+           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+}
+
+const std::string& Document::redoLabel() const {
+    return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
+}
+
 bool Document::extractPreviewCurrent() const {
     if (!extractPreview.id) return false;
     const int i = partIndex(extractPreview.id);
@@ -497,7 +506,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
-    if (m.localAxes == glm::mat3(1.0f)) m.localAxes = mesh.localAxes; // and its turn (a remesh keeps Local symmetry's axes)
+    if (m.frame.identity()) m.frame = mesh.frame; // and where it is (a remesh keeps Local symmetry's axes)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.

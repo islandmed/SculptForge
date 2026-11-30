@@ -751,6 +751,12 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
                       " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")"};
 }
 
+// A mesh not yet in the scene, moved as a whole (part_append at_origin): positions, their base when layers keep one.
+void moveMesh(Mesh& m, glm::vec3 by) {
+    for (auto& p : m.positions) p += by;
+    for (auto& p : m.base) p += by;
+}
+
 } // namespace
 
 void registerPartCommands(CommandRegistry& reg) {
@@ -807,8 +813,11 @@ void registerPartCommands(CommandRegistry& reg) {
               {"radius", T::Number, "As a fraction of half the size (0.02-1).", false},
               {"radius2", T::Number, "Cone: top radius; torus: tube radius; pipe: inner radius.", false},
               {"height", T::Number, "As a fraction of the size (0.02-1).", false},
-              {"axis", T::String, "The shape's axis: y (up, the default), x or z.", false}},
+              {"axis", T::String, "The shape's axis: y (up, the default), x or z.", false},
+              {"at_origin", T::Bool, "Centre the new Part's bounding box on the world origin 0,0,0 instead of placing it beside the "
+                                     "visible model on +X, so symmetry works at once. Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
+                 const bool atOrigin = argBool(a, "at_origin", false);
                  Mesh m;
                  std::string name;
                  std::optional<PrimitiveSpec> spec; // a primitive: its settings stay editable (core/PrimitiveKit.h)
@@ -824,10 +833,20 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (scratch.partCount() == 1) {
                          if (scratch.mesh.triangleCount() == 0) return {false, path + " has no mesh to append"};
                          m = std::move(scratch.mesh);
+                         if (atOrigin && m.bounds().valid()) moveMesh(m, -m.bounds().center());
                          name = fileStem(path);
                      } else {
                          const int first = doc.partCount();
                          size_t tris = 0;
+                         if (atOrigin) { // the objects keep how they sit to each other; their joint box centres
+                             AABB box;
+                             for (int i = 0; i < scratch.partCount(); ++i) {
+                                 const AABB b = scratch.partMesh(i).bounds();
+                                 if (b.valid()) { box.expand(b.min); box.expand(b.max); }
+                             }
+                             if (box.valid())
+                                 for (int i = 0; i < scratch.partCount(); ++i) moveMesh(scratch.partMesh(i), -box.center());
+                         }
                          for (int i = 0; i < scratch.partCount(); ++i) {
                              tris += scratch.partMesh(i).triangleCount();
                              doc.addPart(std::move(scratch.partMesh(i)), scratch.parts[size_t(i)].name, false);
@@ -869,9 +888,11 @@ void registerPartCommands(CommandRegistry& reg) {
                          if (ax != "x" && ax != "y" && ax != "z") return {false, "axis must be x, y or z"};
                          s.axis = ax == "x" ? 0 : ax == "y" ? 1 : 2;
                      }
-                     // Beside the model on +X, at its middle height.
-                     const glm::vec3 at = scene.valid() ? glm::vec3(scene.max.x + size * 0.6f, scene.center().y, scene.center().z)
-                                                        : glm::vec3(0.0f);
+                     // Beside the model on +X, at its middle height; at_origin: the primitive is built about its own centre,
+                     // so the identity placement puts that centre (and its box) on 0,0,0.
+                     const glm::vec3 at = scene.valid() && !atOrigin
+                                              ? glm::vec3(scene.max.x + size * 0.6f, scene.center().y, scene.center().z)
+                                              : glm::vec3(0.0f);
                      s.placement = glm::translate(glm::mat4(1.0f), at);
                      clampPrimitiveSpec(s);
                      m = makePrimitive(s);
@@ -1213,6 +1234,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const Mesh& a0 = partPlacedMesh(doc, i, placedA);
                  const Mesh& b0 = partPlacedMesh(doc, i + 1, placedB);
                  Mesh merged = mergeMeshes({&a0, &b0});
+                 merged.frame = doc.mesh.frame; // (the active Part's frame: the merged Part is that Part, bigger)
                  const std::string texture = carryMergedTexturesNote({&a0, &b0}, merged, argBool(a, "keep_texture", true));
                  for (int k : {i, i + 1}) notePartLevelsDropped(doc, k); // merged at their current levels
                  const std::string name = doc.parts[size_t(i)].name, below = doc.parts[size_t(i + 1)].name;
@@ -1232,6 +1254,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (doc.parts[size_t(i)].visible) visible.push_back(i);
                  if (visible.size() < 2) return {false, "Show at least two Parts to merge"};
                  Mesh merged = mergedVisibleMesh(doc);
+                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)

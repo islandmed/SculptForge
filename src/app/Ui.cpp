@@ -1126,6 +1126,8 @@ bool ActionButton(App& app, const char* actionId, ImVec2 size, Look look) {
         clipped = clipped || look == Look::Icon;
     }
     ImGui::EndDisabled();
+    if (id == "facegroup.group_masked" && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || HoveredOrFocused(ImGui::GetItemID())))
+        app.previewFromMask(); // (shows which faces it will take, PanelFaceGroups.cpp)
     if (colors) ImGui::PopStyleColor(colors);
     if (checked && !mode && !choice && look != Look::Tile)
         DrawOnMark(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
