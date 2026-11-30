@@ -846,10 +846,20 @@ void App::registerShellActions() {
          }, nullptr, nullptr});
 
     // The shell itself.
-    add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE, "Hide or show the shelves and trays around the canvas.", "Preferences",
-         "Tab", "",
+    add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
+         "Hide or show the shelves and trays around the canvas.", "Preferences", "Tab", "",
          [this] {
-             layout_.shelvesVisible = !layout_.shelvesVisible;
+             if (layout_.shelvesHidden) { // what an earlier press hid, shelf by shelf, comes back
+                 layout_.shelvesHidden = 0;
+             } else if (!layout_.shelvesVisible) {
+                 layout_.shelvesVisible = true;
+             } else {
+                 const ImVec2 m = ImGui::GetIO().MousePos;
+                 const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
+                 for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom})
+                     if (shelves[k]->w > 0.0f && shelves[k]->h > 0.0f && shelves[k]->contains(m.x, m.y)) layout_.shelvesHidden = 1 << k;
+                 if (!layout_.shelvesHidden) layout_.shelvesVisible = false;
+             }
              updateCameraAspect();
          },
          [this] { return layout_.shelvesVisible; }, nullptr});
