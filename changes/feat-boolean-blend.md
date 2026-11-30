@@ -9,7 +9,9 @@ added: **Boolean blend** (Tool > Parts, the **Blend** slider under the Boolean r
   the slider; **Make Boolean Mesh** refines the faces along the seam and moves them onto the rounded surface, and leaves
   everything farther than the radius from the seam bit for bit as it was (face groups, vertex paint and UVs included); the
   result stays watertight. The voxel fallback blends the same way. Saved in projects with the Part's Boolean; a duplicate
-  keeps it. `part_boolean` and `boolean_parts` take `blend` (scripts, Python, MCP). Requested on Discord.
+  keeps it. `part_boolean` and `boolean_parts` take `blend` (scripts, Python, MCP). A blend on big Parts works in the
+  background (progress in the Boolean row and the status bar) and **Cancel** leaves the Parts as they are; a radius from a
+  damaged project or a script is capped (finite, and at most the Parts' bounding diagonal). Requested on Discord.
 testers:
   - Any OS: Tool > Parts, Append a Sphere, move it half out of the cube, set both to Add; select the sphere and drag Blend:
     the crease becomes a smooth fillet in the view as you drag, and 0 is sharp again.
@@ -19,4 +21,4 @@ testers:
 ---
 Core: src/core/BooleanBlend.{h,cpp} (band refinement + smooth-min projection), hooks in MeshBoolean.cpp (exact + voxel),
 Part::booleanBlend, PartBoolean operands and commands, the Parts panel slider. Tests: tests/test_boolean_blend.cpp,
-tests/ui/boolean_blend.sfui (+ 1440/2880).
+tests/ui/boolean_blend.sfui (+ 1440/2880), tests/ui/boolean_blend_cancel.sfui, tests/test_project.cpp (hostile blend).

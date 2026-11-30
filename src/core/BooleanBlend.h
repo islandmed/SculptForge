@@ -20,6 +20,7 @@
 #include "core/MeshBoolean.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -31,6 +32,8 @@ struct BooleanBlendOptions {
     int segments = 6;    // triangles across the fillet (the band's target edge is 2 * radius / segments)
     bool relax = true;   // even out the band's triangles after the projection (off for an unwelded seam: its two copies must agree)
     size_t maxTriangles = 3000000; // the refinement stops before the result grows past this
+    std::atomic<float>* progress = nullptr;     // 0-1 as the stages finish (optional)
+    const std::atomic<bool>* cancel = nullptr;  // set from another thread: the blend stops at its next block (optional)
 };
 
 struct BooleanBlendStats {
@@ -44,8 +47,8 @@ struct BooleanBlendStats {
 // Blends `result` (the exact Boolean `op` of `a` and `b`, triangles facing out, attributes already set) along `seam`,
 // the crossing segments in world space. `side[t]` says which operand result triangle t came from (0 = a, 1 = b) and
 // `parent[t]` which triangle of that operand; `side` grows with the refinement. Union moves the vertices out of the
-// result, Subtract and Intersect into it.
-void blendBooleanSeam(Mesh& result, std::vector<uint8_t>& side, const std::vector<uint32_t>& parent, const Mesh& a,
+// result, Subtract and Intersect into it. False when `options.cancel` was set: `result` is then half-done, to be thrown away.
+bool blendBooleanSeam(Mesh& result, std::vector<uint8_t>& side, const std::vector<uint32_t>& parent, const Mesh& a,
                       const Mesh& b, BooleanOp op, const std::vector<std::array<glm::vec3, 2>>& seam,
                       const BooleanBlendOptions& options, BooleanBlendStats* stats = nullptr);
 

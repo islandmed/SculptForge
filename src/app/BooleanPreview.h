@@ -7,6 +7,7 @@
 #include "core/Mesh.h"
 
 #include <cstdint>
+#include <atomic>
 #include <future>
 #include <memory>
 #include <string>
@@ -18,6 +19,7 @@ struct BooleanPreviewResult {
     std::shared_ptr<Mesh> mesh; // null: the run failed (`error`)
     std::string error;
     bool voxel = false;
+    bool cancelled = false; // stopped (a newer run replaces it): nothing to show
     double ms = 0.0;
     uint64_t signature = 0;
     std::vector<uint32_t> ids; // the Parts it stands for
@@ -31,7 +33,12 @@ struct BooleanPreviewState {
     BooleanPreviewResult shown; // the last finished run
     bool raw = false;     // draw the Parts as they are this frame (an edit under way, and runs are slow)
     double lastMs = 0.0;
+    // A run with a blend can take many seconds on big Parts: an edit that makes it stale, or closing the app, stops it
+    // (the blend checks this between its blocks) instead of waiting it out.
+    std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
+    bool blended = false; // the run under way has a blend
     ~BooleanPreviewState() {
+        cancel->store(true);
         if (job.valid()) job.wait();
     }
 };

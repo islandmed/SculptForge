@@ -31,8 +31,9 @@ expect_text "Exact"
 # (the pointer off the slider: its tooltip would cover the view)
 hover_window 0.5 0.97
 shot blended
+# (a blend works on a worker: the Parts list takes the new Part when it is done)
 click "Make Boolean Mesh"
-expect_value parts == 3
+wait_value parts == 3 60
 expect_value active_part == 2
 expect_value open_edges == 0
 remember solid_volume soft

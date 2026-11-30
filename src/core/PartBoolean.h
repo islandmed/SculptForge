@@ -42,6 +42,16 @@ std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light = fa
 bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOptions& options, Mesh& out,
                      std::string& error, BooleanInfo* info = nullptr);
 
+// The options make_boolean_mesh and boolean_parts read from their arguments (weld, keep_groups, cut_group, voxel_fallback,
+// resolution); false with `error` for a bad value.
+bool booleanOptionsFromArgs(const Args& args, BooleanSceneOptions& options, std::string& error);
+
+// The end of Make Boolean Mesh for a result worked out elsewhere (the app's worker, so a blend can show its progress and
+// be cancelled): `out` as a new Part below the last of `sources` (indices, as booleanPartIndices lists them), the
+// sources hidden, one undo step. `count` is the number of Parts combined. Returns the status line.
+CommandResult commitBooleanMesh(Document& doc, Mesh out, const BooleanInfo& info, size_t count, const std::vector<int>& sources,
+                                const char* label);
+
 // Make Boolean Mesh: the scene's Boolean as a new Part below the last source, made active, its sources hidden (one
 // undo step). Returns the status line.
 CommandResult makeBooleanMesh(Document& doc, const BooleanSceneOptions& options);

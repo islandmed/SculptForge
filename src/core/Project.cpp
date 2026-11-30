@@ -1241,7 +1241,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (sj["shown_before_solo"].isBool()) s.shownBeforeSolo = sj["shown_before_solo"].asBool(true) ? 1 : 0;
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
-            s.booleanBlend = std::max(0.0f, float(sj["boolean_blend"].asNumber(0.0)));
+            s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
             s.folder = int(sj["folder"].asNumber(-1));
             s.bridgeName = sj["bridge_name"].asString();
             s.qremeshGuides = qremeshGuidesFromJson(sj["qremesh_guides"]);

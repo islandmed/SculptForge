@@ -934,11 +934,21 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
             parent[t] = uint32_t(side[t] ? s.outParent[t] - int64_t(s.nt[0]) : s.outParent[t]);
         }
         BooleanBlendOptions bo;
-        bo.radius = options.blend;
+        // (never more than the operands' bounding diagonal: a larger radius feels nothing more, and an inf or 1e30 from a
+        // damaged project must not set the reach of every query)
+        AABB both = a.bounds();
+        both.expand(b.bounds());
+        bo.radius = std::min(options.blend, double(glm::length(both.extent())));
         bo.segments = options.blendSegments;
         bo.relax = options.weld;
+        bo.progress = options.progress;
+        bo.cancel = options.cancel;
         BooleanBlendStats bs;
-        blendBooleanSeam(m, side, parent, a, b, op, seam, bo, &bs);
+        if (!blendBooleanSeam(m, side, parent, a, b, op, seam, bo, &bs)) {
+            if (info) info->cancelled = true;
+            error = "Boolean cancelled";
+            return false;
+        }
         if (info) info->blendMoved = bs.moved;
         trace()("blend");
     }
@@ -1020,6 +1030,10 @@ bool booleanMeshes(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::s
     in = {};
     std::string why;
     if (booleanExact(a, b, op, out, why, options, &in)) return true;
+    if (in.cancelled) { // (not a failure of the exact path: no voxel fallback)
+        error = why;
+        return false;
+    }
     // Nothing left is an answer, not a failure of the exact path.
     if (!options.voxelFallback || why.find("leave") != std::string::npos) {
         error = why;

@@ -14,7 +14,9 @@
 #include "core/Primitives.h"
 #include "core/Project.h"
 
+#include <atomic>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -396,6 +398,33 @@ TEST(nightly_boolean_bench) {
                 CHECK(isWatertight(out));
             }
             std::printf("  blend/%d   %8.1f ms  -> %zu triangles, %zu vertices moved\n", segments, bestBlend, tris, moved);
+        }
+        // Cancel latency (Make Boolean Mesh's Cancel): the blend is stopped from another thread at two points of its progress,
+        // and the time from the flag to the return is the answer a user waits for (the aim: about a second).
+        for (const float at : {0.2f, 0.4f, 0.6f, 0.9f}) {
+            std::atomic<float> progress{0.0f};
+            std::atomic<bool> cancel{false}, done{false};
+            std::chrono::steady_clock::time_point flagged;
+            std::thread watcher([&] {
+                while (!done.load() && progress.load() < at) std::this_thread::yield();
+                flagged = std::chrono::steady_clock::now();
+                cancel = true;
+            });
+            BooleanOptions o;
+            o.blend = 0.2;
+            o.progress = &progress;
+            o.cancel = &cancel;
+            Mesh out;
+            std::string error;
+            BooleanInfo info;
+            const bool ok = booleanExact(a, b, BooleanOp::Subtract, out, error, o, &info);
+            const auto returned = std::chrono::steady_clock::now();
+            done = true;
+            watcher.join();
+            const double ms = std::chrono::duration<double, std::milli>(returned - flagged).count();
+            std::printf("  cancel at %.0f%%  %s after %8.1f ms\n", double(at) * 100.0, ok ? "(finished first)" : "stopped", ms);
+            CHECK(ok || info.cancelled);
+            if (!ok) CHECK(ms < 1500.0);
         }
         // The preview's path: copies of the shapes, combined (Subtract).
         double best = 1e30;

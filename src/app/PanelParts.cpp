@@ -978,6 +978,124 @@ Args App::booleanArgs() const {
     return {{"weld", booleanOptions_.weld}, {"keep_groups", booleanOptions_.keepGroups}, {"cut_group", booleanOptions_.cutGroup}};
 }
 
+bool App::booleanMakeBlends() const {
+    const std::vector<int> parts = booleanPartIndices(doc_);
+    if (parts.size() < 2) return false;
+    for (size_t k = 1; k < parts.size(); ++k)
+        if (doc_.parts[size_t(parts[k])].booleanBlend > 0.0f) return true;
+    return false;
+}
+
+// What a Make Boolean Mesh on a worker was made from: the Parts that take part, their histories (a stroke, a move or any
+// other edit changes one), places, Booleans and blends. A result whose sources changed meanwhile is not used.
+uint64_t App::booleanSourcesSignature() const {
+    uint64_t h = 0x6D61B001ull;
+    auto mix = [&](uint64_t v) { h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2); };
+    for (int i : booleanPartIndices(doc_)) {
+        const Part& s = doc_.parts[size_t(i)];
+        mix(s.id);
+        mix(uint64_t(s.boolean));
+        uint32_t bits;
+        std::memcpy(&bits, &s.booleanBlend, sizeof bits);
+        mix(bits);
+        mix(doc_.partUndo(i).revision());
+        mix(doc_.partMesh(i).vertexCount() * 31 + doc_.partMesh(i).triangleCount());
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r) {
+                float f = s.transform[c][r];
+                std::memcpy(&bits, &f, sizeof bits);
+                mix(bits);
+            }
+    }
+    return h;
+}
+
+CommandResult App::startMakeBooleanCommand(const Args& args) {
+    if (booleanMake_) return {false, "Make Boolean Mesh is already running"};
+    BooleanSceneOptions options;
+    std::string error;
+    if (!booleanOptionsFromArgs(args, options, error)) return {false, error};
+    const std::vector<int> sources = booleanPartIndices(doc_);
+    if (sources.size() < 2) return {false, "Boolean: give at least two shown Parts a Boolean (Add, Subtract or Intersect)"};
+    commandResult_.reset();
+    auto job = std::make_unique<BooleanMakeJob>();
+    job->progress = std::make_shared<std::atomic<float>>(0.0f);
+    job->cancel = std::make_shared<std::atomic<bool>>(false);
+    job->result = std::make_shared<Mesh>();
+    job->info = std::make_shared<BooleanInfo>();
+    job->error = std::make_shared<std::string>();
+    for (int i : sources) job->ids.push_back(doc_.parts[size_t(i)].id);
+    job->signature = booleanSourcesSignature();
+    job->start = std::chrono::steady_clock::now();
+    std::promise<bool> promise;
+    job->done = promise.get_future();
+    // A detached thread on copies (as Auto UV and Quad Remesh): Cancel lets the job go at once and the thread stops at its
+    // next check; it owns what it reads and writes, and its result goes nowhere.
+    std::thread([promise = std::move(promise), operands = booleanOperands(doc_), options, progress = job->progress,
+                 cancel = job->cancel, result = job->result, info = job->info, error = job->error]() mutable {
+        BooleanSceneOptions o = options;
+        o.progress = progress.get();
+        o.cancel = cancel.get();
+        Mesh out;
+        BooleanInfo in;
+        const bool ok = combineOperands(std::move(operands), o, out, *error, &in);
+        if (ok) *result = std::move(out);
+        *info = in;
+        promise.set_value(ok);
+    }).detach();
+    booleanMake_ = std::move(job);
+    status_ = "Make Boolean Mesh: blending " + std::to_string(sources.size()) + " Parts in the background...";
+    return {true, status_};
+}
+
+void App::cancelMakeBoolean() {
+    if (!booleanMake_) return;
+    booleanMake_->cancel->store(true);
+    booleanMake_.reset();
+    status_ = "Make Boolean Mesh cancelled";
+    commandResult_ = CommandResult{false, status_};
+    console_.print(Console::Kind::Error, status_);
+    console_.seenStatus(status_);
+}
+
+void App::pollMakeBoolean() {
+    if (!booleanMake_) return;
+    if (booleanMake_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        status_ = "Make Boolean Mesh: blending " + std::to_string(int(booleanMake_->progress->load() * 100.0f)) + "%";
+        return;
+    }
+    if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
+    const std::unique_ptr<BooleanMakeJob> job = std::move(booleanMake_);
+    // The command's result, for whoever waits on it (console, AI link, UI test) and the console's log.
+    auto finish = [&](bool ok, const std::string& message) {
+        status_ = message;
+        lastCommandOk_ = ok;
+        commandResult_ = CommandResult{ok, message};
+        console_.print(ok ? Console::Kind::Result : Console::Kind::Error, message);
+        console_.seenStatus(status_);
+        if (!ok) SDL_Log("make_boolean_mesh failed: %s", message.c_str());
+    };
+    if (!job->done.get()) {
+        finish(false, *job->error);
+        return;
+    }
+    // The Parts must still be what it was made from: anything that changed one (an edit, a move, a Boolean or blend
+    // setting) makes the result stale, and the Parts stay as they are.
+    const std::vector<int> sources = booleanPartIndices(doc_);
+    bool same = booleanSourcesSignature() == job->signature && sources.size() == job->ids.size();
+    for (size_t k = 0; same && k < sources.size(); ++k) same = doc_.parts[size_t(sources[k])].id == job->ids[k];
+    if (!same) {
+        finish(false, "Make Boolean Mesh skipped: the Parts changed while it was blending");
+        return;
+    }
+    const CommandResult r =
+        commitBooleanMesh(doc_, std::move(*job->result), *job->info, sources.size(), sources, "Make Boolean Mesh");
+    finish(r.ok, r.message);
+    clearLods();
+    playingLayer_ = -1;
+    updateTitle();
+}
+
 // Boolean (core/PartBoolean.h): Make Boolean Mesh with its options, and the live preview's switch and state.
 void App::drawBooleanSection() {
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -986,7 +1104,7 @@ void App::drawBooleanSection() {
     ImGui::TextDisabled("%s", tr("Boolean"));
     ImGui::SameLine();
     const float optW = ImGui::GetFrameHeight() * 1.4f;
-    ImGui::BeginDisabled(taking < 2);
+    ImGui::BeginDisabled(taking < 2 || booleanMake_);
     if (ImGui::Button(tr("Make Boolean Mesh"), ImVec2(ImGui::GetContentRegionAvail().x - optW - style.ItemSpacing.x, 0)))
         runCommand("make_boolean_mesh", booleanArgs());
         ui::PinControl("Make Boolean Mesh");
@@ -1014,6 +1132,14 @@ void App::drawBooleanSection() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("The faces a Subtract or Intersect Part leaves behind get a face group of their own"));
         ImGui::EndPopup();
+    }
+    if (booleanMake_) { // the blend on its worker: how far it is, and a way out
+        const float done = booleanMake_->progress->load();
+        char percent[16];
+        std::snprintf(percent, sizeof percent, "%d%%", int(done * 100.0f));
+        ImGui::ProgressBar(done, ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0), percent);
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Cancel##booleanmake"), ImVec2(-1, 0))) cancelMakeBoolean();
     }
     ImGui::Checkbox(tr("Preview##boolean"), &booleanPreview_);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
@@ -1064,7 +1190,7 @@ void App::drawBooleanBlendSlider() {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
     if (ImGui::SliderFloat(tr("Blend##boolean"), &blend, 0.0f, maxBlend, "%.3f", ImGuiSliderFlags_AlwaysClamp) &&
         active.booleanBlend != blend) {
-        active.booleanBlend = std::max(0.0f, blend);
+        active.booleanBlend = cleanBooleanBlend(blend);
         doc_.modified = true;
     }
     const bool released = ImGui::IsItemDeactivatedAfterEdit();

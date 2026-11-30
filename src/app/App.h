@@ -1517,7 +1517,7 @@ private:
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
     // link and UI tests wait for it before their next statement, then take its result (once).
-    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_; }
+    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_; }
     bool takeCommandResult(CommandResult& out) {
         if (!commandResult_) return false;
         out = *std::exchange(commandResult_, std::nullopt);
@@ -2415,6 +2415,27 @@ private:
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)
+    // Make Boolean Mesh with a blend runs on a worker (a blend on two 1M-triangle Parts takes half a minute): the row shows
+    // its progress and a Cancel, and a cancel (or a change of the Parts meanwhile) leaves the Parts as they are. A sharp
+    // Boolean stays the synchronous command. Like uv_auto, the command returns at once and its result comes later
+    // (commandRunning / takeCommandResult).
+    struct BooleanMakeJob {
+        std::future<bool> done;
+        std::shared_ptr<std::atomic<float>> progress;
+        std::shared_ptr<std::atomic<bool>> cancel;
+        std::shared_ptr<Mesh> result;
+        std::shared_ptr<BooleanInfo> info;
+        std::shared_ptr<std::string> error;
+        std::vector<uint32_t> ids; // the Parts it combines (list order) ...
+        uint64_t signature = 0;    // ... and what their shapes, places and Booleans were when it began
+        std::chrono::steady_clock::time_point start;
+    };
+    std::unique_ptr<BooleanMakeJob> booleanMake_;
+    bool booleanMakeBlends() const; // does Make Boolean Mesh blend now (a shown Part above the base has a blend)?
+    uint64_t booleanSourcesSignature() const;
+    CommandResult startMakeBooleanCommand(const Args& args);
+    void cancelMakeBoolean();
+    void pollMakeBoolean();
     Args booleanArgs() const;            // booleanOptions_ as make_boolean_mesh's arguments
     void updatePartThumbnails();  // after syncScene, GL current
     void clearPartThumbnails();

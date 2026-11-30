@@ -43,14 +43,10 @@ BooleanOperand operandOf(const Document& doc, int i, PartBoolean mode, bool ligh
 
 std::string countText(size_t n) { return std::to_string(n) + (n == 1 ? " triangle" : " triangles"); }
 
-// The new Part from `operands` (Parts `sources`), as Make Boolean Mesh and boolean_parts make it.
-CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands, const std::vector<int>& sources,
-                             const BooleanSceneOptions& options, const char* label) {
-    const size_t count = operands.size();
-    Mesh out;
-    std::string error;
-    BooleanInfo info;
-    if (!combineOperands(std::move(operands), options, out, error, &info)) return {false, error};
+} // namespace
+
+CommandResult commitBooleanMesh(Document& doc, Mesh out, const BooleanInfo& info, size_t count, const std::vector<int>& sources,
+                                const char* label) {
     const int last = *std::max_element(sources.begin(), sources.end());
     const uint32_t returnTo = doc.activePartInfo().id;
     const uint32_t folder = doc.parts[size_t(last)].folder;
@@ -78,7 +74,22 @@ CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands
     return {true, msg};
 }
 
-bool optionsFrom(const Args& a, BooleanSceneOptions& o, std::string& error) {
+namespace {
+
+// The new Part from `operands` (Parts `sources`), as Make Boolean Mesh and boolean_parts make it.
+CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands, const std::vector<int>& sources,
+                             const BooleanSceneOptions& options, const char* label) {
+    const size_t count = operands.size();
+    Mesh out;
+    std::string error;
+    BooleanInfo info;
+    if (!combineOperands(std::move(operands), options, out, error, &info)) return {false, error};
+    return commitBooleanMesh(doc, std::move(out), info, count, sources, label);
+}
+
+} // namespace
+
+bool booleanOptionsFromArgs(const Args& a, BooleanSceneOptions& o, std::string& error) {
     o.weld = argBool(a, "weld", o.weld);
     o.keepGroups = argBool(a, "keep_groups", o.keepGroups);
     o.cutGroup = argBool(a, "cut_group", o.cutGroup);
@@ -91,6 +102,8 @@ bool optionsFrom(const Args& a, BooleanSceneOptions& o, std::string& error) {
     o.voxelResolution = int(r);
     return true;
 }
+
+namespace {
 
 // A Part named by `key` in the args: its index (digits) or name.
 int partArg(const Document& doc, const Args& a, const std::string& key) {
@@ -150,9 +163,10 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
         Mesh result;
         std::string why;
         BooleanOptions step = options;
-        step.blend = std::max(0.0f, operands[k].blend);
+        step.blend = cleanBooleanBlend(operands[k].blend);
         if (!booleanMeshes(current, operands[k].mesh, opFor(operands[k].mode), result, why, step, &last)) {
-            error = why + " (at " + operands[k].name + ")";
+            error = last.cancelled ? why : why + " (at " + operands[k].name + ")";
+            if (info) *info = last;
             return false;
         }
         if (last.voxel) {
@@ -215,12 +229,13 @@ void registerBooleanCommands(CommandRegistry& reg) {
                  if (a.contains("blend")) {
                      const double blend = argNumber(a, "blend", 0.0);
                      if (!(blend >= 0.0) || !std::isfinite(blend)) return {false, "Boolean: blend is 0 or more (scene units)"};
-                     if (p.booleanBlend != float(blend)) {
-                         p.booleanBlend = float(blend);
+                     const float clean = cleanBooleanBlend(blend); // (at most kMaxBooleanBlend)
+                     if (p.booleanBlend != clean) {
+                         p.booleanBlend = clean;
                          doc.modified = true;
                      }
                      char buf[48];
-                     std::snprintf(buf, sizeof buf, ", blend %.3g", blend);
+                     std::snprintf(buf, sizeof buf, ", blend %.3g", double(clean));
                      blendText = buf;
                  }
                  const size_t n = booleanPartIndices(doc).size();
@@ -247,7 +262,7 @@ void registerBooleanCommands(CommandRegistry& reg) {
                  if (ia == ib) return {false, "Boolean: a and b are the same Part"};
                  BooleanSceneOptions o;
                  std::string error;
-                 if (!optionsFrom(a, o, error)) return {false, error};
+                 if (!booleanOptionsFromArgs(a, o, error)) return {false, error};
                  const PartBoolean mode = op == BooleanOp::Subtract ? PartBoolean::Subtract
                                         : op == BooleanOp::Intersect ? PartBoolean::Intersect
                                                                      : PartBoolean::Add;
@@ -257,7 +272,7 @@ void registerBooleanCommands(CommandRegistry& reg) {
                  if (a.contains("blend")) {
                      const double blend = argNumber(a, "blend", 0.0);
                      if (!(blend >= 0.0) || !std::isfinite(blend)) return {false, "Boolean: blend is 0 or more (scene units)"};
-                     ops.back().blend = float(blend);
+                     ops.back().blend = cleanBooleanBlend(blend);
                  }
                  const char* label = op == BooleanOp::Union ? "Boolean Union" : op == BooleanOp::Subtract ? "Boolean Subtract"
                                                                                                          : "Boolean Intersect";
@@ -271,7 +286,7 @@ void registerBooleanCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) -> CommandResult {
                  BooleanSceneOptions o;
                  std::string error;
-                 if (!optionsFrom(a, o, error)) return {false, error};
+                 if (!booleanOptionsFromArgs(a, o, error)) return {false, error};
                  return makeBooleanMesh(doc, o);
              }});
 }

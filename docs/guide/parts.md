@@ -240,7 +240,10 @@ where it meets the Parts above it, the way distance-field modellers round a merg
   a Boolean, has nothing above it to blend with: its slider is off.)
 - **Make Boolean Mesh** applies it: the faces near the seam are refined so the fillet reads at any radius, and moved onto
   the rounded surface; everything farther than the radius from the seam is left exactly as it was, face groups, vertex
-  paint and UVs included. The result stays watertight.
+  paint and UVs included. The result stays watertight. A blend on big Parts takes a while (about half a minute for two
+  Parts of a million triangles): Make Boolean Mesh then works in the background, the row shows how far it is, and
+  **Cancel** stops it within a second or so and leaves the Parts as they are. Change one of the Parts meanwhile and the
+  result is dropped, also leaving them as they are.
 - Only creases are rounded: where two faces lie flat on each other (a box standing on a floor, a sphere resting on a
   slab) the join stays flat, and a Part's own sharp edges stay sharp through the blend.
 - The blend is saved in the project with the Part's Boolean, and a duplicate keeps it. Scripts: `part_boolean` and

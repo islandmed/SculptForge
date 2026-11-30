@@ -118,11 +118,19 @@ void splitMarked(Mesh& m, std::vector<uint8_t>& side, const std::unordered_set<u
 
 } // namespace
 
-void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uint32_t>& parent, const Mesh& a, const Mesh& b,
+bool blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uint32_t>& parent, const Mesh& a, const Mesh& b,
                       BooleanOp op, const std::vector<std::array<vec3, 2>>& seam, const BooleanBlendOptions& o,
                       BooleanBlendStats* stats) {
     const float r = float(o.radius);
-    if (!(r > 0.0f) || seam.empty() || m.triangleCount() == 0) return;
+    if (!(r > 0.0f) || seam.empty() || m.triangleCount() == 0) return true;
+    // Cancel and progress (a run on a worker): `stop()` is read between stages, rounds and blocks of the parallel loops
+    // (a block is a few hundred vertices: well under a second), and a stage that finds it set returns at once, `m`
+    // half-done for the caller to throw away. Nothing here changes what a run that is not cancelled computes.
+    const auto stop = [&] { return o.cancel && o.cancel->load(std::memory_order_relaxed); };
+    const auto report = [&](float f) {
+        if (o.progress) o.progress->store(f, std::memory_order_relaxed);
+    };
+    report(0.0f);
     // 1. The seam, and the operands' surfaces near it (the only part the blend can feel).
     SegmentBVH seamBvh;
     AABB seamBox;
@@ -155,6 +163,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
         std::vector<uint8_t> used[2] = {std::vector<uint8_t>(a.triangleCount(), 0), std::vector<uint8_t>(b.triangleCount(), 0)};
         std::vector<uint8_t> keep(m.triangleCount(), 0);
         poolFor(m.triangleCount(), [&](size_t b0, size_t e0) {
+            if (stop()) return;
             SurfaceHit hit;
             for (size_t t = b0; t < e0; ++t) {
                 const glm::uvec3 tri = m.triangles[t];
@@ -166,6 +175,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
                 if (seamBvh.closestPoint(c, reach + rad, hit)) keep[t] = 1;
             }
         }, 4096);
+        if (stop()) return false;
         for (size_t t = 0; t < keep.size(); ++t)
             if (keep[t] && parent[t] < used[side[t]].size()) used[side[t]][parent[t]] = 1;
         for (int s = 0; s < 2; ++s) {
@@ -216,7 +226,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
             bvh[s].build(o.positions, part);
         }
     }
-    if (bvh[0].empty() || bvh[1].empty()) return;
+    if (bvh[0].empty() || bvh[1].empty()) return true;
     // The normal at a closest point: the face's inside it, the two faces' mean on an edge, the angle-weighted mean at a
     // vertex (a pseudonormal). A result vertex on an operand's own sharp edge then moves along the bisector, as its
     // neighbours on either face nearly do; the face's normal alone would crease the fillet along that edge.
@@ -393,9 +403,11 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
         const float seamTol = 1e-6f * glm::length(seamBox.max - seamBox.min);
         std::vector<uint8_t> onSeam(m.vertexCount(), 0);
         poolFor(m.vertexCount(), [&](size_t b0, size_t e0) {
+            if (stop()) return;
             SurfaceHit hit;
             for (size_t v = b0; v < e0; ++v) onSeam[v] = seamBvh.closestPoint(m.positions[v], seamTol, hit) ? 1 : 0;
         }, 4096);
+        if (stop()) return false;
         const float shortSeam = target / 3.0f, nearSeam = target / 20.0f;
         // A seam vertex where the seam turns (over 30 degrees between its two seam edges), or where three or more
         // meet, stays: it is the seam's shape (a box's corner, a junction), not a sample of it.
@@ -449,6 +461,8 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
         }
         size_t collapsed = 0;
         for (int pass = 0; pass < 6; ++pass) {
+            if (stop()) return false;
+            report(0.02f + 0.04f * float(pass) / 6.0f);
             struct Short {
                 float length;
                 uint32_t u, v; // u goes, v stays
@@ -604,7 +618,10 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
     std::vector<float> queried;   // the reach it was looked up with
     std::vector<float> need;
     int passes = 0;
+    report(0.06f);
     for (; passes < 10; ++passes) {
+        if (stop()) return false;
+        report(0.06f + 0.24f * float(passes) / 10.0f);
         const size_t nv = m.vertexCount();
         dist[0].resize(nv, kFar);
         dist[1].resize(nv, kFar);
@@ -621,6 +638,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
             for (uint32_t v : {tri.x, tri.y, tri.z}) need[v] = std::max(need[v], want);
         }
         poolFor(nv, [&](size_t b0, size_t e0) {
+            if (stop()) return;
             SurfaceHit hit;
             for (size_t v = b0; v < e0; ++v) {
                 if (need[v] <= queried[v]) continue;
@@ -629,6 +647,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
                 queried[v] = need[v];
             }
         }, 2048);
+        if (stop()) return false;
         std::unordered_set<uint64_t> marked;
         for (size_t t = 0; t < m.triangleCount(); ++t) {
             const float l = longest[t];
@@ -656,11 +675,14 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
     const float signOf[2] = {op == BooleanOp::Union ? 1.0f : -1.0f, op == BooleanOp::Intersect ? -1.0f : 1.0f};
     const size_t nv = m.vertexCount();
     std::vector<uint8_t> candidate(nv, 0);
+    report(0.30f);
     poolFor(nv, [&](size_t b0, size_t e0) {
+        if (stop()) return;
         SurfaceHit hit;
         for (size_t v = b0; v < e0; ++v)
             candidate[v] = bvh[0].closestPoint(m.positions[v], r, hit) && bvh[1].closestPoint(m.positions[v], r, hit);
     }, 2048);
+    if (stop()) return false;
     std::vector<uint32_t> todo;
     for (uint32_t v = 0; v < nv; ++v)
         if (candidate[v]) todo.push_back(v);
@@ -718,6 +740,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
     // piece the direction is in the plane, the normals are the same.
     std::vector<float> kOf(todo.size());
     poolFor(todo.size(), [&](size_t b0, size_t e0) {
+        if (stop()) return;
         SurfaceHit hit;
         for (size_t i = b0; i < e0; ++i) {
             float u[2];
@@ -727,6 +750,8 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
             kOf[i] = r * (1.0f - align);
         }
     }, 256);
+    if (stop()) return false;
+    report(0.36f);
     // Evened out over the band (each radius halfway to the mean of its moved neighbours, three rounds): what the
     // closest points' normals still carry of the operands' facets, or of the cut's slivers, must not make a fillet
     // whose depth changes from vertex to vertex. (Not on an unwelded seam: the two copies of a seam vertex have
@@ -737,9 +762,12 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
     std::vector<vec3> facing(m.triangleCount());
     for (size_t t = 0; t < m.triangleCount(); ++t) facing[t] = faceNormal(m.triangles[t]);
     poolFor(todo.size(), [&](size_t b0, size_t e0) {
+        if (stop()) return;
         SurfaceHit hit;
         for (size_t i = b0; i < e0; ++i) m.positions[todo[i]] = project(start[i], start[i], kOf[i], hit);
     }, 256);
+    if (stop()) return false;
+    report(0.5f);
     // 4. Relaxation: the cut leaves slivers along the seam and the projection stretches them; each moved vertex slides
     // halfway to the mean of its neighbours and is put back onto the fillet, sixteen times (at a seam's corner the
     // moves of neighbouring vertices converge, and the rounds are what untangles the triangles there). Tangential only
@@ -761,6 +789,8 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
         std::vector<uint32_t> offset(todo.size() + 1);
         std::vector<float> lengths;
         for (int round = 0; round < 16; ++round) {
+            if (stop()) return false;
+            report(0.5f + 0.3f * float(round) / 16.0f);
             std::fill(sum.begin(), sum.end(), vec3(0.0f));
             std::fill(weight.begin(), weight.end(), 0.0f);
             std::fill(count.begin(), count.end(), 0u);
@@ -791,6 +821,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
                     }
             }
             poolFor(todo.size(), [&](size_t b0, size_t e0) {
+                if (stop()) return;
                 SurfaceHit hit;
                 for (size_t i = b0; i < e0; ++i) {
                     const vec3 p = m.positions[todo[i]];
@@ -807,6 +838,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
                     next[i] = project(p + slide, start[i], kOf[i], hit);
                 }
             }, 256);
+            if (stop()) return false;
             for (size_t i = 0; i < todo.size(); ++i) m.positions[todo[i]] = next[i];
         }
     }
@@ -855,6 +887,8 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
         // each such round pins vertices that were not pinned, so this ends, and a triangle with all its vertices at
         // their start faces as it did (a round that ends early never leaves a neighbour's fold behind).
         for (int round = 0; round < 64; ++round) {
+            if (stop()) return false;
+            report(0.8f + 0.2f * float(std::min(round, 16)) / 16.0f);
             std::vector<uint8_t> pull(todo.size(), 0);
             std::vector<uint8_t> now(m.triangleCount(), 0);
             size_t folded = 0;
@@ -919,6 +953,7 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
                     ++fresh;
                 }
             poolFor(todo.size(), [&](size_t b0, size_t e0) {
+                if (stop()) return;
                 SurfaceHit h;
                 for (size_t i = b0; i < e0; ++i) {
                     if (!pull[i]) continue;
@@ -941,6 +976,9 @@ void blendBooleanSeam(Mesh& m, std::vector<uint8_t>& side, const std::vector<uin
             stats->maxMove = std::max(stats->maxMove, double(d));
         }
     }
+    if (stop()) return false;
+    report(1.0f);
+    return true;
 }
 
 } // namespace sf

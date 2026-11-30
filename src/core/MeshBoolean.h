@@ -18,6 +18,7 @@
 
 #include "core/Mesh.h"
 
+#include <atomic>
 #include <string>
 
 namespace sf {
@@ -41,6 +42,11 @@ struct BooleanOptions {
     // the fillet (fewer for a quick preview).
     double blend = 0.0;
     int blendSegments = 6;
+    // A run on a worker: `progress` (0-1, the blend's share: the blend is nearly all of a blended Boolean's time) and
+    // `cancel` (checked at every stage and block of the blend, so it answers within a second or so; the run then returns
+    // false with BooleanInfo::cancelled and no fallback). Both owned by the caller, which outlives the run.
+    std::atomic<float>* progress = nullptr;
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 struct BooleanInfo {
@@ -49,6 +55,7 @@ struct BooleanInfo {
     size_t cutTriangles = 0; // exact: operand triangles split along the cut
     int attempts = 0;        // exact: runs it took (each after a nudge)
     size_t blendMoved = 0;   // exact, with a blend: vertices the fillet moved
+    bool cancelled = false;  // the run was cancelled (BooleanOptions::cancel): no result, not a failure of the Boolean
 };
 
 // The exact boolean of `a` and `b` (Subtract: a minus b), both in the same space. Each output triangle keeps the face

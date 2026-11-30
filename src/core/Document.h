@@ -62,6 +62,12 @@ struct PartData {
 // history (its PartData, shared with its linked copies). The active Part is "checked out" into Document::mesh /
 // bvh / undo, so every tool and command keeps working on the active one; its PartData holds only the key until
 // a Part with other data is selected.
+// A Boolean blend radius that came from outside (a project file, a command, the UI): finite, 0 or more, at most
+// kMaxBooleanBlend (far beyond any scene: the Boolean itself also caps a blend at the operands' bounding diagonal, so no
+// value asks for more work than the meshes hold). NaN and negatives are 0 (sharp).
+inline constexpr double kMaxBooleanBlend = 1.0e6;
+inline float cleanBooleanBlend(double v) { return v > 0.0 ? float(std::min(v, kMaxBooleanBlend)) : 0.0f; }
+
 struct Part {
     uint32_t id = 0; // stable for the session (renderer slots, UI selection)
     std::string name;

@@ -19,11 +19,14 @@
 #include "core/SurfaceQuery.h"
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <chrono>
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <thread>
 #include <unordered_map>
 
 using namespace sf;
@@ -627,4 +630,103 @@ TEST(boolean_blend_smooth_min) {
     CHECK(smoothMin(1.0, 2.0, 0.5) == 1.0);  // apart by more than k: the plain minimum
     CHECK(smoothMin(1.0, 1.0, 1.0) == 0.75); // equal: k / 4 below
     CHECK(smoothMin(0.0, 0.5, 1.0) < 0.0);   // both near zero: below the surface (that is what the fillet fills)
+}
+
+// Progress and cancel (a Make Boolean Mesh on a worker): the pointers change nothing a finished run computes, progress
+// ends at 1, a cancel set before the start or part-way stops the run with `cancelled` and no result, and booleanMeshes
+// does not fall back to the voxel path for it.
+TEST(boolean_blend_progress_and_cancel) {
+    const Mesh a = cube(), b = bolt();
+    BooleanOptions plain;
+    plain.blend = 0.2;
+    Mesh ref;
+    std::string error;
+    CHECK(booleanExact(a, b, BooleanOp::Union, ref, error, plain));
+
+    std::atomic<float> progress{0.0f};
+    std::atomic<bool> cancel{false};
+    BooleanOptions watched = plain;
+    watched.progress = &progress;
+    watched.cancel = &cancel;
+    Mesh again;
+    BooleanInfo info;
+    CHECK(booleanExact(a, b, BooleanOp::Union, again, error, watched, &info));
+    CHECK(!info.cancelled);
+    CHECK(progress.load() == 1.0f);
+    CHECK(again.positions == ref.positions && again.triangles == ref.triangles); // (watching changes nothing)
+
+    // Cancelled before it starts: no result, no voxel fallback, the error says so.
+    cancel = true;
+    Mesh none;
+    BooleanInfo stopped;
+    error.clear();
+    CHECK(!booleanMeshes(a, b, BooleanOp::Union, none, error, watched, &stopped));
+    CHECK(stopped.cancelled);
+    CHECK(!stopped.voxel);
+    CHECK(error == "Boolean cancelled");
+    CHECK(none.triangleCount() == 0);
+
+    // Cancelled part-way (from another thread, once the blend reports a third): stops with the same answer.
+    const Mesh big = moved(makeIcosphere(6, 1.0f), {0.0f, 0.0f, 0.0f});
+    const Mesh big2 = moved(makeIcosphere(6, 1.0f), {0.9f, 0.1f, 0.0f});
+    cancel = false;
+    progress = 0.0f;
+    BooleanOptions mid;
+    mid.blend = 0.1;
+    mid.progress = &progress;
+    mid.cancel = &cancel;
+    std::atomic<bool> done{false};
+    std::thread watcher([&] {
+        while (!done.load() && progress.load() < 0.3f) std::this_thread::yield();
+        cancel = true;
+    });
+    Mesh out;
+    BooleanInfo midInfo;
+    error.clear();
+    const bool ok = booleanExact(big, big2, BooleanOp::Union, out, error, mid, &midInfo);
+    done = true;
+    watcher.join();
+    CHECK(!ok);
+    CHECK(midInfo.cancelled);
+    CHECK(error == "Boolean cancelled");
+    CHECK(progress.load() < 1.0f);
+}
+
+// A radius from a damaged project or a script (inf, 1e30) is capped at the operands' bounding diagonal: the run
+// finishes, closed, with every vertex finite and inside the operands' box grown by that radius.
+TEST(boolean_blend_huge_radius_is_capped) {
+    const Mesh a = cube(), b = bolt();
+    AABB box = a.bounds();
+    box.expand(b.bounds());
+    const float diag = glm::length(box.extent());
+    for (const double radius : {1e30, double(INFINITY), 1e6}) {
+        BooleanOptions o;
+        o.blend = radius;
+        Mesh out;
+        std::string error;
+        CHECK(booleanExact(a, b, BooleanOp::Union, out, error, o));
+        CHECK(isWatertight(out));
+        bool finite = true, inside = true;
+        for (const glm::vec3& p : out.positions) {
+            finite = finite && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+            inside = inside && glm::all(glm::lessThanEqual(glm::abs(p), glm::vec3(10.0f * diag)));
+        }
+        CHECK(finite);
+        CHECK(inside);
+    }
+    // The value helper: NaN, negatives and infinities (the project read, the slider, the commands).
+    CHECK(cleanBooleanBlend(std::nan("")) == 0.0f);
+    CHECK(cleanBooleanBlend(-1.0) == 0.0f);
+    CHECK(cleanBooleanBlend(0.25) == 0.25f);
+    CHECK(cleanBooleanBlend(1e30) == float(kMaxBooleanBlend));
+    CHECK(cleanBooleanBlend(double(INFINITY)) == float(kMaxBooleanBlend));
+    Document d;
+    d.setMesh(cube(), "A");
+    CHECK(run(d, "part_append", {{"type", std::string("sphere")}}).ok);
+    CHECK(run(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("add")}, {"blend", 1e30}}).ok);
+    CHECK(d.parts[1].booleanBlend == float(kMaxBooleanBlend));
+    CHECK(!run(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("add")}, {"blend", double(INFINITY)}}).ok);
+    CHECK(!run(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("add")}, {"blend", -1.0}}).ok);
+    CHECK(!run(d, "part_boolean", {{"index", 1.0}, {"mode", std::string("add")}, {"blend", std::nan("")}}).ok);
+    CHECK(d.parts[1].booleanBlend == float(kMaxBooleanBlend)); // (a refused value changes nothing)
 }
