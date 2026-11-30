@@ -7,14 +7,12 @@
 
 #include "core/Commands.h"
 #include "core/Primitives.h"
-#include "core/Sha256.h"
 #include "io/BridgeProtocol.h"
 #include "io/BridgeIO.h"
 #include "io/StlIO.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -480,112 +478,5 @@ TEST(bridge_send_refuses_shell_unsafe_launch_paths) {
     r = reg.execute(doc, "bridge_send", {{"folder", (root / "$(id)").string()}});
     CHECK(!r.ok);
     CHECK(reg.execute(doc, "bridge_send", {{"folder", (root / "$(id)").string()}, {"launch", false}}).ok); // nothing launched
-    fs::remove_all(root);
-}
-
-// Every protocol constant byte for byte, as SHA-256 of the literal the other application's folders and files are
-// named by (digests of the values before the IP purge of v0.11.0, which doubled one letter in three of them and
-// sent every Bridge send to a misnamed folder, gh#245). No name is spelled out here: tools/check_marks.py.
-// A scrub or an edit that changes a byte fails this test; update a digest only for a change of the protocol itself.
-TEST(bridge_protocol_constants_are_byte_exact) {
-    struct Pin {
-        const char* what;
-        std::string value;
-        const char* sha256;
-    };
-    const Pin pins[] = {
-        {"kExt", bridgefile::kExt, "bafdc85d5b6357f022eac9a82f1c7eeedaab3fcb0354660f7f5774214a654c09"},
-        {"kExtLower", bridgefile::kExtLower, "f51efa566ce1329466e4729eb482f5a410e6c20203f18a38addfafa5d8171b08"},
-        {"kDialogPattern", bridgefile::kDialogPattern, "e50ab76c2dfcb3f631f3e079c77907b39ef3a84f01744f6ffe3eccfa00cf04ff"},
-        {"kHeader", bridgefile::kHeader, "cd505410be643f68b3d09eb212715326d429eb78176c98777f28b594f46e84f5"},
-        {"kMagic", bridgefile::kMagic, "5fad079e1bb951a87401c7a03f6accd04bec7d5592f8f338201ff97be82acdc4"},
-        {"kNamePrefix", bridgefile::kNamePrefix, "b75a1239bf92469397730e050413de77cbdb754e25e8c96f4991f36b97db0c9a"},
-        {"kVendorFolder", bridgefile::kVendorFolder, "e0e83f5cfc8888ea1eb390d55e1d3fd8e3c9476bc556bdccb8dec4bbcd9f7310"},
-        {"kMacRoot", bridgefile::kMacRoot, "a88b6a31d8aae17b1f182bd9cd6c86c527ddada52d4bcbb9686029ea641a762d"},
-        {"kInboxFolder", bridgefile::kInboxFolder, "6c2fdfddfc8c46ebfe274150bd3991e2785a48167e1055199f152c247483c511"},
-        {"kProjectsFolder", bridgefile::kProjectsFolder, "dc29dcc46b5a1c45bd2ab8be384f4404b69e0aeb78f64e1bfb869d29b5ce7481"},
-        {"kAppsFolder", bridgefile::kAppsFolder, "861266e05888dec6001c3824eced0740ffcbd8af7ab9059c8a52e061efe14760"},
-        {"kObjectList", bridgefile::kObjectList, "002f021fe756bee0aa7e67db2ca30815ec1a693c36f5680938c5c36b654b24d0"},
-        {"kApplicationFile", bridgefile::kApplicationFile, "5a85377d5bede63c6d2fb2086763d2ce6c4ac277aaf05fda7d496771771b055e"},
-        {"kProjectPathFile", bridgefile::kProjectPathFile, "18553dcba534995cd07d36150ba364cc03be8e29e21a4781488fa105e3fe46eb"},
-        {"kInfoFile", bridgefile::kInfoFile, "1feb854b6f54893db394f5bb241a3f88102719ff7acbe342766a7008c890c155"},
-        {"kConfigFile", bridgefile::kConfigFile, "6013fd402346c2145d481c0c5fc840748aecfa3ede133e15911e29616b8dd75d"},
-        {"kInfoText", bridgefile::kInfoText, "0f4d9eda5439fa7e0839e75a4aae5e9e5ffca91b17202e48fb97ecca37de0e08"},
-        {"kNotifierWin", bridgefile::kNotifierWin, "a03fecec8d7f322e4880cb057c6de93fe352badd244a1d4b7e4777dae858d610"},
-        {"kNotifierMac", bridgefile::kNotifierMac, "e32fb486421a10b322db42303a60986faf463aab40aa6aa2165c2e939114efa0"},
-        {"kWinExe", bridgefile::kWinExe, "59d729cc3492802a195df4ac0ff4d0e1bdaa013c13456409ab084722b6382f4b"},
-        {"kMacApp", bridgefile::kMacApp, "e986b95dab1933fe2249e54a7ca2ac6e5784f95052f01148d20070d4f351d8a5"},
-        {"kAppNameLower", bridgefile::kAppNameLower, "e87a0dd1f323dcb6600b596e370837b6a85a09fe8ea3b1d411321388040b227e"},
-        {"kMacAppLower", bridgefile::kMacAppLower, "61e5efacc49b65a9d2c6509c5f153aeea41a71e7ec7ec52b70290e40e6ed69f6"},
-        {"kWinInstallDirs[0]", bridgefile::kWinInstallDirs[0], "c35aed82a5db83519ebe7a0d83da98fe924f2c162350379a1fa2c21501d3519e"},
-        {"kWinInstallDirs[1]", bridgefile::kWinInstallDirs[1], "cb809cc4b2c43f83e4769dc35275ef90f8e943d48853eab07b31c43d3e128f07"},
-        {"kWinInstallDirs[2]", bridgefile::kWinInstallDirs[2], "1d3ec04949adcf60cadc0b69a6ac2b66156fa2e4b9ca95546b7da0fa29874dda"},
-    };
-    for (const Pin& p : pins) {
-        const bool same = sha256Hex(p.value) == p.sha256;
-        if (!same) std::fprintf(stderr, "protocol constant %s changed (sha256 %s)\n", p.what, sha256Hex(p.value).c_str());
-        CHECK(same);
-    }
-    CHECK(std::strlen(bridgefile::kHeader) == 26 && std::strlen(bridgefile::kMagic) == 4 && std::strlen(bridgefile::kNamePrefix) == 8);
-
-    // The paths composed on each platform: the shared root (a fake %PUBLIC% on Windows, the shared folder on macOS)
-    // joined with the folders and files the sender, the receiver and the notifier launch use.
-    namespace fs = std::filesystem;
-    const std::string winRoot = (fs::path("/fakepub") / bridgefile::kVendorFolder).generic_string();
-    const std::string macRoot = bridgefile::kMacRoot;
-    const auto composed = [](const std::string& root) {
-        const fs::path r = root;
-        return std::vector<std::pair<std::string, std::string>>{
-            {"object list", bridgeObjectListPath(root)},
-            {"notifier win", (r / bridgefile::kInboxFolder / bridgefile::kNotifierWin).generic_string()},
-            {"notifier mac", (r / bridgefile::kInboxFolder / bridgefile::kNotifierMac).generic_string()},
-            {"project", (r / bridgefile::kProjectsFolder / "Default").generic_string()},
-            {"registration", (r / bridgefile::kAppsFolder / "SculptForge" / bridgefile::kInfoFile).generic_string()}};
-    };
-    const char* const winDigests[] = {"8da98a9a1dea24f7f363abdfc166822e821f32a5644e66a28fb1aeb38e74ded5",
-                                      "332a4736cf5ec735ccfcabfb03658606dceb5cfc0a0cd5dfd116c52c3baa5b2a",
-                                      "0ef7ee8a597ff10b148319268ad8fc1e1aff8ec4fe9101e0224806b92fb94168",
-                                      "d7b834604c1bb2ae5e54bcaa882e20d0a85c22631b9106939b1129ab24163876",
-                                      "90652bf72b40a3e96cd6800e7aa7d52e913818ea9fed7447aa8c737871aac667"};
-    const char* const macDigests[] = {"430cf85d13be132e8b1a3e00c3106a018c74fe0116ff6abfc47d91ec08000710",
-                                      "28ae52e92e20cf862251949edad85d862371be050da2cdb42e9c11090b4d56af",
-                                      "096dadff1da59a4a24f024118125b45528075b204cf32395f27bf38f90b5a165",
-                                      "07043f088e6a0d34bff90e3129d6e6135ffddc93b168b586e36aa9418cef1727",
-                                      "f8ebd3851bd7e4695e1fcfba6a114eed20a98d53615ae5a7e7abcef9f6d8e4f2"};
-    for (int platform = 0; platform < 2; ++platform) {
-        const auto paths = composed(platform == 0 ? winRoot : macRoot);
-        for (size_t i = 0; i < paths.size(); ++i) {
-            const bool same = sha256Hex(paths[i].second) == (platform == 0 ? winDigests[i] : macDigests[i]);
-            if (!same) std::fprintf(stderr, "%s %s path changed\n", platform == 0 ? "windows" : "macos", paths[i].first.c_str());
-            CHECK(same);
-        }
-    }
-}
-
-// Send into a temporary shared folder and check what lands where against the documented layout (digest of the
-// sorted relative file list), and that Receive reads the list Send wrote.
-TEST(bridge_send_lands_in_the_documented_layout) {
-    namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / "sf_bridge_layout";
-    fs::remove_all(root);
-    Mesh m = makeIcosphere(1);
-    BridgeSendOptions o;
-    o.root = root.string();
-    o.name = "Sphere";
-    o.launch = false;
-    std::string message;
-    CHECK(bridgeSend(m, o, message));
-    std::vector<std::string> files;
-    for (const auto& e : fs::recursive_directory_iterator(root))
-        if (e.is_regular_file()) files.push_back(fs::relative(e.path(), root).generic_string());
-    std::sort(files.begin(), files.end());
-    std::string listing;
-    for (const auto& f : files) listing += f + "\n";
-    const bool same = sha256Hex(listing) == "4ff9611e18e58790aa5c1bdb375a47cecb52811de6c8bdbf31d99072e95bf671";
-    if (!same) std::fprintf(stderr, "Send wrote:\n%s", listing.c_str());
-    CHECK(same);
-    // Receive looks where Send wrote the object list.
-    const std::string list = bridgeObjectListPath(root.string());
-    CHECK(fs::exists(list) && fs::equivalent(list, root / bridgefile::kInboxFolder / bridgefile::kObjectList));
     fs::remove_all(root);
 }

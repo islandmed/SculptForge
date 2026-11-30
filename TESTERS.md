@@ -47,6 +47,3 @@ Needs a real desktop with the panel in a window of its own (the automated tests 
 - **Pen tablets and pen displays**: repeat the own-window drop with the pen (hold Alt on the keyboard, or the pen button if you map it). Tell us the tablet model, and whether the pen tip lands the drop.
 - Wayland (Linux): does the own window open and take the drop? If a drop over it does nothing, tell us your desktop and compositor.
 - At 150% / 200% scaling, does the drop land on the window you released over (not one over, with two monitors at different scalings)?
-
-# Testers: Bridge Send and Receive on Windows and macOS (0.14.7)
-A Windows PC and a Mac, each with the other sculpting app installed. Send a model from SculptForge to it (Bridge send): it opens there. Send it back and Receive: it comes back as the same Part. Tell us the OS version and anything that landed in the wrong place.
