@@ -529,8 +529,9 @@ void App::registerShellActions() {
          "preferences and the project.");
     flag("draw.accumulate", "Accumulate", nullptr, "Brush", "", &accumulate_,
          "This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing "
-         "or a second pass over the same spot leaves what one dab would. On (the default): strokes pile up as before. Only for "
-         "the brushes that build on the surface.");
+         "or a second pass over the same spot leaves what one dab would, and a single pass is shallower too (its own dabs "
+         "overlap): raise Intensity to make up for it. On (the default): strokes pile up as before. Only for the brushes that "
+         "build on the surface.");
     flag("draw.view_falloff", "View falloff", nullptr, "Brush", "", &uiPrefs_.viewFalloff,
          "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
          "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "

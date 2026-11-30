@@ -244,7 +244,8 @@ a million vertices takes about 10 ms, and about 16 ms with Connected only.
 **Sculpt > Brush > Accumulate** is each brush's own switch for what a stroke does where it crosses itself or turns
 back. On, the default and how every brush has always worked, the stroke piles up: go over a spot twice and it is raised
 (or cut) about twice as much. Off, a point moves within one stroke at most as far as the strongest single dab moves
-it, so a loop, a crossing or a pass back over the same spot leaves what one dab would. Lift the pen and the next
+it, so a loop, a crossing or a pass back over the same spot leaves what one dab would. Even a single
+pass is shallower, since its own dabs overlap, so raise **Intensity** to make up for it. Lift the pen and the next
 stroke starts over, so a second stroke still builds on the first.
 
 It is there for the brushes that build on the surface: **Draw**, **Clay**, **Inflate**, **Crease**, **Pinch** and
