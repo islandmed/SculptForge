@@ -499,7 +499,7 @@ void runScenes(float spacing, Pick pick, bool checks) {
 
 // The short scenes at the app's dab spacing (T0).
 TEST(dyn_fold_needle_invariant_smooth_leaves_no_fold_needle_or_fan) {
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stdout, nullptr, _IOLBF, 4096); // (size 0 is an invalid parameter on the Windows CRT: a fast-fail, 0xc0000409)
     if (const char* off = std::getenv("SF_DYN_GUARDS_OFF")) DynamicTopology::disableGuardsForTests(off); // (dev: A/B one guard; the checks then fail)
     runScenes(0.15f, Pick::Slim, true);
     DynamicTopology::disableGuardsForTests("");
@@ -509,7 +509,7 @@ TEST(dyn_fold_needle_invariant_smooth_leaves_no_fold_needle_or_fan) {
 // sculptforge_tests_nightly_dyn_fold_no<guard> (SF_DYN_GUARDS_OFF), one guard off: the table that says what each one buys
 // (REPORT numbers). Checks only the full set.
 TEST(nightly_dyn_fold_needle_each_guard_on_its_own) {
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stdout, nullptr, _IOLBF, 4096);
     const char* off = std::getenv("SF_DYN_GUARDS_OFF");
     std::printf(" guards off: %s\n", off && *off ? off : "(none)");
     DynamicTopology::disableGuardsForTests(off ? off : "");
@@ -519,7 +519,7 @@ TEST(nightly_dyn_fold_needle_each_guard_on_its_own) {
 
 // The minutes-long scenes (the long crease, the fine cluster with two strokes), every guard on, both spacings.
 TEST(nightly_dyn_fold_needle_long_scenes) {
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stdout, nullptr, _IOLBF, 4096);
     for (float spacing : {0.15f, 0.5f}) runScenes(spacing, Pick::Heavy, true);
 }
 
@@ -529,7 +529,7 @@ TEST(nightly_dyn_fold_needle_long_scenes) {
 // laptop never does and grew a 64-edge hub there). Every trajectory must keep the fan limit, stay a valid mesh and do no dab over
 // 2 s (the macOS and Windows nightlies timed out at 1800 s on a hub that Smooth and Clay dabs grew and then walked, #244).
 TEST(nightly_dyn_fold_needle_head_trajectories_keep_the_fan_limit) {
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stdout, nullptr, _IOLBF, 4096);
     const int seeds = std::getenv("SF_DYN_SEEDS") ? std::atoi(std::getenv("SF_DYN_SEEDS")) : 8;
     const int from = std::getenv("SF_DYN_SEED_FROM") ? std::atoi(std::getenv("SF_DYN_SEED_FROM")) : 0; // (dev: one seed)
     const char* off = std::getenv("SF_DYN_GUARDS_OFF");
