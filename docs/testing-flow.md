@@ -300,7 +300,8 @@ Add one:
 1. `tests/e2e/NAME.sfui`, started from a neighbour. The steps and `expect_value` names are listed in the header comment of
    `src/app/UiTest.cpp`; `run COMMAND` takes any `sculptforge-cli -l` command. Useful: `snapshot` and `moved*`,
    `remember X name` and `$name`, `expect_mesh_valid`, `open_edges`, `solid_volume`, and `longest_frame_ms` (reset on read;
-   scale its cap by `$scale` after `remember time_limit_scale scale`: 4 on CI).
+   scale its cap by `$scale` after `remember time_limit_scale scale`: 4 on CI), or better `frame_spike` (reset on read:
+   the longest frame over the median frame, so a loaded machine needs no absolute number; `wait` after the step before).
 2. Write a number that fails when the bug is back, and run the script against the unfixed build to see it fail.
 3. CMake picks the file up. `tests/areas.map` gives it an area by name (the `ui_e2e_*` lines); add a line for a new family.
 4. A new test hook is one line in `UiTest.cpp` (the value, plus its header comment). No other app code for a test.
