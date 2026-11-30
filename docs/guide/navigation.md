@@ -179,6 +179,24 @@ With a rotation lock on (Turntable, X axis or Z axis), a twist does nothing: the
 On a touch screen a single finger waits a moment for a second one before it sculpts; if the second finger lands
 after a stroke has started, the stroke ends there and the fingers take over the view (one undo removes the stroke).
 
+### Touch gestures: taps and the three-finger drag
+
+Quick taps and a three-finger drag on the model do the everyday jobs without a button. They are on by default on
+Android and off on a desktop touch screen; each has its own switch under **Edit > Preferences > Input > Touch gestures**.
+
+| Gesture (on the 3D view) | Does |
+|---|---|
+| Tap with two fingers | Undo |
+| Tap with three fingers | Redo |
+| Tap with four fingers | Fullscreen on or off |
+| Drag three fingers up or down | Brush Size: up bigger, down smaller |
+| Drag three fingers left or right | Intensity: right stronger, left weaker |
+
+A tap is short and still: all the fingers land together, stay put and lift within about a third of a second. Fingers
+that slide, pinch or twist, or rest longer, navigate as before and never undo anything. A hand of five fingers is
+ignored. The three-finger drag locks to up and down or to left and right as soon as it starts, so it changes only
+one of Size and Intensity; the new value shows on screen as you drag. Trackpads keep their own system gestures.
+
 ## The right-shelf navigation buttons
 
 The right shelf has three buttons you **drag on** rather than click. They are handy with a pen,

@@ -3959,6 +3959,18 @@ private:
     void touchReset();                         // every finger forgotten (focus lost, a resize): no gesture stays stuck
     void touchApply(const TwoFingerStep& step);
     TouchGesture touch_;
+    // Touch gestures (Preferences > Input, uiPrefs_.touchTap*, touchDrag*): taps and the three-finger brush drag.
+    MultiTap touchTap_;
+    BrushDrag touchBrush_;
+    int touchBrushFingers_ = 0;       // fingers when touchBrush_ began (it starts over when the count changes)
+    float touchBrushSize0_ = 0.0f, touchBrushIntensity0_ = 0.0f; // the values when the drag locked
+    int touchTapsRun_[5] = {0, 0, 0, 0, 0}; // multi-finger taps whose action ran, by finger count (UI tests: touch_taps_N)
+    size_t touchUndoDepth_ = 0;        // undo steps when this touch's first finger landed (a dab it made before the tap)
+    double touchTime(const SDL_Event& e) const; // the event's own time (UI tests set it), else the clock
+    bool touchTapGesturesOn() const;   // any tap gesture is on: the view holds still until a touch can't be a tap
+    bool touchBrushDragOn() const { return uiPrefs_.touchDragSize || uiPrefs_.touchDragIntensity; }
+    void touchRunTap(int fingers);
+    void touchBrushUpdate();
     bool touchNavigates_ = false;   // this touch began over the 3D view
     bool touchDirect_ = true;       // a touch screen (false: a trackpad)
     bool touchSwallowMouse_ = false; // a gesture ran: the finger's mouse events stay off the canvas until it lifts

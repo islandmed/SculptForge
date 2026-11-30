@@ -972,6 +972,31 @@ void App::drawInputSection() {
                  "Roll the view against your fingers when you twist two fingers on a touch screen or trackpad. Off: the "
                  "view rolls with them. A rotation lock (Turntable, X or Z axis) ignores the twist.",
                  "Preferences > Input");
+    ImGui::TextDisabled("%s", tr("Touch gestures (over the 3D view)"));
+    ui::Checkbox("Two-finger tap undoes##input.touch_tap_undo", &uiPrefs_.touchTapUndo);
+    ui::HelpText("Two-finger tap undoes", nullptr,
+                 "Tap the 3D view with two fingers at once, quickly and without moving them, to undo. Panning, pinching "
+                 "and twisting with two fingers still navigate. Touch screens only. On by default on Android.",
+                 "Preferences > Input");
+    ui::Checkbox("Three-finger tap redoes##input.touch_tap_redo", &uiPrefs_.touchTapRedo);
+    ui::HelpText("Three-finger tap redoes", nullptr,
+                 "Tap the 3D view with three fingers at once, quickly and without moving them, to redo.",
+                 "Preferences > Input");
+    ui::Checkbox("Four-finger tap toggles fullscreen##input.touch_tap_fullscreen", &uiPrefs_.touchTapFullscreen);
+    ui::HelpText("Four-finger tap toggles fullscreen", nullptr,
+                 "Tap the 3D view with four fingers at once, quickly and without moving them, to fill the screen (again: "
+                 "back to a window).",
+                 "Preferences > Input");
+    ui::Checkbox("Three fingers up/down: Size##input.touch_drag_size", &uiPrefs_.touchDragSize);
+    ui::HelpText("Three fingers up/down: Size", nullptr,
+                 "Drag three fingers up on the 3D view to make the brush bigger, down to make it smaller. The drag "
+                 "locks to up and down or to left and right once it starts, so it never changes both.",
+                 "Preferences > Input");
+    ui::Checkbox("Three fingers left/right: Intensity##input.touch_drag_intensity",
+                 &uiPrefs_.touchDragIntensity);
+    ui::HelpText("Three fingers left/right: Intensity", nullptr,
+                 "Drag three fingers right on the 3D view for a stronger brush, left for a weaker one.",
+                 "Preferences > Input");
     {
         ImGui::TextDisabled("%s", tr("Two-key window"));
         ImGui::SetNextItemWidth(-FLT_MIN);

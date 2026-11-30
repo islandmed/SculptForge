@@ -2385,6 +2385,9 @@ double Demo::query(const std::string& name, bool& known) const {
         const glm::vec3 f = glm::abs(app_.camera_.forward());
         return std::max({f.x, f.y, f.z}) > 0.99999f ? 1.0 : 0.0;
     }
+    if (name.rfind("touch_taps_", 0) == 0 && name.size() == 12 && name[11] >= '2' && name[11] <= '4')
+        return double(app_.touchTapsRun_[name[11] - '0']);
+    if (name == "touch_drag_size") return app_.uiPrefs_.touchDragSize ? 1.0 : 0.0;
     if (name == "touch_fingers") return double(app_.touch_.fingers());
     if (name == "tablet_palm_rejection") return app_.uiPrefs_.tablet.palmRejection ? 1.0 : 0.0;
     if (name == "palm_guard") return app_.palmGuard() ? 1.0 : 0.0;
@@ -2576,7 +2579,7 @@ enum class StepVerb { None,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
-    PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, Spacemouse,
+    PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
@@ -2707,7 +2710,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"mouse_move", StepVerb::MouseMove},
         {"click_here", StepVerb::ClickHere},
         {"mouse_by", StepVerb::MouseBy},
-        {"touch_pinch", StepVerb::TouchPinch}, {"touch_stroke", StepVerb::TouchPinch},
+        {"touch_pinch", StepVerb::TouchPinch}, {"touch_stroke", StepVerb::TouchPinch}, {"touch_multi", StepVerb::TouchMulti},
         {"spacemouse", StepVerb::Spacemouse}, {"spacemouse_hold", StepVerb::Spacemouse},
         {"spacemouse_button", StepVerb::SpacemouseButton},
         {"spacemouse_unplug", StepVerb::SpacemouseUnplug},
@@ -5710,6 +5713,65 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.15f);
         break;
     }
+    case StepVerb::TouchMulti: {
+        // touch_multi N u v [dx dy [hold]]: N fingers (2 to 5) on a touch screen land side by side over the model at
+        // u, v, drag by dx, dy pixels (0: a tap) and lift after `hold` seconds. The events carry their own time (the
+        // frame time, as the wait verbs count it), as SDL stamps real ones.
+        if (!need(3)) return false;
+        struct Multi {
+            int n = 2;
+            ImVec2 centre;
+            float dx = 0.0f, dy = 0.0f, hold = 0.1f;
+        };
+        auto mt = std::make_shared<Multi>();
+        mt->n = std::clamp(int(num(1, 2)), 2, 5);
+        mt->dx = num(4, 0.0f);
+        mt->dy = num(5, 0.0f);
+        mt->hold = num(6, 0.1f);
+        run([this, mt, u = num(2, 0.5f), v = num(3, 0.5f)] { mt->centre = onModel(u, v); });
+        steps_.push_back([this, mt](float t) {
+            int ww = 0, wh = 0;
+            SDL_GetWindowSize(app_.window_, &ww, &wh);
+            const bool moves = mt->dx != 0.0f || mt->dy != 0.0f;
+            const float k = moves ? std::min(t / 0.4f, 1.0f) : 0.0f;
+            const float liftAt = moves ? 0.45f : mt->hold;
+            auto at = [&](int i) {
+                return ImVec2(mt->centre.x + (float(i) - float(mt->n - 1) * 0.5f) * 60.0f + mt->dx * k,
+                              mt->centre.y + mt->dy * k);
+            };
+            auto finger = [&](SDL_EventType type, int i) {
+                const ImVec2 p = at(i);
+                SDL_Event e{};
+                e.type = type;
+                e.common.timestamp = uint64_t((1000.0 + double(t)) * 1e9);
+                e.tfinger.touchID = App::kUiTestTouchScreen;
+                e.tfinger.fingerID = SDL_FingerID(i + 1);
+                e.tfinger.x = p.x / float(ww);
+                e.tfinger.y = p.y / float(wh);
+                e.tfinger.pressure = type == SDL_EVENT_FINGER_UP ? 0.0f : 1.0f;
+                e.tfinger.windowID = SDL_GetWindowID(app_.window_);
+                if (i == 0) { // SDL's mouse events for the first finger come before its own
+                    mouseMotion(p.x, p.y, SDL_TOUCH_MOUSEID);
+                    if (type == SDL_EVENT_FINGER_DOWN) mouseButton(true, SDL_BUTTON_LEFT, SDL_TOUCH_MOUSEID);
+                    if (type == SDL_EVENT_FINGER_UP) mouseButton(false, SDL_BUTTON_LEFT, SDL_TOUCH_MOUSEID);
+                }
+                app_.handleEvent(e);
+            };
+            if (t == 0.0f) {
+                for (int i = 0; i < mt->n; ++i) finger(SDL_EVENT_FINGER_DOWN, i);
+                return false;
+            }
+            if (t < liftAt) {
+                if (moves)
+                    for (int i = 0; i < mt->n; ++i) finger(SDL_EVENT_FINGER_MOTION, i);
+                return false;
+            }
+            for (int i = 0; i < mt->n; ++i) finger(SDL_EVENT_FINGER_UP, i);
+            return true;
+        });
+        wait(0.15f);
+        break;
+    }
     case StepVerb::Spacemouse: {
         if (!need(6)) return false;
         std::array<float, 6> v{};
@@ -6400,7 +6462,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
-                "touch_stroke", "touch_pinch", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
+                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

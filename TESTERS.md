@@ -50,3 +50,11 @@ Needs a real desktop with the panel in a window of its own (the automated tests 
 
 # Testers: Bridge Send and Receive on Windows and macOS (0.14.8)
 A Windows PC and a Mac, each with the other sculpting app installed. Send a model from SculptForge to it (Bridge send): it opens there. Send it back and Receive: it comes back as the same Part. Tell us the OS version and anything that landed in the wrong place.
+
+# Testers: Android touch gestures (taps and the three-finger drag)
+Any Android phone or tablet, after the release that carries them (also a Windows or Linux touch screen: switch the gestures on first under **Edit > Preferences > Input > Touch gestures**).
+- Sculpt a few strokes. Tap the model with **two fingers** together, quickly, without moving them: the last stroke is undone. **Three fingers**: it comes back. **Four fingers**: fullscreen toggles.
+- Pinch, twist and slide with two fingers: the view still moves and nothing is undone. Rest two fingers on the model for a second: nothing happens.
+- Drag **three fingers up and down**: the brush Size changes (the readout shows it) and the view does not move. **Left and right**: the Intensity. Does a slightly crooked drag change only one of them?
+- Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
+- If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
