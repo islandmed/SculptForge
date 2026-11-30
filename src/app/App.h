@@ -307,9 +307,10 @@ private:
     bool openUnhideConfirm_ = false;
     // #173: Voxel Remesh, Quad Remesh and Decimate drop the subdivision levels; on a Part with levels they ask first
     // (Freeze Levels and Proceed / Cancel). Same shape as unhideAllows; `skip` for automatic remeshes.
-    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false);
+    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false, std::function<void()> cancelled = nullptr);
     std::string levelsOperation_;
     std::function<void()> levelsProceed_;
+    std::function<void()> levelsCancelled_; // run when the dialog is cancelled (Remesh after each stroke remembers it)
     bool openLevelsConfirm_ = false;
     bool levelsConfirmed_ = false; // Freeze Levels and Proceed was clicked: the next levelsAllow lets it through
     void drawDetailSlider(const char* id);

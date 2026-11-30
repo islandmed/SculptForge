@@ -3717,6 +3717,7 @@ void App::drawDynamicOffer() {
         Demo::pushScope("Levels");
         if (!doc_.mesh.multires) {
             levelsProceed_ = nullptr;
+            levelsCancelled_ = nullptr;
             ImGui::CloseCurrentPopup();
         } else {
             const int n = subdivLevelCount(doc_.mesh);
@@ -3730,12 +3731,14 @@ void App::drawDynamicOffer() {
             if (ImGui::Button(tr("Freeze Levels and Proceed"))) {
                 ImGui::CloseCurrentPopup();
                 levelsConfirmed_ = true;
+                levelsCancelled_ = nullptr;
                 if (std::function<void()> proceed = std::exchange(levelsProceed_, nullptr)) proceed();
                 levelsConfirmed_ = false;
             }
             ImGui::SameLine();
             if (ImGui::Button(tr("Cancel##remesh_levels")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 levelsProceed_ = nullptr;
+                if (std::function<void()> cancelled = std::exchange(levelsCancelled_, nullptr)) cancelled();
                 ImGui::CloseCurrentPopup();
             }
         }
@@ -4118,11 +4121,12 @@ bool App::unhideAllows(const char* operation, std::function<void()> proceed, boo
     return false;
 }
 
-bool App::levelsAllow(const char* operation, std::function<void()> proceed, bool skip) {
+bool App::levelsAllow(const char* operation, std::function<void()> proceed, bool skip, std::function<void()> cancelled) {
     if (levelsConfirmed_) return true;
     if (skip || !doc_.mesh.multires || subdivLevelCount(doc_.mesh) == 0 || !uiPrefs_.confirmRemeshLevels) return true;
     levelsOperation_ = operation;
     levelsProceed_ = std::move(proceed);
+    levelsCancelled_ = std::move(cancelled);
     openLevelsConfirm_ = true;
     return false;
 }

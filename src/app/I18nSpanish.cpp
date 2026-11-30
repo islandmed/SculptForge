@@ -721,8 +721,6 @@ constexpr Entry kSpanish[] = {
      "Remallar tras cada trazo: omitido, esta pieza tiene niveles de subdivisión (un remallado los eliminaría). %s"},
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "Remallar tras cada trazo: omitido, esta pieza tiene capas de escultura (un remallado las eliminaría). %s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "Remallar tras cada trazo: omitido, esta pieza tiene una textura pintada (trasladarla tarda un poco). %s"},
     {"%s remeshes it anyway.",
      "Con %s se remalla de todos modos."},
     {"Tool > Remesh > Remesh remeshes it anyway.",
@@ -3143,13 +3141,8 @@ constexpr Entry kSpanish[] = {
      "Proyecta la forma y la pintura de vértices de todas las demás Piezas visibles sobre esta: cada vértice se "
      "mueve por su normal hasta la superficie más cercana dentro de Dist. La máscara retiene vértices. Uso típico: "
      "Quad Remesh a una copia, divídela unas veces, muestra el original, Project Detail."},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "Tras un trazo que estiró la superficie (aristas estiradas a más de 1,6 veces su longitud), la Pieza activa se "
-     "remalla en segundo plano a la Resolución de arriba. Esculpir nunca espera: un trazo hecho mientras tanto "
-     "remalla de nuevo. Cada remallado es un paso de deshacer. No en una Pieza con niveles de subdivisión, capas de "
-     "escultura o una textura pintada."},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "Tras un trazo que estiró la superficie (aristas estiradas a más de 1,6 veces su longitud), la Pieza activa se remalla en segundo plano a la Resolución de arriba. Esculpir nunca espera: un trazo hecho mientras tanto remalla de nuevo. Cada remallado es un paso de deshacer. Una Pieza con niveles de subdivisión pregunta primero (Congelar los niveles y continuar); una textura pintada se conserva (Conservar textura); no en una Pieza con capas de escultura."},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "Remallando en segundo plano. El resultado reemplaza la Pieza cuando termina."},
     {"Stop Quad Remesh; the Part stays as it is.", "Detiene Quad Remesh; la Pieza se queda como está."},

@@ -2829,17 +2829,12 @@ constexpr Entry kSimplifiedChinese[] = {
      "每笔触后重新网格化：已跳过，此部件有细分层级（重新网格化会移除它们）。%s"},
     {"Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s",
      "每笔触后重新网格化：已跳过，此部件有雕刻图层（重新网格化会移除它们）。%s"},
-    {"Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s",
-     "每笔触后重新网格化：已跳过，此部件有绘制贴图（转移贴图需要一些时间）。%s"},
     {"%s remeshes it anyway.",
      "按 %s 仍可重新网格化。"},
     {"Tool > Remesh > Remesh remeshes it anyway.",
      "按“工具 > 重新网格化 > 重新网格化”仍可重新网格化。"},
-    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part "
-     "is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes "
-     "again. Each remesh is one undo step. Not on a Part with subdivision levels, sculpt layers or a painted texture.",
-     "笔触拉伸表面后（边被拉长到原长的 1.6 倍以上），当前部件会在后台以上方的分辨率重新网格化。雕刻不需要等待：期间"
-     "进行的笔触会再次重新网格化。每次重新网格化为一个撤销步骤。不适用于有细分层级、雕刻图层或绘制贴图的部件。"},
+    {"After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part with sculpt layers.",
+     "笔触拉伸表面后（边被拉长到原长的 1.6 倍以上），当前部件会在后台以上方的分辨率重新网格化。雕刻不需要等待：期间进行的笔触会再次重新网格化。每次重新网格化为一个撤销步骤。有细分层级的部件会先询问（固定层级并继续）；绘制贴图会保留（保留纹理）；不适用于有雕刻图层的部件。"},
     {"Remeshing in the background. The result replaces the Part when it's done.",
      "正在后台重新网格化。完成后结果会替换部件。"},
     {"Stop Quad Remesh; the Part stays as it is.", "停止 Quad Remesh；部件维持原样。"},
