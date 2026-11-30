@@ -80,6 +80,9 @@ shot head-mirror-weld
 
 # --- Symmetry > Mirror (beside Make Symmetric) flips it (undoable); the axis toggles pick the axes.
 expect "Symmetry/Mirror"
+# (the Geometry tray is long since 0.15.0: wheel it back to the top so Symmetry is in reach before the click)
+wheel_item "Open Edges" 0 60
+wait 0.3
 click "Symmetry/Mirror"
 expect_status "Mirrored across X"
 shot symmetry-mirror
