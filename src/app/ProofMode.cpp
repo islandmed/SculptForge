@@ -395,6 +395,9 @@ struct PhaseResult {
     double pathLaps = 1.0;  // ... how often round it relative to the full-size path (ProofState::laps)
     bool pathUpright = false;
     size_t dabs = 0, dabsOffModel = 0, samples = 0; // dabsOffModel: dabs that found no surface (a path's stretch off the model)
+    // Screen distance from each placed dab to the one before it: a thinned backlog (App::strokeTo) leaves gaps of 2x, 4x
+    // the brush's spacing; a gap wider than the radius shows as separate dabs on a fast stroke.
+    std::vector<double> dabGapPx;
     std::vector<double> frameMs, lagMs, lagPx;
     // lagMs of the frames whose newest dab reached the surface: a dab off the model costs nothing, so the frames after
     // it are quick and their lag small; where they fall decided whether a heavy stroke's lag_ms p50 read 24 or 370 ms (#184)
@@ -1143,6 +1146,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             strokeProbe_ = nullptr;
             strokeHitProbe_ = nullptr;
             ph.dabs = p.dabs.size();
+            for (size_t i = 1; i < p.dabs.size(); ++i) ph.dabGapPx.push_back(double(glm::length(p.dabs[i] - p.dabs[i - 1])));
             ph.dabsOffModel = size_t(std::count(p.dabHits.begin(), p.dabHits.end(), uint8_t(0)));
             // SF_BENCH_DUMP=<prefix>: the positions after each stroke (<prefix>-<phase>.bin, raw floats), to compare
             // what two settings' strokes made (a result check beside the timings).
@@ -1452,6 +1456,15 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     if (!ph.lagOnModelPx.empty()) j.set("lag_on_model_px", percentilesJson(percentiles(ph.lagOnModelPx)));
                     j.set("dabs", double(ph.dabs));
                     j.set("dabs_off_model", double(ph.dabsOffModel));
+                    if (!ph.dabGapPx.empty()) {
+                        const double target = double(dabSpacingPx(float(ph.radiusPx), 0.15f));
+                        j.set("dab_spacing_px", std::round(target * 100) / 100);
+                        j.set("dab_gap_px", percentilesJson(percentiles(ph.dabGapPx)));
+                        j.set("dab_gaps_over_1_5x", double(std::count_if(ph.dabGapPx.begin(), ph.dabGapPx.end(),
+                                                                         [&](double g) { return g > 1.5 * target; })));
+                        j.set("dab_gaps_over_radius", double(std::count_if(ph.dabGapPx.begin(), ph.dabGapPx.end(),
+                                                                           [&](double g) { return g > double(ph.radiusPx); })));
+                    }
                     j.set("path_radius_px", std::round(double(ph.pathRadiusPx)));
                     j.set("path_laps", std::round(ph.pathLaps * 100) / 100);
                     if (ph.pathUpright) j.set("path_upright", true);
