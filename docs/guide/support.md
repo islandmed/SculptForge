@@ -45,7 +45,7 @@ browser, for you to edit, send or cancel.
 <summary>Who sees it, and how to stop it</summary>
 
 Members never see it. **I'm already a member** signs in with GitHub (as member builds do) and hides it for good. If
-the sign-in doesn't go through (cancelled, or the account isn't on the member list yet), it stays away for 30 days.
+the sign-in doesn't go through (cancelled, or the account isn't on the member list yet), it stays away for 3 days.
 
 No GitHub account? Your welcome mail has a **member key** (it starts with SFMK-). Click **I'm already a member**, paste
 the key into the field under the sign-in and click **Use key**: SculptForge thanks you by your member code and no

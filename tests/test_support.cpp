@@ -184,24 +184,41 @@ TEST(member_card_choices) {
     CHECK(ok.supporter);
     for (int64_t d : {7, 30, 365, 3650}) CHECK(!memberMomentAllowed(ok, false, now + d * day, false));
     CHECK(supportCardDue(ok, true, false) == SupportCardReason::None);
-    // I'm already a member, no sign-in (cancelled, declined, no access): 30 days, then weekly again.
+    // I'm already a member, no sign-in (cancelled, declined, no access): 3 days, then weekly again (owner 11-29).
     SupportCardPrefs no;
-    no.shownAt = now;
+    no.shownAt = now - 30 * day; // (the last card was long ago: only the snooze holds)
     applyMemberCardChoice(no, MemberCardChoice::NoSignIn, now);
     CHECK(!no.supporter);
-    CHECK(!memberMomentAllowed(no, false, now + 7 * day, false));
-    CHECK(!memberMomentAllowed(no, false, now + 29 * day, false));
-    CHECK(memberMomentAllowed(no, false, now + 30 * day, false));
-    no.shownAt = now + 30 * day;
-    CHECK(!memberMomentAllowed(no, false, now + 36 * day, false));
-    CHECK(memberMomentAllowed(no, false, now + 37 * day, false));
-    // ... and the launch appeal for the same 30 days (owner 11-28: 90 was too long).
-    CHECK(kMemberCardNoSignInSeconds == 30 * day);
-    CHECK(no.appealHiddenUntil == now + 30 * day);
-    CHECK(launchAppealClaimed(no.appealHiddenUntil, now + 29 * day));
-    CHECK(!launchAppealClaimed(no.appealHiddenUntil, now + 30 * day));
-    CHECK(!launchAppealClaimed(now + 31 * day, now)); // (further off than any choice makes: damaged, hides nothing)
+    CHECK(!memberMomentAllowed(no, false, now + day, false));
+    CHECK(!memberMomentAllowed(no, false, now + 2 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 3 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 4 * day, false));
+    no.shownAt = now + 3 * day; // a card shown then: the week gap holds again
+    CHECK(!memberMomentAllowed(no, false, now + 9 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 10 * day, false));
+    // ... and the launch appeal for the same 3 days.
+    CHECK(kMemberCardNoSignInSeconds == 3 * day);
+    CHECK(no.appealHiddenUntil == now + 3 * day);
+    CHECK(launchAppealClaimed(no.appealHiddenUntil, now + 2 * day));
+    CHECK(!launchAppealClaimed(no.appealHiddenUntil, now + 3 * day));
+    CHECK(!launchAppealClaimed(now + 4 * day, now)); // (further off than any choice makes: damaged, hides nothing)
     CHECK(!launchAppealClaimed(0, now));
+    // An install from before 11-29 carries a 30-day snooze (both fields): it ends within 3 days, not 30.
+    SupportCardPrefs old;
+    old.hiddenUntil = old.appealHiddenUntil = now + 30 * day;
+    CHECK(!launchAppealClaimed(old.appealHiddenUntil, now));
+    CHECK(!launchAppealClaimed(old.appealHiddenUntil, now + 20 * day));
+    CHECK(memberMomentAllowed(old, false, now, false));
+    // "Not now" and "Become a member" keep their own snoozes (a week, a month): not cut to 3 days by the clamp.
+    SupportCardPrefs nn;
+    applyMemberCardChoice(nn, MemberCardChoice::NotNow, now);
+    CHECK(nn.hiddenUntil == now + 7 * day && nn.appealHiddenUntil == 0);
+    CHECK(!memberMomentAllowed(nn, false, now + 5 * day, false));
+    SupportCardPrefs mo;
+    mo.notNow = kMemberCardMonthlyAfter;
+    applyMemberCardChoice(mo, MemberCardChoice::Become, now);
+    CHECK(!memberMomentAllowed(mo, false, now + 29 * day, false));
+    CHECK(memberMomentAllowed(mo, false, now + 30 * day, false));
     LaunchAppealGate claimed;
     claimed.memberClaimed = true;
     CHECK(!launchAppealDue(claimed));

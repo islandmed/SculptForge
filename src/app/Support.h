@@ -199,13 +199,15 @@ struct FoundingMembers {
 // for member builds (or verified once). Its buttons: Become a member, Not now (a week; after the 3rd a month; after
 // the 6th only the first start after an update) and I'm already a member, which signs in with GitHub (Preferences >
 // Updates > Member builds' sign-in): access to the member repository hides it for good and turns member builds on;
-// no sign-in (cancelled, declined, no access) hides it, and the launch appeal, for 30 days.
+// no sign-in (cancelled, declined, no access) hides it, and the launch appeal, for 3 days.
 // The full card at launch (the memberships side by side) shows on the first start only and from Help > Support.
 inline constexpr double kMemberCardSculptSeconds = 20.0 * 60.0; // active stroke time in this session
 inline constexpr double kSculptTimeMaxStep = 0.25; // one frame's share at most (a stall or a clock jump adds little)
 inline constexpr int64_t kMemberCardIntervalSeconds = 7 * 24 * 3600; // at most once a week (and "Not now")
-inline constexpr int64_t kMemberCardNoSignInSeconds = 30 * 24 * 3600; // "I'm already a member" without a sign-in (owner 11-28)
+inline constexpr int64_t kMemberCardNoSignInSeconds = 3 * 24 * 3600; // "I'm already a member" without a sign-in (owner 11-29: a few days; was 30)
 inline constexpr int64_t kMemberCardMonthlySeconds = 30 * 24 * 3600; // after the 3rd "Not now"
+// The longest snooze any choice makes (the monthly one): a stored value further off than this is damaged.
+inline constexpr int64_t kMemberCardMaxSnoozeSeconds = kMemberCardMonthlySeconds;
 inline constexpr int kMemberCardMonthlyAfter = 3;  // "Not now"s before the card is monthly
 inline constexpr int kMemberCardUpdatesOnlyAfter = 6; // "Not now"s before it only comes with an update
 // The milestones (once each): the 10th start, 10 hours of sculpting (stroke time, every session), the 100th save.
@@ -309,13 +311,14 @@ struct LaunchAppealGate {
     bool noScreen = false;        // SDL's offscreen or dummy video driver
     bool crashRecent = false;     // crashRestartRecent
     bool shownThisLaunch = false; // once per launch
-    bool memberClaimed = false;   // "I'm already a member" without a sign-in, under 30 days ago (launchAppealClaimed)
+    bool memberClaimed = false;   // "I'm already a member" without a sign-in, under 3 days ago (launchAppealClaimed)
 };
 inline bool launchAppealDue(const LaunchAppealGate& g) {
     return kLaunchAppeal && !g.blocked && !g.testMode && !g.noScreen && !g.crashRecent && !g.shownThisLaunch && !g.memberClaimed;
 }
 // "I'm already a member" without a sign-in (cancelled, declined, no access) hides the appeal for kMemberCardNoSignInSeconds.
-// A value further off than that (damaged, or a clock set back) hides nothing.
+// A value further off than that hides nothing: a clock set back, a damaged value, or an install from before 11-29,
+// whose snooze ran up to 30 days.
 inline bool launchAppealClaimed(int64_t appealHiddenUntil, int64_t now) {
     return appealHiddenUntil > now && appealHiddenUntil - now <= kMemberCardNoSignInSeconds;
 }
@@ -406,7 +409,10 @@ inline bool memberMomentAllowed(const SupportCardPrefs& p, bool signedInMember, 
     if (testMode || p.supporter || signedInMember) return false;
     if (p.notNow >= kMemberCardUpdatesOnlyAfter && m != MemberMoment::Updated) return false;
     // (a clock set back past a snooze, or a snooze longer than it can be, ends it: a damaged value can't hide it for good)
-    if (p.hiddenUntil > now && p.hiddenUntil - now <= kMemberCardNoSignInSeconds) return false;
+    // ("I'm already a member" without a sign-in sets hiddenUntil and appealHiddenUntil alike: it keeps its own, shorter
+    // limit, so a 30-day one saved before 11-29 ends within 3 days)
+    const int64_t longest = p.hiddenUntil == p.appealHiddenUntil ? kMemberCardNoSignInSeconds : kMemberCardMaxSnoozeSeconds;
+    if (p.hiddenUntil > now && p.hiddenUntil - now <= longest) return false;
     if (m == MemberMoment::Updated && p.updateOwed) return true; // (the appeal's own shownAt must not swallow it)
     const int64_t since = now - p.shownAt, interval = memberCardInterval(p.notNow);
     return p.shownAt <= 0 || since >= interval || since <= -interval;
