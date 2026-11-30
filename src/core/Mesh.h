@@ -260,6 +260,11 @@ public:
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
 
+    // The Part's own axes (columns, orthonormal; identity until the whole Part is turned): Local symmetry mirrors
+    // across the planes of these axes through the Part's centre (Symmetry::frame). Whole-Part rotations update it
+    // (TransformSession); undo steps swap it (UndoRecord::axes). In memory only: a project loads it as identity.
+    glm::mat3 localAxes{1.0f};
+
     size_t vertexCount() const { return positions.size(); }
     size_t triangleCount() const { return triangles.size(); }
 

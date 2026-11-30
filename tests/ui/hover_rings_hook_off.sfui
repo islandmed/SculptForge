@@ -1,0 +1,30 @@
+# The hover rings show with the item hook OFF, as in every user's run (hover_pop.sfui runs with it on, the way recordings and
+# tests do). The hook is only used to put the pointer on an item by its label; then `item_hook off` and everything after it is a
+# normal run: the rings come from ImGui's always-on item callbacks (src/app/ItemNotes.h). (The keyboard focus ring needs ImGui's
+# keyboard navigation, which the desktop app keeps off: tests/test_hooks_off.cpp covers the note it would be drawn from.)
+run new_sphere subdivisions=3
+run ui_look look=forge scheme=tokyo_night
+wait 0.2
+hover "Append"
+wait 0.2
+item_hook off
+wait 0.3
+expect_value hover_rings == 1
+shot hook_off_button
+item_notes off                              # without ImGui's callbacks no ring: they are what draws it, not the hook
+wait 0.4
+expect_value hover_rings == 0
+item_notes on
+wait 0.3
+expect_value hover_rings == 1
+hover_model 0.5 0.5                         # (the pointer is not on an item any more: no ring)
+wait 0.4
+expect_value hover_rings == 0
+item_hook on
+hover "##strength"
+wait 0.2
+item_hook off
+wait 0.3
+expect_value hover_rings == 1
+shot hook_off_slider
+item_hook on

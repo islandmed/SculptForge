@@ -6,6 +6,7 @@
 #include "ai/AiPolicy.h"
 #include "ai/BrushAssistant.h"
 #include "ai/Consent.h"
+#include "ai/HttpWorkers.h"
 #include "app/Actions.h"
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
@@ -207,6 +208,9 @@ public:
     bool modifierBrushClick(int type);
     const ModifierBrushes& modifierBrushes() const { return uiPrefs_.modifierBrushes; }
     void shutdown();
+    // Network workers (the update check, the member sign-in, an update's download) still running after shutdown's
+    // 2 s wait (ai/HttpWorkers.h): main then ends the process without its exit cleanup, which they could be inside.
+    size_t networkWorkersLeft() const { return networkWorkersLeft_; }
     // The warm UI test server (sculptforge --ui-serve, UiServe.cpp): every App it makes draws in this one hidden
     // window and GL context, made once, instead of its own; shutdown() leaves them (and SDL) for the next script.
     static void shareWindow(SDL_Window* window, SDL_GLContext context);
@@ -381,7 +385,7 @@ private:
     float targetUiScale() const;         // what uiScale_ should be now (Preferences, the display; Config.cpp)
     void applyUiScale();                 // rebuild fonts and style live when it changed (between frames)
     void buildUiFonts(float scale);
-    void mergeCjkFont(float px);         // the Chinese glyphs into the font just added (all of them in a Chinese interface)
+    void mergeCjkFont(float px, bool bold = false); // the Chinese, Japanese, Korean and Cyrillic glyphs into the font just added (all of them in that language's interface)
     Language fontsLanguage_ = Language::English; // the language the font atlas was built for (buildUiFonts)
     ImFont* fontCaption_ = nullptr;
     ImFont* fontCaptionSub_ = nullptr;
@@ -678,7 +682,8 @@ private:
     int discordRequests_ = 0;           // UI tests: how often the Discord invite was asked for
     int supportPageRequests_ = 0;       // UI tests: how often the page was asked for (only opened when interactive)
     // The membership cards (Support.h, PanelSupportCard.cpp): the full card on the first start (and from Help >
-    // Support), and the small card at good moments, at most once a week, until someone becomes a member.
+    // Support), and the small card at good moments, at most once a week, until someone becomes a member (both off while the
+    // launch appeal is on: kLaunchAppeal).
     struct SupportCard; // the full card's animation state
     struct SupportCardDelete { void operator()(SupportCard* c) const; }; // (defined where SupportCard is)
     std::unique_ptr<SupportCard, SupportCardDelete> supportCard_;
@@ -689,7 +694,7 @@ private:
     void showSupportCard(SupportCardReason reason); // (also Help > Support and the welcome)
     void closeSupportCard();
     bool supportCardOpen() const;
-    bool pleaBlocked() const;          // a member (or Android: members-only APKs): no membership card of any kind
+    bool pleaBlocked() const;          // a member, a Studio build or no external payment links: no membership ask of any kind
     void tickSupportCardQueue();       // opens the queued first-run card once the other first-run boxes are away
     bool supportCardEvent(const SDL_Event& e); // input while it's open goes to it, not the canvas or shortcuts
     void drawSupportCard();
@@ -710,6 +715,15 @@ private:
     void memberCardChoice(MemberCardChoice c);
     void verifyMember();                        // "I'm already a member": the member builds' GitHub sign-in
     void memberSignInFinished(bool member);     // the card's sign-in ended (startMemberSignIn's onDone)
+    // "Paste your member key" (core/MemberKey.h): the offline way in for a member without GitHub. A genuine key ends the
+    // sign-in and every ask for good; "Thanks, <code>" shows on screen only.
+    void drawMemberKeyField(const char* id);
+    bool useMemberKey(const char* text);
+    void dropMemberSignIn();                    // PanelUpdate.cpp
+    char memberKeyInput_[256] = {};             // (the parser refuses over 200 characters)
+    std::string memberKeyError_;                // why the last pasted key was refused ("": none)
+    std::vector<uint8_t> memberKeyTestPublic_;  // UI tests (`member_key test_key`): a throwaway key instead of ours
+    const uint8_t* memberKeyPublic() const { return memberKeyTestPublic_.size() == 32 ? memberKeyTestPublic_.data() : nullptr; }
     bool memberSignedIn() const { return memberBuilds_; }
     double sessionSculptSeconds_ = 0.0;         // stroke time in this session
     bool sculptMomentDone_ = false;             // the sculpting moment came this session
@@ -746,6 +760,22 @@ private:
     bool discordAgentRun() const;                // agent or offscreen run: never (discord::agentRun)
     void drawIntegrationsPrefs();                // Preferences > Integrations
     bool supportCardQueued_ = false;            // the first start's full card waits for the welcome and the tier card
+    // The launch appeal (Support.h kLaunchAppeal, PanelLaunchAppeal.cpp): once per launch for anyone who isn't a member.
+    bool launchAppealOn() const;                // kLaunchAppeal (UI tests of the older cards run with it off)
+    bool launchAppealOff_ = false;              // UI tests: `support_card` and `member_card` test the cards it replaces
+    bool launchAppealTestMode_ = false;         // UI tests: `launch_appeal` lets it through, as a start on a screen
+    bool launchAppealCrashRecent_ = false;      // startup: the last session crashed within kLaunchAppealAfterCrashSeconds
+    bool launchAppealQueued_ = false;           // due at startup, waiting for the first-run boxes and a calm frame
+    bool launchAppealShown_ = false;            // shown in this launch (never twice)
+    bool launchAppealOpen_ = false;
+    int launchAppealVariant_ = 0;               // the copy (Support.h launchAppealVariant)
+    double launchAppealOpenedAt_ = 0.0;         // seconds (ImGui clock): the fade in
+    double shareCopiedAt_ = -1.0;               // seconds (ImGui clock): "Link copied" for kShareCopiedSeconds
+    LaunchAppealGate launchAppealGate() const;
+    void queueLaunchAppeal();                   // startup: due -> queued
+    void tickLaunchAppeal();                    // opens the queued appeal on a calm frame (every frame, drawSupportUi)
+    void launchAppealClick(LaunchAppealAction a);
+    void drawLaunchAppeal();                    // over everything (PanelLaunchAppeal.cpp)
     // What's New (WhatsNewPopup.cpp): the newest version's feature cards from docs/guide/whats-new.md, once after an
     // update and from Help > What's New; each Try it runs the card's action (runWhatsNewAction).
     struct WhatsNewPopup;
@@ -2326,6 +2356,8 @@ private:
     std::string updateSkipped_;     // "Skip this version"
     UpdateChannel updateChannel_ = appPrerelease()[0] ? UpdateChannel::Preview : UpdateChannel::Stable; // a beta stays on betas
     std::shared_ptr<UpdateJob> updateJob_;
+    ai::HttpWorkers httpWorkers_; // every thread that waits on the network: cancelled and joined by shutdown()
+    size_t networkWorkersLeft_ = 0;
     std::optional<UpdateInfo> updateAvailable_; // shown as the banner until dismissed
     std::string updateStatus_;                  // the last check's result, for Preferences > Updates
     // One-click update (PanelUpdate.cpp, core/SelfUpdate.h): the banner's Update button downloads and verifies the
@@ -2573,6 +2605,7 @@ private:
         bool shown = false;
         int cursor = 0; // its ImGui's mouse cursor after its last frame
         int frames = 0; // drawn so far
+        PanelPen pen;   // the pen in this window (UiLayout.h): ImGui's mouse stays on it
     };
     std::vector<PanelWindow> panelWindows_;
     std::vector<PanelPlacement> panelPlacements_; // where each panel window was (panels.json)
@@ -2765,6 +2798,9 @@ private:
     bool solidifyBoth_ = false;             // Solidify: Centred
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
     bool mirrorAxes_[3] = {true, false, false};     // Symmetry > Mirror's X Y Z
+    int mirrorPartsPick_ = -1;       // Symmetry > Mirror's choice: 0 This Part, 1 Visible Parts, -1 = not chosen (= This Part)
+    uint32_t mirrorPartsFor_ = 0;    // the Part the choice was made on (another Part active: back to the default)
+    bool mirrorVisibleParts() const; // the choice in force (Config.cpp)
     // Reshape > Stack (docs/design/deform-panel.md): the steps, the one being edited and the preview, which is
     // the stack really applied as one undo step (redone after each change while it is still the last step).
     struct DeformStackUi {
@@ -3778,7 +3814,7 @@ private:
     void tabletDeviceEvent(const SDL_Event& e); // a tablet plugged in or out while running (TabletHotplug)
     void tabletNote(TabletHotplug::Note note, const std::string& name);
     const char* pressureStatus() const; // "Pressure: on" / "not detected" (Preferences > Input and > Tablet)
-    void drawPressureStatus();          // ... with the troubleshooting link
+    void drawPressureStatus(const char* scope); // (scope: its owner section, both can be on one screen)          // ... with the troubleshooting link
     void drawTabletDiagnostics();       // Preferences > Tablet > Troubleshooting details, Copy details
     std::string tabletReport() const;   // ... the text it copies (core penReport)
     PenPressureTracker penTracker_;

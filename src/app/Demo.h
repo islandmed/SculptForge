@@ -41,6 +41,7 @@ public:
     static std::vector<std::string> names();
     bool load(const std::string& name, std::string& error);
 
+    void reportIdConflicts(); // (Demo.cpp)
     void update(float dt);   // before the UI is built: plays the timeline
     void drawOverlay();      // inside the ImGui frame: captions and cursor
     bool finished() const { return step_ >= steps_.size(); }
@@ -182,6 +183,7 @@ private:
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
+    std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
     std::vector<int> stepLines_;              // the script line each step came from
     std::vector<std::string> scriptLines_;    // the script's lines, for the report
     std::vector<double> lineSeconds_;         // real seconds spent on each line

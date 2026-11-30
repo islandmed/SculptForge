@@ -54,9 +54,9 @@ bool App::askToSend(const ai::SendTarget& target, SendPanel panel, std::function
     if (fresh && !localProbed_ && !localProbe_.valid()) {
         auto promise = std::make_shared<std::promise<std::string>>();
         localProbe_ = promise->get_future();
-        std::thread([promise, generate = panel == SendPanel::Generate3D, settings = aiSettings_] {
+        httpWorkers_.start([promise, generate = panel == SendPanel::Generate3D, settings = aiSettings_] {
             promise->set_value(probeLocal(generate, settings));
-        }).detach();
+        });
     }
     if (panel == SendPanel::BrushLab) showBrushLab_ = true;
     else showImageTo3D_ = true;

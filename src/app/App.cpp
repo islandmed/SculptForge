@@ -5,6 +5,7 @@
 #include "core/DataDir.h"
 #include "core/ExitWatchdog.h"
 #include "app/App.h"
+#include "ai/Http.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -41,6 +42,8 @@
 #include "app/Demo.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
+#include "app/ItemNotes.h"
+#include "core/BuildStamp.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
@@ -105,6 +108,8 @@ extern const unsigned char fontCjkSc[];
 extern const unsigned long long fontCjkSc_size;
 extern const unsigned char fontCjkJp[];
 extern const unsigned long long fontCjkJp_size;
+extern const unsigned char fontCjkKo[];
+extern const unsigned long long fontCjkKo_size;
 extern const unsigned char appIcon[];
 extern const unsigned long long appIcon_size;
 extern const unsigned char appIconSmall[];
@@ -160,6 +165,8 @@ bool App::usesProfileThreads(const AppOptions& options) {
 
 bool App::init(const AppOptions& options) {
     options_ = options;
+    ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
+    ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
     StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -315,7 +322,13 @@ bool App::init(const AppOptions& options) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
+    // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).
+    const bool strictPopups = !options.uiTest.empty() || *devCommit() != '\0';
+    ui::SetStrictDebugPopups(strictPopups);
+    ui::ConfigureDebugPopups(io, strictPopups);
+    ui::itemNotes().checkIds = !options.uiTest.empty(); // a UI test fails on an ID two items share (Demo::update)
     if (const std::string pref = userDataDir(); !pref.empty()) {
         iniPath_ = pref + "imgui.ini";
         io.IniFilename = iniPath_.c_str();
@@ -433,6 +446,17 @@ bool App::init(const AppOptions& options) {
 }
 
 void App::shutdown() {
+    // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
+    // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
+    ai::abortHttp();
+    struct JoinWorkers {
+        App& app;
+        ~JoinWorkers() {
+            app.networkWorkersLeft_ = app.httpWorkers_.stop();
+            if (app.networkWorkersLeft_) // (stderr: SDL may be gone by now)
+                std::fprintf(stderr, "SculptForge: %zu network request(s) didn't stop in time\n", app.networkWorkersLeft_);
+        }
+    } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
@@ -1794,16 +1818,22 @@ void App::requestUiScale() {
     redrawIn(0.0);
 }
 
-// Noto Sans CJK TC, SC and JP (SIL OFL), each cut down to its table's characters (tools/i18n/subset_cjk_font.py), merged
+// Noto Sans CJK TC, SC, JP and KR (SIL OFL), each cut down to its table's characters (tools/i18n/subset_cjk_font.py), merged
 // into the font added just before: in Traditional Chinese all of TC, in Simplified Chinese all of SC (mainland glyph
-// shapes), in Japanese all of JP. Otherwise only the languages' own names (繁體中文, 简体中文, 日本語: the Preferences
-// buttons) are merged, so the atlas stays Latin-sized.
-void App::mergeCjkFont(float px) {
+// shapes), in Japanese all of JP, in Korean all of KR. Otherwise only the languages' own names (繁體中文, 简体中文, 日本語,
+// 한국어: the Preferences buttons) are merged, so the atlas stays Latin-sized. Russian needs no extra font: Inter has
+// Cyrillic, merged from the same Inter (SemiBold for a bold font) in a Russian interface, and only the letters of
+// Русский otherwise.
+void App::mergeCjkFont(float px, bool bold) {
     // CJK punctuation, full-width forms and the unified ideographs; the subset has only what the table uses.
     static const ImWchar kCjkRanges[] = {0x2000, 0x206F, 0x3000, 0x30FF, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF, 0};
+    static const ImWchar kHangulRanges[] = {0x2000, 0x206F, 0x3000, 0x303F, 0x3130, 0x318F, 0xAC00, 0xD7AF, 0xFF00, 0xFFEF, 0};
     static const ImWchar kTraditionalName[] = {0x4E2D, 0x4E2D, 0x6587, 0x6587, 0x7E41, 0x7E41, 0x9AD4, 0x9AD4, 0}; // 中文繁體
     static const ImWchar kSimplifiedName[] = {0x4E2D, 0x4E2D, 0x4F53, 0x4F53, 0x6587, 0x6587, 0x7B80, 0x7B80, 0};  // 中体文简
     static const ImWchar kJapaneseName[] = {0x65E5, 0x65E5, 0x672C, 0x672C, 0x8A9E, 0x8A9E, 0};                     // 日本語
+    static const ImWchar kKoreanName[] = {0xAD6D, 0xAD6D, 0xC5B4, 0xC5B4, 0xD55C, 0xD55C, 0};                       // 한국어
+    static const ImWchar kCyrillic[] = {0x0400, 0x04FF, 0};
+    static const ImWchar kRussianName[] = {0x0420, 0x0420, 0x0438, 0x043A, 0x0441, 0x0441, 0x0443, 0x0443, 0};     // Русский
     auto merge = [px](const unsigned char* data, unsigned long long size, const ImWchar* ranges) {
         ImFontConfig cjk;
         cjk.MergeMode = true;
@@ -1811,15 +1841,28 @@ void App::mergeCjkFont(float px) {
         cjk.OversampleH = 1; // dense glyphs: oversampling only grows the atlas
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), int(size), px, &cjk, ranges);
     };
+    {
+        ImFontConfig cyr;
+        cyr.MergeMode = true;
+        cyr.FontDataOwnedByAtlas = false;
+        cyr.OversampleH = 2; // the same as the Latin it sits beside
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
+            const_cast<unsigned char*>(bold ? assets::fontSemiBold : assets::fontRegular),
+            int(bold ? assets::fontSemiBold_size : assets::fontRegular_size), px, &cyr,
+            fontsLanguage_ == Language::Russian ? kCyrillic : kRussianName);
+    }
     // The interface's own face first: a codepoint both have (中文) keeps the glyph merged first.
     const bool traditional = fontsLanguage_ == Language::TraditionalChinese;
     const bool simplified = fontsLanguage_ == Language::SimplifiedChinese;
     const bool japanese = fontsLanguage_ == Language::Japanese;
+    const bool korean = fontsLanguage_ == Language::Korean;
     if (japanese) merge(assets::fontCjkJp, assets::fontCjkJp_size, kCjkRanges);
     if (simplified) merge(assets::fontCjkSc, assets::fontCjkSc_size, kCjkRanges);
+    if (korean) merge(assets::fontCjkKo, assets::fontCjkKo_size, kHangulRanges);
     merge(assets::fontCjk, assets::fontCjk_size, traditional ? kCjkRanges : kTraditionalName);
     if (!simplified) merge(assets::fontCjkSc, assets::fontCjkSc_size, kSimplifiedName);
     if (!japanese) merge(assets::fontCjkJp, assets::fontCjkJp_size, kJapaneseName);
+    if (!korean) merge(assets::fontCjkKo, assets::fontCjkKo_size, kKoreanName);
     glyphs::merge(px); // what people typed that the bundled fonts lack, from the system's fonts (UserGlyphs.h)
 }
 
@@ -1830,7 +1873,9 @@ void App::buildUiFonts(float scale) {
     { // the bundled fonts a typed character is looked for in first: the interface's Chinese face, then Inter
         const bool tc = fontsLanguage_ == Language::TraditionalChinese;
         const bool jp = fontsLanguage_ == Language::Japanese;
-        const glyphs::Embedded embedded[] = {{jp ? assets::fontCjkJp : tc ? assets::fontCjk : assets::fontCjkSc, size_t(jp ? assets::fontCjkJp_size : tc ? assets::fontCjk_size : assets::fontCjkSc_size)},
+        const bool ko = fontsLanguage_ == Language::Korean;
+        const glyphs::Embedded embedded[] = {{ko ? assets::fontCjkKo : jp ? assets::fontCjkJp : tc ? assets::fontCjk : assets::fontCjkSc,
+                                              size_t(ko ? assets::fontCjkKo_size : jp ? assets::fontCjkJp_size : tc ? assets::fontCjk_size : assets::fontCjkSc_size)},
                                              {tc ? assets::fontCjkSc : assets::fontCjk, size_t(tc ? assets::fontCjkSc_size : assets::fontCjk_size)},
                                              {assets::fontRegular, size_t(assets::fontRegular_size)}};
         glyphs::install(embedded, 3, !options_.uiTest.empty());
@@ -1856,7 +1901,7 @@ void App::buildUiFonts(float scale) {
     }
     // Shell fonts: 12 px captions and 10 px right-shelf labels (with icons), large shelf icons, SemiBold titles.
     {
-        auto addIcons = [&](float size) {
+        auto addIcons = [&](float size, bool bold = false) {
                         ImFontConfig icons;
             icons.MergeMode = true;
             icons.PixelSnapH = true;
@@ -1865,7 +1910,7 @@ void App::buildUiFonts(float scale) {
             icons.GlyphOffset = ImVec2(0, size * 0.13f * scale);
             io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size),
                                            size * scale, &icons, kUsedIconRanges);
-            mergeCjkFont(size * scale);
+            mergeCjkFont(size * scale, bold);
         };
         fontSmall_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
                                                     int(assets::fontRegular_size), 12.0f * scale, &fontConfig);
@@ -1875,7 +1920,7 @@ void App::buildUiFonts(float scale) {
         mergeCjkFont(10.5f * scale);
         fontBold_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
                                                    int(assets::fontSemiBold_size), 15.0f * scale, &fontConfig);
-        addIcons(15.0f);
+        addIcons(15.0f, true);
                 ImFontConfig big;
         big.PixelSnapH = true;
         big.FontDataOwnedByAtlas = false;
@@ -4257,6 +4302,7 @@ void App::drawUi() {
     drawHelpConsoleUi(); // console, command palette, Controls (F1), Ctrl-hover help: last, on top
     drawWhatsNew();      // What's New after an update or from the Help menu (WhatsNewPopup.cpp)
     drawSupportCard();   // the support card at launch, over everything (PanelSupportCard.cpp)
+    drawLaunchAppeal();  // the launch appeal, over everything (PanelLaunchAppeal.cpp)
 }
 
 void App::drawLayersContents() {
@@ -4308,7 +4354,7 @@ void App::drawLayersContents() {
     }
 
     ImGui::Separator();
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("+ Add").x - ImGui::GetStyle().FramePadding.x * 2 -
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("+ Add")).x - ImGui::GetStyle().FramePadding.x * 2 -
                             ImGui::GetStyle().ItemSpacing.x);
     bool enter = ImGui::InputText("##newlayer", newLayerName_, sizeof newLayerName_,
                                   ImGuiInputTextFlags_EnterReturnsTrue);
@@ -4458,14 +4504,14 @@ void App::sendBrushRequest(const std::string& text) {
     busyTime_ = 0.0f;
 
     if (!ai::aiEnabled()) return; // (the Brush Lab is closed then; requestBrush refuses too)
-    // Detached worker with its own copies, so quitting never waits on the network.
+    // A network worker with its own copies: quitting cancels it and waits 2 s at most (ai/HttpWorkers.h).
     auto promise = std::make_shared<std::promise<BrushReply>>();
     pendingBrush_ = promise->get_future();
-    std::thread([promise, settings = aiSettings_, history = chat_] {
+    httpWorkers_.start([promise, settings = aiSettings_, history = chat_] {
         BrushReply reply;
         reply.suggestion = ai::requestBrush(settings, history, &reply.raw);
         promise->set_value(std::move(reply));
-    }).detach();
+    });
 }
 
 void App::pollBrushRequest() {
@@ -4487,6 +4533,7 @@ void App::pollBrushRequest() {
 }
 
 void App::drawRecipeEditor(BrushRecipe& recipe) {
+    ImGui::PushID("recipe"); // its own ID scope: "Front faces only" here and in the brush panel are two items (tpqz.draw, 0.14.5)
     char name[64];
     std::snprintf(name, sizeof name, "%s", recipe.name.c_str());
     ImGui::SetNextItemWidth(-1);
@@ -4532,6 +4579,7 @@ void App::drawRecipeEditor(BrushRecipe& recipe) {
     if (ImGui::Button(tr("Install .sfbrush..."), ImVec2(half, 0)))
         sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::LoadBrush)], window_, kBrushFilters, 2,
                                nullptr, false);
+    ImGui::PopID();
 }
 
 bool App::beginPanel(const char* name, bool* open, float width) {
@@ -4592,11 +4640,11 @@ void App::drawAiSettings() {
             askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [] {})) {
             auto promise = std::make_shared<std::promise<ModelList>>();
             pendingModels_ = promise->get_future();
-            std::thread([promise, settings = aiSettings_] {
+            httpWorkers_.start([promise, settings = aiSettings_] {
                 ModelList list;
                 list.models = ai::listModels(settings, list.error);
                 promise->set_value(std::move(list));
-            }).detach();
+            });
         }
         ImGui::EndDisabled();
         if (pendingModels_.valid() && pendingModels_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -4926,13 +4974,13 @@ void App::drawComfyUi() {
         askToSend(ai::comfyTarget(comfyUrl_), SendPanel::Generate3D, [] {})) {
         auto promise = std::make_shared<std::promise<ComfyCheck>>();
         pendingComfyCheck_ = promise->get_future();
-        std::thread([promise, url = std::string(comfyUrl_)] {
+        httpWorkers_.start([promise, url = std::string(comfyUrl_)] {
             ComfyCheck check;
             ai::comfy::ServerInfo info;
             check.ok = ai::comfy::checkServer(url, info, check.message);
             if (check.ok) check.message = "Connected: " + info.summary();
             promise->set_value(std::move(check));
-        }).detach();
+        });
     }
     ImGui::EndDisabled();
     if (pendingComfyCheck_.valid() && pendingComfyCheck_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

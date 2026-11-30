@@ -12,6 +12,7 @@
 #include "app/I18n.h"
 #include "app/UiServe.h"
 #include "app/AssetLibrary.h"
+#include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "core/BrushLibrary.h"
 #include "core/BrushPacks.h"
@@ -1706,6 +1707,7 @@ void App::drawColorWidget(float width, float fit) {
     const ImVec2 sq = ImGui::GetCursorScreenPos();
     const ImVec2 sqMax(sq.x + squareW, sq.y + squareH);
     ImGui::InvisibleButton("sv", ImVec2(squareW, squareH));
+    ui::MarkDragWidget(); // (a drag: never a long press)
     if (ImGui::IsItemActive()) {
         const ImVec2 m = ImGui::GetIO().MousePos;
         sat = std::clamp((m.x - sq.x) / squareW, 0.0f, 1.0f);
@@ -1719,6 +1721,7 @@ void App::drawColorWidget(float width, float fit) {
     const ImVec2 hs(ImGui::GetCursorScreenPos().x + gap * 0.5f, ImGui::GetCursorScreenPos().y);
     const ImVec2 hsMax(hs.x + stripW, hs.y + squareH);
     ImGui::InvisibleButton("hue", ImVec2(stripW + gap * 0.5f, squareH));
+    ui::MarkDragWidget();
     if (ImGui::IsItemActive()) {
         h = std::clamp((ImGui::GetIO().MousePos.y - hs.y) / squareH, 0.0f, 0.9999f);
         changed = true;

@@ -5,6 +5,7 @@
 // picker and swatches, fills, and the viewport Lit Sphere material picker.
 #include "app/App.h"
 #include "app/AssetLibrary.h"
+#include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 #include "app/Palettes.h"
@@ -602,6 +603,7 @@ void App::drawPalette_Color() {
                             ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_NoSidePreview |
                                 ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_DisplayHex))
         doc_.paintColor = srgbToLinear(srgb);
+    ui::MarkDragWidget(); // (its wheel and square are dragged: a touch or pen press there is never a long press)
     ui::PinControl("Paint colour");
     static const glm::vec3 kSwatches[] = {{1.0f, 1.0f, 1.0f},   {0.1f, 0.1f, 0.1f},   {0.85f, 0.12f, 0.1f},
                                           {0.95f, 0.5f, 0.12f}, {0.95f, 0.85f, 0.2f}, {0.2f, 0.65f, 0.25f},
@@ -633,7 +635,9 @@ void App::drawPalette_Color() {
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", tr("Paint into"));
             ImGui::SameLine();
+            ImGui::PushID("paint_into_vertex"); // (the panels share a tray: one ID scope each)
             ui::Segmented(*this, {"draw.paint_vertex", "draw.paint_texture"});
+            ImGui::PopID();
         } else {
             // No texture yet: one click starts texture painting (Auto UV first when there are no UVs).
             ui::ActionButton(*this, "draw.new_texture", ImVec2(-1, 0));

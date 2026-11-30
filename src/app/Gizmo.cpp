@@ -604,6 +604,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     const glm::mat3& f = gizmo_.startFrame;
     const glm::vec3 c = gizmo_.pivot;
     const int axis = axisOf(h);
+    glm::vec3 toward(0.0f); // the side of a symmetry plane through the pivot the drag starts toward (a ring's grab)
     if (h >= H::MoveX && h <= H::MoveZ) {
         float s = 0.0f;
         rayLineParam(o, d, c, f[axis], s);
@@ -622,6 +623,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             r -= a * glm::dot(r, a);
             if (glm::length(r) < 1e-6f) r = glm::cross(a, camera_.forward());
             r = glm::normalize(r) * gizmoWorldSize();
+            toward = r;
             ImVec2 p0, p1;
             const glm::vec3 tangent = glm::cross(a, r);
             if (gizmoProject(c + r, p0) && gizmoProject(c + r + tangent * 0.05f, p1)) {
@@ -633,6 +635,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
         } else {
             gizmo_.grabDir = glm::normalize(glm::cross(a, camera_.forward()));
         }
+        if (!gizmo_.tangent) toward = gizmo_.grabDir;
     }
 
     gizmo_.parts.clear();
@@ -665,10 +668,16 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             // The active Part's mesh records into its active sculpt layer, as strokes do.
             const int layer = s.data == doc_.activePartInfo().data ? doc_.activeLayer : -1;
             TransformSession session;
+            Symmetry sym = symmetry_;
+            if (sym.local) { // the active Part's centre and turn (its own: another Part's mirror is about its own)
+                sym.pivot = symmetryPivot(m);
+                sym.frame = m.localAxes;
+            }
             const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
             if (!session.begin(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff),
-                               bySelection ? Symmetry{false, false, false} : symmetry_, pivot, layer))
+                               bySelection ? Symmetry{false, false, false} : sym, pivot, layer))
                 continue;
+            session.towards(s.moved() ? glm::mat3(glm::inverse(s.transform)) * toward : toward);
             if (i == doc_.activePart && figurePoseEditing(doc_)) session.keepOp(); // a Pose Mesh move (core/FigurePose.h)
             gizmo_.parts.push_back(i);
             gizmo_.sessions.push_back(std::move(session));
@@ -1267,7 +1276,8 @@ void App::drawGizmoContents(bool compact) {
     if (ui::SliderInside("##gizmo_falloff", &pct, 0.0f, 50.0f, "Falloff %.0f%%")) gizmo_.falloff = pct / 100.0f;
     ui::HelpText("Falloff", nullptr,
                  "A soft joint for posing: the movement eases in over this distance from the masked part (a share "
-                 "of the Part's size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
+                 "of the Part's size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of "
+                 "each free area, so a small one still moves fully in its middle. 0: the mask as it is.",
                  kPath);
     ImGui::Separator();
     // Numeric entry: one transform about the pivot, along the gizmo's axes.

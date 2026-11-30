@@ -7,6 +7,7 @@
 // so scripts and the console see the same thing.
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "core/Mesh.h"
 #include "core/TierConfig.h"
@@ -417,6 +418,7 @@ namespace {
 bool lightPad(const char* id, float side, float scale, bool enabled, float& yaw, float& pitch, bool& reset) {
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, ImVec2(side, side));
+    ui::MarkDragWidget(); // (a drag: never a long press)
     const bool held = ImGui::IsItemActive() && enabled;
     const ImVec2 c(p0.x + side * 0.5f, p0.y + side * 0.5f);
     const float r = side * 0.5f - 2.0f * scale;

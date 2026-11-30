@@ -280,7 +280,8 @@ bool readStoredZipIndex(const std::string& path, std::vector<ZipFileEntry>& entr
             return false;
         }
         ZipFileEntry e;
-        e.name.assign(reinterpret_cast<const char*>(&z[p + 46]), nameLen);
+        // (z.data() + offset: an empty name at the very end of the directory sits one past the last byte, which z[] may not index)
+        e.name.assign(reinterpret_cast<const char*>(z.data() + p + 46), nameLen);
         // ZIP64 extra field: 64-bit values for whichever of these were saturated, in this order.
         for (size_t x = p + 46 + nameLen; x + 4 <= p + 46 + nameLen + extraLen;) {
             const uint32_t id = get16(&z[x]), len = get16(&z[x + 2]);

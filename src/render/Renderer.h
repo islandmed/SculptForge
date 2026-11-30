@@ -357,6 +357,9 @@ public:
     // A draft stroke on Part `id` (0: none): the clusters its uploads moved draw with per-pixel face normals
     // (theirs are stale) until refineStrokeBounds.
     void setDraftNormals(uint32_t id);
+    // GPU slots of the Part (a vertex in several clusters has several) whose cavity bits differ from the vertex's first
+    // slot (tests; -1 while the Part is drawn another way).
+    long long cavityCopyMismatches(uint32_t id, const Mesh& mesh);
     // refineStrokeBounds on the solver thread at a stroke's end, after prepareStrokeUpload: the exact bounds go
     // into `up` and commitStrokeUpload sets them.
     void refineStrokeBoundsInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
