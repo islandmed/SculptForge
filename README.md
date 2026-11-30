@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.14.6:</strong> six new interface languages, pen drags that stay smooth on sliders and colour pickers, and Mirror for every Part (<a href="https://sculptforge.app/guide/interface.md">how it works</a>)
+  <strong>New in 0.14.7:</strong> focus Detail draws on Macs again, Android updates install in place, and Keep Masked rebuilds right up to the mask (<a href="https://sculptforge.app/guide/performance.md">how it works</a>)
 </p>
 
 <p align="center">

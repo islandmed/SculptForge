@@ -37,6 +37,9 @@ action: guide:geometry.md
 - **Membership ask**: "I'm already a member" without a sign-in hides it for 3 days (it was 30).
 - **Fixed**: big frames on Windows Subsystem for Linux no longer lose the graphics device; damaged FBX files are
   rejected safely.
+- **I'm already a member** without a sign-in now hides the membership ask for 3 days (it was 30), then it comes back.
+- Setting **Size**, **Strength** or **Falloff** with a small brush: the number bar now sits just below the ring
+  instead of on it, so you can see the ring while you tune it. *Requested by a member*
 
 ## Version 0.14.6
 
