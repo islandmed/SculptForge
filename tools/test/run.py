@@ -54,7 +54,8 @@ READS = {
     "blender_exchange": ["addons/blender", "tests/blender"], "blender_addon_package": ["addons/blender"],
     "maya_shelf_script": ["integrations/maya", "tests/maya"], "link_worker": ["services/link-worker"],
     "release_smoke": ["tests/release_smoke.py", "tests/ui/release_smoke.sfui"],
-    "else_if_chains": ["src"], "test_hook_guard": ["src", "cmake/Dependencies.cmake"], "gles_shaders": ["src/render"],
+    "else_if_chains": ["src"], "test_hook_guard": ["src", "cmake/Dependencies.cmake"],
+    "gles_shaders": ["src/render", "tests/data/mesh_variants.txt"], "gles_shaders_self_test": ["tools/dev/check_gles_shaders.py"],
 }
 APP_READS = ["assets", "tests/ui/data", "docs/guide"]  # the app loads these at run time (docs/guide: Help)
 UNIT_READS = ["tests/data"]

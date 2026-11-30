@@ -735,7 +735,7 @@ void App::memberCardChoice(MemberCardChoice c) {
     applyMemberCardChoice(supportCardPrefs_, c, memberClock());
     if (c == MemberCardChoice::SignedIn) status_ = "Thank you for being a member! No more membership cards.";
     if (c == MemberCardChoice::NoSignIn)
-        status_ = "No member sign-in: no membership cards for 30 days (Preferences > Support signs in later).";
+        status_ = "No member sign-in: no membership cards for 3 days (Preferences > Support signs in later).";
     memberCard_ = MemberMoment::None;
     saveProjectPrefs();
 }
@@ -753,7 +753,7 @@ void App::verifyMember() {
 
 void App::memberSignInFinished(bool member) {
     memberVerifying_ = false;
-    // A member: gone for good (and member builds are on). Not signed in (cancelled, declined, no access): 30 days.
+    // A member: gone for good (and member builds are on). Not signed in (cancelled, declined, no access): 3 days.
     memberCardChoice(member ? MemberCardChoice::SignedIn : MemberCardChoice::NoSignIn);
 }
 

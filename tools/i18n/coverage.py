@@ -108,7 +108,20 @@ DYNAMIC = {
         "Help keep SculptForge going", "A small independent team builds it in the open. Members keep it going.",
         "Free for everyone, funded by the people who use it.", "Every release is free. Members make the next one possible.",
         "Early builds", "Monthly feature vote", "Requests built first", "$5 a month or $48 a year",
-        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too."],
+        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too.",
+        "Cyclops by fxrtst"],
+    # Parts > Append and the Primitive settings (PanelParts.cpp): the kinds' names, the menu's sections and the sliders'
+    # labels come from primitiveLabel / primitiveGroups / primitiveControls in src/core.
+    "core/PrimitiveKit.cpp + PrimitivePack.cpp names, sections and slider labels": [
+        "Sphere", "Cube", "Plane", "Cylinder", "Cone", "Torus", "Capsule", "Pipe", "Icosphere", "Quad Sphere",
+        "Rounded Box", "Rounded Cylinder", "Dome", "Bowl", "Egg", "Tapered Box", "Prism", "Star", "Gear", "Arch",
+        "Stairs", "I-Beam", "L-Beam", "U-Channel", "Threaded Rod", "Coil", "Knot", "Chain Link",
+        "Rounded", "Hard surface", "Curves",
+        "Segments %d", "Cells %d", "Subdivisions %d", "Rings %d", "Radius %.2f", "Height %.2f", "Top radius %.2f",
+        "Tube radius %.2f", "Inner radius %.2f", "Bevel steps %d", "Bevel %.2f", "Depth %.2f", "Top size %.2f", "Wall %.2f",
+        "Taper %.2f", "Sides %d", "Hole %.2f", "Points %d", "Teeth %d", "Tooth depth %.2f", "Turns %d",
+        "Thread depth %.2f", "Wire radius %.2f", "Loops %d", "Twists %d", "Width %.2f", "Length %.2f", "Legs %.2f",
+        "Steps %d", "Thickness %.2f"],
     "core/RadialMenu.cpp radialButtonLabel": ["None", "Middle mouse button", "Mouse back button", "Mouse forward button",
                                               "Pen lower button", "Pen upper button", "Pen third button",
                                               "Right mouse button"],

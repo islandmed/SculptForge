@@ -65,9 +65,17 @@ Click **Append** and choose:
   wall), **Icosphere** or **Quad Sphere**: a new primitive placed beside the visible model (to the right, on +X), sized
   to about a third of the largest visible Part. Its settings stay editable for a while: see
   [Primitive settings](#primitive-settings) below.
+- **Rounded**, **Hard surface** and **Curves**: the shape pack, more primitives for blocking out (see
+  [Shape pack](#shape-pack) below).
 - **Low-poly (Polygon mode)**, the switch at the top of the menu: on, new primitives come as low-poly cages (a
   12-segment, 1-ring cylinder, a 1-cell cube, a 4-cell plane), the clean quads polygon modelling starts from. Off (the
   default), they are the dense meshes for sculpting, as always. A saved preference; the settings below switch either way.
+- **Place at origin**, the switch under it: on, the new Part's bounding box is centred on the world origin (0, 0, 0)
+  instead of sitting beside the model, so symmetry works at once; it covers **From file...** too (a file with
+  several objects is centred as a group, the objects keep how they sit to each other). Off (the default), a
+  primitive goes beside the visible model and a file keeps the place it was saved at. A saved preference. In the
+  Classic setup the switch shows with **Edit > Preferences > Interface > Show newer menu rows** (once on, it stays).
+  (Command: `part_append at_origin=true`.)
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.
@@ -112,6 +120,37 @@ the edit and it is back. The settings are saved in the project.
 Every primitive is a clean quad mesh (triangles only in the fan of a cap or at a pole), closed, with one face group
 per part: bottom cap, side, top cap. From a script: `part_append type=cylinder low_poly=true segments=12 rings=2
 caps=1 axis=z`, then `part_primitive segments=16 quad_caps=true`; `part_primitive info=true` reports the settings.
+
+### Shape pack
+
+Eighteen more primitives, in three sections of the **Append** menu. They work like the ones above: placed beside the
+model, their settings editable under the Parts buttons until you sculpt them, **Low-poly** or **Dense**, any **Axis**.
+
+| Section | Shape | Its own settings |
+|---|---|---|
+| **Rounded** | **Rounded Box** | **Bevel** (how round its edges and corners are), **Bevel steps**, **Cells**, **Depth**, **Height** |
+| | **Rounded Cylinder** | **Bevel** and **Bevel steps** on both rims, with the cylinder's settings |
+| | **Dome** | A half sphere on a flat base: **Radius**, **Height** (lower for a shallow dome) |
+| | **Bowl** | A hollow half sphere: **Wall** thickness, **Radius**, **Height** |
+| | **Egg** | **Taper** (how much fuller one end is), **Radius**, **Height** |
+| **Hard surface** | **Tapered Box** | **Top size** (the top's size against the bottom's: low for a pyramid-like block), **Depth**, **Height** |
+| | **Prism** | **Sides** (3 to 12), **Hole** (a hex nut, with 6 sides and a hole), **Cells** per side |
+| | **Star** | **Points**, **Inner radius**, **Height** |
+| | **Gear** | **Teeth**, **Tooth depth**, **Hole**, **Height** |
+| | **Arch** | **Inner radius**, **Legs** (straight sides below the curve), **Depth**, **Cells** across |
+| | **Stairs** | **Steps**, **Width**, **Height** |
+| | **I-Beam**, **L-Beam**, **U-Channel** | Beam profiles along their length: **Thickness**, **Width**, **Height** |
+| **Curves** | **Threaded Rod** | **Turns** of the thread, **Thread depth**, **Radius**, **Height** |
+| | **Coil** | A spring: **Turns**, **Wire radius**, **Radius**, **Height** |
+| | **Knot** | A tube looped round and through itself: **Loops**, **Twists**, **Tube radius** |
+| | **Chain Link** | **Wire radius**, **Width**, **Length** |
+
+Every one is closed and faces outwards, in quads but for the fans at a pole or the middle of a cap, with a face group
+per logical part (a box's sides and its rounding, a gear's faces, teeth and hole, a staircase's treads and risers), so
+**Mask by face group** and the Polygon tools find them. Box, beam and stair shapes take **Cells** for their density;
+round ones **Segments** and **Rings**. From a script: `part_append type=gear count=24 amount=0.2`, then
+`part_primitive count=32` (`count` is the shape's whole number, `count2` a knot's twists, `amount` its fraction:
+bevel, top size, taper, wall, tooth or thread depth, legs, thickness).
 
 ### Creature bones
 
@@ -349,6 +388,34 @@ Face groups, UVs and vertex paint stay on both sides; the rim gets a new face gr
 it. On a Part that is closed already, Solidify says so and changes nothing. One undo step. From a script:
 `solidify thickness=0.03 both=false`.
 
+## Glass, water and diamond
+
+Any Part can be see-through. In **Render > Materials > This Part** (the same rows are in **Tool > Viewport Look**), pick
+**Glass**, **Water** or **Diamond**; **Off** makes it an ordinary Part again. In the Classic layout these rows show
+with **Edit > Preferences > Interface > Show newer menu rows**, and always on a Part that is glass already.
+
+| Control | What it does |
+|---|---|
+| **Transmission** | How see-through the Part is: 1 is clear; less lets the Part's own surface (its colour and paint) show through |
+| **Index** | The index of refraction: water 1.33, glass 1.5, diamond 2.42. The higher it is, the more strongly the edges mirror the environment |
+| **Depth** | How much glass gives the full tint, in quarter-sizes of the Part. Thick parts are tinted deeper than thin ones |
+| **Tint** | The colour the glass takes on at full depth; white is clear. Water starts with a faint blue-green |
+
+What you see: the Part is drawn after the opaque ones, its far side and then its near side, with the edges reflecting
+the environment more (Fresnel, from the index) and the tint deepening where the glass is thick. Several glass Parts draw
+farthest first, which is right for Parts that don't pass through each other. It works in every shading: the Lit Sphere
+view uses the sphere's light, the PBR view the environment.
+
+What it is not: the view does **not** bend the scene behind the glass (it is seen straight through, as through a
+pane), and nothing is ray traced. Fire (dispersion) and caustics are not drawn at all; send the scene to the
+[Render Bridge](render-bridge.md) for those. A Part with Adaptive Detail levels is drawn opaque. On a graphics chip that
+can't make the depth target the tint needs, glass is drawn clear and the panel says so.
+
+Glass is saved in the project, is one undo step, and is copied with the Part. In **glTF / GLB** it is written as
+`KHR_materials_transmission`, `KHR_materials_ior` and `KHR_materials_volume` on the Part's material (listed as used, never
+required, so a viewer without them shows the Part opaque) and read back from the same three. From a script:
+`part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=99ccff depth=2`.
+
 ## Delete a Part
 
 Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted, and a
@@ -360,7 +427,7 @@ delete can't be undone.
 |---|---|
 | Project (`.sfproj`) | Every Part is saved with its name, visibility, folder, attributes, layers and active layer; [linked copies](linked-duplicates.md) keep their link |
 | OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts and `g` groups become face groups |
-| glTF / GLB | One node and mesh per visible Part, both ways |
+| glTF / GLB | One node and mesh per visible Part, both ways; a [glass](#glass-water-and-diamond) Part keeps its transmission, index and tint |
 | FBX | One model per visible Part (with LODs, an LOD group each), both ways |
 | USD | One Mesh prim per visible Part, both ways |
 | Bridge | Each visible Part is sent as its own object |
@@ -397,6 +464,7 @@ used.
 | `part_split_groups` / `part_split_parts` | Split |
 | `part_split_hidden` / `part_split_masked` / `part_split_unmasked` | Split off into a new Part (undoable; `keep=true` copies and leaves the source as it is) |
 | `part_shading mode=flat` | Shade a Part `default` (as the scene), `smooth` or `flat` |
+| `part_glass preset=glass` | Make a Part `water`, `glass` or `diamond` (`none`: ordinary again); `transmission=`, `ior=`, `tint=`, `depth=` set the look |
 | `part_boolean name=Bolt mode=subtract` | Set a Part's Boolean: `none`, `add`, `subtract` or `intersect` |
 | `make_boolean_mesh` | Make Boolean Mesh; `weld=`, `keep_groups=`, `cut_group=` (all `true` by default); `voxel_fallback=false` fails instead of using voxels; `resolution=` (32-512, default 256) for the voxels |
 | `boolean_parts op=subtract a=Body b=Bolt` | The Boolean of two Parts into a new Part, whatever their marks (`union`, `subtract`, `intersect`; `a` and `b` are names or list indices); the same options |

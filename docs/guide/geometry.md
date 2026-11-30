@@ -136,9 +136,12 @@ What happens to your data:
   progress bar and **Cancel**. Off: the texture is dropped. See [Texture painting](texture-painting.md#uvs-and-geometry).
 - Separate pieces that don't touch stay separate pieces; overlapping ones are merged.
 - The new surface is made of even quads (the original's quads are rebuilt, not kept).
-- **Keep Masked** (off by default): masked areas keep their triangles exactly, detail included, and only the rest
-  is remeshed. The new surface is joined to the masked area along the mask's edge by a narrow strip of triangles,
-  so the model stays closed. A triangle counts as masked when all three of its corners are at least half masked.
+- **Keep Masked** (off by default): masked areas stay exactly where they are, detail included, and only the rest
+  is remeshed, right up to the mask's edge. The new surface is joined to the masked area along the mask's edge by a
+  narrow strip of triangles, so the model stays closed. On a sparse mesh the masked triangles along the edge are
+  split (their surface stays exactly where it was) down to the new polygons' size, and with a finely detailed mask
+  at a low Resolution the new surface's edge is split down to the mask's spacing, so the strip is even either way,
+  with no fans of long triangles. A triangle counts as masked when all three of its corners are at least half masked.
   A ragged mask edge is tidied by itself (#67): where it touches itself the corner triangles are remeshed, masked
   spots smaller than the new polygons are remeshed with the rest, and narrow gaps between masked areas are kept;
   the status line says when it did. If it still can't be joined, the status line says what to change (blur or grow
@@ -185,8 +188,11 @@ with subdivision levels can't be refreshed (the status bar says so; <kbd>N</kbd>
 surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is
 remeshed in the background. Strokes that don't stretch anything, and masking or painting, never remesh.
 
-Sculpting never waits for it. It skips Parts with subdivision levels, sculpt layers or a painted texture (Keep
-Texture), where a remesh would bake or drop them; use the button or <kbd>Shift</kbd>+<kbd>R</kbd> there.
+Sculpting never waits for it. A Part with a painted texture keeps it (**Keep Texture** carries it to the new surface in
+the background, as the button does). A Part with subdivision levels asks first, in the same dialog as the Remesh button
+(**Freeze Levels and Proceed**, and Undo brings the levels back); **Cancel** leaves the Part alone and the status bar
+says why, once. A Part with sculpt layers is skipped, since a remesh would bake them into the shape; use the button or
+<kbd>Shift</kbd>+<kbd>R</kbd> there.
 
 ## Quad Remesh
 

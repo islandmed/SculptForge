@@ -1,16 +1,14 @@
 {
-  "version": "0.14.6",
+  "version": "0.14.8",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Six new interface languages: Italian, Brazilian Portuguese, French, German, Russian and Korean",
-    "Slow pen and finger drags on sliders, the light ball and colour pickers work again",
-    "Mirror can flip every visible Part together, and Transform with symmetry moves each side on its own",
-    "No GitHub? A member key from the welcome mail turns membership asks off"
+    "Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)",
+    "Bridge sends a model to the other app again on Windows and macOS (#245)"
   ],
   "support": {
     "founding": {
-      "taken": 17,
+      "taken": 18,
       "limit": 100
     }
   }

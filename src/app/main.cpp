@@ -17,6 +17,7 @@
 #include "core/UpdateCheck.h"
 #include "core/Benchmark.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/Utf8Path.h"
 #include "core/ExitWatchdog.h"
 #include "core/Wavelet.h"
@@ -395,6 +396,9 @@ static int runMain(int argc, char** argv) {
             !why.empty() && why != "none")
             std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
     }
+    // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
+    // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).
+    if (sf::App::usesProfileThreads(options)) sf::applyFloorThreadCount();
     if (options.benchmarkScene == "standard-1b") { // the asset first (written once, a few seconds), before any window
         std::string error;
         if (sf::focusStandard1bPath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); }).empty()) {
@@ -512,6 +516,7 @@ static void androidEnvironment() {
 #endif
 
 int main(int argc, char** argv) {
+    sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();
 #endif

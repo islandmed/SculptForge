@@ -93,6 +93,15 @@ size_t edgeSelectInvert(EdgeSelection& sel);
 // Vertices of the selected edges, sorted (for the overlay and tests).
 std::vector<uint32_t> edgeSelectedVertices(const EdgeSelection& sel);
 
+// The selected edges as lines of vertices, for Curve from edges: a chain runs along selected edges and stops where
+// it ends or meets a branch (a vertex with other than two selected edges); a loop with no such vertex is `closed`
+// (its first vertex is not repeated at the end). Each selected edge is in exactly one chain; longest first.
+struct EdgeChain {
+    std::vector<uint32_t> vertices;
+    bool closed = false;
+};
+std::vector<EdgeChain> edgeChains(const EdgeTopology& topo, const std::vector<uint8_t>& selected);
+
 // The status line for the selection: "12 edges selected of 1,920".
 std::string edgeSelectionText(const EdgeSelection& sel);
 

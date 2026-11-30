@@ -343,9 +343,22 @@ def segment_distance(points, a, b):
     return np.linalg.norm(points[:, None] - (a[None] + t[:, :, None] * d[None]), axis=2).min(1)
 
 
+def uv_border_edges(me, layer):
+    """Indices of the edges that are borders of the UV islands of `layer` (a seam as an unwrap leaves it)."""
+    nl = len(me.loops)
+    starts = arr(me.polygons, "loop_start", 1, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)
+    loop_vert = arr(me.loops, "vertex_index", 1, np.int32)
+    loop_edge = arr(me.loops, "edge_index", 1, np.int32)
+    l1, l2 = exchange.edge_pairs(loop_edge)
+    joined = exchange.uv_continuous(l1, l2, loop_vert, exchange.next_loop(starts, totals), arr(layer.data, "uv", 2).astype(np.float32), 1e-5)
+    return loop_edge[l1[~joined]]
+
+
 def make_carry():
-    """A rotated, scaled cube with seams on seven edges and a second UV map (the planar projection of its position,
-    so every corner's right value is known); the first UV map stays the active one."""
+    """A rotated, scaled cube whose seams are the borders of its (cross-layout) UV map, as an unwrap leaves them, and a
+    second UV map (the planar projection of its position, so every corner's right value is known); the first UV map
+    stays the active one."""
     for obj in [o for o in bpy.data.objects if o.name.startswith("Carry")]:
         bpy.data.objects.remove(obj)
     bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.5, 0.0, 0.0), rotation=(0.3, 0.2, 0.9))
@@ -358,7 +371,7 @@ def make_carry():
     co = arr(me.vertices, "co", 3)
     second.data.foreach_set("uv", co[arr(me.loops, "vertex_index", 1, np.int32)][:, :2].astype(np.float32).ravel())
     me.uv_layers.active = me.uv_layers[first]
-    for i in (0, 1, 2, 4, 6, 8, 10):
+    for i in uv_border_edges(me, me.uv_layers[first]).tolist():
         me.edges[i].use_seam = True
     return cube
 
@@ -395,6 +408,7 @@ def test_carry_invariants():
     me = cube.data
     check(len(me.polygons) > 6, "Carry (off): new topology")
     check([l.name for l in me.uv_layers] == [active], "Carry (off): the other UV map is reset: " + str([l.name for l in me.uv_layers]))
+    check("without the UV map Second" in bridge.state.message, "Carry (off): the message names the UV map that was reset: " + bridge.state.message)
     check(not any(e.use_seam for e in me.edges), "Carry (off): the seams are reset")
 
     bridge.prefs().carry_uv_seams = True
@@ -404,6 +418,7 @@ def test_carry_invariants():
     check("carried" in bridge.state.message, "Carry (on): the message says so: " + bridge.state.message)
     check(len(me.polygons) > 6, "Carry (on): new topology")
     check(me.uv_layers.active is not None and me.uv_layers.active.name == active, "Carry (on): the sent UV map stays active")
+    check([l.name for l in me.uv_layers if l.active_render] == [active], "Carry (on): and stays the one that renders")
     second = me.uv_layers.get("Second")
     check(second is not None, "Carry (on): the second UV map came across")
     if second is not None:
@@ -416,7 +431,7 @@ def test_carry_invariants():
         np.add.at(centre, face_of, co[loop_vert])
         centre /= totals[:, None]
         corner = co[loop_vert]
-        nudge = 0.1 * np.linalg.norm(centre[face_of] - corner, axis=1)
+        nudge = exchange.CARRY_INSET * np.linalg.norm(centre[face_of] - corner, axis=1)
         dist = np.array([tree.find_nearest(tuple(p))[3] for p in corner.tolist()])
         err = np.linalg.norm(arr(second.data, "uv", 2) - corner[:, :2], axis=1)
         # The UV is the planar position of the old surface point found for a point `nudge` inside the face, which is
@@ -454,12 +469,11 @@ def test_carry_cost():
     uv[:, 0] = np.sin(uv[:, 1] * 5.0) * 0.5 + uv[:, 0]
     second.data.foreach_set("uv", uv.astype(np.float32).ravel())
     me.uv_layers.active = me.uv_layers[first]
-    # Seams as an artist cuts them: the equator and one meridian.
+    # Seams as an artist cuts them: the equator, and the meridian where the UV map wraps (its island border).
     co = arr(me.vertices, "co", 3)
     ends = arr(me.edges, "vertices", 2, np.int32)
     on_equator = np.abs(co[:, 2]) < 1e-5
-    on_meridian = (np.abs(co[:, 1]) < 1e-5) & (co[:, 0] > 0)
-    for i in np.nonzero((on_equator[ends[:, 0]] & on_equator[ends[:, 1]]) | (on_meridian[ends[:, 0]] & on_meridian[ends[:, 1]]))[0]:
+    for i in np.nonzero(on_equator[ends[:, 0]] & on_equator[ends[:, 1]])[0].tolist() + uv_border_edges(me, me.uv_layers[first]).tolist():
         me.edges[int(i)].use_seam = True
     src = bridge.carry_source(me, first)
     new = me.copy()
@@ -467,14 +481,15 @@ def test_carry_cost():
     for e in new.edges:
         e.use_seam = False
     start = time.perf_counter()
-    seams, maps = bridge.carry_over(new, src, first)
+    seams, maps, dropped = bridge.carry_over(new, src, first)
+    check(not dropped, "Carry (cost mesh): no UV map is dropped")
     spent = time.perf_counter() - start
     corners = len(new.loops)
     print("carry over: %d corners, %d seam edges, %.2f s (%.1f s per million corners)" % (corners, seams, spent, spent / corners * 1e6))
     check(maps == 1 and new.uv_layers.get("Second") is not None, "Carry (cost mesh): the second UV map came across")
     got = arr(new.uv_layers["Second"].data, "uv", 2)
-    # Each corner lands inside its own face: off by at most half that face's UV size (the point searched is a tenth of
-    # the way to the face centre, and may fall in the face's other triangle). Faces over the sphere's u wrap are left out.
+    # Each corner lands inside its own face: off by at most half that face's UV size (the point searched is a hair
+    # inside the face, and may fall in the face's other triangle). Faces over the sphere's u wrap are left out.
     starts = arr(me.polygons, "loop_start", 1, np.int32)
     totals = np.diff(np.append(starts, len(me.loops)))
     face_of = np.repeat(np.arange(len(me.polygons)), totals)
