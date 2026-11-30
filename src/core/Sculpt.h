@@ -10,6 +10,7 @@
 #include "core/Kelvinlet.h"
 #include "core/MicroHistory.h"
 #include "core/Mesh.h"
+#include "core/PaintLayer.h"
 #include "core/Stencil.h"
 #include "core/Symmetry.h"
 #include "core/Undo.h"
@@ -113,6 +114,9 @@ struct DabParams {
     // its footprint on the view plane, which a surface curving away puts outside the dab's sphere (#174). Not on the
     // many-dab alpha brushes (Dots, Spray), which keep the sphere: a dab there is per-frame hot.
     bool stampFootprint = false;
+    // The Paint brush's blend mode (paintDab, TexturePainter::dab): how the colour mixes with what is already there, by the
+    // layers' maths (core/PaintLayer.h). Erase is not here: it is `invert`.
+    BlendMode paintBlend = BlendMode::Normal;
     // The direction of the ray that picked `center` (zero: viewDir), so a fused batch (Sculptor::beginBatch) can
     // find where that ray meets the surface the batch's earlier dabs left.
     glm::vec3 pickDir{0.0f};

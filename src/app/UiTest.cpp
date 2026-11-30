@@ -1168,6 +1168,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_slot") return double(int(app_.strokeSlot_));
     if (name == "main_brush") return double(int(app_.brush_));
     if (name == "rgb_intensity") return std::round(app_.rgbIntensity_ * 100.0f);
+    if (name == "paint_blend") return double(app_.paintBlend_);
     if (name == "focal_shift") return std::round(app_.focalShift_ * 100.0f);
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)
@@ -4072,6 +4073,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.radiusPx_ = 60.0f;
             app_.strength_ = app_.smoothStrength_ = 0.5f;
             app_.rgbIntensity_ = 1.0f;
+            app_.paintBlend_ = 0;
             app_.focalShift_ = 0.0f;
         });
         wait(0.05f);

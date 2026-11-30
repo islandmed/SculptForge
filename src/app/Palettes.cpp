@@ -473,6 +473,17 @@ void App::drawPalette_Draw() {
         ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
     }
     ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##paintblend", (std::string(tr("Blend")) + ": " + brushBlendLabel(paintBlend_)).c_str())) {
+        for (int m = 0; m < kBrushBlendCount; ++m)
+            if (ImGui::Selectable(brushBlendLabel(uint8_t(m)), paintBlend_ == m) && paintBlend_ != m)
+                runCommand("brush_paint_blend", {{"mode", std::string(brushBlendId(uint8_t(m)))}});
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Blend", nullptr,
+                 "How painted colour mixes with the colour already there, with the paint layers' maths (Multiply, Screen, "
+                 "Overlay, ...); Erase paints back to white. Each brush keeps its own.",
+                 "Draw");
+    ImGui::SetNextItemWidth(-1);
     float focal = focalShift_ * 100.0f;
     if (ui::SliderInside("##focalshift", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
     ui::HelpText("Falloff", "O",
