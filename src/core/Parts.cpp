@@ -797,6 +797,7 @@ void registerPartCommands(CommandRegistry& reg) {
              {{"type", T::String, "'sphere' (default), 'cube', 'plane', 'cylinder', 'cone', 'torus', 'capsule', 'pipe', 'icosphere' or 'quadsphere'.", false},
               {"path", T::String, "Model file to append instead of a primitive (.obj, .glb, .fbx, .ply, .stl, .usd...).", false},
               {"unit", T::String, "Unit of the numbers in an STL, OBJ or PLY file (mm, cm, m, in), as open's.", false},
+              {"keep_winding", T::Bool, "A model file: keep its triangle winding as it is (open's keep_winding).", false},
               {"name", T::String, "Name for the new Part.", false},
               {"size", T::Number, "Primitive size relative to the largest visible Part (0.05-2). Default 0.35.", false},
               {"low_poly", T::Bool, "The low-poly cage for Polygon mode (12 segments, 1 ring, fan caps; a 1-cell cube) instead of the dense sculpting mesh. Default false.", false},
@@ -819,6 +820,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      const std::string path = argString(a, "path");
                      Args openArgs{{"path", path}};
                      if (a.contains("unit")) openArgs["unit"] = argString(a, "unit");
+                     if (a.contains("keep_winding")) openArgs["keep_winding"] = argBool(a, "keep_winding", false);
                      CommandResult r = CommandRegistry().execute(scratch, "open", openArgs);
                      if (!r.ok) return r;
                      if (scratch.partCount() == 1) {

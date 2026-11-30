@@ -6,6 +6,7 @@
 #include "core/Commands.h"
 #include "core/FaceGroups.h"
 #include "core/Parallel.h"
+#include "core/Uv.h"
 
 #include <algorithm>
 #include <cmath>
@@ -675,6 +676,47 @@ size_t withoutHoles(const MeshReport& r) { return r.total() - r.count[int(MeshIs
 
 } // namespace
 
+size_t countFlipped(const Mesh& mesh) {
+    size_t n = 0;
+    if (mesh.triangleCount()) flipsNeeded(mesh, n);
+    return n;
+}
+
+std::string flippedHint(size_t flipped) {
+    if (!flipped) return {};
+    return std::to_string(flipped) + (flipped == 1 ? " flipped triangle shows as a pit, not a hole" : " flipped triangles show as pits, not holes") +
+           ": Find Problems > Flipped triangles > Fix turns the ones it can";
+}
+
+size_t orientWinding(Mesh& mesh, size_t* left) {
+    size_t turned = 0;
+    if (left) *left = 0;
+    if (mesh.triangleCount() == 0) return 0;
+    const std::vector<uint8_t> flip = flipsNeeded(mesh, turned);
+    if (!turned) return 0;
+    // In place (unlike rebuildTriangles): the vertices stay as the file had them (order, unused points, creases).
+    // Corners (x, y, z) become (x, z, y): corner attributes follow, and an edge's value (crease, seam) moves with
+    // the edge: edge k runs corner k -> k+1, so new edges (x->z, z->y, y->x) are the old 2, 1, 0 reversed.
+    const bool uvs = mesh.uvs.size() == mesh.triangleCount() * 3, creases = mesh.creases.size() == mesh.triangleCount() * 3,
+               flags = mesh.uvFlags.size() == mesh.triangleCount() * 3;
+    for (size_t t = 0; t < flip.size(); ++t) {
+        if (!flip[t]) continue;
+        std::swap(mesh.triangles[t].y, mesh.triangles[t].z);
+        if (uvs) std::swap(mesh.uvs[t * 3 + 1], mesh.uvs[t * 3 + 2]);
+        if (creases) std::swap(mesh.creases[t * 3], mesh.creases[t * 3 + 2]);
+        if (flags) {
+            uint8_t* f = &mesh.uvFlags[t * 3];
+            const uint8_t seam[3] = {uint8_t(f[2] & kUvSeam), uint8_t(f[1] & kUvSeam), uint8_t(f[0] & kUvSeam)};
+            const uint8_t pin[3] = {uint8_t(f[0] & kUvPin), uint8_t(f[2] & kUvPin), uint8_t(f[1] & kUvPin)};
+            for (int k = 0; k < 3; ++k) f[k] = uint8_t(seam[k] | pin[k]);
+        }
+    }
+    mesh.rebuildTopology();
+    mesh.recomputeAllNormals();
+    if (left) *left = countFlipped(mesh);
+    return turned;
+}
+
 bool fixMeshAll(const Mesh& mesh, Mesh& out, MeshReport& fixed, MeshReport* left) {
     fixed = {};
     MeshReport now = checkMesh(mesh);
@@ -769,7 +811,9 @@ void registerMeshCheckCommands(CommandRegistry& reg) {
                  std::string s = r.summary() + " (";
                  for (int i = 0; i < kMeshIssueCount; ++i)
                      s += std::string(i ? " " : "") + meshIssueName(MeshIssue(i)) + "=" + std::to_string(r.count[i]);
-                 return {true, s + ")"};
+                 s += ")";
+                 if (const std::string hint = flippedHint(r.count[int(MeshIssue::Flipped)]); !hint.empty()) s += ". " + hint;
+                 return {true, s};
              }});
 
     reg.add({"mesh_fix",

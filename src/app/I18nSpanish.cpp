@@ -952,6 +952,9 @@ constexpr Entry kSpanish[] = {
     {"Middle", "Central"},
     // --- Preferences > Display, Library, Tablet, Performance, Updates, Autosave ---
     {"Show at startup", "Mostrar al iniciar"},
+    {"Fix triangle winding on import", "Corregir la orientación de los triángulos al importar"},
+    {"Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way (the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way.",
+     "Al abrir un archivo de modelo, los triángulos orientados contra sus vecinos y las piezas cerradas del revés se giran al lado correcto (la línea de estado dice cuántos); si no, ese archivo muestra agujeros donde se ocultan las caras traseras. Desactivado: las orientaciones del archivo se quedan como están. En ambos casos no se fusiona ni se elimina nada."},
     {"Show startup splash", "Mostrar pantalla de inicio"},
     {"Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
      "Muestra el logotipo de SculptForge medio segundo o más en cada inicio. Desactívalo para un inicio inmediato. Se aplica en el próximo inicio."},
@@ -5574,6 +5577,8 @@ constexpr Entry kSpanish[] = {
     {"Fix all", "Corregir todo"},
     {"Fix every problem listed except holes, as one undo step, checking again until none is left. Holes stay open: a mesh can be open on purpose (use their own Fix to cap them). Whatever can't be fixed is listed below the rows, with why.", "Corrige todos los problemas de la lista salvo los agujeros, en un solo paso de deshacer, comprobando de nuevo hasta que no quede ninguno. Los agujeros quedan abiertos: una malla puede estar abierta a propósito (usa su propio Corregir para taparlos). Lo que no se pueda corregir aparece bajo las filas, con el motivo."},
     {"Not fixed:", "Sin corregir:"},
+    {"Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them.",
+     "Los huecos pequeños de la superficie son triángulos invertidos, no agujeros: Corregir en Triángulos invertidos los gira."},
     {"Flipped triangles", "Triángulos invertidos"},
     {"Holes", "Agujeros"},
     {"Isolated points", "Puntos aislados"},

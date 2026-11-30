@@ -1,6 +1,6 @@
 # Merge by Distance's preview at 200% (2880 px wide: 1440 logical): no dots with the panel just open, dots while the
 # distance is dragged, none once it is let go (tests/ui/mesh_check.sfui is the 100% run).
-run open path=$SCRIPT_DIR/../../data/check_mesh_cube.obj
+run open path=$SCRIPT_DIR/../../data/check_mesh_cube.obj keep_winding=true
 ui_scale 200
 click "Geometry##tool.geometry"
 # (Check scrolls Find Problems, just below Merge by Distance, into view)

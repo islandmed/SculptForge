@@ -119,6 +119,7 @@ Json toJson(const UiPrefs& p) {
     }
     j.set("libraryAtStartup", p.libraryAtStartup);
     j.set("startupSplash", p.startupSplash);
+    j.set("fixImportWinding", p.fixImportWinding);
     j.set("libraryFolder", p.libraryFolder);
     j.set("cameraNotch", double(p.cameraNotch));
     j.set("orbitLock", std::string(orbitLockName(p.orbitLock)));
@@ -254,6 +255,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     p.libraryAtStartup = j["libraryAtStartup"].asBool(p.libraryAtStartup);
     p.startupSplash = j["startupSplash"].asBool(p.startupSplash);
+    p.fixImportWinding = j["fixImportWinding"].asBool(p.fixImportWinding);
     if (j["libraryFolder"].isString()) p.libraryFolder = j["libraryFolder"].asString();
     p.cameraNotch = std::clamp(int(j["cameraNotch"].asNumber(p.cameraNotch)), 0, 2);
     if (j["turntable"].asBool(false)) p.orbitLock = 1;
@@ -2396,6 +2398,12 @@ void drawInterfaceSection(App& app) {
             "OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for "
             "Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so "
             "a part keeps its size. STL is always millimetres.");
+    ImGui::Checkbox(tr("Fix triangle winding on import"), &p.fixImportWinding);
+    ui::HelpText("Fix triangle winding on import", nullptr,
+                 "Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way "
+                 "(the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the "
+                 "file's windings stay as they are. Nothing is merged or deleted either way.",
+                 "Preferences > Interface");
     ImGui::Checkbox(tr("Show startup splash"), &p.startupSplash);
     ui::HelpText("Show startup splash", nullptr,
                  "Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",

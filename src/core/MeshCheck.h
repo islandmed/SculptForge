@@ -68,6 +68,18 @@ MeshReport checkMesh(const Mesh& mesh);
 // Returns false (and leaves `out` alone) when there was nothing to fix.
 bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed);
 
+// How many triangles Find Problems > Flipped triangles > Fix would turn (the Flipped count of checkMesh, alone).
+size_t countFlipped(const Mesh& mesh);
+// "N flipped triangles show as pits, not holes: Find Problems > Flipped triangles > Fix turns the ones it can" ("" for 0): what Fill
+// Holes and Find Problems add when the pits someone sees are triangles wound the wrong way (Fill Holes can't close those).
+std::string flippedHint(size_t flipped);
+
+// Import (OBJ, glTF, ...): the Flipped fix as a one-way change of `mesh` itself. Each piece is wound one way and a
+// closed piece faces outward, as Find Problems > Flipped > Fix does; nothing is welded or deleted. Returns how many
+// triangles were turned (0: the mesh is untouched). `left` (optional) gets how many still disagree with their neighbours
+// afterwards: pieces that can't be wound one way (a twisted band, non-manifold edges), which Find Problems lists too.
+size_t orientWinding(Mesh& mesh, size_t* left = nullptr);
+
 // Fix all: every issue but holes, in passes until a re-check finds none (a fix can make another issue: a collapse
 // can leave a duplicate or a fin, loosening a fin opens holes), at most kMaxFixPasses; a pass that leaves no fewer
 // problems is dropped. `fixed` gets the elements changed per issue and `left` (optional) the re-check of `out`

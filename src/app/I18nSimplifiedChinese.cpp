@@ -799,6 +799,9 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Middle", "中键"},
     // --- Preferences > Display, Library, Tablet, Performance, Updates, Autosave ---
     {"Show at startup", "启动时显示"},
+    {"Fix triangle winding on import", "导入时修正三角形朝向"},
+    {"Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way (the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way.",
+     "打开模型文件时,会把与相邻三角形朝向相反的三角形以及里外翻转的封闭部件转到正确方向(状态栏会显示数量);否则这类文件会在背面被隐藏处露出孔洞。关闭:保持文件原有朝向。无论开关,都不会合并或删除任何内容。"},
     {"Show startup splash", "显示启动画面"},
     {"Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
      "每次启动时显示 SculptForge 标志至少半秒。关闭后立即启动。下次启动时生效。"},
@@ -5088,6 +5091,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Fix all", "全部修复"},
     {"Fix every problem listed except holes, as one undo step, checking again until none is left. Holes stay open: a mesh can be open on purpose (use their own Fix to cap them). Whatever can't be fixed is listed below the rows, with why.", "修复列表中除孔洞以外的所有问题，作为一个撤销步骤，并反复检查直到没有问题。孔洞保持开放：网格可能是有意开放的（用孔洞自己的修复来封闭）。无法修复的项目会连同原因列在各行下方。"},
     {"Not fixed:", "未修复："},
+    {"Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them.",
+     "表面上的凹陷是翻转的三角形,不是孔洞:对“翻转的三角形”点击修复即可翻转回来。"},
     {"Flipped triangles", "翻转的三角形"},
     {"Holes", "孔洞"},
     {"Isolated points", "孤立点"},

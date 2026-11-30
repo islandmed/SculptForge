@@ -1034,6 +1034,9 @@ constexpr Entry kRussian[] = {
     {"Middle", "Средняя"},
     // --- Preferences > Display, Library, Tablet, Performance, Updates, Autosave ---
     {"Show at startup", "Показывать при запуске"},
+    {"Fix triangle winding on import", "Исправлять ориентацию треугольников при импорте"},
+    {"Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way (the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way.",
+     "При открытии файла модели треугольники, ориентированные против соседей, и замкнутые части, вывернутые наизнанку, разворачиваются правильно (в строке состояния указано сколько); иначе в таком файле видны дыры там, где скрыты задние грани. Выкл.: ориентация из файла остаётся как есть. В обоих случаях ничего не объединяется и не удаляется."},
     {"Show startup splash", "Показывать заставку при запуске"},
     {"Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
      "Показывать логотип SculptForge на полсекунды или дольше при каждом запуске. Отключите для "
@@ -6061,6 +6064,8 @@ constexpr Entry kRussian[] = {
      "(используйте для них отдельное действие «Исправить»). Все, что не удалось исправить, выводится "
      "под строками с указанием причины."},
     {"Not fixed:", "Не исправлено:"},
+    {"Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them.",
+     "Ямки на поверхности - это перевернутые треугольники, а не отверстия: Исправить в строке Перевернутые треугольники разворачивает их."},
     {"Flipped triangles", "Перевернутые треугольники"},
     {"Holes", "Отверстия"},
     {"Isolated points", "Изолированные точки"},
