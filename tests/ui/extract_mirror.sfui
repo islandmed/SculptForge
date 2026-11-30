@@ -78,6 +78,14 @@ click "Symmetry/Make Symmetric"
 expect_status "Make Symmetric X"
 shot head-mirror-weld
 
-# --- Symmetry > Mirror and its axis toggles: covered by tests/ui/mirror_all_parts.sfui. Not here for 0.15.0: after Make
-# Symmetric the longer Geometry tray leaves Mirror out of the click's reach (0.15.1 UX item: make the tray fit at 1080p).
+# --- Symmetry > Mirror (beside Make Symmetric) flips it (undoable); the axis toggles pick the axes.
+expect "Symmetry/Mirror"
+click "Symmetry/Mirror"
+expect_status "Mirrored across X"
+shot symmetry-mirror
+click "Symmetry/Y##deformation.mirror_y"
+click "Symmetry/Mirror"
+expect_status "Mirrored across XY"
+key ctrl+z
+key ctrl+z
 expect_value can_undo == 1

@@ -35,7 +35,7 @@
 //   drag_item_to LABEL TARGET [S] [keep]  left-drag from the item onto the centre of another item (Customize Shelves + Ctrl+Alt held:
 //                            drop a palette widget or button on a shelf)
 //   drag_shelf_items N       Customize Shelves + Ctrl+Alt held: drag every action off the shelves; each must come off (at least N)
-//   wheel_item LABEL X Y      the mouse wheel over the item: X sideways (a trackpad swipe), Y up/down
+//   wheel_item LABEL X Y      the mouse wheel over the item (over its panel when it is scrolled out of view): X sideways (a trackpad swipe), Y up/down
 //   drag_path U0 V0 U1 V1 ... [keep] [S=seconds]   left-drag through the points (fractions of the model's
 //                            on-screen bounds; outside 0..1 is the background) with the held modifiers: a lasso,
 //                            or a rectangle from the first point to the last. keep: leave the button down
@@ -5669,7 +5669,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::string label = w[1];
         auto at = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, at](float t) {
-            if (findItem(label, *at)) {
+            bool visible = false;
+            ImVec4 clip;
+            if (findItem(label, *at, &visible, &clip)) {
+                // An item scrolled out of its panel is not under the pointer: the wheel goes over the panel (its clip
+                // rectangle), as a person's would, so a long tray scrolls towards it.
+                if (!visible && clip.z > clip.x && clip.w > clip.y) *at = ImVec2((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
                 mouseMotion(at->x, at->y);
                 return true;
             }

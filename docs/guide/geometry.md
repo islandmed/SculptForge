@@ -15,8 +15,8 @@ All of them work on the **active Part** and, except the LOD preview, are undoabl
 <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
 
 In **Tool > Geometry** they are grouped by what you do: **Levels** (see [Subdivision levels](subdivision-levels.md)),
-**Micro Detail**, **Resolution** (Decimate, Quad Remesh, Subdivide), **Cleanup** (Fill Holes) and **Symmetry**
-(Make Symmetric).
+**Symmetry** (Make Symmetric, Mirror), **Edges**, **Micro Detail**, **Resolution** (Decimate, Quad Remesh,
+Subdivide) and **Cleanup** (Fill Holes).
 
 ## At a glance
 
