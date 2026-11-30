@@ -17,6 +17,7 @@
 #include <IconsLucide.h>
 #include "core/FigurePose.h"
 #include "core/Multires.h"
+#include "app/PrimitiveIcons.h"
 #include "core/PrimitiveKit.h"
 #include "render/GL.h"
 #include "core/Utf8Path.h"
@@ -652,12 +653,23 @@ void App::drawPartsContents() {
             args["type"] = std::string(type);
             runCommand("part_append", args);
         };
-        if (ImGui::MenuItem(tr("Sphere"))) append("sphere");
-        if (ImGui::MenuItem(tr("Cube"))) append("cube");
-        if (ImGui::MenuItem(tr("Plane"))) append("plane");
-        for (const char* t : {"cylinder", "cone", "torus", "capsule", "pipe", "icosphere", "quadsphere"}) { // #31
-            if (ImGui::MenuItem(tr(primitiveLabel(t)))) append(t);
-        }
+        // Each kind with its outline icon (app/PrimitiveIcons.h) in the menu's icon column: the first ten here, the shape
+        // pack in its sections (Rounded, Hard surface, Curves).
+        const float iconSize = ImGui::GetFontSize();
+        const std::string iconGap(size_t(std::ceil(iconSize / std::max(1.0f, ImGui::CalcTextSize(" ").x))), ' ');
+        auto kind = [&](const std::string& t) {
+            if (ImGui::MenuItemEx(tr(primitiveLabel(t)), iconGap.c_str())) append(t.c_str());
+            const ImVec2 at = ImGui::GetItemRectMin();
+            const float pad = 0.5f * (ImGui::GetItemRectSize().y - iconSize);
+            drawPrimitiveIcon(ImGui::GetWindowDrawList(), ImVec2(at.x, at.y + pad), iconSize, t, ImGui::GetColorU32(ImGuiCol_Text));
+        };
+        const std::vector<PrimitiveGroup>& groups = primitiveGroups();
+        for (const std::string& t : groups.front().types) kind(t); // #31
+        for (size_t g = 1; g < groups.size(); ++g)
+            if (ImGui::BeginMenu(tr(groups[g].label))) {
+                for (const std::string& t : groups[g].types) kind(t);
+                ImGui::EndMenu();
+            }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr("Insert on the model"))) { // #34: drag on the surface to place it
             for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
@@ -905,7 +917,8 @@ void App::drawPrimitiveSection() {
         runCommand("part_primitive", {{"segments", double(primEdit_.segments)}, {"rings", double(primEdit_.rings)},
                                       {"caps", double(primEdit_.caps)}, {"quad_caps", primEdit_.quadCaps},
                                       {"radius", double(primEdit_.radius)}, {"radius2", double(primEdit_.radius2)},
-                                      {"height", double(primEdit_.height)}});
+                                      {"height", double(primEdit_.height)}, {"count", double(primEdit_.count)},
+                                      {"count2", double(primEdit_.count2)}, {"amount", double(primEdit_.amount)}});
     };
     // The type, then the two presets: the Polygon-mode cage, or the dense sculpting mesh Append makes by default.
     ImGui::AlignTextToFramePadding();
@@ -918,40 +931,62 @@ void App::drawPrimitiveSection() {
     if (ImGui::Button(tr("Dense"), ImVec2(presetW, 0))) runCommand("part_primitive", {{"preset", std::string("dense")}});
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("The dense mesh for sculpting"));
 
-    const bool sphere = spec.type == "sphere" || spec.type == "icosphere";
-    const bool cells = spec.type == "cube" || spec.type == "plane" || spec.type == "quadsphere";
-    ImGui::SetNextItemWidth(-1);
-    tray::SliderInt("##prim_segments", &primEdit_.segments, sphere ? 0 : cells ? 1 : 3, sphere ? 6 : cells ? 256 : 128, tr(c.segmentsLabel));
-    if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    // The kind's own whole numbers first (teeth, sides, turns...), then the mesh's density, then its sizes; two to a
+    // row where there are two.
+    if (c.count) {
+        ImGui::SetNextItemWidth(c.count2 ? half : -1.0f);
+        tray::SliderInt("##prim_count", &primEdit_.count, c.countMin, c.countMax, tr(c.countLabel));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.count2) {
+        if (c.count) ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        tray::SliderInt("##prim_count2", &primEdit_.count2, c.count2Min, c.count2Max, tr(c.count2Label));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.segments) {
+        ImGui::SetNextItemWidth(-1);
+        tray::SliderInt("##prim_segments", &primEdit_.segments, c.segmentsMin, c.segmentsMax, tr(c.segmentsLabel));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
     if (c.rings) {
         ImGui::SetNextItemWidth(c.caps ? half : -1.0f);
-        tray::SliderInt("##prim_rings", &primEdit_.rings, spec.type == "torus" ? 3 : 1, 64, tr("Rings %d"));
+        tray::SliderInt("##prim_rings", &primEdit_.rings, c.ringsMin, c.ringsMax, tr(c.ringsLabel));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.caps) {
         if (c.rings) ImGui::SameLine();
         ImGui::SetNextItemWidth(-1);
-        tray::SliderInt("##prim_caps", &primEdit_.caps, 0, 8, tr("Cap rings %d"));
+        tray::SliderInt("##prim_caps", &primEdit_.caps, c.capsMin, 8, tr("Cap rings %d"));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("0: open ends; 1: a fan; more: rings of quads, then a fan"));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", c.capsMin > 0 ? tr("1: a fan; more: rings of quads, then a fan")
+                                                  : tr("0: open ends; 1: a fan; more: rings of quads, then a fan"));
+    }
+    if (c.quadCaps) {
         if (ui::Checkbox(tr("Quad caps"), &primEdit_.quadCaps)) apply();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Caps as an all-quad grid with no pole (segments become a multiple of 4)"));
     }
+    if (c.amount) {
+        ImGui::SetNextItemWidth(-1);
+        ui::SliderInside("##prim_amount", &primEdit_.amount, c.amountMin, c.amountMax, tr(c.amountLabel));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
     if (c.radius) {
         ImGui::SetNextItemWidth(c.radius2 ? half : -1.0f);
-        ui::SliderInside("##prim_radius", &primEdit_.radius, 0.02f, 1.0f, tr("Radius %.2f"));
+        ui::SliderInside("##prim_radius", &primEdit_.radius, c.radiusMin, 1.0f, tr(c.radiusLabel));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.radius2) {
         if (c.radius) ImGui::SameLine();
         ImGui::SetNextItemWidth(-1);
-        ui::SliderInside("##prim_radius2", &primEdit_.radius2, 0.0f, 1.0f, tr(c.radius2Label));
+        ui::SliderInside("##prim_radius2", &primEdit_.radius2, c.radius2Min, c.radius2Max, tr(c.radius2Label));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.height) {
         ImGui::SetNextItemWidth(-1);
-        ui::SliderInside("##prim_height", &primEdit_.height, 0.02f, 1.0f, tr("Height %.2f"));
+        ui::SliderInside("##prim_height", &primEdit_.height, c.heightMin, 1.0f, tr(c.heightLabel));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.axis) { // the shape's axis: up, or along X / Z (a wheel, an eye)

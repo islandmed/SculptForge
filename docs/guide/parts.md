@@ -65,6 +65,8 @@ Click **Append** and choose:
   wall), **Icosphere** or **Quad Sphere**: a new primitive placed beside the visible model (to the right, on +X), sized
   to about a third of the largest visible Part. Its settings stay editable for a while: see
   [Primitive settings](#primitive-settings) below.
+- **Rounded**, **Hard surface** and **Curves**: the shape pack, more primitives for blocking out (see
+  [Shape pack](#shape-pack) below).
 - **Low-poly (Polygon mode)**, the switch at the top of the menu: on, new primitives come as low-poly cages (a
   12-segment, 1-ring cylinder, a 1-cell cube, a 4-cell plane), the clean quads polygon modelling starts from. Off (the
   default), they are the dense meshes for sculpting, as always. A saved preference; the settings below switch either way.
@@ -112,6 +114,37 @@ the edit and it is back. The settings are saved in the project.
 Every primitive is a clean quad mesh (triangles only in the fan of a cap or at a pole), closed, with one face group
 per part: bottom cap, side, top cap. From a script: `part_append type=cylinder low_poly=true segments=12 rings=2
 caps=1 axis=z`, then `part_primitive segments=16 quad_caps=true`; `part_primitive info=true` reports the settings.
+
+### Shape pack
+
+Eighteen more primitives, in three sections of the **Append** menu. They work like the ones above: placed beside the
+model, their settings editable under the Parts buttons until you sculpt them, **Low-poly** or **Dense**, any **Axis**.
+
+| Section | Shape | Its own settings |
+|---|---|---|
+| **Rounded** | **Rounded Box** | **Bevel** (how round its edges and corners are), **Bevel steps**, **Cells**, **Depth**, **Height** |
+| | **Rounded Cylinder** | **Bevel** and **Bevel steps** on both rims, with the cylinder's settings |
+| | **Dome** | A half sphere on a flat base: **Radius**, **Height** (lower for a shallow dome) |
+| | **Bowl** | A hollow half sphere: **Wall** thickness, **Radius**, **Height** |
+| | **Egg** | **Taper** (how much fuller one end is), **Radius**, **Height** |
+| **Hard surface** | **Tapered Box** | **Top size** (the top's size against the bottom's: low for a pyramid-like block), **Depth**, **Height** |
+| | **Prism** | **Sides** (3 to 12), **Hole** (a hex nut, with 6 sides and a hole), **Cells** per side |
+| | **Star** | **Points**, **Inner radius**, **Height** |
+| | **Gear** | **Teeth**, **Tooth depth**, **Hole**, **Height** |
+| | **Arch** | **Inner radius**, **Legs** (straight sides below the curve), **Depth**, **Cells** across |
+| | **Stairs** | **Steps**, **Width**, **Height** |
+| | **I-Beam**, **L-Beam**, **U-Channel** | Beam profiles along their length: **Thickness**, **Width**, **Height** |
+| **Curves** | **Threaded Rod** | **Turns** of the thread, **Thread depth**, **Radius**, **Height** |
+| | **Coil** | A spring: **Turns**, **Wire radius**, **Radius**, **Height** |
+| | **Knot** | A tube looped round and through itself: **Loops**, **Twists**, **Tube radius** |
+| | **Chain Link** | **Wire radius**, **Width**, **Length** |
+
+Every one is closed and faces outwards, in quads but for the fans at a pole or the middle of a cap, with a face group
+per logical part (a box's sides and its rounding, a gear's faces, teeth and hole, a staircase's treads and risers), so
+**Mask by face group** and the Polygon tools find them. Box, beam and stair shapes take **Cells** for their density;
+round ones **Segments** and **Rings**. From a script: `part_append type=gear count=24 amount=0.2`, then
+`part_primitive count=32` (`count` is the shape's whole number, `count2` a knot's twists, `amount` its fraction:
+bevel, top size, taper, wall, tooth or thread depth, legs, thickness).
 
 ### Creature bones
 

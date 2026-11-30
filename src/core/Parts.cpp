@@ -794,7 +794,7 @@ void registerPartCommands(CommandRegistry& reg) {
     reg.add({"part_append",
              "Add a new Part: a primitive (sphere, cube, plane) placed beside the visible model, or a model file. "
              "It becomes the active Part.",
-             {{"type", T::String, "'sphere' (default), 'cube', 'plane', 'cylinder', 'cone', 'torus', 'capsule', 'pipe', 'icosphere' or 'quadsphere'.", false},
+             {{"type", T::String, "'sphere' (default), 'cube', 'plane', 'cylinder', 'cone', 'torus', 'capsule', 'pipe', 'icosphere', 'quadsphere', or the shape pack: 'roundedbox', 'roundedcylinder', 'dome', 'bowl', 'egg', 'taperedbox', 'prism', 'star', 'gear', 'arch', 'stairs', 'ibeam', 'angle', 'channel', 'thread', 'coil', 'knot', 'link'.", false},
               {"path", T::String, "Model file to append instead of a primitive (.obj, .glb, .fbx, .ply, .stl, .usd...).", false},
               {"unit", T::String, "Unit of the numbers in an STL, OBJ or PLY file (mm, cm, m, in), as open's.", false},
               {"name", T::String, "Name for the new Part.", false},
@@ -807,6 +807,9 @@ void registerPartCommands(CommandRegistry& reg) {
               {"radius", T::Number, "As a fraction of half the size (0.02-1).", false},
               {"radius2", T::Number, "Cone: top radius; torus: tube radius; pipe: inner radius.", false},
               {"height", T::Number, "As a fraction of the size (0.02-1).", false},
+              {"count", T::Number, "The shape pack's whole number (teeth, sides, turns, steps...; part_primitive lists them).", false},
+              {"count2", T::Number, "Knot: twists.", false},
+              {"amount", T::Number, "The shape pack's fraction (bevel, tooth depth, thickness...; part_primitive lists them).", false},
               {"axis", T::String, "The shape's axis: y (up, the default), x or z.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  Mesh m;
@@ -840,7 +843,9 @@ void registerPartCommands(CommandRegistry& reg) {
                      const std::string type = argString(a, "type", "sphere");
                      if (!isPrimitiveType(type))
                          return {false, "Unknown primitive '" + type +
-                                            "' (sphere, cube, plane, cylinder, cone, torus, capsule, pipe, icosphere, quadsphere)"};
+                                            "' (sphere, cube, plane, cylinder, cone, torus, capsule, pipe, icosphere, quadsphere, "
+                                            "roundedbox, roundedcylinder, dome, bowl, egg, taperedbox, prism, star, gear, arch, "
+                                            "stairs, ibeam, angle, channel, thread, coil, knot, link)"};
                      // Sized from the largest visible Part (so repeated appends neither grow nor shrink),
                      // placed beside everything shown.
                      const AABB scene = doc.visibleBounds();
@@ -864,6 +869,9 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (a.contains("radius")) s.radius = float(argNumber(a, "radius", s.radius));
                      if (a.contains("radius2")) s.radius2 = float(argNumber(a, "radius2", s.radius2));
                      if (a.contains("height")) s.height = float(argNumber(a, "height", s.height));
+                     if (a.contains("count")) s.count = int(std::lround(argNumber(a, "count", s.count)));
+                     if (a.contains("count2")) s.count2 = int(std::lround(argNumber(a, "count2", s.count2)));
+                     if (a.contains("amount")) s.amount = float(argNumber(a, "amount", s.amount));
                      if (a.contains("axis")) {
                          const std::string ax = argString(a, "axis", "y");
                          if (ax != "x" && ax != "y" && ax != "z") return {false, "axis must be x, y or z"};
@@ -879,6 +887,8 @@ void registerPartCommands(CommandRegistry& reg) {
                      name = type;
                      if (!name.empty()) name[0] = char(std::toupper(static_cast<unsigned char>(name[0])));
                      if (type == "quadsphere") name = "QuadSphere";
+                     const std::vector<std::string>& firstTen = primitiveGroups().front().types;
+                     if (std::find(firstTen.begin(), firstTen.end(), type) == firstTen.end()) name = primitiveLabel(type); // the pack: "Rounded Box"...
                  }
                  if (a.contains("name")) name = argString(a, "name");
                  const size_t tris = m.triangleCount();
