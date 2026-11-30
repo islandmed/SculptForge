@@ -32,6 +32,7 @@ key ctrl+z
 expect_value triangles == $before
 
 # Quick Remesh (Shift+R).
+click "Quick Remesh##remesh.quick"
 key shift+r
 wait_idle 120
 expect_status Quick Remesh: remeshed
@@ -44,3 +45,4 @@ shot quick_remesh_below
 camera 0 0
 key ctrl+z
 expect_value triangles == $before
+click "Quick Remesh##remesh.quick"

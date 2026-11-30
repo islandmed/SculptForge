@@ -221,7 +221,7 @@
     "invertTwist": false,
     "keyNavSpeed": 1,
     "twoKeyWindow": 0.400000006,
-    "quickRemesh": true,
+    "quickRemesh": false,
     "remeshAfterStroke": false,
     "alongNormal": "invert_key",
     "connectedOnly": false,

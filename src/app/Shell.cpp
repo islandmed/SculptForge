@@ -804,7 +804,7 @@ void App::registerShellActions() {
     // Quick Remesh (#121): Shift+R, and N held while clicking or dragging on the background (quickRemeshDragDown).
     // Neither key is taken in any input style (Input.cpp applyInputStyle).
     add({"geometry.quick_remesh", "Quick Remesh", nullptr,
-         "Remesh the active Part at the Voxel Remesh resolution, in the background (on by default; Tool > Remesh > Quick Remesh switches it).",
+         "Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
          "Tool > Remesh", "Shift+R", "",
          [this] {
              if (quickRemeshOn() || quickMenu_.open) quickRemesh(RemeshTrigger::Quick); // (the Quick Menu's button always works)
@@ -813,8 +813,8 @@ void App::registerShellActions() {
          nullptr, nullptr});
     add({"geometry.quick_remesh_drag", "Quick Remesh (hold and drag)", nullptr,
          "Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh "
-         "only the stretched triangles under the brush at the Part's detail (on by default; Tool > Remesh > Quick Remesh "
-         "switches it).",
+         "only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in "
+         "Classic; Tool > Remesh > Quick Remesh switches it).",
          "Tool > Remesh", "N", "",
          [this] {
              const std::string key = actions_.shortcutText("geometry.quick_remesh_drag");
