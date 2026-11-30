@@ -890,7 +890,9 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             paintMode_ = benchPaint;
             if (benchFaceGroup) {
                 setFaceGroupMode(true);
-                renderSettings_.showFaceGroups = false; // (the colours are a shading cost of their own: measure the brush)
+                // The colours stay on, as the brush leaves them for a user; SF_BENCH_GROUPS_OFF=1 hides them (their shading is
+                // a cost of its own: that run measures the brush alone).
+                if (const char* off = std::getenv("SF_BENCH_GROUPS_OFF"); off && off[0] == '1') renderSettings_.showFaceGroups = false;
             } else {
                 leaveFaceGroup();
             }
