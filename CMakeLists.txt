@@ -1557,6 +1557,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
     sculptforge_ui_test(part_array_1440 part_array --size 1440x900) # Parts > Array: radial, linear, grid; Apply, Merge
     sculptforge_ui_test(part_array_2880 part_array --size 2880x1800)
+    sculptforge_ui_test(glass_array_1440 glass_array --size 1440x900) # an arrayed glass Part: every copy draws as glass
+    sculptforge_ui_test(glass_array_2880 glass_array --size 2880x1800)
     sculptforge_ui_test(primitives_pack_1440 primitives_pack --size 1440x900) # the shape pack: each kind, its icon, its settings
     sculptforge_ui_test(primitives_pack_2880 primitives_pack --size 2880x1800)
     sculptforge_ui_test(append_at_origin_1440 append_at_origin --size 1440x900) # Parts > Append > Place at origin

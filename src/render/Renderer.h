@@ -316,6 +316,7 @@ public:
     // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
     // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
     bool glassDrawn() const { return glassDrawnLast_; }
+    int glassItemsDrawn() const { return glassItemsLast_; } // (draws of glass last frame: an array's copies count each)
     bool glassThickness() const { return backDepthReady_; }
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
@@ -864,6 +865,7 @@ private:
     int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
     bool backDepthReady_ = false;
     bool glassDrawnLast_ = false;
+    int glassItemsLast_ = 0;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order

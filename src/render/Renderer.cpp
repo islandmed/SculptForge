@@ -4381,6 +4381,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     }
     if (!thumbnailPass_) { // (a Part thumbnail's draw has no glass: it must not end the view's)
         glassDrawnLast_ = !glassItems.empty();
+        glassItemsLast_ = int(glassItems.size());
         if (glassItems.empty() && backDepthTex_) freeBackDepth(); // (no glass: nothing of it stays in memory)
     }
     for (const DrawItem& item : drawList_)
