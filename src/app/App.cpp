@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
@@ -2490,6 +2491,8 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         if (previewLod_ < 0 && pick(x, y, hit)) {
             if (maskMod) beginMaskStroke(x, y);
+            else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
+            else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
             else beginStroke(x, y, hit);
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
         } else if (blenderStyle()) {
@@ -2974,6 +2977,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Quad Remesh Guides off";
         return;
     }
+    if (key == SDLK_ESCAPE && faceGroupMode_ && drag_ != Drag::Stroke) { // the Face group brush off (PanelFaceGroupBrush.cpp)
+        leaveFaceGroup();
+        status_ = "Face group brush off";
+        return;
+    }
     if (key == SDLK_ESCAPE && polyMode_ && drag_ == Drag::None) { // Polygon mode off (PanelPolygon.cpp)
         setPolyMode(false);
         return;
@@ -3285,11 +3293,11 @@ void App::strokeTo(float x, float y) {
         x = lazy.x;
         y = lazy.y;
     }
-    if (strokeType_ == StrokeType::DragRect && !strokeMask_) { // mask strokes paint dots
+    if (strokeType_ == StrokeType::DragRect && !strokeMask_ && !strokeFaceGroup_) { // mask and face group strokes paint dots
         dragRectTo(x, y);
         return;
     }
-    if (strokeType_ == StrokeType::DragDot && !strokeMask_) {
+    if (strokeType_ == StrokeType::DragDot && !strokeMask_ && !strokeFaceGroup_) {
         dragDotTo(x, y);
         return;
     }
@@ -3536,6 +3544,10 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
         doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
         return;
     }
+    if (st.faceGroup) { // the Face group brush (PanelFaceGroupBrush.cpp); invert (Alt) takes the group's border back
+        faceGroupDab(doc_.sculptor, doc_.mesh, doc_.bvh, p, st.faceGroupId, st.invert, st.symmetry);
+        return;
+    }
     p.alpha = st.alpha;
     // Alpha options (#76): the fixed angle, the jitter and (Follow stroke direction) Blender's Rake, on top of
     // Spray's own turn. Custom and Community brushes get them too: dabRecipe turns their alpha by alphaUp.
@@ -3610,7 +3622,7 @@ void App::endStroke() {
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
     doc_.sculptor.microBaseFuse = false;
-    if (stampPlaced_ && !strokeMask_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
+    if (stampPlaced_ && !strokeMask_ && !strokeFaceGroup_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;
         if (strokeType_ == StrokeType::DragRect) dragRectTo(stampCursor_.x, stampCursor_.y, true);
         else if (strokeType_ == StrokeType::DragDot) dragDotTo(stampCursor_.x, stampCursor_.y, true);
@@ -4159,6 +4171,7 @@ void App::drawUi() {
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
     drawGizmo(); // Transform gizmo handles and panel (Gizmo.cpp)
     drawQRemeshGuides(); // QRemesh Guides curves (PanelRetopo.cpp)
+    syncFaceGroupMode(); // (a brush picked another way leaves the Face group brush)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)
     drawPolyOverlay();   // Polygon mode: the selected points / edges / faces (PanelPolygon.cpp)
     drawFromMaskPreview(); // the faces From Mask would take, while its button is hovered (PanelFaceGroups.cpp)
@@ -4167,7 +4180,7 @@ void App::drawUi() {
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
-    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, guidesMode_ ? 1 : 0};
+    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};
     if (brushNow != drawModesBrush_) {
         if (drawModesBrush_[0] >= 0 && drag_ != Drag::Tube && drag_ != Drag::Insert) leaveDrawModesStatus();
         drawModesBrush_ = brushNow;
@@ -5701,7 +5714,10 @@ void App::drawBrushCursor() {
                 : shownBrush == BrushType::Smooth    ? IM_COL32(120, 200, 255, 200)
                 : inverted                         ? IM_COL32(255, 110, 110, 200)
                                                    : IM_COL32(255, 190, 120, 200);
-    if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
+    if (!masking && faceGroupMode_) { // Face group brush: ring in the group's colour (the next group's, or the picked one)
+        const glm::vec3 gc = linearToSrgb(facegroupColor(drag_ == Drag::Stroke && strokeFaceGroup_ ? strokeFaceGroupId_ : faceGroupShown()));
+        col = ImGui::GetColorU32(ImVec4(gc.x, gc.y, gc.z, 0.95f));
+    } else if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
         const glm::vec3 pc = linearToSrgb(inverted ? glm::vec3(1.0f) : doc_.paintColor);
         col = ImGui::GetColorU32(ImVec4(pc.x, pc.y, pc.z, 0.9f));
     }

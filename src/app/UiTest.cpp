@@ -62,6 +62,7 @@
 //   expect_popup_keys sub|smooth|mask|select KEYS  the keys the stroke popup's tile shows, e.g. expect_popup_keys sub Ctrl
 //   camera YAW PITCH         set the view's angles in degrees (0 0 = the front view), e.g. for guide screenshots
 //   brush_size PX            set Size (the brush radius, screen pixels)
+//   facegroup_pick N         the Face group brush paints with group N from now on (as Shift+click on it)
 //   reset_sliders            Size, Intensity, Colour intensity and Falloff back to their defaults
 //   zoom FACTOR / look X Y Z  move the camera FACTOR times closer / turn it about (and look at) the point X Y Z
 //   hide_ui 0|1              hide (1) or show (0) every panel and bar: the viewport alone, for clips and beauty shots
@@ -499,6 +500,7 @@
 #include "core/CloseHoles.h"
 #include "core/FaceGroups.h"
 #include "core/ListSort.h"
+#include "core/UploadOrder.h"
 #include "core/Micro.h"
 #include "core/LitSphere.h"
 #include "core/PolyOps.h"
@@ -970,6 +972,17 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "guides_mode") return app_.guidesMode_ ? 1.0 : 0.0;
+    if (name == "facegroup_mode") return app_.faceGroupMode_ ? 1.0 : 0.0; // the Face group brush (PanelFaceGroupBrush.cpp)
+    if (name == "facegroup_current") return double(app_.faceGroupCurrent_); // the picked group, or the one the last stroke made
+    if (name == "facegroup_shown") return double(app_.faceGroupShown()); // the group the next stroke paints (the brush card's colour)
+    if (name == "facegroup_new_per_stroke") return app_.faceGroupNewPerStroke_ ? 1.0 : 0.0;
+    if (name == "group_errors") // the active Part's group buffer on the GPU against its face groups (Renderer::groupErrors)
+        return double(app_.renderer_.groupErrors(app_.doc_.parts[size_t(app_.doc_.activePart)].id, app_.displayedMesh()));
+    if (name == "face_uploads") return double(app_.renderer_.faceUploads(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    if (name == "group_bits") return double(app_.renderer_.groupBits(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    if (name == "group_updates") return double(app_.renderer_.groupUpdates(app_.doc_.parts[size_t(app_.doc_.activePart)].id));
+    if (name == "triangles_mod_chunk") return double(app_.doc_.mesh.triangleCount() % UploadOrder::kChunkTriangles);
+    if (name == "facegroup_of_triangle_0") return double(app_.doc_.mesh.facegroupAt(0));
     if (name == "edges_mode") return app_.edgesMode_ ? 1.0 : 0.0; // Geometry > Edges (PanelEdges.cpp)
     if (name == "edges_selected") return double(app_.doc_.edgeSelection.count);
     if (name == "edges_total") return app_.doc_.edgeSelection.topo ? double(app_.doc_.edgeSelection.topo->edgeCount()) : 0.0;
@@ -2592,7 +2605,7 @@ enum class StepVerb { None,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
-    Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
+    Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
@@ -2647,6 +2660,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi},
         {"camera_distance", StepVerb::CameraDistance},
         {"brush_size", StepVerb::BrushSize},
+        {"facegroup_pick", StepVerb::FaceGroupPick},
         {"reset_sliders", StepVerb::ResetSliders},
         {"look", StepVerb::Look},
         {"drop", StepVerb::Drop},
@@ -4040,6 +4054,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::BrushSize: { // brush_size PX: Size (the brush radius in screen pixels), as the S slider
         if (!need(1)) return false;
         run([this, px = num(1, 50)] { app_.radiusPx_ = std::clamp(float(px), 2.0f, 800.0f); });
+        wait(0.05f);
+        break;
+    }
+    case StepVerb::FaceGroupPick: { // facegroup_pick N: the Face group brush paints with group N (as Shift+click on it would)
+        if (!need(1)) return false;
+        run([this, n = num(1, 1)] { app_.pickFaceGroup(uint32_t(std::max(0.0, double(n)))); });
         wait(0.05f);
         break;
     }
@@ -6420,7 +6440,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click", "double_click", "right_click", "hover", "hover_model", "hover_window", "type", "type_here", "key", "key_down",
                 "key_up", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
                 "click_part", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
-                "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "reset_sliders", "look",
+                "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};

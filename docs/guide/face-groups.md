@@ -53,6 +53,26 @@ Each button is one undo step.
 3. Click **From mask**.
 4. <kbd>Ctrl</kbd> + drag on the background to clear the mask.
 
+## Paint face groups with a brush
+
+The **Face Group** brush gives the triangles under the brush a face group, so you draw a region instead of building
+it from a mask. Pick **Face Group** in the brush picker (<kbd>B</kbd>), in **Tool > Face Groups**, or on the bottom
+shelf, then drag over the model. The face group colours turn on, and the brush card and the ring show the colour of
+the group the next stroke makes.
+
+| Gesture | What it does |
+|---|---|
+| Drag | A new group each stroke: the triangles under the brush join it (the default). |
+| <kbd>Shift</kbd>+click a group, or <kbd>C</kbd> over it | Pick that group: strokes now paint with it, so you can add to a group or give an area back to it. **New group each stroke** in **Tool > Face Groups** starts new groups again. |
+| <kbd>Alt</kbd>+drag | Take back the group you press on: its triangles under the brush go to the neighbouring group, so dragging along a border moves it. |
+| <kbd>Esc</kbd>, or any other brush | Leave the brush; strokes sculpt again. |
+
+A triangle joins when any part of it is inside the brush circle. The brush follows the mask (a triangle whose corners
+average half masked or more stays as it was), hidden parts, symmetry (the mirror gets the same group) and **Front
+faces only**. It works with **Dynamic** on (the new triangles of a later sculpt inherit the group) and on a micro
+level (it groups the base triangles under the cursor). Each stroke is one undo step. **Size** sets the brush radius;
+**Intensity** does not apply.
+
 ## Hide and show parts
 
 Visibility is the main reason to have face groups: hide what is in the way, sculpt what's left, then show
@@ -154,8 +174,7 @@ id, for example `isolate_facegroup group=3`, which you can reuse in scripts.
 sculptforge-cli -c 'open path=robot.obj; face group_by_connectivity; part_split_groups; save_project path=robot.sfproj'
 ```
 
-> **Not yet:** a face group paint brush, Group Front, face groups from UV islands or Vertex Paint, and
-> face group-based crease edges are not available yet.
+> **Not yet:** Group Front, face groups from Vertex Paint, and face group-based crease edges are not available yet.
 
 ## See also
 

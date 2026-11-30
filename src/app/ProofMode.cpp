@@ -383,6 +383,7 @@ struct PhaseResult {
     float radiusPx = 0;
     int gizmo = 0; // a Gizmo drag (PhaseSpec::gizmo)
     double seconds = 0, pathPx = 0, releaseMs = 0; // releaseMs: lifting the pen (the dabs still queued, the undo step)
+    uint64_t faceUploads = 0, faceUploadsFrom = 0; // the per-triangle data's uploads during the phase (a stroke should send none)
     double releaseDoneMs = 0; // until the stroke has ended (predictive strokes: the solver thread's last dabs on screen)
     std::vector<double> releaseFrames[7]; // the frames from pen-up to then: frame ms, then by part as split
     // releaseDoneMs in two: its end work (the flush of the draft normals, the upload's packing, finishStrokeNow: work
@@ -829,6 +830,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         SizeResult& r = p.results.back();
         r.phases.push_back({});
         r.phases.back().name = spec.name;
+        r.phases.back().faceUploadsFrom = renderer_.faceUploads(doc_.parts[size_t(doc_.activePart)].id);
         r.phases.back().radiusPx = spec.wholeView ? 0.5f * std::min(c.w, c.h) : spec.radiusPx;
         r.phases.back().gizmo = spec.gizmo;
         if (spec.radiusPx > 0) r.phases.back().brush = proofBrushName(spec.brush);
@@ -869,6 +871,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         if (spec.radiusPx > 0) {
             brush_ = spec.brush;
             doc_.activeBrush = -1;
+            bool benchPaint = false, benchFaceGroup = false;
             // SF_BENCH_BRUSH=Flatten (a built-in brush) or =CrispFlatten (a custom or pack brush, spaces and case
             // ignored): the Clay phases sculpt with it instead, to measure one brush against another (BASE_ENV and
             // SHA_ENV in bench.sh).
@@ -879,7 +882,9 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     return t;
                 };
                 BrushType t;
-                if (brushFromName(bb, t)) brush_ = t;
+                if (key(bb) == "paint") benchPaint = true; // (=Paint: the Paint brush; =FaceGroup: the Face group brush)
+                else if (key(bb) == "facegroup") benchFaceGroup = true;
+                else if (brushFromName(bb, t)) brush_ = t;
                 else
                     for (size_t i = 0; i < doc_.brushes.size(); ++i)
                         if (key(doc_.brushes[i].name) == key(bb)) doc_.activeBrush = int(i);
@@ -887,7 +892,15 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                     std::fprintf(stderr, "bench brush: %s\n", doc_.activeBrush >= 0 ? doc_.brushes[doc_.activeBrush].name.c_str()
                                                                                    : brushName(brush_));
             }
-            paintMode_ = false;
+            paintMode_ = benchPaint;
+            if (benchFaceGroup) {
+                setFaceGroupMode(true);
+                // The colours stay on, as the brush leaves them for a user; SF_BENCH_GROUPS_OFF=1 hides them (their shading is
+                // a cost of its own: that run measures the brush alone).
+                if (const char* off = std::getenv("SF_BENCH_GROUPS_OFF"); off && off[0] == '1') renderSettings_.showFaceGroups = false;
+            } else {
+                leaveFaceGroup();
+            }
             radiusPx_ = r.phases.back().radiusPx;
             strength_ = spec.strength;
             p.cx = c.x + c.w * 0.5f;
@@ -1121,6 +1134,13 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             r.shadedSeconds = now - p.buildStart;
             r.loadedRamBytes = residentBytes();
         }
+        // SF_BENCH_BRUSH=FaceGroup: the groups' array and first upload are the brush pick's (prepareFaceGroups), not a stroke frame's.
+        if (const char* bb = std::getenv("SF_BENCH_BRUSH"); bb && *bb) {
+            std::string k = bb;
+            std::erase_if(k, [](char ch) { return ch == ' '; });
+            for (char& ch : k) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            if (k == "facegroup") prepareFaceGroups();
+        }
         if (now - p.stageStart > 1.0 && !backgroundBusy() && !shading) beginPhase();
         break;
     }
@@ -1135,6 +1155,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
             if (doc_.sculptor.strokeActive()) break;
             p.releasing = false;
             ph.releaseDoneMs = (nowSeconds() - p.releaseAt) * 1000.0;
+            ph.faceUploads = renderer_.faceUploads(doc_.parts[size_t(doc_.activePart)].id) - ph.faceUploadsFrom;
             ph.finalizeCount = strokeFinalizeCount_;
             if (strokeEndWorkMs_ > 0.0) {
                 ph.releaseEndMs = std::min(strokeEndWorkMs_, ph.releaseDoneMs);
@@ -1378,6 +1399,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
                 if (!ph.brush.empty()) j.set("brush", ph.brush);
                 if (ph.radiusPx > 0) j.set("brush_radius_px", double(ph.radiusPx));
                 j.set("worst_stall_ms", std::round(worstStallMs(ph.frameMs, ph.releaseMs) * 10) / 10);
+                if (ph.radiusPx > 0) j.set("face_uploads", double(ph.faceUploads));
                 j.set("seconds", std::round(ph.seconds * 100) / 100);
                 j.set("frames", double(ph.frameMs.size()));
                 if (ph.catchUpSeconds > 0) j.set("catch_up_s", std::round(ph.catchUpSeconds * 100) / 100);
