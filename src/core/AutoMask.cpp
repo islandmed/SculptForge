@@ -23,37 +23,57 @@ float smooth01(float lo, float hi, float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-// The Cavity reading of `v`: vertexConcavity averaged over the surface within kCavityReach of its mean edge around it,
-// weighted (1 - d / reach)^2 (found through up to eight edge rings). One vertex's own reading flips within an edge or two
-// across a crease and follows the triangles' layout there: a stroke took it as a row of teeth along each crease edge.
-constexpr float kCavityReach = 6.0f;
-float areaConcavity(const Mesh& mesh, uint32_t v) {
-    thread_local std::vector<uint32_t> seen;
-    const glm::vec3 p = mesh.positions[v];
-    float edge = 0.0f;
-    int count = 0;
-    for (uint32_t u : mesh.neighbors(v)) edge += glm::distance(p, mesh.positions[u]), ++count;
-    if (!count || edge <= 0.0f) return vertexConcavity(mesh, v);
-    const float reach = kCavityReach * edge / float(count);
-    seen.assign(1, v);
-    size_t ringStart = 0;
-    for (int hop = 0; hop < 8; ++hop) {
-        const size_t ringEnd = seen.size();
+// The Cavity reading of the vertices of `verts` this stroke has not read yet: vertexConcavity blurred kCavityPasses times
+// (half a vertex's own, half its ring's mean), about 2 edges of reach. One vertex's own reading flips within an edge or two
+// across a crease and follows the triangles' layout there (a stroke took it as a row of teeth along each crease edge). The
+// blur runs over those vertices and kCavityPasses edge rings round them, so each reading is the whole mesh's blur there,
+// the same whichever dab reaches it first (a blur over a dab's own vertices changed from dab to dab: stripes).
+constexpr int kCavityPasses = 16;
+void readCavity(const Mesh& mesh, std::span<const uint32_t> verts, AutoMaskStroke& st) {
+    const size_t n = mesh.vertexCount();
+    if (st.cavityStamp.size() < n) st.cavityStamp.resize(n, 0u);
+    if (st.bandStamp.size() < n) st.bandStamp.resize(n, 0u), st.bandSlot.resize(n);
+    if (++st.bandEpoch == 0) {
+        std::fill(st.bandStamp.begin(), st.bandStamp.end(), 0u);
+        st.bandEpoch = 1;
+    }
+    std::vector<uint32_t>& band = st.band;
+    band.clear();
+    const auto add = [&](uint32_t v) {
+        st.bandStamp[v] = st.bandEpoch;
+        st.bandSlot[v] = uint32_t(band.size());
+        band.push_back(v);
+    };
+    for (uint32_t v : verts)
+        if (st.cavityStamp[v] != st.epoch && st.bandStamp[v] != st.bandEpoch) add(v);
+    const size_t fresh = band.size();
+    if (!fresh) return;
+    size_t ringStart = 0; // (the margin: kCavityPasses rings round them)
+    for (int ring = 0; ring < kCavityPasses; ++ring) {
+        const size_t ringEnd = band.size();
         for (size_t i = ringStart; i < ringEnd; ++i)
-            for (uint32_t u : mesh.neighbors(seen[i]))
-                if (glm::distance(p, mesh.positions[u]) < reach && std::find(seen.begin(), seen.end(), u) == seen.end())
-                    seen.push_back(u);
+            for (uint32_t u : mesh.neighbors(band[i]))
+                if (st.bandStamp[u] != st.bandEpoch) add(u);
         ringStart = ringEnd;
-        if (ringStart == seen.size()) break;
     }
-    float sum = 0.0f, wsum = 0.0f;
-    for (uint32_t u : seen) {
-        const float t = 1.0f - glm::distance(p, mesh.positions[u]) / reach;
-        const float w = t * t;
-        sum += w * vertexConcavity(mesh, u);
-        wsum += w;
+    st.value.resize(band.size());
+    st.next.resize(band.size());
+    poolFor(band.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) st.value[i] = vertexConcavity(mesh, band[i]);
+    }, 16384);
+    for (int pass = 0; pass < kCavityPasses; ++pass) {
+        poolFor(band.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                float sum = 0.0f;
+                int count = 0;
+                for (uint32_t u : mesh.neighbors(band[i]))
+                    if (st.bandStamp[u] == st.bandEpoch) sum += st.value[st.bandSlot[u]], ++count;
+                st.next[i] = count ? 0.5f * st.value[i] + 0.5f * sum / float(count) : st.value[i];
+            }
+        }, 16384);
+        st.value.swap(st.next);
     }
-    return wsum > 0.0f ? sum / wsum : vertexConcavity(mesh, v);
+    for (size_t i = 0; i < fresh; ++i) st.cavity[band[i]] = st.value[i], st.cavityStamp[band[i]] = st.epoch;
 }
 
 } // namespace
@@ -63,6 +83,7 @@ const char* autoMaskId(AutoMask::Kind k) { return kIds[int(k)]; }
 void AutoMaskStroke::begin() {
     if (++epoch == 0) {
         std::fill(stamp.begin(), stamp.end(), 0u);
+        std::fill(cavityStamp.begin(), cavityStamp.end(), 0u);
         epoch = 1;
     }
 }
@@ -159,6 +180,7 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
             stroke.cavity.resize(n);
         }
     }
+    if (normals && on(AutoMask::Cavity)) readCavity(mesh, verts, stroke);
     const float viewLo = std::cos(glm::radians(am.viewAngle)), viewHi = std::cos(glm::radians(am.viewAngle * 0.5f));
     const auto shaped = [&](AutoMask::Kind k, float raw) {
         const AutoMaskChannel& c = am.channel[k];
@@ -172,7 +194,6 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
             if (byNormal && stroke.stamp[v] != stroke.epoch) {
                 stroke.stamp[v] = stroke.epoch;
                 stroke.normal[v] = mesh.normals[v];
-                stroke.cavity[v] = std::numeric_limits<float>::quiet_NaN();
             }
             if (byNormal && (on(AutoMask::Backface) || on(AutoMask::ViewAngle))) {
                 const float c = glm::dot(stroke.normal[v], toView);
@@ -180,8 +201,7 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
                 if (on(AutoMask::ViewAngle)) w *= shaped(AutoMask::ViewAngle, smooth01(viewLo, viewHi, c));
             }
             if (byNormal && on(AutoMask::Cavity)) {
-                float& read = stroke.cavity[v];
-                if (std::isnan(read)) read = areaConcavity(mesh, v);
+                const float read = stroke.cavity[v];
                 const float c = read * (am.cavityInvert ? -6.0f : 6.0f); // (the recipe Cavity mask's scale)
                 w *= shaped(AutoMask::Cavity, std::clamp(c, 0.0f, 1.0f));
             }

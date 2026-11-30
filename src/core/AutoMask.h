@@ -48,14 +48,20 @@ struct AutoMask {
 };
 
 // What a stroke reads once per vertex, the first time one of its dabs reaches it: the normal (Back faces, View angle) and
-// the cavity reading (averaged over a few edges around it). Read again every dab, they follow what the
+// the cavity reading (blurred over a couple of edges around it). Read again every dab, they follow what the
 // stroke itself did: a crease Cavity let through deepens, reads deeper and takes more on the next dab, and a rim View
 // angle let through turns toward the view; both run away into spikes. begin() at every stroke.
 struct AutoMaskStroke {
     std::vector<uint32_t> stamp;
     std::vector<glm::vec3> normal;
-    std::vector<float> cavity; // (NaN: not read yet)
+    std::vector<float> cavity; // (read where cavityStamp holds epoch)
+    std::vector<uint32_t> cavityStamp;
     uint32_t epoch = 1;
+    // The Cavity reading's scratch: the vertices it blurs this dab (the new ones first, then the margin round them), each
+    // one's place among them (valid where bandStamp holds bandEpoch), and the blur's values.
+    std::vector<uint32_t> band, bandStamp, bandSlot;
+    uint32_t bandEpoch = 0;
+    std::vector<float> value, next;
     void begin();
 };
 
