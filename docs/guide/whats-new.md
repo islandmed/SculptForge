@@ -5,6 +5,49 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.14.6
+
+```features
+date: 2026-11-29
+tagline: Six new interface languages, pen drags that stay smooth on sliders and colour pickers, and Mirror for every Part.
+highlight: Six new interface languages: Italian, Brazilian Portuguese, French, German, Russian and Korean
+highlight: Slow pen and finger drags on sliders, the light ball and colour pickers work again
+highlight: Mirror can flip every visible Part together, and Transform with symmetry moves each side on its own
+highlight: No GitHub? A member key from the welcome mail turns membership asks off
+highlight: French and German interface
+title: Six new languages
+line: Edit > Preferences > Interface > Language now has Italian, Brazilian Portuguese, French, German, Russian and Korean. They are machine translations: native speakers are welcome to suggest better words in #testers on Discord or in an issue.
+action: guide:interface.md
+title: Member key
+line: Members without a GitHub account can paste the member key from their welcome mail under I'm already a member; it is checked on the computer, with nothing sent.
+action: guide:support.md
+```
+
+- **Six new interface languages**: Italian, Brazilian Portuguese, French, German, Russian and Korean, in **Edit >
+  Preferences > Interface > Language**; a computer set to one of them starts in it. They are machine translations, and
+  native speakers are welcome to review them (#testers on Discord, or an issue).
+- **Pen and touch**: slow drags on sliders, the light ball, the colour square and hue strip and the Vertex Paint wheel
+  work again, and a pen drag on a detached panel's scroll bar scrolls it.
+- **Symmetry**: Mirror can flip every visible Part together, so the Eyes follow the head; Transform with symmetry moves
+  each side on its own; symmetry follows a Part's turned axes.
+- **Wireframe** (Shift+F): layered Parts no longer flicker into each other.
+- **Member key**: paste the key from your welcome mail and membership asks stop on that computer. A membership appeal
+  now opens at start for anyone who isn't a member; one click closes it.
+- **Blender add-on**: Carry seams and UV maps keeps an object's seams and other UV maps when SculptForge remeshes it.
+- **Fixed**: quitting during a network request no longer crashes, and a faint cavity seam along cluster borders after a
+  stroke is gone. Damaged PNG, PLY splat, USDZ and project files open safely.
+- **Masking guide**: how to get a harder mask edge (lower Falloff, lasso or Sharpen), and that X symmetry mirrors mask
+  strokes.
+- **French and German**: the whole interface in **Français** and **Deutsch**, from **Edit > Preferences > Interface >
+  Language**; computers set to French or German start in it. A machine translation, native review welcome.
+- **Russian and Korean**: **Edit > Preferences > Interface > Language** has two more languages, machine translations
+  that native speakers are welcome to review. A computer set to Russian or Korean starts in them.
+- A membership appeal opens each time you start SculptForge (one click closes it; members never see it).
+- No GitHub? Paste the member key from your welcome mail and membership asks stop for good.
+- **Carry seams and UV maps** (Blender add-on): keep an object's seams and other UV maps when SculptForge remeshes it.
+- **Italiano and Português (Brasil)**: **Edit > Preferences > Interface > Language** has two more languages, machine
+  translations that native speakers are welcome to review. A computer set to Italian or Portuguese starts in them.
+
 ## Version 0.14.5
 
 ```features

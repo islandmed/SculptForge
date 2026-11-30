@@ -216,13 +216,19 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
 ## The item hook is off for users
 
 UI tests run with the item hook on (`ImGuiContext::TestEngineHookItems`, src/app/App.cpp: only recordings and tests; the hook
-functions in src/app/Demo.cpp collect each item's rectangle, label and status flags); a behaviour that depends on item info
-must be proven with the hook off (the `hooks_off_*` tests, tests/test_hooks_off.cpp with the harness tests/HooksOff.h: no window, an ImGui context with
-the hook off; add a case per guard), and production code never reads hook state (the T0 check `test_hook_guard`,
-tools/ci/check_test_hook.py: the Demo accessors, the variables the hook functions fill, `TestEngineHookItems`, and status flags
-ImGui gives only to the hook; it names file:line, and `--self-test` runs its fixtures). A guard needing a flag ImGui hands only to
-the hook gets it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastItemData` (as `Inputable`).
-(fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users.)
+functions in src/app/Demo.cpp collect each item's rectangle, label and status flags). The hook only RECORDS, for tests: it calls
+nothing of src/ that users run, and changes nothing in ImGui or the app. A feature users have is never fed by it. What users need of
+the items drawn (hover and focus rings, My Panel's left neighbour) comes from two always-on callbacks that cmake/Dependencies.cmake
+patches into ImGui (`ItemAdd` and the label of every widget's item info, one pointer test each; src/app/ItemNotes.h keeps the notes).
+A behaviour that depends on item info must be proven with the hook off (the `hooks_off_*` tests, tests/test_hooks_off.cpp with the
+harness tests/HooksOff.h: no window, an ImGui context with the hook off; add a case per guard), and the T0 check `test_hook_guard`
+(tools/ci/check_test_hook.py; it names file:line, and `--self-test` runs its fixtures) refuses: production code reading the Demo
+accessors, the variables the hook functions fill, `TestEngineHookItems`, or status flags ImGui gives only to the hook; and a hook
+function calling a src/ function users run (unless listed test-only with a reason) or reaching anything that changes ImGui or app
+state (an `ImGui::` call that is not a read, a write through the context). A guard needing a flag ImGui hands only to the hook gets
+it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastItemData` (as `Inputable`).
+(fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
+guard, the hover rings and My Panel's neighbour test had the same fault.)
 
 ## Modes and the monkey
 

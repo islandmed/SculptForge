@@ -1582,6 +1582,11 @@ constexpr Entry kSpanish[] = {
      "Refleja el lado + de la Pieza sobre el lado - en el eje elegido y suelda la costura en una sola malla estanca. "
      "Los grupos de caras y la pintura de vértices también pasan. Para conservar el otro lado, usa antes Simetría "
      "> Reflejar."},
+    {"Visible Parts", "Piezas visibles"},
+    {"Mirror flips only this Part, or every visible Part about the same plane so the Eyes follow the head.",
+     "Reflejar solo esta pieza, o todas las piezas visibles sobre el mismo plano para que los ojos sigan a la cabeza."},
+    {"Other Parts go with this one (Eyes, linked copies): pick Visible Parts to mirror them too.",
+     "Otras piezas van con esta (ojos, copias enlazadas): elige Piezas visibles para reflejarlas también."},
     {"Flip the Part across the chosen axis, through the origin (the plane symmetry and Make Symmetric use).", "Voltea la Pieza en el eje elegido, a través del origen (el plano que usan la simetría y Hacer simétrico)."},
     {"An axis Make Symmetric mirrors across (several: one after the other).", "Un eje en el que refleja Hacer simétrico (varios: uno tras otro)."},
     {"An axis Mirror flips along (several: one after the other).",
@@ -1879,10 +1884,12 @@ constexpr Entry kSpanish[] = {
      "Dónde está el gizmo: la rotación y el escalado giran alrededor de este punto. Sigue el centro de lo que se "
      "mueve hasta que lo colocas: Alt+arrastra el gizmo, Alt+clic en el modelo, A la superficie, o escríbelo aquí."},
     {"A soft joint for posing: the movement eases in over this distance from the masked part (a share of the Part's "
-     "size), so a hard mask edge bends smoothly instead of creasing. 0: the mask as it is.",
-     "Una articulación suave para posar: el movimiento entra poco a poco en esta distancia desde lo enmascarado (una "
-     "fracción del tamaño de la Pieza), para que un borde de máscara duro se doble suave en vez de hacer pliegue. 0: "
-     "la máscara tal cual."},
+     "size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of each free area, so a"
+     " small one still moves fully in its middle. 0: the mask as it is.",
+     "Una articulación suave para posar: el movimiento entra poco a poco en esta distancia desde lo enmascarado "
+     "(una fracción del tamaño de la Pieza), para que un borde de máscara duro se doble suave en vez de hacer "
+     "pliegue. Llega como máximo a la mitad de cada área libre, de modo que una pequeña se siga moviendo completamente "
+     "en su centro. 0: la máscara tal cual."},
     {"Distance to move along X, Y and Z (the gizmo's axes) when you press Apply.",
      "Distancia a mover en X, Y y Z (los ejes del gizmo) al pulsar Aplicar."},
     {"Degrees to turn about X, then Y, then Z (the gizmo's axes, through the pivot) when you press Apply.",
@@ -3923,6 +3930,9 @@ constexpr Entry kSpanish[] = {
      "Simetría radial: repite los trazos alrededor de un eje (Copias radiales copias, paleta Transformar)."},
     {"Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.",
      "Simetría local: refleja y gira los trazos sobre el centro de la Pieza activa en vez del origen del mundo."},
+    {"Reset local axes", "Restablecer ejes locales"},
+    {"Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its axes back to the world's X, Y and Z. One undo step.",
+     "La simetría local sigue la posición y el giro de la Pieza activa (girar la Pieza entera gira sus ejes): devuelve sus ejes a los X, Y y Z del mundo. Un paso de deshacer."},
     {"Browse, search and install brushes other sculptors shared.",
      "Explora, busca e instala pinceles que compartieron otros escultores."},
     {"Wire", "Malla"},
@@ -6605,6 +6615,52 @@ constexpr Entry kSpanish[] = {
      "Deshacer el último restablecimiento (Preferencias > Guardado y diseños) lo recupera, también tras reiniciar."},
     {"Replace your layout?",
      "¿Reemplazar tu diseño?"},
+    // The launch appeal (Support.h launchAppealCopy, PanelLaunchAppeal.cpp).
+    {"Help keep SculptForge going",
+     "Ayuda a mantener SculptForge en marcha"},
+    {"A small independent team builds it in the open. Members keep it going.",
+     "Un pequeño equipo independiente lo desarrolla en abierto. Los miembros lo mantienen en marcha."},
+    {"Free for everyone, funded by the people who use it.",
+     "Gratis para todos, financiado por quienes lo usan."},
+    {"Every release is free. Members make the next one possible.",
+     "Cada versión es gratuita. Los miembros hacen posible la siguiente."},
+    {"Early builds",
+     "Versiones preliminares"},
+    {"Monthly feature vote",
+     "Votación mensual de funciones"},
+    {"Requests built first",
+     "Prioridad para solicitudes"},
+    {"$5 a month or $48 a year",
+     "$5 al mes o $48 al año"},
+    {"Visit the shop",
+     "Visitar la tienda"},
+    {"Copy share link",
+     "Copiar enlace para compartir"},
+    {"Link copied",
+     "Enlace copiado"},
+    {"Share on X",
+     "Compartir en X"},
+    {"Share on Bluesky",
+     "Compartir en Bluesky"},
+    {"Can't pay right now? Sharing helps too.",
+     "¿No puedes pagar ahora? Compartir también ayuda."},
+    {"Closes this. It opens again the next time you start SculptForge.",
+     "Cierra esto. Se volverá a abrir la próxima vez que inicies SculptForge."},
+    {"A membership panel opens each time you start SculptForge. Members never see it: if you have joined, use I'm already a member.",
+     "Un panel de membresía se abre cada vez que inicias SculptForge. Los miembros nunca lo ven: si ya te has unido, usa Ya soy miembro."},
+    // The offline member key (PanelSupportCard.cpp drawMemberKeyField)
+    {"No GitHub? Paste your member key from the welcome mail:",
+     "¿No tienes GitHub? Pega tu clave de miembro del correo de bienvenida:"},
+    {"Use key",
+     "Usar clave"},
+    {"Thanks, %s!",
+     "¡Gracias, %s!"},
+    {"Thanks, %s! Your member key is on this computer: no membership asks show.",
+     "¡Gracias, %s! Tu clave de miembro está en este ordenador: no se muestran avisos de membresía."},
+    {"That key didn't work. Paste the whole key from the welcome mail, or reply to that mail.",
+     "Esa clave no funcionó. Pega la clave completa del correo de bienvenida o responde a ese correo."},
+    {"That key is dated after today: check this computer's date.",
+     "Esa clave tiene una fecha posterior a hoy: revisa la fecha de este ordenador."},
 };
 
 } // namespace

@@ -10,7 +10,8 @@
 //  - Make Symmetric (Tool > Geometry > Symmetry): the half on the + side of a plane through the origin
 //    is kept and mirrored onto the - side, and the seam welded into one watertight mesh. Triangles crossing the
 //    plane are cut on it; face groups, vertex paint, mask, UVs and sculpt layers are carried over.
-//  - Mirror (Tool > Reshape): flips the Part across a plane (normals stay outward).
+//  - Mirror (Tool > Reshape): flips the Part across a plane (normals stay outward); with parts = visible or all, every
+//    Part flips about the same plane in one undo step (the Eyes follow the head).
 #pragma once
 
 #include "core/Mesh.h"
@@ -22,6 +23,7 @@
 namespace sf {
 
 class CommandRegistry;
+struct Document;
 
 struct ExtractOptions {
     float thickness = 0.015f; // fraction of the Part's largest side; < 0 grows inward, 0 = a single surface
@@ -47,6 +49,11 @@ Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& e
 
 // The mesh flipped across the plane `axis` through `pivot` (winding reversed, so it stays outward-facing).
 Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot);
+
+// Whether Mirror should point out Visible Parts for the active Part (Tool > Geometry > Symmetry > Mirror shows a hint, the
+// default stays This Part): it has linked copies, shares a folder with another Part, or another visible Part sits inside
+// its bounds (the Eyes in a head, a helmet on it): flipping the head alone would leave those behind. False for a Part on its own.
+bool mirrorSuggestsVisibleParts(const Document& doc);
 
 // extract, extract_accept, extract_cancel, mirror_and_weld, mirror.
 void registerExtractMirrorCommands(CommandRegistry& registry);

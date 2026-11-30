@@ -21,30 +21,40 @@ Every release stays free for everyone. Bug-fix and security releases go out to e
 **Help > Support SculptForge...** opens [sculptforge.app/support.html](https://sculptforge.app/support.html) in your
 browser. That is all it does: payment happens on the website, never in the app.
 
-The small heart at the right of the top bar opens the same page, and so does **Become a member** on the membership card. Members see a small badge there instead.
+The small heart at the right of the top bar opens the same page, and so does **Become a member** on the membership appeal. Members see a small badge there instead.
 
-## The membership card
+## The membership appeal
 
-The first start shows the memberships once. **Edit > Preferences > Support > Show the memberships** shows them again.
+Each time you start SculptForge, a panel asks for help: why memberships matter, the price, **Become a member** (the
+membership page in your browser), **Visit the shop** and **Maybe later**. It waits until the welcome, What's New and the
+tour are closed, and never opens mid-stroke or while something runs.
+
+One click closes it: **Maybe later**, the **x** or **Esc**. Nothing waits and your work is never blocked. It doesn't
+come back until the next start.
+
+Under the buttons you can share SculptForge instead. The link button (**Copy share link**) puts a link to
+sculptforge.app on the clipboard. The X and Bluesky buttons (**Share on X**, **Share on Bluesky**) open a post in your
+browser, for you to edit, send or cancel.
+
+**Edit > Preferences > Support > Show the memberships** shows the memberships side by side.
 
 <details>
-<summary>When the small card comes, and how to stop it</summary>
+<summary>Who sees it, and how to stop it</summary>
 
-After the first start, a small card along the bottom of the canvas may come at a good moment. That is about 20
-minutes of sculpting, a Save Render, the first start after an update, or the monthly challenge results.
+Members never see it. **I'm already a member** signs in with GitHub (as member builds do) and hides it for good. If
+the sign-in doesn't go through (cancelled, or the account isn't on the member list yet), it stays away for 30 days.
 
-It also comes at a milestone: your 10th start, 10 hours of sculpting or your 100th save. These are counted on your
-computer only and never sent.
+No GitHub account? Your welcome mail has a **member key** (it starts with SFMK-). Click **I'm already a member**, paste
+the key into the field under the sign-in and click **Use key**: SculptForge thanks you by your member code and no
+membership ask shows again on that computer. The key is checked on your computer, with nothing sent, and it is also in
+**Edit > Preferences > Support**. If a key doesn't work, paste the whole key from the mail, or reply to that mail.
 
-It comes at most once a week and never mid-stroke. **Not now** waits a week; after the third, a month; after the
-sixth, it only comes with an update.
+It also stays away for half an hour after SculptForge closed unexpectedly, so you can get your work back first. The
+app counts nothing about it and sends nothing.
 
 After an update, **What's New** may end with one quiet line: SculptForge is free and stays free, and members get a say,
 their requests built first and their name in the credits. Its **Membership** link opens the membership page (never a
-checkout). It is that version's one note, so the card above does not also come; **Close** ends it. Members, Studio
-builds and builds with update checks off never see it.
-
-**I'm already a member** signs in with GitHub (as member builds do) and hides it for good.
+checkout); **Close** ends it. Members, Studio builds and builds with update checks off never see it.
 
 </details>
 

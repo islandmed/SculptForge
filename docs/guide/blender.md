@@ -66,8 +66,8 @@ UV map, colour, mask and face sets are updated.
 
 **When the topology changes** (Add Level, a remesh, Quad Remesh, Subdivide...), the object's mesh is rebuilt from what
 SculptForge sent. The object keeps its transform, materials, modifiers and the names of its active UV map and
-colour attribute; things tied to the old faces (material per face, seams, other UV maps, shape keys) can't
-follow and are reset.
+colour attribute; things tied to the old faces (material per face, shape keys) can't follow and are reset. The
+seams and the other UV maps are reset too, unless you turn on **Carry seams and UV maps** (below).
 
 ## Modifiers
 
@@ -84,6 +84,13 @@ In the SculptForge tab:
 
 - **Receive automatically**: after a send, load what SculptForge sends back as soon as it arrives (on by
   default). Off: click **Receive from SculptForge** yourself.
+- **Carry seams and UV maps** (off by default): when the topology changes, copy the object's seams and its other UV
+  maps (not the active one, which SculptForge sends) onto the new faces from the closest point of the old surface,
+  instead of resetting them. Each new face corner takes the UVs of the old surface just under it, and a new edge
+  becomes a seam when it runs along an old one, so both follow the new faces only roughly: transferred UVs can stretch
+  where the new faces are much bigger or smaller than the old ones, or split across new edges, and a seam can be a
+  row of edges wider or thinner than it was. Check the UV Editor after a remesh. It adds about 5 seconds per million
+  face corners to the receive (a search per corner: a million quads is about 20 seconds). Material per face and shape keys are not carried.
 
 In SculptForge's **File > Blender**:
 

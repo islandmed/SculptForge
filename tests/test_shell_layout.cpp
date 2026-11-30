@@ -310,6 +310,26 @@ TEST(panel_placements_json) {
     CHECK(!panelOnDisplays({"guide", 0, 0, 900, 700, false}, two)); // the window system places it
 }
 
+// A pen dragging a detached panel's scroll bar (tpqz.draw, 0.14.5): ImGui's SDL backend puts the mouse back on the system
+// cursor each frame while it counts no button held, which a pen's press never is. The panel keeps ImGui's mouse on the pen
+// while it touches or moved within a second, and hands it back to a mouse at once.
+TEST(panel_pen_keeps_the_mouse_while_it_touches_or_just_moved) {
+    constexpr uint64_t kSec = 1000000000ull;
+    PanelPen pen;
+    CHECK(!pen.owns(5 * kSec)); // no pen seen: the backend's mouse
+    pen.note(300.0f, 40.0f, false, 10 * kSec); // hovering
+    CHECK(pen.owns(10 * kSec + kSec / 2) && pen.x == 300.0f && pen.y == 40.0f);
+    CHECK(!pen.owns(11 * kSec + 1)); // it left a second ago
+    pen.note(300.0f, 40.0f, true, 20 * kSec); // pressed on the bar
+    CHECK(pen.owns(20 * kSec + 5 * kSec)); // held still for long: still the pen's
+    pen.note(302.0f, 180.0f, true, 25 * kSec); // dragged down
+    CHECK(pen.owns(25 * kSec) && pen.y == 180.0f);
+    pen.note(302.0f, 180.0f, false, 26 * kSec); // lifted
+    CHECK(pen.owns(26 * kSec + kSec / 2) && !pen.owns(28 * kSec));
+    pen.release(); // the mouse moved
+    CHECK(!pen.owns(26 * kSec + 1));
+}
+
 // Revert to Saved Layout and Reset Layout read whatever ui.json holds (#bug-reports: Revert crashed on a layout with its
 // shelf items dragged off): a corrupt or odd layout must load into something the shell can lay out, in every built-in
 // The left shelf's width: 88 (72 narrow) unless dragged, between that and 168, kept in the layout file.

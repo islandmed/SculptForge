@@ -63,6 +63,31 @@ TEST(ply_header_claiming_billions_of_rows_is_rejected) {
                     err));
 }
 
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): a splat file missing one of its scale or rotation
+// columns read the row at index -1. Now it needs all of them, else it is a plain point cloud.
+TEST(ply_splats_missing_a_column_load_as_points) {
+    const std::string header = "ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\n"
+                               "property float opacity\nproperty float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+                               "property float rot_0\nproperty float rot_1\nproperty float rot_3\nend_header\n";
+    const std::string path = writeFile("sculptforge_malformed_splat.ply", header + "0 0 0 1 0 0 0 1 0 0\n1 0 0 1 0 0 0 1 0 0\n");
+    Mesh m;
+    SplatCloud s;
+    PlyContent c;
+    std::string err;
+    CHECK(loadPly(path, m, s, c, err));
+    CHECK(c == PlyContent::Splats && s.size() == 2); // (round splats from the points)
+    // With rot_2 too it is read as splats, as before.
+    const std::string full = "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\n"
+                             "property float opacity\nproperty float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+                             "property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\nend_header\n"
+                             "0 0 0 0 0 0 0 1 0 0 0\n";
+    writeFile("sculptforge_malformed_splat.ply", full);
+    SplatCloud s2;
+    CHECK(loadPly(path, m, s2, c, err) && c == PlyContent::Splats && s2.size() == 1);
+    CHECK(std::abs(s2.scales[0].x - 1.0f) < 1e-5f && std::abs(s2.opacities[0] - 0.5f) < 1e-5f);
+    std::filesystem::remove(path);
+}
+
 TEST(ply_negative_or_huge_face_values_are_rejected) {
     std::string err;
     const std::string head = "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
@@ -491,6 +516,22 @@ TEST(gltf_external_buffer_paths_are_confined) {
     for (const char* uri : {"../secret.bin", "/etc/passwd", "sub/../../x.bin", "."})
         CHECK(gltfRejected("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":4,\"uri\":\"" + std::string(uri) +
                            "\"}],\"meshes\":[],\"nodes\":[]}"));
+}
+
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): an entry with an empty name, last in the central
+// directory, ends exactly at its last byte; the reader indexed one past it (_GLIBCXX_ASSERTIONS stopped there).
+TEST(zip_entry_with_an_empty_name_at_the_end_of_the_directory) {
+    const std::string path = tempPath("sf_malformed_empty_name.zip");
+    std::vector<ZipEntry> in(2);
+    in[0].name = "a.json";
+    in[0].data.assign(5, uint8_t('{'));
+    in[1].data.assign(3, uint8_t(7)); // (no name)
+    std::string err;
+    CHECK(writeStoredZip(path, in, 64, err));
+    std::vector<ZipEntry> out;
+    CHECK(readStoredZip(path, out, err));
+    CHECK(out.size() == 2 && out[0].name == "a.json" && out[1].name.empty() && out[1].data == in[1].data);
+    std::filesystem::remove(path);
 }
 
 TEST(malformed_glb_containers_are_rejected) {

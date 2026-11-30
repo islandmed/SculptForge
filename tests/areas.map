@@ -47,6 +47,9 @@ ui_phone_link               ai
 ui_discord_presence         ai
 ui_self_update              ai
 ui_update_check             ai
+ui_network_offline*         ai
+http_network_guard          ai
+ui_quit_during_request      ai
 ui_splat_train              ai
 ui_maya_*                   io
 ui_blender_*                io
@@ -113,6 +116,7 @@ ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
 ui_hover_pop                render
+ui_hover_rings_hook_off*    render
 ui_surface_cursor           sculpt
 ui_air_strokes              sculpt
 ui_along_normal             sculpt
@@ -218,6 +222,7 @@ test_gizmo_all              ui
 test_shell_layout           ui
 test_shell_quote            ui
 test_ui_scale               ui
+test_hooks_off              ui
 test_radial_menu            ui
 test_mac_menu               ui
 test_support                ui
@@ -236,6 +241,8 @@ test_process_signals        ai
 test_video_encoder          ai
 test_update_check           ai
 test_self_update            ai
+test_member_key             ai
+test_http_quit              ai
 test_splat_train            ai
 test_studio_*               ai
 test_i18n                   site
@@ -248,6 +255,7 @@ test_maya_*                 io
 test_project                io
 test_portable_data          io
 test_malformed_files        io
+test_stb_patch              io
 test_texture_io             io
 test_packs                  io
 test_unicode_paths          io
@@ -396,6 +404,7 @@ src/core/DiscordPresence*          ai
 src/core/MemberBuilds*             ai
 src/core/Keychain*                 ai
 src/core/Ed25519*                  ai
+src/core/MemberKey*                ai
 src/core/Sha256*                   ai
 src/core/Guide*                    site
 src/core/WhatsNew*                 site

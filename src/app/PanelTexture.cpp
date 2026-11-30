@@ -345,7 +345,9 @@ void App::drawTextureMapContents() {
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("%s", tr("Paint into"));
         ImGui::SameLine();
+        ImGui::PushID("paint_into_texture"); // (the panels share a tray: one ID scope each)
         ui::Segmented(*this, {"draw.paint_vertex", "draw.paint_texture"});
+        ImGui::PopID();
     }
     ui::ActionButton(*this, "texture.from_vertexpaint", ImVec2(half, 0));
     ImGui::SameLine();

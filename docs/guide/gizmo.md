@@ -86,13 +86,16 @@ Turn **Mask** off in the Gizmo panel to move the whole Part whatever the mask.
 
 Falloff only ever eases in on the unmasked side: the masked part stays exactly where it was. It is measured
 along the surface, as a share of the Part's size, so it bends the same way on a rough model and on one with
-millions of polygons.
+millions of polygons. It reaches at most half of each free area, so a small one (an eye, a strip of jaw) still
+moves all the way in its middle.
 
 ### Symmetry
 
 With **X**, **Y** or **Z** symmetry on (top shelf), a masked transform is mirrored: the unmasked part on the
-other side of the symmetry plane takes the mirror image of the move, so both arms rise together. This needs a
-mask and a pivot off the plane; a Part moved as a whole just moves.
+other side of the symmetry plane takes the mirror image of the move, so both arms rise together. Points on the
+plane only slide along it, so the middle never tears. With the pivot on the plane (both halves of a jaw free),
+the side you drag toward, or the side of the ring you grab, leads and the other half mirrors it. This needs a
+mask; a Part moved as a whole just moves.
 
 ## The pivot
 

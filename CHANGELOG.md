@@ -6,6 +6,105 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.6] - 2026-11-29
+
+### Added
+- **French and German interface** (`src/app/I18nFrench.cpp`, `I18nGerman.cpp`): every interface string translated like
+  Spanish and Japanese (machine translation, native review welcome); Preferences > Interface > Language lists them,
+  the first start picks them from the system language (fr, fr-*, de, de-*), tool and brush names stay in English,
+  tooltips address you as *vous* / *du*. The guide's Interface chapter says how to report a bad translation.
+- **Russian and Korean interface** (Edit > Preferences > Interface > Language, and the welcome's language row). Every
+  menu, palette, shelf and message is translated (machine translation, native review welcome); names of tools and
+  brushes stay in English. A Russian (ru) or Korean (ko) system language starts SculptForge in it on the first start.
+  The command palette finds a command by its Russian or Korean name. Cyrillic comes from the bundled UI font; Korean
+  uses a small Hangul subset of Noto Sans CJK KR (SIL OFL).
+- **Membership appeal** at every start for anyone who isn't a member: why memberships matter, the price, Become a
+  member, Visit the shop and Maybe later, and a share row (Copy share link, Share on X, Share on Bluesky). One click
+  closes it (Maybe later, the x or Esc); never mid-stroke, during a job, in the first half hour after a crash, or for
+  members. It replaces the first-start membership card, the once-per-version card and the small cards at good moments.
+  Nothing is counted or sent.
+- **Member key**: I'm already a member (and Preferences > Support) has a field for the member key from the welcome
+  mail, for members without a GitHub account. A genuine key thanks you by your member code and turns every membership
+  ask off on that computer; it is checked on the computer, with nothing sent, and checked again at each start.
+- **Carry seams and UV maps** in the Blender add-on (SculptForge tab and add-on preferences, off by default; add-on
+  1.1.0): when a topology change rebuilds the Blender mesh (Add Level, remesh, Quad Remesh, Subdivide), the seams and
+  the UV maps other than the active one are copied onto the new faces from the closest point of the old surface
+  instead of being reset. Transferred UVs can stretch or split across new edges, and seams follow the new edges only
+  roughly; off, the mesh is rebuilt exactly as before.
+- **Hover and focus rings**: a soft ring follows the pointer over buttons, sliders and boxes (Preferences > Interface
+  > Look > Outlines sets how loud). Alt-dragging a control that sits right of another into My Panel takes just that
+  control.
+- **French and German** Remesh: the Use Vertex Paint checkbox reads in full beside Symmetry (French "Peinture
+  sommets", German "Mit Vertex-Malen").
+- **Portuguese (Brasil) stroke popup tile**: the shelf tile for the stroke popup keeps its label on narrow windows.
+- **Italian and Brazilian Portuguese polish**: labels that shared one word now read apart (Italian Rotate/Turn,
+  Levels/Layers, Bend/Crease; Portuguese Squash/Flatten), the Portuguese stroke popup tile shows its label, and the
+  first-run language bar wraps its English line instead of cutting it off.
+- **Italian and Brazilian Portuguese interface** (Edit > Preferences > Interface > Language, and the welcome's
+  language row). Every menu, palette, shelf and message is translated (machine translation, native review welcome);
+  names of tools and brushes stay in English. An Italian or Portuguese (pt, pt-BR, pt-PT) system language starts
+  SculptForge in it on the first start. The command palette finds a command by its Italian or Portuguese name.
+
+### Changed
+- The Android app follows the desktop's membership rules. A build switch (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS, on by
+  default) turns every membership ask and payment link off for app-store builds.
+- **I'm already a member** without a sign-in (cancelled, or the account isn't on the member list yet) now hides
+  membership asks for 30 days instead of three months.
+- Nothing a user sees: four automatic tests now pass on the Windows test machines (a line-ending difference, a thread
+  that started late on a busy machine, a quit-during-download test that can't start a download on the Windows test
+  machines (Linux and macOS only for now), and a panel that took longer than 10 s to settle).
+
+### Fixed
+- Android APKs missing from a release when Maven Central answered the build machine with errors: the build now starts
+  from the last saved Gradle downloads, fetches dependencies in a separate step that asks again after a pause, and
+  saves them even when the build fails.
+- A panel in a window of its own: dragging its scroll bar (or a slider) with a pen held the item but did not move it,
+  because the pen's position was put back on the system cursor every frame. The window now keeps the pointer on the
+  pen. Reported by Tpqz_ on Discord.
+- On a touch screen or with a pen, dragging the light ball (Render > Materials > Light) or a colour field slowly could
+  freeze after half a second and open the Add to My Panel / shelf menu over the drag, as the sliders did. A press on
+  the light ball and on the colour square and hue strip is now always a drag.
+- Quitting while an update check, a member sign-in or an update's download was still waiting on the network could
+  crash on the way out (the request kept running into the program's exit cleanup). Those requests are now cancelled
+  and waited for, two seconds at most, before SculptForge closes.
+- A faint cavity-shading seam along cluster borders after a stroke: a vertex that sits in two clusters now carries the
+  same cavity shading in both (the stroke's upload re-sent neighbours of the touched vertices with a stale value).
+- a red "Programmer error: 2 visible items with conflicting ID!" message appearing over the Brush panel while a custom
+  brush's "Edit recipe" section was open (Front faces only was in the panel and in the recipe), and over the "Paint
+  into: Vertex | Texture" switch when two paint panels share a tray. Each now has its own scope, and the interface's
+  internal debug messages are shown only in developer builds and tests, never in a release. Reported by Tpqz_ on
+  Discord.
+- Local symmetry follows a Part you have turned: rotating the whole Part (the Gizmo or the transform command) now
+  turns its mirror planes and radial axis with it, so a turned head mirrors onto the matching feature for sculpt,
+  mask, paint, face-group strokes and masked-transform poses. Mirror (Tool > Reshape) flips those axes with the Part.
+  Reset local axes (under Local in Symmetry) puts the planes back on the world axes.
+- Mirror (Tool > Geometry > Symmetry) can flip the visible Parts together, so the Eyes follow a head you mirror
+  instead of staying behind. The new choice beside the axes, This Part (the default, as before) or Visible Parts,
+  flips every shown Part about the same plane in one undo step; a hint under it points to Visible Parts when the Part
+  has linked copies, shares a folder, or has other Parts inside it (the Eyes of a head). Scripts and AI tools get
+  `mirror parts=active|visible|all` (active as before).
+- A masked Gizmo move, turn or scale with symmetry on now mirrors per side even when the pivot sits on the mirror
+  plane: mask the head, leave the jaw free on both sides and drag, and each half of the jaw moves its own mirrored way
+  instead of the far half being pulled along. Points on the plane only slide along it, so the middle never tears. The
+  side you drag toward (or the side of the ring you grab) leads.
+- The Gizmo's Falloff no longer eats small free areas: it reaches at most half of each unmasked area, so an eye or a
+  thin strip of jaw still moves all the way in its middle at 50%. Large areas bend exactly as before.
+- On a touch screen or with a pen, dragging a slider (Exposure, Roughness, Metallic and the rest) could freeze after
+  half a second and open the Add to My Panel / shelf menu over the drag. A touch on a slider is now always a drag; the
+  long-press menu is for buttons, boxes and section titles.
+- **Wireframe** with near-coplanar Parts (a garment, a Shell, Drape or a Duplicate 0.5-2% off the body): the Parts
+  fought at rest while the wireframe was on. The wire lines now come toward the eye by a slope-aware bias (half a
+  pixel of the surface's depth slope, from the vertex normal and the view) instead of every Part's fill stepping back,
+  so the lines still win over their own surface and the Parts keep their order; silhouettes of thin forms look as
+  before.
+
+### Security
+- **Image files**: a damaged PNG whose first image-data chunk is empty is now read safely (found by the new nightly
+  file-reader fuzz).
+- **PLY import**: PLY splat files with missing or damaged columns now open safely.
+- **File reading**: a damaged USDZ or project file whose last archive entry has an empty name is now read safely
+  (found by the new nightly file-reader fuzz).
+
 ## [0.14.5] - 2026-11-28
 
 ### Added

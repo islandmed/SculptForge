@@ -283,4 +283,16 @@ bool panelOnDisplays(const PanelPlacement& p, const std::vector<DisplayRect>& di
     });
 }
 
+void PanelPen::note(float px, float py, bool touch, uint64_t nowNs) {
+    x = px;
+    y = py;
+    touching = touch;
+    seen = true;
+    lastNs = nowNs;
+}
+
+bool PanelPen::owns(uint64_t nowNs) const {
+    return seen && (touching || nowNs - lastNs < 1000000000ull);
+}
+
 } // namespace sf

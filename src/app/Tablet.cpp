@@ -424,7 +424,8 @@ const char* App::pressureStatus() const {
     return "Pressure: touch the tablet to check";
 }
 
-void App::drawPressureStatus() {
+void App::drawPressureStatus(const char* scope) {
+    ImGui::PushID(scope);
     const bool ok = penSeen_ && penTracker_.hasPressure();
     ImGui::TextColored(col(ok ? ui::color::accent : ui::color::textDim), "%s", tr(pressureStatus()));
     // Troubleshooting beside it, or on its own line where it would run past the panel (200% UI scale, narrow trays).
@@ -447,6 +448,7 @@ void App::drawPressureStatus() {
                  "your desktop's tablet settings.",
                  "Preferences > Tablet");
 #endif
+    ImGui::PopID();
 }
 
 // Windows with "Use Windows Ink" off in the tablet driver: no SDL pen events, the driver moves the mouse, and the
@@ -614,7 +616,7 @@ void App::drawTabletSection() {
         ImGui::TextColored(col(ui::color::textDim), "%s", info.c_str());
     }
 
-    drawPressureStatus();
+    drawPressureStatus("tablet");
 
     // --- Pen or mouse mode (#54) ---
     ImGui::Checkbox(tr("Mouse mode (relative)##tablet_mouse_mode"), &t.mouseMode);
@@ -829,10 +831,12 @@ void App::drawPenButtonRow(int b, const char* path, float width) {
         "The side button further from the tip. Invert (Alt): brushes subtract while it is held.",
         "A third button, on pens that have one (e.g. Wacom Pro Pen 3D)."};
     if (b < 0 || b >= kPenButtons) return;
+    ImGui::PushID(path); // (Preferences > Tablet and > Navigation both draw these: one ID scope each)
     drawPenActionRow(kButtonNames[b], uiPrefs_.tablet.buttons[size_t(b)],
                      {PenAction::RightClick, PenAction::Invert, PenAction::Smooth, PenAction::RotateView, PenAction::PanView,
                       PenAction::ZoomView, PenAction::None},
                      kButtonHelp[b], path, width);
+    ImGui::PopID();
 }
 
 // What a bug report about the pen needs (Preferences > Tablet > Troubleshooting details, Copy details): which SDL

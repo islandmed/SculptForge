@@ -467,11 +467,17 @@ static int runMain(int argc, char** argv) {
     // --ui-serve runs the next script in this process: never there.
     if (!g_uiServe) sf::armExitWatchdog(15000, code);
     app->shutdown();
+    const size_t stuck = app->networkWorkersLeft();
     app.reset();
     if (std::getenv("SF_STARTUP_TIMES"))
         std::fprintf(stderr, "run %.1f ms, shutdown %.1f ms\n", std::chrono::duration<double, std::milli>(runEnd - runStart).count(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - runEnd).count());
     sf::crashlog::stop();
+    if (stuck) { // a network request that didn't stop: no exit cleanup under it (static destructors, TLS's atexit)
+        const int result = finishIsolated(code);
+        std::fflush(nullptr);
+        std::_Exit(result);
+    }
     return finishIsolated(code);
 }
 

@@ -258,7 +258,10 @@ bool symmetryArg(const Args& a, const Mesh& mesh, Symmetry& sym, std::string& er
     }
     sym.radialAxis = axis[0] - 'x';
     sym.local = argBool(a, "local", false);
-    if (sym.local) sym.pivot = symmetryPivot(mesh);
+    if (sym.local) {
+        sym.pivot = symmetryPivot(mesh);
+        sym.frame = mesh.localAxes;
+    }
     return true;
 }
 
