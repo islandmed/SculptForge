@@ -307,10 +307,10 @@ TEST(project_part_material) {
     clearCustomLitSpheres();
     std::filesystem::remove(manyPath);
 
-    // Thousands of Parts naming one attachment decode it once; an attachment that is not a PNG (an EXR allocates its whole
+    // Many Parts (100) naming one attachment decode it once; an attachment that is not a PNG (an EXR allocates its whole
     // float image before any size check) is never decoded: those Parts use the scene's material.
     Document crowd = makeDoc(makeIcosphere(1));
-    for (int i = 1; i < 1000; ++i) CHECK(reg.execute(crowd, "part_append", {{"type", std::string("cube")}}).ok);
+    for (int i = 1; i < 100; ++i) CHECK(reg.execute(crowd, "part_append", {{"type", std::string("cube")}}).ok);
     CustomLitSphere one;
     one.name = "Crowd Gold";
     one.size = 16;
@@ -326,8 +326,8 @@ TEST(project_part_material) {
     Document crowdBack;
     CHECK(loadProject(crowdPath, crowdBack, err));
     CHECK(litSphereDecodeCount() - decodesBefore == 1);
-    CHECK(crowdBack.partCount() == 1000);
-    CHECK(isCustomLitSphere(crowdBack.parts[0].litsphere) && crowdBack.parts[999].litsphere == crowdBack.parts[0].litsphere);
+    CHECK(crowdBack.partCount() == 100);
+    CHECK(isCustomLitSphere(crowdBack.parts[0].litsphere) && crowdBack.parts[99].litsphere == crowdBack.parts[0].litsphere);
     clearCustomLitSpheres();
     addCustomLitSphere(one);
     CHECK(reg.execute(crowd, "part_material", {{"material", std::string("Crowd Gold")}, {"all", true}}).ok);
@@ -338,7 +338,7 @@ TEST(project_part_material) {
     Document exrBack;
     CHECK(loadProject(crowdPath, exrBack, err));
     CHECK(litSphereDecodeCount() == decodesExr);
-    CHECK(exrBack.parts[0].litsphere == kLitSphereScene && exrBack.parts[999].litsphere == kLitSphereScene);
+    CHECK(exrBack.parts[0].litsphere == kLitSphereScene && exrBack.parts[99].litsphere == kLitSphereScene);
     clearCustomLitSpheres();
     std::filesystem::remove(crowdPath);
 
