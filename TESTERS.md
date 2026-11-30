@@ -1,3 +1,11 @@
+# Testers: strokes on dense meshes, shorter dab queue (Windows or Linux, any PC; a modest laptop is best)
+Small brushes on a heavy mesh should now follow the pen more closely (measured: a quarter to a third less lag) and large brushes should feel as before. We want your hands on it, not our scripts.
+- A dense mesh of about 20-30 million triangles: a scan of your own, or the Stanford "Lucy" statue (graphics.stanford.edu/data/3Dscanrep, about 28M triangles; **File > Open** reads its .ply), or **Sphere** then **Add Level** (Ctrl+D) until the status bar shows 20M or more.
+- Clay at about 25 px: fast flicks, quick circles, slow careful lines, with mouse and pen (light to heavy pressure). Does the stroke stay close under the cursor? Is it one continuous line, never a row of separate dabs?
+- The same with a large brush (240 px or more): it should feel just as before.
+- Then close SculptForge, set the environment variable SF_TIER_STROKE_BACKLOG_MS=50 (the old setting; Windows: System > About > Advanced system settings > Environment Variables > New; Linux: start it from a terminal with `SF_TIER_STROKE_BACKLOG_MS=50 sculptforge`), start it again and repeat the small-brush strokes only. Which felt quicker and closer to the pen: without it (new) or with it (old)? Remove the variable afterwards.
+- Tell us your CPU, graphics card, RAM and operating system, and the mesh size.
+
 # Testers: Windows on ARM (Snapdragon), big meshes: does the driver crash?
 Needs a Windows 11 laptop with a Snapdragon (ARM) CPU; its OpenGL is Microsoft's "OpenGL Compatibility Pack", the same driver layer that crashed on big frames under WSL (fixed there by turning the driver's own thread off). We want to know whether your laptop needs the same.
 - Start SculptForge, **Help > Copy log to clipboard**, and paste us the line "OpenGL ... on ..." (it should say "D3D12 (...)").
