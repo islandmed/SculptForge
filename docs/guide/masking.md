@@ -227,7 +227,7 @@ opposite.
 
 ### Turn a mask into a face group
 
-Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. See
+Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. Point at the button first and the faces it will take are outlined. See
 [Face Groups and visibility](face-groups.md).
 
 ## Masks and painting

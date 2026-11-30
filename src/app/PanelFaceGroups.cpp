@@ -8,6 +8,8 @@
 // the command registry (see core/Face groups.cpp).
 #include "app/App.h"
 
+#include <algorithm>
+
 #include "app/Ui.h"
 #include "app/I18n.h"
 
@@ -91,6 +93,7 @@ void App::drawFaceGroupsSection() {
     ui::PinControl("By pieces");
     ImGui::SameLine();
     if (ImGui::Button(tr("From mask"), ImVec2(half, 0))) group("facegroup_from_mask");
+    if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) previewFromMask();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Masked triangles become a new group"));
     ui::PinControl("From mask");
     if (ImGui::Button(tr("Merge visible"), ImVec2(half, 0))) group("facegroup_merge_visible");
@@ -99,6 +102,64 @@ void App::drawFaceGroupsSection() {
     if (ImGui::Button(tr("Clear groups"), ImVec2(half, 0))) runCommand("facegroup_clear");
     ui::PinControl("Clear groups");
     ui::ActionButton(*this, "facegroup.uv_groups", ImVec2(half, 0));
+}
+
+// The faces From Mask (and Ctrl+W) would take, outlined and tinted while its button is hovered or focused. The list comes
+// from trianglesFromMask, the very rule the command runs, so the preview cannot drift from the result. It is worked out
+// once per document change and freed when the pointer leaves; nothing runs while no button asks.
+void App::drawFromMaskPreview() {
+    FromMaskPreview& pv = fromMaskPreview_;
+    pv.drawn = 0;
+    if (ImGui::GetFrameCount() - pv.hotFrame > 1) { // (a frame's grace: the button draws after this overlay)
+        if (!pv.tris.empty() || pv.key != ~0ull) {
+            pv.tris = {};
+            pv.faces = 0;
+            pv.key = ~0ull;
+        }
+        return;
+    }
+    const Mesh& m = doc_.mesh;
+    if (!doc_.activePartInfo().visible || m.triangleCount() == 0) return;
+    const uint64_t key = (doc_.undo.revision() * 1000003ull + m.triangleCount()) * 1000003ull + m.mask.size() +
+                         (m.micro ? 7919ull * m.micro->mask.size() : 0ull) + (m.hasHidden() ? 104729ull : 0ull);
+    if (key != pv.key) {
+        pv.key = key;
+        pv.tris = trianglesFromMask(m);
+        pv.faces = 0;
+        for (uint32_t t : pv.tris) {
+            const uint32_t u = m.quadPartnerAt(t);
+            if (u == Mesh::kNoQuad || t < u || m.triangleHidden(u)) ++pv.faces; // (a quad counts at its lower half)
+        }
+    }
+    if (pv.tris.empty()) return;
+
+    const CanvasRect cr = canvasRect();
+    const glm::vec3 eye = partCamera().position();
+    ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
+    dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
+    const float s = uiScale_;
+    constexpr ImU32 kFill = IM_COL32(90, 205, 255, 70), kLine = IM_COL32(90, 205, 255, 235);
+    constexpr size_t kDrawn = 60000; // polygons: a dense mesh shows an even sample, the count stays exact
+    const size_t stride = std::max<size_t>(1, pv.tris.size() / kDrawn);
+    for (size_t i = 0; i < pv.tris.size(); i += stride) {
+        const uint32_t t = pv.tris[i];
+        const uint32_t u = m.quadPartnerAt(t);
+        if (u != Mesh::kNoQuad && u < t && !m.triangleHidden(u)) continue; // (drawn with its lower half)
+        glm::uvec4 f;
+        int n = m.exportFace(t, f);
+        if (n == 0 && u != Mesh::kNoQuad) n = m.exportFace(u, f);
+        if (n < 3) continue;
+        const glm::vec3 a = m.positions[f[0]], b = m.positions[f[1]], c = m.positions[f[2]];
+        if (glm::dot(glm::cross(b - a, c - a), eye - a) <= 0.0f) continue; // (the far side of the surface)
+        ImVec2 pts[4];
+        bool ok = true;
+        for (int k = 0; k < n && ok; ++k) ok = partProject(m.positions[f[k]], pts[k]);
+        if (!ok) continue;
+        dl->AddConvexPolyFilled(pts, n, kFill);
+        if (pv.tris.size() <= 4 * kDrawn) dl->AddPolyline(pts, n, kLine, ImDrawFlags_Closed, 1.25f * s);
+        ++pv.drawn;
+    }
+    dl->PopClipRect();
 }
 
 void App::drawVisibilitySection() {

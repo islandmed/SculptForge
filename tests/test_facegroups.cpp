@@ -216,6 +216,32 @@ TEST(facegroup_from_mask) {
     CHECK(d.mesh.hasMask()); // the mask itself is left alone
 }
 
+// The From Mask preview draws trianglesFromMask: it is exactly the set From Mask regroups (the shared rule), on a sharpened
+// mask, with part of the mesh hidden, and nothing for an unmasked mesh.
+TEST(facegroup_from_mask_preview_list_is_what_it_takes) {
+    Document d = makeDoc(makeIcosphere(4));
+    CommandRegistry reg;
+    CHECK(trianglesFromMask(d.mesh).empty());
+    d.mesh.ensureMask();
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v)
+        d.mesh.mask[v] = std::clamp(1.0f - std::abs(d.mesh.positions[v].y - 0.1f) / 0.3f, 0.0f, 1.0f);
+    CHECK(reg.execute(d, "mask_sharpen").ok);
+    d.mesh.hidden.assign(d.mesh.triangleCount(), 0);
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) // (a hidden stretch is never taken)
+        if (centroid(d.mesh, t).x > 0.6f) d.mesh.hidden[t] = 1;
+    const std::vector<uint32_t> list = trianglesFromMask(d.mesh);
+    CHECK(!list.empty() && list.size() < d.mesh.triangleCount());
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    size_t taken = 0, listed = 0, mismatch = 0;
+    std::vector<uint8_t> in(d.mesh.triangleCount(), 0);
+    for (uint32_t t : list) in[t] = 1, ++listed;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        taken += d.mesh.facegroupAt(t) == 1u ? 1 : 0;
+        if ((d.mesh.facegroupAt(t) == 1u) != (in[t] != 0)) ++mismatch;
+    }
+    CHECK(mismatch == 0 && taken == listed);
+}
+
 // Bug (RichardAMcC, 11-29): From Mask on a sharpened mask must only regroup the triangles that are there: no splits along the
 // border, every triangle in exactly one group, the border on the 0.5 mask level (within one triangle), one undo step.
 TEST(facegroup_from_mask_never_changes_topology) {

@@ -1953,6 +1953,19 @@ private:
         std::vector<std::pair<glm::vec3, glm::vec3>> previewEdges;
         bool previewOk = false;
     } polyOverlay_;
+    // From Mask preview (PanelFaceGroups.cpp): while a button that groups from the mask is hovered or focused, the faces it
+    // would take are tinted and outlined (core/FaceGroups.h trianglesFromMask, the rule the command runs).
+    struct FromMaskPreview {
+        int hotFrame = -10;       // the ImGui frame a button last asked for it (it is drawn the frame after)
+        uint64_t key = ~0ull;     // what `tris` was computed for (revision, mask, mesh size)
+        std::vector<uint32_t> tris; // the triangles the command takes (both halves of a quad)
+        size_t faces = 0;         // the polygons among them (a quad counts once)
+        size_t drawn = 0;         // the polygons drawn last frame (facing the camera, capped on a dense mesh)
+    } fromMaskPreview_;
+public:
+    void previewFromMask() { fromMaskPreview_.hotFrame = ImGui::GetFrameCount(); } // a "From Mask" button is hot this frame
+private:
+    void drawFromMaskPreview();
     std::vector<glm::vec3> guidePath_; // the curve being drawn (points on the surface)
     float guidePathLast_[2] = {0.0f, 0.0f};
     float curvesStrength_ = 50.0f;     // Guide Strength 0-100 (QRemeshOptions::guideStrength x 100)

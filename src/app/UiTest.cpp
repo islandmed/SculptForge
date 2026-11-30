@@ -154,7 +154,7 @@
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
 //                            poly_mode (Tool > Polygon on), poly_element (0 Points, 1 Edges, 2 Faces), poly_selected / poly_total
-//                            (of that kind), poly_shown (drawn facing the camera), poly_drawn_front / poly_drawn_hidden (the selected elements the overlay drew last frame: facing the camera / dimmed on the far side), poly_hovered (the element under the cursor, -1 none),
+//                            (of that kind), poly_shown (drawn facing the camera), poly_drawn_front / poly_drawn_hidden (the selected elements the overlay drew last frame: facing the camera / dimmed on the far side), poly_hovered (the element under the cursor, -1 none), from_mask_preview / from_mask_drawn / from_mask_takes (the faces the From Mask preview outlines while its button is hovered, 0 otherwise / the ones drawn last frame / the faces From Mask would take now),
 //                            poly_ops (operations in the registry), poly_preview (1 while an op's live preview is drawn),
 //                            poly_selected_min_edge (the shortest edge of the selected faces, scene units: a sliver check after Inset),
 //                            edited_parts (Parts with undo history), user_brushes (brushes in the
@@ -495,6 +495,7 @@
 
 #include "core/BrushLibrary.h"
 #include "core/CloseHoles.h"
+#include "core/FaceGroups.h"
 #include "core/ListSort.h"
 #include "core/Micro.h"
 #include "core/LitSphere.h"
@@ -984,6 +985,18 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "poly_drawn_front") return double(app_.polyOverlay_.drawnFront);
     if (name == "poly_drawn_hidden") return double(app_.polyOverlay_.drawnHidden);
     if (name == "poly_hovered") return app_.polyOverlay_.hovered == ~0u ? -1.0 : double(app_.polyOverlay_.hovered);
+    // From Mask preview (PanelFaceGroups.cpp): the polygons it would take (0 unless a From Mask button is hovered), the ones drawn last frame, and what the command takes now
+    if (name == "from_mask_preview")
+        return ImGui::GetFrameCount() - app_.fromMaskPreview_.hotFrame <= 1 ? double(app_.fromMaskPreview_.faces) : 0.0;
+    if (name == "from_mask_drawn") return double(app_.fromMaskPreview_.drawn);
+    if (name == "from_mask_takes") {
+        size_t n = 0;
+        for (uint32_t t : trianglesFromMask(m)) {
+            const uint32_t u = m.quadPartnerAt(t);
+            if (u == Mesh::kNoQuad || t < u || m.triangleHidden(u)) ++n;
+        }
+        return double(n);
+    }
     if (name == "poly_ops") return double(PolyOpRegistry::instance().all().size());
     if (name == "poly_preview") return app_.polyOverlay_.previewOk ? 1.0 : 0.0;
     if (name == "poly_selected_min_edge") { // the shortest polygon edge of the selected faces (quad diagonals skipped), scene units; 0 with none
