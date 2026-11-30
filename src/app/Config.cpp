@@ -547,7 +547,7 @@ void App::initActions() {
     add("edit.undo", "Undo", "Edit", "Ctrl+Z", [this] { runCommand("undo"); }, ICON_LC_UNDO_2, "undo", nullptr,
         [this] { return doc_.undo.canUndo(); });
     add("edit.redo", "Redo", "Edit", "Ctrl+Shift+Z / Ctrl+Y", [this] { runCommand("redo"); }, ICON_LC_REDO_2, "redo", nullptr,
-        [this] { return doc_.undo.canRedo(); });
+        [this] { return doc_.canRedo(); });
     // Subdivide bakes: it keeps no levels, and on a Part with levels it removes them. Named and placed apart from
     // Add Level, and it asks first on a Part with levels (Discord 11-02: "I keep pressing the wrong one").
     add("geometry.subdivide", "Subdivide (removes levels)", "Tool > Geometry", nullptr,

@@ -573,12 +573,12 @@ void App::drawPalette_Draw() {
 
 void App::drawPalette_Edit() {
     const std::string undoText = doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
-    const std::string redoText = doc_.undo.canRedo() ? std::string(tr("Redo")) + " " + doc_.undo.redoLabel() : std::string(tr("Redo"));
+    const std::string redoText = doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
     ImGui::BeginDisabled(!doc_.undo.canUndo());
     if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), "Ctrl+Z")) runCommand("undo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.undo");
-    ImGui::BeginDisabled(!doc_.undo.canRedo());
+    ImGui::BeginDisabled(!doc_.canRedo());
     if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), "Ctrl+Shift+Z")) runCommand("redo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.redo");

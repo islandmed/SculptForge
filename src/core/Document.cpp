@@ -198,6 +198,15 @@ bool Document::applyPartStep(PartStep& step) {
     return true;
 }
 
+bool Document::awayRedoValid() const {
+    return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
+           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+}
+
+const std::string& Document::redoLabel() const {
+    return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
+}
+
 bool Document::extractPreviewCurrent() const {
     if (!extractPreview.id) return false;
     const int i = partIndex(extractPreview.id);
