@@ -99,8 +99,19 @@ std::string brushSettingsKey(const std::string& builtinName, const std::string& 
 
 BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const std::string& to,
                                                   const BrushToolSettings& current) {
+    const bool fromSmooth = from == brushSettingsKey(brushName(BrushType::Smooth));
     if (!from.empty()) session_[from] = current;
+    if (!from.empty() && !fromSmooth) lastSolid_ = current, hasLastSolid_ = true;
     BrushToolSettings next = current; // a brush not used yet: the current values, nothing jumps
+    // ...but not Smooth's: its Size, Falloff, stroke and alpha are for smoothing (a project saved on Smooth, or a session
+    // that began there, has no other brush's values to go back to: Clay picked next kept Smooth's cursor and tip).
+    if (fromSmooth && !known(to)) {
+        next = hasLastSolid_ ? lastSolid_ : BrushToolSettings();
+        if (!hasLastSolid_) { // (Intensity and Colour intensity are the live ones: Smooth has its own Intensity)
+            next.strength = current.strength;
+            next.rgbIntensity = current.rgbIntensity;
+        }
+    }
     if (auto it = session_.find(to); it != session_.end()) next = it->second;
     else if (auto s = saved_.find(to); s != saved_.end()) next = s->second;
     else {
