@@ -7395,6 +7395,14 @@ constexpr Entry kRussian[] = {
      "Этот ключ не подошёл. Вставьте ключ полностью из приветственного письма или ответьте на это письмо."},
     {"That key is dated after today: check this computer's date.",
      "Дата этого ключа позже сегодняшней: проверьте дату на этом компьютере."},
+    {"Save to", "Сохранить в"},
+    {"Change...", "Изменить..."},
+    {"Timelapse saved", "Таймлапс сохранён"},
+    {"Show in Finder", "Показать в Finder"},
+    {"Show in Explorer", "Показать в Проводнике"},
+    {"Show in Files", "Показать в Файлах"},
+    {"Dismiss", "Закрыть"},
+    {"Close this notice (Esc does too).", "Закрывает это уведомление (Esc тоже)."},
 };
 
 } // namespace

@@ -7521,6 +7521,14 @@ constexpr Entry kGerman[] = {
      "Dieser Schlüssel hat nicht funktioniert. Füge den ganzen Schlüssel aus der Willkommens-E-Mail ein oder antworte auf diese E-Mail."},
     {"That key is dated after today: check this computer's date.",
      "Dieser Schlüssel ist nach dem heutigen Tag datiert: Prüfe das Datum dieses Computers."},
+    {"Save to", "Speichern unter"},
+    {"Change...", "Ändern..."},
+    {"Timelapse saved", "Zeitraffer gespeichert"},
+    {"Show in Finder", "Im Finder zeigen"},
+    {"Show in Explorer", "Im Explorer zeigen"},
+    {"Show in Files", "In Dateien zeigen"},
+    {"Dismiss", "Schließen"},
+    {"Close this notice (Esc does too).", "Schließt diesen Hinweis (Esc ebenfalls)."},
 };
 
 } // namespace

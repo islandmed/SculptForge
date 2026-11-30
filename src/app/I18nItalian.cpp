@@ -3835,6 +3835,14 @@ constexpr Entry kItalian[] = {
      "Chiave non valida. Incolla l'intera chiave dall'email di benvenuto o rispondi a quell'email."},
     {"That key is dated after today: check this computer's date.",
      "La data della chiave è successiva a oggi: controlla la data di questo computer."},
+    {"Save to", "Salva in"},
+    {"Change...", "Cambia..."},
+    {"Timelapse saved", "Timelapse salvato"},
+    {"Show in Finder", "Mostra nel Finder"},
+    {"Show in Explorer", "Mostra in Esplora risorse"},
+    {"Show in Files", "Mostra in File"},
+    {"Dismiss", "Chiudi"},
+    {"Close this notice (Esc does too).", "Chiude questo avviso (anche Esc)."},
 };
 
 } // namespace

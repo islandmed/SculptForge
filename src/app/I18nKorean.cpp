@@ -6530,6 +6530,14 @@ constexpr Entry kKorean[] = {
      "키가 작동하지 않았습니다. 환영 이메일의 키 전체를 붙여넣거나 그 이메일에 답장하세요."},
     {"That key is dated after today: check this computer's date.",
      "키 날짜가 오늘 이후입니다. 이 컴퓨터의 날짜를 확인하세요."},
+    {"Save to", "저장 위치"},
+    {"Change...", "변경..."},
+    {"Timelapse saved", "타임랩스 저장됨"},
+    {"Show in Finder", "Finder에서 보기"},
+    {"Show in Explorer", "탐색기에서 보기"},
+    {"Show in Files", "파일에서 보기"},
+    {"Dismiss", "닫기"},
+    {"Close this notice (Esc does too).", "이 알림을 닫습니다 (Esc도 가능)."},
 };
 
 } // namespace

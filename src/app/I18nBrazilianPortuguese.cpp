@@ -3835,6 +3835,14 @@ constexpr Entry kPortuguese[] = {
      "Essa chave não funcionou. Cole a chave inteira do e-mail de boas-vindas ou responda a esse e-mail."},
     {"That key is dated after today: check this computer's date.",
      "Essa chave tem data posterior a hoje: verifique a data deste computador."},
+    {"Save to", "Salvar em"},
+    {"Change...", "Alterar..."},
+    {"Timelapse saved", "Timelapse salvo"},
+    {"Show in Finder", "Mostrar no Finder"},
+    {"Show in Explorer", "Mostrar no Explorador"},
+    {"Show in Files", "Mostrar em Arquivos"},
+    {"Dismiss", "Dispensar"},
+    {"Close this notice (Esc does too).", "Fecha este aviso (Esc também)."},
 };
 
 } // namespace

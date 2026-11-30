@@ -7643,6 +7643,14 @@ constexpr Entry kFrench[] = {
      "Cette clé n'a pas fonctionné. Collez la clé complète de l'e-mail de bienvenue, ou répondez à cet e-mail."},
     {"That key is dated after today: check this computer's date.",
      "Cette clé est datée d'après aujourd'hui : vérifiez la date de cet ordinateur."},
+    {"Save to", "Enregistrer dans"},
+    {"Change...", "Modifier..."},
+    {"Timelapse saved", "Timelapse enregistré"},
+    {"Show in Finder", "Afficher dans le Finder"},
+    {"Show in Explorer", "Afficher dans l'Explorateur"},
+    {"Show in Files", "Afficher dans Fichiers"},
+    {"Dismiss", "Fermer"},
+    {"Close this notice (Esc does too).", "Ferme cet avis (Échap aussi)."},
 };
 
 } // namespace
