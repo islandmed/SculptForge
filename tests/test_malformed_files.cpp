@@ -5,8 +5,10 @@
 // rejected with an error (or loaded safely), never crash or allocate wildly.
 #include "TestHarness.h"
 
+#include "core/BakeImage.h"
 #include "core/Mesh.h"
 #include "core/Splats.h"
+#include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
 #include "io/PlyIO.h"
@@ -16,12 +18,17 @@
 #include "core/Texture.h"
 #include "io/Zip.h"
 
+#include <algorithm>
+#include <array>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
+#include <random>
 #include <string>
 
 using namespace sf;
@@ -57,6 +64,82 @@ TEST(ply_header_claiming_billions_of_rows_is_rejected) {
     CHECK(!plyLoads("ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
                     "element face 2000000000\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n",
                     err));
+}
+
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): a splat file missing one of its scale or rotation
+// columns read the row at index -1. Now it needs all of them, else it is a plain point cloud.
+TEST(ply_splats_missing_a_column_load_as_points) {
+    const std::string header = "ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\n"
+                               "property float opacity\nproperty float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+                               "property float rot_0\nproperty float rot_1\nproperty float rot_3\nend_header\n";
+    const std::string path = writeFile("sculptforge_malformed_splat.ply", header + "0 0 0 1 0 0 0 1 0 0\n1 0 0 1 0 0 0 1 0 0\n");
+    Mesh m;
+    SplatCloud s;
+    PlyContent c;
+    std::string err;
+    CHECK(loadPly(path, m, s, c, err));
+    CHECK(c == PlyContent::Splats && s.size() == 2); // (round splats from the points)
+    // With rot_2 too it is read as splats, as before.
+    const std::string full = "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\n"
+                             "property float opacity\nproperty float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+                             "property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\nend_header\n"
+                             "0 0 0 0 0 0 0 1 0 0 0\n";
+    writeFile("sculptforge_malformed_splat.ply", full);
+    SplatCloud s2;
+    CHECK(loadPly(path, m, s2, c, err) && c == PlyContent::Splats && s2.size() == 1);
+    CHECK(std::abs(s2.scales[0].x - 1.0f) < 1e-5f && std::abs(s2.opacities[0] - 0.5f) < 1e-5f);
+    std::filesystem::remove(path);
+}
+
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): this 18 KB damaged FBX declares an array that asked
+// for 6 GB. Loading is capped by the file's size now: it is refused without the allocation.
+TEST(fbx_huge_declared_array_is_refused) {
+    Mesh m;
+    std::string err;
+    CHECK(!loadFbx(std::string(SF_TEST_DATA_DIR) + "/malformed/huge_array.fbx", m, err));
+    CHECK(err.find("needs more memory than SculptForge allows for a file of its size (limit 1.0 GB on this computer)") != std::string::npos);
+    CHECK(err.find("please report it") != std::string::npos);
+    const uint64_t GB = uint64_t(1) << 30, MB = uint64_t(1) << 20;
+    CHECK(fbxLoadMemoryLimit(0, 0) == GB && fbxLoadMemoryLimit(18615, 0) == GB);  // the floor
+    CHECK(fbxLoadMemoryLimit(100 * MB, 0) == 100 * MB * 2048);                    // 2048 times, no ceiling known
+    CHECK(fbxLoadMemoryLimit(~uint64_t(0), 0) == ~uint64_t(0));                   // (no overflow)
+    CHECK(fbxLoadMemoryLimit(30 * MB, 8 * GB) == 4 * GB);                         // an 8 GB floor-tier machine: half its RAM
+    CHECK(fbxLoadMemoryLimit(1 * MB, 8 * GB) == 2 * MB * 1024);                   // under the ceiling: 2048 times
+    CHECK(fbxLoadMemoryLimit(30 * MB, 128 * GB) == 30 * MB * 2048);               // a 128 GB workstation: 60 GB
+    CHECK(fbxLoadMemoryLimit(0, 1 * GB) == GB && fbxLoadMemoryLimit(5 * MB, 1 * GB) == GB); // tiny RAM: the floor stays
+    CHECK(fbxLoadMemoryLimit(30 * MB) <= std::max(GB, 30 * MB * 2048));           // this computer
+}
+
+// The cap leaves real files room: ufbx's measured peak (each allocator) for a dense sculpt with a layer, saved by us
+// (uncompressed: the file is the raw data), per byte of file, times deflate's ~1032:1 best, stays under the 2048 times
+// the cap allows (cto 11-29). Prints the measured ratio and the margin.
+TEST(fbx_memory_cap_leaves_real_files_room) {
+    Mesh m = makeIcosphere(6);
+    const int layer = m.addLayer("Layer"); // (sets Mesh::base too)
+    m.layers[size_t(layer)].delta.assign(m.positions.size(), glm::vec3(0.01f));
+    m.evaluateAll();
+    const std::string path = tempPath("sf_fbx_cap.fbx");
+    std::string err;
+    std::printf("  fbx cap: saving %zu triangles\n", m.triangleCount());
+    std::fflush(stdout);
+    CHECK(saveFbx(path, "Cap", {&m}, FbxExportOptions{}, err));
+    std::printf("  fbx cap: loading\n");
+    std::fflush(stdout);
+    Mesh back;
+    FbxLoadStats st;
+    CHECK(loadFbx(path, back, err, &st) && back.triangleCount() == m.triangleCount());
+    CHECK(st.fileBytes > 0 && st.peakBytes > 0);
+    const double perFileByte = double(st.peakBytes) / double(std::max<uint64_t>(st.fileBytes, 1));
+    std::printf("  fbx cap: %llu-byte file, ufbx peak %llu bytes (%.2fx the file; packed 1032:1 that would be %.0fx), cap %llu\n",
+                static_cast<unsigned long long>(st.fileBytes), static_cast<unsigned long long>(st.peakBytes), perFileByte,
+                perFileByte * 1032.0, static_cast<unsigned long long>(st.limitBytes));
+    // What the cap's comment claims (cto 11-29), on the measured ratio: a file whose every array packed at deflate's
+    // best (~1032:1) still fits under 2048 times its size. (peakBytes * 4 <= limitBytes would pass under the 1 GB floor.)
+    const double margin = 2048.0 / (perFileByte * 1032.0);
+    std::printf("  fbx cap: margin %.2fx at deflate's best (2048 / (%.2f x 1032))\n", margin, perFileByte);
+    std::fflush(stdout);
+    CHECK(margin >= 1.0);
+    std::filesystem::remove(path);
 }
 
 TEST(ply_negative_or_huge_face_values_are_rejected) {
@@ -489,6 +572,22 @@ TEST(gltf_external_buffer_paths_are_confined) {
                            "\"}],\"meshes\":[],\"nodes\":[]}"));
 }
 
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): an entry with an empty name, last in the central
+// directory, ends exactly at its last byte; the reader indexed one past it (_GLIBCXX_ASSERTIONS stopped there).
+TEST(zip_entry_with_an_empty_name_at_the_end_of_the_directory) {
+    const std::string path = tempPath("sf_malformed_empty_name.zip");
+    std::vector<ZipEntry> in(2);
+    in[0].name = "a.json";
+    in[0].data.assign(5, uint8_t('{'));
+    in[1].data.assign(3, uint8_t(7)); // (no name)
+    std::string err;
+    CHECK(writeStoredZip(path, in, 64, err));
+    std::vector<ZipEntry> out;
+    CHECK(readStoredZip(path, out, err));
+    CHECK(out.size() == 2 && out[0].name == "a.json" && out[1].name.empty() && out[1].data == in[1].data);
+    std::filesystem::remove(path);
+}
+
 TEST(malformed_glb_containers_are_rejected) {
     const std::string json = gltfText(kViews, std::string(kPositions) + "," + kIndices, kPrim, triangleBytes(), false);
     const std::string good = glb(json, triangleBytes());
@@ -512,4 +611,84 @@ TEST(malformed_glb_containers_are_rejected) {
     CHECK(rejects(good.substr(0, good.size() - 10)));             // truncated
     CHECK(rejects(setU32(good, 16, 0x12345678u)));                // no JSON chunk
     CHECK(rejects(glb(json, std::vector<uint8_t>(20, 0))));       // BIN shorter than the buffer views need
+}
+
+// An uncompressed scanline EXR header that claims w x h RGB float pixels (the data window as given), followed by `data` bytes.
+static std::string exrClaiming(int32_t x0, int32_t y0, int32_t x1, int32_t y1, size_t data, int channels = 3,
+                               const std::string& dataBytes = std::string()) {
+    auto u32 = [](uint32_t v) { return std::string(reinterpret_cast<const char*>(&v), 4); };
+    auto attr = [&](const std::string& name, const std::string& type, const std::string& value) {
+        return name + '\0' + type + '\0' + u32(uint32_t(value.size())) + value;
+    };
+    std::string chans;
+    for (int i = 0; i < channels; ++i)
+        chans += (channels == 3 ? std::string(1, "BGR"[i]) : "C" + std::to_string(i)) + '\0' + u32(2) + u32(0) + u32(1) + u32(1);
+    chans += '\0';
+    std::string out = u32(20000630) + u32(2);
+    out += attr("channels", "chlist", chans);
+    out += attr("compression", "compression", std::string(1, '\0'));
+    out += attr("dataWindow", "box2i", u32(uint32_t(x0)) + u32(uint32_t(y0)) + u32(uint32_t(x1)) + u32(uint32_t(y1)));
+    out += std::string(1, '\0');
+    return out + (dataBytes.empty() ? std::string(data, '\0') : dataBytes);
+}
+
+// Damaged .exr headers (sizes the file can't hold, odd data windows, many channels, scanline offsets past the end) are
+// refused with an error, quickly.
+TEST(exr_damaged_headers_are_refused) {
+    const auto t0 = std::chrono::steady_clock::now();
+    int w = 0, h = 0, c = 0;
+    std::vector<float> px;
+    std::string err;
+    for (const auto& claim : {std::array<int32_t, 4>{0, 0, 65535, 65535}, std::array<int32_t, 4>{0, 0, 65535, 0},
+                              std::array<int32_t, 4>{0, 0, 0, 65535}, std::array<int32_t, 4>{0, 0, 8191, 8191},
+                              std::array<int32_t, 4>{INT32_MIN, 0, INT32_MAX, 0}, std::array<int32_t, 4>{0, INT32_MIN, 0, INT32_MAX},
+                              std::array<int32_t, 4>{INT32_MAX, 0, INT32_MIN, 0}}) {
+        px.clear();
+        CHECK(!loadExr(writeFile("sf_exr_claim.exr", exrClaiming(claim[0], claim[1], claim[2], claim[3], 64)), w, h, c, px, err));
+        CHECK(px.empty() && !err.empty());
+    }
+    // A scanline offset table whose first entry is near 2^64 (and one just past the end), in a file big enough for the table.
+    for (uint64_t evil : {~uint64_t(0) - 7, ~uint64_t(0), uint64_t(1) << 63, uint64_t(100000)}) {
+        std::string table(4 * 8, '\0');
+        std::memcpy(&table[0], &evil, 8);
+        const std::string body = table + std::string(4 * 16 * 12, '\0');
+        CHECK(!loadExr(writeFile("sf_exr_claim.exr", exrClaiming(0, 0, 15, 3, 0, 3, body)), w, h, c, px, err));
+    }
+    // A "compression" attribute with no value as the very last bytes of the file (and other attributes cut at the end).
+    {
+        const std::string head = std::string("\x76\x2f\x31\x01\x02\x00\x00\x00", 8) + std::string("compression\0compression\0", 24);
+        CHECK(!loadExr(writeFile("sf_exr_claim.exr", head + std::string(4, '\0')), w, h, c, px, err));
+        CHECK(!loadExr(writeFile("sf_exr_claim.exr", head), w, h, c, px, err));
+        CHECK(!loadExr(writeFile("sf_exr_claim.exr", head.substr(0, head.size() - 3)), w, h, c, px, err));
+    }
+    // Many channels, and a data window past the pixel cap.
+    CHECK(!loadExr(writeFile("sf_exr_claim.exr", exrClaiming(0, 0, 3, 3, 4096, 1000)), w, h, c, px, err));
+    CHECK(!loadExr(writeFile("sf_exr_claim.exr", exrClaiming(0, 0, 32767, 32767, 4096)), w, h, c, px, err));
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 2.0);
+    // A good file still loads, and damaged copies of it (bytes changed, cut short) are refused or load, never crash.
+    std::vector<float> good(size_t(16) * 8 * 3);
+    for (size_t i = 0; i < good.size(); ++i) good[i] = float(i) * 0.1f;
+    const std::string path = tempPath("sf_exr_fuzz.exr");
+    CHECK(saveExr(path, 16, 8, 3, good, err));
+    CHECK(loadExr(path, w, h, c, px, err) && w == 16 && h == 8 && px == good);
+    std::string bytes;
+    {
+        std::ifstream f(path, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(f), {});
+    }
+    std::mt19937 rng(1126);
+    int refused = 0;
+    for (int round = 0; round < 1500; ++round) {
+        std::string d = bytes;
+        if (round % 3 == 0) d.resize(rng() % d.size());
+        else
+            for (int k = 0, n = 1 + int(rng() % 5); k < n; ++k) d[rng() % std::min<size_t>(d.size(), 300)] = char(rng());
+        px.clear();
+        if (!loadExr(writeFile("sf_exr_fuzz2.exr", d), w, h, c, px, err)) ++refused;
+        else CHECK(px.size() == size_t(w) * size_t(h) * size_t(c));
+    }
+    CHECK(refused > 100);
+    std::filesystem::remove(path);
+    std::filesystem::remove(tempPath("sf_exr_fuzz2.exr"));
+    std::filesystem::remove(tempPath("sf_exr_claim.exr"));
 }

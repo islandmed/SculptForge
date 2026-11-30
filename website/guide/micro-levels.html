@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Micro levels: hundreds of millions of polygons - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/micro-levels.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -98,7 +98,7 @@ Brushes that slide the surface (Tendril, Nudge, VDM stamps) and custom recipe br
 <h2 id="baking-down-and-exporting">Baking down and exporting<a class="anchor" href="#baking-down-and-exporting" aria-label="Link to this section">#</a></h2>
 <ul>
 <li>
-<strong>Bake Micro</strong> makes a regular mesh of the micro level in a new Part (the micro level stays). <code>micro_bake level=3</code> bakes a coarser micro level; <code>replace=true</code> replaces this Part instead. UVs, face groups, hidden faces and the micro mask carry over.
+<strong>Bake Micro</strong> makes a regular mesh of the micro level in a new Part (the micro level stays). The new Part becomes the active one and the Part you baked from is hidden, so your next strokes go to the dense surface; the status line names both, and one Undo brings back the state before the bake. <code>micro_bake level=3</code> bakes a coarser micro level; <code>replace=true</code> replaces this Part instead. UVs, face groups, hidden faces and the micro mask carry over.
 </li>
 <li>
 <strong>Export Displacement</strong> writes a 32-bit EXR displacement map over the base UVs (needs UVs) next to the project: the height of the micro surface above the flat base triangles, along the interpolated normal. <code>micro_export_displacement path=detail.png type=vector</code> writes a vector map (object space) or a 16-bit PNG (mid-grey = 0; the message says the scale).

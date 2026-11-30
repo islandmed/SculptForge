@@ -27,6 +27,33 @@ namespace sf {
 
 class MicroRenderer;
 
+// An added view light (RenderSettings::lights).
+struct ViewLight {
+    enum class Role : uint8_t { Key = 0, Fill = 1, Rim = 2 };
+    Role role = Role::Key;
+    float yaw = 0.0f, pitch = 0.0f; // degrees, as RenderSettings::lightYaw / lightPitch (view space)
+    glm::vec3 color{1.0f};         // linear RGB
+    float intensity = 1.0f;        // 0..3
+    bool shadows = false;          // the view's cast shadows come from this light (one light at most; a Key starts so)
+};
+constexpr int kMaxViewLights = 4;
+constexpr float kXrayMinOpacity = 0.03f; // X-Ray at 100% See-through still leaves a faint ghost (never an invisible Part)
+// What a light of that role starts as: the key from the upper left front, a cool fill from the right, a rim from
+// behind and above. The names are what the interface shows.
+ViewLight viewLightPreset(ViewLight::Role role);
+const char* viewLightRoleName(ViewLight::Role role);    // "Key", "Fill", "Rim"
+bool parseViewLightRole(const std::string& text, ViewLight::Role& out); // either name, any case
+// The direction towards the light in view space (yaw / pitch as lightRotation turns it from straight ahead).
+glm::vec3 viewLightDirection(float yawDegrees, float pitchDegrees);
+// Balance of the added lights: the factor every light's colour is scaled by so that together they add one light's worth
+// of exposure (their luminance-weighted intensities sum to at most the strongest light's own intensity, or 1 if that is
+// less). 1 with no light or one light: a single light is exactly what its slider says; four at their presets share it
+// instead of washing the model out.
+float viewLightsBalance(const std::vector<ViewLight>& lights);
+// The share of the light a cast shadow takes away: the light's own share `base` times RenderSettings::shadowStrength,
+// at most 1 (black).
+float shadowDarknessFor(float base, float strength);
+
 struct RenderSettings {
     bool wireframe = false;
     glm::vec3 baseColor{0.62f, 0.58f, 0.53f}; // Studio's colour: a warm clay grey, like the default Soft Clay
@@ -86,6 +113,7 @@ struct RenderSettings {
     Shading shading = Shading::LitSphere;
     int environment = 0;              // index into environments()
     float environmentRotation = 0.0f; // degrees about the up axis
+    bool environmentFixedToView = false; // false: fixed in the world while the camera orbits; true: it turns with the view
     float exposure = 0.0f;            // stops
     ToneMap toneMap = ToneMap::Aces;
     bool environmentBackground = false; // show the environment behind the model (blurred by backgroundBlur)
@@ -100,14 +128,25 @@ struct RenderSettings {
     float aoSoftness = 0.4f;  // 0..1: the blur's width
     bool shadows = false;     // the key light's cast shadows (PBR: the environment's brightest direction)
     float shadowSoftness = 0.35f;
+    // Shadow strength (a member's request): a multiplier on how dark the cast shadows get. 1 = the darkness Shadows & AO
+    // shipped with (the light's own share, Occlusion.h shadowDarkness), 2 = black shadows, 0 = none (shadowDarknessFor).
+    float shadowStrength = 1.0f;
     bool occlusionInLitSphere = false;
+    // Added lights (Material > Light > Lights): up to kMaxViewLights directional lights on top of the material's
+    // own light (Lit Sphere / studio) or the environment (PBR), each a role it started as (Key, Fill, Rim), a
+    // direction in view space (yaw / pitch as the light above: they turn with the camera), a linear colour and an
+    // intensity. None by default: the view draws exactly as it did. The one with `shadows` on (a Key starts with
+    // it) is the light the cast shadows come from (Shadows & AO). Saved in the project.
+    std::vector<ViewLight> lights;
     // Lit Sphere and studio lighting (#80): the light turned from where the material has it, in degrees about the
     // view's up axis (yaw, + to the right) and its side axis (pitch, + up), its intensity (a multiplier) and an
     // ambient term that lifts the shadows (a share of the colour). The defaults leave the material as it is.
     float lightYaw = 0.0f, lightPitch = 0.0f;
     float lightIntensity = 1.0f, lightAmbient = 0.0f;
     // X-Ray (#80, #91): the other visible Parts are drawn see-through (only their nearest surface, at
-    // xrayOpacity), so the active Part shows through them; with no other Part shown, the active one is see-through.
+    // xrayOpacity), so the active Part shows through them; with no other Part shown, the active one is see-through
+    // (its nearest back and front faces). The "See-through" strength is 1 - xrayOpacity (the default 70% = today's look);
+    // display only: no material, mesh or export reads it.
     bool xray = false;
     float xrayOpacity = 0.3f;
     // The 3D view's resolution as a share of the window's (#80): lower draws fewer pixels on slow GPUs and scales
@@ -188,12 +227,37 @@ public:
     // The warm UI test server (app/UiServe.h): shaders linked once and kept for the next Renderer in the same GL
     // context (and the driver check init makes); false frees them.
     static void keepPrograms(bool keep);
+    // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
+    // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
+    static int meshProgramKey(int features) {
+        if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
+        // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
+        return features & 255;
+    }
+    static std::string meshProgramDefines(int features) {
+        features = meshProgramKey(features);
+        std::string d;
+        if (features & kMicro)
+            d += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
+        // (a micro level's kWide, kFocus and kTiles reuse the ghost, paint and per-triangle bits: never GHOST, PAINT or PRIM there;
+        // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
+        if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
+        if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
+        if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
+        if (features & kTextured) d += "#define TEXTURED\n";
+        if (features & kNormalMap) d += "#define NORMALMAP\n";
+        if (features & kFlat) d += "#define FLAT\n";
+        if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
+        if (features & kPbr) d += "#define PBR\n";
+        return d;
+    }
     // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
     static int simplerMeshFeatures(int features) {
         for (int bit : {kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
-            if (features & bit) return features & ~bit;
+            if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
         return features;
     }
     // Makes `scene` what draw() shows, in order: uploads whatever each visible
@@ -233,6 +297,10 @@ public:
     // PBR view: an environment's lighting is being built (the view shows the previous one meanwhile). `wake` is
     // called from the worker thread when it is ready (the app redraws then).
     bool environmentPending() const;
+    // Why environment `index` could not be loaded, "" when it can or has not been tried.
+    std::string environmentError(int index) const { return index == envErrorIndex_ ? envError_ : std::string(); }
+    // The direction in the environment that the centre of the view looks at (UI tests: the lock keeps it moving with the orbit).
+    glm::vec3 environmentLookDirection() const { return envLookDirection_; }
     // The PBR planes Part `id` has on the GPU (pbrViewPlanes bits: 1 ORM, 2 normal, 4 emissive), for tests.
     uint32_t pbrPlanes(uint32_t id) const;
     void setEnvironmentWake(std::function<void()> wake) { envWake_ = std::move(wake); }
@@ -244,6 +312,8 @@ public:
     bool textureNotShown(uint32_t id) const;
     // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
     bool textureRejected(uint32_t id) const;
+    bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
+    uint32_t emptyBufferSamplers() const { return emptyBufferSamplers_; } // (tests: gl_limits)
     // How Part `id`'s UVs reach the shader, for tests: 0 a texture buffer, N rows of N texels in a 2D texture.
     int textureUvWidth(uint32_t id) const;
 
@@ -314,6 +384,9 @@ public:
     // A draft stroke on Part `id` (0: none): the clusters its uploads moved draw with per-pixel face normals
     // (theirs are stale) until refineStrokeBounds.
     void setDraftNormals(uint32_t id);
+    // GPU slots of the Part (a vertex in several clusters has several) whose cavity bits differ from the vertex's first
+    // slot (tests; -1 while the Part is drawn another way).
+    long long cavityCopyMismatches(uint32_t id, const Mesh& mesh);
     // refineStrokeBounds on the solver thread at a stroke's end, after prepareStrokeUpload: the exact bounds go
     // into `up` and commitStrokeUpload sets them.
     void refineStrokeBoundsInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
@@ -322,6 +395,7 @@ public:
     size_t gpuBytes() const;
     // Micro grid points whose shading still waits for a frame's budget (MicroRenderer::pendingShading, all slots).
     size_t microPendingShading() const;
+    size_t microSideCount(bool shaded, int side) const; // (tests: MicroRenderer's SF_MICRO_COUNT_SIDES counts; side 0 x >= 0, 1 x < 0)
     size_t microPendingCoarse() const; // (MicroRenderer::pendingCoarse, all slots)
     size_t microWidenDeferrals() const; // (MicroRenderer::widenDeferrals, all slots)
     size_t microPendingPages() const;  // (MicroRenderer::pendingPages, all slots)
@@ -448,6 +522,11 @@ private:
     // The textured program's two UV samplers (a buffer and a 2D texture) always have a complete texture of their own type
     // bound, the unused one a single texel: a driver that checks every sampler (Mali) never meets an empty unit in the geometry shader.
     GLuint dummyUvBufferData_ = 0, dummyUvBufferTexture_ = 0, dummyUv2D_ = 0;
+    // The same for the face group sampler (an unsigned one: the mesh program declares it in every variant): a Part without
+    // per-triangle ids (a mesh past a small GPU's buffer limit, or none set) binds this, never an empty unit (Mali-G72, 0.13.14:
+    // a 69632-triangle sphere drew with GL error 0x0501 "glTexBuffer ... beyond the allocated buffer" against a 65536-texel limit).
+    GLuint dummyUintBufferData_ = 0, dummyUintBufferTexture_ = 0;
+    uint32_t emptyBufferSamplers_ = 0; // tests only (gl_limits): draws that met a buffer sampler unit with no texture on it
     bool thumbnailPass_ = false; // draw(): transparent background, no gradient (renderMeshThumbnail)
     std::vector<ReferenceImage> references_; // setReferences
     struct ReferenceTexture {
@@ -550,6 +629,7 @@ private:
             std::vector<uint32_t> verts;     // the mesh vertex of each local index
             std::vector<uint16_t> local;     // triangles (local indices), while stale
             std::vector<uint32_t> groups;    // their face groups, while stale
+            std::vector<glm::vec2> uvs;      // their corners' UVs (3 each), while stale
             ClusterBounds bounds;
             bool stale = true;    // triangles changed: rebuild and upload everything
             bool uploaded = false;
@@ -559,8 +639,11 @@ private:
         std::vector<uint32_t> chunkCluster;           // per layout chunk of triangles: its cluster
         uint32_t layoutTriangles = 0;
         GLuint patchVao = 0, patchLineVao = 0, patchVertices = 0, patchIndices = 0, patchLines = 0, patchColors = 0,
-               patchMask = 0, patchGroupData = 0, patchGroupTexture = 0;
+               patchMask = 0, patchGroupData = 0, patchGroupTexture = 0, patchUvData = 0, patchUvTexture = 0;
         size_t patchParts = 0; // parts the patch buffers have room for
+        bool patchUvAlloc = false; // the patches' UV buffer exists (a Part with UVs, within the driver's texture buffer limit)
+        std::vector<glm::vec2> patchUvShadow; // the patches' UVs as the GPU holds them (3 per triangle, per part): sent in runs
+        std::vector<uint32_t> patchUvParts;   // parts whose UVs changed in this sync
         bool patchColorsOn = false, patchMaskOn = false, patchLinesOn = false;
         PositionGrid patchGrid; // the grid the patches' vertices were packed with
         size_t patchBytes = 0;
@@ -648,8 +731,12 @@ private:
     std::shared_ptr<EnvJob> envJob_;
     std::function<void()> envWake_;
     int envIndex_ = -1, envFailedIndex_ = -1;
+    std::string envError_; // why environment envErrorIndex_ could not be loaded (the view shows Studio instead)
+    int envErrorIndex_ = -1;
+    uint32_t envRevision_ = 0; // environmentsRevision() when envIndex_ was chosen
     SH9 envSh_;
     glm::mat3 frameViewToEnv_{1.0f};
+    glm::vec3 envLookDirection_{0.0f, 0.0f, -1.0f}; // the main view's (frameViewToEnv_ is the last pass drawn)
     // The clusters of `s` to draw this frame: in full (drawClusters_), and with `proxy` as their motion proxy
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);
@@ -697,7 +784,8 @@ private:
         GLint view = -1, proj = -1, gridOrigin = -1, gridStep = -1, viewport = -1, projScale = -1, baseColor = -1, paint = -1,
               showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1,
               hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
-              lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1;
+              lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
+              lightCols = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
               pbrCavity = -1, viewToEnv = -1, sh = -1;
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15).
@@ -707,6 +795,7 @@ private:
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
                          kPbr = 128;
     static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
+    static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
     static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
     MeshProgram programs_[256];
     void drawMicro(const MeshSlot& s, bool active, bool flat, int litsphere, const RenderSettings& settings);

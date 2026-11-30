@@ -260,6 +260,11 @@ public:
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
 
+    // The Part's own axes (columns, orthonormal; identity until the whole Part is turned): Local symmetry mirrors
+    // across the planes of these axes through the Part's centre (Symmetry::frame). Whole-Part rotations update it
+    // (TransformSession); undo steps swap it (UndoRecord::axes). In memory only: a project loads it as identity.
+    glm::mat3 localAxes{1.0f};
+
     size_t vertexCount() const { return positions.size(); }
     size_t triangleCount() const { return triangles.size(); }
 
@@ -409,7 +414,8 @@ glm::vec3 linearToSrgb(const glm::vec3& c);
 
 // Gives every vertex of `dst` the mask and colour of the nearest vertex of
 // `src` (only the attributes `src` has). For rebuilt surfaces such as voxel
-// remesh or re-imported scans; needs no topology.
-void transferVertexAttributes(const Mesh& src, Mesh& dst);
+// remesh or re-imported scans; needs no topology. `withColors` false leaves the
+// colour to the caller (Voxel Remesh interpolates it, transferSmoothColors).
+void transferVertexAttributes(const Mesh& src, Mesh& dst, bool withColors = true);
 
 } // namespace sf

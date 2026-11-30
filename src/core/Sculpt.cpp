@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Sculpt.h"
+#include "core/QuickRemesh.h"
 #include "core/SculptKernel.h"
 
 #include "core/AtomicRef.h"
@@ -14,6 +15,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <mutex>
 #include <queue>
 #include <unordered_map>
 
@@ -145,7 +147,7 @@ bool lineRayClosest(const glm::vec3& point, const glm::vec3& dir, const glm::vec
 }
 
 void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t>& verts, ConnectedScratch& sc,
-                   std::vector<float>* surface) {
+                   std::vector<float>* surface, const glm::vec3* facingHint) {
     if (surface) surface->clear();
     if (verts.empty()) return;
     const size_t n = mesh.vertexCount();
@@ -156,14 +158,17 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
         sc.epoch = 0;
     }
     const uint32_t inside = ++sc.epoch, reached = ++sc.epoch;
-    uint32_t start = verts[0];
-    float best = std::numeric_limits<float>::max();
+    uint32_t start = verts[0], startFacing = verts[0];
+    float best = std::numeric_limits<float>::max(), bestFacing = best;
+    const bool hinted = facingHint && mesh.normals.size() == n;
     for (uint32_t v : verts) {
         sc.stamp[v] = inside;
         const glm::vec3 d = mesh.positions[v] - seed;
         const float d2 = glm::dot(d, d);
         if (d2 < best) best = d2, start = v;
+        if (hinted && d2 < bestFacing && glm::dot(mesh.normals[v], *facingHint) > 0.5f) bestFacing = d2, startFacing = v;
     }
+    if (hinted && bestFacing < std::numeric_limits<float>::max()) start = startFacing, best = bestFacing;
     // Breadth first through the edges between vertices in the region.
     std::vector<uint32_t>& q = sc.queue;
     q.clear();
@@ -347,6 +352,12 @@ constexpr float kMaxDragSqueeze = 0.35f;
 // recipe's Pinch (in brush radii) from where the stroke found it. Laps over one line (the pen never lifted) deepen the groove, but
 // don't keep squeezing its walls together until they cross (a ruffled, sawtooth wall); a lap or two is far inside it.
 constexpr float kPinchReach = 0.15f;
+// A pinching carve stops tightening once its groove is this deep under the rim of the dab's brush, in brush radii (full to kGrooveSoft,
+// none from kGrooveHard), and with it stops deepening (Stop at mesh depth, and Dynamic off: it adds the triangles a deeper groove needs): a
+// mesh holds a groove about a brush radius deep, and one dug on past that, pass after pass, ends in walls of needle triangles whose rows
+// overlap (a sawtooth wall). Laps of one line deepen it as before until then. The rim is looked for kGrooveReach radii round the dab: a
+// groove a radius deep has its rim just outside the brush, and one in and out of reach read as shallow again, and the dig went on.
+constexpr float kGrooveSoft = 0.8f, kGrooveHard = 1.15f, kGrooveReach = 1.8f;
 constexpr float kTendrilRingEdges = 2.0f; // Tendril with Dynamic on: its horn never pinches thinner than this many edges of radius
 constexpr float kTendrilDepth = 0.5f;     // Tendril under View falloff: full strength to 0.75 radii of depth from the tip, none beyond 1.5
 constexpr float kRelaxLambda = 0.6f; // (the share of the way to the middle of its neighbours a dragged vertex slides, per round)
@@ -395,6 +406,7 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
     const glm::vec3 pivot = sym.local ? sym.pivot : glm::vec3(0.0f);
     const int n = sym.radialOn() ? std::clamp(sym.radial, 1, Symmetry::kMaxRadial) : 1;
     const int axis = std::clamp(sym.radialAxis, 0, 2);
+    const bool turned = sym.local && sym.frame != glm::mat3(1.0f);
     std::vector<SymCopy> out;
     for (const glm::vec3& s : Sculptor::mirrors(sym))
         for (int k = 0; k < n; ++k) {
@@ -415,6 +427,7 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
             }
             SymCopy copy;
             copy.m = glm::mat3(glm::vec3(s.x, 0, 0), glm::vec3(0, s.y, 0), glm::vec3(0, 0, s.z)) * r;
+            if (turned) copy.m = sym.frame * copy.m * glm::transpose(sym.frame); // the Part's own axes
             copy.pivot = pivot;
             bool repeated = false;
             for (const SymCopy& o : out) {
@@ -430,11 +443,15 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
 glm::vec3 symmetryPivot(const Mesh& mesh) {
     const size_t n = mesh.positions.size();
     if (n == 0) return glm::vec3(0.0f);
+    // The box is taken in the Part's own axes (a turned Part's centre is the middle of the box round it, not round
+    // its world-aligned shadow); the identity frame is the plain world box.
+    const bool turned = mesh.localAxes != glm::mat3(1.0f);
+    const glm::mat3 toFrame = glm::transpose(mesh.localAxes);
     constexpr size_t kBlock = 1 << 16;
     std::vector<AABB> boxes((n + kBlock - 1) / kBlock);
     poolFor(n, [&](size_t b, size_t e) {
         AABB box;
-        for (size_t i = b; i < e; ++i) box.expand(mesh.positions[i]);
+        for (size_t i = b; i < e; ++i) box.expand(turned ? toFrame * mesh.positions[i] : mesh.positions[i]);
         boxes[b / kBlock] = box;
     }, kBlock);
     AABB all;
@@ -442,7 +459,7 @@ glm::vec3 symmetryPivot(const Mesh& mesh) {
         all.expand(b.min);
         all.expand(b.max);
     }
-    return all.center();
+    return turned ? mesh.localAxes * all.center() : all.center();
 }
 
 std::vector<size_t> symmetryInverses(std::span<const SymCopy> copies) {
@@ -597,12 +614,12 @@ void Sculptor::microBaseKernel(Mesh& mesh, BVH& bvh, BrushType type, const DabPa
             const DabParams mp = m.identity() ? p : transformed(p, m);
             const glm::vec3 contact = contactNormal(mesh, baseVerts_, c, r, contactHint(mp));
             facingVerts_ = baseVerts_;
-            keepConnected(mesh, c, facingVerts_, connected_, &surface_);
+            keepConnected(mesh, c, facingVerts_, connected_, &surface_, &contact);
             PieceStamps st{connected_.epoch, 0};
             if (facingVerts_.size() != baseVerts_.size()) { // (a fold within the brush: how far round, keepFacing's)
                 bvh.queryVertices(mesh, c, r * kDetourFlood + float(mm.rangeMax) * mm.step, wideVerts_);
                 facingVerts_ = wideVerts_;
-                keepConnected(mesh, c, facingVerts_, connected_, &surface_);
+                keepConnected(mesh, c, facingVerts_, connected_, &surface_, &contact);
                 st = markClosedPieces(mesh, wideVerts_, connected_);
             }
             poolFor(nv, [&](size_t b, size_t e) {
@@ -760,6 +777,36 @@ void Sculptor::remeshDab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym,
     lastMirrors_ = ms;
     followRemesh(mesh);
     timings.remeshMs += lapMs(clock);
+}
+
+bool Sculptor::refreshTopologyDab(Mesh& mesh, BVH& bvh, const glm::vec3& center, float radius, float edgeLength, Symmetry sym) {
+    if (!active_ || !(edgeLength > 0.0f) || !(radius > 0.0f) || !dyntopoBlocker(mesh).empty()) return false;
+    auto clock = std::chrono::steady_clock::now();
+    const std::vector<SymCopy> ms = copies(sym);
+    struct RefineOnly { // (set for this dab only, whatever happens inside)
+        DynamicTopology& d;
+        explicit RefineOnly(DynamicTopology& t) : d(t) { d.refineOnly = true; }
+        ~RefineOnly() { d.refineOnly = false; }
+    } refine(dynTopo_);
+    const bool changed = dynTopo_.remesh(mesh, bvh, center, radius, edgeLength, ms);
+    lastRemesh_ = true;
+    lastCenter_ = center;
+    lastRadius_ = radius;
+    lastEdge_ = edgeLength;
+    lastMirrors_ = ms;
+    followRemesh(mesh);
+    timings.remeshMs += lapMs(clock);
+    return changed;
+}
+
+float Sculptor::refreshEdgeLength(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius) const {
+    if (dyntopo.enabled) return dyntopoEdgeLength(dyntopo, radius, glm::length(mesh.bounds().extent()));
+    // The smaller of the detail around the brush and the Part's: around a long tendril everything near is stretched (the
+    // Part's detail is what it should come back to); a dense face on a coarse body refreshes to the face's.
+    std::vector<uint32_t> around;
+    bvh.queryTriangles(mesh, center, 3.0f * radius, around);
+    const float local = typicalEdgeLength(mesh, around), whole = typicalEdgeLength(mesh);
+    return local > 0.0f && whole > 0.0f ? std::min(local, whole) : std::max(local, whole);
 }
 
 // After the brush: when it squashed a triangle flat (pinching or flattening a fold), the dab is remeshed
@@ -1172,6 +1219,7 @@ UndoRecord Sculptor::endStroke() {
     // A pinching recipe's per-stroke state (24 bytes a vertex: 120 MB on a 5M mesh) goes with the stroke, not with the mesh.
     std::vector<uint32_t>().swap(pinchStamp_), std::vector<glm::vec3>().swap(pinchStart_);
     std::vector<uint32_t>().swap(pinchDabStamp_), std::vector<float>().swap(pinchTaper_);
+    clayStart_ = StartStore();
     clearRecorded();
     active_ = false;
     grabVerts_.clear();
@@ -1268,6 +1316,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         const bool useAlpha = p.alpha && !p.alpha->empty(); // (the reach dabSingle gives the brush)
         const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
         const float scale = type == BrushType::Smooth ? dyntopoSmoothScale(dyntopo) : 1.0f;
+        dynTopo_.dissolveNeedles = type == BrushType::Smooth;
         if (scale > 0.0f) remeshDab(mesh, bvh, p, sym, scale, reach);
         else lastRemesh_ = false; // (Smooth only: no repair pass either)
     }
@@ -1438,13 +1487,13 @@ bool Sculptor::keepFacing(const Mesh& mesh, const BVH& bvh, const DabParams& p, 
     surface_.clear();
     if (surface) {
         facingVerts_ = verts_;
-        keepConnected(mesh, p.center, facingVerts_, connected_, &surface_); // (fills connected_.dist)
+        keepConnected(mesh, p.center, facingVerts_, connected_, &surface_, &contact); // (fills connected_.dist)
         PieceStamps st{connected_.epoch, 0};
         if (facingVerts_.size() != verts_.size()) {
             brushVertices(mesh, bvh, p.center, R * kDetourFlood, wideVerts_);
             if (mesh.hasHidden()) std::erase_if(wideVerts_, [&](uint32_t v) { return mesh.vertexHidden(v); });
             facingVerts_ = wideVerts_;
-            keepConnected(mesh, p.center, facingVerts_, connected_, &surface_);
+            keepConnected(mesh, p.center, facingVerts_, connected_, &surface_, &contact);
             st = markClosedPieces(mesh, wideVerts_, connected_);
         }
         surface_.resize(verts_.size());
@@ -1534,6 +1583,14 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const bool analyticEarly = earlyNormals_ && !adaptiveDab_ && isPlaneKernelBrush(type) && !trimSheet && !p.viewFalloff && !useAlpha && !useStencil && !facing &&
                                !dynTopo_.active() && !draft_ && mesh.normals.size() == mesh.vertexCount() &&
                                mesh.mask.size() != mesh.vertexCount() && !mesh.hasHidden();
+    // Clay weighs a vertex that lies far below its plane (more than 0.6 of the radius: the foot of a wall, at the edge of the reach) by
+    // where it stood when the stroke first reached it (pinchStart_): each dab pulls a vertex along the area normal to the plane, and
+    // where a wall leans away from that normal (the lip of a squeezed band) the pull moved it toward the dab, its falloff rose, and
+    // the next dab pulled it further, a runaway x1.5 a dab at the edge of the reach that left ribs along it. On a surface that bends
+    // away gently (a head under a big brush: up to half the radius at the edge) the weights are what they were. (The exact path
+    // only: the adaptive and the early-normals paths weigh by where a vertex is.)
+    const bool startWanted = !analyticEarly && clayStartWeights && type == BrushType::Clay && !adaptiveDab_ &&
+                             !useAlpha && !useStencil && !p.viewFalloff && !dynTopo_.active() && !draft_;
     earlyNormals_ = false;
     const size_t stride = adaptiveDab_ ? std::max<size_t>(1, verts_.size() / kAreaSamples) : 1;
 
@@ -1608,6 +1665,44 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     plane.invert = p.invert;
     plane.viewFalloff = p.viewFalloff;
 
+    // The stroke's start positions (16 bytes a vertex) are kept from the first dab that reaches a vertex far below its plane: an
+    // ordinary stroke never allocates them.
+    bool startWeights = startWanted;
+    if (startWeights) {
+        float kk;
+        const glm::vec3 planeAt = plane.clayPlane(kk);
+        const float deepAt = kStartDeep * p.radius;
+        // The deep vertices of the dab (those the stroke has kept not counted when `all` is off), gathered in parallel.
+        const auto gather = [&](bool all) {
+            std::vector<uint32_t> found;
+            std::mutex foundLock;
+            poolFor(verts_.size(), [&](size_t b, size_t e) {
+                std::vector<uint32_t> mine;
+                for (size_t i = b; i < e; ++i) {
+                    const uint32_t v = verts_[i];
+                    if (std::abs(glm::dot(pos[v] - planeAt, areaNormal)) > deepAt && (all || !(clayStart_.bits[v >> 6] >> (v & 63) & 1u))) mine.push_back(v);
+                }
+                if (!mine.empty()) {
+                    std::lock_guard<std::mutex> lk(foundLock);
+                    found.insert(found.end(), mine.begin(), mine.end());
+                }
+            }, 65536);
+            return found;
+        };
+        const size_t kBudget = clayStartBudget;
+        std::vector<uint32_t> found = gather(clayStart_.bits.empty());
+        if (clayStart_.count + found.size() > kBudget) { // (the budget is spent: start afresh with this dab's own, or none if they alone are over it, so
+            clayStart_ = StartStore();                   // that every deep vertex of a dab is weighed alike, never a mix of kept and not)
+            found = gather(true);
+            if (found.size() > kBudget) found.clear();
+        }
+        if (!found.empty()) {
+            if (clayStart_.bits.empty()) clayStart_.bits.assign((mesh.vertexCount() + 63) / 64, 0);
+            for (const uint32_t v : found) clayStart_.insert(v, pos[v]);
+        }
+        startWeights = clayStart_.count > 0;
+    }
+
     // Inflate swells along each vertex's own normal, unless the dab reaches a groove or a packed grid (see inflateAlongNormals).
     bool inflateAlongNormals = true;
     if (type == BrushType::Inflate) {
@@ -1659,9 +1754,17 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                         viewDepthFade(x, p.center, p.viewDir, r);
             if (reachFade <= 0.0f) return glm::vec3(0.0f);
         }
-        const glm::vec3 o = x - p.center;
+        glm::vec3 xw = x; // (where the falloff weighs it)
+        glm::vec3 st;
+        if (startWeights && clayStart_.find(v, st)) {
+            float kk;
+            const float deep = std::abs(glm::dot(st - plane.clayPlane(kk), areaNormal)) / r;
+            const float t = std::clamp((deep - kStartDeep) * 4.0f, 0.0f, 1.0f);
+            if (t > 0.0f) xw = x + (st - x) * (t * t * (3.0f - 2.0f * t));
+        }
+        const glm::vec3 o = xw - p.center;
         float f = useAlpha ? p.alpha->stamp(glm::dot(o, right) / r, glm::dot(o, up) / r, p.focal)
-                           : brushFalloff(brushDistance(p, x), r, p.focal);
+                           : brushFalloff(brushDistance(p, xw), r, p.focal);
         if (useStencil && f > 0.0f) f *= stencil.weight(x);
         glm::vec3 d(0.0f);
 
@@ -2333,10 +2436,21 @@ void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const 
     ++pinchDab_;
     for (size_t k = 0; k < all.size(); ++k) {
         const SymCopy& m = all[k];
+        // A pinching recipe's copies on one spot (a stroke along the mirror plane) are one dab with their weight: the second of two
+        // done after the first would work on what it moved, and the groove's walls tear into a sawtooth.
+        dupWeight_ = 1.0f;
+        if (recipe.pinch != 0.0f) {
+            const auto same = [&](size_t j) { return glm::distance(crispCopyCenters_[j], crispCopyCenters_[k]) < 0.05f * base.radius; };
+            bool later = false;
+            for (size_t j = 0; j < k; ++j) later |= same(j);
+            if (later) continue;
+            for (size_t j = k + 1; j < all.size(); ++j) dupWeight_ += same(j) ? 1.0f : 0.0f;
+        }
         frameWanted_ = m.identity(); // (the unmirrored pass records lastFrame)
         const DabParams mp = m.identity() ? base : transformed(base, m);
         dabRecipeSingle(mesh, bvh, recipe, mp, k, m);
     }
+    dupWeight_ = 1.0f;
     if (!slideVerts_.empty()) slideBack(mesh, bvh);
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh); // (as dab)
     repairDab(mesh, bvh);
@@ -2391,7 +2505,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
     if (p.contactFacing && verts_.empty()) return;
 
     const float rad = p.radius;
-    const float s = std::clamp(p.strength, 0.0f, 1.0f) * p.pressure;
+    const float s = std::clamp(p.strength, 0.0f, 1.0f) * p.pressure * dupWeight_;
     const float sign = p.invert ? -1.0f : 1.0f;
 
     // Per-vertex weight: tip shape, cavity mask and pattern.
@@ -2564,6 +2678,22 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
     float strokeLen = glm::length(strokeDir);
     strokeDir = strokeLen > 1e-12f ? strokeDir / strokeLen : glm::vec3(0.0f);
 
+    // The rim of the groove a pinching carve is in: the highest point of a ring round the dab, along the dab's normal and along the view
+    // (where the normal turns on a groove's sloping end, the view still reads its depth). The ring reaches past the brush: a groove a
+    // radius deep has its rim just outside it, and the rim in and out of reach read as a shallow groove again, and the dig went on.
+    const glm::vec3 grooveAxis[2] = {areaNormal, -p.viewDir};
+    float rimHeight[2] = {0.0f, 0.0f};
+    bool capGroove = false;
+    if (r.stopAtMeshDepth && r.pinch != 0.0f && r.depth < 0.0f && r.direction == BrushRecipe::Direction::Normal && !crispMax &&
+        r.pattern == BrushRecipe::Pattern::None && r.alpha.empty() && !useAlpha) {
+        brushVertices(mesh, bvh, p.center, kGrooveReach * rad, wideVerts_);
+        rimHeight[0] = rimHeight[1] = -std::numeric_limits<float>::max();
+        for (uint32_t v : wideVerts_)
+            if (brushDistance(p, pos[v]) > 0.7f * rad)
+                for (int k = 0; k < 2; ++k) rimHeight[k] = std::max(rimHeight[k], glm::dot(pos[v] - areaCenter, grooveAxis[k]));
+        capGroove = rimHeight[0] > -std::numeric_limits<float>::max();
+    }
+
     // A drag moves a vertex by its stroke step times its weight, so neighbours at the steepest part of the tip's falloff
     // move apart or together by (step x slope) of their distance: a long step on a hard tip (a quarter of the brush on a
     // Palette Knife) squeezes the triangles there to a fifth of their area in one dab. Such a step drags less.
@@ -2637,7 +2767,13 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
                                         (r.direction == BrushRecipe::Direction::Normal || r.direction == BrushRecipe::Direction::Inflate)
                                     ? viewAdditiveFade(x, p.center, p.viewDir, rad)
                                     : 1.0f;
-        glm::vec3 d = dir * (sign * r.depth * 0.12f * rad * s * f * depthFade);
+        float grooveFade = 1.0f;
+        if (capGroove) {
+            const float under = std::max(rimHeight[0] - h, rimHeight[1] - glm::dot(x - areaCenter, grooveAxis[1])) / rad;
+            const float t = std::clamp((under - kGrooveSoft) / (kGrooveHard - kGrooveSoft), 0.0f, 1.0f);
+            grooveFade = 1.0f - t * t * (3.0f - 2.0f * t);
+        }
+        glm::vec3 d = dir * (sign * r.depth * 0.12f * rad * s * f * depthFade * (dyntopo.enabled ? 1.0f : grooveFade));
 
         // Crisp edge: a Flatten plane only cuts (a member's ask: it never raises or adds clay, at any depth; the
         // regular Flatten brush is the one that fills). A point below the plane stays where it is, so no dip is
@@ -2692,7 +2828,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         if (r.pinch != 0.0f) {
             glm::vec3 pull = projectOnPlane(p.center - x, areaNormal);
             pull -= strokeDir * glm::dot(pull, strokeDir); // (across the stroke only, as Sharp Crease's: along it a lap's turn pulled the surface into the end's point)
-            pull *= r.pinch * 0.25f * s * f;
+            pull *= r.pinch * 0.25f * s / dupWeight_ * f * grooveFade;
             if (pinchBound && f > 0.0f) { // (the pull from where the stroke found the vertex stays within pinchCap)
                 if (pinchStamp_[v] != stamp) pinchStamp_[v] = stamp, pinchStart_[v] = x;
                 // (the taper is worked out once a dab, from where the dab found the vertex: the copies of a symmetry reach it one

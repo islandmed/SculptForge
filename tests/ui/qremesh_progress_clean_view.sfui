@@ -1,0 +1,58 @@
+# Quad Remesh's % must show however it is started (a member, 0.14.5: "the percentage no longer shows at all"). Clean view
+# (Shift+F11) hides the status bar, the only place it showed, so a Quad Remesh from the Quick Menu there had no progress
+# anywhere. Now the job's status has a line of its own in the 3D view's note while it runs, then its result,
+# under any key's note (C on nothing).
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=7
+key f
+
+# The Tool panel's button, the normal layout: the % in the status bar, changing as it runs.
+click "Geometry##tool.geometry"
+click "QRemesh/Quad Remesh"
+expect_value qremesh_running == 1
+wait_real 0.3
+expect_status Quad Remesh:
+wait_idle 120
+expect_status quads
+key ctrl+z
+
+# Clean view, the Quick Menu (SculptForge layout): the toast shows the % and it changes before the end.
+key shift+f11
+expect_value clean_view == 1
+remember toast_texts before
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+click "Quad Remesh##geometry.qremesh"
+expect_value qremesh_running == 1
+wait_real 0.3
+expect_text Quad Remesh:
+expect_text %
+shot clean_view_progress
+# A key's note still reads during the job (C off the model), the % on its own line under it.
+mouse_by -400 -300
+key c
+expect_text Nothing to pick
+expect_text Quad Remesh:
+expect_value qremesh_running == 1
+shot clean_view_note_and_progress
+wait_idle 120
+expect_text quads from
+expect_value toast_texts >= $before+3
+key ctrl+z
+key shift+f11
+expect_value clean_view == 0
+
+# The Classic layout's Quick Menu in Clean view: the same.
+run ui_look look=classic layout=classic
+key shift+f11
+expect_value clean_view == 1
+remember toast_texts before
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+click "Quad Remesh##geometry.qremesh"
+expect_value qremesh_running == 1
+wait_real 0.3
+expect_text Quad Remesh:
+wait_idle 120
+expect_text quads from
+expect_value toast_texts >= $before+3

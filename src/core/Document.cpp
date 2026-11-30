@@ -226,6 +226,25 @@ std::string Document::uniquePartName(const std::string& wanted) const {
     }
 }
 
+std::string Document::duplicatePartName(const std::string& source) const {
+    // The base: the source without a ".NN" number of its own (two or more digits after a dot, as the copies get).
+    std::string base = source;
+    size_t digits = 2; // the copies' width: two, or the source's own when it has more ("Cube.001" -> "Cube.002")
+    const size_t dot = base.rfind('.');
+    if (dot != std::string::npos && dot + 3 <= base.size() &&
+        std::all_of(base.begin() + long(dot) + 1, base.end(), [](unsigned char ch) { return std::isdigit(ch) != 0; })) {
+        digits = std::max(digits, base.size() - dot - 1);
+        base.erase(dot);
+    }
+    if (base.empty()) base = "Part";
+    for (int n = 1;; ++n) {
+        std::string number = std::to_string(n);
+        if (number.size() < digits) number.insert(0, digits - number.size(), '0');
+        const std::string candidate = base + "." + number;
+        if (findPart(candidate) < 0) return candidate;
+    }
+}
+
 uint32_t Document::addPartFolder(const std::string& name) {
     PartFolder f;
     f.id = nextFolderId_++;
@@ -290,6 +309,30 @@ AABB Document::partBounds(int i) const {
         b.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
                                          c & 4 ? local.max.z : local.min.z, 1.0f)));
     return b;
+}
+
+std::string Document::buriedPartNote(uint32_t* otherId) const {
+    if (!activePartInfo().visible) return {};
+    const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
+    const AABB a = partBounds(activePart);
+    if (!a.valid()) return {};
+    auto count = [](size_t n) {
+        return n >= 1'000'000 ? std::to_string(n / 100'000 / 10) + "." + std::to_string(n / 100'000 % 10) + "M"
+                              : std::to_string(n / 1000) + "k";
+    };
+    for (int i = 0; i < partCount(); ++i) {
+        if (i == activePart || !parts[size_t(i)].visible) continue;
+        const size_t theirs = partMesh(i).triangleCount();
+        if (theirs < mine * 20) continue;
+        const AABB b = partBounds(i);
+        if (!b.valid()) continue;
+        const glm::vec3 slack = glm::vec3(0.05f * glm::length(b.extent()));
+        if (!glm::all(glm::greaterThanEqual(a.min, b.min - slack)) || !glm::all(glm::lessThanEqual(a.max, b.max + slack))) continue;
+        if (otherId) *otherId = parts[size_t(i)].id;
+        return "You're sculpting '" + activePartInfo().name + "' (" + count(mine) + ") inside '" + parts[size_t(i)].name + "' (" +
+               count(theirs) + "): the strokes poke through it. Pick the other Part, or hide this one.";
+    }
+    return {};
 }
 
 AABB Document::visibleBounds() const {
@@ -455,6 +498,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
+    if (m.localAxes == glm::mat3(1.0f)) m.localAxes = mesh.localAxes; // and its turn (a remesh keeps Local symmetry's axes)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.

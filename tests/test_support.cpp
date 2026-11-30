@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Supporting SculptForge: the supporters list (docs/supporters.txt) and the Founding Members (website/founding.json)
-// parsed and sanitised for Help > About, and when the membership cards may show.
+// parsed and sanitised for Help > About, when the membership cards and the launch appeal may show, and their fixed links.
 #include "TestHarness.h"
 
+#include "app/LaunchAppeal.h"
 #include "app/Support.h"
 
+#include <cctype>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 using namespace sf;
 
@@ -44,6 +47,33 @@ TEST(appeal_card_is_once_per_version_and_never_for_members) {
     p.appealVersion = "0.13.4"; // shown in this version (Not now, the button or a crash): not again, but in the next
     CHECK(!due(p));
     CHECK(due(p, "0.13.5"));
+}
+
+TEST(whats_new_member_note_is_the_versions_one_ask_and_never_a_price_or_checkout) {
+    // The footer line shows exactly when the appeal would be due (App::takeWhatsNewNote asks appealDue) and records the version.
+    SupportCardPrefs p;
+    p.starts = 2;
+    const auto due = [&](const SupportCardPrefs& q, bool member = false, bool studio = false, bool updatesOff = false,
+                         bool test = false) { return appealDue(q, "0.14.4", member, studio, updatesOff, test); };
+    CHECK(due(p));
+    CHECK(!due(p, true));                    // a signed-in member
+    CHECK(!due(p, false, true));             // a Studio build
+    CHECK(!due(p, false, false, true));      // update checks off (package managers, store builds)
+    CHECK(!due(p, false, false, false, true)); // tests, renders, CI
+    p.appealVersion = "0.14.4";              // shown once: the second time in the same version is no
+    CHECK(!due(p));
+    // Honest copy: no price, figure, countdown or urgency; the link is the membership page, tagged whats-new, never a checkout.
+    for (const std::string text : {std::string(kWhatsNewMemberNote), std::string(kWhatsNewMemberLink)}) {
+        CHECK(text.find('$') == std::string::npos);
+        CHECK(text.find_first_of("0123456789") == std::string::npos);
+        for (const char* word : {"limited", "only", "hurry", "last chance", "spots", "left", "Android", "Founding"})
+            CHECK(text.find(word) == std::string::npos);
+        CHECK(text.find("stripe") == std::string::npos && text.find("http") == std::string::npos);
+    }
+    const std::string url = supportPageUrl("whats-new");
+    CHECK(url.rfind(kSupportUrl, 0) == 0 && url.find("buy.stripe.com") == std::string::npos);
+    CHECK(url.find("utm_campaign=whats-new") != std::string::npos);
+    CHECK(!supportLinkAllowed(url)); // (the checkout filter does not accept it either: it is the page, not a checkout)
 }
 
 TEST(update_card_owed_after_the_appeal_skips_the_week_gap) {
@@ -154,17 +184,44 @@ TEST(member_card_choices) {
     CHECK(ok.supporter);
     for (int64_t d : {7, 30, 365, 3650}) CHECK(!memberMomentAllowed(ok, false, now + d * day, false));
     CHECK(supportCardDue(ok, true, false) == SupportCardReason::None);
-    // I'm already a member, no sign-in (cancelled, declined, no access): three months, then weekly again.
+    // I'm already a member, no sign-in (cancelled, declined, no access): 3 days, then weekly again (owner 11-29).
     SupportCardPrefs no;
-    no.shownAt = now;
+    no.shownAt = now - 30 * day; // (the last card was long ago: only the snooze holds)
     applyMemberCardChoice(no, MemberCardChoice::NoSignIn, now);
     CHECK(!no.supporter);
-    CHECK(!memberMomentAllowed(no, false, now + 7 * day, false));
-    CHECK(!memberMomentAllowed(no, false, now + 89 * day, false));
-    CHECK(memberMomentAllowed(no, false, now + 90 * day, false));
-    no.shownAt = now + 90 * day;
-    CHECK(!memberMomentAllowed(no, false, now + 96 * day, false));
-    CHECK(memberMomentAllowed(no, false, now + 97 * day, false));
+    CHECK(!memberMomentAllowed(no, false, now + day, false));
+    CHECK(!memberMomentAllowed(no, false, now + 2 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 3 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 4 * day, false));
+    no.shownAt = now + 3 * day; // a card shown then: the week gap holds again
+    CHECK(!memberMomentAllowed(no, false, now + 9 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 10 * day, false));
+    // ... and the launch appeal for the same 3 days.
+    CHECK(kMemberCardNoSignInSeconds == 3 * day);
+    CHECK(no.appealHiddenUntil == now + 3 * day);
+    CHECK(launchAppealClaimed(no.appealHiddenUntil, now + 2 * day));
+    CHECK(!launchAppealClaimed(no.appealHiddenUntil, now + 3 * day));
+    CHECK(!launchAppealClaimed(now + 4 * day, now)); // (further off than any choice makes: damaged, hides nothing)
+    CHECK(!launchAppealClaimed(0, now));
+    // An install from before 11-29 carries a 30-day snooze (both fields): it ends within 3 days, not 30.
+    SupportCardPrefs old;
+    old.hiddenUntil = old.appealHiddenUntil = now + 30 * day;
+    CHECK(!launchAppealClaimed(old.appealHiddenUntil, now));
+    CHECK(!launchAppealClaimed(old.appealHiddenUntil, now + 20 * day));
+    CHECK(memberMomentAllowed(old, false, now, false));
+    // "Not now" and "Become a member" keep their own snoozes (a week, a month): not cut to 3 days by the clamp.
+    SupportCardPrefs nn;
+    applyMemberCardChoice(nn, MemberCardChoice::NotNow, now);
+    CHECK(nn.hiddenUntil == now + 7 * day && nn.appealHiddenUntil == 0);
+    CHECK(!memberMomentAllowed(nn, false, now + 5 * day, false));
+    SupportCardPrefs mo;
+    mo.notNow = kMemberCardMonthlyAfter;
+    applyMemberCardChoice(mo, MemberCardChoice::Become, now);
+    CHECK(!memberMomentAllowed(mo, false, now + 29 * day, false));
+    CHECK(memberMomentAllowed(mo, false, now + 30 * day, false));
+    LaunchAppealGate claimed;
+    claimed.memberClaimed = true;
+    CHECK(!launchAppealDue(claimed));
     // A snooze further off than any choice makes (a damaged value, a clock set back) doesn't hide it.
     SupportCardPrefs bad;
     bad.hiddenUntil = now + 400 * day;
@@ -258,6 +315,10 @@ TEST(support_card_links_match_the_website) {
 TEST(support_card_opens_only_its_fixed_links) {
     for (const char* url : {kSupportUrlMember, kSupportUrlMemberYearly, kStudioPageUrl, kTermsUrl})
         CHECK(url[0] == '\0' || supportLinkAllowed(url));
+    // The card's button opens the membership page tagged with the source (what the funnel counts), nothing else on the site.
+    CHECK(supportLinkAllowed(supportPageUrl(kSupportSourceTag)));
+    CHECK(!supportLinkAllowed(supportPageUrl("other")));
+    CHECK(!supportLinkAllowed(std::string(kSupportUrl)));
     for (const char* url : {"", "https://sculptforge.app/terms.html.evil.example", "https://sculptforge.app/terms.htm",
                             "file:///etc/passwd", "https://buy.stripe.com/", "javascript:alert(1)"})
         CHECK(!supportLinkAllowed(url));
@@ -405,4 +466,203 @@ TEST(member_card_feed_lines) {
     UpdateInfo plain;
     CHECK(parseUpdateFeed(R"({"version": "9.0.0", "download": "https://sculptforge.app/#download"})", plain, err));
     CHECK(!plain.support.present);
+}
+
+// --- The launch appeal (Support.h kLaunchAppeal, LaunchAppeal.h, PanelLaunchAppeal.cpp) ---
+
+namespace {
+// Percent-encoding as the share links use it: everything but A-Z a-z 0-9 - . _ ~ (RFC 3986 unreserved), uppercase hex.
+std::string percentEncode(const std::string& s) {
+    static const char* kHex = "0123456789ABCDEF";
+    std::string out;
+    for (const unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~')
+            out += char(c);
+        else out += '%', out += kHex[c >> 4], out += kHex[c & 15];
+    }
+    return out;
+}
+} // namespace
+
+TEST(launch_appeal_links_are_exact_and_refuse_near_misses) {
+    CHECK(kLaunchAppealVariants == 3);
+    CHECK(std::string(kLaunchAppealTags[0]) == "app-launch-a" && std::string(kLaunchAppealTags[1]) == "app-launch-b" &&
+          std::string(kLaunchAppealTags[2]) == "app-launch-c");
+    for (const char* tag : kLaunchAppealTags) {
+        const std::string t(tag);
+        CHECK(t.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos);
+        const std::string page = "https://sculptforge.app/support.html?utm_source=app&utm_medium=in-app&utm_campaign=" + t;
+        const std::string shop = "https://sculptforge-shop.fourthwall.com/?utm_source=app&utm_medium=in-app&utm_campaign=" + t;
+        CHECK(supportPageUrl(tag) == page);
+        CHECK(shopUrl(tag) == shop);
+        CHECK(supportLinkAllowed(page) == kExternalPaymentLinks);
+        CHECK(supportLinkAllowed(shop) == kExternalPaymentLinks);
+        std::string upper = t;
+        for (char& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
+        for (const std::string& near : {
+                 page + "&x=1", page + "#top", page + "x", shop + "&utm_content=1", shop + "/", shop + "x",
+                 supportPageUrl(upper), shopUrl(upper),                                       // an uppercase tag
+                 "http://sculptforge-shop.fourthwall.com/?utm_source=app&utm_medium=in-app&utm_campaign=" + t, // not https
+                 "https://sculptforge-shop.fourthwall.com.evil.example/?utm_source=app&utm_medium=in-app&utm_campaign=" + t,
+                 "https://evil-shop.fourthwall.com/?utm_source=app&utm_medium=in-app&utm_campaign=" + t, // another host
+                 "https://sculptforge-shop.fourthwall.com/?utm_source=app&utm_campaign=" + t,             // a param missing
+                 "https://sculptforge-shop.fourthwall.com/?utm_medium=in-app&utm_source=app&utm_campaign=" + t, // reordered
+                 "https://sculptforge-shop.fourthwall.com?utm_source=app&utm_medium=in-app&utm_campaign=" + t}) // no slash
+            CHECK(!supportLinkAllowed(near));
+    }
+    for (const char* other : {"app-launch-d", "app-launch-", "app-launch", "app-launch-a ", " app-launch-a", "app-launch-ab"}) {
+        CHECK(!supportLinkAllowed(supportPageUrl(other)));
+        CHECK(!supportLinkAllowed(shopUrl(other)));
+    }
+    // The membership page's campaign reaches the checkout as client_reference_id: the site does that (website/motion.js).
+    std::ifstream f(std::string(SF_TEST_DATA_DIR) + "/../../website/motion.js", std::ios::binary);
+    const std::string motion((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    CHECK(motion.find("get(\"utm_campaign\")") != std::string::npos);
+    CHECK(motion.find("url.searchParams.set(\"client_reference_id\", ref)") != std::string::npos);
+}
+
+TEST(launch_appeal_share_links_match_byte_for_byte) {
+    CHECK(std::string(kShareLinkUrl) == "https://sculptforge.app/?utm_source=app-share");
+    CHECK(std::string(kShareText) == "SculptForge: free, open-source 3D sculpting for Windows, macOS and Linux.");
+    const std::string x = "https://x.com/intent/tweet?text=" + percentEncode(kShareText) + "&url=" + percentEncode(kShareLinkUrl);
+    const std::string bsky = "https://bsky.app/intent/compose?text=" + percentEncode(std::string(kShareText) + " " + kShareLinkUrl);
+    CHECK(x == kShareXUrl);
+    CHECK(bsky == kShareBlueskyUrl);
+    CHECK(x == "https://x.com/intent/tweet?text=SculptForge%3A%20free%2C%20open-source%203D%20sculpting%20for%20Windows%2C%20macOS%20"
+               "and%20Linux.&url=https%3A%2F%2Fsculptforge.app%2F%3Futm_source%3Dapp-share");
+    // The share row is no payment link: it stays in every build.
+    CHECK(supportLinkAllowed(kShareXUrl) && supportLinkAllowed(kShareBlueskyUrl));
+    CHECK(!supportLinkAllowed(kShareLinkUrl)); // (copied to the clipboard, never opened)
+    for (const std::string& near : {x + "&via=a", x.substr(0, x.size() - 1), "https://twitter.com/intent/tweet?text=" + percentEncode(kShareText),
+                                    "http://x.com/intent/tweet?text=" + x.substr(x.find("text=") + 5),
+                                    "https://x.com/intent/tweet?text=" + std::string(kShareText) + "&url=" + kShareLinkUrl, // unencoded
+                                    bsky + " ", "https://bsky.app/intent/compose?text=" + percentEncode(kShareText), // no link
+                                    "https://bsky.app.evil.example/intent/compose?text=" + percentEncode(kShareText)}) {
+        CHECK(!supportLinkAllowed(near));
+    }
+    // Lowercase hex would be the same link to a browser but not the same string: refused (exact strings only).
+    std::string lower = kShareXUrl;
+    lower.replace(lower.find("%3A"), 3, "%3a");
+    CHECK(!supportLinkAllowed(lower));
+}
+
+TEST(launch_appeal_gate_variant_and_crash_skip) {
+    CHECK(kLaunchAppeal);
+    LaunchAppealGate g;
+    CHECK(launchAppealDue(g));
+    for (bool LaunchAppealGate::*field : {&LaunchAppealGate::blocked, &LaunchAppealGate::testMode, &LaunchAppealGate::noScreen,
+                                           &LaunchAppealGate::crashRecent, &LaunchAppealGate::shownThisLaunch}) {
+        LaunchAppealGate h;
+        h.*field = true;
+        CHECK(!launchAppealDue(h)); // a member, tests/CI, a screen-less run, after a crash, the second time in a launch
+    }
+    // Members never: verified, signed in for member builds, a Studio build.
+    CHECK(pleaBlockedFor(true, false, false) && pleaBlockedFor(false, true, false) && pleaBlockedFor(false, false, true));
+    CHECK(pleaBlockedFor(false, false, false) == !kExternalPaymentLinks);
+    // A member key verified this run counts as a member (memberByPrefs, App::pleaBlocked); a stored text alone doesn't.
+    SupportCardPrefs keyed;
+    keyed.memberKey = "SFMK-anything";
+    CHECK(!memberByPrefs(keyed));
+    keyed.memberKeyCode = "a-member";
+    CHECK(memberByPrefs(keyed));
+    LaunchAppealGate k;
+    k.blocked = pleaBlockedFor(memberByPrefs(keyed), false, false);
+    CHECK(!launchAppealDue(k));
+    // The copy takes turns with the starts counted on this computer.
+    CHECK(launchAppealVariant(0) == 0 && launchAppealVariant(1) == 1 && launchAppealVariant(2) == 2 && launchAppealVariant(3) == 0);
+    CHECK(launchAppealVariant(-1) == 2 && launchAppealVariant(100000000) == 100000000 % 3);
+    // Half an hour after a crash; an unknown time or a clock set back counts as recent; a clean exit never.
+    const int64_t now = 1'800'000'000;
+    CHECK(!crashRestartRecent(false, now - 60, now));
+    CHECK(crashRestartRecent(true, now - 60, now));
+    CHECK(crashRestartRecent(true, now - kLaunchAppealAfterCrashSeconds + 1, now));
+    CHECK(!crashRestartRecent(true, now - kLaunchAppealAfterCrashSeconds, now));
+    CHECK(crashRestartRecent(true, 0, now));
+    CHECK(crashRestartRecent(true, now + 600, now));
+    CHECK(kLaunchAppealAfterCrashSeconds == 30 * 60);
+}
+
+TEST(launch_appeal_clicks) {
+    for (int v = 0; v < 3; ++v) {
+        const LaunchAppealEffect close = launchAppealEffect(LaunchAppealAction::Close, v);
+        CHECK(close.close && !close.url && close.tagged.empty() && !close.verify && !close.copy); // the x, Maybe later, Esc
+        const LaunchAppealEffect become = launchAppealEffect(LaunchAppealAction::Become, v);
+        CHECK(become.close && become.tagged == supportPageUrl(kLaunchAppealTags[v]));
+        const LaunchAppealEffect shop = launchAppealEffect(LaunchAppealAction::Shop, v);
+        CHECK(shop.close && shop.tagged == shopUrl(kLaunchAppealTags[v]));
+        const LaunchAppealEffect member = launchAppealEffect(LaunchAppealAction::AlreadyMember, v);
+        CHECK(member.close && member.verify && !member.url && member.tagged.empty());
+        // Terms and the share row leave it open.
+        const LaunchAppealEffect terms = launchAppealEffect(LaunchAppealAction::Terms, v);
+        CHECK(!terms.close && terms.url == std::string(kTermsUrl));
+        const LaunchAppealEffect copy = launchAppealEffect(LaunchAppealAction::CopyLink, v);
+        CHECK(!copy.close && copy.copy && !copy.url);
+        CHECK(launchAppealEffect(LaunchAppealAction::ShareX, v).url == std::string(kShareXUrl));
+        CHECK(launchAppealEffect(LaunchAppealAction::ShareBluesky, v).url == std::string(kShareBlueskyUrl));
+        CHECK(!launchAppealEffect(LaunchAppealAction::ShareX, v).close);
+    }
+}
+
+TEST(launch_appeal_copy_is_honest) {
+    // Three variants: one title, a sentence each, the same perks; no figure but the public prices, no urgency, no guilt.
+    for (int v = 0; v < 3; ++v) {
+        const LaunchAppealCopy& c = launchAppealCopy(v);
+        CHECK(std::string(c.title) == "Help keep SculptForge going");
+        CHECK(std::string(c.price) == "$5 a month or $48 a year");
+        CHECK(std::string(c.chips[0]) == "Early builds" && std::string(c.chips[1]) == "Monthly feature vote" &&
+              std::string(c.chips[2]) == "Requests built first");
+        std::string all = std::string(c.title) + c.sentence + c.chips[0] + c.chips[1] + c.chips[2] + kLaunchAppealShareLine +
+                          kLaunchAppealCloseTip;
+        CHECK(all.find_first_of("0123456789$") == std::string::npos);
+        for (const char* word : {"limited", "only", "hurry", "last chance", "left", "Studio", "%", "week", "month"})
+            CHECK(all.find(word) == std::string::npos);
+    }
+    CHECK(std::string(launchAppealCopy(0).sentence) == "A small independent team builds it in the open. Members keep it going.");
+    CHECK(std::string(launchAppealCopy(1).sentence) == "Free for everyone, funded by the people who use it.");
+    CHECK(std::string(launchAppealCopy(2).sentence) == "Every release is free. Members make the next one possible.");
+    CHECK(std::string(kLaunchAppealShareLine) == "Can't pay right now? Sharing helps too.");
+}
+
+TEST(launch_appeal_layout_and_hero_slot) {
+    const AppealLayout& l = appealLayout();
+    // No picture yet: the hero block shows nothing; the text blocks all show.
+    CHECK(!appealShows(l, AppealBlock::Hero));
+    for (AppealBlock b : {AppealBlock::Title, AppealBlock::Body, AppealBlock::Facts, AppealBlock::Buttons, AppealBlock::Share,
+                          AppealBlock::Links})
+        CHECK(appealShows(l, b));
+    AppealLayout fewer = l;
+    fewer.blocks[2] = AppealBlock::Facts, fewer.blockCount = 3; // (Hero, Title, Facts: a block dropped is one line)
+    CHECK(!appealShows(fewer, AppealBlock::Body) && appealShows(fewer, AppealBlock::Facts));
+    // The hero: a PNG of at most 300 KB.
+    std::vector<unsigned char> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13};
+    CHECK(appealHeroUsable(png.data(), png.size()));
+    AppealLayout withHero = l;
+    withHero.heroes[0].bytes = png.data(), withHero.heroes[0].size = png.size();
+    CHECK(appealShows(withHero, AppealBlock::Hero, 0));
+    CHECK(!appealShows(withHero, AppealBlock::Hero, 1)); // (each picture on its own: the other has none)
+    png.resize(kAppealHeroMaxBytes + 1);
+    CHECK(!appealHeroUsable(png.data(), png.size()));
+    const unsigned char jpeg[] = {0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F'};
+    CHECK(!appealHeroUsable(jpeg, sizeof jpeg));
+    CHECK(!appealHeroUsable(nullptr, 0));
+    CHECK(kAppealHeroMaxBytes == 300 * 1024);
+}
+
+TEST(launch_appeal_heroes_take_turns_per_launch) {
+    // The silver lion first (never shown yet), then the Cyclops, then the lion again: one flip per launch it opens in.
+    CHECK(kAppealHeroCount == 2);
+    CHECK(nextAppealHero(-1) == 0);
+    CHECK(nextAppealHero(0) == 1);
+    CHECK(nextAppealHero(1) == 0);
+    CHECK(nextAppealHero(7) == 0 && nextAppealHero(-5) == 0); // (a damaged pref: the lion)
+    int last = -1;
+    for (int launch = 0; launch < 6; ++launch) {
+        const int hero = nextAppealHero(last);
+        CHECK(hero == launch % 2);
+        last = hero;
+    }
+    // The credit is on fxrtst's picture only, word for word (their consent covers this panel).
+    CHECK(std::string(kCyclopsCaption) == "Cyclops by fxrtst");
+    const AppealLayout& l = appealLayout();
+    CHECK(!l.heroes[0].caption && !l.heroes[1].caption); // (the app sets the pictures and the credit; tests see none)
 }

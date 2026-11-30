@@ -1,8 +1,10 @@
 name: Android
 
 # The Android APK (android/README.md): scripts/android-build.sh on GitHub's runner, which has the SDK, an NDK, Java 17
-# and Gradle. The artifact is the tester APK (signed with the runner's throwaway debug key, so it installs; the release
-# key never leaves the release machine: scripts/android-sign.sh). No secrets, read-only, pinned actions.
+# and Gradle. Branch and main runs make the tester APK (signed with the runner's throwaway debug key, so it installs).
+# A `v*` tag run builds it unsigned and the job android-release-sign signs it with the permanent release key: the only job
+# that reads the key, in the GitHub environment android-release (the owner approves each run; tags v* only), and it checks
+# the certificate against scripts/android-cert.sha256. Read-only, pinned actions (tools/release/check_workflows.py).
 
 on:
   push:
@@ -13,9 +15,11 @@ on:
       - '.github/workflows/android.yml'
       - 'src/render/GL.*'
       - 'src/app/NativeDialog.*'
+      - 'src/app/AndroidHttp.*'
       - 'src/app/main.cpp'
       - 'CMakeLists.txt'
       - 'cmake/**'
+    tags: ['v*'] # (a tag push ignores the paths filter above)
   schedule:
     - cron: '17 9 * * *' # daily on main: any change to the shared code that breaks the Android build shows the next day
   workflow_dispatch:
@@ -25,7 +29,7 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }} # (a release run waiting for the owner's approval is never cancelled)
 
 jobs:
   apk:
@@ -57,23 +61,143 @@ jobs:
           path: .ccache
           key: ccache-android-${{ matrix.abi }}.${{ github.sha }}
           restore-keys: ccache-android-${{ matrix.abi }}.
+      - name: Gradle dependencies
+        # (11-25/11-26/11-28: Maven Central answered the shared runner IPs with 429 / "not found" and the Gradle configure step
+        # failed on a release tag, three times. The classpath comes from this cache. The exact key changes with every Gradle-file
+        # edit, so restore-keys starts from the newest saved classpath and only the delta goes to the network. main and the
+        # daily run save it; tags and branches only read it.)
+        id: gradle-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-android-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}
+          restore-keys: gradle-android-
+      - name: Resolve Gradle dependencies
+        # Fetches the build classpath and the app's dependencies before (and apart from) the build: three tries, 0 / 30 / 90 s
+        # apart, the reason of each failure in the log. Only the last failure fails the job.
+        id: resolve
+        shell: bash
+        run: |
+          command -v gradle >/dev/null || { echo "gradle is not on the runner's PATH" >&2; exit 1; }
+          n=0
+          for pause in 0 30 90; do
+            n=$((n + 1))
+            sleep "$pause"
+            if (cd android && gradle --no-daemon -q -I resolve-all.init.gradle sfResolveAll) 2>&1 | tee resolve.log; then # (pipefail)
+              exit 0
+            fi
+            echo "retry $n failed: $(grep -E 'Could not|status code|timed out|Connection reset|sfResolveAll:|What went wrong' -m1 resolve.log || tail -1 resolve.log)"
+          done
+          echo "Gradle dependencies: not resolved after 3 tries" >&2
+          exit 1
       - name: Build
         shell: bash # (-o pipefail: a failed build fails here, not behind tee)
-        run: scripts/android-build.sh --abi ${{ matrix.abi }} --out build-android/${{ matrix.abi }} | tee apk-path.txt
+        # (a release tag: unsigned, for android-release-sign; every other run: the tester APK with the debug key)
+        run: scripts/android-build.sh --abi ${{ matrix.abi }} --out build-android/${{ matrix.abi }} ${{ startsWith(github.ref, 'refs/tags/v') && '--unsigned' || '' }} | tee apk-path.txt
       - name: Compiler cache (save)
         if: always()
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-android-${{ matrix.abi }}.${{ github.sha }}
+      - name: Gradle dependencies (save)
+        # When the resolve step passed, even if the build then failed: the next run starts from what was fetched.
+        if: always() && steps.resolve.outcome == 'success' && steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-android-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}
       - name: Check the APK
         run: |
           apk=$(tail -1 apk-path.txt)
           ls -l "$apk"
           unzip -l "$apk" | grep -E 'lib/${{ matrix.abi }}/lib(main|SDL3)\.so' | tee -a "$GITHUB_STEP_SUMMARY"
+          unzip -l "$apk" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | tee -a "$GITHUB_STEP_SUMMARY" | wc -l | grep -qx 2 # the licence and the notices travel in the APK
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/aapt2 dump permissions "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sculptforge-android-test-${{ matrix.abi }}
+          name: sculptforge-android-${{ startsWith(github.ref, 'refs/tags/v') && 'unsigned' || 'test' }}-${{ matrix.abi }}
           path: build-android/${{ matrix.abi }}/*.apk
           retention-days: 14
+
+  # Android release builds are signed with a stable key, so an update installs over the previous release build.
+  # Runs on `v*` tag refs only (the environment's deployment rule says the same; the `if:` is the second lock), after the
+  # owner approves the android-release deployment. The keystore and its password exist in this job only: decoded to
+  # $RUNNER_TEMP with umask 077, the password passed through the environment (never an argument, never traced), the file
+  # deleted at the end whatever happened.
+  android-release-sign:
+    name: Sign the release APKs
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: android-release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sculptforge-android-unsigned-*
+          path: unsigned
+      - name: Sign
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          ks="$RUNNER_TEMP/android-release.p12"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$ks"
+          mkdir -p signed
+          shopt -s nullglob
+          apks=(unsigned/*/*-unsigned.apk)
+          [ "${#apks[@]}" -gt 0 ] || { echo "no unsigned APKs from the build job"; exit 1; }
+          for apk in "${apks[@]}"; do
+            out="signed/$(basename "${apk%-unsigned.apk}").apk"
+            # (AGP's unsigned output is already 16 KiB page-aligned: sign it byte for byte, so F-Droid can copy our signature onto
+            # its own build of the same source. Only an APK that is not aligned is aligned here, with a warning.)
+            if "$tools/zipalign" -c -P 16 4 "$apk"; then
+              cp "$apk" "$out.aligned"
+            else
+              echo "::warning::$(basename "$apk") was not 16 KiB aligned: aligning it changes its bytes (F-Droid's signature copy would fail)"
+              "$tools/zipalign" -f -P 16 4 "$apk" "$out.aligned"
+            fi
+            # (minSdk 28: v2 + v3 only, no v1)
+            "$tools/apksigner" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias sculptforge \
+              --ks-pass env:ANDROID_KEY_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+              --min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+              --out "$out" "$out.aligned"
+            rm -f "$out.aligned" "$out.idsig"
+          done
+      - name: Delete the keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/android-release.p12"
+      - name: Check the certificate
+        shell: bash
+        run: |
+          # (apksigner verify --print-certs on every APK; fails unless the SHA-256 is the pin in scripts/android-cert.sha256)
+          scripts/android-verify.sh signed/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sculptforge-android-release
+          path: signed/*.apk
+          retention-days: 14
+
+  # Every run that is not a `v*` tag proves the signing job did not start: no secret was ever offered to it.
+  release-sign-skipped:
+    name: Signing job skipped (not a release tag)
+    needs: [apk, android-release-sign]
+    if: always() && !startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: android-release-sign is skipped
+        env:
+          RESULT: ${{ needs.android-release-sign.result }}
+        run: |
+          echo "android-release-sign: $RESULT"
+          [ "$RESULT" = skipped ]

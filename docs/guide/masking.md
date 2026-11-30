@@ -41,6 +41,8 @@ is on). How much each stroke masks is set by **Mask Strength** in **Tool > Maski
 lower values build up a soft, partial mask over several strokes. Mask strokes always use a round tip, whatever
 alpha you have selected, and a **Drag Stamp** stroke masks with dabs along the path instead of one stamp.
 
+With **X** symmetry on, mask strokes are mirrored too: turn **X** off first to mask one side only. For a harder edge, lower **Falloff** (hover the canvas and press <kbd>O</kbd>; a negative value gives a wider solid centre), use a lasso or rectangle mask, or paint the mask and click **Sharpen** in the Masking panel.
+
 On macOS, <kbd>Cmd</kbd> works wherever this guide says <kbd>Ctrl</kbd>.
 
 ## Mask with a lasso, rectangle or circle
@@ -158,7 +160,11 @@ shape or **Mask by** button masks (0.01 to 1).
 | **Clear** | Unmask everything. | `mask_clear` |
 | **All** | Mask every visible vertex. | `mask_all` |
 
-**Passes** sets how many times Grow, Shrink, Sharpen and Blur run (1 to 20). **Mask by options** holds the rest:
+**Passes** sets how many times Grow, Shrink, Sharpen and Blur run (1 to 20). **Each blur widens** (1x to 3x, default 1x) makes
+Blur reach further with every click in a row: at 2x the second click softens over twice the width of the first, the third over
+four times, so a few clicks go from a slightly soft edge to a very soft one. The chain restarts when the mask changes any other
+way, after an undo, or after about 2 seconds without a click; each click is still one undo step, and big Parts cap the reach to
+stay quick. At 1x every click blurs the same. **Mask by options** holds the rest:
 
 | Option | For | |
 |---|---|---|

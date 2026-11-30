@@ -20,6 +20,9 @@ namespace sf {
 // Size (the brush radius in screen pixels) limits.
 constexpr float kMinDrawSizePx = 0.5f;
 constexpr float kMaxDrawSizePx = 800.0f;
+// A ring smaller than this (screen pixels at UI scale 1) is "small": the S / U / I / O pop-up sits beside it instead of over it,
+// and the strength disc inside it is a light tint, so the ring and its Falloff ring stay visible.
+constexpr float kSmallRingPx = 48.0f;
 // Model units are metres (STL export writes 1000 mm per unit), so World Size shows millimetres.
 constexpr float kMmPerUnit = 1000.0f;
 

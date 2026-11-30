@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
 # SculptForge - open source digital sculpting
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Checks that every shader the renderer compiles is valid GLSL ES 3.20 (the Android renderer) and links with its partners.
+"""Checks that every shader the renderer compiles is valid GLSL ES 3.20 (the Android renderer) and desktop GLSL 3.30, and
+that each program's stages fit: every input of a stage is an output of the one before it.
 
 The renderer writes its shaders once, as "#version 330 core", and src/render/GL.cpp (shaderSourceES) swaps in the ES
 header when it compiles them on Android. Desktop Mesa accepts things a phone's driver doesn't, so this takes the same
-sources, puts on the same header and runs glslangValidator on every program (stage by stage, then linked):
+sources, puts on the same header and runs glslangValidator on every program (stage by stage, then linked). glslang's link
+doesn't mind a fragment input no stage writes, but Apple's linker refuses the program ("Input of fragment shader 'vPaint'
+not written by vertex shader": Focus Detail drew nothing on a Mac), so the stages' in/out declarations are compared here,
+after the preprocessor, for every mesh variant the renderer can build (tests/data/mesh_variants.txt, kept current by
+tests/test_mesh_variants.cpp):
 
     tools/dev/check_gles_shaders.py            exit 1 on an error (ctest gles_shaders; skipped when glslangValidator is missing)
     tools/dev/check_gles_shaders.py --dump DIR write every ES source and stop (to look at one, or to try another validator)
+    tools/dev/check_gles_shaders.py --self-test the interface comparison catches an unwritten input
 
 A shader added to src/render needs a line in PROGRAMS below (this check fails on one it doesn't know), so it is checked too.
 """
-import itertools
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,13 +34,18 @@ ES_HEADER = ("#version 320 es\n"
              "precision highp usampler2D;\nprecision highp isampler2D;\nprecision highp samplerBuffer;\n"
              "precision highp usamplerBuffer;\nprecision highp isamplerBuffer;\n")
 
-# Renderer::meshProgram's feature bits, as #defines
-MESH_FEATURES = ["PAINT", "PRIM", "TEXTURED", "NORMALMAP", "FLAT", "GHOST", "PBR"]
-# the combinations the renderer asks for (per-triangle data comes with TEXTURED and NORMALMAP: meshProgram adds PRIM)
-MESH_SETS = [[], ["PAINT"], ["PRIM"], ["FLAT"], ["GHOST"], ["PBR"], ["PAINT", "PBR"], ["TEXTURED"], ["TEXTURED", "PAINT"],
-             ["TEXTURED", "FLAT"], ["TEXTURED", "PBR"], ["TEXTURED", "NORMALMAP"], ["TEXTURED", "NORMALMAP", "PAINT", "PBR"],
-             ["TEXTURED", "NORMALMAP", "PAINT", "PBR", "FLAT"], ["TEXTURED", "PAINT", "FLAT"]]
-MICRO_SETS = [["MICRO"], ["MICRO", "FOCUS"], ["MICRO", "TILES"], ["MICRO", "PBR"], ["MICRO", "FLAT"]]
+# Renderer::meshProgramKey -> its #defines, every variant (key: names)
+VARIANTS = ROOT / "tests/data/mesh_variants.txt"
+
+
+def mesh_variants():
+    out = []
+    for line in VARIANTS.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            key, names = line.split(":", 1)
+            out.append((int(key), names.split()))
+    return out
+
 
 # every program: name -> (file, [(stage, constant or constant + constant)...], defines)
 # stage is vert, frag or geom; "A+B" is the text of A followed by B.
@@ -120,7 +131,97 @@ def es_source(body, defines):
     return ES_HEADER + src
 
 
+def desktop_source(body, defines):
+    """What Renderer hands a desktop driver: "#version 330 core", the defines, the body (or a shader's own #version line)."""
+    prefix = "".join(f"#define {d}\n" for d in defines)
+    if body.lstrip().startswith("#version"):
+        first, _, rest = body.lstrip().partition("\n")
+        return first + "\n" + prefix + rest
+    return "#version 330 core\n" + prefix + body
+
+
+DECL = re.compile(r"(?:^|(?<=;))\s*(?:layout\s*\([^)]*\)\s*)?((?:(?:flat|smooth|noperspective|centroid|invariant|highp|mediump|lowp)\s+)*)"
+                  r"(in|out)\s+\w+\s+([^;{}()]+);", re.M)
+
+
+def interface(text):
+    """{"in": {name: interpolation}, "out": ...} of a preprocessed stage's global in/out variables (a geometry stage's arrays
+    by name; interpolation "flat", "noperspective" or "smooth")."""
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text, flags=re.S)
+    flat, depth = [], 0
+    for ch in text:  # (only what is outside every function and block)
+        depth += ch == "{"
+        if depth == 0:
+            flat.append(ch)
+        depth -= ch == "}" and depth > 0
+    found = {"in": {}, "out": {}}
+    for m in DECL.finditer("".join(flat)):
+        how = next((q for q in ("flat", "noperspective") if q in m.group(1).split()), "smooth")
+        for name in m.group(3).split(","):
+            name = re.sub(r"\[.*?\]", "", name).strip()
+            if re.fullmatch(r"[A-Za-z_]\w*", name):
+                found[m.group(2)][name] = how
+    return found
+
+
+def unwritten(stages):
+    """A line for each input of a geom/frag stage its predecessor doesn't write, or writes with another interpolation
+    (GLSL 4.10, Apple's OpenGL: a link error). `stages` is [(stage, preprocessed text)] in pipeline order; gl_ built-ins
+    aren't declared, so never counted."""
+    out, before = [], None
+    for stage, text in stages:
+        io = interface(text)
+        if before is not None:
+            for name, how in sorted(io["in"].items()):
+                if name not in before[1]:
+                    out.append(f"{stage} shader input {name} is not written by the {before[0]} shader")
+                elif before[1][name] != how:
+                    out.append(f"{stage} shader input {name} is {how}, the {before[0]} shader's output {before[1][name]}")
+        before = (stage, io["out"])
+    return out
+
+
+def self_test():
+    vert = "#version 330 core\nout vec4 vNormal; out vec3 vPos, vView;\nvoid main() { if (true) { } gl_Position = vec4(0.0); }\n"
+    frag = "#version 330 core\nin vec4 vNormal;\nflat in vec3 vPos;\nin vec4 vPaint; // micro: never written\nout vec4 o;\nvoid main() { o = vNormal + vPaint; }\n"
+    geom = "layout(triangles) in;\nlayout(triangle_strip, max_vertices = 3) out;\nin vec4 vNormal[];\nout vec4 gNormal;\nvoid main() {}\n"
+    ok = unwritten([("vert", vert), ("frag", frag)]) == ["frag shader input vPaint is not written by the vert shader",
+                                                         "frag shader input vPos is flat, the vert shader's output smooth"]
+    ok &= unwritten([("vert", vert), ("frag", frag.replace("in vec4 vPaint;", ""))]) == [
+        "frag shader input vPos is flat, the vert shader's output smooth"]
+    ok &= unwritten([("vert", vert.replace("out vec3", "flat out vec3")), ("frag", frag.replace("in vec4 vPaint;", ""))]) == []
+    ok &= unwritten([("vert", vert), ("geom", geom), ("frag", "in vec4 gNormal;\nin vec4 vNormal;\n")]) == [
+        "frag shader input vNormal is not written by the geom shader"]
+    print("self-test " + ("passed" if ok else "FAILED"))
+    return 0 if ok else 1
+
+
+def check(glsl, work, n, name, stages):
+    """The problems of one program: [(stage, ES source, desktop source)]."""
+    errors, es_paths, preprocessed = [], [], []
+    tag = f"{n:03d}-{re.sub(r'[^A-Za-z0-9+]+', '_', name)}"
+    for stage, es, desk in stages:
+        p, d = work / f"{tag}.{stage}", work / f"{tag}.desktop.{stage}"
+        p.write_text(es, encoding="utf-8")
+        d.write_text(desk, encoding="utf-8")
+        es_paths.append(p)
+        for path, what in ((p, "GLSL ES 3.20"), (d, "desktop GLSL 3.30")):  # each stage on its own: the error names the line
+            r = subprocess.run([glsl, "-S", stage, str(path)], capture_output=True, text=True)
+            if r.returncode:
+                errors.append(f"{name}: {stage} shader is not valid {what}:\n" + "\n".join(
+                    l for l in (r.stdout + r.stderr).splitlines() if l.startswith(("ERROR", "WARNING: 0")) or "error" in l.lower()))
+        r = subprocess.run([glsl, "-E", "-S", stage, str(d)], capture_output=True, text=True)
+        preprocessed.append((stage, r.stdout))
+    r = subprocess.run([glsl, "-l", *map(str, es_paths)], capture_output=True, text=True)  # linked: the stages' interfaces
+    if r.returncode:
+        errors.append(f"{name}: stages do not link:\n" + "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "ERROR" in l))
+    errors += [f"{name}: {e} (Apple's linker refuses the program)" for e in unwritten(preprocessed)]
+    return errors
+
+
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     dump = Path(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--dump" else None
     glsl = validator()
     if not glsl and not dump:
@@ -140,7 +241,7 @@ def main():
             if ("#version 330" in text or name.endswith(("VS", "FS", "GS"))) and (fname, name) not in known:
                 if not any(fname in s for s in SKIPPED):
                     errors.append(f"src/render/{fname}: shader {name} is not listed in tools/dev/check_gles_shaders.py PROGRAMS")
-    jobs = []  # (name, [(stage, source)])
+    jobs = []  # (name, [(stage, ES source, desktop source)])
     for name, (fname, parts) in PROGRAMS.items():
         stages = []
         for stage, expr in parts:
@@ -149,42 +250,31 @@ def main():
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break
-            stages.append((stage, es_source(body, [])))
+            stages.append((stage, es_source(body, []), desktop_source(body, [])))
         else:
             jobs.append((name, stages))
     renderer = files["Renderer.cpp"]
     micro = files["MicroRenderer.cpp"]["kMicroVS"]
-    for feats in MESH_SETS:
-        defs = list(dict.fromkeys(feats + (["PRIM"] if {"TEXTURED", "NORMALMAP"} & set(feats) else [])))
-        stages = [("vert", es_source(renderer["kMeshVS"], defs)), ("frag", es_source(renderer["kMeshFS"], defs))]
+    for key, defs in mesh_variants():
+        # (micro programs: the micro vertex shader and the mesh fragment shader under MICRO; the geometry shader with TEXTURED)
+        parts = [("vert", micro if "MICRO" in defs else renderer["kMeshVS"]), ("frag", renderer["kMeshFS"])]
         if "TEXTURED" in defs:
-            stages.insert(1, ("geom", es_source(renderer["kMeshGS"], defs)))
-        jobs.append(("mesh " + "+".join(feats or ["plain"]), stages))
-    for feats in MICRO_SETS:
-        # (micro programs: the mesh fragment shader under MICRO, no per-vertex paint, texture or per-triangle data)
-        stages = [("vert", es_source(micro, feats)), ("frag", es_source(renderer["kMeshFS"], feats))]
-        jobs.append(("micro " + "+".join(feats), stages))
+            parts.insert(1, ("geom", renderer["kMeshGS"]))
+        jobs.append((f"mesh variant {key} ({' '.join(defs) or 'plain'})",
+                     [(stage, es_source(body, defs), desktop_source(body, defs)) for stage, body in parts]))
     if errors:
         print("\n".join(errors))
     work = dump or Path(tempfile.mkdtemp(prefix="sf-gles-"))
     work.mkdir(parents=True, exist_ok=True)
     try:
-        for n, (name, stages) in enumerate(jobs):
-            paths = []
-            for stage, src in stages:
-                p = work / f"{n:02d}-{re.sub(r'[^A-Za-z0-9+]+', '_', name)}.{stage}"
-                p.write_text(src, encoding="utf-8")
-                paths.append(p)
-            if dump:
-                continue
-            for p in paths:  # each stage on its own: the error names the stage and line
-                r = subprocess.run([glsl, "-S", p.suffix[1:], str(p)], capture_output=True, text=True)
-                if r.returncode:
-                    errors.append(f"{name}: {p.suffix[1:]} shader is not valid GLSL ES 3.20:\n" + "\n".join(
-                        l for l in (r.stdout + r.stderr).splitlines() if l.startswith(("ERROR", "WARNING: 0")) or "error" in l.lower()))
-            r = subprocess.run([glsl, "-l", *map(str, paths)], capture_output=True, text=True)  # linked: the stages' interfaces
-            if r.returncode:
-                errors.append(f"{name}: stages do not link:\n" + "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "ERROR" in l))
+        if dump:
+            for n, (name, stages) in enumerate(jobs):
+                for stage, es, _ in stages:
+                    (work / f"{n:03d}-{re.sub(r'[^A-Za-z0-9+]+', '_', name)}.{stage}").write_text(es, encoding="utf-8")
+        else:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for found in pool.map(lambda j: check(glsl, work, j[0], *j[1]), enumerate(jobs)):
+                    errors += found
     finally:
         if not dump:
             shutil.rmtree(work, ignore_errors=True)
@@ -193,7 +283,7 @@ def main():
         return 0
     for e in errors:
         print(e)
-    print(f"{len(jobs)} GLES programs checked, {len(errors)} problems")
+    print(f"{len(jobs)} programs checked (GLSL ES 3.20, desktop GLSL 3.30, stage interfaces), {len(errors)} problems")
     return 1 if errors else 0
 
 

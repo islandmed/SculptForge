@@ -11,6 +11,7 @@
 #include "core/LitSphere.h"
 #include "core/Mesh.h"
 #include "core/PolyMode.h"
+#include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
 #include "core/Sculpt.h"
@@ -53,6 +54,7 @@ struct PartData {
     bool bvhDirty = false;
     uint64_t cleanRevision = 0;
     std::vector<QRemeshGuide> qremeshGuides; // QRemesh Guides (core/QRemeshGuides.h)
+    PrimitiveState primitive; // the settings of a Part from Append, while its mesh is still the generated one (core/PrimitiveKit.h)
     uint32_t key = 0;
 };
 
@@ -284,10 +286,18 @@ struct Document {
 
     // A name not used by any Part yet ("Eye", "Eye 2", ...).
     std::string uniquePartName(const std::string& wanted) const;
+    // The name for a copy of the Part called `source`: numbered, "Head" -> "Head.01", "Head.02", ... (the lowest number
+    // not in use; a source that is itself numbered, "Head.01", counts from its base, so copies of copies never stack;
+    // a wider number, "Cube.001", keeps its width).
+    std::string duplicatePartName(const std::string& source) const;
     // Bounds of every visible Part (in the scene: transforms applied).
     AABB visibleBounds() const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
+    // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
+    // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
+    // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).
+    std::string buriedPartNote(uint32_t* otherId = nullptr) const;
 
     // Replaces the whole scene with one Part holding `m` and clears the edit history (`built`: as addPart).
     void setMesh(Mesh m, std::string name = "Sculpt", BVH* built = nullptr);

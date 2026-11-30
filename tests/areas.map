@@ -28,6 +28,7 @@ ui_e2e_cloth_*              cloth
 ui_e2e_extract_*            mesh
 ui_e2e_curves_*             mesh
 ui_e2e_voxel_*              mesh
+ui_e2e_dynamic_*            mesh
 ui_e2e_parts_*              mesh
 ui_e2e_export_*             io
 ui_e2e_prefs_*              io
@@ -46,6 +47,9 @@ ui_phone_link               ai
 ui_discord_presence         ai
 ui_self_update              ai
 ui_update_check             ai
+ui_network_offline*         ai
+http_network_guard          ai
+ui_quit_during_request      ai
 ui_splat_train              ai
 ui_maya_*                   io
 ui_blender_*                io
@@ -113,6 +117,7 @@ ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
 ui_hover_pop                render
+ui_hover_rings_hook_off*    render
 ui_surface_cursor           sculpt
 ui_air_strokes              sculpt
 ui_along_normal             sculpt
@@ -150,6 +155,7 @@ ui_performance              sculpt
 ui_precision*               sculpt
 ui_sculpt_basics            sculpt
 ui_size_*                   sculpt
+ui_controller_buttons       sculpt
 ui_spacemouse*              sculpt
 ui_stencil                  sculpt
 ui_stroke_*                 sculpt
@@ -204,6 +210,7 @@ mcp*                        site
 reply_drafts*               site
 sbom                        site
 stale_tree                  site
+test_hook_guard*            site
 apt_retry                   site
 *                           site
 
@@ -216,6 +223,7 @@ test_gizmo_all              ui
 test_shell_layout           ui
 test_shell_quote            ui
 test_ui_scale               ui
+test_hooks_off              ui
 test_radial_menu            ui
 test_mac_menu               ui
 test_support                ui
@@ -234,6 +242,8 @@ test_process_signals        ai
 test_video_encoder          ai
 test_update_check           ai
 test_self_update            ai
+test_member_key             ai
+test_http_quit              ai
 test_splat_train            ai
 test_studio_*               ai
 test_i18n                   site
@@ -246,6 +256,7 @@ test_maya_*                 io
 test_project                io
 test_portable_data          io
 test_malformed_files        io
+test_stb_patch              io
 test_texture_io             io
 test_packs                  io
 test_unicode_paths          io
@@ -303,7 +314,9 @@ test_selection_sets         mesh
 test_starter_meshes         mesh
 test_transform              mesh
 test_tube                   mesh
+test_voxel_crease           mesh
 test_uv_editor              mesh
+test_uv_transfer            mesh
 test_deform_panel           mesh
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.
@@ -354,6 +367,7 @@ src/app/StrokePopup*               sculpt
 src/app/Precision*                 sculpt
 src/app/Tablet*                    sculpt
 src/app/SpaceMouse*                sculpt
+src/app/Controller*                sculpt
 src/app/Touch*                     sculpt
 src/app/Wintab*                    sculpt
 src/app/Bench*                     sculpt
@@ -392,6 +406,7 @@ src/core/DiscordPresence*          ai
 src/core/MemberBuilds*             ai
 src/core/Keychain*                 ai
 src/core/Ed25519*                  ai
+src/core/MemberKey*                ai
 src/core/Sha256*                   ai
 src/core/Guide*                    site
 src/core/WhatsNew*                 site

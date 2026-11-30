@@ -193,6 +193,27 @@ bool g_captureNext = false;
 
 namespace tray {
 
+// While a scope is drawn for one entry (App::drawMyPanelScope), the rest of the palette body runs with items skipped; drawing
+// that is not an item (an icon put straight on the draw list) would still land at the stuck cursor, inside the cropped control
+// (11-24: three stray icons over a shelf's Backface culling). So skipping also means an empty clip rect: nothing of it shows.
+namespace {
+bool g_scopeClip = false;
+}
+void scopeSkip(bool skip) {
+    ImGui::GetCurrentWindow()->SkipItems = skip;
+    if (skip && !g_scopeClip) {
+        ImGui::PushClipRect(ImVec2(-1.0f, -1.0f), ImVec2(-1.0f, -1.0f), false);
+        g_scopeClip = true;
+    } else if (!skip && g_scopeClip) {
+        ImGui::PopClipRect();
+        g_scopeClip = false;
+    }
+}
+void scopeSkipEnd() {
+    if (g_scopeClip) ImGui::PopClipRect();
+    g_scopeClip = false;
+}
+
 Section::Section() {
     ImGui::Indent(kSectionInset * ImGui::GetFontSize() / 15.0f);
     capture_ = std::exchange(g_captureNext, false);
@@ -202,7 +223,8 @@ Section::~Section() {
     const float s = ImGui::GetFontSize() / 15.0f;
     ImGui::Unindent(kSectionInset * s);
     ImGui::Dummy(ImVec2(0, 4.0f * s));
-    if (capture_) ImGui::GetCurrentWindow()->SkipItems = true; // the rest of the palette body is not wanted
+    ui::PinSection(""); // controls after it belong to the palette (My Panel entries, Ui.h)
+    if (capture_) scopeSkip(true); // the rest of the palette body is not wanted
 }
 
 Style::Style() { ImGui::PushStyleColor(ImGuiCol_CheckMark, checkMark()); }
@@ -254,20 +276,23 @@ bool SliderInt(const char* id, int* v, int lo, int hi, const char* format, ImGui
 } // namespace tray
 
 bool App::subpalette(const char* id, const char* englishTitle) {
+    ui::PinSection(""); // (set below while the section is open; its Section object clears it)
     if (!myPanelSection_.empty()) { // My Panel draws this section's body and nothing else of the palette
+        if (myPanelPaletteLevel_) return false; // ... or only the palette's own controls, outside every section
         const bool mine = myPanelSection_ == id;
         if (mine) {
             auto& title = myPanelTitles_[id];
             if (title != englishTitle) title = englishTitle;
         }
         const bool draw = mine && !myPanelProbe_;
-        ImGui::GetCurrentWindow()->SkipItems = !draw;
+        tray::scopeSkip(!draw);
         g_captureNext = draw;
+        if (draw) ui::PinSection(id);
         return draw;
     }
     const char* title = tr(englishTitle); // the interface language (I18n.h); the id keeps the item's identity
     auto& open = layout_.openSubpalettes;
-    bool isOpen = std::find(open.begin(), open.end(), id) != open.end();
+    bool isOpen = pinAuditOpenAll_ || std::find(open.begin(), open.end(), id) != open.end();
     const float s = uiScale_;
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -275,6 +300,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     bool clicked = ImGui::InvisibleButton((std::string(title) + "##" + id).c_str(), ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
     ui::MyPanelDragSource(id, true, title);
+    ui::TouchPin(std::string("section:") + id, title);
     if (clicked && ui::MyPanelDragged()) clicked = false; // the end of an Alt-drag into My Panel, not a click
     // A quiet section header in the palette header's grammar: title at the left, chevron at the right. No fill until
     // hovered or open, a hairline under it. The title lines up with the section's content (tray::Section). The accent
@@ -345,6 +371,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
         isOpen = !isOpen;
     }
     if (isOpen) ImGui::Dummy(ImVec2(0, 2.0f * s));
+    if (isOpen) ui::PinSection(id);
     return isOpen;
 }
 
@@ -748,6 +775,10 @@ void App::drawPalette_Preferences() {
         tray::Section section;
         config::drawHotkeysSection(*this);
     }
+    if (subpalette("preferences.navigation", "Navigation")) {
+        tray::Section section;
+        config::drawNavigationSection(*this);
+    }
     if (subpalette("preferences.display", "Display")) {
         tray::Section section;
         drawBackgroundControls("prefs");
@@ -824,9 +855,14 @@ void App::drawPalette_Render() {
     if (ImGui::Checkbox(tr("Floor grid##render"), &renderSettings_.floorGrid))
         uiPrefs_.floorGrid = renderSettings_.floorGrid; // (a preference: on in every session until turned off)
     ui::HelpAction(*this, "view.floor_grid");
+    if (newerMenuRows() || uiPrefs_.floorGridFixed) { // (a row after 0.13.0: Classic keeps its old rows unless asked; once on, it stays reachable)
+        ImGui::Checkbox(tr("Floor grid at Y=0##render"), &uiPrefs_.floorGridFixed);
+        ui::HelpAction(*this, "view.floor_grid_fixed");
+    }
     bool xray = renderSettings_.xray;
     if (ui::Checkbox("X-Ray##render", &xray)) runCommand("xray", {{"on", xray}});
     ui::HelpAction(*this, "view.xray");
+    drawSeeThroughSlider("##seethrough_render");
     ImGui::BeginDisabled(doc_.splats.empty());
     ImGui::Checkbox(tr("Show Splats"), &renderSettings_.showSplats);
     ImGui::EndDisabled();
@@ -843,6 +879,7 @@ void App::drawPalette_Render() {
     drawSplitViewSection(); // View > Split view (SplitView.cpp)
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
+    actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
 }
 
@@ -909,7 +946,9 @@ void App::drawPalette_Tool() {
         char tris[64];
         std::snprintf(tris, sizeof tris, "%zu tris", doc_.mesh.triangleCount());
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(tris).x);
-        ImGui::TextDisabled("%s", tris);
+        ui::Readout("##part.tris", tris);
+        ui::HelpText("Triangle count", nullptr, "How many triangles the active Part has at its current level. Hold Alt and drag it into My Panel to keep it in view.",
+                     "Tool");
         // The Part's size, width x height x depth, in the Units preference (#148).
         if (const AABB b = sizeBounds().part; b.valid()) {
             ImGui::TextDisabled("%s", formatSize(b.extent(), lengthUnit()).c_str());
@@ -995,6 +1034,8 @@ void App::drawPalette_Tool() {
                 ImGui::SameLine();
                 drawKeepTextureCheckbox("Keep Texture##remesh", "Tool > Remesh"); // only for a painted Part
             }
+            ImGui::Checkbox(tr("Keep Face Groups##remesh"), &voxelKeepGroups_); // (its own row: three boxes don't fit a tray)
+            ui::HelpText("Keep Face Groups", nullptr, kKeepGroupsHelp, "Tool > Remesh");
         }
         drawQuickRemeshContents(); // Quick Remesh, Remesh after each stroke (#121, PanelRetopo.cpp)
     }
@@ -1003,6 +1044,11 @@ void App::drawPalette_Tool() {
         Demo::pushScope("Reshape");
         drawDeformationContents(); // Smooth, Relax, Polish, Balloon, Size, Stack (PanelExtract.cpp)
         Demo::popScope();
+    }
+    // Added after 0.13.0: in the Classic layout only with Show newer menu rows (next to Drape, which it also holds).
+    if (newerMenuRows() && subpalette("tool.cloth", "Cloth")) {
+        tray::Section section;
+        drawClothPanel(); // PanelCloth.cpp
     }
     if (subpalette("tool.drape", "Drape")) {
         tray::Section section;
@@ -1084,6 +1130,10 @@ void App::drawPalette_Tool() {
         if (ImGui::Checkbox(tr("Floor grid##display"), &renderSettings_.floorGrid))
             uiPrefs_.floorGrid = renderSettings_.floorGrid;
         ui::HelpAction(*this, "view.floor_grid");
+        if (newerMenuRows() || uiPrefs_.floorGridFixed) { // (as the View row above)
+            ImGui::Checkbox(tr("Floor grid at Y=0##display"), &uiPrefs_.floorGridFixed);
+            ui::HelpAction(*this, "view.floor_grid_fixed");
+        }
         ImGui::ColorEdit3(tr("Material colour"), &renderSettings_.baseColor.x, ImGuiColorEditFlags_NoInputs);
         ui::HelpText("Material colour", nullptr, "Colour of the Studio material (the clay colour).", "Tool > Viewport Look");
         drawShadingControls();
@@ -1101,6 +1151,7 @@ void App::drawPalette_Tool() {
 // Radial symmetry (#63): the toggle with Local, then the count and the axis.
 void App::drawRadialSymmetryControls() {
     segmented(*this, {"transform.symmetry_radial", "transform.symmetry_local"});
+    if (symmetry_.local) actionRow(*this, {"transform.reset_local_axes"});
     ImGui::BeginDisabled(!symmetry_.radialEnabled);
     ImGui::SetNextItemWidth(-FLT_MIN);
     tray::SliderInt("##radialcount", &symmetry_.radial, 2, Symmetry::kMaxRadial, tr("Radial Copies %d"));

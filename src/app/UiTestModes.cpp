@@ -753,10 +753,15 @@ bool Demo::buildMonkey(int line, uint64_t seed, int count, std::string& error) {
         error = "monkey: no brushes in the registry";
         return false;
     }
-    std::vector<std::string> lines = {"release", "hold none", "unlatch", "run new_sphere subdivisions=3", "action brush.standard",
-                                      "action tool.draw", "unlatch", "wait 0.1", "snapshot_start"};
+    // Every seed starts from the same input style and sliders: the style radios and a Blender-style F (the Size pop-up, whose
+    // pointer motion sets Size to a few pixels) are preferences, not latches, and survived into the next seed, where a plain
+    // stroke with a 0.5 px brush touches no vertex (11-29: 180 seeds red on the PC, replay of seed 1022 green alone).
+    std::vector<std::string> lines = {"release", "hold none", "unlatch", "input_style sculptforge", "reset_sliders",
+                                      "run new_sphere subdivisions=3", "action brush.standard", "action tool.draw", "unlatch", "wait 0.1",
+                                      "snapshot_start"};
+    // Frame by its action: the key F is Frame in Classic and SculptForge but Size in the Blender style (Home frames there).
     static const char* const kViews[] = {"key numpad1", "key numpad3", "key numpad7", "orbit 60 0", "orbit 0 40", "orbit -80 20",
-                                         "camera 30 15", "key f"};
+                                         "camera 30 15", "action view.frame"};
     for (int i = 0; i < count; ++i) {
         const int r = rng.below(100);
         if (r < 30) {

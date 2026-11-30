@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Working with Blender - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/blender.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -96,7 +96,7 @@ Blender picks it up by itself within a second (or click <strong>Receive from Scu
 <div class="table-wrap"><table><thead><tr><th></th><th>Blender</th><th>SculptForge</th></tr></thead><tbody><tr><td>Shape</td><td>The object&#x27;s mesh, in its own space</td><td>The Part, placed in the scene with the object&#x27;s transform</td></tr><tr><td>Faces</td><td>Triangles and quads; n-gons as triangle fans</td><td>Triangles and quads (Wire shows the quads)</td></tr><tr><td>UVs</td><td>The active UV map</td><td>UVs</td></tr><tr><td>Colour</td><td>The active colour attribute (point or face corner)</td><td>Vertex Paint</td></tr><tr><td>Mask</td><td>The sculpt mask</td><td>Mask</td></tr><tr><td>Face sets</td><td>Sculpt mode face sets</td><td>Face Groups</td></tr><tr><td>Name</td><td>Object name</td><td>Part name</td></tr></tbody></table></div>
 <p>Blender is Z-up and SculptForge Y-up, both in metres; the add-on and SculptForge convert between them, so the model stands the same way in both and a round trip changes nothing. Objects with a negative scale (mirrored) come across the right way out.</p>
 <p><strong>When the topology doesn&#x27;t change</strong> (you only sculpted, painted or masked), Blender&#x27;s mesh keeps everything it had: its n-gons, edges, seams, creases, custom attributes and the other UV maps; only the positions, the active UV map, colour, mask and face sets are updated.</p>
-<p><strong>When the topology changes</strong> (Add Level, a remesh, Quad Remesh, Subdivide...), the object&#x27;s mesh is rebuilt from what SculptForge sent. The object keeps its transform, materials, modifiers and the names of its active UV map and colour attribute; things tied to the old faces (material per face, seams, other UV maps, shape keys) can&#x27;t follow and are reset.</p>
+<p><strong>When the topology changes</strong> (Add Level, a remesh, Quad Remesh, Subdivide...), the object&#x27;s mesh is rebuilt from what SculptForge sent. The object keeps its transform, materials, modifiers and the names of its active UV map and colour attribute; things tied to the old faces (material per face, shape keys) can&#x27;t follow and are reset. The active UV map comes back from SculptForge, with its name, its islands and its seams following the old ones (Quad Remesh keeps it). The seams and the other UV maps are reset, unless you turn on <strong>Carry seams and UV maps</strong> (below); the status line names every UV map that was reset.</p>
 <h2 id="modifiers">Modifiers<a class="anchor" href="#modifiers" aria-label="Link to this section">#</a></h2>
 <p>The <strong>Modifiers</strong> setting in the SculptForge tab chooses what an object with modifiers sends:</p>
 <ul>
@@ -112,6 +112,9 @@ Blender picks it up by itself within a second (or click <strong>Receive from Scu
 <ul>
 <li>
 <strong>Receive automatically</strong>: after a send, load what SculptForge sends back as soon as it arrives (on by default). Off: click <strong>Receive from SculptForge</strong> yourself.
+</li>
+<li>
+<strong>Carry seams and UV maps</strong> (off by default): when the topology changes, copy the object&#x27;s seams and its other UV maps (not the active one, which SculptForge sends) onto the new faces, instead of resetting them. Each new face takes the island of the old face under it, and each of its corners the UVs of the closest point of that island alone, so a face next to a seam never reads the island across it; every map keeps its name, and the active and render maps stay as they were. A new edge becomes a seam when the faces on its two sides were on different sides of an old seam (or of a UV border next to one), so the seams follow the old ones, as a row of edges that is stepped where a seam crosses the new faces at an angle. A seam that is neither the border of a UV island nor cuts the surface apart (marked but not yet unwrapped) is not carried. UVs can stretch where the new faces are much bigger than the old ones and a new face straddles a seam; check the UV Editor after a remesh. It adds about 5 seconds per million face corners for each UV map to the receive (a search per corner: a million quads is about 20 seconds). A UV map Blender has no room for is named on the status line. Material per face and shape keys are not carried.
 </li>
 </ul>
 <p>In SculptForge&#x27;s <span class="path"><span>File</span><i>&#8250;</i><span>Blender</span></span>:</p>

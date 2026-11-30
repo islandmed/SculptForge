@@ -20,7 +20,7 @@
 #                     RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh uses it before its own staging run)
 #   scripts/release.sh X.Y.Z-beta.N --yes  a beta (also -rc.N): a members-only pre-release in the private repository
 #                     sculptforge/sculptforge-insiders, announced in #members (see "Betas" below and docs/releasing.md)
-#   HIGHLIGHTS=file   the update feed's 3-5 highlight lines, one per line (default: the version's highlight: lines in
+#   HIGHLIGHTS=file   the update feed's 3-5 highlight lines (1-5 for a point release X.Y.Z, Z>0), one per line (default: the version's highlight: lines in
 #                     What's New and the note fragments, tools/release/assemble_notes.py X.Y.Z --highlights)
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
 #   version's ```features block, its tagline and pictures; CARD is no longer used)
@@ -138,10 +138,43 @@ if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
 elif [ $MODE = stage ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$STAGING_LOCK"
-    trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"' EXIT
+    trap 'stage_exit $?' EXIT
 else
     trap 'rm -rf "$work"' EXIT
 fi
+
+# hold-main (~/Work/.sf/hold-main): the one file sitepush.sh and queue-merge.sh check before they move main. --stage sets it at
+# its start and keeps it past the stage (main is the staged commit until the promote tags it: a site push between the two
+# restarted the 0.14.1 stage 13:29 -> 14:16); the promote that finishes (--yes, run to its last step) lifts it. A hold someone else
+# set by hand (no "who: release.sh" line) is never replaced or lifted here. SF_HOLD_MAIN overrides the path (tests).
+HOLD_MAIN=${SF_HOLD_MAIN:-$HOME/Work/.sf/hold-main}
+hold_is_release() { grep -q '^who: release.sh' "$HOLD_MAIN" 2>/dev/null; }
+hold_main_set() {
+    if [ -e "$HOLD_MAIN" ] && ! hold_is_release; then
+        echo "   hold-main: already set by hand ($(head -1 "$HOLD_MAIN" 2>/dev/null)); left as it is, lift it yourself after the promote" >&2
+        return 0
+    fi
+    mkdir -p "$(dirname "$HOLD_MAIN")"
+    printf 'who: release.sh --stage %s (pid %s, %s@%s)\nwhy: SculptForge %s is staged or staging: main must not move until it is promoted and verified\nsince: %s\nlift: scripts/release.sh %s --yes lifts it when the promote is done; abandoned stage: rm %s\n' \
+        "$V" "$$" "$(id -un)" "$(hostname -s 2>/dev/null || echo host)" "$V" "$(date '+%F %H:%M')" "$V" "$HOLD_MAIN" > "$HOLD_MAIN.$$" &&
+        mv "$HOLD_MAIN.$$" "$HOLD_MAIN"
+}
+# Lifted only when it is this release's own hold (a stage of another version, or a hand-set hold, stays).
+hold_main_lift() {
+    hold_is_release && grep -q "^who: release.sh --stage $V " "$HOLD_MAIN" || return 0
+    rm -f "$HOLD_MAIN" && ok "hold-main lifted: main is free again (site pushes and the queue may move it)"
+}
+# The stage's EXIT trap: frees its lock; a stage that did not finish leaves hold-main in place and says how to lift it.
+stage_exit() {
+    local rc=$1
+    rm -rf "$work"
+    [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"
+    if [ "$rc" != 0 ] && hold_is_release; then
+        printf '\033[1;31m%s\033[0m\n' "hold-main stays set (main must not move under an unfinished stage of $V): fix it and run the stage again; to give up on $V: rm $HOLD_MAIN" >&2
+    fi
+    return 0
+}
+[ $MODE != stage ] || hold_main_set
 
 # --- helpers that steps share -------------------------------------------------------------------------------------
 
@@ -382,14 +415,16 @@ headline_check() {
     return 0
 }
 prerelease_is() { grep -qx "set(SCULPTFORGE_PRERELEASE \"$1\")" CMakeLists.txt; }
-# HIGHLIGHTS names a file of 3-5 non-empty lines.
+# HIGHLIGHTS names a file of 3-5 non-empty lines; a point release (X.Y.Z, Z>0) may have 1-2 (retro 0.14.4: a one-fix extra
+# train had to be padded to 3).
+highlights_min() { [ "${BASE##*.}" = 0 ] && echo 3 || echo 1; }
 highlights_ok() {
     local n
     [ -n "${HIGHLIGHTS:-}" ] && [ -f "$HIGHLIGHTS" ] || return 1
     n=$(grep -c '[^[:space:]]' "$HIGHLIGHTS" || true)
-    [ "$n" -ge 3 ] && [ "$n" -le 5 ]
+    [ "$n" -ge "$(highlights_min)" ] && [ "$n" -le 5 ]
 }
-highlights_fix="write 3-5 one-line highlights (what users get) to a file and run again with HIGHLIGHTS=that-file"
+highlights_fix="write $(highlights_min)-5 one-line highlights (what users get) to a file and run again with HIGHLIGHTS=that-file"
 # The words people write for What's New: the guide section and (after step bump wrote it) the UI test's pin to it.
 words_ok() {
     python3 tools/check_marks_media.py >/dev/null 2>&1 || die "an image or video shows a mark: $(python3 tools/check_marks_media.py 2>/dev/null | grep -v '^check_marks_media:' | head -3)" "swap in a clean capture from current main (python3 tools/check_marks_media.py lists them), commit, push main"
@@ -402,6 +437,14 @@ words_ok() {
     [ -z "$ph" ] || die "unfilled placeholders: $ph" "put the measured numbers in (or drop those lines), commit, push main"
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
+}
+# The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's
+# guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
+guide_ok() {
+    local out
+    out=$(python3 tools/guide/build_site.py --check --out "$work/guide-check" 2>&1) ||
+        die "the guide check fails (CI's guide_site test would): $(grep -v '^wrote ' <<<"$out" | head -5)" "fix docs/guide (what-new tagline: the headline and up to 2 short items, no 'X: verb' colon chains), commit, push main"
+    rm -rf "$work/guide-check"
 }
 # UI scale / DPI (#87): the Windows manifest still asks for per-monitor DPI v2 (a grep: nothing is built), and the "dpi"
 # UI tests (100-200 %, a display-scale event) pass. Those run in ci.yml's suite (Linux and Windows), and step ci does not
@@ -447,6 +490,7 @@ preflight() {
     auth=$(gh auth status 2>&1 || true)
     grep -q "account $AUTHOR_NAME" <<<"$auth" || die "gh is not logged in as $AUTHOR_NAME" "gh auth login (or gh auth switch -u $AUTHOR_NAME)"
     words_ok "$mode"
+    [ "$mode" != bump ] || guide_ok
     local gallery rc=0
     gallery=$(python3 tools/brush-gallery/check_published.py 2>/dev/null) || rc=$?
     [ $rc -ne 2 ] || die "$(head -1 <<<"$gallery")" "check the network and gh auth status, then run again"
@@ -503,7 +547,7 @@ preflight() {
             python3 tools/release/assemble_notes.py "$BASE" --highlights >"$HIGHLIGHTS"
             highlights_ok || HIGHLIGHTS=
         fi
-        highlights_ok || die "HIGHLIGHTS must name a file with 3-5 highlight lines for the update feed (now: '${HIGHLIGHTS:-unset}')" "$highlights_fix"
+        highlights_ok || die "HIGHLIGHTS must name a file with $(highlights_min)-5 highlight lines for the update feed (now: '${HIGHLIGHTS:-unset}')" "$highlights_fix"
         # Every credit in them is copied from a note of the batch (a credit typed from memory names the wrong person).
         out=$(python3 tools/release/check_credits.py --highlights "$HIGHLIGHTS" --version "$BASE" 2>&1) ||
             die "$out" "write each credit exactly as that branch's changes/ note does (or fix the note), run again"
@@ -771,7 +815,10 @@ step_stage() {
     export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
     SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${with:+--with "$with"} "$sha" || mq_rc=$?
-    for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do flaky_note "$t" "PC suite, ctest --rerun-failed"; done
+    local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
+    for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
+        why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
+        flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
     ok "main is the staged ${sha:0:8} ($V); packages.yml is building its packages on the staging push"
@@ -804,6 +851,7 @@ step_stage() {
     ok "Packages run $id built every package for ${sha:0:8}"
     signing_state "$id" || die "the Windows packages of run $id carry SignPath's TEST certificate (never in a release)" "see the Windows job's summary (https://github.com/$REPO/actions/runs/$id); fix the signing setup, then $(resume stage)"
     echo "   next, on main: ${HIGHLIGHTS_GIVEN:+HIGHLIGHTS=$HIGHLIGHTS_GIVEN }scripts/release.sh $V --yes (promotes that run's packages)"
+    echo "   hold-main stays set until that promote has finished (site pushes and the queue wait)"
 }
 
 step_check() {
@@ -947,65 +995,107 @@ step_release() {
     release_apk
 }
 
-# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the CI runner's debug key so they install) go onto the
-# PRIVATE Insiders release, from the android.yml run of the tagged commit. Never the public release: a beta's own release on
-# $INSIDERS_REPO, or for a stable release a members-only release $T made there (Android stays members-only, owner 11-13). Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
-# beta ships without APKs (scripts/release.sh $V --from release adds them later). SHA256SUMS.txt (signed) is left alone;
-# the APKs' sums are SHA256SUMS-android.txt.
+# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the permanent Android key by android.yml's job android-release-sign,
+# which waits for the owner's approval of the android-release deployment: scripts/android-verify.sh checks every APK against the pin in
+# scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing) go onto the
+# release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
+# $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
+# release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
+# release ships without APKs (scripts/release.sh $V --from release adds them later). A red Android run gets one rerun of its failed
+# jobs (infra_retry: Maven Central answers shared CI IPs with 429 now and then, 0.14.1 and 0.14.2). Every case that ships without APKs
+# is LOUD: red, marked in $work/apk-missing, repeated by step_status, and the script exits 1 after its last step (the rest of the
+# train still runs: the release itself is fine). The last thing it does is count: each target release must list both APKs and
+# SHA256SUMS-android.txt, else the same loud stop. SHA256SUMS.txt (signed) is left alone; the APKs' sums are SHA256SUMS-android.txt.
+apk_missing() {
+    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release))"
+    printf '%s\n' "$*" >> "$work/apk-missing"
+}
+# apk_lacks REPO: the Android assets release $T on REPO still lacks, one per line (nothing = complete: both APKs and the sums).
+apk_lacks() {
+    local names
+    names=$(gh release view "$T" -R "$1" --json assets -q '.assets[].name' 2>/dev/null || true)
+    grep -qE '^SculptForge-.*-android-arm64-v8a.*\.apk$' <<<"$names" || echo "the arm64-v8a APK"
+    grep -qE '^SculptForge-.*-android-x86_64.*\.apk$' <<<"$names" || echo "the x86_64 APK"
+    grep -qx 'SHA256SUMS-android.txt' <<<"$names" || echo "SHA256SUMS-android.txt"
+}
 release_apk() {
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
-    local sha id c dir="$work/apk" abi f n=0 sums
-    if [ -z "$PRE" ]; then # stable: Android stays members-only, on its own $INSIDERS_REPO release (owner 11-13)
+    local sha id c dir="$work/apk" abi f n=0 sums r lack targets=() todo=()
+    rm -f "$work/apk-missing"
+    if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing) and the public one
         if ! gh release view "$T" -R "$INSIDERS_REPO" >/dev/null 2>&1; then
             gh release create "$T" -R "$INSIDERS_REPO" --title "SculptForge $V for Android (members)" \
                 --notes "SculptForge $V for Android, for members: the arm64-v8a APK for phones and tablets, x86_64 for emulators. Please report problems in #members." >/dev/null 2>&1 ||
-                { printf '   WARNING: could not create %s on %s: %s ships without Android APKs; %s\n' "$T" "$INSIDERS_REPO" "$V" "$(resume release)"; return 0; }
+                { apk_missing "could not create $T on $INSIDERS_REPO: $V ships without Android APKs there"; }
         fi
-        gh release view "$T" -R "$INSIDERS_REPO" --json assets -q '.assets[].name' > "$work/assets-android" 2>/dev/null || : > "$work/assets-android"
-        if grep -qE '^SculptForge-.*-android-.*\.apk$' "$work/assets-android"; then ok "the Android APKs are already on $INSIDERS_REPO $T"; return 0; fi
-    elif grep -qE '^SculptForge-.*-android-.*\.apk$' "$work/assets"; then ok "the Android APKs are already on $T"; return 0; fi
-    sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { printf '   WARNING: no APKs on %s: %s is not a commit here\n' "$T" "$T"; return 0; }
-    id=$(gh run list -R "$REPO" -w android.yml -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+        targets=("$INSIDERS_REPO" "$RELEASE_REPO")
+    else
+        targets=("$RELEASE_REPO")
+    fi
+    for r in "${targets[@]}"; do [ -z "$(apk_lacks "$r")" ] || todo+=("$r"); done
+    if [ "${#todo[@]}" -eq 0 ]; then ok "the Android APKs are already on ${targets[*]} $T"; return 0; fi
+    sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { apk_missing "no APKs on $T: $T is not a commit here"; return 0; }
+    id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     if [ -z "$id" ]; then # (0.13.1: a re-stage made a commit no Android run had built; the members' release came out empty)
         echo "   no Android run for ${sha:0:8}: starting android.yml on $T ..."
         gh workflow run android.yml -R "$REPO" --ref "$T" >/dev/null 2>&1 || true
         for _ in $(seq 1 ${SF_APK_POLLS:-30}); do
-            id=$(gh run list -R "$REPO" -w android.yml -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+            id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
             [ -n "$id" ] && break
             sleep "${SF_APK_POLL_S:-10}"
         done
         if [ -z "$id" ]; then
-            printf '   WARNING: no Android run for %s even after starting one: the release ships without APKs; gh workflow run android.yml -R %s --ref %s, then %s\n' \
-                "${sha:0:8}" "$REPO" "$T" "$(resume release)"
+            apk_missing "no Android run for ${sha:0:8} even after starting one: the release ships without APKs; gh workflow run android.yml -R $REPO --ref $T"
             return 0
         fi
     fi
-    if [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" != completed ]; then
-        echo "   waiting for the Android run $id ..."
-        gh_watch "$id" >/dev/null 2>&1 || true
-    fi
+    # (the signing job waits for the owner's click on the android-release deployment: never hold the release on it)
+    for _ in $(seq 1 ${SF_APK_RUN_POLLS:-40}); do
+        [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" = completed ] && break
+        if [ "$(gh run view "$id" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Sign the release APKs" and .status == "waiting")] | length' 2>/dev/null || echo 0)" != 0 ]; then
+            apk_missing "the android-release deployment of run $id waits for the owner's approval (https://github.com/$REPO/actions/runs/$id): approve it, then the release adds the APKs"
+            return 0
+        fi
+        sleep "${SF_APK_RUN_S:-30}"
+    done
     c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    if [ "$c" != success ] && [ "$c" != cancelled ] && declare -F infra_retry >/dev/null; then # (a dependency download refused: one rerun, like every other CI run here)
+        echo "   the Android run $id is \"${c:-unknown}\": rerunning its failed jobs once ..."
+        infra_retry "$id" || true
+        c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    fi
     if [ "$c" != success ]; then
-        printf '   WARNING: the Android run %s is "%s": the beta ships without APKs (https://github.com/%s/actions/runs/%s)\n' "$id" "${c:-unknown}" "$REPO" "$id"
+        apk_missing "the Android run $id is \"${c:-unknown}\" after its rerun: the release ships without APKs (https://github.com/$REPO/actions/runs/$id)"
         return 0
     fi
     mkdir -p "$dir"
-    for abi in arm64-v8a x86_64; do
-        gh run download "$id" -R "$REPO" -n "sculptforge-android-test-$abi" -D "$dir/$abi" >/dev/null 2>&1 ||
-            printf '   WARNING: no %s APK from run %s (an artifact expires after 14 days)\n' "$abi" "$id"
-    done
+    gh run download "$id" -R "$REPO" -n sculptforge-android-release -D "$dir/release" >/dev/null 2>&1 ||
+        apk_missing "no signed APKs from run $id (an artifact expires after 14 days)"
     local files=()
     while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.apk' | sort)
-    [ "${#files[@]}" -gt 0 ] || { printf '   WARNING: no APK files from run %s: the beta ships without them\n' "$id"; return 0; }
+    [ "${#files[@]}" -gt 0 ] || { apk_missing "no APK files from run $id: the release ships without them"; return 0; }
+    if ! "${SF_ANDROID_VERIFY:-$PWD/scripts/android-verify.sh}" "${files[@]}"; then
+        apk_missing "REFUSED: the Android APKs of run $id are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded; look at the run before anything else"
+        return 0
+    fi
     sums="$dir/SHA256SUMS-android.txt"
     : > "$sums"
     for f in "${files[@]}"; do printf '%s  %s\n' "$(sha256 "$f")" "$(basename "$f")" >> "$sums"; n=$((n + 1)); done
-    if gh release upload "$T" -R "$INSIDERS_REPO" --clobber "${files[@]}" "$sums" >/dev/null 2>&1; then
-        ok "$n Android APK(s) from run $id on $INSIDERS_REPO $T (private; SHA256SUMS-android.txt)"
+    for r in "${todo[@]}"; do
+        if gh release upload "$T" -R "$r" --clobber "${files[@]}" "$sums" >/dev/null 2>&1; then
+            ok "$n Android APK(s) from run $id on $r $T (SHA256SUMS-android.txt)"
+        else
+            apk_missing "the APK upload to $r $T failed: that release ships without them"
+        fi
+    done
+    # The count: every target release lists both APKs and the sums (an upload that "worked" but left a release short is caught here).
+    for r in "${targets[@]}"; do
+        lack=$(apk_lacks "$r" | paste -sd, - | sed 's/,/, /g')
+        [ -z "$lack" ] || apk_missing "release $T on $r is missing $lack"
+    done
+    if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T (arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
-    else
-        printf '   WARNING: the APK upload to %s %s failed: the beta ships without them; %s\n' "$INSIDERS_REPO" "$T" "$(resume release)"
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up (members first, free for everyone: https://github.com/$RELEASE_REPO/releases/tag/$T; arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }
@@ -1107,12 +1197,12 @@ step_site() {
         highlights_ok || die "the update feed needs this release's highlights" "$highlights_fix --from site"
         card_ok || die "website/index.html has no 'new in $V' card and announcement bar" "$card_fix"
         python3 -I scripts/ai3d-health.py --write >/dev/null 2>&1 || true # (the free Spaces' health note rides the feed: no block = all up)
-        python3 - "$V" "$HIGHLIGHTS" "$(member_requests_file)" <<'PY'
+        python3 - "$V" "$HIGHLIGHTS" "$(member_requests_file)" "$(highlights_min)" <<'PY'
 import json, os, sys
-v, notes, mr_file = sys.argv[1], sys.argv[2], sys.argv[3]
+v, notes, mr_file, lo = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 lines = [l.strip() for l in open(notes, encoding="utf-8") if l.strip()]
-if not 3 <= len(lines) <= 5:
-    sys.exit(f"{notes}: want 3-5 highlight lines, found {len(lines)}")
+if not lo <= len(lines) <= 5:
+    sys.exit(f"{notes}: want {lo}-5 highlight lines, found {len(lines)}")
 with open("website/latest.json", encoding="utf-8") as f:
     feed = json.load(f)
 feed["version"], feed["highlights"] = v, lines
@@ -1474,6 +1564,10 @@ release_signing_note() {
     esac
 }
 step_status() {
+    if [ -s "$work/apk-missing" ]; then
+        red "   ANDROID APKs MISSING on $INSIDERS_REPO $T: $(tr '\n' ';' < "$work/apk-missing")"
+        red "             fix: $(resume release)"
+    fi
     if [ -n "$PRE" ]; then
         echo "   Beta:     https://github.com/$INSIDERS_REPO/releases/tag/$T (members only; nothing public)"
         echo "   Discord:  release.yml posted it in #members (DISCORD_MEMBERS_WEBHOOK)"
@@ -1513,3 +1607,7 @@ for s in "${STEPS[@]}"; do
 done
 [ -n "$started$ONLY" ] || { echo "unknown step $FROM; steps: ${STEPS[*]}"; exit 2; }
 say "SculptForge $V: done"
+# The promote ran through its last step (the release is published and checked): main is free again.
+[ -n "$ONLY" ] || [ $MODE = stage ] || [ -n "$STAGED" ] || [ -n "$PRE" ] || hold_main_lift
+# The release is out, but a release without its Android APKs is not done: the exit code says so (the promote's caller sees it).
+[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release)"; exit 1; }

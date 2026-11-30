@@ -9,11 +9,15 @@
 #include "app/OptimisticBench.h"
 #include "app/StartupSplashWindow.h"
 #include "app/UserData.h"
+#include "core/UiTestSeed.h"
 #include "app/UiServe.h"
 #include "ai/AiPolicy.h"
 #include "core/BenchPack.h"
+#include "core/BuildStamp.h"
+#include "core/UpdateCheck.h"
 #include "core/Benchmark.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/Utf8Path.h"
 #include "core/ExitWatchdog.h"
 #include "core/Wavelet.h"
@@ -38,6 +42,10 @@
 #include <vector>
 #ifndef _WIN32
 #include <unistd.h> // execv (--cli)
+
+#ifndef SCULPTFORGE_VERSION
+#define SCULPTFORGE_VERSION "unknown" // (the build sets it: CMakeLists.txt)
+#endif
 #endif
 
 #if defined(_WIN32)
@@ -96,6 +104,7 @@ void usage() {
         "  --bench-no-project       Skip the project save / open (it needs twice the memory)\n"
         "  --bench-view             Benchmark only what the viewport costs (uploads, orbit)\n"
         "  --bench-dyntopo          Benchmark dynamic topology strokes (e.g. --bench-sizes 0.25,1,4)\n"
+        "  --bench-dyntopo-uvs      The same on a painted Part (UVs and a texture): what keeping them costs\n"
         "  --bench-micro            Benchmark micro-displacement levels (sizes = micro triangles, e.g. 33,100,300)\n"
         "  --bench-micro-level N    Micro level for --bench-micro (default 4: 256 per base triangle)\n"
         "  --bench-out FILE         Write the benchmark report (Markdown) to FILE\n"
@@ -105,6 +114,7 @@ void usage() {
         "  --splash-selftest        Open the splash by each way the window system allows, check its picture, exit\n"
         "  --portable-selftest [V]  Say where this copy keeps its data (portable: a portable.txt or data/ folder beside\n"
         "                           the program), save V there if given, print what is saved, exit\n"
+        "  --version                Print the version (a developer's build adds \"dev <commit>\"), exit\n"
         "  --acp-selftest           Windows: check the process code page is UTF-8 (0 = it is), exit\n"
         "  --python-selftest        Start the Python scripting runtime, run a few lines, exit (0 = it works)\n"
         "  --timelapse out.mp4      Render the opened project's history (saved beside it as .sfhist) as a\n"
@@ -310,6 +320,7 @@ static int runMain(int argc, char** argv) {
         else if (a == "--splash-shot") options.splashShotPath = next();
         else if (a == "--portable-selftest") return portableSelfTest(i + 1 < argc ? argv[i + 1] : nullptr);
         else if (a == "--splash-selftest") return sf::splash::selfTest(); // (SDL_VIDEO_DRIVER=dummy in the test run)
+        else if (a == "--version") { std::printf("SculptForge %s\n", sf::shownVersion(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE, sf::devCommit()).text().c_str()); return 0; }
         else if (a == "--acp-selftest") return sf::utf8CodePageSelfTest(); // (core/Utf8Path.h: Windows' manifest code page)
         else if (a == "--python-selftest") return sf::pythonSelfTest(); // (app/Python.h: the shipped Python starts)
         else if (a == "--timelapse") options.timelapsePath = next();
@@ -378,12 +389,17 @@ static int runMain(int argc, char** argv) {
             options.uiRecordClip = true;
         }
         isolateSettings();
+        // "# prefs: {...}" in the script: the settings the test starts from, written only into the isolated profile
+        // (core/UiTestSeed.h refuses anything else, so a script can never touch a real user's settings).
+        if (const std::string why = sf::uitest::seedPrefs(options.uiTest, g_isolatedDir.string(), sf::userDataDir(), std::getenv("SF_ISOLATE"),
+                                                           SCULPTFORGE_VERSION);
+            !why.empty() && why != "none")
+            std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
     }
+    // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
+    // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).
+    if (sf::App::usesProfileThreads(options)) sf::applyFloorThreadCount();
     if (options.benchmarkScene == "standard-1b") { // the asset first (written once, a few seconds), before any window
-#if defined(_WIN32)
-        std::fprintf(stderr, "standard-1b (experimental Focus Detail) needs Linux or macOS for now\n");
-        return 1;
-#endif
         std::string error;
         if (sf::focusStandard1bPath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); }).empty()) {
             std::fprintf(stderr, "standard-1b: %s\n", error.c_str());
@@ -455,11 +471,17 @@ static int runMain(int argc, char** argv) {
     // --ui-serve runs the next script in this process: never there.
     if (!g_uiServe) sf::armExitWatchdog(15000, code);
     app->shutdown();
+    const size_t stuck = app->networkWorkersLeft();
     app.reset();
     if (std::getenv("SF_STARTUP_TIMES"))
         std::fprintf(stderr, "run %.1f ms, shutdown %.1f ms\n", std::chrono::duration<double, std::milli>(runEnd - runStart).count(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - runEnd).count());
     sf::crashlog::stop();
+    if (stuck) { // a network request that didn't stop: no exit cleanup under it (static destructors, TLS's atexit)
+        const int result = finishIsolated(code);
+        std::fflush(nullptr);
+        std::_Exit(result);
+    }
     return finishIsolated(code);
 }
 
@@ -494,6 +516,7 @@ static void androidEnvironment() {
 #endif
 
 int main(int argc, char** argv) {
+    sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();
 #endif

@@ -310,6 +310,26 @@ TEST(panel_placements_json) {
     CHECK(!panelOnDisplays({"guide", 0, 0, 900, 700, false}, two)); // the window system places it
 }
 
+// A pen dragging a detached panel's scroll bar (tpqz.draw, 0.14.5): ImGui's SDL backend puts the mouse back on the system
+// cursor each frame while it counts no button held, which a pen's press never is. The panel keeps ImGui's mouse on the pen
+// while it touches or moved within a second, and hands it back to a mouse at once.
+TEST(panel_pen_keeps_the_mouse_while_it_touches_or_just_moved) {
+    constexpr uint64_t kSec = 1000000000ull;
+    PanelPen pen;
+    CHECK(!pen.owns(5 * kSec)); // no pen seen: the backend's mouse
+    pen.note(300.0f, 40.0f, false, 10 * kSec); // hovering
+    CHECK(pen.owns(10 * kSec + kSec / 2) && pen.x == 300.0f && pen.y == 40.0f);
+    CHECK(!pen.owns(11 * kSec + 1)); // it left a second ago
+    pen.note(300.0f, 40.0f, true, 20 * kSec); // pressed on the bar
+    CHECK(pen.owns(20 * kSec + 5 * kSec)); // held still for long: still the pen's
+    pen.note(302.0f, 180.0f, true, 25 * kSec); // dragged down
+    CHECK(pen.owns(25 * kSec) && pen.y == 180.0f);
+    pen.note(302.0f, 180.0f, false, 26 * kSec); // lifted
+    CHECK(pen.owns(26 * kSec + kSec / 2) && !pen.owns(28 * kSec));
+    pen.release(); // the mouse moved
+    CHECK(!pen.owns(26 * kSec + 1));
+}
+
 // Revert to Saved Layout and Reset Layout read whatever ui.json holds (#bug-reports: Revert crashed on a layout with its
 // shelf items dragged off): a corrupt or odd layout must load into something the shell can lay out, in every built-in
 // The left shelf's width: 88 (72 narrow) unless dragged, between that and 168, kept in the layout file.
@@ -389,6 +409,27 @@ TEST(my_panel_layout_json) {
     CHECK(back.myPanel.size() == kMyPanelMax);
     CHECK(myPanelEntry("section:tool.geometry").section && myPanelEntry("section:tool.geometry").id == "tool.geometry");
     CHECK(!myPanelEntry("tool.geometry").valid());
+    // One control (0.14): "control:<scope>/<key>", the scope a section or a palette, the key its help title or action id.
+    const MyPanelEntry c = myPanelEntry("control:tool.display/Backface culling");
+    CHECK(c.valid() && c.control && !c.section && c.scope() == "tool.display" && c.key() == "Backface culling");
+    const MyPanelEntry d = myPanelEntry("control:draw/Size#2");
+    CHECK(d.valid() && d.control && d.scope() == "draw" && d.key() == "Size#2");
+    CHECK(!myPanelEntry("control:tool.display/").valid());
+    CHECK(!myPanelEntry("control:/Backface culling").valid());
+    CHECK(!myPanelEntry("control:nothing").valid());
+    CHECK(myPanelControlEntry("tool.display", "Backface culling") == "control:tool.display/Backface culling");
+    CHECK(myPanelControlEntry("", "x").empty() && myPanelControlEntry("a", "").empty() && myPanelControlEntry("a/b", "x").empty());
+    UiLayout withControl = standardLayout();
+    withControl.myPanel = {"control:tool.display/Backface culling", "action:view.wire"};
+    CHECK(fromJson(toJson(withControl), back, err));
+    CHECK(back.myPanel == withControl.myPanel);
+    // A shelf holds the same control entries (0.14, Alt+drag onto a shelf), next to actions, widgets and separators.
+    UiLayout shelved = standardLayout();
+    shelved.topShelf = {"tool.draw", "sep", "control:tool.display/Backface culling", "widget.draw_size"};
+    shelved.leftShelf = {"control:preferences.input/Orbit around the pointer", "widget.tile.brush"};
+    CHECK(fromJson(toJson(shelved), back, err));
+    CHECK(back.topShelf == shelved.topShelf && back.leftShelf == shelved.leftShelf);
+    CHECK(!shelfEmpty(shelved.leftShelf));
 }
 
 // ui.json keeps the layout in use ("layout", autosaved) and the one Save Layout kept ("layoutSaved", what Revert returns to).

@@ -1,0 +1,48 @@
+# A tester's Micro 4 scene (an 82K sphere, 21M micro triangles, Wire on): Clay and Sharp Crease strokes, then a Move pull.
+# The strokes must change the micro level itself (micro_moved), and once shading has drained the view must be that level
+# as it is, not a coarse or stale one: it matches the same mesh sent up whole and shaded again (view_stale). Run on the
+# macOS runner too (Apple's OpenGL), where a micro program the driver won't link draws nothing or a simpler variant.
+# (A 20K base at Micro 4: 5M micro triangles, inside the UI test budget; the 82K one is the same path, four times the size.)
+# (cold: SF_FOCUS_DETAIL is set here, and a warm server doesn't keep it between scripts.)
+run ui_look look=classic layout=classic
+env SF_FOCUS_DETAIL 0
+run new_sphere subdivisions=5
+run micro_divide level=4
+wait_idle 120
+camera 0 0
+key f
+wait_idle 30
+snapshot
+click "Wire##view.wire"
+click "Clay##brush.clay"
+brush_size 60
+stroke 0.38 0.35 0.45 0.60 1.0
+stroke 0.38 0.35 0.45 0.60 1.0
+stroke 0.62 0.35 0.55 0.60 1.0
+stroke 0.62 0.35 0.55 0.60 1.0
+stroke 0.40 0.30 0.60 0.30 1.0
+click "Sharp Crease##brush.sharpcrease"
+brush_size 40
+stroke 0.40 0.68 0.60 0.68 0.8
+wait_value micro_pending_shading == 0 120 # (real time: software OpenGL takes far longer than a GPU)
+wait_idle 60
+expect_value micro_moved > 1000
+render_cell "Lit Sphere x Micro 4, Clay and Sharp Crease" mode=lit
+render_cell "wire x Micro 4, Clay and Sharp Crease" mode=wire
+print view_stale
+expect_value view_stale < 0.00001
+shot strokes
+click "Move##brush.move"
+brush_size 90
+orbit 50 0
+wait_idle 30
+stroke 0.50 0.50 0.60 0.50 1.0
+wait_value micro_pending_shading == 0 120
+wait_idle 60
+render_cell "Lit Sphere x Micro 4, after Move" mode=lit
+print view_stale
+expect_value view_stale < 0.00001
+shot move
+orbit -50 0
+wait_idle 30
+shot move-front

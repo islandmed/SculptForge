@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Subdivide, remesh, decimate and LODs - SculptForge User Guide</title>
   <meta name="description" content="In short:">
   <meta name="theme-color" content="#111114">
@@ -17,8 +17,8 @@
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/guide/geometry.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v=62" defer></script>
 </head>
@@ -112,6 +112,7 @@ clean up scans, splat conversions and AI-generated models before sculpting.
 </ul>
 <p>The <strong>Resolution</strong> slider next to the button sets how many voxels span the longest side of the model (32 to 4096, as the <code>remesh</code> command; default 200). Higher keeps more detail and makes more triangles, about four times as many for each doubling.</p>
 <p>Two thirds of the slider covers 32 to 512, the everyday range; the last third goes up to 2048 and then 4096 (Ctrl+click it to type a number). The line under it estimates the result, <em>About 1.6M triangles</em>, from the Part&#x27;s surface area (fine detail smaller than a voxel counts there, so a dense scan comes out somewhat lower).</p>
+<p>Creases and hard edges a little wider than the voxels (wrinkles, eyelid and lip lines) keep a clean, even line. A crease narrower than about two voxels can&#x27;t be held at that Resolution: when a remesh loses a good share of such creases, the status line starts <em>Resolution 384 keeps fine creases (about 1.1M triangles)</em>. Undo, set that Resolution and remesh again to keep them. The hint only appears when that Resolution fits in the free memory, once per Part and Resolution in a session, and not when you have already raised the Resolution above the default.</p>
 <p>512 is safe on an 8 GB computer: a 28M-triangle scan remeshes at 512 in about 8 s (14 s on 4 cores) into about 760,000 triangles; a round 2M-triangle sculpt, which fills its box, in about 3 s (5 s on 4 cores) into about 2.5 million triangles, with about 2 GB of memory at its peak.</p>
 <p>Above 512 only the voxels near the surface are stored, so memory grows with the surface, not the volume: a sculpted head remeshes at 1024 into about 5.6 million triangles in about 3 s (5 s on 4 cores; 0.8 GB at its peak) and at 2048 into about 22 million in about 9 s (21 s on 4 cores; 3 GB). At 4096 the same head would be about 90 million triangles and needs over 16 GB, so on most computers it says so instead of starting. Above 512:</p>
 <ul>
@@ -136,10 +137,16 @@ it runs in the background with a progress bar that moves through every stage; <s
 Sculpt layers are baked into the surface: the result has no layers.
 </li>
 <li>
-Mask and vertex paint are transferred from the nearest original vertex.
+Mask is transferred from the nearest original vertex. Vertex paint too, unless the result has more triangles than the Part had: then it takes the colour at the closest point of the original surface, blended across its triangle, so a paint edge stays smooth. Paint lives on the vertices, so a result with fewer vertices than the Part had softens paint finer than that (the status line says so): raise the Resolution to keep it, or paint into a <a href="texture-painting.html#uvs-and-geometry">texture</a>, which Keep Texture carries.
 </li>
 <li>
-Face Groups, hidden faces and UVs are reset (everything becomes visible, one face group). Hidden parts are remeshed too.
+The Part&#x27;s materials are not touched: the Lit Sphere is the scene&#x27;s (<strong>Material</strong> shelf tile), and a Part&#x27;s PBR material channels travel with its texture (Keep Texture, below).
+</li>
+<li>
+Hidden faces and UVs are reset (everything becomes visible). Hidden parts are remeshed too.
+</li>
+<li>
+Face groups are reset to one group unless <strong>Keep Face Groups</strong> (under the button, off by default) is on: then each new polygon takes the group of the original surface nearest its centre, so the groups come through with hard borders (stepped at the voxel size, as the surface itself is) and no stray polygons along them. Quad Remesh&#x27;s <strong>Follow Face Groups</strong> does the same for quads. Command: <code>remesh keep_groups=true</code>.
 </li>
 <li>
 A painted texture is kept with <strong>Keep Texture</strong> (on by default, shown next to the button when the Part has a texture): the result gets Auto UVs and the texture is projected onto it, every layer included, in the same undo step. This runs in the background (Auto UV of a few hundred thousand triangles takes several seconds) with a progress bar and <strong>Cancel</strong>. Off: the texture is dropped. See <a href="texture-painting.html#uvs-and-geometry">Texture painting</a>.
@@ -151,7 +158,7 @@ Separate pieces that don&#x27;t touch stay separate pieces; overlapping ones are
 The new surface is made of even quads (the original&#x27;s quads are rebuilt, not kept).
 </li>
 <li>
-<strong>Keep Masked</strong> (off by default): masked areas keep their triangles exactly, detail included, and only the rest is remeshed. The new surface is joined to the masked area along the mask&#x27;s edge by a narrow strip of triangles, so the model stays closed. A triangle counts as masked when all three of its corners are at least half masked. A ragged mask edge is tidied by itself (#67): where it touches itself the corner triangles are remeshed, masked spots smaller than the new polygons are remeshed with the rest, and narrow gaps between masked areas are kept; the status line says when it did. If it still can&#x27;t be joined, the status line says what to change (blur or grow the mask, or unmask where two parts overlap) and nothing changes. Command: <code>remesh keep_masked=true</code>.
+<strong>Keep Masked</strong> (off by default): masked areas stay exactly where they are, detail included, and only the rest is remeshed, right up to the mask&#x27;s edge. The new surface is joined to the masked area along the mask&#x27;s edge by a narrow strip of triangles, so the model stays closed. On a sparse mesh the masked triangles along the edge are split (their surface stays exactly where it was) down to the new polygons&#x27; size, so the strip is even, with no fans of long triangles. A triangle counts as masked when all three of its corners are at least half masked. A ragged mask edge is tidied by itself (#67): where it touches itself the corner triangles are remeshed, masked spots smaller than the new polygons are remeshed with the rest, and narrow gaps between masked areas are kept; the status line says when it did. If it still can&#x27;t be joined, the status line says what to change (blur or grow the mask, or unmask where two parts overlap) and nothing changes. Command: <code>remesh keep_masked=true</code>.
 </li>
 </ul>
 <p>To remesh several Parts into one, first combine them with <strong>Merge visible...</strong> or <strong>Merge down...</strong> in <a href="parts.html#merge-parts">Parts</a>.</p>
@@ -162,12 +169,14 @@ The new surface is made of even quads (the original&#x27;s quads are rebuilt, no
 press <kbd>Shift</kbd>+<kbd>R</kbd>, or
 </li>
 <li>
-hold <kbd>N</kbd> and click or drag on the background (anywhere off the model; on the model it stays a brush stroke).
+hold <kbd>N</kbd> and click or drag on the background (anywhere off the model).
 </li>
 </ul>
-<p>Either one remeshes the active Part at the <strong>Resolution</strong> above, with <strong>Keep Masked</strong> and <strong>Keep Texture</strong> as set there. It runs in the background with the same progress bar and <strong>Cancel</strong>, so you can keep sculpting; the status bar says when it&#x27;s done and how many triangles the Part has now.</p>
+<p>Either one remeshes the active Part at the <strong>Resolution</strong> above, with <strong>Keep Masked</strong>, <strong>Keep Face Groups</strong> and <strong>Keep Texture</strong> as set there. It runs in the background with the same progress bar and <strong>Cancel</strong>, so you can keep sculpting; the status bar says when it&#x27;s done and how many triangles the Part has now.</p>
 <p>Each remesh is one undo step. If you sculpt or undo while it runs, it doesn&#x27;t throw that work away: it remeshes the Part again as it is now.</p>
 <p>Both keys change in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Hotkeys</span></span> (<em>Quick Remesh</em> and <em>Quick Remesh (hold and drag)</em>). Neither <kbd>Shift</kbd>+<kbd>R</kbd> nor <kbd>N</kbd> is used by any key style, and holding <kbd>N</kbd> changes no other drag on the background: without it, a drag there turns, pans or zooms the view, or draws the mask and hide shapes, exactly as your key style says. With Quick Remesh off, the keys only tell you where to turn it on. The right-click <a href="sculpting.html#the-quick-menu">Quick Menu</a> has a <strong>Quick Remesh</strong> button too, beside <strong>Quad Remesh</strong> and <strong>Remove Hidden</strong>.</p>
+<h3 id="refresh-the-topology-under-the-brush">Refresh the topology under the brush<a class="anchor" href="#refresh-the-topology-under-the-brush" aria-label="Link to this section">#</a></h3>
+<p>The same key, on the model: hold <kbd>N</kbd> and drag over the stretched part of the surface (the long triangles a Move or Tendril pull leaves) and only that part is remeshed, as you drag, with no dialog and no remesh of the whole Part. Edges longer than one and a half times the surface&#x27;s own edge length (the detail around the brush, or the Part&#x27;s where everything near is stretched) are split, the new points following the surface&#x27;s curve as dynamic topology splits do; the points that were there don&#x27;t move and nothing finer is coarsened, so detail next to the stretched area stays as it is. The refresh follows wherever the pull stretched: a big Move brush stretches a wide area, so a drag some way from the tendril itself can still split a few triangles there. With <a href="performance.html#dynamic-topology">dynamic topology</a> on, the refresh aims for its edge length instead (what the brush would make). Masked and hidden parts, face group borders, open borders and symmetry are respected exactly as dynamic topology respects them. Each drag is one undo step; the status bar says how many triangles the Part has now. A Part with subdivision levels can&#x27;t be refreshed (the status bar says so; <kbd>N</kbd> on the background remeshes it whole).</p>
 <p><strong>Remesh after each stroke</strong> (off by default) does it for you: when you lift the pen after a stroke that stretched the surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is remeshed in the background. Strokes that don&#x27;t stretch anything, and masking or painting, never remesh.</p>
 <p>Sculpting never waits for it. It skips Parts with subdivision levels, sculpt layers or a painted texture (Keep Texture), where a remesh would bake or drop them; use the button or <kbd>Shift</kbd>+<kbd>R</kbd> there.</p>
 <h2 id="quad-remesh">Quad Remesh<a class="anchor" href="#quad-remesh" aria-label="Link to this section">#</a></h2>
@@ -205,6 +214,7 @@ To keep the <strong>other</strong> side, flip the model first with <span class="
 </ul>
 <h2 id="mirror">Mirror<a class="anchor" href="#mirror" aria-label="Link to this section">#</a></h2>
 <p><span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span><i>&#8250;</i><span>Symmetry</span><i>&#8250;</i><span>Mirror</span></span> flips the Part across the plane through the origin on the chosen axes, with its surface still facing outward. Face Groups, vertex paint, UVs and layers come along; subdivision levels are removed (undo restores them). <code>mirror pivot=center</code> flips it in place about its own centre instead.</p>
+<p>Beside the axes, <strong>This Part</strong> (the default) flips only the active Part and <strong>Visible Parts</strong> flips every shown Part about the same plane, so a head&#x27;s Eyes turn with it and stay in their sockets (one undo step puts them all back). When the Part has linked copies, shares a folder with another Part, or has another Part inside it, a hint under the choice says so. Linked copies flip with their mesh and keep their place in the scene; a hidden Part stays put. Scripts use <code>mirror parts=active</code> (the default), <code>visible</code> or <code>all</code>.</p>
 <h2 id="merge-by-distance">Merge by Distance<a class="anchor" href="#merge-by-distance" aria-label="Link to this section">#</a></h2>
 <p><span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span><i>&#8250;</i><span>Merge by Distance</span></span> merges the points of the active Part that are closer together than the <strong>Distance</strong> slider into one. Use it on an import whose triangles don&#x27;t share their points (an STL, or a model another program split at its seams): until they are merged, every triangle is loose and a brush tears the surface apart.</p>
 <ul>

@@ -214,6 +214,21 @@ function(sf_imgui_widgets_patch from to)
   string(REPLACE "${from}" "${to}" patched "${SF_IMGUI_WIDGETS}")
   set(SF_IMGUI_WIDGETS "${patched}" PARENT_SCOPE)
 endfunction()
+# Two small callbacks of ours are always on in the patched ImGui (src/app/ItemNotes.h): a user gets hover and focus rings and My Panel's
+# neighbour test without the test hook, which is off outside recordings and tests (it builds a string per item and rewrites the ID
+# stack of every window). ItemAdd calls g_SfItemAdd with the item's rect; every ITEM_INFO of imgui_widgets.cpp calls g_SfItemLabel
+# with the label. Both are null until the app installs them (ui::InstallItemNotes): one pointer test per item.
+sf_imgui_widgets_patch("#include \"imgui_internal.h\"\n"
+"#include \"imgui_internal.h\"
+// SculptForge (cmake/Dependencies.cmake): every item's label goes to the always-on item notes (src/app/ItemNotes.h), then to the test hook.
+extern void (*g_SfItemLabel)(ImGuiID, const char*);
+#undef IMGUI_TEST_ENGINE_ITEM_INFO
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+#define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); if (g.TestEngineHookItems) ImGuiTestEngineHook_ItemInfo(&g, _ID, _LABEL, _FLAGS); } while (0)
+#else
+#define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); } while (0)
+#endif
+")
 sf_imgui_widgets_patch("        // Tabbing or CTRL+click on Slider turns it into an input box
         const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
         const bool make_active = (clicked || g.NavActivateId == id);
@@ -242,11 +257,68 @@ sf_imgui_widgets_patch("        // Tabbing or CTRL+click on Slider turns it into
             if ((clicked && g.IO.KeyCtrl) || double_clicked || (g.NavActivateId == id && (g.NavActivateFlags & ImGuiActivateFlags_PreferInput)))
                 temp_input_is_active = true;
 ")
+# A text field takes the focus read-only (a slider's typed number while Alt or a finger held it: ui::BeginPaletteItems, SliderInside): ImGui
+# keeps no text for it (TextA stays empty, its data pointer null). Drawn writable the next frame while still active, it compared and edited
+# that null text (gh#184: the app closed on the Size slider; Alt+click on a text box, 11-26). Such a field is closed instead, and a field that
+# lost the focus without text applies none: the compare only decides whether a typed text is applied.
+sf_imgui_widgets_patch("    if (state != NULL)
+        state->TextSrc = is_readonly ? buf : state->TextA.Data;
+"
+"    if (state != NULL)
+    {
+        if (!is_readonly && state->TextA.Data == NULL && g.ActiveId == id)
+            ClearActiveID(); // (SculptForge: gh#184)
+        state->TextSrc = (is_readonly || state->TextA.Data == NULL) ? buf : state->TextA.Data;
+    }
+")
+sf_imgui_widgets_patch("IsItemDeactivatedAfterEdit() && !is_readonly && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0)"
+"IsItemDeactivatedAfterEdit() && !is_readonly && g.InputTextDeactivatedState.TextA.Data && strcmp(g.InputTextDeactivatedState.TextA.Data, buf) != 0) // (SculptForge: gh#184)")
+# A slider, a drag box and a text box keep ImGuiItemStatusFlags_Inputable on the item (ImGui only hands it to the test hook, which is
+# off in a normal run): the touch long press must not start on a control that takes its value from a drag (src/app/Ui.cpp ItemIsValueBox).
+sf_imgui_widgets_patch("    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | (temp_input_allowed ? ImGuiItemStatusFlags_Inputable : 0));"
+"    if (temp_input_allowed) g.LastItemData.StatusFlags |= ImGuiItemStatusFlags_Inputable; // (SculptForge)
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);")
+sf_imgui_widgets_patch("    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | ImGuiItemStatusFlags_Inputable);"
+"    g.LastItemData.StatusFlags |= ImGuiItemStatusFlags_Inputable; // (SculptForge)
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);")
 file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp.new "${SF_IMGUI_WIDGETS}")
 configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp COPYONLY)
 
+# imgui.cpp is built from a copy too: ItemAdd tells the item notes where each item is (see above). The hook's own call stays as it is.
+file(READ ${imgui_SOURCE_DIR}/imgui.cpp SF_IMGUI_CORE)
+function(sf_imgui_core_patch from to)
+  string(FIND "${SF_IMGUI_CORE}" "${from}" at)
+  if(at EQUAL -1)
+    message(FATAL_ERROR "imgui.cpp changed; update its patches in cmake/Dependencies.cmake:\n${from}")
+  endif()
+  string(REPLACE "${from}" "${to}" patched "${SF_IMGUI_CORE}")
+  set(SF_IMGUI_CORE "${patched}" PARENT_SCOPE)
+endfunction()
+sf_imgui_core_patch("bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGuiItemFlags extra_flags)
+{"
+"// SculptForge (cmake/Dependencies.cmake): the always-on item notes (src/app/ItemNotes.h); null until the app installs them.
+void (*g_SfItemAdd)(ImGuiContext*, ImGuiID, const ImRect&) = NULL;
+void (*g_SfItemLabel)(ImGuiID, const char*) = NULL;
+
+bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGuiItemFlags extra_flags)
+{")
+sf_imgui_core_patch("#ifdef IMGUI_ENABLE_TEST_ENGINE
+    if (id != 0)
+        IMGUI_TEST_ENGINE_ITEM_ADD(id, g.LastItemData.NavRect, &g.LastItemData);
+#endif
+"
+"    if (id != 0 && g_SfItemAdd)
+        g_SfItemAdd(&g, id, g.LastItemData.NavRect); // (SculptForge)
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+    if (id != 0)
+        IMGUI_TEST_ENGINE_ITEM_ADD(id, g.LastItemData.NavRect, &g.LastItemData);
+#endif
+")
+file(WRITE ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new "${SF_IMGUI_CORE}")
+configure_file(${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp.new ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp COPYONLY)
+
 add_library(imgui STATIC
-  ${imgui_SOURCE_DIR}/imgui.cpp
+  ${CMAKE_BINARY_DIR}/imgui_hooked/imgui.cpp
   ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_draw.cpp
   ${imgui_SOURCE_DIR}/imgui_tables.cpp
   ${CMAKE_BINARY_DIR}/imgui_hooked/imgui_widgets.cpp

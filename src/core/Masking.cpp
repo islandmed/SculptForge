@@ -258,7 +258,10 @@ bool symmetryArg(const Args& a, const Mesh& mesh, Symmetry& sym, std::string& er
     }
     sym.radialAxis = axis[0] - 'x';
     sym.local = argBool(a, "local", false);
-    if (sym.local) sym.pivot = symmetryPivot(mesh);
+    if (sym.local) {
+        sym.pivot = symmetryPivot(mesh);
+        sym.frame = mesh.localAxes;
+    }
     return true;
 }
 
@@ -302,6 +305,14 @@ bool maskBlur(Mesh& mesh, int iterations) {
     return repeatPass(mesh, iterations, [&](const std::vector<float>& m, uint32_t v) {
         return 0.5f * m[v] + 0.5f * neighbourAverage(mesh, m, v);
     });
+}
+
+int maskBlurClickPasses(int basePasses, float growth, int streak, size_t vertexCount) {
+    basePasses = std::clamp(basePasses, 1, 100);
+    growth = std::clamp(growth, 1.0f, 3.0f);
+    const double wanted = double(basePasses) * std::pow(double(growth), 2.0 * std::max(streak, 0));
+    const double cap = std::clamp(kMaskBlurWorkBudget / double(std::max<size_t>(vertexCount, 1)), double(basePasses), 100.0);
+    return int(std::lround(std::min(wanted, cap)));
 }
 
 bool maskSharpen(Mesh& mesh, int iterations) {

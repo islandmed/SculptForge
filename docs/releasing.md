@@ -55,7 +55,8 @@ the gates, what each step does, and how to recover.
      (.github/workflows/discord-announce.yml). It waits for step `site` to put this version's highlights in
      website/latest.json (up to 45 minutes), then for the release card at website/media/release-X.Y.Z.jpg to be live on
      the site (up to 20 more; the launch kit commits it, site lane) and posts "## SculptForge X.Y.Z", the headline, the
-     card and masked Download / What's new links. Other posts: .github/announcements/*.md, Actions > Discord announcement.
+     card and masked Download / What's new links. While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
+     no embed; a manual run with an `image` is refused); delete the file to allow cards again. Other posts: .github/announcements/*.md, Actions > Discord announcement.
      One post per release: a successful post leaves a `discord-posted-<tag>` artifact, and a run (or rerun) that finds
      it posts nothing. Once the Release workflow has started, nobody posts the release by hand; posting by hand is the
      fallback only after the announcement run has failed, and then that run is never rerun.
@@ -66,6 +67,11 @@ the gates, what each step does, and how to recover.
 the run. `scripts/release.sh X.Y.Z` then only promotes: step `bump` checks main already carries X.Y.Z, step `ci`
 waits for staging's Packages run and checks it, step `tag` tags **exactly that commit** (main must be it). The Release
 workflow takes that run's packages unchanged, verifies them, smoke-tests them, signs and publishes.
+
+**Main is held from the stage to the end of the promote.** `--stage` writes `~/Work/.sf/hold-main` (who, why, since) at its
+start, the file `sitepush.sh` and `queue-merge.sh` check, and keeps it after the stage (main is the staged commit until
+the tag); `--yes`, run to its last step, lifts it. A stage that stops leaves it and prints `rm ~/Work/.sf/hold-main` for
+giving up on the version. A hold set by hand is never replaced or lifted by the script.
 
 **The next batch stages while this one promotes.** A promote holds a lock (`sf-promoting` in the git common dir,
 with its pid) from start to end. `scripts/release.sh X.Y+1 --stage` may run at the same time: staging, its CI, its
@@ -291,10 +297,14 @@ Steps for a beta: `bump check ci tag release status`.
   `INSIDERS_REPO_TOKEN` (a fine-grained token for that repository only, Contents: read and write), and posts it in
   #members (`DISCORD_MEMBERS_WEBHOOK`). Nothing is published in the public repository, and the update feed is
   untouched: the app's Preview channel offers only what the feed names.
-  After the release is complete, `release_apk` adds the Android APKs (arm64-v8a, x86_64, signed with the CI runner's
-  debug key) from the android.yml run of the beta's commit to that private release, with `SHA256SUMS-android.txt`
-  (the signed `SHA256SUMS.txt` is left alone). Never the public release; no run, a red run, expired artifacts (14 days)
-  or a failed upload is a warning and the beta ships without them (`--from release` adds them later).
+  After the release is complete, `release_apk` adds the Android APKs (arm64-v8a, x86_64) from the android.yml run of the
+  tag to that private release, with `SHA256SUMS-android.txt` (the signed `SHA256SUMS.txt` is left alone). They are signed
+  with the permanent Android key by the job `android-release-sign` (environment `android-release`, tags `v*` only, the
+  owner approves each run; secrets ANDROID_KEYSTORE_B64 and ANDROID_KEY_PASSWORD, read by that job alone), and
+  `scripts/android-verify.sh` checks every APK against the pin in `scripts/android-cert.sha256` in the job and again
+  before the upload (a mismatch uploads nothing). Never the public release; no run, a red run, a run still waiting for the
+  approval, expired artifacts (14 days) or a failed upload is a warning and the release ships without them (approve the
+  deployment, then `--from release` adds them).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
 - No site, feed, AUR, Homebrew, Omarchy, winget or issue replies for a beta.
 

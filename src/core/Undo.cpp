@@ -182,6 +182,7 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     }
     if (r.micro) r.micro->swapWith(mesh); // (the base doesn't move: no BVH work)
     if (r.sets) std::swap(mesh.selectionSets, r.sets->list);
+    if (r.axes) std::swap(*r.axes, mesh.localAxes);
     if (r.mesh) {
         std::swap(*r.mesh, mesh);
         mesh.topologyDirty = true;
@@ -332,6 +333,7 @@ void UndoStack::clear() {
     ++gClearEpoch;
     undo_.clear();
     redo_.clear();
+    retainedBase_ = 0;
     if (listener) listener->undoCleared();
 }
 
@@ -357,6 +359,7 @@ void UndoStack::enforceBudget() {
     const size_t before = droppedPending_;
     while (undo_.size() > 1 && total > limit) {
         total -= undo_.front().budgetBytes();
+        retainedBase_ = undo_.front().seq;
         undo_.pop_front();
         ++droppedPending_;
         ++droppedTotal_;

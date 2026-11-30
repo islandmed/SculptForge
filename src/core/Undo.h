@@ -186,6 +186,7 @@ struct UndoRecord {
     std::shared_ptr<MicroInkStep> ink;    // an edit or removal of a kept stroke (core/MicroHistory.h)
     UndoChannel<glm::vec2> uvs;           // per corner (index = triangle * 3 + corner)
     std::unique_ptr<SelectionSetsUndo> sets;
+    std::unique_ptr<glm::mat3> axes;      // Mesh::localAxes before this step (undo and redo swap it with the mesh's)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
     // Steps pushed together on several Parts' histories (Figure Pose's Apply) share a non-zero id: the undo and
@@ -199,7 +200,7 @@ struct UndoRecord {
     bool empty() const {
         return positions.empty() && mask.empty() && colors.empty() && paintAlpha.empty() && hidden.empty() &&
                facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro && !ink &&
-               uvs.empty() && !sets && !uv && creases.empty();
+               uvs.empty() && !sets && !uv && creases.empty() && !axes;
     }
     // Only a micro level's tiles or a kept stroke's edit: the base mesh (points, faces, mask...) is untouched.
     bool microOnly() const {
@@ -256,7 +257,8 @@ uint64_t undoClearEpoch();
 // applied step (0 = none), plus what the scene looked like then. No copies of the scene: going back is undo.
 struct HistoryMark {
     uint64_t epoch = 0; // undoClearEpoch() when made
-    uint64_t hash = 0;  // sceneHash() when made
+    uint64_t hash = 0;  // sceneHash() when made, of the scope below
+    bool everything = false; // HashScope::Everything (a checkpoint) rather than Mesh (a batch)
     std::map<uint32_t, uint64_t> tops;
 };
 
@@ -293,6 +295,14 @@ public:
         const auto is = [&](const UndoRecord& r) { return r.seq == seq; };
         return std::any_of(undo_.begin(), undo_.end(), is) || std::any_of(redo_.begin(), redo_.end(), is);
     }
+    // The `seq` of the last step the byte budget dropped from the bottom (0 = none has been): with every undo step
+    // undone, the Part is exactly as that step left it. A history position is "after step N" (0 = the very start).
+    uint64_t retainedBase() const { return retainedBase_; }
+    // The position this history is at now: the top applied step, or the retained base when none is left.
+    uint64_t topSeq() const { return undo_.empty() ? retainedBase_ : undo_.back().seq; }
+    // Whether undoing / redoing can bring this history to "after step `seq`": it holds that step, or the steps below
+    // it were dropped (it IS the base). Position 0 is reachable only while nothing has been dropped.
+    bool reaches(uint64_t seq) const { return seq == retainedBase_ || hasStep(seq); }
 
     // Both rebuild/refit the BVH as needed.
     bool undo(Mesh& mesh, BVH& bvh);
@@ -327,7 +337,7 @@ private:
     void enforceBudget();
 
     std::deque<UndoRecord> undo_, redo_;
-    uint64_t revision_ = 0, microRevisions_ = 0;
+    uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;
     size_t droppedPending_ = 0, droppedTotal_ = 0;
     bool lastStepOver_ = false, overPending_ = false;
 };
