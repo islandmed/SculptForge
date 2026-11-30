@@ -1,0 +1,222 @@
+# Falloff / Strength / Size pop-up over a SMALL brush ring (_wacom, Founding #11): the bar with the number sat on the ring being
+# tuned and hid it. Under 48 px (at the UI scale) the bar goes just below the ring (above it near the bottom edge), so the ring
+# and its inner Falloff ring stay visible; a big ring keeps the bar under the cursor as before. The ring's bounding box and the
+# bar must not touch for the small sizes. Both setups (Classic, Streamlined). CMake runs it at 1440 and 2880 px wide.
+run new_sphere subdivisions=4
+key f
+camera 0 0
+
+# Classic
+brush_size 10
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+shot classic-falloff-10
+key escape
+expect_value size_popup_open == 0
+brush_size 10
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+shot classic-strength-10
+key escape
+expect_value size_popup_open == 0
+brush_size 10
+mouse_move 0.5 0.5
+key s
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 20
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 20
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 20
+mouse_move 0.5 0.5
+key s
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 40
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 40
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 40
+mouse_move 0.5 0.5
+key s
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 120
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 0
+shot classic-falloff-120
+key escape
+expect_value size_popup_open == 0
+brush_size 120
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 0
+key escape
+expect_value size_popup_open == 0
+
+
+# The same in Streamlined.
+run ui_look look=forge scheme=neutral layout=sculptforge
+camera 0 0
+wait 0.3
+brush_size 10
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+shot streamlined-falloff-10
+key escape
+expect_value size_popup_open == 0
+brush_size 10
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+shot streamlined-strength-10
+key escape
+expect_value size_popup_open == 0
+brush_size 10
+mouse_move 0.5 0.5
+key s
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 20
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 20
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 20
+mouse_move 0.5 0.5
+key s
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 40
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 40
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 40
+mouse_move 0.5 0.5
+key s
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 1
+key escape
+expect_value size_popup_open == 0
+brush_size 120
+mouse_move 0.5 0.5
+key o
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 0
+shot streamlined-falloff-120
+key escape
+expect_value size_popup_open == 0
+brush_size 120
+mouse_move 0.5 0.5
+key u
+wait 0.2
+expect_value size_ring_preview == 1
+expect_value size_popup_clear == 0
+key escape
+expect_value size_popup_open == 0
+
+
+# Near the bottom of the canvas the bar goes above the small ring.
+brush_size 10
+hover_window 0.5 0.885
+remember cursor_y cy
+key o
+wait 0.2
+expect_value size_popup_clear == 1
+expect_value size_popup_y1 <= $cy
+shot bottom-edge
+key escape
+
+# Press-and-drag where it opened (the old way: grab the knob under the cursor) still sets the value with the bar below a small
+# ring, and starts no stroke.
+brush_size 10
+mouse_move 0.5 0.5
+remember undo_steps u0
+key s
+expect_value size_popup_clear == 1
+drag_path 0.5 0.5 0.7 0.5 keep
+expect_value draw_size > 10
+release
+expect_value size_popup_open == 0
+expect_value undo_steps == $u0

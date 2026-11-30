@@ -93,6 +93,12 @@ creases, the status line starts *Resolution 384 keeps fine creases (about 1.1M t
 Resolution and remesh again to keep them. The hint only appears when that Resolution fits in the free memory, once per
 Part and Resolution in a session, and not when you have already raised the Resolution above the default.
 
+The voxels sit on a fixed grid in the Part's own space, the same for the same Resolution, so remeshing again
+without changing anything gives the same wireframe and the same creases instead of slowly smoothing them; after a
+stroke, only the area it touched is rebuilt. (Detail finer than a voxel is still
+rounded to the grid: raise the Resolution for finer work.) The voxel size is rounded to a fixed step, so a
+Resolution can give voxels up to 1% finer or coarser than the slider says.
+
 512 is safe on an 8 GB computer: a 28M-triangle scan remeshes at 512 in about 8 s (14 s on 4 cores) into about
 760,000 triangles; a round 2M-triangle sculpt, which fills its box, in about 3 s (5 s on 4 cores) into about 2.5
 million triangles, with about 2 GB of memory at its peak.
@@ -136,9 +142,11 @@ What happens to your data:
   progress bar and **Cancel**. Off: the texture is dropped. See [Texture painting](texture-painting.md#uvs-and-geometry).
 - Separate pieces that don't touch stay separate pieces; overlapping ones are merged.
 - The new surface is made of even quads (the original's quads are rebuilt, not kept).
-- **Keep Masked** (off by default): masked areas keep their triangles exactly, detail included, and only the rest
-  is remeshed. The new surface is joined to the masked area along the mask's edge by a narrow strip of triangles,
-  so the model stays closed. A triangle counts as masked when all three of its corners are at least half masked.
+- **Keep Masked** (off by default): masked areas stay exactly where they are, detail included, and only the rest
+  is remeshed, right up to the mask's edge. The new surface is joined to the masked area along the mask's edge by a
+  narrow strip of triangles, so the model stays closed. On a sparse mesh the masked triangles along the edge are
+  split (their surface stays exactly where it was) down to the new polygons' size, so the strip is even, with no
+  fans of long triangles. A triangle counts as masked when all three of its corners are at least half masked.
   A ragged mask edge is tidied by itself (#67): where it touches itself the corner triangles are remeshed, masked
   spots smaller than the new polygons are remeshed with the rest, and narrow gaps between masked areas are kept;
   the status line says when it did. If it still can't be joined, the status line says what to change (blur or grow

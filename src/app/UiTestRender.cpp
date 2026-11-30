@@ -22,6 +22,9 @@
 //                            After the frame the context must still draw (gl::contextHealthy): a cell fails when the
 //                            GPU dropped the device.
 //                            max=F instead: at most F of the box differs from the background (what is hidden is not drawn).
+//                            occlusion=F: the view's ambient occlusion and shadows are on (4x multisample, the view's own depth
+//                            path), and at least F of the box's pixels are darker than the same view with both off: a driver
+//                            where the multisample depth reads as empty (1.0 everywhere, no GL error) darkens nothing.
 // Value: render_coverage (the last cell's share, 0-1).
 #include "app/App.h"
 #include "app/Demo.h"
@@ -68,6 +71,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
     }
     std::string mode;
     double floor = kRenderCoverageFloor;
+    double occlusionMin = -1.0; // occlusion=F: the share of the box the view's AO and shadows must darken (-1: not asked)
     double most = -1.0; // max=F: at most F of the box drawn (-1: no limit, and the floor and colour checks apply)
     int size = 256;
     float distance = 0.0f; // 0 = frame the scene
@@ -77,6 +81,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
     for (size_t i = 2; i < w.size(); ++i) {
         if (w[i].rfind("mode=", 0) == 0) mode = w[i].substr(5);
         else if (w[i].rfind("min=", 0) == 0) floor = std::strtod(w[i].c_str() + 4, nullptr);
+        else if (w[i].rfind("occlusion=", 0) == 0) occlusionMin = std::strtod(w[i].c_str() + 10, nullptr);
         else if (w[i].rfind("max=", 0) == 0) most = std::strtod(w[i].c_str() + 4, nullptr);
         else if (w[i].rfind("size=", 0) == 0) size = std::clamp(std::atoi(w[i].c_str() + 5), 64, 1024);
         else if (w[i].rfind("distance=", 0) == 0) distance = std::max(float(std::strtod(w[i].c_str() + 9, nullptr)), 0.0f);
@@ -98,7 +103,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
         return false;
     }
     const std::string name = w[1];
-    steps_.push_back([this, line, name, mode, floor, most, size, splats, lights, distance, target](float t) {
+    steps_.push_back([this, line, name, mode, floor, most, occlusionMin, size, splats, lights, distance, target](float t) {
         if (t == 0.0f) return false; // a settled frame
         App& app = app_;
         const RenderSettings saved = app.renderSettings_;
@@ -117,6 +122,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
         s.showMesh = !splats;
         s.showSplats = true;
         s.splatViewColor = true;
+        if (occlusionMin >= 0.0) s.ambientOcclusion = s.shadows = true;
         const bool forced = app.splatViewColorForced_;
         app.splatViewColorForced_ = splats; // (the floor tier draws plain colour; CI's software GL is one)
         app.syncScene();
@@ -173,6 +179,22 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
                 if (p % 4 != 3) prepassDiff = std::max(prepassDiff, std::abs(int(img.rgba[p]) - int(corner.rgba[p])));
             if (!app.renderer_.splatColorPrepass()) prepassDiff = 256; // (both drawn per corner: nothing compared)
         }
+        // The same view with AO and shadows off: the share of the box they darkened (by more than 12/765 of red + green + blue).
+        double darkened = -1.0;
+        if (ok && occlusionMin >= 0.0) {
+            Image plain;
+            plain.width = plain.height = size;
+            s.ambientOcclusion = s.shadows = false;
+            ok = app.renderer_.renderToImage(cam, size, size, s, plain.rgba, err);
+            const RenderCoverage box = measureRenderCoverage(img, cam, bounds);
+            size_t darker = 0;
+            for (size_t p = 0; ok && p + 3 < img.rgba.size(); p += 4) {
+                int drop = 0;
+                for (int ch = 0; ch < 3; ++ch) drop += int(plain.rgba[p + size_t(ch)]) - int(img.rgba[p + size_t(ch)]);
+                if (drop > 12) ++darker;
+            }
+            darkened = box.boxW * box.boxH > 0 ? double(darker) / double(box.boxW * box.boxH) : 0.0;
+        }
         app.renderSettings_ = saved;
         app.splatViewColorForced_ = forced;
         app.syncScene();
@@ -202,6 +224,10 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
             } else if (r.colors < 6) {
                 std::snprintf(buf, sizeof buf, "the model is one flat colour (%d distinct colours in %.0f%% of its box)", r.colors, r.coverage * 100.0);
                 why = buf;
+            } else if (darkened >= 0.0 && darkened < occlusionMin) {
+                std::snprintf(buf, sizeof buf, "ambient occlusion and shadows darken %.1f%% of the box, wanted %.1f%% (the multisample depth they read is empty?)",
+                              darkened * 100.0, occlusionMin * 100.0);
+                why = buf;
             } else if (viewColorShare >= 0.0 && viewColorShare < 0.1) {
                 std::snprintf(buf, sizeof buf, "the view-dependent colour is not drawn: %.1f%% of the box changes without it, wanted 10%%",
                               viewColorShare * 100.0);
@@ -216,6 +242,7 @@ bool Demo::parseRenderStep(int line, const std::vector<std::string>& w, std::str
         }
         if (ok) lastRenderCoverage_ = r.coverage;
         std::printf("render_cell %-40s coverage %5.1f%%, %d colours", name.c_str(), r.coverage * 100.0, r.colors);
+        if (darkened >= 0.0) std::printf(", darkened by AO + shadows %.1f%%", darkened * 100.0);
         if (viewColorShare >= 0.0) std::printf(", view colour %.1f%%, pre-pass diff %d", viewColorShare * 100.0, prepassDiff);
         std::printf("%s\n", why.empty() ? "" : "  FAIL");
         if (!why.empty()) {

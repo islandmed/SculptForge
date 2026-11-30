@@ -108,7 +108,8 @@ DYNAMIC = {
         "Help keep SculptForge going", "A small independent team builds it in the open. Members keep it going.",
         "Free for everyone, funded by the people who use it.", "Every release is free. Members make the next one possible.",
         "Early builds", "Monthly feature vote", "Requests built first", "$5 a month or $48 a year",
-        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too."],
+        "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too.",
+        "Cyclops by fxrtst"],
     # Parts > Append and the Primitive settings (PanelParts.cpp): the kinds' names, the menu's sections and the sliders'
     # labels come from primitiveLabel / primitiveGroups / primitiveControls in src/core.
     "core/PrimitiveKit.cpp + PrimitivePack.cpp names, sections and slider labels": [

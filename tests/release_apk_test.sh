@@ -23,11 +23,15 @@ repo=; for a in "$@"; do [ "$prev" = -R ] && repo=$(echo "$a" | tr / _); prev=$a
 case "$1 $2" in
   "run list") if [ -n "$GH_RUN" ]; then echo "$GH_RUN"; elif [ -e "$GH_DISPATCHED" ]; then echo "$GH_RUN_AFTER"; fi ;;
   "workflow run") [ -z "$GH_NODISPATCH" ] || exit 1; touch "$GH_DISPATCHED" ;;
-  "run view") case "$*" in *status*) echo completed ;; *) if [ -e "$GH_RERUN" ]; then echo success; else echo "$GH_CONC"; fi ;; esac ;;
+  "run view") case "$*" in
+      *jobs*) echo "${GH_WAITING:-0}" ;;
+      *status*) if [ -n "$GH_WAITING" ]; then echo in_progress; else echo completed; fi ;;
+      *) if [ -e "$GH_RERUN" ]; then echo success; else echo "$GH_CONC"; fi ;; esac ;;
   "run download")
     [ -z "$GH_NODL" ] || exit 1
     while [ $# -gt 0 ]; do [ "$1" = -n ] && name=$2; [ "$1" = -D ] && dir=$2; shift; done
-    mkdir -p "$dir"; echo apk > "$dir/SculptForge-9.9.9-android-${name#sculptforge-android-test-}-debug.apk" ;;
+    [ "$name" = sculptforge-android-release ] || exit 1 # (the signed artifact of the android-release-sign job)
+    mkdir -p "$dir"; echo apk > "$dir/SculptForge-9.9.9-android-arm64-v8a-debug.apk"; echo apk > "$dir/SculptForge-9.9.9-android-x86_64-debug.apk" ;;
   "release upload")
     case "$GH_UPFAIL" in "") ;; all) exit 1 ;; *) [ "$repo" = "$GH_UPFAIL" ] && exit 1 ;; esac
     echo "$*" >> "$GH_UPLOADS"
@@ -43,9 +47,11 @@ case "$1 $2" in
 esac
 SH
 chmod +x "$S/bin/gh"
+# the pin check: a stand-in that passes unless GH_BADKEY is set (scripts/android-verify.sh itself is tested at 7b)
+printf '#!/bin/sh\n[ -z "$GH_BADKEY" ]\n' > "$S/verify"; chmod +x "$S/verify"; export SF_ANDROID_VERIFY=$S/verify
 printf '#!/bin/sh\necho "$*" >> "$HERDR_LOG"\n' > "$S/bin/herdr"; chmod +x "$S/bin/herdr" # never the real sfmonitor
 git init -q "$S/repo" && cd "$S/repo" && git -c user.name=t -c user.email=t@e commit -q --allow-empty -m beta && git tag v9.9.9-beta.3
-export PATH=$S/bin:$PATH GH_LOG=$S/gh.log GH_UPLOADS=$S/uploads GH_CREATED=$S/created HERDR_LOG=$S/herdr.log GH_DISPATCHED=$S/dispatched GH_RERUN=$S/rerun GH_REL=$S/rel SF_APK_POLLS=2 SF_APK_POLL_S=0
+export PATH=$S/bin:$PATH GH_LOG=$S/gh.log GH_UPLOADS=$S/uploads GH_CREATED=$S/created HERDR_LOG=$S/herdr.log GH_DISPATCHED=$S/dispatched GH_RERUN=$S/rerun GH_REL=$S/rel SF_APK_POLLS=2 SF_APK_POLL_S=0 SF_APK_RUN_POLLS=2 SF_APK_RUN_S=0
 REPO=pub/app INSIDERS_REPO=pri/insiders
 V=9.9.9-beta.3 T=v9.9.9-beta.3 PRE=beta.3 RELEASE_REPO=pri/insiders
 work=$S/work
@@ -63,7 +69,7 @@ reset() {
     rm -rf "$work/apk" "$work/apk-missing" "$S/rerun" "$S/rerun.log" "$S/gh.log" "$S/uploads" "$S/created" "$S/herdr.log" "$S/dispatched" "$S/rel"
     mkdir -p "$S/rel"; : > "$S/gh.log"
     printf 'SHA256SUMS.txt\nSculptForge-9.9.9-linux.tar.gz\n' > "$work/assets"
-    export GH_RUN=4242 GH_CONC=success GH_NODL= GH_UPFAIL= GH_UPSHORT= GH_IREL= GH_CREATEFAIL= GH_RUN_AFTER= GH_NODISPATCH=
+    export GH_RUN=4242 GH_CONC=success GH_NODL= GH_UPFAIL= GH_UPSHORT= GH_IREL= GH_CREATEFAIL= GH_RUN_AFTER= GH_NODISPATCH= GH_WAITING= GH_BADKEY=
 }
 stable() { V=9.9.9 T=v9.9.9-beta.3 PRE= RELEASE_REPO=pub/app; }
 beta() { V=9.9.9-beta.3 T=v9.9.9-beta.3 PRE=beta.3 RELEASE_REPO=pri/insiders; }
@@ -140,6 +146,15 @@ reset; GH_CONC=cancelled; RERUN_FIXES=1; out=$(release_apk 2>&1) || fail "failed
 [ ! -e "$S/rerun.log" ] && [ -s "$work/apk-missing" ] || fail "cancelled run: $out"
 unset -f infra_retry
 
+# 4e. the signing job waits for the owner's approval: loud, marked, says so; no upload, no hang
+reset; GH_WAITING=1; out=$(release_apk 2>&1) || fail "failed while waiting for the approval: $out"
+echo "$out" | grep -q 'WARNING.*approval' || fail "no approval warning: $out"
+[ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] || fail "approval wait: marker/upload wrong"
+# 4f. the APKs are not signed with our key: nothing is uploaded, loud, marked
+reset; GH_BADKEY=1; out=$(release_apk 2>&1) || fail "a wrong key failed the whole release: $out"
+echo "$out" | grep -q 'REFUSED.*not signed with the SculptForge Android key' || fail "no refusal for a wrong key: $out"
+[ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] || fail "uploaded APKs signed with another key"
+
 # 5. artifacts expired: warning, no upload
 reset; GH_NODL=1; out=$(release_apk 2>&1) || fail "failed with expired artifacts"
 echo "$out" | grep -q WARNING || fail "no warning for missing artifacts"
@@ -153,6 +168,44 @@ echo "$out" | grep -q 'WARNING.*upload' || fail "no warning for a failed upload:
 reset; printf '%s\n' "$APKS" > "$S/rel/pri_insiders"
 release_apk >/dev/null || fail "failed when already uploaded"
 [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "looked again though the APKs are on the release"
+
+# 7b. scripts/android-verify.sh against a stand-in apksigner. The lines are apksigner 37.0.0's real output, copied from the dry run
+#     of the signing job with a throwaway key (11-29, run 46320285964; the digest is swapped for the pin): our APKs are v3-only and print
+#     "V3.0 Signer: certificate ...", never "Signer #1". Our certificate passes in each format; another one, an extra signer in any
+#     block (made by repeating the real line: apksigner would not sign two keys without a lineage there), an unsigned APK, a format
+#     without a digest line and no apksigner do not.
+cat > "$S/apksigner" <<'SH'
+#!/bin/sh
+[ "$1" = verify ] && [ "$2" = --print-certs ] || exit 9
+OTHER=$(printf 'ab%.0s' $(seq 1 32))
+v3() { echo "V3.0 Signer: certificate DN: CN=throwaway dry run"; echo "V3.0 Signer: certificate SHA-256 digest: $1"
+       echo "V3.0 Signer: certificate SHA-1 digest: dd641047b417a47a9211631410e77df8f03bf8f8"
+       echo "V3.0 Signer: certificate MD5 digest: 551c4f583462153f800be4a4e26c9725"; }
+case "$3" in
+  *unsigned*) echo "DOES NOT VERIFY" >&2; echo "ERROR: Missing META-INF/MANIFEST.MF" >&2; exit 1 ;;
+  *other*) v3 "$OTHER" ;;
+  *two*) v3 "$PIN"; v3 "$OTHER" ;;
+  *dupe*) v3 "$PIN"; v3 "$PIN" ;;
+  *v2*) echo "V2 Signer: certificate DN: CN=throwaway old"; echo "V2 Signer: certificate SHA-256 digest: $PIN" ;;
+  *v1*) echo "Signer #1 certificate DN: CN=old"; echo "Signer #1 certificate SHA-256 digest: $PIN" ;;
+  *nocert*) echo "Verifies" ;;
+  *) v3 "$PIN" ;;
+esac
+SH
+chmod +x "$S/apksigner"
+export PIN; PIN=$(tr -d ' :\n' < "$ROOT/scripts/android-cert.sha256" | tr 'A-F' 'a-f')
+[ "${#PIN}" -eq 64 ] || fail "scripts/android-cert.sha256 is not a SHA-256"
+: > "$S/ours.apk"; : > "$S/v1.apk"; : > "$S/v2.apk"; : > "$S/nocert.apk"; : > "$S/dupe.apk"; : > "$S/other.apk"; : > "$S/two.apk"; : > "$S/unsigned.apk"
+v() { APKSIGNER=$S/apksigner "$ROOT/scripts/android-verify.sh" "$@" 2>&1; }
+v "$S/ours.apk" >/dev/null || fail "our key was refused (v3 format)"
+v "$S/v2.apk" "$S/v1.apk" "$S/dupe.apk" >/dev/null || fail "our key was refused in the v2 / v1 / repeated-block format"
+v "$S/nocert.apk" >/dev/null && fail "an APK without a digest line passed"
+v "$S/ours.apk" "$S/other.apk" >/dev/null && fail "another key passed"
+v "$S/two.apk" >/dev/null && fail "an extra signer passed"
+v "$S/unsigned.apk" >/dev/null && fail "an unsigned APK passed"
+(PATH=/usr/bin:/bin ANDROID_HOME= APKSIGNER= "$ROOT/scripts/android-verify.sh" "$S/ours.apk" >/dev/null 2>&1) && fail "passed without apksigner"
+{ v "$S/other.apk" || true; } | grep -q "NOT signed with the SculptForge Android key" || fail "no clear message on a mismatch"
+{ v "$S/two.apk" || true; } | grep -q "NOT signed with the SculptForge Android key" || fail "no clear message on a second signer"
 
 # 8. release_ready (just before release_apk): a beta's files carry the base version's names, which the desktop install
 #    scripts' check would refuse; a beta skips that check (0.12.13-beta.1 stopped there), a stable release still runs it.

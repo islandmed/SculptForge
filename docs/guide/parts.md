@@ -70,6 +70,12 @@ Click **Append** and choose:
 - **Low-poly (Polygon mode)**, the switch at the top of the menu: on, new primitives come as low-poly cages (a
   12-segment, 1-ring cylinder, a 1-cell cube, a 4-cell plane), the clean quads polygon modelling starts from. Off (the
   default), they are the dense meshes for sculpting, as always. A saved preference; the settings below switch either way.
+- **Place at origin**, the switch under it: on, the new Part's bounding box is centred on the world origin (0, 0, 0)
+  instead of sitting beside the model, so symmetry works at once; it covers **From file...** too (a file with
+  several objects is centred as a group, the objects keep how they sit to each other). Off (the default), a
+  primitive goes beside the visible model and a file keeps the place it was saved at. A saved preference. In the
+  Classic setup the switch shows with **Edit > Preferences > Interface > Show newer menu rows** (once on, it stays).
+  (Command: `part_append at_origin=true`.)
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.

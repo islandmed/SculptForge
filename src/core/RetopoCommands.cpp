@@ -8,6 +8,7 @@
 #include "core/Projection.h"
 #include "core/QRemesh.h"
 #include "core/TextureTransfer.h"
+#include "core/UvTransfer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -156,7 +157,8 @@ void registerRetopoCommands(CommandRegistry& reg) {
                      if (!stitchKeptTriangles(doc.mesh, keep, out, stitched, err, &keepNote)) return {false, "Quad Remesh (Keep masked): " + err};
                      out = std::move(stitched);
                  } else if (!qremesh(doc.mesh, o, out, err, {}, &st)) return {false, err};
-                 const std::string texture = carryTextureNote(doc.mesh, out, argBool(a, "keep_texture", true));
+                 const bool keepTexture = argBool(a, "keep_texture", true);
+                 const std::string texture = carryTextureNote(doc.mesh, out, keepTexture) + carryUvsNote(doc.mesh, out, keepTexture);
                  return {true, applyQRemesh(doc, std::move(out), argBool(a, "keep_original", false), st) + texture +
                                    (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};
              }});
