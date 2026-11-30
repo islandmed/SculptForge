@@ -16,3 +16,5 @@ docs/guide/whats-new.md merge=union
 *.sfproj.z binary
 # Radiance / EXR test images: binary, so diffs and the push checks never read them as text.
 tests/data/hdri/* binary
+# Damaged files the fuzz found (tests/test_malformed_files.cpp): binary.
+tests/data/malformed/* binary

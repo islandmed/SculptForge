@@ -265,6 +265,18 @@ struct Document {
     // Undoes or redoes a PartStep: takes the Part out of the list into the step, or puts it back. False
     // when there was nothing to do (the Part was deleted since, or it's the active or the last one).
     bool applyPartStep(PartStep& step);
+    // A Part that undo took away along with its own history (Make Boolean Mesh: the step is in the new Part's history
+    // and undo makes `activeId` active): the step Redo brings back from there. Valid while that Part's history is
+    // as undo left it (`revision`); undoOnce sets it, redoOnce uses it.
+    struct AwayRedo {
+        std::shared_ptr<PartStep> step;
+        uint32_t activeId = 0;
+        uint64_t revision = 0;
+    } awayRedo;
+    // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
+    bool canRedo() const { return undo.canRedo() || awayRedoValid(); }
+    const std::string& redoLabel() const;
+    bool awayRedoValid() const;
 
     // The Figure Pose in progress (core/FigurePose.h), null when none. Not saved in projects.
     std::shared_ptr<FigurePoseState> figurePose;
@@ -301,6 +313,10 @@ struct Document {
     AABB visibleBounds() const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
+    // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
+    // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
+    // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).
+    std::string buriedPartNote(uint32_t* otherId = nullptr) const;
 
     // Replaces the whole scene with one Part holding `m` and clears the edit history (`built`: as addPart).
     void setMesh(Mesh m, std::string name = "Sculpt", BVH* built = nullptr);

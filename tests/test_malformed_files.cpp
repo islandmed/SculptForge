@@ -8,6 +8,7 @@
 #include "core/BakeImage.h"
 #include "core/Mesh.h"
 #include "core/Splats.h"
+#include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
 #include "io/PlyIO.h"
@@ -17,7 +18,9 @@
 #include "core/Texture.h"
 #include "io/Zip.h"
 
+#include <algorithm>
 #include <array>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -85,6 +88,57 @@ TEST(ply_splats_missing_a_column_load_as_points) {
     SplatCloud s2;
     CHECK(loadPly(path, m, s2, c, err) && c == PlyContent::Splats && s2.size() == 1);
     CHECK(std::abs(s2.scales[0].x - 1.0f) < 1e-5f && std::abs(s2.opacities[0] - 0.5f) < 1e-5f);
+    std::filesystem::remove(path);
+}
+
+// Found by the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, 11-29): this 18 KB damaged FBX declares an array that asked
+// for 6 GB. Loading is capped by the file's size now: it is refused without the allocation.
+TEST(fbx_huge_declared_array_is_refused) {
+    Mesh m;
+    std::string err;
+    CHECK(!loadFbx(std::string(SF_TEST_DATA_DIR) + "/malformed/huge_array.fbx", m, err));
+    CHECK(err.find("needs more memory than SculptForge allows for a file of its size (limit 1.0 GB on this computer)") != std::string::npos);
+    CHECK(err.find("please report it") != std::string::npos);
+    const uint64_t GB = uint64_t(1) << 30, MB = uint64_t(1) << 20;
+    CHECK(fbxLoadMemoryLimit(0, 0) == GB && fbxLoadMemoryLimit(18615, 0) == GB);  // the floor
+    CHECK(fbxLoadMemoryLimit(100 * MB, 0) == 100 * MB * 2048);                    // 2048 times, no ceiling known
+    CHECK(fbxLoadMemoryLimit(~uint64_t(0), 0) == ~uint64_t(0));                   // (no overflow)
+    CHECK(fbxLoadMemoryLimit(30 * MB, 8 * GB) == 4 * GB);                         // an 8 GB floor-tier machine: half its RAM
+    CHECK(fbxLoadMemoryLimit(1 * MB, 8 * GB) == 2 * MB * 1024);                   // under the ceiling: 2048 times
+    CHECK(fbxLoadMemoryLimit(30 * MB, 128 * GB) == 30 * MB * 2048);               // a 128 GB workstation: 60 GB
+    CHECK(fbxLoadMemoryLimit(0, 1 * GB) == GB && fbxLoadMemoryLimit(5 * MB, 1 * GB) == GB); // tiny RAM: the floor stays
+    CHECK(fbxLoadMemoryLimit(30 * MB) <= std::max(GB, 30 * MB * 2048));           // this computer
+}
+
+// The cap leaves real files room: ufbx's measured peak (each allocator) for a dense sculpt with a layer, saved by us
+// (uncompressed: the file is the raw data), per byte of file, times deflate's ~1032:1 best, stays under the 2048 times
+// the cap allows (cto 11-29). Prints the measured ratio and the margin.
+TEST(fbx_memory_cap_leaves_real_files_room) {
+    Mesh m = makeIcosphere(6);
+    const int layer = m.addLayer("Layer"); // (sets Mesh::base too)
+    m.layers[size_t(layer)].delta.assign(m.positions.size(), glm::vec3(0.01f));
+    m.evaluateAll();
+    const std::string path = tempPath("sf_fbx_cap.fbx");
+    std::string err;
+    std::printf("  fbx cap: saving %zu triangles\n", m.triangleCount());
+    std::fflush(stdout);
+    CHECK(saveFbx(path, "Cap", {&m}, FbxExportOptions{}, err));
+    std::printf("  fbx cap: loading\n");
+    std::fflush(stdout);
+    Mesh back;
+    FbxLoadStats st;
+    CHECK(loadFbx(path, back, err, &st) && back.triangleCount() == m.triangleCount());
+    CHECK(st.fileBytes > 0 && st.peakBytes > 0);
+    const double perFileByte = double(st.peakBytes) / double(std::max<uint64_t>(st.fileBytes, 1));
+    std::printf("  fbx cap: %llu-byte file, ufbx peak %llu bytes (%.2fx the file; packed 1032:1 that would be %.0fx), cap %llu\n",
+                static_cast<unsigned long long>(st.fileBytes), static_cast<unsigned long long>(st.peakBytes), perFileByte,
+                perFileByte * 1032.0, static_cast<unsigned long long>(st.limitBytes));
+    // What the cap's comment claims (cto 11-29), on the measured ratio: a file whose every array packed at deflate's
+    // best (~1032:1) still fits under 2048 times its size. (peakBytes * 4 <= limitBytes would pass under the 1 GB floor.)
+    const double margin = 2048.0 / (perFileByte * 1032.0);
+    std::printf("  fbx cap: margin %.2fx at deflate's best (2048 / (%.2f x 1032))\n", margin, perFileByte);
+    std::fflush(stdout);
+    CHECK(margin >= 1.0);
     std::filesystem::remove(path);
 }
 

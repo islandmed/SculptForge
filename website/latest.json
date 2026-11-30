@@ -1,19 +1,18 @@
 {
-  "version": "0.14.5",
+  "version": "0.14.7",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Voxel Remesh follows deep, narrow creases and keeps them clean (#240)",
-    "Project Detail no longer leaves shards along crevices or pinches a pocket into a star",
-    "Game controller buttons as shortcuts (requested by a member)",
-    "See-through strength for X-Ray (requested by a member)",
-    "Resetting the layout can't wipe your setup any more"
+    "macOS: very dense Micro levels with Focus Detail draw again (reported by Fenix)",
+    "Android: release builds are signed with a stable key, so a new version installs over the previous one",
+    "Voxel Remesh with Keep Masked rebuilds the whole unmasked surface up to an even seam (#244)",
+    "Quad Remesh shows its progress in Clean view and handles long thin horns"
   ],
   "support": {
     "founding": {
       "taken": 17,
       "limit": 100
     },
-    "member_requests_this_release": 6
+    "member_requests_this_release": 2
   }
 }

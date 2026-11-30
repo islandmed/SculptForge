@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/HardwareProfile.h"
+#include "core/DriverEnv.h"
 
 #include "core/Benchmark.h"
 #include "core/BrushLibrary.h"
@@ -260,6 +261,7 @@ int detectLogicalThreads() {
 
 void probeSystem(HardwareInfo& info) {
     info.appVersion = SCULPTFORGE_VERSION;
+    info.driverEnv = driverenv::applied();
     info.cpuThreads = detectLogicalThreads();
     // --- RAM and OS ---
 #if defined(_WIN32)
@@ -650,6 +652,7 @@ Json hardwareJson(const HardwareInfo& h) {
     j.set("simd", simd);
     j.set("simd_build", h.simdBuild);
     j.set("app_version", h.appVersion);
+    if (!h.driverEnv.empty()) j.set("driver_env", h.driverEnv); // (only where it was set: other profiles unchanged)
     return j;
 }
 
@@ -671,6 +674,7 @@ void hardwareFromJson(const Json& j, HardwareInfo& h) {
     for (const Json& s : j["simd"].items()) h.simd.push_back(s.asString());
     h.simdBuild = j["simd_build"].asString();
     h.appVersion = j["app_version"].asString();
+    h.driverEnv = j["driver_env"].asString();
 }
 
 Json calibrationToJson(const Calibration& c) {

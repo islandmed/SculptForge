@@ -6,9 +6,13 @@
 #include "core/Masking.h"
 #include "core/Micro.h"
 #include "core/ScreenSelect.h"
+#include "core/SurfaceQuery.h"
+#include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <string>
 
@@ -166,6 +170,145 @@ std::vector<uint8_t> hiddenByShape(const Mesh& mesh, const glm::mat4& viewProj, 
 
 } // namespace
 
+// --- The Face group brush ---
+
+namespace {
+
+// A triangle the mask protects: its corners' mask averages kMaskedThreshold or more (the rule From mask and Delete
+// masked use); on a micro level with its own mask, when most of its grid points are masked at least half.
+bool triangleMasked(const Mesh& m, uint32_t t, bool microMask) {
+    if (microMask) {
+        const MicroMesh& mm = *m.micro;
+        const uint8_t* g = mm.tileMask(t);
+        const uint32_t S = mm.tileSamples(t);
+        if (2 * uint32_t(std::count_if(g, g + S, [](uint8_t v) { return v >= 128; })) > S) return true;
+    }
+    if (!m.hasMask()) return false;
+    const glm::uvec3& tri = m.triangles[t];
+    return (m.maskAt(tri.x) + m.maskAt(tri.y) + m.maskAt(tri.z)) / 3.0f >= kMaskedThreshold;
+}
+
+} // namespace
+
+size_t faceGroupDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabParams& p, uint32_t group, bool erase,
+                    Symmetry sym) {
+    if (!sculptor.strokeActive() || mesh.triangleCount() == 0 || !(p.radius > 0.0f)) return 0;
+    const bool microMask = mesh.micro && mesh.micro->hasMask() && microMatches(mesh);
+    static thread_local std::vector<uint32_t> candidates, region, seen;
+    static thread_local std::vector<uint32_t> queue;
+    auto clock = std::chrono::steady_clock::now();
+    size_t changed = 0;
+    auto set = [&](uint32_t t, uint32_t g) {
+        if (mesh.facegroupAt(t) == g) return;
+        mesh.ensureFaceGroups();
+        sculptor.recordFaceGroup(mesh, t);
+        mesh.facegroups[t] = g;
+        mesh.groupChanged.push_back(t);
+        ++changed;
+    };
+    for (const SymCopy& copy : Sculptor::copies(sym)) {
+        const glm::vec3 center = copy.point(p.center), viewDir = copy.dir(p.viewDir);
+        // A micro level's surface lies off the base by its displacement: reach a little further for the base triangle
+        // under the cursor, so a small brush on a big base triangle still finds it.
+        bvh.queryTriangles(mesh, center, mesh.micro ? p.radius * 2.0f : p.radius, candidates);
+        region.clear();
+        float nearest = std::numeric_limits<float>::max();
+        uint32_t nearestTri = ~0u;
+        // A big brush on a big mesh tests millions of candidates: blocks of them in parallel (read-only), their results joined
+        // in block order, so the region (and the nearest triangle, the first of equals) is what a serial pass would find.
+        constexpr size_t kBlock = 8192;
+        struct Part {
+            std::vector<uint32_t> region;
+            float nearest = std::numeric_limits<float>::max();
+            uint32_t nearestTri = ~0u;
+        };
+        static thread_local std::vector<Part> parts;
+        const size_t blocks = (candidates.size() + kBlock - 1) / kBlock;
+        if (parts.size() < blocks) parts.resize(blocks);
+        // (a thread_local named inside the lambda would be the pool thread's own: bind this thread's first)
+        std::vector<Part>& blockParts = parts;
+        const std::vector<uint32_t>& tested = candidates;
+        poolFor(tested.size(), [&](size_t b, size_t e) {
+            Part& part = blockParts[b / kBlock];
+            part.region.clear();
+            part.nearest = std::numeric_limits<float>::max();
+            part.nearestTri = ~0u;
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t t = tested[i];
+                if (mesh.triangleHidden(t)) continue;
+                const glm::uvec3& tri = mesh.triangles[t];
+                glm::vec3 bary;
+                const glm::vec3 q = closestPointOnTriangle(center, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], bary);
+                const float d = glm::distance(q, center);
+                const bool facing = !p.frontFacesOnly || glm::dot(faceNormal(mesh, t), viewDir) <= 0.0f;
+                if (d < part.nearest && facing) part.nearest = d, part.nearestTri = t;
+                if (d > p.radius || !facing) continue;
+                part.region.push_back(t);
+            }
+        }, kBlock);
+        for (size_t b = 0; b < blocks; ++b) {
+            region.insert(region.end(), blockParts[b].region.begin(), blockParts[b].region.end());
+            if (blockParts[b].nearest < nearest) nearest = blockParts[b].nearest, nearestTri = blockParts[b].nearestTri;
+        }
+        if (region.empty() && nearestTri != ~0u && mesh.micro) region.push_back(nearestTri); // (the base triangle under the dab)
+        // A quad goes whole: its other half joins when it is visible too.
+        if (mesh.hasQuads()) {
+            const size_t n = region.size();
+            for (size_t i = 0; i < n; ++i) {
+                const uint32_t u = mesh.quadPartners[region[i]];
+                if (u < mesh.triangleCount() && !mesh.triangleHidden(u)) region.push_back(u);
+            }
+            std::sort(region.begin(), region.end());
+            region.erase(std::unique(region.begin(), region.end()), region.end());
+        }
+        std::erase_if(region, [&](uint32_t t) { return triangleMasked(mesh, t, microMask); });
+        if (!erase) {
+            for (uint32_t t : region) set(t, group);
+            continue;
+        }
+        // Erase: the triangles of `group` under the brush take the group of the nearest triangle along the surface that
+        // is not in it, found by a flood from the border (a drag along a border moves it back). A piece with no
+        // outside group in reach stays as it is.
+        std::vector<uint32_t>& mine = seen;
+        mine.clear();
+        for (uint32_t t : region)
+            if (mesh.facegroupAt(t) == group) mine.push_back(t);
+        if (mine.empty()) continue;
+        std::sort(mine.begin(), mine.end());
+        auto isMine = [&](uint32_t t) { return std::binary_search(mine.begin(), mine.end(), t); };
+        std::vector<uint32_t> take(mine.size(), kUnassigned); // the group each takes (parallel to `mine`)
+        queue.clear();
+        auto indexOf = [&](uint32_t t) { return size_t(std::lower_bound(mine.begin(), mine.end(), t) - mine.begin()); };
+        for (size_t i = 0; i < mine.size(); ++i)
+            forEachEdgeNeighbor(mesh, mine[i], [&](uint32_t u) {
+                if (take[i] != kUnassigned || mesh.triangleHidden(u) || mesh.facegroupAt(u) == group) return;
+                take[i] = mesh.facegroupAt(u);
+                queue.push_back(uint32_t(i));
+            });
+        for (size_t head = 0; head < queue.size(); ++head) {
+            const uint32_t i = queue[head];
+            forEachEdgeNeighbor(mesh, mine[i], [&](uint32_t u) {
+                if (!isMine(u)) return;
+                const size_t j = indexOf(u);
+                if (take[j] != kUnassigned) return;
+                take[j] = take[i];
+                queue.push_back(uint32_t(j));
+            });
+        }
+        for (size_t i = 0; i < mine.size(); ++i)
+            if (take[i] != kUnassigned) set(mine[i], take[i]);
+    }
+    // A micro level's renderer re-sends its base triangles' records whole; so does a change of a quarter of the mesh (the
+    // renderer sends the changed chunks of groups: a few MB for a big brush on Lucy 28M, far less than the whole data).
+    if (changed && (mesh.micro || mesh.groupChanged.size() > std::max<size_t>(4096, mesh.triangleCount() / 4))) {
+        mesh.facesDirty = true;
+        mesh.groupChanged.clear();
+    }
+    sculptor.timings.kernelMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count();
+    ++sculptor.timings.dabs;
+    return changed;
+}
+
 uint32_t nextFaceGroupId(const Mesh& mesh) {
     if (mesh.triangleCount() == 0) return 0;
     uint32_t id = 1; // everything is at least in the default group 0
@@ -214,35 +357,65 @@ std::vector<uint32_t> groupsByUvs(const Mesh& mesh) {
     });
 }
 
+std::vector<uint32_t> trianglesFromMask(const Mesh& mesh) {
+    std::vector<uint32_t> taken;
+    // A quad (two triangles) is decided as one, so the border never cuts a quad along its diagonal (the "teeth" along a
+    // sharpened mask, #bug-reports 11-29): `u` is the partner of `t`; a visible pair is handled at its lower triangle.
+    auto decide = [&](auto&& masked) {
+        for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
+            if (mesh.triangleHidden(t)) continue;
+            const uint32_t u = mesh.quadPartnerAt(t);
+            // (a quad with one half hidden: the visible half decides alone)
+            const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
+            if (pair && u < t) continue;
+            if (masked(t, pair ? u : Mesh::kNoQuad)) {
+                taken.push_back(t);
+                if (pair) taken.push_back(u);
+            }
+        }
+    };
+    if (mesh.micro && mesh.micro->hasMask() && microMatches(mesh)) {
+        // A micro level brushes with its own mask (per grid point): a base triangle joins when more than half of its
+        // grid points are masked at least half (its shared edges and corners counted with it, as with the base rule);
+        // a quad when more than half of both triangles' points are.
+        const MicroMesh& mm = *mesh.micro;
+        decide([&](uint32_t t, uint32_t u) {
+            uint32_t on = 0, all = 0;
+            for (uint32_t k : {t, u}) {
+                if (k == Mesh::kNoQuad) continue;
+                const uint8_t* g = mm.tileMask(k);
+                const uint32_t S = mm.tileSamples(k);
+                on += uint32_t(std::count_if(g, g + S, [](uint8_t v) { return v >= 128; }));
+                all += S;
+            }
+            return 2 * on > all;
+        });
+    }
+    if (taken.empty() && mesh.hasMask()) { // (the base mesh's)
+        // Average mask of the triangle's corners >= 0.5; a quad: the average of its four distinct corners.
+        decide([&](uint32_t t, uint32_t u) {
+            uint32_t corners[6];
+            int count = 0;
+            for (uint32_t k : {t, u}) {
+                if (k == Mesh::kNoQuad) continue;
+                const glm::uvec3& tri = mesh.triangles[k];
+                for (uint32_t v : {tri.x, tri.y, tri.z})
+                    if (std::find(corners, corners + count, v) == corners + count) corners[count++] = v;
+            }
+            float sum = 0.0f;
+            for (int i = 0; i < count; ++i) sum += mesh.maskAt(corners[i]);
+            return sum >= 0.5f * float(count);
+        });
+    }
+    return taken;
+}
+
 std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
     std::vector<uint32_t> groups = currentGroups(mesh);
     const uint32_t id = nextFaceGroupId(mesh);
-    size_t n = 0;
-    if (mesh.micro && mesh.micro->hasMask() && microMatches(mesh)) {
-        // A micro level brushes with its own mask (per grid point): a base triangle joins when more than half of its
-        // grid points are masked at least half (its shared edges and corners counted with it, as with the base rule).
-        const MicroMesh& mm = *mesh.micro;
-        for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-            if (mesh.triangleHidden(t)) continue;
-            const uint8_t* g = mm.tileMask(t);
-            const uint32_t S = mm.tileSamples(t);
-            if (2 * uint32_t(std::count_if(g, g + S, [](uint8_t v) { return v >= 128; })) > S) {
-                groups[t] = id;
-                ++n;
-            }
-        }
-    }
-    if (n == 0 && mesh.hasMask()) { // (the base mesh's)
-        for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-            if (mesh.triangleHidden(t)) continue;
-            const glm::uvec3& tri = mesh.triangles[t];
-            if (mesh.maskAt(tri.x) + mesh.maskAt(tri.y) + mesh.maskAt(tri.z) >= 1.5f) {
-                groups[t] = id;
-                ++n;
-            }
-        }
-    }
-    if (changed) *changed = n;
+    const std::vector<uint32_t> taken = trianglesFromMask(mesh);
+    for (uint32_t t : taken) groups[t] = id;
+    if (changed) *changed = taken.size();
     return groups;
 }
 

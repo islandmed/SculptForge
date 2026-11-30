@@ -8,7 +8,9 @@
 // with undo records.
 #pragma once
 
+#include "core/BVH.h"
 #include "core/Mesh.h"
+#include "core/Sculpt.h"
 #include "core/Symmetry.h"
 
 #include <glm/glm.hpp>
@@ -36,8 +38,13 @@ std::vector<uint32_t> groupsByConnectivity(const Mesh& mesh);
 // One group per UV island: visible triangles joined across edges whose UVs match at both ends (UV Groups).
 // Empty when the mesh has no UVs.
 std::vector<uint32_t> groupsByUvs(const Mesh& mesh);
+// The triangles groupsFromMask takes (the rule lives here, the From Mask preview draws the same list), the two of a
+// quad together, in ascending quad order. Empty when nothing is masked.
+std::vector<uint32_t> trianglesFromMask(const Mesh& mesh);
 // Visible triangles whose average vertex mask is >= 0.5 move to a new group (on a micro level with its own mask: more
-// than half of the triangle's grid points masked >= 0.5);
+// than half of the triangle's grid points masked >= 0.5). The two triangles of a quad go together (the average of the
+// quad's four corners), so a group border never cuts a quad along its diagonal; a triangle mesh decides per triangle.
+// Never changes the topology.
 // `changed` (optional) receives how many did.
 std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed = nullptr);
 // Every visible triangle joins the lowest group id among them.
@@ -60,6 +67,15 @@ std::vector<uint8_t> hiddenByRect(const Mesh& mesh, const glm::mat4& viewProj, g
 std::vector<uint8_t> hiddenByLasso(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm::vec2>& lasso,
                                    bool hideInside, const std::vector<SymCopy>& mirrors = {});
 
+// One Face group brush dab inside a Sculptor stroke: every visible, unmasked triangle the brush sphere reaches (its
+// nearest point to the dab's centre within p.radius; a triangle is masked when its corners' mask averages 0.5 or more,
+// on a micro level with its own mask when most of its grid points are) joins `group`; a quad's other half goes with it.
+// With symmetry the mirrored dabs join the same group. `erase` (Alt) instead gives the triangles under the brush that
+// are in `group` the group of the nearest triangle (along the surface) that is not: a drag along a border moves it back.
+// Honours p.frontFacesOnly. Records the old groups for the stroke's undo step and marks the faces dirty. Returns the
+// number of triangles changed.
+size_t faceGroupDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabParams& p, uint32_t group, bool erase,
+                    Symmetry sym);
 // True when every triangle of `group` is visible and no other is.
 bool facegroupIsolated(const Mesh& mesh, uint32_t group);
 

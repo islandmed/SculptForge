@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/DriverEnv.h"
 #include "core/FrameGovernor.h"
 #include "core/HardwareProfile.h"
 #include "core/ThreadPool.h"
@@ -478,6 +479,24 @@ TEST(hw_calibration_json_schema) {
         CHECK(!validateCalibrationJson(bad, error));
     }
     CHECK(!validateCalibrationJson(Json(1.0), error));
+}
+
+// Mesa over D3D12 on WSL: its driver thread off before OpenGL starts, unless the user chose (core/DriverEnv.h).
+TEST(hw_driver_env_d3d12_thread) {
+    using namespace driverenv;
+    CHECK(decide(Host{}, nullptr).empty()); // Mac, native Linux, Windows (Windows on ARM too, for now): nothing
+    CHECK(decide(Host{true}, nullptr) == "GALLIUM_THREAD=0");
+    CHECK(decide(Host{true}, "1").empty()); // GALLIUM_THREAD=1: the thread back on
+    CHECK(decide(Host{true}, "0").empty());
+    CHECK(decide(Host{true}, "").empty()); // set but empty is still the user's
+    // The hardware profile names it only where it was set: other profiles' JSON is unchanged.
+    HardwareInfo h = machine("Microsoft Corporation", "D3D12 (NVIDIA GeForce RTX 3060)", 12288, 32768);
+    CHECK(!calibrationJson(mapProfile(h, measured(2500.0)))["hardware"].has("driver_env"));
+    h.driverEnv = "GALLIUM_THREAD=0 (for Mesa over D3D12)";
+    const Json j = calibrationJson(mapProfile(h, measured(2500.0)));
+    CHECK(j["hardware"]["driver_env"].asString() == h.driverEnv);
+    std::string error;
+    CHECK(validateCalibrationJson(j, error));
 }
 
 TEST(hw_profile_commands) {

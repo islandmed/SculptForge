@@ -59,6 +59,11 @@ uniform float uGridStep;
 uniform usamplerBuffer uClusterPrims;
 uniform int uPrimBase; // >= 0: this cluster's first drawn triangle (clusters drawn one by one)
 flat out int vPrimBase;
+#if !defined(TEXTURED) && !defined(MICRO)
+layout(location = 4) in uint aGroup; // a coarse level's cell: its face group (the coarse draw sets uCoarseGroups)
+uniform int uCoarseGroups;
+flat out int vGroupId;
+#endif
 #endif
 out vec4 vNormalCurv; // view-space normal, curvature
 #ifdef MATSET
@@ -229,6 +234,9 @@ void main() {
 #endif
 #ifdef PRIM
     vPrimBase = uPrimBase >= 0 ? uPrimBase : int(texelFetch(uClusterPrims, gl_VertexID >> 7).r);
+#if !defined(TEXTURED) && !defined(MICRO)
+    vGroupId = uCoarseGroups != 0 ? int(aGroup) : -1;
+#endif
 #endif
     gl_Position = uProj * p;
 }
@@ -343,6 +351,9 @@ in vec4 vPaint;
 #endif
 #ifdef PRIM
 flat in int vPrimBase;
+#if !defined(MICRO)
+flat in int vGroupId; // >= 0: a coarse level's cell group (no per-triangle table for those)
+#endif
 #endif
 #endif
 #ifdef PAINT
@@ -710,7 +721,13 @@ void main() {
 #endif
 #ifdef PRIM
     if (uGroups == 3) albedo = tint = faceColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
-    else if (uGroups == 1) albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+    else if (uGroups == 1) {
+#if defined(TEXTURED) || defined(MICRO)
+        albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#else
+        albedo = tint = groupColor(vGroupId >= 0 ? uint(vGroupId) : texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#endif
+    }
     else
 #endif
     if (uGroups == 2 || uGroups == 1) albedo = tint = groupColor(0u);
@@ -1398,28 +1415,15 @@ bool Renderer::init(std::string& error) {
 }
 
 const Renderer::MeshProgram* Renderer::meshProgram(int features) {
-    if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
-    // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-    if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
-    MeshProgram& p = programs_[features & 511];
+    features = meshProgramKey(features);
+    MeshProgram& p = programs_[features];
     if (p.id) return &p;
     const auto simpler = [&]() -> const MeshProgram* {
         const int next = simplerMeshFeatures(features);
         return next == features ? nullptr : meshProgram(next);
     };
     if (p.failed) return simpler(); // (not every frame again)
-    std::string prefix = "#version 330 core\n";
-    if (features & kMicro)
-        prefix += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
-    if ((features & kMicro) && (features & kWide)) prefix += "#define WIDE\n";
-    else if (features & kPaint) prefix += "#define PAINT\n";
-    if ((features & kPrim) && !(features & kMicro)) prefix += "#define PRIM\n";
-    if (features & kTextured) prefix += "#define TEXTURED\n";
-    if (features & kNormalMap) prefix += "#define NORMALMAP\n";
-    if (features & kFlat) prefix += "#define FLAT\n";
-    if ((features & kGhost) && !(features & kMicro)) prefix += "#define GHOST\n";
-    if (features & kPbr) prefix += "#define PBR\n";
-    if ((features & kMatSet) && !(features & kMicro)) prefix += "#define MATSET\n";
+    const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
     const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : kMeshVS), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
@@ -1465,6 +1469,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightCols < 0) p.lightCols = at("uLightCol");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
+    p.coarseGroups = at("uCoarseGroups");
     p.hasPaint = at("uHasPaint");
     p.normalFlipY = at("uNormalFlipY");
     p.twoSided = at("uTwoSided");
@@ -1664,6 +1669,7 @@ void Renderer::freeSlot(MeshSlot& s) {
         gl::DeleteBuffers(1, &s.coarseIndices);
         gl::DeleteBuffers(1, &s.coarseColors);
         gl::DeleteBuffers(1, &s.coarseMask);
+        if (s.coarseGroupBuf) gl::DeleteBuffers(1, &s.coarseGroupBuf);
         gl::DeleteVertexArrays(1, &s.coarseVao);
     }
     s.micro.reset();
@@ -2219,7 +2225,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
                 if (o.id == m.id && o.visible && o.active) first = &o;
             MeshSlot& ms = slot(m.id);
             ms.overlay = first->active ? first->overlay : nullptr;
-            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr);
+            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
         DrawItem item;
         item.id = m.id;
@@ -2457,6 +2463,8 @@ static GLenum noteGlError(const char* what) {
 // UVs of every drawn triangle in draw order (looked up by that plus gl_PrimitiveID). The wireframe's edges and
 // motion proxies are rebuilt on next need.
 void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone) {
+    ++s.faceUploads;
+    s.coarseGroupsStale = true; // (the coarse levels' groups follow the next sync)
     const size_t nt = mesh.triangleCount();
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const bool overlay = s.overlay && s.overlay->colors.size() == nt && nt > 0;
@@ -2506,44 +2514,56 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     s.uvsWanted = wantUvs;
     s.uvsLost = uvsExist && !textured;
     if (s.uvsLost) SDL_Log("Texture not shown: %zu triangles need %zu UV texels, past this GPU's limits (texture buffer %d texels)", drawn, drawn * 3, maxTexels);
-    std::vector<uint32_t> drawnTris(groups || textured ? drawn : 0);
-    if (!drawnTris.empty()) poolFor(nc, [&](size_t c0, size_t c1) {
+    // The drawn triangles in draw order are kept only for the UVs (and the normal map's tangents); the groups are read as the
+    // order is walked: a copy of the order the size of the mesh (112 MB on Lucy 28M) is not made for them.
+    std::vector<uint32_t> drawnTris(textured ? drawn : 0);
+    // Ids that all fit 16 bits (nearly always) are written straight into the 16-bit buffer: no 32-bit copy of the draw order
+    // (112 MB on Lucy 28M) beside it.
+    bool small = false;
+    if (groups && !overlay) {
+        std::atomic<uint32_t> top{0};
+        poolFor(mesh.facegroups.size(), [&](size_t b, size_t e) {
+            uint32_t m = 0;
+            for (size_t i = b; i < e; ++i) m = std::max(m, mesh.facegroups[i]);
+            uint32_t cur = top.load();
+            while (m > cur && !top.compare_exchange_weak(cur, m)) {}
+        }, 1 << 16);
+        small = top.load() <= 0xFFFFu;
+    }
+    std::vector<uint16_t> ids16(groups && small ? drawn : 0);
+    visibleGroups_.resize(groups && !small ? drawn : 0);
+    if (textured || groups) poolFor(nc, [&](size_t c0, size_t c1) {
         for (size_t c = c0; c < c1; ++c) {
-            uint32_t* out = drawnTris.data() + s.primBase[c];
             if (s.drawCount[c] == 0) continue; // (nothing drawn: hidden, or drawn by a patch)
+            size_t at = s.primBase[c];
             for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
                 const uint32_t t = s.order.triangle(uint32_t(c), i);
-                if (!hidden || !mesh.hidden[t]) *out++ = t;
+                if (hidden && mesh.hidden[t]) continue;
+                if (textured) drawnTris[at] = t;
+                if (groups) {
+                    if (small) ids16[at] = uint16_t(mesh.facegroups[t]);
+                    else visibleGroups_[at] = overlay ? s.overlay->colors[t] : mesh.facegroups[t];
+                }
+                ++at;
             }
         }
     }, 16);
-    visibleGroups_.resize(groups ? drawn : 0);
-    if (groups)
-        poolFor(drawn, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) visibleGroups_[i] = overlay ? s.overlay->colors[drawnTris[i]] : mesh.facegroups[drawnTris[i]];
-        }, 1 << 16);
-    s.hasGroups = groups && !visibleGroups_.empty() && visibleGroups_.size() <= size_t(std::max(maxTexels, 0));
+    const size_t groupCount = small ? ids16.size() : visibleGroups_.size();
+    s.hasGroups = groups && groupCount > 0 && groupCount <= size_t(std::max(maxTexels, 0));
+    std::vector<uint32_t>().swap(s.groupChunk); // (built again by the next updateGroups)
     s.overlayColors = overlay && s.hasGroups;
     s.overlaySerial = s.overlay ? s.overlay->serial : 0;
     s.bytes[5] = 0;
     if (s.hasGroups) {
-        // 16 bits per triangle when every id fits (nearly always).
-        const bool small = !overlay && *std::max_element(visibleGroups_.begin(), visibleGroups_.end()) <= 0xFFFFu;
+        s.groupsSmall = small;
         gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
-        if (small) {
-            std::vector<uint16_t> ids(visibleGroups_.size());
-            poolFor(ids.size(), [&](size_t b, size_t e) {
-                for (size_t i = b; i < e; ++i) ids[i] = uint16_t(visibleGroups_[i]);
-            }, 1 << 16);
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids.size() * sizeof(uint16_t)), ids.data(), GL_STATIC_DRAW);
-        } else {
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
-        }
+        if (small) gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids16.size() * sizeof(uint16_t)), ids16.data(), GL_STATIC_DRAW);
+        else gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
         gl::BindTexture(GL_TEXTURE_BUFFER, s.groupTexture);
         gl::TexBuffer(GL_TEXTURE_BUFFER, small ? GL_R16UI : GL_R32UI, s.groupData);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
         gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
-        s.bytes[5] = visibleGroups_.size() * (small ? 2 : 4);
+        s.bytes[5] = groupCount * (small ? 2 : 4);
     }
     // Texture painting (and a baked normal map preview): the UVs of every drawn triangle's corners, looked up
     // by the drawn triangle's index.
@@ -2596,6 +2616,100 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     if (visibleUvs_.capacity() > (size_t(1) << 16)) std::vector<glm::vec2>().swap(visibleUvs_);
     // Scratch only: don't keep a big mesh's copy around.
     if (visibleGroups_.capacity() > (size_t(1) << 16)) std::vector<uint32_t>().swap(visibleGroups_);
+}
+
+bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    if (!s.hasGroups || s.overlayColors || s.anyHidden || !s.patches.empty() || mesh.facegroups.size() != nt || nt == 0 ||
+        mesh.hasQuads() || s.drawnTriangles != nt || s.outOfMemory)
+        return false;
+    constexpr uint32_t kChunk = UploadOrder::kChunkTriangles;
+    const size_t chunks = (nt + kChunk - 1) / kChunk;
+    // A chunk's triangles are consecutive in the draw order: UploadOrder keeps whole chunks in a cluster (triangle(c, i) is
+    // chunk << 6 + (i & 63)), and nothing is hidden or patched here. ui/facegroup_brush_gpu.sfui reads the buffer back to prove it.
+    if (s.groupChunk.size() != chunks) { // (the draw order's position of each chunk's first triangle)
+        s.groupChunk.assign(chunks, ~0u);
+        const size_t nc = s.order.clusters().size();
+        for (size_t c = 0; c < nc; ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); i += kChunk) {
+                const uint32_t chunk = s.order.triangle(uint32_t(c), i) / kChunk;
+                if (chunk >= chunks || s.drawCount[c] == 0) return std::vector<uint32_t>().swap(s.groupChunk), false;
+                s.groupChunk[chunk] = s.primBase[c] + i;
+            }
+    }
+    // The chunks the changed triangles are in (a flag per chunk, not a sort: a big brush changes millions of triangles a frame).
+    static thread_local std::vector<uint8_t> marked;
+    static thread_local std::vector<uint32_t> changed;
+    marked.assign(chunks, 0);
+    for (uint32_t t : mesh.groupChanged) {
+        if (t / kChunk >= chunks) return false;
+        marked[t / kChunk] = 1;
+    }
+    changed.clear();
+    for (size_t c = 0; c < chunks; ++c)
+        if (marked[c]) changed.push_back(uint32_t(c));
+    const size_t bytesPerId = s.groupsSmall ? 2 : 4;
+    static thread_local std::vector<uint8_t> staging;
+    staging.clear();
+    for (uint32_t chunk : changed) {
+        if (chunk >= chunks || s.groupChunk[chunk] == ~0u) return false;
+        const uint32_t first = chunk * kChunk, count = uint32_t(std::min<size_t>(kChunk, nt - first));
+        const size_t at = staging.size();
+        staging.resize(at + count * bytesPerId);
+        for (uint32_t j = 0; j < count; ++j) {
+            const uint32_t g = mesh.facegroups[first + j];
+            if (s.groupsSmall) {
+                if (g > 0xFFFFu) return false; // (the buffer holds 16 bits: a full upload widens it)
+                const uint16_t id = uint16_t(g);
+                std::memcpy(staging.data() + at + j * 2, &id, 2);
+            } else {
+                std::memcpy(staging.data() + at + j * 4, &g, 4);
+            }
+        }
+    }
+    if (staging.empty()) return true;
+    upload_.stage(staging.data(), staging.size()); // (render/BufferUpload.h: copies on the GPU where BufferSubData loses the device)
+    // One copy per run of changed chunks that follow each other on the GPU too (a big brush changes thousands of them).
+    auto chunkCount = [&](uint32_t chunk) { return size_t(std::min<size_t>(kChunk, nt - size_t(chunk) * kChunk)); };
+    size_t from = 0;
+    for (size_t k = 0; k < changed.size();) {
+        const size_t dst = s.groupChunk[changed[k]];
+        size_t count = chunkCount(changed[k]);
+        for (++k; k < changed.size() && s.groupChunk[changed[k]] == dst + count; ++k) count += chunkCount(changed[k]);
+        upload_.copy(s.groupData, from, dst * bytesPerId, count * bytesPerId);
+        from += count * bytesPerId;
+    }
+    BufferUpload::done();
+    ++s.groupUpdates;
+    return true;
+}
+
+size_t Renderer::groupErrors(uint32_t id, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    for (MeshSlot& s : slots_) {
+        if (s.id != id || !s.hasGroups || s.overlayColors || mesh.facegroups.size() != nt) continue;
+        const bool hidden = mesh.hidden.size() == nt && nt > 0;
+        std::vector<uint32_t> want; // what uploadFaces sends: the drawn triangles' groups in the clusters' order
+        for (size_t c = 0; c < s.order.clusters().size(); ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
+                const uint32_t t = s.order.triangle(uint32_t(c), i);
+                if (!hidden || !mesh.hidden[t]) want.push_back(mesh.facegroups[t]);
+            }
+        const size_t bytes = want.size() * (s.groupsSmall ? 2 : 4);
+        std::vector<uint8_t> got(bytes);
+        gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
+        gl::GetBufferSubData(GL_TEXTURE_BUFFER, 0, GLsizeiptr(bytes), got.data());
+        gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+        size_t errors = 0;
+        for (size_t i = 0; i < want.size(); ++i) {
+            uint32_t g = 0;
+            if (s.groupsSmall) g = uint32_t(got[i * 2]) | uint32_t(got[i * 2 + 1]) << 8;
+            else std::memcpy(&g, got.data() + i * 4, 4);
+            errors += g != want[i];
+        }
+        return errors;
+    }
+    return 0;
 }
 
 // The wireframe's edges, each once (from the lowest-numbered drawn triangle using it), without quad diagonals;
@@ -3072,8 +3186,8 @@ void Renderer::drawPatches(const MeshSlot& s, GLenum mode, DrawPart part, GLint 
     if (primBaseLocation >= 0) gl::Uniform1i(primBaseLocation, -1);
 }
 
-void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr) {
-    if (mesh.micro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
+void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr, bool hideMicro) {
+    if (mesh.micro && !hideMicro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
         if (!s.micro) s.micro = std::make_shared<MicroRenderer>();
         s.micro->viewMoving = proxyUsed_; // (the last draw's: the view moving)
         s.micro->cameraMoving = cameraMoved_;
@@ -3213,6 +3327,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         }
     }
     if (!full && (mesh.facesDirty || wantUvs != s.uvsWanted || overlayChanged)) uploadFaces(s, mesh, wantUvs);
+    else if (!full && !mesh.groupChanged.empty() && !updateGroups(s, mesh)) uploadFaces(s, mesh, wantUvs); // (Face group brush)
     if (wireframe && !s.linesValid && !s.outOfMemory) buildLines(s, mesh);
     // Small meshes draw in full while the view moves too (their proxy would save little).
     constexpr size_t kProxyMinTriangles = size_t(1) << 18;
@@ -3240,6 +3355,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         buildCoarse(s, mesh);
     if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
     s.coarseEdited = false;
+    if (s.coarse) syncCoarseGroups(s, mesh);
     if (syncLog) proxyMs = lapMs(lap);
     syncTexture(s, mesh, pbr);
     syncNormalMap(s, mesh, normalMap);
@@ -4527,7 +4643,9 @@ void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
         gl::GenBuffers(1, &s.coarseColors);
         gl::GenBuffers(1, &s.coarseMask);
     }
+    if (!s.coarseGroupBuf) gl::GenBuffers(1, &s.coarseGroupBuf);
     s.coarse = std::move(levels);
+    s.coarseGroupsStale = true, s.coarseGroupsOn = false;
     s.coarseDirty.assign(s.coarse->clusters.size(), 0);
     s.coarsePending.clear();
     gl::BindVertexArray(s.coarseVao);
@@ -4563,6 +4681,56 @@ void Renderer::uploadCoarsePoints(MeshSlot& s) {
     });
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices);
     gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(packed.size() * sizeof(PackedVertex)), packed.data(), GL_STATIC_DRAW);
+}
+
+// The coarse cells' face groups (render/Clusters.h coarseGroups): built whole when stale, else the cells of the edited triangles
+// (a Face group brush stroke) sent as runs. Not while the groups can't show (hidden triangles, patches, colour overlays).
+void Renderer::syncCoarseGroups(MeshSlot& s, const Mesh& mesh) {
+    constexpr size_t kWholeAbove = size_t(1) << 19; // (edited triangles: more than this, the cells are built and go up whole)
+    CoarseLevels& L = *s.coarse;
+    const size_t nt = mesh.triangleCount();
+    const bool wanted = s.hasGroups && !s.overlayColors && !s.anyHidden && s.patches.empty() && mesh.facegroups.size() == nt && nt > 0 &&
+                        !mesh.hasQuads() && s.coarseGroupBuf != 0;
+    if (!wanted) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    if (!s.coarseGroupsStale && s.coarseGroupsOn && mesh.groupChanged.empty()) return;
+    // A stroke's frames draw in full anyway (the coarse levels are for the view moving): building the cells' groups whole waits
+    // for its end (the first press's full upload, a brush too big for the partial update), so no stroke frame pays for it.
+    if (stroking_ && (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove)) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    gl::BindVertexArray(s.coarseVao);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseGroupBuf);
+    if (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove) {
+        coarseGroups(L, mesh);
+        if (L.groups.empty()) {
+            s.coarseGroupsOn = false;
+            gl::DisableVertexAttribArray(4);
+        } else {
+            gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data(), GL_DYNAMIC_DRAW);
+            gl::VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, 0, nullptr);
+            gl::EnableVertexAttribArray(4);
+            s.coarseGroupsOn = true;
+        }
+        s.coarseGroupsStale = false;
+    } else if (!mesh.groupChanged.empty()) {
+        const std::vector<uint32_t> cells = coarseGroupsUpdate(L, mesh, mesh.groupChanged);
+        if (cells.size() * 4 > L.groups.size())
+            gl::BufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data());
+        else for (size_t i = 0; i < cells.size();) {
+            size_t j = i + 1;
+            while (j < cells.size() && cells[j] == cells[j - 1] + 1) ++j;
+            gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(cells[i]) * GLintptr(sizeof(uint32_t)), GLsizeiptr((j - i) * sizeof(uint32_t)), &L.groups[cells[i]]);
+            i = j;
+        }
+    }
+    gl::BindVertexArray(0);
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 // The cells' colours and mask as the full mesh's go up (whole: a few MB), or the arrays off where it has none.
@@ -4888,6 +5056,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
     gl::Uniform4fv(p->maskColor, 1, glm::value_ptr(glm::vec4(settings.maskColor, settings.maskColorCustom ? 1.0f : 0.0f)));
     gl::Uniform1i(p->groups, groups);
+    if (p->coarseGroups >= 0) gl::Uniform1i(p->coarseGroups, 0); // (the coarse draw sets it)
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     setLightUniforms(*p, settings);
     gl::Uniform1i(p->twoSided, 1);
@@ -4911,7 +5080,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     // While the view moves, the motion proxy where it is built: not with per-triangle data, which follows the
     // full triangles, nor under the wireframe, whose edges would sink into it.
     const bool perTriangle = features & (kPrim | kTextured | kNormalMap); // (not kFlat: no per-triangle data)
-    const bool coarseAllowed = !perTriangle && !(active && settings.wireframe);
+    // Face group colours ride the coarse levels' cells (their own group per cell, attribute 4): the other per-triangle data don't.
+    const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
+                              !s.coarse->groups.empty() && p->coarseGroups >= 0;
+    const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
     const size_t budget = coarseLod_ ? triangleBudget(settings) : 0;
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
@@ -4949,7 +5121,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         cullCoarse(s, frameCull_, budget);
     } else {
         coarseClusters_.clear();
-        cull(s, frameCull_, settings.motionProxy && coarseAllowed);
+        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
     }
     lastCoarseClusters_ += coarseClusters_.size();
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
@@ -5060,6 +5232,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         if (s.coarse->colors.empty()) gl::VertexAttrib4f(2, 1.0f, 1.0f, 1.0f, 1.0f);
         if (s.coarse->mask.empty()) gl::VertexAttrib1f(3, 0.0f);
         gl::Uniform1i(p->twoSided, 0);
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 1);
         drawCounts_.clear();
         drawOffsets_.clear();
         size_t indices = 0;
@@ -5073,6 +5246,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         drawBases_.assign(drawCounts_.size(), 0);
         gl::MultiDrawElementsBaseVertex(GL_TRIANGLES, drawCounts_.data(), GL_UNSIGNED_INT, drawOffsets_.data(), GLsizei(drawCounts_.size()),
                                         drawBases_.data());
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 0);
         gl::BindVertexArray(s.vao);
     }
     if (!proxyClusters_.empty()) {

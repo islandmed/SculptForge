@@ -6,6 +6,102 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.8] - 2026-11-30
+
+### Changed
+- The quit-during-update-check test runs on Windows again: it now quits once its local server has the request, instead
+  of at a fixed moment after the click. Test setup only; nothing changes in the app.
+- Nothing a user sees: the automatic trademark check runs in seconds instead of minutes (a rerun reads only the files
+  that changed), and the Auto UV frame-rate test no longer fails on a busy Windows test machine.
+
+### Fixed
+- **Bridge**: sending a model to the other app works again on Windows and macOS: it was written to a misnamed folder
+  since 0.11.0. Reported by @infinder (#245)
+- Quad Remesh dropped the Part's UV map, so Blender's active UV map was missing after a round trip (a material that
+  used it turned pink); the UV map is now carried by island (a new face reads only its own island, no distortion at
+  the borders) and the status line says what was kept. The Blender add-on's **Carry seams and UV maps** now transfers
+  seams along the old ones instead of multiplying them (15 became 184 on a rounded cube), keeps every UV map's name
+  and the active and render map, reads each new face's UVs from its own island (welded by distance, so corners beside
+  a seam stay joined instead of falling into small islands), and names any UV map it had to reset or could not carry
+  (#246). Reported by @maxyui77.
+
+## [0.14.7] - 2026-11-30
+
+### Added
+- Android release builds are signed with a stable key: from this version an update installs in place. Builds from
+  before need one more uninstall first (save or export projects before). The certificate fingerprint is in the guide's
+  Installing page.
+
+### Changed
+- The membership appeal's text is larger and higher-contrast (the headline, the sentence under it, the perks and the
+  buttons), and its picture changes from one start to the next: the silver lion, then a community member's sculpt with
+  the artist's name on it.
+- **I'm already a member** without a completed sign-in (cancelled, declined, no access yet) hides the launch appeal
+  and the membership cards for 3 days instead of 30. A longer snooze saved by an earlier version ends within 3 days.
+- Nothing a user sees: the automatic near-coplanar Parts test runs in about 10 s instead of 20 s, so it fits the test
+  time budget on busy machines.
+- UI test harness (src/app/UiTestRender.cpp, tests/render_matrix): a render matrix cell turns the view's ambient
+  occlusion and shadows on at 4x multisample and measures how many pixels they darken (a driver whose multisample
+  depth reads empty would darken none).
+- The network-guard test runs without the area filter, so CI's selective test runs no longer report it as failed ("0
+  tests"). Test setup only; nothing changes in the app.
+- The nightly GPU render check (every shading mode drawn at 1M triangles) runs with Mesa's driver thread off on D3D12
+  (Windows with WSL, Windows on ARM): that driver thread removed the GPU device and crashed inside the driver, so the
+  check was red on those machines since it was added.
+- Nothing a user sees: the nightly random-action UI test (ui_monkey_many) starts every seed from the same input style
+  and brush size and frames the view by its action, so it is green on the PC again.
+
+### Fixed
+- After Bake Micro your strokes went to the coarse source Part under the dense baked surface and poked through it as
+  bumps. Now the baked Part is the active one and the source is hidden (kept; one Undo brings back the state before
+  the bake), and the status line says which: "Baked Micro 4 into 'Sphere baked' (21.0M); 'Sphere' is hidden".
+  Sculpting a Part that sits inside a much denser visible Part shows a one-time note naming both.
+- Windows Subsystem for Linux: big frames (orbiting a mesh of a million triangles or more) could lose the graphics
+  device and crash inside the graphics driver. The app now runs that driver layer (Mesa's OpenGL over D3D12) with its
+  own driver thread off; the log and the hardware profile say so. Orbiting is slower there (about 130-145 instead of
+  215-260 frames a second on an RTX 3060 under WSL, still far above the display's rate); set GALLIUM_THREAD=1 before
+  starting the app to turn that thread back on. Other systems are unchanged.
+- **Tool > Face Groups > From mask** (and Ctrl+W) on a quad mesh decided each triangle on its own, so where a
+  sharpened mask's border crossed a quad one half joined the group and the border looked like it had added triangles
+  along it. A quad now goes in or out as a whole (the average mask of its four corners); triangle meshes still decide
+  per triangle. The mesh itself is never changed. Reported by RichardAMcC on Discord.
+- A freeze after every stroke while Tool > Geometry was open on a dense Part: Merge by Distance counted the points
+  that would merge on the main thread after each stroke (about 0.1 s per 650,000 points), and the panel measured the
+  Part and counted its polygons every frame. A big Part is now counted on a worker once it has been still for a
+  moment, and the rest is kept until the mesh changes.
+- **macOS: Focus Detail**: very dense Micro levels streamed from a `.sfdetail` file (over 300M triangles, or a project
+  saved with one) drew nothing on a Mac since 0.12.1: two of their shader programs asked for a vertex colour the Micro
+  shader never sends, which Apple's OpenGL refuses to link. They link now, and a check builds every mesh shader
+  variant the way Apple's linker does. Reported by Fenix.
+- **Quad Remesh on long thin horns**: a model with long, thin, pointed horns (pulled out with Move) no longer sits at
+  about 65-70% for minutes: Quad Remesh 2 does such a part with the legacy method, in seconds, keeping the tips (a
+  20k-triangle sphere with five horns: 2 min -> 6 s; reported by Fenix). The progress bar no longer jumps back when a
+  part is tried again: it moves on, and the status line says "(retry N)".
+- **Quad Remesh in Clean view**: its progress shows again. Clean view hides the status bar, the only place the
+  percentage showed, so a Quad Remesh started from the Quick Menu there showed no progress at all; the note at the top
+  of the 3D view now shows it while it runs, then the result (Quick Remesh, Auto UV and bakes show their status there
+  too).
+- Setting Size (S), Strength (U) or Falloff (O) with a small brush: the bar with the number no longer covers the ring
+  you are tuning. Under 48 px the bar sits just below the ring (above it near the bottom of the screen), the strength
+  disc is a light tint, and the inner Falloff ring has a halo and a minimum width, so it still reads on a 10 px ring
+  (_wacom).
+- Voxel Remesh with Keep Masked on a sparse mesh left a patchwork: the new surface stopped up to half a coarse polygon
+  short of the mask's edge (narrow unmasked areas between masked ones stayed coarse or were bridged over), and the
+  strip joining the two fanned one coarse corner out to 10-35 thin triangles, some folded over. The cut around the
+  masked area now follows the masked triangles themselves (not their nearest corners), a one-triangle slot in the cut
+  is filled back, and the masked triangles along the edge are split down to the new polygons' size (their surface
+  stays exactly where it was), so the strip is even: on a 1,280-triangle sphere at Resolution 129, 100% of the
+  unmasked surface is rebuilt (was 74%), no seam vertex has more than 10 edges (was 35), and no seam triangle folds
+  (was 36). Quad Remesh's Keep Masked shares the join and gets the even strip too (a step in its quads along the edge
+  is cut back to a diagonal, so the strip no longer folds against it: 1,280-triangle sphere, mask inverted, seam
+  valence 26 to 9, folds 18 to 0). Reported by @cheteron (#244).
+- **Benchmark** (`--benchmark standard-1b` and the `core-<N>m` scenes with `SF_HW_SIMULATE=floor`): the first run of a
+  new install now uses the floor tier's 4 brush threads, like every run after it. It used every thread and read about
+  2x faster, so a first run and a later run could not be compared.
+
+### Security
+- **FBX import**: damaged FBX files are rejected safely.
+
 ## [0.14.6] - 2026-11-29
 
 ### Added

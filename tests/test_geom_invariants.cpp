@@ -48,12 +48,17 @@ const std::map<std::string, const char*> kKnown = {
     {"crisp_flatten_invariant", "fix/crisp-flatten-cut (rises, edge spikes)"},
 };
 
+// Inside a kKnown test (guarded): its reds print as KNOWN RED, not FAILED, so a log read on another platform doesn't
+// take a filed red for a new one (11-29: a macOS run's FAILED lines for Crisp Flatten were filed as a Mac bug; x86 prints
+// the same).
+bool g_inKnown = false;
+
 // A check that says what an artist would see when it fails.
 void expect(bool ok, const char* fmt, ...) {
     ++::sf::test::g_checks;
     if (ok) return;
     ++::sf::test::g_failures;
-    std::printf("  FAILED: ");
+    std::printf(g_inKnown ? "  KNOWN RED: " : "  FAILED: ");
     va_list a;
     va_start(a, fmt);
     std::vprintf(fmt, a);
@@ -64,8 +69,10 @@ void expect(bool ok, const char* fmt, ...) {
 // Runs `body`; a test in kKnown reports its failures as KNOWN (green) and fails once it passes.
 void guarded(const std::string& name, const std::function<void()>& body) {
     const int before = ::sf::test::g_failures;
-    body();
     auto it = kKnown.find(name);
+    g_inKnown = it != kKnown.end();
+    body();
+    g_inKnown = false;
     if (it == kKnown.end()) return;
     if (::sf::test::g_failures > before) {
         std::printf("  KNOWN %s: %d check(s) red, as filed\n", it->second, ::sf::test::g_failures - before);

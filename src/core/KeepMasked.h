@@ -5,6 +5,7 @@
 // and rebuild only the rest. Decimate does it by never collapsing a masked vertex (core/Decimate.h); the
 // remeshers rebuild the surface, then the masked triangles are put back in place of the new surface there and
 // the two are joined by a strip of triangles along each edge of the masked area, so the result stays closed.
+// Masked edges longer than the new surface's are split first (gh#244), so the strip is even.
 #pragma once
 
 #include "core/Mesh.h"
@@ -27,7 +28,9 @@ Mesh unmaskedPart(const Mesh& source, const std::vector<uint8_t>& keep);
 // Puts the kept triangles of `source` (keep[t] != 0, positions, mask, paint, groups and UVs unchanged) into
 // `remeshed` (a rebuild of the whole mesh or of its unmasked part): the remeshed surface over and next to
 // them is cut away and each edge loop of the kept area is bridged to the cut's matching edge loop with a
-// strip of triangles. Sculpt layers, levels and paint layers are dropped (the remeshers bake them). Spots where
+// strip of triangles. Kept triangles along the edge are split down to the new surface's edge length (midpoints,
+// so the surface is unchanged; every original corner is kept bit for bit). Sculpt layers, levels and paint layers
+// are dropped (the remeshers bake them). Spots where
 // the new surface meets itself (voxel remeshing leaves them where parts of a model touch) are fine. A mask edge
 // the stitch can't follow is tidied and tried again (#67): triangles where the edge touches itself and masked
 // spots smaller than the new polygons are remeshed, narrow gaps between masked areas are kept; `note` (when

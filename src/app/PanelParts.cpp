@@ -645,8 +645,16 @@ void App::drawPartsContents() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("New primitives come as a low-poly cage (12 segments, 1 ring, a 1-cell cube) for Polygon mode; "
                                        "off: the dense sculpting mesh. The settings stay editable below the list until you sculpt."));
+        // Place at origin: the new Part's box centre on 0,0,0, so symmetry works at once (a row after 0.14: Classic keeps its
+        // old rows unless asked; once on, it stays reachable). Covers a file appended through Append > From file too.
+        if (newerMenuRows() || uiPrefs_.appendAtOrigin) {
+            ui::Checkbox(tr("Place at origin"), &uiPrefs_.appendAtOrigin);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("New Parts land with the centre of their box on the world origin (0, 0, 0), so symmetry works at "
+                                           "once; off: beside the visible model, on +X."));
+        }
         ImGui::Separator();
-        const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}};
+        const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}, {"at_origin", uiPrefs_.appendAtOrigin}};
         auto append = [&](const char* type) {
             Args args = lowPoly;
             args["type"] = std::string(type);

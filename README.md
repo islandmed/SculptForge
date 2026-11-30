@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.14.6:</strong> six new interface languages, pen drags that stay smooth on sliders and colour pickers, and Mirror for every Part (<a href="https://sculptforge.app/guide/interface.md">how it works</a>)
+  <strong>New in 0.14.8:</strong> quad Remesh keeps your UV map, and Bridge sends to the other app again (<a href="https://sculptforge.app/guide/blender.md">how it works</a>)
 </p>
 
 <p align="center">

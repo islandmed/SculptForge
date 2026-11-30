@@ -142,6 +142,11 @@ Json toJson(const UiPrefs& p) {
     j.set("mouseOrbitSpeed", p.mouseOrbitSpeed);
     j.set("invertZoom", p.invertZoom);
     j.set("invertTwist", p.invertTwist);
+    j.set("touchTapUndo", p.touchTapUndo);
+    j.set("touchTapRedo", p.touchTapRedo);
+    j.set("touchTapFullscreen", p.touchTapFullscreen);
+    j.set("touchDragSize", p.touchDragSize);
+    j.set("touchDragIntensity", p.touchDragIntensity);
     j.set("keyNavSpeed", p.keyNavSpeed);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
@@ -151,6 +156,7 @@ Json toJson(const UiPrefs& p) {
     j.set("remeshAfterStroke", p.remeshAfterStroke);
     j.set("alongNormal", std::string(p.alongNormal == 1 ? "always" : p.alongNormal == 2 ? "never" : "invert_key"));
     j.set("connectedOnly", p.connectedOnly);
+    j.set("maskPenFrontFaces", p.maskPenFrontFaces);
     j.set("viewFalloff", p.viewFalloff);
     j.set("contactFacing", p.contactFacing);
     j.set("facingAngle", double(p.facingAngle));
@@ -166,6 +172,7 @@ Json toJson(const UiPrefs& p) {
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
+    j.set("appendAtOrigin", p.appendAtOrigin);
     j.set("appendLowPoly", p.appendLowPoly);
     j.set("showHiddenSelection", p.showHiddenSelection);
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
@@ -280,6 +287,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.mouseOrbitSpeed = clampMouseOrbitSpeed(float(j["mouseOrbitSpeed"].asNumber(p.mouseOrbitSpeed)));
     p.invertZoom = j["invertZoom"].asBool(p.invertZoom);
     p.invertTwist = j["invertTwist"].asBool(p.invertTwist);
+    p.touchTapUndo = j["touchTapUndo"].asBool(p.touchTapUndo);
+    p.touchTapRedo = j["touchTapRedo"].asBool(p.touchTapRedo);
+    p.touchTapFullscreen = j["touchTapFullscreen"].asBool(p.touchTapFullscreen);
+    p.touchDragSize = j["touchDragSize"].asBool(p.touchDragSize);
+    p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);
     p.quickRemesh = j["quickRemeshOff"].asBool(false) ? 0 : j["quickRemesh"].asBool(false) ? 1 : -1;
@@ -289,6 +301,7 @@ void fromJson(const Json& j, UiPrefs& p) {
         p.alongNormal = a == "always" ? 1 : a == "never" ? 2 : 0;
     }
     p.connectedOnly = j["connectedOnly"].asBool(p.connectedOnly);
+    p.maskPenFrontFaces = j["maskPenFrontFaces"].asBool(p.maskPenFrontFaces);
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
@@ -310,6 +323,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
+    p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
     p.appendLowPoly = j["appendLowPoly"].asBool(p.appendLowPoly);
     p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;
@@ -547,7 +561,7 @@ void App::initActions() {
     add("edit.undo", "Undo", "Edit", "Ctrl+Z", [this] { runCommand("undo"); }, ICON_LC_UNDO_2, "undo", nullptr,
         [this] { return doc_.undo.canUndo(); });
     add("edit.redo", "Redo", "Edit", "Ctrl+Shift+Z / Ctrl+Y", [this] { runCommand("redo"); }, ICON_LC_REDO_2, "redo", nullptr,
-        [this] { return doc_.undo.canRedo(); });
+        [this] { return doc_.canRedo(); });
     // Subdivide bakes: it keeps no levels, and on a Part with levels it removes them. Named and placed apart from
     // Add Level, and it asks first on a Part with levels (Discord 11-02: "I keep pressing the wrong one").
     add("geometry.subdivide", "Subdivide (removes levels)", "Tool > Geometry", nullptr,
@@ -938,12 +952,13 @@ void App::initActions() {
                 doc_.activeBrush = -1;
                 paintMode_ = false;
                 guidesMode_ = false; // leaves the QRemesh Guides brush
+                faceGroupMode_ = false; // and the Face group brush
                 edgesMode_ = false;  // and Edges mode
                 if (polyMode_) setPolyMode(false); // and Polygon mode (PanelPolygon.cpp)
                 maskBrush_.on = false;
                 leaveDrawModesStatus(); // and Draw Tube / Append > Insert
             },
-            ICON_LC_BRUSH, nullptr, [this, type] { return brush_ == type && doc_.activeBrush < 0 && !paintMode_ && !guidesMode_; }, nullptr,
+            ICON_LC_BRUSH, nullptr, [this, type] { return brush_ == type && doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_; }, nullptr,
             (std::string("Sculpt with the ") + brushLabel(type) + " brush.").c_str());
     }
 
@@ -1107,6 +1122,7 @@ void App::initActions() {
     registerGarmentActions();   // Tool > Garments, the Pattern window (PanelGarments.cpp)
     registerRetopoUiActions(); // Geometry > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
     registerEdgeUiActions();   // Geometry > Edges (PanelEdges.cpp)
+    registerFaceGroupBrushActions(); // Tool > Face Groups: the brush (PanelFaceGroupBrush.cpp)
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
     registerTubeUiActions();        // Tool > Tube (PanelTube.cpp)
@@ -1793,17 +1809,29 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
 
 void App::toastInViewport(const std::string& text, double seconds) {
     status_ = text;
+    if (text != viewportToast_) ++viewportToastTexts_;
     viewportToast_ = text;
     viewportToastUntil_ = ImGui::GetTime() + seconds;
     redrawIn(seconds + 0.1); // it goes by itself
 }
 
 void App::drawViewportToast() {
-    if (viewportToast_.empty()) return;
-    if (ImGui::GetTime() >= viewportToastUntil_) {
-        viewportToast_.clear();
-        return;
+    // Clean view hides the status bar, the only place a background job's progress shows: a Quad Remesh started from the
+    // Quick Menu there showed no % at all (a member, 0.14.5). The job's status gets a line of its own under the note
+    // while it runs, then its result for a few seconds; a note of a key (C on nothing) still shows above it.
+    const double now = ImGui::GetTime();
+    const bool job = qremesh_ || voxelRemesh_ || autoUv_ || bakeBusy() || meshMapsBusy();
+    if (cleanView_ && (job || cleanViewJob_) && !status_.empty()) {
+        if (status_ != jobToast_) ++viewportToastTexts_;
+        jobToast_ = status_;
+        jobToastUntil_ = now + (job ? 1.0 : 4.0);
+        if (!job) redrawIn(4.1); // (the result goes by itself)
     }
+    cleanViewJob_ = cleanView_ && job;
+    if (!viewportToast_.empty() && now >= viewportToastUntil_) viewportToast_.clear();
+    if (!jobToast_.empty() && (now >= jobToastUntil_ || !cleanView_)) jobToast_.clear();
+    const bool note = !viewportToast_.empty() && viewportToast_ != jobToast_; // (a job's own status: one line)
+    if (!note && jobToast_.empty()) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + timelineTopInset_ + 8.0f * s), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
@@ -1815,9 +1843,18 @@ void App::drawViewportToast() {
                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoInputs;
     if (ImGui::Begin("##viewport.toast", nullptr, flags)) {
-        ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
-        ImGui::TextUnformatted(tr(viewportToast_.c_str()));
-        ImGui::PopStyleColor();
+        ImGui::PushTextWrapPos(c.w * 0.6f); // (a job's result line is long: wrapped, not off the side of a narrow view)
+        if (note) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
+            ImGui::TextUnformatted(tr(viewportToast_.c_str()));
+            ImGui::PopStyleColor();
+        }
+        if (!jobToast_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, note ? theme::text : theme::textBright);
+            ImGui::TextUnformatted(tr(jobToast_.c_str()));
+            ImGui::PopStyleColor();
+        }
+        ImGui::PopTextWrapPos();
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
