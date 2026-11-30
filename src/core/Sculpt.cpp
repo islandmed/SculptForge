@@ -514,6 +514,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     record_.label = std::move(label);
     record_.layer = layer;
     autoMaskGroups_.clear();
+    autoMaskStroke_.begin();
     const size_t words = (mesh.vertexCount() + 63) / 64;
     if (touched_.size() != words) {
         touched_.assign(words, 0);
@@ -1533,7 +1534,7 @@ bool Sculptor::autoMaskDab(const Mesh& mesh, const DabParams& p, bool facing) {
     if (!p.autoMask || !p.autoMask->any() || verts_.empty()) return false;
     if (!facing) facing_.assign(verts_.size(), 1.0f);
     if (autoMaskGroups_.size() <= dabCopy_) autoMaskGroups_.resize(dabCopy_ + 1, -1);
-    applyAutoMask(mesh, *p.autoMask, p.center, p.viewDir, verts_, facing_, connected_, autoMaskGroups_[dabCopy_]);
+    applyAutoMask(mesh, *p.autoMask, p.center, p.viewDir, verts_, facing_, connected_, autoMaskGroups_[dabCopy_], autoMaskStroke_);
     size_t kept = 0;
     for (size_t i = 0; i < verts_.size(); ++i)
         if (facing_[i] > 0.0f) verts_[kept] = verts_[i], facing_[kept++] = facing_[i];
@@ -3035,7 +3036,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         if (p.autoMask) { // (each vertex's auto-masking weight, taken once at the press as the rest of the grab's)
             weights_.assign(verts_.size(), 1.0f);
             int64_t group = -1; // (the press is the grab's only dab)
-            applyAutoMask(mesh, *p.autoMask, c, view, verts_, weights_, connected_, group);
+            applyAutoMask(mesh, *p.autoMask, c, view, verts_, weights_, connected_, group, autoMaskStroke_);
         }
         for (size_t i = 0; i < verts_.size(); ++i) {
             const uint32_t v = verts_[i];

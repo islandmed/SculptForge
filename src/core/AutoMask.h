@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace sf {
 
@@ -46,6 +47,23 @@ struct AutoMask {
     void applyJson(const Json& j); // lenient; a kind missing from `j` is off
 };
 
+// What a stroke reads once per vertex, the first time one of its dabs reaches it: the normal (Back faces, View angle) and
+// the cavity reading (smoothed over the vertex's ring, as Mask by Cavity's). Read again every dab, they follow what the
+// stroke itself did: a crease Cavity let through deepens, reads deeper and takes more on the next dab, and a rim View
+// angle let through turns toward the view; both run away into spikes. begin() at every stroke.
+struct AutoMaskStroke {
+    std::vector<uint32_t> stamp;
+    std::vector<glm::vec3> normal;
+    std::vector<float> cavity; // (NaN: not read yet)
+    uint32_t epoch = 1;
+    // A dab's Cavity weights, blurred over its own vertices (each vertex's place in the dab by vertex, valid where
+    // slotStamp holds slotEpoch): a crease's reading flips within an edge or two, and a stroke at full strength stepped there.
+    std::vector<uint32_t> slot, slotStamp;
+    uint32_t slotEpoch = 0;
+    std::vector<float> cav, cavNext;
+    void begin();
+};
+
 const char* autoMaskId(AutoMask::Kind k); // "backface", "cavity", "face_group", "topological", "view_angle"
 
 // Multiplies out[i] by the auto-mask weight (0..1) of verts[i] for a dab at `center` seen along `viewDir` (into the
@@ -53,6 +71,7 @@ const char* autoMaskId(AutoMask::Kind k); // "backface", "cavity", "face_group",
 // group): the stroke's group; below 0 it is taken here (the shown triangle nearest `center`) and stored, so a stroke
 // that runs onto another group keeps to the one it began on.
 void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center, const glm::vec3& viewDir,
-                   std::span<const uint32_t> verts, std::span<float> out, ConnectedScratch& scratch, int64_t& group);
+                   std::span<const uint32_t> verts, std::span<float> out, ConnectedScratch& scratch, int64_t& group,
+                   AutoMaskStroke& stroke);
 
 } // namespace sf

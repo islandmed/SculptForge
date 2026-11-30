@@ -758,6 +758,7 @@ private:
     // The Face group auto-mask's group for each symmetry copy of this stroke (-1: not taken yet; beginStroke clears it),
     // and the copy dabSingle / dabRecipeSingle is placing.
     std::vector<int64_t> autoMaskGroups_;
+    AutoMaskStroke autoMaskStroke_;
     size_t dabCopy_ = 0;
     // ... on a micro level: copy `m`'s contact hint (contactHint) into `d` (kept for Forge Ink's replays) and the grid's stroke.
     void microFacing(const DabParams& p, const SymCopy& m, MicroDab& d);

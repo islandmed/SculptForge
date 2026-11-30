@@ -256,7 +256,9 @@ them; **Save Brush Settings** keeps them for the next start. Tick a kind to turn
 Each kind that is on has a **Strength** (100 holds back everything it masks, 50 half of it) and a **Curve**:
 above 1 only what the kind fully lets through moves much (Face group's border holds still, Cavity keeps to the
 deepest), below 1 what it partly lets through moves more. Kinds combine: Back faces and Cavity together work the
-cavities you can see. A painted mask still applies on top.
+cavities you can see. A painted mask still applies on top. Back faces, View angle and Cavity read the surface as the
+stroke first reaches it, so what the stroke itself builds or carves doesn't change what it lets through until the next
+stroke; Cavity's reading is softened over a few rings of the brush's vertices, so a stroke over sharp creases stays smooth.
 
 Auto-masking works with the sculpt brushes, custom brushes and Move. It does not apply on Micro levels, to the
 VDM stamp, the Kelvinlet brushes or Paint yet. With a kind on, a stroke takes the exact path a masked stroke takes,

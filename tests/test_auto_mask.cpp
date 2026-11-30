@@ -288,3 +288,87 @@ TEST(auto_mask_settings_per_brush) {
     CHECK(clamped.channel[AutoMask::Cavity].on && clamped.channel[AutoMask::Cavity].strength == 1.0f &&
           clamped.channel[AutoMask::Cavity].curve == 0.25f);
 }
+
+namespace {
+
+// The largest umbrella of the stroke's displacement (a vertex's move less its ring's mean move), in mean edges: a smooth
+// stroke scores well under 1, a spike its height.
+float roughness(const Mesh& after, const std::vector<glm::vec3>& before, float edge) {
+    float worst = 0.0f;
+    for (uint32_t v = 0; v < after.vertexCount(); ++v) {
+        auto ring = after.neighbors(v);
+        if (ring.empty()) continue;
+        glm::vec3 mean(0.0f);
+        for (uint32_t u : ring) mean += after.positions[u] - before[u];
+        worst = std::max(worst, glm::length((after.positions[v] - before[v]) - mean / float(ring.size())) / edge);
+    }
+    return worst;
+}
+
+// A line of dabs on the unit sphere's front, seen from +z, from (x0, y0) to (x1, y1).
+void line(Document& d, BrushType t, float x0, float y0, float x1, float y1, float radius, float strength, const AutoMask* am) {
+    const int n = int(std::ceil(glm::length(glm::vec2(x1 - x0, y1 - y0)) / (0.15f * radius))) + 1;
+    glm::vec3 prev(0.0f);
+    for (int i = 0; i < n; ++i) {
+        const float f = float(i) / float(n - 1);
+        const float x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f;
+        DabParams p = dabAt(glm::vec3(x, y, std::sqrt(std::max(0.0f, 1.0f - x * x - y * y))), radius, am);
+        p.strength = strength;
+        p.strokeDelta = i ? p.center - prev : glm::vec3(0.0f);
+        prev = p.center;
+        d.sculptor.dab(d.mesh, d.bvh, t, p, kNoSym);
+    }
+}
+
+} // namespace
+
+// Artist QA 11-30: Cavity + Invert under two Standard passes over four creases shredded the sphere into spikes, and View
+// angle under Clay across the rim left a jagged patch at the fade (each dab read the surface the stroke had just moved).
+// With the stroke's first reading the strokes stay as smooth as without the auto-mask, and fold nothing.
+TEST(auto_mask_no_runaway_on_creases_and_rims) {
+    const float edge = geom::meanEdge(makeIcosphere(6));
+    AutoMask cavity = only(AutoMask::Cavity), ridges = cavity, view = only(AutoMask::ViewAngle);
+    ridges.cavityInvert = true;
+    const AutoMask* cases[] = {nullptr, &cavity, &ridges};
+    float rough[3] = {};
+    size_t folded[3] = {};
+    for (int c = 0; c < 3; ++c) {
+        Document d = sphereDoc();
+        for (float y : {-0.3f, -0.1f, 0.1f, 0.3f}) {
+            CHECK(d.sculptor.beginStroke(d.mesh, "Crease"));
+            line(d, BrushType::Crease, -0.4f, y, 0.4f, y + 0.02f, 0.06f, 1.0f, nullptr);
+            d.undo.push(d.sculptor.endStroke());
+        }
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        for (int pass = 0; pass < 2; ++pass) {
+            CHECK(d.sculptor.beginStroke(d.mesh, "Standard"));
+            line(d, BrushType::Standard, pass ? 0.5f : -0.5f, 0.0f, pass ? -0.5f : 0.5f, 0.02f, 0.3f, 1.0f, cases[c]);
+            d.undo.push(d.sculptor.endStroke());
+        }
+        rough[c] = roughness(d.mesh, before, edge);
+        folded[c] = geom::foldedFaces(before, d.mesh);
+    }
+    std::printf("creases: roughness off %.3f cavity %.3f ridges %.3f | folded off %zu cavity %zu ridges %zu\n", rough[0], rough[1],
+                rough[2], folded[0], folded[1], folded[2]);
+    for (int c = 1; c < 3; ++c) {
+        CHECK(folded[c] <= folded[0]);
+        CHECK(rough[c] < std::max(1.0f, 1.5f * rough[0]));
+    }
+    float rim[2] = {};
+    size_t rimFolded[2] = {};
+    for (int on = 0; on < 2; ++on) {
+        Document d = sphereDoc();
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        for (int pass = 0; pass < 2; ++pass) {
+            CHECK(d.sculptor.beginStroke(d.mesh, "Clay"));
+            line(d, BrushType::Clay, pass ? 0.95f : 0.75f, pass ? 0.4f : -0.4f, pass ? 0.75f : 0.95f, pass ? -0.4f : 0.4f, 0.3f, 1.0f,
+                 on ? &view : nullptr);
+            d.undo.push(d.sculptor.endStroke());
+        }
+        rim[on] = roughness(d.mesh, before, edge);
+        rimFolded[on] = geom::foldedFaces(before, d.mesh);
+    }
+    std::printf("rim: roughness off %.3f view angle %.3f | folded off %zu on %zu\n", rim[0], rim[1], rimFolded[0], rimFolded[1]);
+    CHECK(rimFolded[1] <= rimFolded[0]);
+    CHECK(rim[1] < std::max(1.0f, 1.5f * rim[0]));
+}

@@ -27,6 +27,13 @@ float smooth01(float lo, float hi, float x) {
 
 const char* autoMaskId(AutoMask::Kind k) { return kIds[int(k)]; }
 
+void AutoMaskStroke::begin() {
+    if (++epoch == 0) {
+        std::fill(stamp.begin(), stamp.end(), 0u);
+        epoch = 1;
+    }
+}
+
 bool AutoMask::any() const {
     for (const AutoMaskChannel& c : channel)
         if (c.on && c.strength > 0.0f) return true;
@@ -73,7 +80,8 @@ void AutoMask::applyJson(const Json& j) {
 }
 
 void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center, const glm::vec3& viewDir,
-                   std::span<const uint32_t> verts, std::span<float> out, ConnectedScratch& scratch, int64_t& strokeGroup) {
+                   std::span<const uint32_t> verts, std::span<float> out, ConnectedScratch& scratch, int64_t& strokeGroup,
+                   AutoMaskStroke& stroke) {
     if (verts.empty() || !am.any()) return;
     const auto on = [&](AutoMask::Kind k) { return am.channel[k].on && am.channel[k].strength > 0.0f; };
     const bool normals = mesh.normals.size() == mesh.vertexCount();
@@ -108,6 +116,21 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
         strokeGroup = group;
     }
     const uint32_t group = byGroup ? uint32_t(strokeGroup) : 0u;
+    // The stroke's first reading of each vertex (AutoMaskStroke).
+    const bool byNormal = normals && (on(AutoMask::Backface) || on(AutoMask::ViewAngle) || on(AutoMask::Cavity));
+    if (byNormal) {
+        const size_t n = mesh.vertexCount();
+        if (stroke.stamp.size() < n) {
+            stroke.stamp.resize(n, 0u);
+            stroke.normal.resize(n);
+            stroke.cavity.resize(n);
+        }
+    }
+    const bool byCavity = byNormal && on(AutoMask::Cavity);
+    if (byCavity) {
+        stroke.cav.resize(verts.size());
+        stroke.cavNext.resize(verts.size());
+    }
     const float viewLo = std::cos(glm::radians(am.viewAngle)), viewHi = std::cos(glm::radians(am.viewAngle * 0.5f));
     const auto shaped = [&](AutoMask::Kind k, float raw) {
         const AutoMaskChannel& c = am.channel[k];
@@ -118,14 +141,26 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
         for (size_t i = b; i < e; ++i) {
             const uint32_t v = verts[i];
             float w = 1.0f;
-            if (normals && (on(AutoMask::Backface) || on(AutoMask::ViewAngle))) {
-                const float c = glm::dot(mesh.normals[v], toView);
+            if (byNormal && stroke.stamp[v] != stroke.epoch) {
+                stroke.stamp[v] = stroke.epoch;
+                stroke.normal[v] = mesh.normals[v];
+                stroke.cavity[v] = std::numeric_limits<float>::quiet_NaN();
+            }
+            if (byNormal && (on(AutoMask::Backface) || on(AutoMask::ViewAngle))) {
+                const float c = glm::dot(stroke.normal[v], toView);
                 if (on(AutoMask::Backface)) w *= shaped(AutoMask::Backface, smooth01(0.0f, 0.1f, c));
                 if (on(AutoMask::ViewAngle)) w *= shaped(AutoMask::ViewAngle, smooth01(viewLo, viewHi, c));
             }
-            if (normals && on(AutoMask::Cavity)) {
-                const float c = vertexConcavity(mesh, v) * (am.cavityInvert ? -6.0f : 6.0f); // (the recipe Cavity mask's scale)
-                w *= shaped(AutoMask::Cavity, std::clamp(c, 0.0f, 1.0f));
+            if (byNormal && on(AutoMask::Cavity)) {
+                float& read = stroke.cavity[v];
+                if (std::isnan(read)) { // (half the vertex's own, half its ring's mean: one vertex's noise stays out)
+                    float ring = 0.0f;
+                    int count = 0;
+                    for (uint32_t u : mesh.neighbors(v)) ring += vertexConcavity(mesh, u), ++count;
+                    read = 0.5f * vertexConcavity(mesh, v) + (count ? 0.5f * ring / float(count) : 0.5f * vertexConcavity(mesh, v));
+                }
+                const float c = read * (am.cavityInvert ? -6.0f : 6.0f); // (the recipe Cavity mask's scale)
+                stroke.cav[i] = std::clamp(c, 0.0f, 1.0f); // (blurred and applied below)
             }
             if (reached) w *= shaped(AutoMask::Topological, scratch.stamp[v] == reached ? 1.0f : 0.0f);
             if (byGroup) {
@@ -139,6 +174,31 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
             }
             out[i] *= w;
         }
+    }, 16384);
+    if (!byCavity) return;
+    // Cavity: kBlurPasses passes of half the vertex's own and half its ring's mean, over the dab's vertices.
+    constexpr int kBlurPasses = 12;
+    const size_t n = mesh.vertexCount();
+    if (stroke.slotStamp.size() < n) stroke.slotStamp.resize(n, 0u), stroke.slot.resize(n);
+    if (++stroke.slotEpoch == 0) {
+        std::fill(stroke.slotStamp.begin(), stroke.slotStamp.end(), 0u);
+        stroke.slotEpoch = 1;
+    }
+    for (size_t i = 0; i < verts.size(); ++i) stroke.slotStamp[verts[i]] = stroke.slotEpoch, stroke.slot[verts[i]] = uint32_t(i);
+    for (int pass = 0; pass < kBlurPasses; ++pass) {
+        poolFor(verts.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                float sum = 0.0f;
+                int count = 0;
+                for (uint32_t u : mesh.neighbors(verts[i]))
+                    if (stroke.slotStamp[u] == stroke.slotEpoch) sum += stroke.cav[stroke.slot[u]], ++count;
+                stroke.cavNext[i] = count ? 0.5f * stroke.cav[i] + 0.5f * sum / float(count) : stroke.cav[i];
+            }
+        }, 16384);
+        stroke.cav.swap(stroke.cavNext);
+    }
+    poolFor(verts.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) out[i] *= shaped(AutoMask::Cavity, stroke.cav[i]);
     }, 16384);
 }
 
