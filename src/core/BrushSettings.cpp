@@ -62,6 +62,7 @@ Json BrushToolSettings::toJson() const {
     }
     j.set("pen_pressure_size", penPressureId(pressureSize)); // (always written: a missing one is the brush's default)
     j.set("pen_pressure_strength", penPressureId(pressureStrength));
+    if (!accumulate) j.set("accumulate", false); // (on is the default: files stay as they were)
     return j;
 }
 
@@ -90,6 +91,7 @@ void BrushToolSettings::applyJson(const Json& j) {
     a.tileY = int(j["alpha_tile_y"].asNumber(a.tileY));
     pressureSize = penPressureFromId(j["pen_pressure_size"].asString(), pressureSize);
     pressureStrength = penPressureFromId(j["pen_pressure_strength"].asString(), pressureStrength);
+    accumulate = j["accumulate"].asBool(accumulate);
     clamp();
 }
 
@@ -118,6 +120,7 @@ BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const
         const BrushToolSettings own = shipped(to); // ...except pen pressure, the brush's own (a grab brush's Size off)
         next.pressureSize = own.pressureSize;
         next.pressureStrength = own.pressureStrength;
+        next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)
     }
     if (shareSizeIntensity) {

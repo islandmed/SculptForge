@@ -222,6 +222,32 @@ TEST(brush_settings_pen_pressure_per_brush) {
     CHECK(again.reset("builtin:Move").pressureSize == PenPressure::Off);
 }
 
+// Accumulate is each brush's own: on by default, a brush not used yet has its own (not the last brush's off), saved files keep it,
+// and a file from before it has none (on).
+TEST(brush_settings_accumulate_per_brush) {
+    BrushSettingsStore store;
+    BrushToolSettings clay;
+    CHECK(clay.accumulate && clay.toJson()["accumulate"].isNull()); // (on writes nothing: files stay as they were)
+    clay.accumulate = false;
+    CHECK(!clay.toJson()["accumulate"].asBool(true));
+    const BrushToolSettings other = store.switchBrush("builtin:Clay", "builtin:Inflate", clay);
+    CHECK(other.accumulate);                                  // (Inflate has not been used: its own, on)
+    const BrushToolSettings back = store.switchBrush("builtin:Inflate", "builtin:Clay", other);
+    CHECK(!back.accumulate);                                  // (Clay comes back as it was left)
+    store.store("builtin:Clay", clay);
+    BrushSettingsStore again;
+    again.applyJson(store.toJson());
+    BrushToolSettings got;
+    CHECK(again.savedFor("builtin:Clay", got) && !got.accumulate);
+    CHECK(again.reset("builtin:Clay").accumulate);
+    Json j;
+    std::string err;
+    CHECK(Json::parse(R"({"draw_size":50})", j, err));
+    BrushToolSettings old;
+    old.applyJson(j);
+    CHECK(old.accumulate);
+}
+
 // #122: a custom brush carries its pen pressure in its .sfbrush; older files (and Use global) write nothing.
 TEST(brush_recipe_pen_pressure) {
     BrushRecipe r;

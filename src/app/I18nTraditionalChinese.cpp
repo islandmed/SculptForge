@@ -1942,6 +1942,9 @@ constexpr Entry kTraditionalChinese[] = {
     // --- Palettes.cpp (tools/i18n/coverage.py) ---
     {"Brushes subtract instead of add. Holding Alt flips it for one stroke.",
      "筆刷改為減去而非增加。按住 Alt 可在單一筆畫中反轉。"},
+    {"Accumulate", "累積"},
+    {"This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing or a second pass over the same spot leaves what one dab would, and a single pass is shallower too (its own dabs overlap): raise Intensity to make up for it. On (the default): strokes pile up as before. Only for the brushes that build on the surface.",
+     "此筆刷自帶的開關。關閉：在單次筆劃內，點的移動距離最多不超過單個筆印所移動的距離，因此在同一位置交叉或重複劃過只會保留單個筆印的效果，且單次劃過也更淺（其自身的筆印相互重疊）：調高強度以進行彌補。開啟（預設值）：筆劃像以前一樣疊加。僅適用於在表面構建體積的筆刷。"},
     {"Connected only", "僅限相連"},
     {"Lock plane", "鎖定平面"},
     {"Crisp edge", "銳利邊緣"},

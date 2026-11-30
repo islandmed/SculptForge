@@ -414,6 +414,10 @@ void App::drawPalette_Brush() {
         ui::HelpAction(*this, "draw.contact_facing");
         if (uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
     }
+    if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
+        ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
+        ui::HelpAction(*this, "draw.accumulate");
+    }
     ImGui::Checkbox(tr("Smooth keeps volume##smooth_keep_volume"), &smoothKeepVolume_);
     ui::HelpText("Smooth keeps volume", nullptr,
                  "The Smooth brush (and Shift) removes bumps without shrinking the form, instead of the plain smooth "
