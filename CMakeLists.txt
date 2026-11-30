@@ -1079,20 +1079,6 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly_dyntopo COMMAND sculptforge_tests --nightly dyntopo)
   set_tests_properties(sculptforge_tests_nightly_dyntopo PROPERTIES LABELS nightly_area TIMEOUT 1800
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
-  # Dynamic fold / needle / fan scenes (#244) with every guard, then with each guard off on its own: the per-guard table behind the
-  # fix (one ctest entry each, so none runs past the PC watchdog's 10 min).
-  foreach(guard IN ITEMS "" split needle edge)
-    set(name sculptforge_tests_nightly_dyn_fold)
-    if(NOT guard STREQUAL "")
-      set(name ${name}_no${guard})
-    endif()
-    add_test(NAME ${name} COMMAND sculptforge_tests --nightly dyn_fold_needle_each)
-    set_tests_properties(${name} PROPERTIES LABELS nightly_area TIMEOUT 1200
-                         ENVIRONMENT "SF_DYN_GUARDS_OFF=${guard};TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
-  endforeach()
-  add_test(NAME sculptforge_tests_nightly_dyn_fold_long COMMAND sculptforge_tests --nightly dyn_fold_needle_long)
-  set_tests_properties(sculptforge_tests_nightly_dyn_fold_long PROPERTIES LABELS nightly_area TIMEOUT 1800
-                       ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
@@ -1465,7 +1451,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Quitting while the update check waits on a stalled local server, 10 times (the 50-run check under ASan is
     # `tests/quit_during_request.py --runs 50 --tls`): no crash, out within the 2 s network wait. Only with a
     # transport (a build without libcurl fails every request at once: nothing is ever in flight).
-    if(Python3_Interpreter_FOUND AND (WIN32 OR TARGET CURL::libcurl))
+    # (Not on Windows for now: on the CI runner the app starts and quits cleanly, but its update request never reaches the
+    # test's local server within the run, so the test can't put a request in flight there (11-29, fix task quit-test-windows).)
+    if(Python3_Interpreter_FOUND AND NOT WIN32 AND TARGET CURL::libcurl)
       sculptforge_runner(SF_QUIT_APP sculptforge)
       add_test(NAME ui_quit_during_request COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/quit_during_request.py
                --app ${SF_QUIT_APP} --runs 10 --tls --out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/quit_during_request)

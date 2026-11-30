@@ -116,7 +116,11 @@ TEST(http_workers_stop_waits_at_most_the_cap) {
         CHECK(workers.start([release] {
             while (!*release) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }));
-        CHECK(workers.start([] {})); // a quick one beside it is joined
+        auto ran = std::make_shared<std::atomic<bool>>(false);
+        CHECK(workers.start([ran] { *ran = true; })); // a quick one beside it is joined
+        // (it must have run before the timed stop: a loaded CI runner may not schedule a new thread within the 200 ms cap)
+        for (int i = 0; i < 1000 && !*ran; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(*ran);
         const auto t = std::chrono::steady_clock::now();
         CHECK(workers.stop(200) == 1);
         const double ms = msSince(t);
