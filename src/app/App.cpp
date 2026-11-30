@@ -3941,7 +3941,7 @@ void App::processPendingFiles() {
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}});
+            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
             if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;

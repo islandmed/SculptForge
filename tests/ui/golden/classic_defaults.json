@@ -238,6 +238,7 @@
     "axisGizmoSize": "medium",
     "showViewFigure": false,
     "alphabeticalPalettes": false,
+    "appendAtOrigin": false,
     "appendLowPoly": false,
     "showHiddenSelection": true,
     "look": {
