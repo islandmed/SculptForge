@@ -759,7 +759,7 @@ void App::applyProjectSettings() {
                                                       : doc_.projectFiles.end();
         CustomLitSphere m;
         std::string err;
-        if (file != doc_.projectFiles.end() && decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
+        if (file != doc_.projectFiles.end() && decodeLitSpherePng(file->second, m, err)) {
             int index = findLitSphereByHash(m.hash);
             if (index < 0) {
                 m.name = name.empty() ? std::string("Lit Sphere") : name;

@@ -9,6 +9,7 @@
 #include "tinyexr.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -338,7 +339,11 @@ bool isLitSphereFile(const std::string& path) {
     return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".exr" || e == ".bmp" || e == ".tga" || e == ".hdr";
 }
 
+namespace { std::atomic<size_t> g_decodeCount{0}; }
+size_t litSphereDecodeCount() { return g_decodeCount.load(std::memory_order_relaxed); }
+
 bool decodeLitSphereImage(const unsigned char* bytes, size_t size, CustomLitSphere& out, std::string& error) {
+    g_decodeCount.fetch_add(1, std::memory_order_relaxed);
     if (bytes && size > 0 && IsEXRFromMemory(bytes, size) == TINYEXR_SUCCESS) {
         float* rgba = nullptr;
         int w = 0, h = 0;
@@ -367,6 +372,19 @@ bool decodeLitSphereImage(const unsigned char* bytes, size_t size, CustomLitSphe
     Image img;
     if (!Image::decode(bytes, size, img, error)) return false;
     return fromTopDown(img.rgba, img.width, img.height, out, error);
+}
+
+bool isPngBytes(const unsigned char* bytes, size_t size) {
+    static const unsigned char kMagic[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    return bytes && size > sizeof kMagic && std::equal(std::begin(kMagic), std::end(kMagic), bytes);
+}
+
+bool decodeLitSpherePng(const std::vector<uint8_t>& bytes, CustomLitSphere& out, std::string& error) {
+    if (!isPngBytes(bytes.data(), bytes.size())) {
+        error = "A project's Lit Sphere is a PNG";
+        return false;
+    }
+    return decodeLitSphereImage(bytes.data(), bytes.size(), out, error);
 }
 
 bool readLitSphereImage(const std::string& path, CustomLitSphere& out, std::string& error) {

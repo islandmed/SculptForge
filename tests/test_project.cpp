@@ -306,6 +306,52 @@ TEST(project_part_material) {
     CHECK(own == 16 && manyBack.parts[19].litsphere == kLitSphereScene);
     clearCustomLitSpheres();
     std::filesystem::remove(manyPath);
+
+    // Thousands of Parts naming one attachment decode it once; an attachment that is not a PNG (an EXR allocates its whole
+    // float image before any size check) is never decoded: those Parts use the scene's material.
+    Document crowd = makeDoc(makeIcosphere(1));
+    for (int i = 1; i < 1000; ++i) CHECK(reg.execute(crowd, "part_append", {{"type", std::string("cube")}}).ok);
+    CustomLitSphere one;
+    one.name = "Crowd Gold";
+    one.size = 16;
+    one.rgba.assign(16 * 16 * 4, 90);
+    for (size_t k = 3; k < one.rgba.size(); k += 4) one.rgba[k] = 255;
+    one.hash = 0;
+    addCustomLitSphere(one);
+    CHECK(reg.execute(crowd, "part_material", {{"material", std::string("Crowd Gold")}, {"all", true}}).ok);
+    const std::string crowdPath = tempPath("sf_project_part_material_crowd.sfproj");
+    CHECK(saveProject(crowdPath, crowd, err));
+    clearCustomLitSpheres();
+    const size_t decodesBefore = litSphereDecodeCount();
+    Document crowdBack;
+    CHECK(loadProject(crowdPath, crowdBack, err));
+    CHECK(litSphereDecodeCount() - decodesBefore == 1);
+    CHECK(crowdBack.partCount() == 1000);
+    CHECK(isCustomLitSphere(crowdBack.parts[0].litsphere) && crowdBack.parts[999].litsphere == crowdBack.parts[0].litsphere);
+    clearCustomLitSpheres();
+    addCustomLitSphere(one);
+    CHECK(reg.execute(crowd, "part_material", {{"material", std::string("Crowd Gold")}, {"all", true}}).ok);
+    crowd.projectFiles[litsphereAttachmentName("Crowd Gold")] = {0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0, 0, 0, 0}; // an EXR header
+    CHECK(saveProject(crowdPath, crowd, err));
+    clearCustomLitSpheres();
+    const size_t decodesExr = litSphereDecodeCount();
+    Document exrBack;
+    CHECK(loadProject(crowdPath, exrBack, err));
+    CHECK(litSphereDecodeCount() == decodesExr);
+    CHECK(exrBack.parts[0].litsphere == kLitSphereScene && exrBack.parts[999].litsphere == kLitSphereScene);
+    clearCustomLitSpheres();
+    std::filesystem::remove(crowdPath);
+
+    // The scene's own attachment is read by the same helper (PanelProject.cpp): PNG only, an EXR header is not decoded.
+    const std::vector<uint8_t> exrHeader = {0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0, 0, 0, 0};
+    CustomLitSphere refused;
+    const size_t decodesPng = litSphereDecodeCount();
+    CHECK(!decodeLitSpherePng(exrHeader, refused, err) && litSphereDecodeCount() == decodesPng);
+    std::vector<uint8_t> png;
+    addCustomLitSphere(one);
+    CHECK(encodeLitSpherePng(findLitSphere("Crowd Gold"), png) && isPngBytes(png.data(), png.size()));
+    CHECK(decodeLitSpherePng(png, refused, err) && litSphereDecodeCount() == decodesPng + 1);
+    clearCustomLitSpheres();
 }
 
 TEST(project_attachments) {

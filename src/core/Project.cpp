@@ -1480,25 +1480,35 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     // Each Part's own material (Parts load in order: LoadedPart i is doc.parts[i]): a built-in or loaded Lit Sphere by
     // name; a custom one the project carries by its pixels, added for the session when this machine lacks it (renamed
     // when another Lit Sphere here has its name); unknown: the scene's material, as if it had none.
-    // At most kMaxProjectLitSpheres new ones per file (each up to 1024 x 1024 in memory): Parts past it use the scene's material.
+    // Only a PNG is read (saveProject writes nothing else; an EXR allocates w * h * 16 bytes before any size check), each
+    // attachment is decoded once however many Parts name it, and at most kMaxProjectLitSpheres new ones are added per file
+    // (each up to 1024 x 1024 in memory): the rest use the scene's material.
     constexpr int kMaxProjectLitSpheres = 16;
     int addedLitSpheres = 0;
+    std::map<std::string, int> fromFile; // attachment name -> the Lit Sphere it gave (kLitSphereScene when none)
     for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
         if (!parts[i].ownMaterial) continue;
         const std::string& name = parts[i].litsphere;
         int index = name.empty() ? -1 : kLitSphereScene;
         if (!name.empty()) {
             if (const auto file = doc.projectFiles.find(parts[i].litsphereFile); file != doc.projectFiles.end()) {
-                CustomLitSphere m;
-                std::string err;
-                if (decodeLitSphereImage(file->second.data(), file->second.size(), m, err)) {
-                    index = findLitSphereByHash(m.hash);
-                    if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
-                        m.name = name;
-                        for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
-                        index = addCustomLitSphere(std::move(m));
-                        ++addedLitSpheres;
+                const auto seen = fromFile.find(file->first);
+                if (seen != fromFile.end()) {
+                    index = seen->second;
+                } else {
+                    CustomLitSphere m;
+                    std::string err;
+                    if (decodeLitSpherePng(file->second, m, err)) {
+                        index = findLitSphereByHash(m.hash);
+                        if (index < 0 && addedLitSpheres < kMaxProjectLitSpheres) {
+                            m.name = name;
+                            for (int n = 2; findLitSphere(m.name) >= 0; ++n) m.name = name + " " + std::to_string(n);
+                            index = addCustomLitSphere(std::move(m));
+                            ++addedLitSpheres;
+                        }
+                        if (index < 0) index = kLitSphereScene;
                     }
+                    fromFile[file->first] = index;
                 }
             }
             if (index == kLitSphereScene)

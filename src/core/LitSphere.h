@@ -66,7 +66,14 @@ bool isLitSphereFile(const std::string& path);
 // Reads a sphere image: 8-bit formats through stb_image, OpenEXR as linear light (clamped, then sRGB). A non-square
 // image is cropped to its centred square; the name is the file name without its extension.
 bool readLitSphereImage(const std::string& path, CustomLitSphere& out, std::string& error);
+// How many times decodeLitSphereImage ran in this process (tests: a project decodes each attachment once).
+size_t litSphereDecodeCount();
 bool decodeLitSphereImage(const unsigned char* bytes, size_t size, CustomLitSphere& out, std::string& error);
+// True when the bytes start with the PNG signature.
+bool isPngBytes(const unsigned char* bytes, size_t size);
+// A Lit Sphere read from a project attachment: PNG only (saving writes nothing else, and an EXR allocates its whole float
+// image before any size check), so anything else is refused without being decoded.
+bool decodeLitSpherePng(const std::vector<uint8_t>& bytes, CustomLitSphere& out, std::string& error);
 // PNG of the Lit Sphere's pixels (top row first), e.g. to embed it in a project; false for built-ins.
 bool encodeLitSpherePng(int index, std::vector<uint8_t>& png);
 // Adds `m`, or replaces the pixels of the custom Lit Sphere of the same name (case-insensitive; a removed one comes
