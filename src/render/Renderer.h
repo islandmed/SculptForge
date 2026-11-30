@@ -239,6 +239,8 @@ public:
         if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
         // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
         if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
+        // (a material set: PBR view only, in place of the painted texture and normal map: no TEXTURED or NORMALMAP with MATSET)
+        if (features & kMatSet) features = (features & kPbr) ? features & ~(kTextured | kNormalMap) : features & ~kMatSet;
         return features & 511; // (kMatSet, bit 256, is dropped above for a micro level)
     }
     static std::string meshProgramDefines(int features) {
