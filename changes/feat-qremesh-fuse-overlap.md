@@ -12,4 +12,4 @@ testers:
     use X-ray), the status line says "fused 3 overlapping pieces".
   - Any OS: a head with separate eyeballs in the sockets: the eyes stay their own pieces.
 ---
-Reuses the Part boolean union (voxel fallback) on just the overlapping pieces, then the normal Quad Remesh; folds left in corners narrower than a quad are relaxed open.
+Reuses the Part boolean union (voxel fallback) on just the overlapping pieces, then the normal Quad Remesh; folds and slivers left in corners narrower than a quad are relaxed open (vertices on the fused surface's hard edges held).

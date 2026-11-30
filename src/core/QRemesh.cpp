@@ -1775,10 +1775,12 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
 
 }
 
-// Folded polygons (two sharing an edge face more than 120 degrees apart) where fused pieces leave a corner narrower than a
-// quad: the vertices around each fold move to the middle of their neighbours, a ring at a time, until none is left (the
-// corner is smaller than a quad, so the shape moves less than one). Returns the folds left (0 unless it gave up).
-size_t unfoldCorners(Mesh& m) {
+// Folds where fused pieces leave a corner narrower than a quad: two triangles sharing an edge (a quad's own diagonal too, so a
+// quad bent over on itself counts) face more than 120 degrees apart while `surface` (the fused surface) under them doesn't,
+// so a thin blade's edge is left alone; and triangles of next to no area. The vertices around each move to the middle of
+// their neighbours until none is left, the region growing by up to two rings (the corner is smaller than a quad, so the
+// shape moves less than one). Returns the folds left.
+size_t unfoldCorners(Mesh& m, const TriangleBVH& surface, float reach) {
     const size_t nt = m.triangles.size(), nv = m.positions.size();
     std::vector<std::vector<uint32_t>> nbr(nv);
     std::unordered_map<uint64_t, std::vector<uint32_t>> faces;
@@ -1788,37 +1790,73 @@ size_t unfoldCorners(Mesh& m) {
             faces[edgeKey(a, b)].push_back(t);
             nbr[a].push_back(b);
         }
-    auto folds = [&](std::vector<uint8_t>* at) {
+    std::vector<float> area(nt);
+    for (uint32_t t = 0; t < nt; ++t) {
+        const glm::uvec3 a = m.triangles[t];
+        area[t] = glm::length(glm::cross(m.positions[a.y] - m.positions[a.x], m.positions[a.z] - m.positions[a.x]));
+    }
+    if (nt == 0) return 0;
+    std::nth_element(area.begin(), area.begin() + nt / 2, area.end());
+    const float tiny = 1e-2f * area[nt / 2];
+    std::vector<vec3> under(nt, vec3(0.0f)); // the fused surface's normal under each triangle (once: it doesn't move)
+    std::vector<uint8_t> looked(nt, 0);
+    auto surfaceNormal = [&](uint32_t t) {
+        if (!looked[t]) {
+            looked[t] = 1;
+            const glm::uvec3 a = m.triangles[t];
+            SurfaceHit hit;
+            if (surface.closestPoint((m.positions[a.x] + m.positions[a.y] + m.positions[a.z]) / 3.0f, reach, hit))
+                under[t] = surface.faceNormal(hit.prim);
+        }
+        return under[t];
+    };
+    auto folds = [&](std::vector<uint8_t>& at) {
         std::vector<vec3> n(nt);
+        size_t count = 0;
         for (uint32_t t = 0; t < nt; ++t) {
             const glm::uvec3 a = m.triangles[t];
             n[t] = glm::cross(m.positions[a.y] - m.positions[a.x], m.positions[a.z] - m.positions[a.x]);
+            if (glm::length(n[t]) <= tiny) {
+                ++count;
+                at[a.x] = at[a.y] = at[a.z] = 1;
+            }
         }
-        for (uint32_t t = 0; t < nt; ++t)
-            if (const uint32_t u = m.quadPartnerAt(t); u != Mesh::kNoQuad && u > t) n[t] = n[u] = n[t] + n[u];
-        size_t count = 0;
         for (const auto& [key, f] : faces) {
             if (f.size() != 2) continue;
             const float la = glm::length(n[f[0]]), lb = glm::length(n[f[1]]);
-            if (!(la > 0.0f && lb > 0.0f) || glm::dot(n[f[0]], n[f[1]]) < -0.5f * la * lb) {
-                ++count;
-                if (at) at[0][uint32_t(key >> 32)] = at[0][uint32_t(key & 0xffffffffu)] = 1;
-            }
+            if (la <= tiny || lb <= tiny || glm::dot(n[f[0]], n[f[1]]) >= -0.5f * la * lb) continue;
+            if (glm::dot(surfaceNormal(f[0]), surfaceNormal(f[1])) < -0.5f) continue; // as sharp as the surface: a blade
+            ++count;
+            at[uint32_t(key >> 32)] = at[uint32_t(key & 0xffffffffu)] = 1;
         }
         return count;
     };
-    std::vector<uint8_t> moving(nv, 0);
-    size_t left = folds(&moving);
+    // Vertices on a hard edge of the fused surface (the triangles round them sit over faces more than 60 degrees apart)
+    // stay put while the others untangle the fold, so the edge stays straight; they move too if that isn't enough.
+    std::vector<std::vector<uint32_t>> around(nv);
+    for (uint32_t t = 0; t < nt; ++t)
+        for (int k = 0; k < 3; ++k) around[m.triangles[t][k]].push_back(t);
+    std::vector<uint8_t> moving(nv, 0), pinned(nv, 0);
+    size_t left = folds(moving);
+    for (uint32_t v = 0; v < nv && left > 0; ++v) {
+        for (size_t i = 0; i < around[v].size() && !pinned[v]; ++i)
+            for (size_t j = i + 1; j < around[v].size(); ++j)
+                if (glm::dot(surfaceNormal(around[v][i]), surfaceNormal(around[v][j])) < 0.5f) {
+                    pinned[v] = 1;
+                    break;
+                }
+    }
     for (int round = 0; left > 0 && round < 30; ++round) {
+        if (round == 20) std::fill(pinned.begin(), pinned.end(), uint8_t(0));
         std::vector<uint8_t> grown = moving; // the region grows a ring every few rounds that don't settle it
-        if (round % 3 == 2)
+        if (round % 3 == 2 && round < 9)
             for (uint32_t v = 0; v < nv; ++v)
                 if (moving[v]) for (uint32_t w : nbr[v]) grown[w] = 1;
         moving = grown;
         for (int it = 0; it < 4; ++it) {
             std::vector<vec3> next = m.positions;
             for (uint32_t v = 0; v < nv; ++v) {
-                if (!moving[v] || nbr[v].empty()) continue;
+                if (!moving[v] || pinned[v] || nbr[v].empty()) continue;
                 vec3 c(0.0f);
                 for (uint32_t w : nbr[v]) c += m.positions[w];
                 next[v] = c / float(nbr[v].size());
@@ -1826,7 +1864,7 @@ size_t unfoldCorners(Mesh& m) {
             m.positions = std::move(next);
         }
         std::vector<uint8_t> more(nv, 0);
-        left = folds(&more);
+        left = folds(more);
         for (uint32_t v = 0; v < nv; ++v) moving[v] |= more[v];
     }
     return left;
@@ -1881,6 +1919,7 @@ bool fuseOverlappingPieces(const Mesh& source, int targetQuads, bool keepGroups,
             const glm::uvec3 tri = source.triangles[t];
             for (int k = 0; k < 3; ++k) {
                 const vec3 p = source.positions[tri[k]], q = source.positions[tri[(k + 1) % 3]];
+                if (p == q) continue;
                 SurfaceHit hit;
                 if (tb.raycast(p, q - p, 1.0f, hit)) return true;
             }
@@ -2029,7 +2068,9 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             const bool ok = qremesh(fused, rest, out, error, [&](float f) { return !progress || progress(0.2f + 0.8f * f); },
                                     &fusedStats);
             if (ok) {
-                unfoldCorners(out);
+                TriangleBVH surface;
+                surface.build(fused.positions, fused.triangles);
+                unfoldCorners(out, surface, glm::length(fused.bounds().extent()));
                 out.recomputeAllNormals();
             }
             fusedStats.fusedPieces = count;

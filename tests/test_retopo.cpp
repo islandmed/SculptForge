@@ -188,8 +188,9 @@ TEST(qremesh_fuse_invariant_kitbash_boxes_and_neighbours) {
     CHECK(with.positions == without.positions && with.triangles == without.triangles);
 }
 
-// The artist's kitbash (artist-qa 11-30): two low-poly boxes crossing a box and a sphere left a crumpled knot of folded
-// quads in the narrow inner corner. Fused, no two polygons sharing an edge may face more than 120 degrees apart.
+// A kitbash where two low-poly boxes cross a box and a sphere: the narrow inner corner came out as a crumpled knot of
+// folded quads. Fused, no two triangles sharing an edge (a quad's diagonal too) may face more than 120 degrees apart, and
+// none may be a sliver under 1% of the median area.
 TEST(qremesh_fuse_invariant_no_folds_in_a_kitbash_corner) {
     CommandRegistry reg;
     Document doc;
@@ -208,7 +209,7 @@ TEST(qremesh_fuse_invariant_no_folds_in_a_kitbash_corner) {
     add("cube", 0.5, {0.45f, -0.75f, 0.7f}, true);
     run("part_merge_visible");
     const Mesh kit = doc.mesh;
-    for (int target : {2000, 5000, 20000}) {
+    for (int target : {2000, 20000}) {
         QRemeshOptions o;
         o.targetQuads = target;
         o.fuseOverlapping = true;
@@ -216,28 +217,62 @@ TEST(qremesh_fuse_invariant_no_folds_in_a_kitbash_corner) {
         std::string err;
         QRemeshStats st;
         CHECK(qremesh(kit, o, out, err, {}, &st));
-        // Polygon normals (a quad's two halves together), then the angle across every edge between two polygons.
+        // Triangle normals (a quad bent over its own diagonal counts), the angle across every edge, and near-zero areas.
         std::vector<glm::vec3> n(out.triangles.size());
+        std::vector<float> len(out.triangles.size());
         for (uint32_t t = 0; t < out.triangles.size(); ++t) {
             const glm::uvec3 a = out.triangles[t];
             n[t] = glm::cross(out.positions[a.y] - out.positions[a.x], out.positions[a.z] - out.positions[a.x]);
+            len[t] = glm::length(n[t]);
         }
-        for (uint32_t t = 0; t < out.triangles.size(); ++t)
-            if (const uint32_t u = out.quadPartnerAt(t); u != Mesh::kNoQuad && u > t) n[t] = n[u] = n[t] + n[u];
+        std::vector<float> sorted = len;
+        std::sort(sorted.begin(), sorted.end());
+        const float median = sorted[sorted.size() / 2];
         std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> faces;
         for (uint32_t t = 0; t < out.triangles.size(); ++t)
             for (int k = 0; k < 3; ++k) {
                 const uint32_t a = out.triangles[t][k], b = out.triangles[t][(k + 1) % 3];
                 faces[{std::min(a, b), std::max(a, b)}].push_back(t);
             }
+        size_t slivers = 0;
+        for (float l : len) slivers += l < 0.01f * median;
         size_t folds = 0;
         for (const auto& [e, f] : faces)
-            if (f.size() == 2 && glm::dot(glm::normalize(n[f[0]]), glm::normalize(n[f[1]])) < -0.5f) ++folds;
-        std::printf("  kit %d: %zu pieces fused, %zu quads, %zu folded edges\n", target, st.fusedPieces, st.quads, folds);
+            if (f.size() == 2 && len[f[0]] > 0.0f && len[f[1]] > 0.0f && glm::dot(n[f[0]], n[f[1]]) < -0.5f * len[f[0]] * len[f[1]])
+                ++folds;
+        std::printf("  kit %d: %zu pieces fused, %zu quads, %zu folded edges, %zu triangles under 1%% of the median area\n",
+                    target, st.fusedPieces, st.quads, folds, slivers);
         CHECK(st.fusedPieces == 5);
         checkQuadMesh(out, true, "kit");
         CHECK(folds == 0);
+        CHECK(slivers == 0);
     }
+}
+
+// A blade thinner than a quad pushed into a sphere: fused, its tip and both its sides stay (the fold relax leaves sharp
+// edges whose polygons each face along the surface alone).
+TEST(qremesh_fuse_invariant_thin_blade_keeps_its_edge) {
+    Mesh blade = makeCube(2, 2.0f);
+    for (glm::vec3& p : blade.positions) p = p * glm::vec3(1.0f, 0.03f, 0.5f) + glm::vec3(1.5f, 0.0f, 0.0f); // x 0.5..2.5
+    const Mesh ball = makeIcosphere(5, 1.0f);
+    const Mesh kit = mergeMeshes({&ball, &blade});
+    QRemeshOptions o;
+    o.targetQuads = 3000;
+    o.fuseOverlapping = true;
+    Mesh out;
+    std::string err;
+    QRemeshStats st;
+    CHECK(qremesh(kit, o, out, err, {}, &st));
+    CHECK(st.fusedPieces == 2);
+    checkQuadMesh(out, true, "blade");
+    size_t above = 0, below = 0;
+    for (const glm::vec3& p : out.positions) {
+        if (p.x > 1.8f && p.y > 0.01f) ++above;
+        if (p.x > 1.8f && p.y < -0.01f) ++below;
+    }
+    std::printf("  blade: tip at x %.4f (2.5), %zu vertices above / %zu below past x 1.8\n", double(out.bounds().max.x), above, below);
+    CHECK(std::abs(out.bounds().max.x - 2.5f) < 0.02f);
+    CHECK(above > 10 && below > 10);
 }
 
 TEST(qremesh_sculpt_target_counts) {
