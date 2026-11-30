@@ -4,6 +4,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/PrimitiveBuild.h"
 #include "core/Primitives.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -17,122 +18,11 @@ namespace sf {
 
 namespace {
 
-constexpr float kTau = 2.0f * std::numbers::pi_v<float>;
+using primitive_detail::kDown;
+using primitive_detail::kTau;
+using primitive_detail::kUp;
+using primitive_detail::Lathe;
 constexpr size_t kHistoryMax = 32; // specs kept per Part (undo walks back through them)
-
-// Builds a mesh of rings around +Y: shared indices, quads as pairs, every face wound to face `outward`.
-struct Lathe {
-    Mesh m;
-
-    uint32_t point(const glm::vec3& p) {
-        m.positions.push_back(p);
-        return uint32_t(m.positions.size() - 1);
-    }
-    // n vertices on the circle of `radius` at height y; returns the first index.
-    uint32_t ring(int n, float radius, float y) {
-        const uint32_t first = uint32_t(m.positions.size());
-        for (int i = 0; i < n; ++i) {
-            const float a = kTau * float(i) / float(n);
-            m.positions.push_back({radius * std::cos(a), y, -radius * std::sin(a)});
-        }
-        return first;
-    }
-    void tri(uint32_t a, uint32_t b, uint32_t c, uint32_t group, const glm::vec3& outward) {
-        const glm::vec3 n = glm::cross(m.positions[b] - m.positions[a], m.positions[c] - m.positions[a]);
-        if (glm::dot(n, outward) < 0.0f) std::swap(b, c);
-        m.triangles.push_back({a, b, c});
-        m.facegroups.push_back(group);
-    }
-    // The quad a b c d (around its edge), split on a-c, wound to face `outward`.
-    void quad(uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t group, const glm::vec3& outward) {
-        const glm::vec3 n = glm::cross(m.positions[c] - m.positions[a], m.positions[d] - m.positions[b]);
-        if (glm::dot(n, outward) < 0.0f) std::swap(b, d);
-        const uint32_t t = uint32_t(m.triangles.size());
-        m.triangles.push_back({a, b, c});
-        m.triangles.push_back({a, c, d});
-        m.facegroups.push_back(group);
-        m.facegroups.push_back(group);
-        m.pairQuad(t, t + 1);
-    }
-    glm::vec3 radial(uint32_t v) const { return glm::normalize(glm::vec3(m.positions[v].x, 0.0f, m.positions[v].z) + glm::vec3(1e-9f, 0.0f, 0.0f)); }
-    // Quads between two rings of n (the side of a shape), facing out from the axis (or in, for a pipe's inside).
-    void join(uint32_t ra, uint32_t rb, int n, uint32_t group, bool inward = false) {
-        for (int i = 0; i < n; ++i) {
-            const uint32_t i1 = uint32_t((i + 1) % n);
-            const glm::vec3 out = (inward ? -1.0f : 1.0f) * radial(ra + uint32_t(i));
-            quad(ra + uint32_t(i), ra + i1, rb + i1, rb + uint32_t(i), group, out);
-        }
-    }
-    // A fan from ring `r` to the point `c`, facing `outward` (a pole, or the centre of a cap).
-    void fan(uint32_t r, int n, uint32_t c, uint32_t group, const glm::vec3& outward) {
-        for (int i = 0; i < n; ++i) tri(c, r + uint32_t(i), r + uint32_t((i + 1) % n), group, outward);
-    }
-    // A flat cap on ring `rim` (n vertices at `radius`, height y) facing `up` (+Y or -Y): `caps` rings (1 = a fan
-    // only), or an all-quad grid (n a multiple of 4).
-    void cap(uint32_t rim, int n, float radius, float y, int caps, bool grid, uint32_t group, const glm::vec3& up) {
-        if (caps <= 0) return;
-        if (grid && n % 4 == 0 && n >= 4) {
-            gridCap(rim, n, radius, y, group, up);
-            return;
-        }
-        uint32_t outer = rim;
-        for (int k = caps - 1; k >= 1; --k) {
-            const uint32_t inner = ring(n, radius * float(k) / float(caps), y);
-            for (int i = 0; i < n; ++i) {
-                const uint32_t i1 = uint32_t((i + 1) % n);
-                quad(outer + uint32_t(i), outer + i1, inner + i1, inner + uint32_t(i), group, up);
-            }
-            outer = inner;
-        }
-        fan(outer, n, point({0.0f, y, 0.0f}), group, up);
-    }
-    // The grid cap: a (k+1)^2 grid on the square, its boundary the rim's n = 4k vertices (shared, so the cap is
-    // welded to the side), every inner point on the circle of its square's "radius", at the angle of its place
-    // along that square's perimeter. All quads, no pole.
-    void gridCap(uint32_t rim, int n, float radius, float y, uint32_t group, const glm::vec3& up) {
-        const int k = n / 4;
-        // Perimeter index (0..n) of the boundary point (u, v) in grid steps, counter to the rim's order where needed
-        // (the rim runs with increasing angle; the perimeter does too: side u=+1 up, v=+1 leftwards, u=-1 down, v=-1 right).
-        auto perimeter = [k](float u, float v) -> float { // (u, v) on the square's boundary, by its biggest coordinate
-            const float au = std::abs(u), av = std::abs(v);
-            if (u >= av) return (std::clamp(v, -1.0f, 1.0f) + 1.0f) * 0.5f * float(k);
-            if (v >= au) return float(k) + (1.0f - std::clamp(u, -1.0f, 1.0f)) * 0.5f * float(k);
-            if (-u >= av) return 2.0f * float(k) + (1.0f - std::clamp(v, -1.0f, 1.0f)) * 0.5f * float(k);
-            return 3.0f * float(k) + (std::clamp(u, -1.0f, 1.0f) + 1.0f) * 0.5f * float(k);
-        };
-        // The rim's vertex i sits at angle i / n of a turn (the ring's x = cos, z = -sin): the perimeter angle
-        // places inner points the same way, so the boundary matches the ring exactly.
-        auto at = [&](float s, float t) {
-            const float a = kTau * t / float(n);
-            return glm::vec3(s * radius * std::cos(a), y, -s * radius * std::sin(a));
-        };
-        std::vector<uint32_t> idx(size_t((k + 1) * (k + 1)));
-        for (int j = 0; j <= k; ++j)
-            for (int i = 0; i <= k; ++i) {
-                const float u = 2.0f * float(i) / float(k) - 1.0f, v = 2.0f * float(j) / float(k) - 1.0f;
-                const float s = std::max(std::abs(u), std::abs(v));
-                uint32_t id;
-                if (s >= 1.0f - 1e-6f) id = rim + uint32_t(std::lround(perimeter(u, v))) % uint32_t(n);
-                else if (s < 1e-6f) id = point({0.0f, y, 0.0f});
-                else id = point(at(s, perimeter(u / s, v / s)));
-                idx[size_t(j * (k + 1) + i)] = id;
-            }
-        for (int j = 0; j < k; ++j)
-            for (int i = 0; i < k; ++i) {
-                const uint32_t a = idx[size_t(j * (k + 1) + i)], b = idx[size_t(j * (k + 1) + i + 1)];
-                const uint32_t c = idx[size_t((j + 1) * (k + 1) + i + 1)], d = idx[size_t((j + 1) * (k + 1) + i)];
-                quad(a, b, c, d, group, up);
-            }
-    }
-    Mesh finish() {
-        if (m.hasQuads()) m.quadPartners.resize(m.triangles.size(), Mesh::kNoQuad);
-        m.rebuildTopology();
-        m.recomputeAllNormals();
-        return std::move(m);
-    }
-};
-
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f), kDown(0.0f, -1.0f, 0.0f);
 
 Mesh lathe(const PrimitiveSpec& s) {
     Lathe L;
@@ -228,14 +118,26 @@ Mesh torus(const PrimitiveSpec& s) {
 
 bool PrimitiveSpec::operator==(const PrimitiveSpec& o) const {
     return type == o.type && size == o.size && segments == o.segments && rings == o.rings && caps == o.caps &&
-           quadCaps == o.quadCaps && radius == o.radius && radius2 == o.radius2 && height == o.height && axis == o.axis &&
-           placement == o.placement;
+           quadCaps == o.quadCaps && radius == o.radius && radius2 == o.radius2 && height == o.height && count == o.count &&
+           count2 == o.count2 && amount == o.amount && axis == o.axis && placement == o.placement;
 }
 
 const std::vector<std::string>& primitiveTypes() {
-    static const std::vector<std::string> types{"sphere",  "cube",    "plane",   "cylinder", "cone",
-                                                "torus",   "capsule", "pipe",    "icosphere", "quadsphere"};
+    static const std::vector<std::string> types = [] {
+        std::vector<std::string> t{"sphere", "cube", "plane", "cylinder", "cone", "torus", "capsule", "pipe", "icosphere", "quadsphere"};
+        for (const PrimitiveGroup& g : primitive_detail::packGroups()) t.insert(t.end(), g.types.begin(), g.types.end());
+        return t;
+    }();
     return types;
+}
+
+const std::vector<PrimitiveGroup>& primitiveGroups() {
+    static const std::vector<PrimitiveGroup> groups = [] {
+        std::vector<PrimitiveGroup> g{{"", {"sphere", "cube", "plane", "cylinder", "cone", "torus", "capsule", "pipe", "icosphere", "quadsphere"}}};
+        for (PrimitiveGroup& pack : primitive_detail::packGroups()) g.push_back(std::move(pack));
+        return g;
+    }();
+    return groups;
 }
 
 bool isPrimitiveType(const std::string& type) {
@@ -254,12 +156,16 @@ const char* primitiveLabel(const std::string& type) {
     if (type == "pipe") return "Pipe";
     if (type == "icosphere") return "Icosphere";
     if (type == "quadsphere") return "Quad Sphere";
-    return "Primitive";
+    return primitive_detail::packLabel(type);
 }
 
 PrimitiveSpec primitiveDefaults(const std::string& type, bool lowPoly) {
     PrimitiveSpec s;
     s.type = type;
+    if (primitive_detail::isPackType(type)) {
+        primitive_detail::packDefaults(s, lowPoly);
+        return s;
+    }
     // Classic: exactly the meshes Append has made since #31 (segments, cap rings and side rings as before).
     if (type == "sphere") s.segments = lowPoly ? 2 : 5;
     else if (type == "icosphere") s.segments = lowPoly ? 1 : 3;
@@ -300,6 +206,16 @@ PrimitiveSpec primitiveDefaults(const std::string& type, bool lowPoly) {
 void clampPrimitiveSpec(PrimitiveSpec& s) {
     if (!isPrimitiveType(s.type)) s.type = "cylinder";
     if (!std::isfinite(s.size) || s.size <= 0.0f) s.size = 1.0f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(s.placement[c][r])) s.placement = glm::mat4(1.0f);
+    s.axis = std::clamp(s.axis, 0, 2);
+    if (primitive_detail::isPackType(s.type)) {
+        primitive_detail::clampPack(s);
+        return;
+    }
+    s.count = s.count2 = 0; // (the first ten have none of the pack's settings)
+    s.amount = 0.0f;
     const bool sphere = s.type == "sphere" || s.type == "icosphere";
     const bool cells = s.type == "cube" || s.type == "plane" || s.type == "quadsphere";
     s.segments = sphere ? std::clamp(s.segments, 0, 6) : cells ? std::clamp(s.segments, 1, 512) : std::clamp(s.segments, 3, 256);
@@ -310,7 +226,6 @@ void clampPrimitiveSpec(PrimitiveSpec& s) {
     s.radius = std::clamp(fin(s.radius, 0.6f), 0.02f, 1.0f);
     s.radius2 = std::clamp(fin(s.radius2, 0.0f), 0.0f, 1.0f);
     s.height = std::clamp(fin(s.height, 1.0f), 0.02f, 1.0f);
-    s.axis = std::clamp(s.axis, 0, 2);
     if (s.type == "cone") s.radius2 = std::min(s.radius2, s.radius);
     if (s.type == "pipe") s.radius2 = std::clamp(s.radius2, 0.02f, std::max(0.02f, s.radius - 0.02f));
     if (s.type == "torus") {
@@ -321,18 +236,24 @@ void clampPrimitiveSpec(PrimitiveSpec& s) {
             s.radius = 1.0f - s.radius2;
         }
     }
-    for (int c = 0; c < 4; ++c)
-        for (int r = 0; r < 4; ++r)
-            if (!std::isfinite(s.placement[c][r])) s.placement = glm::mat4(1.0f);
 }
 
 PrimitiveControls primitiveControls(const std::string& type) {
+    if (primitive_detail::isPackType(type)) return primitive_detail::packControls(type);
     PrimitiveControls c;
-    if (type == "sphere" || type == "icosphere") c.segmentsLabel = "Subdivisions %d";
-    else if (type == "cube" || type == "plane" || type == "quadsphere") c.segmentsLabel = "Cells %d";
+    if (type == "sphere" || type == "icosphere") {
+        c.segmentsLabel = "Subdivisions %d";
+        c.segmentsMin = 0;
+        c.segmentsMax = 6;
+    } else if (type == "cube" || type == "plane" || type == "quadsphere") {
+        c.segmentsLabel = "Cells %d";
+        c.segmentsMin = 1;
+        c.segmentsMax = 256;
+    }
+    if (type == "torus") c.ringsMin = 3;
     if (type == "cylinder" || type == "cone" || type == "pipe") {
         c.rings = c.radius = c.height = c.axis = true;
-        c.caps = type != "pipe";
+        c.caps = c.quadCaps = type != "pipe";
         c.radius2 = type != "cylinder";
         c.radius2Label = type == "pipe" ? "Inner radius %.2f" : "Top radius %.2f";
     } else if (type == "capsule") {
@@ -355,6 +276,7 @@ Mesh makePrimitive(const PrimitiveSpec& given) {
     else if (s.type == "cube") m = makeCube(s.segments, s.size);
     else if (s.type == "plane") m = makePlane(s.segments, s.size);
     else if (s.type == "torus") m = torus(s);
+    else if (primitive_detail::isPackType(s.type)) m = primitive_detail::makePack(s);
     else m = lathe(s);
     // The axis: +Y turned onto +X or +Z (a quarter turn about Z or X), then the placement.
     glm::mat4 xf = s.placement;
@@ -378,6 +300,10 @@ Json primitiveSpecJson(const PrimitiveSpec& s) {
     j.set("radius", double(s.radius));
     j.set("radius2", double(s.radius2));
     j.set("height", double(s.height));
+    const PrimitiveControls c = primitiveControls(s.type); // (the pack's own settings: only the kinds that have them)
+    if (c.count) j.set("count", double(s.count));
+    if (c.count2) j.set("count2", double(s.count2));
+    if (c.amount) j.set("amount", double(s.amount));
     if (s.axis != 1) j.set("axis", std::string(s.axis == 0 ? "x" : "z"));
     if (s.placement != glm::mat4(1.0f)) {
         Json p = Json::array();
@@ -390,8 +316,7 @@ Json primitiveSpecJson(const PrimitiveSpec& s) {
 
 bool primitiveSpecFromJson(const Json& j, PrimitiveSpec& out) {
     if (!j.isObject() || !j["type"].isString() || !isPrimitiveType(j["type"].asString())) return false;
-    PrimitiveSpec s;
-    s.type = j["type"].asString();
+    PrimitiveSpec s = primitiveDefaults(j["type"].asString(), false);
     s.size = float(j["size"].asNumber(1.0));
     s.segments = int(j["segments"].asNumber(s.segments));
     s.rings = int(j["rings"].asNumber(s.rings));
@@ -400,6 +325,9 @@ bool primitiveSpecFromJson(const Json& j, PrimitiveSpec& out) {
     s.radius = float(j["radius"].asNumber(s.radius));
     s.radius2 = float(j["radius2"].asNumber(s.radius2));
     s.height = float(j["height"].asNumber(s.height));
+    s.count = int(j["count"].asNumber(s.count));
+    s.count2 = int(j["count2"].asNumber(s.count2));
+    s.amount = float(j["amount"].asNumber(s.amount));
     if (j["axis"].isString()) s.axis = j["axis"].asString() == "x" ? 0 : j["axis"].asString() == "z" ? 2 : 1;
     if (const Json& p = j["placement"]; p.isArray() && p.size() == 16) {
         size_t k = 0;
@@ -466,6 +394,9 @@ void registerPrimitiveCommands(CommandRegistry& reg) {
               {"radius", T::Number, "As a fraction of half the size (0.02-1).", false},
               {"radius2", T::Number, "Cone: top radius (0 = a point); torus: tube radius; pipe: inner radius.", false},
               {"height", T::Number, "As a fraction of the size (0.02-1).", false},
+              {"count", T::Number, "The shape pack's whole number: bevel steps (rounded box, rounded cylinder), sides (prism), points (star), teeth (gear), turns (threaded rod, coil), steps (stairs), loops (knot).", false},
+              {"count2", T::Number, "Knot: twists (times through the hole).", false},
+              {"amount", T::Number, "The shape pack's fraction: bevel, top size (tapered box), taper (egg), wall (bowl), tooth or thread depth, legs (arch), thickness (I-beam, L-beam, U-channel).", false},
               {"axis", T::String, "The shape's axis: y (up, the default), x or z.", false},
               {"preset", T::String, "'lowpoly' (the Polygon-mode cage) or 'dense' (the Classic sculpting mesh): every setting at once.", false},
               {"info", T::Bool, "Only report the settings (and whether they still apply).", false}},
@@ -491,6 +422,20 @@ void registerPrimitiveCommands(CommandRegistry& reg) {
                          std::snprintf(buf, sizeof buf, ", height %.2f", double(s.height));
                          out += buf;
                      }
+                     auto setting = [&](bool on, const char* label, double v) { // the pack's own, by their panel names
+                         if (!on) return;
+                         std::snprintf(buf, sizeof buf, label, v);
+                         out += ", " + std::string(buf);
+                     };
+                     if (c.count) {
+                         std::snprintf(buf, sizeof buf, c.countLabel, s.count);
+                         out += ", " + std::string(buf);
+                     }
+                     if (c.count2) {
+                         std::snprintf(buf, sizeof buf, c.count2Label, s.count2);
+                         out += ", " + std::string(buf);
+                     }
+                     setting(c.amount, c.amountLabel, double(s.amount));
                      if (c.axis && s.axis != 1) out += std::string(", axis ") + (s.axis == 0 ? "x" : "z");
                      return out;
                  };
@@ -516,6 +461,9 @@ void registerPrimitiveCommands(CommandRegistry& reg) {
                  if (a.contains("radius")) s.radius = float(argNumber(a, "radius", s.radius));
                  if (a.contains("radius2")) s.radius2 = float(argNumber(a, "radius2", s.radius2));
                  if (a.contains("height")) s.height = float(argNumber(a, "height", s.height));
+                 if (a.contains("count")) s.count = int(std::lround(argNumber(a, "count", s.count)));
+                 if (a.contains("count2")) s.count2 = int(std::lround(argNumber(a, "count2", s.count2)));
+                 if (a.contains("amount")) s.amount = float(argNumber(a, "amount", s.amount));
                  if (a.contains("axis")) {
                      const std::string ax = argString(a, "axis", "y");
                      if (ax != "x" && ax != "y" && ax != "z") return {false, "axis must be x, y or z"};
