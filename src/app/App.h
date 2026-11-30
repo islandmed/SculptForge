@@ -2765,6 +2765,28 @@ private:
     bool weldMaskedOnly_ = false;  // Masked only: only masked points merge (foirgairwolf on Discord)
     size_t weldCount_ = 0;
     std::vector<glm::vec3> weldPoints_; // a sample (<= 20000) of the points that would merge, for the preview
+    // On a big Part the count runs on a worker (a pass over every point took ~100 ms of a frame per 650k points after each
+    // stroke while Tool > Geometry was open) and starts once the Part has been still for a moment; its result is taken
+    // only if the Part, distance and Masked only are still what it counted.
+    struct WeldCountResult {
+        size_t count = 0;
+        std::vector<glm::vec3> points;
+    };
+    struct WeldCountJob {
+        std::future<void> done;
+        std::shared_ptr<WeldCountResult> result;
+        uint64_t key = 0;
+        float distance = 0.0f;
+        bool maskedOnly = false;
+    };
+    std::unique_ptr<WeldCountJob> weldJob_;
+    uint64_t weldSeenKey_ = 0;  // the key the Part had when last drawn, and when it last changed (ImGui time)
+    double weldSeenAt_ = -1e9;
+    uint64_t weldDiagKey_ = ~0ull; // the Part's size (Merge's slider range) measured once per mesh revision, not per frame
+    float weldDiag_ = 1.0f;
+    uint64_t polygonKey_ = ~0ull;  // Quad Remesh's polygon count, counted once per mesh revision
+    size_t polygons_ = 0;
+    size_t polygonCount();
     MeshReport meshReport_;
     std::string meshFixLeft_; // what the last Fix couldn't do, and why (its status after "Left: "); cleared by a check
     uint64_t meshReportKey_ = 0; // 0 = not checked yet
