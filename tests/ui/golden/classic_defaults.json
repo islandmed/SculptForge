@@ -139,6 +139,7 @@
       "view.facegroups",
       "view.mask",
       "view.vertexpaint",
+      "view.micro",
       "view.flat_shading",
       "sep",
       "part.solo",

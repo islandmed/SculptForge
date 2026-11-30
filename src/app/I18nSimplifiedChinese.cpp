@@ -6174,6 +6174,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "该密钥的日期在今天之后：请检查这台电脑的日期。"},
     {"Cyclops by fxrtst",
      "独眼巨人（作者：fxrtst）"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "显示或隐藏 Micro 细节：关闭时绘制其下的表面，在大型层级上更快。Micro 层级隐藏时，无法在其上落笔；层级本身会保留。"},
 };
 
 } // namespace

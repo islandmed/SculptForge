@@ -700,6 +700,8 @@ void App::registerShellActions() {
          "with the project.",
          "Render", "Alt+L", "set_unlit", [this] { runCommand("set_unlit", {}); },
          [this] { return renderSettings_.unlit; }, nullptr});
+    flag("view.micro", "Micro", ICON_LC_MICROSCOPE, "Render", "", &renderSettings_.showMicro,
+         "Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.");
     flag("view.vertexpaint", "Paint", ICON_LC_PALETTE, "Render", "", &renderSettings_.showVertexPaint,
          "Show vertex paint colours (off: plain material).");
     // Shading (Material palette, Tool > Viewport Look): the scene's, and the active Part's own.
@@ -3156,6 +3158,7 @@ bool App::shelfItemShown(int shelf, const std::string& item) const {
         return it == pinnedControls_.end() || !it->second.missing;
     }
     if (item == "view.splats") return !doc_.splats.empty(); // only when there's a capture
+    if (item == "view.micro") return doc_.mesh.micro != nullptr; // only on a Part with a micro level
     if (item == "draw.paint_vertex" || item == "draw.paint_texture") return hasTexture(doc_.mesh); // paint target
     if (item == "draw.new_texture") return !hasTexture(doc_.mesh) && (paintMode_ || paintRgb_ || autoUv_); // start one
     if (item == "widget.dyntopo_detail") return doc_.sculptor.dyntopo.enabled; // with Dynamic on

@@ -3070,6 +3070,11 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
+        status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
+        drag_ = Drag::Orbit;
+        return;
+    }
     refreshSymmetryPivot(); // (local symmetry: the active Part's centre as the stroke starts)
     strokeBrush_ = activeBrush();
     strokeSlot_ = heldSlot(); // a Shift / Ctrl brush: its own Intensity (ModifierBrush.cpp)
@@ -3998,6 +4003,7 @@ void App::syncScene() {
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
     }

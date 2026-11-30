@@ -7652,6 +7652,8 @@ constexpr Entry kFrench[] = {
      "Cette clé est datée d'après aujourd'hui : vérifiez la date de cet ordinateur."},
     {"Cyclops by fxrtst",
      "Cyclope par fxrtst"},
+    {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
+     "Affiche ou masque le détail micro : désactivé, la surface en dessous est dessinée, plus rapide sur un grand niveau. Les coups de pinceau sur un niveau micro attendent tant qu'il est masqué ; le niveau est conservé."},
 };
 
 } // namespace

@@ -70,6 +70,7 @@ struct RenderSettings {
     bool showFaceGroups = false; // colour each face group (see face groupColor)
     int litsphere = defaultLitSphere(); // built-in Lit Sphere material (core/Lit Sphere.h), Soft Clay; -1 = studio clay lighting
     bool showMesh = true;
+    bool showMicro = true;      // a micro level is drawn (off: the base surface under it; strokes on it wait, App::beginStroke)
     bool showSplats = true;
     float splatOpacity = 1.0f; // global fade for using a capture as reference
     bool splatViewColor = true; // splats' view-dependent colour (SH degree >= 1); else their plain colour
@@ -190,6 +191,7 @@ struct SceneMesh {
                             // outlining the triangles, quad diagonals included, until they are)
     bool flat = false;      // flat shading: each triangle shows its own face normal (faceted)
     bool pbr = false;       // the view shades PBR: upload the texture's material channels and their tangents
+    bool hideMicro = false; // draw the base surface, not the micro level on it (RenderSettings::showMicro)
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
 };
@@ -653,7 +655,8 @@ private:
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
-    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false);
+    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false,
+              bool hideMicro = false);
     void uploadVertices(MeshSlot& s, const Mesh& mesh, bool full);
     // `computed`: the bounds are already current (only the totals are left).
     void updateBounds(MeshSlot& s, const Mesh& mesh, bool all, bool computed = false);
