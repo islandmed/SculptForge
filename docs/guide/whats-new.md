@@ -14,6 +14,7 @@ highlight: Six new interface languages: Italian, Brazilian Portuguese, French, G
 highlight: Slow pen and finger drags on sliders, the light ball and colour pickers work again
 highlight: Mirror can flip every visible Part together, and Transform with symmetry moves each side on its own
 highlight: No GitHub? A member key from the welcome mail turns membership asks off
+highlight: French and German interface
 title: Six new languages
 line: Edit > Preferences > Interface > Language now has Italian, Brazilian Portuguese, French, German, Russian and Korean. They are machine translations: native speakers are welcome to suggest better words in #testers on Discord or in an issue.
 action: guide:interface.md
@@ -35,6 +36,17 @@ action: guide:support.md
 - **Blender add-on**: Carry seams and UV maps keeps an object's seams and other UV maps when SculptForge remeshes it.
 - **Fixed**: quitting during a network request no longer crashes, and a faint cavity seam along cluster borders after a
   stroke is gone. Damaged PNG, PLY splat, USDZ and project files open safely.
+- **Masking guide**: how to get a harder mask edge (lower Falloff, lasso or Sharpen), and that X symmetry mirrors mask
+  strokes.
+- **French and German**: the whole interface in **Français** and **Deutsch**, from **Edit > Preferences > Interface >
+  Language**; computers set to French or German start in it. A machine translation, native review welcome.
+- **Russian and Korean**: **Edit > Preferences > Interface > Language** has two more languages, machine translations
+  that native speakers are welcome to review. A computer set to Russian or Korean starts in them.
+- A membership appeal opens each time you start SculptForge (one click closes it; members never see it).
+- No GitHub? Paste the member key from your welcome mail and membership asks stop for good.
+- **Carry seams and UV maps** (Blender add-on): keep an object's seams and other UV maps when SculptForge remeshes it.
+- **Italiano and Português (Brasil)**: **Edit > Preferences > Interface > Language** has two more languages, machine
+  translations that native speakers are welcome to review. A computer set to Italian or Portuguese starts in them.
 
 ## Version 0.14.5
 
