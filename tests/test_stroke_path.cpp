@@ -196,6 +196,13 @@ TEST(stroke_backlog_keeps_a_heavy_brush_near_the_pointer) {
     CHECK(strokeBacklogLimit(0.0001, -1, 0.05, 4, 0.15) == 500);
     CHECK(strokeBacklogLimit(0.0, -1, 0.05, 4, 0.15) == 4);
     CHECK(strokeBacklogLimit(0.2, -1, 0.05, 4, 0.15) == 1);    // slower still: one
+    // The floor tier's 25 ms (HardwareTier strokeBacklogMs): half the work waits, but a large brush keeps the dabs it had
+    // at 50 ms (its time floor of 1-4 decides, not the budget), and a cheap dab still keeps hundreds.
+    for (double dab : {0.012, 0.02, 0.04, 0.07, 0.2})
+        CHECK(strokeBacklogLimit(dab, -1, 0.025, 4, 0.15) == strokeBacklogLimit(dab, -1, 0.05, 4, 0.15));
+    CHECK(strokeBacklogLimit(0.0001, -1, 0.025, 4, 0.15) == 250);
+    CHECK(strokeBacklogLimit(0.003, -1, 0.025, 4, 0.15) == 8);  // a 25 px dab on a 112M scan: 8 waiting, as SF_STROKE_BACKLOG=8
+    CHECK(strokeBacklogLimit(0.003, -1, 0.05, 4, 0.15) == 16);
     // Thinned to the limit, the newest dab stays.
     DabQueue q;
     for (int i = 0; i < 30; ++i) q.push(PathDab{float(i), 0.0f, 1.0f});

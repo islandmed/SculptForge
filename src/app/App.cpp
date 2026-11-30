@@ -1071,7 +1071,6 @@ constexpr int kCaretTickMs = 530;      // a text field has the keyboard: redraw 
 constexpr double kAfterChangeSeconds = 0.25; // a poller changed something: draw for this long
 constexpr double kStrokeBudgetSeconds = 0.010; // a frame's share of placing a stroke's dabs; the rest waits for the next
 constexpr float kRightClickSlop = 4.0f;        // pixels a right press may move and still be a click (#22)
-constexpr double kStrokeBacklogSeconds = 0.05; // queued dabs beyond this much work are thinned (strokeTo)
 constexpr size_t kStrokeBacklogMinDabs = 4;    // ... but never fewer dabs than this waiting
 constexpr double kStrokeBacklogFloorSeconds = 0.15; // ... unless that is more than this much work (at least one)
 
@@ -3327,7 +3326,7 @@ void App::strokeTo(float x, float y) {
     lastStrokePressure_ = p1;
     if (interactiveStrokes_) {
         // Too far behind the pointer: place every second waiting dab only (a wider spacing under load). The limit
-        // is in time, not dabs: what the last dabs cost says how many are kStrokeBacklogSeconds of work, and never
+        // is in time, not dabs: what the last dabs cost says how many are the tier's strokeBacklogMs of work, and never
         // fewer than kStrokeBacklogMinDabs. A light mesh places hundreds of dabs a frame, so a small brush moved
         // fast keeps its spacing (several input samples arrive before each frame); on a heavy mesh the brush stays
         // near the pointer (a floor of 24 dabs was a second of work behind it at 21M triangles, and releasing
@@ -3341,7 +3340,9 @@ void App::strokeTo(float x, float y) {
             const char* env = std::getenv("SF_BACKLOG_FLOOR_MS");
             return env && *env ? std::max(0.0, std::strtod(env, nullptr)) / 1000.0 : kStrokeBacklogFloorSeconds;
         }();
-        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, kStrokeBacklogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+        // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS)
+        const double backlogSeconds = currentTierConfig().budgets.strokeBacklogMs / 1000.0;
+        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
