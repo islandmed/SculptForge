@@ -343,9 +343,22 @@ def segment_distance(points, a, b):
     return np.linalg.norm(points[:, None] - (a[None] + t[:, :, None] * d[None]), axis=2).min(1)
 
 
+def uv_border_edges(me, layer):
+    """Indices of the edges that are borders of the UV islands of `layer` (a seam as an unwrap leaves it)."""
+    nl = len(me.loops)
+    starts = arr(me.polygons, "loop_start", 1, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)
+    loop_vert = arr(me.loops, "vertex_index", 1, np.int32)
+    loop_edge = arr(me.loops, "edge_index", 1, np.int32)
+    l1, l2 = exchange.edge_pairs(loop_edge)
+    joined = exchange.uv_continuous(l1, l2, loop_vert, exchange.next_loop(starts, totals), arr(layer.data, "uv", 2).astype(np.float32), 1e-5)
+    return loop_edge[l1[~joined]]
+
+
 def make_carry():
-    """A rotated, scaled cube with seams on seven edges and a second UV map (the planar projection of its position,
-    so every corner's right value is known); the first UV map stays the active one."""
+    """A rotated, scaled cube whose seams are the borders of its (cross-layout) UV map, as an unwrap leaves them, and a
+    second UV map (the planar projection of its position, so every corner's right value is known); the first UV map
+    stays the active one."""
     for obj in [o for o in bpy.data.objects if o.name.startswith("Carry")]:
         bpy.data.objects.remove(obj)
     bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.5, 0.0, 0.0), rotation=(0.3, 0.2, 0.9))
@@ -358,7 +371,7 @@ def make_carry():
     co = arr(me.vertices, "co", 3)
     second.data.foreach_set("uv", co[arr(me.loops, "vertex_index", 1, np.int32)][:, :2].astype(np.float32).ravel())
     me.uv_layers.active = me.uv_layers[first]
-    for i in (0, 1, 2, 4, 6, 8, 10):
+    for i in uv_border_edges(me, me.uv_layers[first]).tolist():
         me.edges[i].use_seam = True
     return cube
 
@@ -456,12 +469,11 @@ def test_carry_cost():
     uv[:, 0] = np.sin(uv[:, 1] * 5.0) * 0.5 + uv[:, 0]
     second.data.foreach_set("uv", uv.astype(np.float32).ravel())
     me.uv_layers.active = me.uv_layers[first]
-    # Seams as an artist cuts them: the equator and one meridian.
+    # Seams as an artist cuts them: the equator, and the meridian where the UV map wraps (its island border).
     co = arr(me.vertices, "co", 3)
     ends = arr(me.edges, "vertices", 2, np.int32)
     on_equator = np.abs(co[:, 2]) < 1e-5
-    on_meridian = (np.abs(co[:, 1]) < 1e-5) & (co[:, 0] > 0)
-    for i in np.nonzero((on_equator[ends[:, 0]] & on_equator[ends[:, 1]]) | (on_meridian[ends[:, 0]] & on_meridian[ends[:, 1]]))[0]:
+    for i in np.nonzero(on_equator[ends[:, 0]] & on_equator[ends[:, 1]])[0].tolist() + uv_border_edges(me, me.uv_layers[first]).tolist():
         me.edges[int(i)].use_seam = True
     src = bridge.carry_source(me, first)
     new = me.copy()

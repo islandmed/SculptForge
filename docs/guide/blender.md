@@ -92,7 +92,8 @@ In the SculptForge tab:
   alone, so a face next to a seam never reads the island across it; every map keeps its name, and the active and
   render maps stay as they were. A new edge becomes a seam when the faces on its two sides were on different sides
   of an old seam (or of a UV border next to one), so the seams follow the old ones, as a row of edges that is
-  stepped where a seam crosses the new faces at an angle. UVs can stretch where the new faces are much bigger than
+  stepped where a seam crosses the new faces at an angle. A seam that is neither the border of a UV island nor
+  cuts the surface apart (marked but not yet unwrapped) is not carried. UVs can stretch where the new faces are much bigger than
   the old ones and a new face straddles a seam; check the UV Editor after a remesh. It adds about 5 seconds per
   million face corners for each UV map to the receive (a search per corner: a million quads is about 20 seconds).
   A UV map Blender has no room for is named on the status line. Material per face and shape keys are not carried.
