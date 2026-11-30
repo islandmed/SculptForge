@@ -6181,6 +6181,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "面组笔刷：在模型上一笔画会为笔刷下的三角形指定面组（每笔画一个新组，或您选取的组）。遵循遮罩、隐藏部分和对称。Alt+拖动将按下的组恢复为其相邻组；Shift+单击或在模型上方按 C 可选取要绘制的组。选取任意笔刷即可重新雕刻。"},
     {"The next stroke makes a new group",
      "下一笔画创建新组"},
+    {"Cyclops by fxrtst",
+     "独眼巨人（作者：fxrtst）"},
 };
 
 } // namespace

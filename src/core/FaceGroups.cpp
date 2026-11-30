@@ -361,29 +361,54 @@ std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
     std::vector<uint32_t> groups = currentGroups(mesh);
     const uint32_t id = nextFaceGroupId(mesh);
     size_t n = 0;
+    // A quad (two triangles) is decided as one, so the border never cuts a quad along its diagonal (the "teeth" along a
+    // sharpened mask, #bug-reports 11-29): `u` is the partner of `t`; a visible pair is handled at its lower triangle.
+    auto decide = [&](auto&& masked) {
+        for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
+            if (mesh.triangleHidden(t)) continue;
+            const uint32_t u = mesh.quadPartnerAt(t);
+            // (a quad with one half hidden: the visible half decides alone)
+            const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
+            if (pair && u < t) continue;
+            if (masked(t, pair ? u : Mesh::kNoQuad)) {
+                groups[t] = id;
+                ++n;
+                if (pair) groups[u] = id, ++n;
+            }
+        }
+    };
     if (mesh.micro && mesh.micro->hasMask() && microMatches(mesh)) {
         // A micro level brushes with its own mask (per grid point): a base triangle joins when more than half of its
-        // grid points are masked at least half (its shared edges and corners counted with it, as with the base rule).
+        // grid points are masked at least half (its shared edges and corners counted with it, as with the base rule);
+        // a quad when more than half of both triangles' points are.
         const MicroMesh& mm = *mesh.micro;
-        for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-            if (mesh.triangleHidden(t)) continue;
-            const uint8_t* g = mm.tileMask(t);
-            const uint32_t S = mm.tileSamples(t);
-            if (2 * uint32_t(std::count_if(g, g + S, [](uint8_t v) { return v >= 128; })) > S) {
-                groups[t] = id;
-                ++n;
+        decide([&](uint32_t t, uint32_t u) {
+            uint32_t on = 0, all = 0;
+            for (uint32_t k : {t, u}) {
+                if (k == Mesh::kNoQuad) continue;
+                const uint8_t* g = mm.tileMask(k);
+                const uint32_t S = mm.tileSamples(k);
+                on += uint32_t(std::count_if(g, g + S, [](uint8_t v) { return v >= 128; }));
+                all += S;
             }
-        }
+            return 2 * on > all;
+        });
     }
     if (n == 0 && mesh.hasMask()) { // (the base mesh's)
-        for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-            if (mesh.triangleHidden(t)) continue;
-            const glm::uvec3& tri = mesh.triangles[t];
-            if (mesh.maskAt(tri.x) + mesh.maskAt(tri.y) + mesh.maskAt(tri.z) >= 1.5f) {
-                groups[t] = id;
-                ++n;
+        // Average mask of the triangle's corners >= 0.5; a quad: the average of its four distinct corners.
+        decide([&](uint32_t t, uint32_t u) {
+            uint32_t corners[6];
+            int count = 0;
+            for (uint32_t k : {t, u}) {
+                if (k == Mesh::kNoQuad) continue;
+                const glm::uvec3& tri = mesh.triangles[k];
+                for (uint32_t v : {tri.x, tri.y, tri.z})
+                    if (std::find(corners, corners + count, v) == corners + count) corners[count++] = v;
             }
-        }
+            float sum = 0.0f;
+            for (int i = 0; i < count; ++i) sum += mesh.maskAt(corners[i]);
+            return sum >= 0.5f * float(count);
+        });
     }
     if (changed) *changed = n;
     return groups;

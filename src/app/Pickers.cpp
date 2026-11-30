@@ -114,9 +114,13 @@ struct State {
     ImVec2 sliderPos{0, 0}; // the window's place, fixed once the knob is under sliderAt
     bool sliderPlaced = false;
     ImVec2 sliderKnob{0, 0};
+    ImVec2 sliderSize{0, 0}; // the window as last drawn (it sits below or above a small ring)
+    ImVec2 sliderShownPos{0, 0};
     int sliderFrame = -1;
     std::string sliderTyped;
     bool sliderWasActive = false;
+    bool sliderDisplaced = false; // the bar sits below / above a small ring, not under the cursor
+    bool sliderGrab = false;      // a press on the canvas where it opened took the knob that is not under it: the drag sets the value
     bool sliderFollowed = false; // it has followed the pointer since it opened (it goes on following, back near the start too)
     // Follow mode (the Blender-style feel): after the key, moving the mouse sideways sets the value live from where it
     // opened; a click or Enter keeps it, Esc or a right click puts back what it was.
@@ -1314,6 +1318,8 @@ void PickerUi::sizePopup(App& app, Slider which) {
     s.sliderTyped.clear();
     s.sliderWasActive = false;
     s.sliderFollowed = false;
+    s.sliderDisplaced = false;
+    s.sliderGrab = false;
     s.sliderBaseSet = false;
     s.sliderValue = nullptr;
 }
@@ -1474,7 +1480,26 @@ void drawPickers(App& app) {
         // As  the knob (the current value) opens right under the cursor, so pressing there drags it. The
         // first frame (hidden while the window sizes itself) measures where the knob is; the window then stays put.
         if (!s.sliderPlaced) s.sliderPos = ImVec2(s.sliderAt.x - w * 0.5f, s.sliderAt.y - ImGui::GetFrameHeight() * 0.5f);
-        ImGui::SetNextWindowPos(s.sliderPos, ImGuiCond_Always);
+        ImVec2 winPos = s.sliderPos;
+        if (s.sliderPlaced) {
+            // A small ring (a fine-detail brush) would sit under the 200 px bar and be hidden: the bar goes just below it, or
+            // above it near the canvas bottom, so the ring being set stays visible. Big rings: the bar's knob is under the cursor.
+            ImVec2 at;
+            PickerUi::Slider ringWhich;
+            float ringValue;
+            if (PickerUi::sliderPreview(app, at, ringWhich, ringValue) && app.canvasRect().contains(at.x, at.y)) {
+                const float r = ringWhich == PickerUi::Slider::DrawSize ? ringValue : app.radiusPx_;
+                if (r < kSmallRingPx * app.uiScale_) {
+                    const float gap = 10.0f * app.uiScale_; // (the ring on a slanted surface is a little wider than the flat one)
+                    const CanvasRect canvas = app.canvasRect();
+                    const float h = s.sliderSize.y, bottom = canvas.y + canvas.h;
+                    const float below = at.y + r + gap;
+                    winPos.y = below + h <= bottom ? below : std::max(canvas.y, at.y - r - gap - h);
+                }
+            }
+        }
+        s.sliderDisplaced = winPos.y != s.sliderPos.y;
+        ImGui::SetNextWindowPos(winPos, ImGuiCond_Always);
         if (s.sliderFrame == ImGui::GetFrameCount()) ImGui::SetNextWindowFocus();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::rounding(6.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
@@ -1489,11 +1514,19 @@ void drawPickers(App& app) {
                 s.sliderBaseSet = true;
             }
             s.sliderValue = d.value;
+            s.sliderSize = ImGui::GetWindowSize();
+            s.sliderShownPos = ImGui::GetWindowPos();
             // Follow: the pointer's sideways distance from where it opened sets the value, live. A press on the knob
             // (before any move) still drags it as before; a click after moving keeps the value (nothing starts a stroke).
             const bool leftDown = ImGui::GetIO().MouseDown[ImGuiMouseButton_Left];
             const bool following = PickerUi::sliderFollowing(app);
             if (following && !first) s.sliderFollowed = true;
+            // The bar is below a small ring, so the press that grabs "the knob" (the old press-and-drag where it opened) lands on the
+            // canvas: it takes the knob all the same, the drag sets the value as following does, letting go closes it.
+            if (s.sliderDisplaced && !first && !s.sliderFollowed && !s.sliderWasActive && s.sliderTyped.empty() && !s.sliderGrab &&
+                ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered() &&
+                app.canvasRect().contains(app.mouseX_, app.mouseY_))
+                s.sliderGrab = true;
             // The pointer going past the canvas edge (growing a brush at the right side) keeps the value of the edge. A
             // click on a control there (a shelf tile, a panel button: going for another tool) cancels and goes on to it;
             // a click on nothing in particular keeps the value, as on the canvas.
@@ -1502,7 +1535,7 @@ void drawPickers(App& app) {
             const bool overControl = ImGui::IsAnyItemHovered() && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
             const bool leftClicked = following && !first && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             const bool confirmClick = leftClicked && !overControl;
-            if (following && !leftDown && !first) {
+            if (((following && !leftDown) || s.sliderGrab) && !first) {
                 const float dx = edgeX - s.sliderAt.x;
                 const float delta = which == PickerUi::Slider::DrawSize ? dx : dx / app.uiScale_ * kFollowPerPx / d.shownScale;
                 *d.value = std::clamp(s.sliderBase + delta, d.lo, d.hi);
@@ -1596,7 +1629,8 @@ void drawPickers(App& app) {
                 s.sliderTyped.clear();
                 close = true;
             }
-            if (clicked && !first && !dragging && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            if (s.sliderGrab && !leftDown) close = true;
+            if (clicked && !first && !dragging && !s.sliderGrab && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
                 close = true;
         }
         ImGui::End();
@@ -1625,6 +1659,19 @@ bool PickerUi::sliderPreview(const App& app, ImVec2& at, Slider& which, float& v
                                           : std::clamp(v / 100.0f, -1.0f, 1.0f);
     }
     return true;
+}
+
+bool PickerUi::sliderRect(ImVec2& lo, ImVec2& hi) {
+    const State& s = st();
+    if (s.slider < 0 || !s.sliderPlaced) return false;
+    lo = s.sliderShownPos;
+    hi = ImVec2(lo.x + s.sliderSize.x, lo.y + s.sliderSize.y);
+    return true;
+}
+
+bool PickerUi::sliderGrabsPress() {
+    const State& s = st();
+    return s.slider >= 0 && s.sliderDisplaced && !s.sliderFollowed && !s.sliderWasActive && s.sliderTyped.empty();
 }
 
 bool PickerUi::sliderKnob(ImVec2& knob) {

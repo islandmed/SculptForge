@@ -161,6 +161,7 @@ void App::initProject() {
         if (prefs["appeal_version"].isString()) supportCardPrefs_.appealVersion = prefs["appeal_version"].asString().substr(0, 40);
         supportCardPrefs_.hiddenUntil = int64_t(prefs["member_card_hidden_until"].asNumber(0));
         supportCardPrefs_.appealHiddenUntil = int64_t(prefs["appeal_hidden_until"].asNumber(0));
+        supportCardPrefs_.appealHero = int(prefs["appeal_hero"].asNumber(-1));
         // A pasted member key, verified again now (Support.h restoreMemberKey): an edited one counts as none.
         restoreMemberKey(supportCardPrefs_, prefs["member_key"].isString() ? prefs["member_key"].asString() : std::string(),
                          memberkey::dayFromUnix(memberClock()));
@@ -316,6 +317,7 @@ void App::saveProjectPrefs() {
     if (supportCardPrefs_.updateOwed) prefs.set("update_card_owed", true);
     prefs.set("member_card_hidden_until", double(supportCardPrefs_.hiddenUntil));
     if (supportCardPrefs_.appealHiddenUntil > 0) prefs.set("appeal_hidden_until", double(supportCardPrefs_.appealHiddenUntil));
+    if (supportCardPrefs_.appealHero >= 0) prefs.set("appeal_hero", supportCardPrefs_.appealHero);
     if (!supportCardPrefs_.memberKey.empty()) prefs.set("member_key", supportCardPrefs_.memberKey);
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.14.6 LANGUAGES C CXX)
+project(SculptForge VERSION 0.14.7 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -79,6 +79,7 @@ add_library(sculptforge_core STATIC
   src/core/Benchmark.cpp
   src/core/BenchPack.cpp
   src/core/HardwareProfile.cpp
+  src/core/DriverEnv.cpp
   src/core/FrameGovernor.cpp
   src/core/PerfTrace.cpp
   src/core/TierConfig.cpp
@@ -498,6 +499,7 @@ if(SCULPTFORGE_BUILD_APP)
     splashWordmark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-wordmark.png # the start-up splash: wordmark and brand bust
     splashBust ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/splash-bust.png # (StartupSplashWindow.cpp; the bust is website/press/sculptforge-bust-1024.png at 576 px, 256 colours)
     appealHero ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-lion.png # the launch appeal's picture (PanelLaunchAppeal.cpp; <= 300 KB, LaunchAppeal.h)
+    appealHeroCyclops ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-cyclops.png # its other picture, in turn: fxrtst's Cyclops (their consent: this panel only)
     bustMark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/bust/bust-256.png # the illustration: About, What's New, support card
     socialIcons ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/social/social-icons.png # the community icon strip (Welcome; tools/brand/make_social_icons.py)
     supporters ${CMAKE_CURRENT_SOURCE_DIR}/docs/supporters.txt # Help > About (never empty: it starts with comments)
@@ -1032,8 +1034,9 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "TMPDIR=${shard_tmp};TMP=${shard_tmp};TEMP=${shard_tmp}")
   endforeach()
   # SF_NETWORK_GUARD=1 (CI's UI tests, below): a request off this machine ends the process with the guard's message.
+  # SF_TEST_AREA is cleared: T0 sets it, its area filter hides this ai case ("0 tests"), and the PASS regex never prints.
   add_test(NAME http_network_guard COMMAND sculptforge_tests http_network_guard_ends_the_run)
-  set_tests_properties(http_network_guard PROPERTIES ENVIRONMENT "SF_NETWORK_GUARD=1" TIMEOUT 60
+  set_tests_properties(http_network_guard PROPERTIES ENVIRONMENT "SF_NETWORK_GUARD=1;SF_TEST_AREA=" TIMEOUT 60
                        PASS_REGULAR_EXPRESSION "SF_NETWORK_GUARD: a test run asked for https://sculptforge.app/latest.json")
   # The build stamp follows the commit at build time (cmake/BuildStamp.cmake), and a release build carries no dev stamp.
   # app/Support.h as a store build has it (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF), whatever this build's option:
@@ -1200,10 +1203,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME icons_used COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/dev/icons_used.py --check)
     add_test(NAME raw_literal_size COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/dev/check_literals.py)
     # Every shader the renderer compiles is valid GLSL ES 3.20 too (the Android renderer; desktop Mesa accepts what a phone's driver
-    # rejects), and each program's stages link: glslangValidator on the sources with the ES header GL.cpp puts on them. Skipped
-    # (exit 77) where glslangValidator isn't installed; CI installs glslang-tools.
+    # rejects) and desktop GLSL 3.30, and each program's stages link the way Apple's linker wants (every input written by the
+    # stage before, same interpolation), for every mesh variant (tests/data/mesh_variants.txt). Skipped (exit 77) where
+    # glslangValidator isn't installed; CI installs glslang-tools.
     add_test(NAME gles_shaders COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/dev/check_gles_shaders.py)
     set_tests_properties(gles_shaders PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gles_shaders_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/dev/check_gles_shaders.py --self-test)
     # assets/branding/sculptforge.icns: every slot decodes at its size, 16/32 px as RGB + mask, never PNG (#156).
     add_test(NAME icns COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/brand/icns.py)
     add_test(NAME icns_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/brand/icns.py --self-test)
@@ -1433,6 +1438,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -1447,6 +1453,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(hover_rings_hook_off_2880 hover_rings_hook_off --size 2880x1800)
     sculptforge_ui_test(launch_appeal_shots_1440 launch_appeal_shots --size 1440x900) # the launch appeal's look, a/b/c
     sculptforge_ui_test(launch_appeal_shots_2880 launch_appeal_shots --size 2880x1800)
+    sculptforge_ui_test(launch_appeal_heroes_1280 launch_appeal_heroes --size 1280x720) # the two pictures in turn + the credit
+    sculptforge_ui_test(launch_appeal_heroes_tablet launch_appeal_heroes --size 2560x1600)
     sculptforge_ui_test(network_offline_1440 network_offline --size 1440x900) # UI tests' update check: "offline", no network
     sculptforge_ui_test(network_offline_2880 network_offline --size 2880x1800)
     # Quitting while the update check waits on a stalled local server, 10 times (the 50-run check under ASan is
@@ -1572,7 +1580,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME render_check_gpu_micro COMMAND sculptforge --bench --bench-view --bench-micro --bench-sizes 2 --bench-no-project
              --bench-out ${CMAKE_CURRENT_BINARY_DIR}/render_check_gpu_micro.md)
     set_tests_properties(render_check_gpu render_check_gpu_micro PROPERTIES LABELS "ui;nightly" TIMEOUT 900 RUN_SERIAL TRUE
-                         ENVIRONMENT "SF_BENCH_RENDER_CHECK=1")
+                         ENVIRONMENT "SF_BENCH_RENDER_CHECK=1;GALLIUM_THREAD=0")
+    # GALLIUM_THREAD=0: Mesa 25.2.8's threaded buffer path over D3D12 (the PC's WSL; Windows on ARM) removes the device ("D3D12: Removing
+    # Device") on the first big orbit frames of render_check_gpu's 1M-triangle mesh and then segfaults inside the driver's own draw
+    # call, so no reset check of ours can get in first (11-29: red in every PC run since 11-13; 3 of 3 runs pass with it off, every run failed with it
+    # on; the micro strokes had the same cause on 11-17, render/BufferUpload.h). It only switches off Mesa's own thread: other drivers
+    # ignore it.
     # --ui-test x.sfui --record out.mp4: the before/after clips of bug fixes (needs ffmpeg + ffprobe, else the test skips: exit 77).
     if(NOT WIN32 AND Python3_Interpreter_FOUND)
       add_test(NAME e2e_record_clip COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/record_clip.py
@@ -1884,6 +1897,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The follow-the-mouse pop-up at the review sizes (1440 and 1440@200%): ring and readout in both.
     sculptforge_ui_test(size_follow_1440 size_follow --size 1440x810)
     sculptforge_ui_test(size_follow_2880 size_follow --size 2880x1620)
+    # The pop-up beside a small ring, never over it (_wacom): ring 10 / 20 / 40 / 120 px, Classic and Streamlined.
+    sculptforge_ui_test(size_popup_small_ring_1440 size_popup_small_ring --size 1440x900)
+    sculptforge_ui_test(size_popup_small_ring_2880 size_popup_small_ring --size 2880x1800)
     # The Parts / Geometry tools (foirgairwolf on Discord) at a laptop's and a small window's width: rows fit.
     sculptforge_ui_test(parts_split_selection_1440 parts_split_selection --size 1440x900)
     sculptforge_ui_test(mesh_check_1440 mesh_check --size 1440x900)
@@ -1971,6 +1987,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Preferences > Interface > Mask colour and the mask in it (tests/ui/sizes/mask_colour.sfui).
     sculptforge_ui_test(mask_colour_1440 sizes/mask_colour --size 1440x900)
     sculptforge_ui_test(mask_colour_1440_200 sizes/mask_colour --size 2880x1800)
+    # The monkey's seeds start from one input style and Size (the Blender style's F once left a 1 px brush for every later seed).
+    sculptforge_ui_test(monkey_state_reset_1440 sizes/monkey_state_reset --size 1440x900)
+    sculptforge_ui_test(monkey_state_reset_1440_200 sizes/monkey_state_reset --size 2880x1800)
     # A shorter window: the view toggles fold into one View button (tests/ui/sizes/view_toggles_short.sfui).
     sculptforge_ui_test(view_toggles_1024 sizes/view_toggles_short --size 1024x768)
     sculptforge_ui_test(view_toggles_1024_200 sizes/view_toggles_short --size 2048x1536)

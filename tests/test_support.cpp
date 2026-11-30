@@ -184,24 +184,41 @@ TEST(member_card_choices) {
     CHECK(ok.supporter);
     for (int64_t d : {7, 30, 365, 3650}) CHECK(!memberMomentAllowed(ok, false, now + d * day, false));
     CHECK(supportCardDue(ok, true, false) == SupportCardReason::None);
-    // I'm already a member, no sign-in (cancelled, declined, no access): 30 days, then weekly again.
+    // I'm already a member, no sign-in (cancelled, declined, no access): 3 days, then weekly again (owner 11-29).
     SupportCardPrefs no;
-    no.shownAt = now;
+    no.shownAt = now - 30 * day; // (the last card was long ago: only the snooze holds)
     applyMemberCardChoice(no, MemberCardChoice::NoSignIn, now);
     CHECK(!no.supporter);
-    CHECK(!memberMomentAllowed(no, false, now + 7 * day, false));
-    CHECK(!memberMomentAllowed(no, false, now + 29 * day, false));
-    CHECK(memberMomentAllowed(no, false, now + 30 * day, false));
-    no.shownAt = now + 30 * day;
-    CHECK(!memberMomentAllowed(no, false, now + 36 * day, false));
-    CHECK(memberMomentAllowed(no, false, now + 37 * day, false));
-    // ... and the launch appeal for the same 30 days (owner 11-28: 90 was too long).
-    CHECK(kMemberCardNoSignInSeconds == 30 * day);
-    CHECK(no.appealHiddenUntil == now + 30 * day);
-    CHECK(launchAppealClaimed(no.appealHiddenUntil, now + 29 * day));
-    CHECK(!launchAppealClaimed(no.appealHiddenUntil, now + 30 * day));
-    CHECK(!launchAppealClaimed(now + 31 * day, now)); // (further off than any choice makes: damaged, hides nothing)
+    CHECK(!memberMomentAllowed(no, false, now + day, false));
+    CHECK(!memberMomentAllowed(no, false, now + 2 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 3 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 4 * day, false));
+    no.shownAt = now + 3 * day; // a card shown then: the week gap holds again
+    CHECK(!memberMomentAllowed(no, false, now + 9 * day, false));
+    CHECK(memberMomentAllowed(no, false, now + 10 * day, false));
+    // ... and the launch appeal for the same 3 days.
+    CHECK(kMemberCardNoSignInSeconds == 3 * day);
+    CHECK(no.appealHiddenUntil == now + 3 * day);
+    CHECK(launchAppealClaimed(no.appealHiddenUntil, now + 2 * day));
+    CHECK(!launchAppealClaimed(no.appealHiddenUntil, now + 3 * day));
+    CHECK(!launchAppealClaimed(now + 4 * day, now)); // (further off than any choice makes: damaged, hides nothing)
     CHECK(!launchAppealClaimed(0, now));
+    // An install from before 11-29 carries a 30-day snooze (both fields): it ends within 3 days, not 30.
+    SupportCardPrefs old;
+    old.hiddenUntil = old.appealHiddenUntil = now + 30 * day;
+    CHECK(!launchAppealClaimed(old.appealHiddenUntil, now));
+    CHECK(!launchAppealClaimed(old.appealHiddenUntil, now + 20 * day));
+    CHECK(memberMomentAllowed(old, false, now, false));
+    // "Not now" and "Become a member" keep their own snoozes (a week, a month): not cut to 3 days by the clamp.
+    SupportCardPrefs nn;
+    applyMemberCardChoice(nn, MemberCardChoice::NotNow, now);
+    CHECK(nn.hiddenUntil == now + 7 * day && nn.appealHiddenUntil == 0);
+    CHECK(!memberMomentAllowed(nn, false, now + 5 * day, false));
+    SupportCardPrefs mo;
+    mo.notNow = kMemberCardMonthlyAfter;
+    applyMemberCardChoice(mo, MemberCardChoice::Become, now);
+    CHECK(!memberMomentAllowed(mo, false, now + 29 * day, false));
+    CHECK(memberMomentAllowed(mo, false, now + 30 * day, false));
     LaunchAppealGate claimed;
     claimed.memberClaimed = true;
     CHECK(!launchAppealDue(claimed));
@@ -620,12 +637,32 @@ TEST(launch_appeal_layout_and_hero_slot) {
     std::vector<unsigned char> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13};
     CHECK(appealHeroUsable(png.data(), png.size()));
     AppealLayout withHero = l;
-    withHero.hero = png.data(), withHero.heroSize = png.size();
-    CHECK(appealShows(withHero, AppealBlock::Hero));
+    withHero.heroes[0].bytes = png.data(), withHero.heroes[0].size = png.size();
+    CHECK(appealShows(withHero, AppealBlock::Hero, 0));
+    CHECK(!appealShows(withHero, AppealBlock::Hero, 1)); // (each picture on its own: the other has none)
     png.resize(kAppealHeroMaxBytes + 1);
     CHECK(!appealHeroUsable(png.data(), png.size()));
     const unsigned char jpeg[] = {0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F'};
     CHECK(!appealHeroUsable(jpeg, sizeof jpeg));
     CHECK(!appealHeroUsable(nullptr, 0));
     CHECK(kAppealHeroMaxBytes == 300 * 1024);
+}
+
+TEST(launch_appeal_heroes_take_turns_per_launch) {
+    // The silver lion first (never shown yet), then the Cyclops, then the lion again: one flip per launch it opens in.
+    CHECK(kAppealHeroCount == 2);
+    CHECK(nextAppealHero(-1) == 0);
+    CHECK(nextAppealHero(0) == 1);
+    CHECK(nextAppealHero(1) == 0);
+    CHECK(nextAppealHero(7) == 0 && nextAppealHero(-5) == 0); // (a damaged pref: the lion)
+    int last = -1;
+    for (int launch = 0; launch < 6; ++launch) {
+        const int hero = nextAppealHero(last);
+        CHECK(hero == launch % 2);
+        last = hero;
+    }
+    // The credit is on fxrtst's picture only, word for word (their consent covers this panel).
+    CHECK(std::string(kCyclopsCaption) == "Cyclops by fxrtst");
+    const AppealLayout& l = appealLayout();
+    CHECK(!l.heroes[0].caption && !l.heroes[1].caption); // (the app sets the pictures and the credit; tests see none)
 }

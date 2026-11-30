@@ -3,6 +3,7 @@
 #include <csignal>
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
 #include "app/App.h"
 #include "ai/Http.h"
@@ -213,13 +214,16 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
+    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
         if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
         else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
+        timer.step("joystick, SpaceMouse");
         // Game controllers for their buttons (Controller.cpp); also not fatal.
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
+        timer.step("gamepad");
     }
 
     glWindowAttributes();
@@ -301,6 +305,7 @@ bool App::init(const AppOptions& options) {
     }
     SDL_Log("OpenGL %s on %s", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)),
             reinterpret_cast<const char*>(gl::GetString(GL_RENDERER)));
+    if (!driverenv::applied().empty()) SDL_Log("Driver setting: %s", driverenv::applied().c_str()); // (core/DriverEnv.h)
 
     std::string err;
     if (!renderer_.init(err)) {
@@ -2149,7 +2154,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         // (Nor under a floating window the pointer only now reached: ImGui's hover is a frame behind, #161.)
         // (Nor while the S / U / I / O pop-up follows the pointer: that click keeps or cancels the value.)
         if (!io.WantCaptureMouse && canvasRect().contains(e.button.x, e.button.y) &&
-            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !pressSpent_) {
+            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_) {
             mouseClicks_ = e.button.clicks;
             pointerEventNs_ = e.button.timestamp; // (the pen predictor's first sample)
             onMouseDown(e.button.x, e.button.y, e.button.button);
@@ -3093,6 +3098,11 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
     strokeColourSmooth_ = strokeBrush_ == BrushType::Smooth && paintMode_;
     strokePaint_ = strokeColourSmooth_ || (strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_));
     strokeSculpt_ = !(strokePaint_ && paintMode_);
+    if (strokeSculpt_) { // a coarse Part inside a much denser one (after a bake): say so, once per pair
+        uint32_t denseId = 0;
+        const std::string note = doc_.buriedPartNote(&denseId);
+        if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
+    }
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).
     discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
@@ -5721,9 +5731,11 @@ void App::drawBrushCursor() {
         const ImU32 solid = (col & 0x00ffffff) | 0xff000000;
         dl->AddCircle(c, r, IM_COL32(0, 0, 0, 170), 64, 4.0f * uiScale_);
         dl->AddCircle(c, r, solid, 64, 2.0f * uiScale_);
+        const bool smallRing = r < kSmallRingPx * uiScale_; // the pop-up sits beside it (Pickers.cpp); the tint below stays see-through
+        if (smallRing && which == PickerUi::Slider::FocalShift) drawFalloffPreviewRing(dl, c, r, 1.0f);
         if (sizeRingPreviewIntensity_) { // Intensity: a disc whose radius is the strength, an opacity ring at its rim
             const float rr = r * std::clamp(sizeRingPreviewValue_, 0.0f, 1.0f);
-            dl->AddCircleFilled(c, rr, (solid & 0x00ffffff) | (150u << 24), 64);
+            dl->AddCircleFilled(c, rr, (solid & 0x00ffffff) | ((smallRing ? 45u : 150u) << 24), 64);
             dl->AddCircle(c, rr, IM_COL32(255, 255, 255, 230), 64, 1.5f * uiScale_);
         }
     }

@@ -6673,6 +6673,8 @@ constexpr Entry kSpanish[] = {
      "El pincel de grupo de caras: un trazo en el modelo asigna a los triángulos bajo el pincel un grupo de caras (un grupo nuevo en cada trazo, o el que elegiste). Se respetan la máscara, las partes ocultas y la simetría. Alt+arrastrar devuelve el grupo sobre el que pulsas a su vecino; Shift+clic, o C sobre el modelo, elige un grupo con el que pintar. Elige cualquier pincel para volver a esculpir."},
     {"The next stroke makes a new group",
      "El siguiente trazo crea un grupo nuevo"},
+    {"Cyclops by fxrtst",
+     "Cíclope por fxrtst"},
 };
 
 } // namespace

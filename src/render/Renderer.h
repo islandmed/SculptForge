@@ -225,6 +225,31 @@ public:
     // The warm UI test server (app/UiServe.h): shaders linked once and kept for the next Renderer in the same GL
     // context (and the driver check init makes); false frees them.
     static void keepPrograms(bool keep);
+    // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
+    // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
+    static int meshProgramKey(int features) {
+        if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
+        // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
+        return features & 255;
+    }
+    static std::string meshProgramDefines(int features) {
+        features = meshProgramKey(features);
+        std::string d;
+        if (features & kMicro)
+            d += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
+        // (a micro level's kWide, kFocus and kTiles reuse the ghost, paint and per-triangle bits: never GHOST, PAINT or PRIM there;
+        // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
+        if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
+        if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
+        if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
+        if (features & kTextured) d += "#define TEXTURED\n";
+        if (features & kNormalMap) d += "#define NORMALMAP\n";
+        if (features & kFlat) d += "#define FLAT\n";
+        if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
+        if (features & kPbr) d += "#define PBR\n";
+        return d;
+    }
     // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
     // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
     // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).

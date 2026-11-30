@@ -1,3 +1,9 @@
+# Testers: Windows on ARM (Snapdragon), big meshes: does the driver crash?
+Needs a Windows 11 laptop with a Snapdragon (ARM) CPU; its OpenGL is Microsoft's "OpenGL Compatibility Pack", the same driver layer that crashed on big frames under WSL (fixed there by turning the driver's own thread off). We want to know whether your laptop needs the same.
+- Start SculptForge, **Help > Copy log to clipboard**, and paste us the line "OpenGL ... on ..." (it should say "D3D12 (...)").
+- **Sphere**, then **Add Level** (Ctrl+D) until it has a million triangles or more. Orbit fast for a minute, zoom in and out, switch **Wire** on and off, then sculpt 20 strokes with Clay and Standard. Tell us if it crashed, froze or went black.
+- If it crashed: set the environment variable GALLIUM_THREAD=0 (Windows Settings > System > About > Advanced system settings > Environment Variables > New), start SculptForge again and repeat. Does it still crash? How does orbiting feel with and without it?
+
 # Testers: Focus Detail on Windows (very dense Micro levels streamed from disk)
 Needs a real Windows 10 or 11 PC (the automated tests run on CI machines without a real graphics card). An SSD helps but isn't required. Tell us how much RAM you have; 16 GB or more is best.
 - Start from a head (**File > New from Starter Mesh...**, or your own head scan). Press **Add Level** (Ctrl+D) until it has about 60,000 triangles or more, then press **Tool > Geometry > Add Micro** until the panel says "Streamed: full detail loads where you look and sculpt" (about 300 million micro triangles). How long did that take, and did the app stay responsive?

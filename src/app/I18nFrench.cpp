@@ -7659,6 +7659,8 @@ constexpr Entry kFrench[] = {
      "Le pinceau groupe de faces : un trait sur le modèle attribue aux triangles sous le pinceau un groupe de faces (un nouveau groupe à chaque trait, ou celui que vous avez sélectionné). Le masque, les parties masquées et la symétrie sont respectés. Alt+drag ramène le groupe sur lequel vous appuyez à son voisin ; Shift+click, ou C sur le modèle, sélectionne un groupe avec lequel peindre. Choisissez n'importe quel pinceau pour sculpter à nouveau."},
     {"The next stroke makes a new group",
      "Le prochain trait crée un nouveau groupe"},
+    {"Cyclops by fxrtst",
+     "Cyclope par fxrtst"},
 };
 
 } // namespace

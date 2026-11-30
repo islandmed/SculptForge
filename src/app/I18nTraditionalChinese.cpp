@@ -6179,6 +6179,8 @@ constexpr Entry kTraditionalChinese[] = {
      "面群組筆刷：在模型上繪製一筆劃會為筆刷下的三角形指定面群組（每筆劃一個新群組，或您選取的群組）。遵循遮罩、隱藏部分與對稱。Alt+拖曳會將按下的群組還原為其相鄰群組；Shift+按一下或在模型上方按 C 可選取要繪製的群組。選取任意筆刷即可重新雕刻。"},
     {"The next stroke makes a new group",
      "下一個筆劃建立新群組"},
+    {"Cyclops by fxrtst",
+     "獨眼巨人（作者：fxrtst）"},
 };
 
 } // namespace

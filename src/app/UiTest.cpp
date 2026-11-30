@@ -240,6 +240,7 @@
 //                            roughness differs from the default), shown_mean_r (mean red the viewport is sent),
 //                            layer_channel_<id> (1 when the active texture layer has channel <id> on, e.g. roughness)
 //                            auto_uv_running, qremesh_running (QRemesh working in the background),
+//                            toast_texts (texts the 3D view's toast has shown),
 //                            longest_frame_ms (the longest real time between two frames since the last read; resets),
 //                            time_limit_scale (timeLimit()'s factor: 4 on CI or in a parallel ctest, else 1),
 //                            voxel_remesh_running, quick_remesh / remesh_after_stroke (Tool > Remesh, #121), stroke_stretched, remesh_skip_notes,
@@ -262,6 +263,7 @@
 //                            2 DragDot, 3 Spray, 4 LazyMouse), vdms (VDM brush maps), vdm_files (.sfvdm in the library)
 //                            z_intensity, smooth_intensity, rgb_intensity (0-100), focal_shift (-100..100), draw_size,
 //                            size_popup_open (the S / U / I / O slider), size_knob_x / size_knob_y (its knob, pixels),
+//                            size_popup_x0 / _y0 / _x1 / _y1 (its window), size_popup_clear (1: the window does not touch the ring's box, 0: it does, -1: closed),
 //                            quickmenu_open, right_click_menu, space_camera, space_held, air_strokes, radial_open / radial_menu (-1 none) / radial_held /
 //                            radial_hover / radial_ran (radial menus: open, the menu, held by its key or button, the
 //                            slot pointed at, the slot run last), radial_menus, radial_slots_N, stroke_popup_open / stroke_popup_held / stroke_popup_hover / stroke_popup_picked (the stroke popup: items are strokes 0-4, then Add, Sub, Smooth, Mask, Select, then the shapes 10-16), stroke_latch (0 none, 1 Smooth, 2 Mask, 3 Select), stroke_latch_badge (1: the "on, Esc turns it off" label is drawn in the corner of the canvas), invert_toggle, sculpt_mods (the held keys as sculpting reads them: Shift 1, Ctrl 2, Alt 4), lazy_mouse (the Lazy Stroke type),
@@ -468,6 +470,8 @@
 //                            framing keeps it clear of: the open Library, the Sculpt Timeline strip; < 0: under one),
 //                            camera_shift_y (the lens shift framing set, x1000; + up), left_shelf_width + colour_cell_min (logical px: the left column, its smallest colour cell), left_column_clipped (left shelf
 //                            items past its visible bottom)
+//   expect_value weld_count_ready (1 when Merge by Distance's count is for the Part and distance as they are now: a big Part is counted
+//                            on a worker once it has been still for a moment),
 //   expect_value weld_preview_points (Merge by Distance's orange dots drawn this frame: only while its distance is
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
@@ -1253,6 +1257,20 @@ double Demo::query(const std::string& name, bool& known) const {
         const bool open = PickerUi::sliderKnob(knob);
         return name == "size_popup_open" ? (open ? 1.0 : 0.0) : name == "size_knob_x" ? knob.x : knob.y;
     }
+    if (name == "size_popup_x0" || name == "size_popup_y0" || name == "size_popup_x1" || name == "size_popup_y1" ||
+        name == "size_popup_clear") { // the pop-up's window; _clear: 1 when it does not touch the ring's bounding box (small rings)
+        ImVec2 lo(-1.0f, -1.0f), hi(-1.0f, -1.0f), at(0.0f, 0.0f);
+        PickerUi::Slider which;
+        float value;
+        const bool open = PickerUi::sliderRect(lo, hi) && PickerUi::sliderPreview(app_, at, which, value);
+        if (name == "size_popup_clear") {
+            if (!open) return -1.0;
+            const float r = app_.sizeRingPreviewPx_;
+            const bool apart = hi.x <= at.x - r || lo.x >= at.x + r || hi.y <= at.y - r || lo.y >= at.y + r;
+            return apart ? 1.0 : 0.0;
+        }
+        return name == "size_popup_x0" ? lo.x : name == "size_popup_y0" ? lo.y : name == "size_popup_x1" ? hi.x : hi.y;
+    }
     if (name == "lazy_mouse") return app_.strokeType_ == StrokeType::LazyMouse ? 1.0 : 0.0;
     // Precision work (Precision.cpp)
     if (name == "steady_stroke") return app_.steadyOn() ? 1.0 : 0.0;
@@ -1482,6 +1500,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
     if (name == "clean_view") return app_.cleanView_ ? 1.0 : 0.0;
+    if (name == "toast_texts") return double(app_.viewportToastTexts_);
     // Everything the shell draws around the 3D view, in px squared (0 in Clean view): bars, shelves, trays, console.
     if (name == "chrome_area") {
         double a = 0.0;
@@ -1724,6 +1743,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "launch_appeal_queued") return app_.launchAppealQueued_ ? 1.0 : 0.0;
     if (name == "launch_appeal_open") return app_.launchAppealOpen_ ? 1.0 : 0.0;
     if (name == "launch_appeal_variant") return double(app_.launchAppealVariant_);
+    if (name == "launch_appeal_hero") return double(app_.launchAppealHero_); // 0 the lion, 1 the Cyclops
     if (name == "launch_appeal_shown") return app_.launchAppealShown_ ? 1.0 : 0.0;
     if (name == "update_card_owed") return app_.supportCardPrefs_.updateOwed ? 1.0 : 0.0;
     if (name == "appeal_pending") return app_.appealPending_ ? 1.0 : 0.0;
@@ -1785,6 +1805,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mirror_visible_parts") return app_.mirrorVisibleParts() ? 1.0 : 0.0; // Symmetry > Mirror's choice in force
     if (name == "visible_parts")
         return double(std::count_if(doc.parts.begin(), doc.parts.end(), [](const Part& s) { return s.visible; }));
+    if (name == "part0_undo_steps" || name == "part1_undo_steps") { // undo steps of Part 0 / 1 (by list position)
+        const int i = name[4] - '0';
+        return i < doc.partCount() ? double(doc.partUndo(i).undoCount()) : -1.0;
+    }
+    if (name == "buried_note") return doc.buriedPartNote().empty() ? 0.0 : 1.0; // the active Part sits inside a much denser visible one
     if (name == "edited_parts") { // Parts with undo history (the active one's lives in doc.undo)
         int n = 0;
         for (int i = 0; i < doc.partCount(); ++i)
@@ -2380,6 +2405,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "camera_distance") return app_.camera_.distance;
     if (name == "camera_shift_y") return std::round(double(app_.camera_.shift.y) * 1000.0);
     if (name == "camera_pan") return glm::length(app_.camera_.target);
+    if (name == "weld_count_ready") return app_.weldKey_ == (app_.meshCheckKey() | 1) && app_.weldKeyDistance_ == app_.weldDistance_ ? 1.0 : 0.0; // Merge by Distance's count is in for this Part and distance
     if (name == "weld_preview_points") return double(app_.weldPreviewDrawn_); // Merge by Distance's dots on the model now
     if (name == "groups") {
         std::set<uint32_t> ids(m.facegroups.begin(), m.facegroups.end());

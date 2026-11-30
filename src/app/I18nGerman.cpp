@@ -7537,6 +7537,8 @@ constexpr Entry kGerman[] = {
      "Der Flächengruppen-Pinsel: Ein Strich auf dem Modell weist den Dreiecken unter dem Pinsel eine Flächengruppe zu (bei jedem Strich eine neue Gruppe oder diejenige, die du ausgewählt hast). Maske, ausgeblendete Teile und Symmetrie werden beachtet. Alt+drag setzt die Gruppe, auf die du drückst, auf ihren Nachbarn zurück; Shift+click oder C über dem Modell wählt eine Gruppe zum Malen aus. Wähle einen beliebigen Pinsel, um wieder zu modellieren."},
     {"The next stroke makes a new group",
      "Der nächste Strich erstellt eine neue Gruppe"},
+    {"Cyclops by fxrtst",
+     "Zyklop von fxrtst"},
 };
 
 } // namespace

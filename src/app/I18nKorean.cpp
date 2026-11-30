@@ -6546,6 +6546,8 @@ constexpr Entry kKorean[] = {
      "페이스 그룹 브러시: 모델 위의 스트로크는 브러시 아래의 삼각형에 페이스 그룹을 지정합니다(스트로크마다 새 그룹, 또는 선택한 그룹). 마스크, 숨겨진 부분 및 대칭이 적용됩니다. Alt+drag는 누른 그룹을 인접 그룹으로 되돌립니다. Shift+click 또는 모델 위에서 C를 누르면 칠할 그룹을 선택합니다. 다시 조각하려면 아무 브러시나 선택하세요."},
     {"The next stroke makes a new group",
      "다음 스트로크에서 새 그룹 생성"},
+    {"Cyclops by fxrtst",
+     "사이클롭스 (작: fxrtst)"},
 };
 
 } // namespace

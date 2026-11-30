@@ -769,6 +769,7 @@ private:
     bool launchAppealShown_ = false;            // shown in this launch (never twice)
     bool launchAppealOpen_ = false;
     int launchAppealVariant_ = 0;               // the copy (Support.h launchAppealVariant)
+    int launchAppealHero_ = 0;                  // the picture (Support.h nextAppealHero), chosen as it opens
     double launchAppealOpenedAt_ = 0.0;         // seconds (ImGui clock): the fade in
     double shareCopiedAt_ = -1.0;               // seconds (ImGui clock): "Link copied" for kShareCopiedSeconds
     LaunchAppealGate launchAppealGate() const;
@@ -932,6 +933,7 @@ private:
     // Voxel Remesh's fine-crease hint, once per Part (id) and Resolution a session: a remesh at the default every
     // starter head triggers would otherwise repeat it every time (cto 11-25).
     std::set<std::pair<uint32_t, int>> creaseHintShown_;
+    std::set<std::pair<uint32_t, uint32_t>> buriedHintShown_; // (active Part id, dense Part id): the "sculpting inside" note, once each
     bool voxelKeepMasked_ = false; // Voxel Remesh's Keep Masked (#43)
     bool voxelKeepGroups_ = false; // Voxel Remesh's Keep Face Groups (core/Voxel.h transferFaceGroups)
     static constexpr const char* kKeepGroupsHelp =
@@ -1154,6 +1156,7 @@ private:
     // While a Size slider drags (top shelf, Draw palette, quick menu; ABHITAR on Discord): the brush ring at the new
     // size, live, on the canvas where the cursor last lay on the model (else its centre), fading out after release.
     void drawSizeSliderRing();
+    void drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha); // the inner Falloff ring of a ring being set: a dark halo, never under 1.5 px
     bool sizeSliderHeld_ = false;
     double sizeSliderRingUntil_ = 0.0; // the fade's end
     ImVec2 sizeSliderRingAt_{0.0f, 0.0f};
@@ -1858,6 +1861,7 @@ private:
         std::shared_ptr<std::atomic<bool>> cancel;
         std::shared_ptr<Mesh> result;
         std::shared_ptr<QRemeshStats> stats;
+        std::shared_ptr<std::atomic<int>> passes = std::make_shared<std::atomic<int>>(0); // retries so far (QRemeshOptions::passes)
         std::shared_ptr<std::string> error;
         uint32_t part = 0;  // Part id it remeshes
         size_t triangles = 0;  // the mesh must still have this many triangles when it finishes
@@ -2782,6 +2786,28 @@ private:
     bool weldMaskedOnly_ = false;  // Masked only: only masked points merge (foirgairwolf on Discord)
     size_t weldCount_ = 0;
     std::vector<glm::vec3> weldPoints_; // a sample (<= 20000) of the points that would merge, for the preview
+    // On a big Part the count runs on a worker (a pass over every point took ~100 ms of a frame per 650k points after each
+    // stroke while Tool > Geometry was open) and starts once the Part has been still for a moment; its result is taken
+    // only if the Part, distance and Masked only are still what it counted.
+    struct WeldCountResult {
+        size_t count = 0;
+        std::vector<glm::vec3> points;
+    };
+    struct WeldCountJob {
+        std::future<void> done;
+        std::shared_ptr<WeldCountResult> result;
+        uint64_t key = 0;
+        float distance = 0.0f;
+        bool maskedOnly = false;
+    };
+    std::unique_ptr<WeldCountJob> weldJob_;
+    uint64_t weldSeenKey_ = 0;  // the key the Part had when last drawn, and when it last changed (ImGui time)
+    double weldSeenAt_ = -1e9;
+    uint64_t weldDiagKey_ = ~0ull; // the Part's size (Merge's slider range) measured once per mesh revision, not per frame
+    float weldDiag_ = 1.0f;
+    uint64_t polygonKey_ = ~0ull;  // Quad Remesh's polygon count, counted once per mesh revision
+    size_t polygons_ = 0;
+    size_t polygonCount();
     MeshReport meshReport_;
     std::string meshFixLeft_; // what the last Fix couldn't do, and why (its status after "Left: "); cleared by a check
     uint64_t meshReportKey_ = 0; // 0 = not checked yet
@@ -3392,6 +3418,10 @@ private:
     void drawViewportToast();
     std::string viewportToast_;
     double viewportToastUntil_ = 0.0;
+    bool cleanViewJob_ = false; // a job ran in Clean view last frame (drawViewportToast)
+    std::string jobToast_;       // its status, a line of its own under the toast (Clean view hides the status bar)
+    double jobToastUntil_ = 0.0;
+    int viewportToastTexts_ = 0; // texts the toast has shown (UI tests: a job's progress changes on it)
     void drawHintsSection();
     // Intensity (0-100 on screen): Smooth's own while Shift is held or Smooth is the brush.
     void drawZIntensitySlider(const char* id);

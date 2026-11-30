@@ -3851,6 +3851,8 @@ constexpr Entry kItalian[] = {
      "Il pennello gruppo di facce: una pennellata sul modello assegna ai triangoli sotto il pennello un gruppo di facce (un nuovo gruppo a ogni pennellata, oppure quello che hai scelto). Maschera, parti nascoste e simmetria sono rispettate. Alt+drag riporta il gruppo su cui premi al suo vicino; Shift+click, o C sul modello, sceglie un gruppo con cui dipingere. Scegli un pennello qualsiasi per scolpire di nuovo."},
     {"The next stroke makes a new group",
      "La prossima pennellata crea un nuovo gruppo"},
+    {"Cyclops by fxrtst",
+     "Ciclope di fxrtst"},
 };
 
 } // namespace
