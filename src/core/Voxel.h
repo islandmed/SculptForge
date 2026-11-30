@@ -33,18 +33,6 @@ struct VoxelGrid {
 // `maxCells`.
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
 
-// The grid Voxel Remesh uses (gh#240): fixed in space, so an untouched surface resamples onto the lattice it already
-// sits on. The cell size is the requested one (longest side / resolution) rounded to the nearest step of a ladder of 1/32
-// octave (within 1.1% of it, up or down, so no systematic extra cells), and the origin is a whole number of cells, so a
-// remesh's own bounds (a little off its source's) give the same lattice again. `padding` empty cells surround the box.
-struct VoxelLattice {
-    glm::ivec3 dims{0};
-    glm::vec3 origin{0.0f};
-    float cell = 1.0f;
-};
-bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& lattice);
-bool makeStableVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
-
 // Converts a shell (cells with value > threshold) into a watertight solid:
 // gaps up to `closeRadius` cells are closed, the outside is flood-filled from
 // the grid border, and only the largest solid piece is kept (drops floaters)
@@ -101,9 +89,6 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
 void setVoxelSparseAbove(int resolution);
 // Tests: whether voxelRemesh sharpens creases finer than its voxels (default on; Voxel.cpp snapCreases, gh#240).
 void setVoxelCreaseSnap(bool on);
-// Tests: whether voxelRemesh gives a vertex back its source position when the source is a remesh result and the new vertex
-// lands within a quarter voxel of it (default on; Voxel.cpp keepLatticeVertices, gh#240).
-void setVoxelKeepLatticeVertices(bool on);
 
 // Rebuilds the mesh as an even, watertight surface (`resolution` cells across
 // its longest side). Overlapping parts are merged. Sculpt layers are baked. Open borders (a neck, a cut) are capped

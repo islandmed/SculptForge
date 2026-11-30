@@ -4666,12 +4666,13 @@ constexpr Entry kGerman[] = {
     {"Press two keys in a row for '%s'", "Drücke zwei Tasten nacheinander für '%s'"},
     {"then...", "dann..."},
     {"press 2 keys...", "2 Tasten drücken..."},
-    {"Two different keys. Esc cancels, Backspace removes the two-key shortcuts.", "Zwei verschiedene Tasten. Esc bricht ab, Rücktaste entfernt die Zwei-Tasten-Kürzel."},
+    {"Two keys, or one key twice. Esc cancels, Backspace removes the two-key shortcuts.",
+     "Zwei Tasten oder eine Taste zweimal. Esc bricht ab, Rücktaste entfernt die Zwei-Tasten-Kürzel."},
     {"Two keys in a row", "Zwei Tasten nacheinander"},
-    {"Adds a second shortcut that takes two different keys one after the other, like A then S (within the Two-key window in Preferences > Input), or both pressed together. Each key still works alone if it is bound; it runs when the window is up and the other key did not come.", "Fügt ein zweites Kürzel hinzu, das zwei verschiedene Tasten nacheinander erfordert, wie A dann "
-     "S (innerhalb des Zwei-Tasten-Zeitfensters in Voreinstellungen > Eingabe), oder beide zusammen "
-     "gedrückt. Jede Taste funktioniert weiterhin allein, wenn sie belegt ist; sie wird ausgeführt, "
-     "wenn das Zeitfenster abgelaufen ist und die andere Taste ausblieb."},
+    {"Adds a second shortcut that takes two keys one after the other, like A then S (within the Two-key window in Preferences > Input), or both pressed together; or one key twice, like A then A (release it between). Each key still works alone if it is bound; it runs when the window is up and the other key did not come.",
+     "Fügt ein zweites Kürzel hinzu, der zwei Tasten nacheinander erfordert, wie A dann S (innerhalb des Zwei-Tasten-Zeitfensters unter Voreinstellungen > Eingabe), oder beide gleichzeitig gedrückt; oder eine Taste zweimal, wie A dann A (dazwischen loslassen). Jede Taste funktioniert weiterhin einzeln, falls sie zugewiesen ist; sie wird ausgeführt, wenn das Fenster abgelaufen ist und die andere Taste nicht gedrückt wurde."},
+    {"This key is also part of a two-key shortcut, so pressed alone it runs once the Two-key window is up.",
+     "Diese Taste ist auch Teil eines Zwei-Tasten-Kürzels; wird sie allein gedrückt, wird sie ausgeführt, sobald das Zwei-Tasten-Zeitfenster abgelaufen ist."},
     {"Reset to default", "Auf Standard zurücksetzen"},
     {"Pan left", "Nach links schwenken"},
     {"Pan right", "Nach rechts schwenken"},

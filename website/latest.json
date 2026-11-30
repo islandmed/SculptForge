@@ -1,18 +1,15 @@
 {
-  "version": "0.14.7",
+  "version": "0.14.8",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "macOS: very dense Micro levels with Focus Detail draw again (reported by Fenix)",
-    "Android: release builds are signed with a stable key, so a new version installs over the previous one",
-    "Voxel Remesh with Keep Masked rebuilds the whole unmasked surface up to an even seam (#244)",
-    "Quad Remesh shows its progress in Clean view and handles long thin horns"
+    "Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)",
+    "Bridge sends a model to the other app again on Windows and macOS (#245)"
   ],
   "support": {
     "founding": {
-      "taken": 17,
+      "taken": 18,
       "limit": 100
-    },
-    "member_requests_this_release": 2
+    }
   }
 }
