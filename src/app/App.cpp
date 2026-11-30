@@ -4006,7 +4006,8 @@ void App::syncScene() {
         if (s.array.active() && scene.back().visible) {
             const SceneMesh source = scene.back();
             const std::vector<glm::mat4> places = arrayPlacements(s.array);
-            for (size_t k = 1; k < places.size(); ++k) {
+            const size_t shown = size_t(partArrayShownItems(doc_, i)); // (kMaxArrayTriangles)
+            for (size_t k = 1; k < shown; ++k) {
                 scene.push_back(source);
                 scene.back().active = false;
                 scene.back().overlay = nullptr;

@@ -85,6 +85,9 @@ start with; **Origin** puts it back there), so a Part beside the origin makes a 
 centre away from the Part (along -X for the Y axis, -Y for X and Z), so the ring gets wider; a new ring on a Part
 that sits on the axis starts with a radius of the Part's size, so the copies don't all land in one place.
 
+All the arrays' copies in a project show up to 100 million triangles together; past that, the panel says how many items
+are shown, exports write those (and their message says how many), and **Apply** and **Merge** ask for a lower count.
+
 Every change is one undo step; drag a slider and the copies follow, then it is recorded when you let go.
 
 - The Part itself stays where it is: sculpt, mask and paint it as always, and every copy follows. **Symmetry**

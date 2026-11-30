@@ -153,11 +153,36 @@ ArraySpec arrayDefaults(const Document& doc, int i, ArrayRule rule) {
     return s;
 }
 
+int partArrayShownItems(const Document& doc, int i) {
+    if (i < 0 || i >= doc.partCount() || !doc.parts[size_t(i)].array.active()) return 1;
+    uint64_t left = kMaxArrayTriangles;
+    for (int j = 0;; ++j) {
+        const ArraySpec& a = doc.parts[size_t(j)].array;
+        if (!a.active()) continue;
+        const uint64_t tris = std::max<uint64_t>(1, doc.partMesh(j).triangleCount());
+        const int shown = 1 + int(std::min<uint64_t>(uint64_t(a.items() - 1), left / tris));
+        if (j == i) return shown;
+        left -= tris * uint64_t(shown - 1);
+    }
+}
+
+void noteArrayExport(const Document& doc) {
+    int shown = 0, items = 0;
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.parts[size_t(i)].array.active() && (doc.partCount() == 1 || doc.parts[size_t(i)].visible)) {
+            shown += partArrayShownItems(doc, i);
+            items += doc.parts[size_t(i)].array.items();
+        }
+    if (shown < items)
+        doc.addNotice(std::to_string(shown) + " of " + std::to_string(items) + " array items exported (triangle limit)");
+}
+
 std::vector<glm::mat4> partArrayCopies(const Document& doc, int i) {
     if (i < 0 || i >= doc.partCount()) return {};
     const Part& p = doc.parts[size_t(i)];
     if (!p.array.active()) return {};
     std::vector<glm::mat4> places = arrayPlacements(p.array);
+    places.resize(size_t(partArrayShownItems(doc, i)));
     places.erase(places.begin());
     for (glm::mat4& m : places) m = m * p.transform;
     return places;
@@ -217,15 +242,14 @@ bool applyPartArray(Document& doc, int i, bool merge, std::string& message) {
     }
     const std::vector<glm::mat4> places = arrayPlacements(doc.parts[size_t(i)].array);
     const int copies = int(places.size()) - 1;
+    if (const int shown = partArrayShownItems(doc, i); shown < int(places.size())) {
+        message = "The copies would pass " + std::to_string(kMaxArrayTriangles / 1'000'000) + "M triangles (" +
+                  std::to_string(shown) + " of " + std::to_string(places.size()) + " items shown): lower the count";
+        return false;
+    }
     if (merge) {
         if (doc.linkCount(i) > 1) {
             message = name + " is linked to other Parts: Make Unique first, or apply the array as Parts";
-            return false;
-        }
-        const Mesh& src = doc.partMesh(i);
-        if (uint64_t(src.triangleCount()) * places.size() > kMaxArrayMergeTriangles) {
-            message = "Merging would make " + std::to_string(uint64_t(src.triangleCount()) * places.size()) +
-                      " triangles: apply the array as Parts instead (they share one mesh)";
             return false;
         }
         doc.selectPart(i);

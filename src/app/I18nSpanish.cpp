@@ -6660,6 +6660,8 @@ constexpr Entry kSpanish[] = {
     {"Cyclops by fxrtst",
      "Cíclope por fxrtst"},
     // Arrays (Tool > Parts > Array, core/PartArray.h)
+    {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
+     "Mostrando %d de %d elementos: el límite de triángulos de las copias. Reduce el número para aplicar."},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "Un punto por el que pasa el eje: X, Y, Z en unidades de escena."},
     {"Array",

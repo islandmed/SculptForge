@@ -6166,6 +6166,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Cyclops by fxrtst",
      "獨眼巨人（作者：fxrtst）"},
     // Arrays (Tool > Parts > Array, core/PartArray.h)
+    {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
+     "顯示 %d / %d 項：副本的三角形上限。減少數量才能套用。"},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "軸穿過的點：以場景單位表示的 X、Y、Z。"},
     {"Array",

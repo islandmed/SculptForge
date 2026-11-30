@@ -7398,6 +7398,8 @@ constexpr Entry kRussian[] = {
     {"Cyclops by fxrtst",
      "Циклоп от fxrtst"},
     // Arrays (Tool > Parts > Array, core/PartArray.h)
+    {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
+     "Показано %d из %d: предел треугольников для копий. Уменьшите число, чтобы применить."},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "Точка, через которую проходит ось: X, Y, Z в единицах сцены."},
     {"Array",

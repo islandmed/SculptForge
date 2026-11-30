@@ -266,6 +266,7 @@ PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, floa
 
 Mesh mergedVisibleMesh(const Document& doc) {
     if (doc.partCount() == 1 && !doc.parts[0].array.active()) return placedMesh(doc.mesh, doc.parts[0].transform);
+    noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::deque<Mesh> placed;
     std::vector<const Mesh*> meshes;
     for (int i = 0; i < doc.partCount(); ++i)
@@ -280,6 +281,7 @@ Mesh mergedVisibleMesh(const Document& doc) {
 }
 
 std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances) {
+    noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::vector<MeshObjectRef> out;
     std::vector<const PartData*> data; // by object, for instanceOf
     auto add = [&](int i, const std::string& name) {

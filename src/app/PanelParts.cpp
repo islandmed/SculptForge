@@ -1200,6 +1200,10 @@ void App::drawArraySection() {
         arrayLive_ = false;
         runCommand("part_array", arrayArgs(arrayEdit_));
     }
+    // Over the copies' triangle limit (core/PartArray.h kMaxArrayTriangles): fewer are shown, and Apply is refused.
+    if (const int shown = partArrayShownItems(doc_, doc_.activePart); shown < part.array.items())
+        ImGui::TextWrapped(tr("Showing %d of %d items: the copies' triangle limit. Lower the count to Apply."), shown,
+                           part.array.items());
     // Apply as linked Parts, Merge into one mesh, Remove.
     if (ImGui::Button(tr("Apply##array"), ImVec2(third, 0))) runCommand("part_array_apply");
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))

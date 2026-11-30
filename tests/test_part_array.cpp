@@ -292,3 +292,39 @@ TEST(part_array_live_and_memory_flat) {
     CHECK(reg.execute(doc, "part_array", {{"spacing", std::string("2,2,2")}}).ok);
     CHECK(sceneHash(doc) != h);
 }
+
+// kMaxArrayTriangles: a dense Part with 1024 items shows (draws, exports, bounds) only the copies inside the limit,
+// and Apply / Merge refuse it with a message instead of building billions of triangles.
+TEST(part_array_triangle_limit) {
+    CommandRegistry reg;
+    Document doc;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 7.0}}).ok);
+    const uint64_t tris = doc.mesh.triangleCount();
+    CHECK(tris * 1024 > kMaxArrayTriangles);
+    CHECK(reg.execute(doc, "part_array", {{"rule", std::string("linear")}, {"count", 1024.0}}).ok);
+    CHECK(doc.parts[0].array.items() == 1024);
+    const int shown = partArrayShownItems(doc, 0);
+    CHECK(shown == 1 + int(kMaxArrayTriangles / tris));
+    CHECK(shown < 1024);
+    CHECK(int(partArrayCopies(doc, 0).size()) == shown - 1);
+    CHECK(int(visiblePartObjects(doc, true).size()) == shown);
+    // An export says the limit cut it (the console, macros and the AI link read the message, not the panel).
+    const std::string glb = tempPath("sf_array_limit.glb");
+    const CommandResult exported = reg.execute(doc, "export_glb", {{"path", glb}});
+    CHECK(exported.ok);
+    CHECK(exported.message.find(std::to_string(shown) + " of 1024 array items exported (triangle limit)") != std::string::npos);
+    std::filesystem::remove(glb);
+    const int steps = int(doc.undo.undoCount());
+    CHECK(!reg.execute(doc, "part_array_apply", {}).ok);
+    CHECK(!reg.execute(doc, "part_array_apply", {{"merge", true}}).ok);
+    std::string message;
+    CHECK(!applyPartArray(doc, 0, true, message));
+    CHECK(message.find("lower the count") != std::string::npos);
+    CHECK(doc.partCount() == 1 && doc.mesh.triangleCount() == tris && int(doc.undo.undoCount()) == steps);
+    // Under the limit again: every item shows.
+    CHECK(reg.execute(doc, "part_array", {{"count", 8.0}}).ok);
+    CHECK(partArrayShownItems(doc, 0) == 8);
+    const CommandResult whole = reg.execute(doc, "export_glb", {{"path", glb}});
+    CHECK(whole.ok && whole.message.find("triangle limit") == std::string::npos);
+    std::filesystem::remove(glb);
+}

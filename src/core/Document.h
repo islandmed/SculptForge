@@ -314,8 +314,13 @@ struct Document {
 
     // A note for the status line from the last operation, e.g. that subdivision levels were removed.
     // CommandRegistry::execute adds it to the command's message; other callers take it with takeNotice().
-    std::string notice;
+    // addNotice works from a const Document (exports read it: an array cut by its triangle limit, core/PartArray.h)
+    // and doesn't repeat a note already there.
+    mutable std::string notice;
     std::string takeNotice() { return std::exchange(notice, {}); }
+    void addNotice(const std::string& note) const {
+        if (notice.find(note) == std::string::npos) notice += (notice.empty() ? "" : "; ") + note;
+    }
 
 private:
     uint64_t cleanRevision_ = 0, cleanSplatsVersion_ = 0;

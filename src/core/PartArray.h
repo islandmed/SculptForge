@@ -26,8 +26,10 @@ bool parseArrayRule(const std::string& name, ArrayRule& out);
 
 // Most items an array can have (the source included).
 constexpr int kMaxArrayItems = 1024;
-// Most triangles Apply > Merge makes (the copies are real geometry then).
-constexpr uint64_t kMaxArrayMergeTriangles = 40'000'000;
+// Most triangles all the arrays' copies in a project add up to (the Parts in order, each Part's copies after the ones
+// before it): the view draws, exports write and the bounds hold only the copies inside it, and Apply refuses an array
+// that passes it (a crafted or over-sculpted project can't ask for billions of triangles).
+constexpr uint64_t kMaxArrayTriangles = 100'000'000;
 
 // Part::array. Every place is in scene space and goes before the Part's own transform (world = place * transform).
 struct ArraySpec {
@@ -59,8 +61,17 @@ void clampArraySpec(ArraySpec& spec);
 // Where each item goes: items() places, [0] the identity (the source itself). The direction the radius moves the
 // ring's centre away from the source: -Y for an X axis, -X for Y, -Y for Z.
 std::vector<glm::mat4> arrayPlacements(const ArraySpec& spec);
-// The scene transform of each copy of Part `i` (items 1 and on): place * the Part's transform. Empty without an array.
+// The scene transform of each shown copy of Part `i` (items 1 to partArrayShownItems - 1): place * the Part's
+// transform. Empty without an array.
 std::vector<glm::mat4> partArrayCopies(const Document& doc, int i);
+
+// How many of Part `i`'s items are shown (the source included): items(), or fewer when the copies would pass
+// kMaxArrayTriangles. 1 without an array.
+int partArrayShownItems(const Document& doc, int i);
+
+// For exports: when the limit cut any visible Part's copies, adds "N of M array items exported (triangle limit)" to the
+// document's notice (the command's message says it: the console, macros and the AI link see it, not only the panel).
+void noteArrayExport(const Document& doc);
 
 // Project and command form: {"rule", "count", "axis", "center", "span", "radius", "offset", "grid", "spacing",
 // "turns", "rise"}. A missing or unknown rule reads as None (an older or newer file opens with the source only).
@@ -69,7 +80,7 @@ ArraySpec arraySpecFromJson(const Json& j);
 
 // Apply: the copies become Parts. `merge` false: linked Parts (one mesh, each placed; Make Unique breaks a link),
 // named "<name> 2", "<name> 3"... after the source. true: one mesh, the source's (refused when the source is linked
-// to other Parts, or the result would pass kMaxArrayMergeTriangles). One undo step, which brings the array back.
+// to other Parts). Both are refused when the copies pass kMaxArrayTriangles. One undo step, which brings the array back.
 // `message` says what happened or why not.
 bool applyPartArray(Document& doc, int i, bool merge, std::string& message);
 

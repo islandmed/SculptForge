@@ -7379,6 +7379,8 @@ constexpr Entry kJapanese[] = {
     {"Cyclops by fxrtst",
      "サイクロプス（作：fxrtst）"},
     // Arrays (Tool > Parts > Array, core/PartArray.h)
+    {"Showing %d of %d items: the copies' triangle limit. Lower the count to Apply.",
+     "%d / %d 個を表示中: コピーの三角形の上限です。適用するには数を減らしてください。"},
     {"A point the axis goes through: X, Y, Z in scene units.",
      "軸が通る点：シーン単位での X、Y、Z。"},
     {"Array",
