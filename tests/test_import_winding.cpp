@@ -153,15 +153,20 @@ TEST(orient_winding_dense_scan_sized_mesh) {
     CHECK(n > 100000 && flipped(m) == 0 && volume(m) > 0.0);
 }
 
-TEST(fill_holes_and_find_problems_say_flipped_triangles_are_pits_not_holes) {
+TEST(fill_holes_invariant_flipped_pits_hint_changes_no_geometry) {
+    // On a dense curved mesh: the hint is a message only, Fill Holes and Find Problems leave every vertex and triangle as it was.
     Document doc;
-    doc.setMesh(scattered(makeIcosphere(3), 9), "Pits");
+    doc.setMesh(scattered(makeIcosphere(5), 9), "Pits");
+    const std::vector<glm::vec3> positions = doc.mesh.positions;
+    const std::vector<glm::uvec3> triangles = doc.mesh.triangles;
     CommandRegistry commands;
     const CommandResult holes = commands.execute(doc, "close_holes");
+    CHECK(doc.mesh.positions == positions && doc.mesh.triangles == triangles);
     CHECK(holes.ok && holes.message.find("no holes") != std::string::npos);
     CHECK(holes.message.find("show as pits, not holes") != std::string::npos);
     CHECK(holes.message.find("Find Problems > Flipped triangles > Fix") != std::string::npos);
     const CommandResult check = commands.execute(doc, "mesh_check");
+    CHECK(doc.mesh.positions == positions && doc.mesh.triangles == triangles);
     CHECK(check.ok && check.message.find("Flipped triangles > Fix turns the ones it can") != std::string::npos);
     // A clean mesh gets no hint.
     Document clean;
