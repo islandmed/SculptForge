@@ -4522,6 +4522,7 @@ void Renderer::uploadCoarsePoints(MeshSlot& s) {
 // The coarse cells' face groups (render/Clusters.h coarseGroups): built whole when stale, else the cells of the edited triangles
 // (a Face group brush stroke) sent as runs. Not while the groups can't show (hidden triangles, patches, colour overlays).
 void Renderer::syncCoarseGroups(MeshSlot& s, const Mesh& mesh) {
+    constexpr size_t kWholeAbove = size_t(1) << 19; // (edited triangles: more than this, the cells are built and go up whole)
     CoarseLevels& L = *s.coarse;
     const size_t nt = mesh.triangleCount();
     const bool wanted = s.hasGroups && !s.overlayColors && !s.anyHidden && s.patches.empty() && mesh.facegroups.size() == nt && nt > 0 &&
@@ -4531,8 +4532,14 @@ void Renderer::syncCoarseGroups(MeshSlot& s, const Mesh& mesh) {
         s.coarseGroupsStale = true;
         return;
     }
-    constexpr size_t kWholeAbove = size_t(1) << 19; // (edited triangles: more than this, the cells are built and go up whole)
     if (!s.coarseGroupsStale && s.coarseGroupsOn && mesh.groupChanged.empty()) return;
+    // A stroke's frames draw in full anyway (the coarse levels are for the view moving): building the cells' groups whole waits
+    // for its end (the first press's full upload, a brush too big for the partial update), so no stroke frame pays for it.
+    if (stroking_ && (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove)) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
     gl::BindVertexArray(s.coarseVao);
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseGroupBuf);
     if (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove) {
