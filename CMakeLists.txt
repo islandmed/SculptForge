@@ -1517,6 +1517,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(generate_candidates_2880 generate_candidates --size 2880x1800)
     sculptforge_ui_test(remesh_quickmenu_1440 remesh_quickmenu --size 1440x900) # the Quick Menu's remesh row (0.14.0)
     sculptforge_ui_test(remesh_quickmenu_2880 remesh_quickmenu --size 2880x1800)
+    sculptforge_ui_test(quickmenu_view_toggles_1440 quickmenu_view_toggles --size 1440x900) # X-Ray, Cursor, PBR in the Quick Menu
+    sculptforge_ui_test(quickmenu_view_toggles_2880 quickmenu_view_toggles --size 2880x1800)
     # (gh#184, the stroke thread: settings read once at startup, so these run cold with their environment set here)
     sculptforge_ui_test(async_stroke_undo_view_1440 async_stroke_undo_view --size 1440x900)
     sculptforge_ui_test(async_stroke_undo_view_2880 async_stroke_undo_view --size 2880x1800)
