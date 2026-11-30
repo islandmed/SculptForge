@@ -13,7 +13,6 @@ tagline: Focus Detail draws on Macs again, Android updates install in place, and
 highlight: macOS: very dense Micro levels with Focus Detail draw again (reported by Fenix)
 highlight: Android: release builds are signed with a stable key, so a new version installs over the previous one
 highlight: Voxel Remesh with Keep Masked rebuilds the whole unmasked surface up to an even seam (#244)
-highlight: Bridge sends a model to the other app again on Windows and macOS
 highlight: Quad Remesh shows its progress in Clean view and handles long thin horns
 title: Focus Detail on a Mac
 line: Micro levels past 300 million triangles, streamed with Focus Detail, drew nothing on a Mac. They draw again, as on Windows and Linux.
@@ -31,7 +30,6 @@ action: guide:geometry.md
 - **Android**: release builds are signed with a stable key, so a new version installs over the previous one.
 - **Voxel Remesh** with **Keep Masked** on a sparse mesh rebuilds the whole unmasked surface up to an even seam, and
   the seam no longer folds on Quad Remesh (#244).
-- **Bridge**: sending a model to the other app works again on Windows and macOS.
 - **Quad Remesh**: progress shows again in Clean view, and long thin horns no longer break it.
 - **From mask** keeps quads whole along the group border; after **Bake Micro** your strokes land on the baked Part.
 - **Brush rings**: with a small brush, the Size, Strength or Falloff bar no longer covers the ring you are tuning.
