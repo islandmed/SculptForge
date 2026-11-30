@@ -212,17 +212,35 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   Windows on ARM) remove the device on every run until 11-17 (BufferSubData into busy texture buffers;
   copies there: render/BufferUpload.h). A test that loses the device there is a bug to isolate, not a test to label away: the render
   matrix's cells fail by name when the context is gone after their frame.
+  The same layer still loses the device in `render_check_gpu`'s 1M-triangle orbit and segfaults inside the driver's draw
+  call (Mesa 25.2.8, WSL, 11-29: not in `glGetGraphicsResetStatus`, which a context made with reset notification never got to
+  answer): the test runs with `GALLIUM_THREAD=0` (CMakeLists.txt), which passed 3 of 3 runs; cause in our uploads not found
+  (the staged-copy path for the mesh's index and vertex uploads did not help). `red-streak.py` reports it if it goes red again.
 
 ## The item hook is off for users
 
 UI tests run with the item hook on (`ImGuiContext::TestEngineHookItems`, src/app/App.cpp: only recordings and tests; the hook
-functions in src/app/Demo.cpp collect each item's rectangle, label and status flags); a behaviour that depends on item info
-must be proven with the hook off (the `hooks_off_*` tests, tests/test_hooks_off.cpp with the harness tests/HooksOff.h: no window, an ImGui context with
-the hook off; add a case per guard), and production code never reads hook state (the T0 check `test_hook_guard`,
-tools/ci/check_test_hook.py: the Demo accessors, the variables the hook functions fill, `TestEngineHookItems`, and status flags
-ImGui gives only to the hook; it names file:line, and `--self-test` runs its fixtures). A guard needing a flag ImGui hands only to
-the hook gets it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastItemData` (as `Inputable`).
-(fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users.)
+functions in src/app/Demo.cpp collect each item's rectangle, label and status flags). The hook only RECORDS, for tests: it calls
+nothing of src/ that users run, and changes nothing in ImGui or the app. A feature users have is never fed by it. What users need of
+the items drawn (hover and focus rings, My Panel's left neighbour) comes from two always-on callbacks that cmake/Dependencies.cmake
+patches into ImGui (`ItemAdd` and the label of every widget's item info, one pointer test each; src/app/ItemNotes.h keeps the notes).
+A behaviour that depends on item info must be proven with the hook off (the `hooks_off_*` tests, tests/test_hooks_off.cpp with the
+harness tests/HooksOff.h: no window, an ImGui context with the hook off; add a case per guard), and the T0 check `test_hook_guard`
+(tools/ci/check_test_hook.py; it names file:line, and `--self-test` runs its fixtures) refuses: production code reading the Demo
+accessors, the variables the hook functions fill, `TestEngineHookItems`, or status flags ImGui gives only to the hook; and a hook
+function calling a src/ function users run (unless listed test-only with a reason) or reaching anything that changes ImGui or app
+state (an `ImGui::` call that is not a read, a write through the context). A guard needing a flag ImGui hands only to the hook gets
+it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastItemData` (as `Inputable`).
+(fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
+guard, the hover rings and My Panel's neighbour test had the same fault.)
+
+**Slop check** (tools/ci/slop_check.py, T0 `--build`, no build, seconds; `ctest -R slop_check` runs its fixtures). Looks at the branch's
+ADDED lines only and names file:line, the rule and why: a function that grew past 150 lines, a block of 10+ lines already in src/ or
+tools/ (whitespace and comments ignored), a new function with another one's body, a TODO/FIXME/XXX with no `#issue` or queue id, a new
+src/ file no test or areas.map line names, a new `constexpr bool` / CMake option / environment variable nothing else mentions.
+REPORT-ONLY: exit 0, the run summary lists the hits (locally they go to ~/Work/.sf/stats/slop.tsv) until `ENFORCE` in the script names
+rules; a rule that catches nothing real in 30 days is deleted. There is no escape comment: a false positive is fixed in the rule.
+`~/Work/.sf/stats/code_health.py` (weekly timer) counts the same things per area into stats/code-health.md.
 
 ## Modes and the monkey
 
@@ -246,6 +264,9 @@ cover the class (src/app/UiTestModes.cpp); both run in T0 whenever the app chang
   undo / redo, panels, mode toggles, view changes), then Esc and a brush, and the same invariants plus: the mesh is
   valid (finite, indices in range, watertight if it was), and undo back to the start restores it bit for bit.
   `ui_monkey_many` (tests/ui/nightly/, T3) runs 200 more seeds.
+  Every seed starts from the same input style and sliders (`input_style sculptforge`, `reset_sliders`): preferences are
+  not latches, and the Blender style's F (Size pop-up) once left a 0.5 px brush that made a plain stroke touch no vertex in
+  every later seed. The generator frames by `action view.frame`, never by the key F (Size in the Blender style).
 - **A failure** names the case (`[mode tube.draw (Draw Tube), exit Esc]`, `[monkey 53]`) and writes its script beside
   the shots (`ui-shots/<test>/replay-*.sfui`), which replays on its own. `tools/test/shrink_sfui.py APP REPLAY` cuts a
   monkey replay down to the fewest actions that still fail the same way (50 actions to 2 in 15 s). Failures inside a
@@ -294,7 +315,8 @@ Add one:
 1. `tests/e2e/NAME.sfui`, started from a neighbour. The steps and `expect_value` names are listed in the header comment of
    `src/app/UiTest.cpp`; `run COMMAND` takes any `sculptforge-cli -l` command. Useful: `snapshot` and `moved*`,
    `remember X name` and `$name`, `expect_mesh_valid`, `open_edges`, `solid_volume`, and `longest_frame_ms` (reset on read;
-   scale its cap by `$scale` after `remember time_limit_scale scale`: 4 on CI).
+   scale its cap by `$scale` after `remember time_limit_scale scale`: 4 on CI), or better `frame_spike` (reset on read:
+   the longest frame over the median frame, so a loaded machine needs no absolute number; `wait` after the step before).
 2. Write a number that fails when the bug is back, and run the script against the unfixed build to see it fail.
 3. CMake picks the file up. `tests/areas.map` gives it an area by name (the `ui_e2e_*` lines); add a line for a new family.
 4. A new test hook is one line in `UiTest.cpp` (the value, plus its header comment). No other app code for a test.

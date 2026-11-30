@@ -1,0 +1,49 @@
+# Parts > Append > Place at origin (part_append at_origin): the new Part's box centre lands on 0,0,0; off, it sits beside the
+# model on +X. The switch is a saved preference and stays on for the next Append. SculptForge layout (the Classic setup shows
+# the switch with Show newer menu rows: append_at_origin_classic.sfui).
+run new_sphere subdivisions=3
+click "Parts/Append"
+click "Cube"
+expect_value parts == 2
+expect_value center_x > 0.5
+key escape
+
+click "Parts/Append"
+expect "Place at origin"
+click "Place at origin"
+key escape
+click "Parts/Append"
+click "Cylinder"
+expect_value parts == 3
+expect_value active_part == 2
+expect_value center_x < 0.001
+expect_value center_x > -0.001
+expect_value center_y < 0.001
+expect_value center_y > -0.001
+expect_value center_z < 0.001
+expect_value center_z > -0.001
+key escape
+
+# Still on for the next one, and for the low-poly cage.
+click "Parts/Append"
+click "Low-poly (Polygon mode)"
+key escape
+click "Parts/Append"
+shot append-at-origin
+click "Sphere"
+expect_value parts == 4
+expect_value center_x < 0.001
+expect_value center_x > -0.001
+expect_value center_y < 0.001
+expect_value center_y > -0.001
+expect_value center_z < 0.001
+expect_value center_z > -0.001
+
+# Off again: beside the model.
+click "Parts/Append"
+click "Place at origin"
+key escape
+click "Parts/Append"
+click "Cube"
+expect_value parts == 5
+expect_value center_x > 0.5

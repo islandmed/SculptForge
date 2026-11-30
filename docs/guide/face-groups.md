@@ -38,7 +38,7 @@ groups. So you can isolate one part and regroup just that part.
 |---|---|---|
 | **By normals** | A new group wherever the surface turns more than the angle next to it (1 to 90 degrees, default 30). Each flat side of a box becomes its own group. | `facegroup_auto_by_normals` |
 | **By pieces** | One group per disconnected piece, such as separate eyes or buttons in one mesh. | `facegroup_by_connectivity` |
-| **From mask** | Masked triangles move into a new group. | `facegroup_from_mask` |
+| **From mask** | Masked triangles move into a new group. A quad goes in or out as a whole (by the average mask of its four corners), so the border never cuts a quad along its diagonal; the mesh itself is never changed. | `facegroup_from_mask` |
 | **Group by UVs** | One group per UV island: triangles that touch without a UV seam between them share a group. Needs UVs (**Tool > Texture Image > Auto UV** or an imported model's). | `facegroup_uv` |
 | **Merge visible** | Everything visible becomes one group. With part of the mesh hidden, the visible part gets a group of its own and the hidden faces keep theirs. | `facegroup_merge_visible` |
 | **Clear groups** | Remove all face groups; the whole Part becomes one group again. | `facegroup_clear` |
@@ -48,8 +48,30 @@ Each button is one undo step.
 ### Group a region you painted
 
 1. Paint a mask over the region with <kbd>Ctrl</kbd> (see [Masking](masking.md)).
-2. Click **From mask** in **Tool > Face Groups**.
-3. <kbd>Ctrl</kbd> + drag on the background to clear the mask.
+2. Point at **From mask** in **Tool > Face Groups**: the faces it will take are outlined on the model (the mask is blended
+   across each face, so this shows where the border falls). They clear when the pointer leaves.
+3. Click **From mask**.
+4. <kbd>Ctrl</kbd> + drag on the background to clear the mask.
+
+## Paint face groups with a brush
+
+The **Face Group** brush gives the triangles under the brush a face group, so you draw a region instead of building
+it from a mask. Pick **Face Group** in the brush picker (<kbd>B</kbd>), in **Tool > Face Groups**, or on the bottom
+shelf, then drag over the model. The face group colours turn on, and the brush card and the ring show the colour of
+the group the next stroke makes.
+
+| Gesture | What it does |
+|---|---|
+| Drag | A new group each stroke: the triangles under the brush join it (the default). |
+| <kbd>Shift</kbd>+click a group, or <kbd>C</kbd> over it | Pick that group: strokes now paint with it, so you can add to a group or give an area back to it. **New group each stroke** in **Tool > Face Groups** starts new groups again. |
+| <kbd>Alt</kbd>+drag | Take back the group you press on: its triangles under the brush go to the neighbouring group, so dragging along a border moves it. |
+| <kbd>Esc</kbd>, or any other brush | Leave the brush; strokes sculpt again. |
+
+A triangle joins when any part of it is inside the brush circle. The brush follows the mask (a triangle whose corners
+average half masked or more stays as it was), hidden parts, symmetry (the mirror gets the same group) and **Front
+faces only**. It works with **Dynamic** on (the new triangles of a later sculpt inherit the group) and on a micro
+level (it groups the base triangles under the cursor). Each stroke is one undo step. **Size** sets the brush radius;
+**Intensity** does not apply.
 
 ## Hide and show parts
 
@@ -152,8 +174,7 @@ id, for example `isolate_facegroup group=3`, which you can reuse in scripts.
 sculptforge-cli -c 'open path=robot.obj; face group_by_connectivity; part_split_groups; save_project path=robot.sfproj'
 ```
 
-> **Not yet:** a face group paint brush, Group Front, face groups from UV islands or Vertex Paint, and
-> face group-based crease edges are not available yet.
+> **Not yet:** Group Front, face groups from Vertex Paint, and face group-based crease edges are not available yet.
 
 ## See also
 

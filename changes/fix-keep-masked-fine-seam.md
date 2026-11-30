@@ -1,0 +1,8 @@
+---
+whats_new: **Voxel Remesh** with **Keep Masked** at a low Resolution joins a finely detailed mask with an even strip: no more dense bands of thin fan triangles around the mask.
+fixed: Voxel Remesh with Keep Masked at a low Resolution on a dense mesh left a band of thin fan triangles around a finely detailed mask: the mask's edge is several times denser than the new polygons, and the strip fanned each new corner out to a dozen or more of them, some folded over. The new surface's edge along the mask is now split down to the mask's spacing (the new surface stays where it was), so the strip is even. On an 81,920-triangle sphere with a wavy mask at Resolution 32, the seam's most-connected vertex has 14 edges (was 39), 3 seam triangles fold (was 258) and 12 are thin (was 279). Reported by @cheteron (#244).
+testers:
+  - A dense sphere (subdivide a few times, 50k+ triangles), paint a mask with a wavy outline, Tool > Remesh > Keep Masked on, Voxel Remesh at a low Resolution (32). Wire on: the strip between the masked area and the new surface is even, with no star-shaped fans of thin triangles.
+  - The same with the mask inverted (Ctrl+I), and on a sparse mesh: the seam is as even as before.
+---
+tests/test_keep_masked.cpp keep_masked_invariant_fine_mask_seam_244 measures seam valence, folds, slivers, coverage, kept triangles bit for bit and off-surface vertices on an 81,920-triangle sphere with a wavy mask and islands at Resolution 32 and 64, both ways round. The cut's edge is only graded where the mask's edge is under 0.6 of the new polygon size (a sparse mesh is unchanged: keep_masked_invariant_sparse_seam_244 is the same before and after).

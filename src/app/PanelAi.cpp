@@ -11,6 +11,7 @@
 #include "app/I18n.h"
 #include "app/Ui.h"
 
+#include "ai/Http.h"
 #include "ai/AiCommands.h"
 #include "ai/Oidc.h"
 #include "ai/SpaceHealth.h"
@@ -273,7 +274,7 @@ void App::drawAiStudioPrefs() {
             if (ImGui::Button(tr("Sign in with your studio account"), ImVec2(-1, 0))) {
                 auto job = std::make_shared<StudioSignInJob>();
                 signInJob_ = job;
-                std::thread([job] {
+                httpWorkers_.start([job] {
                     std::string error;
                     const bool ok = ai::oidc::signIn(
                         [job](const ai::oidc::DeviceCode& c) {
@@ -285,14 +286,14 @@ void App::drawAiStudioPrefs() {
                             }
                             return !job->cancel;
                         },
-                        [job] { return job->cancel.load(); }, error);
+                        [job] { return job->cancel.load() || ai::httpAborted(); }, error); // (quitting too)
                     {
                         std::lock_guard lock(job->mutex);
                         job->error = error;
                     }
                     job->ok = ok;
                     job->done = true;
-                }).detach();
+                });
             }
             if (p.requireSignIn) hint(tr("Your studio requires the sign-in for AI features."));
         }

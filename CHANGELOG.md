@@ -6,6 +6,201 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.8] - 2026-11-30
+
+### Changed
+- The quit-during-update-check test runs on Windows again: it now quits once its local server has the request, instead
+  of at a fixed moment after the click. Test setup only; nothing changes in the app.
+- Nothing a user sees: the automatic trademark check runs in seconds instead of minutes (a rerun reads only the files
+  that changed), and the Auto UV frame-rate test no longer fails on a busy Windows test machine.
+
+### Fixed
+- **Bridge**: sending a model to the other app works again on Windows and macOS: it was written to a misnamed folder
+  since 0.11.0. Reported by @infinder (#245)
+- Quad Remesh dropped the Part's UV map, so Blender's active UV map was missing after a round trip (a material that
+  used it turned pink); the UV map is now carried by island (a new face reads only its own island, no distortion at
+  the borders) and the status line says what was kept. The Blender add-on's **Carry seams and UV maps** now transfers
+  seams along the old ones instead of multiplying them (15 became 184 on a rounded cube), keeps every UV map's name
+  and the active and render map, reads each new face's UVs from its own island (welded by distance, so corners beside
+  a seam stay joined instead of falling into small islands), and names any UV map it had to reset or could not carry
+  (#246). Reported by @maxyui77.
+
+## [0.14.7] - 2026-11-30
+
+### Added
+- Android release builds are signed with a stable key: from this version an update installs in place. Builds from
+  before need one more uninstall first (save or export projects before). The certificate fingerprint is in the guide's
+  Installing page.
+
+### Changed
+- The membership appeal's text is larger and higher-contrast (the headline, the sentence under it, the perks and the
+  buttons), and its picture changes from one start to the next: the silver lion, then a community member's sculpt with
+  the artist's name on it.
+- **I'm already a member** without a completed sign-in (cancelled, declined, no access yet) hides the launch appeal
+  and the membership cards for 3 days instead of 30. A longer snooze saved by an earlier version ends within 3 days.
+- Nothing a user sees: the automatic near-coplanar Parts test runs in about 10 s instead of 20 s, so it fits the test
+  time budget on busy machines.
+- UI test harness (src/app/UiTestRender.cpp, tests/render_matrix): a render matrix cell turns the view's ambient
+  occlusion and shadows on at 4x multisample and measures how many pixels they darken (a driver whose multisample
+  depth reads empty would darken none).
+- The network-guard test runs without the area filter, so CI's selective test runs no longer report it as failed ("0
+  tests"). Test setup only; nothing changes in the app.
+- The nightly GPU render check (every shading mode drawn at 1M triangles) runs with Mesa's driver thread off on D3D12
+  (Windows with WSL, Windows on ARM): that driver thread removed the GPU device and crashed inside the driver, so the
+  check was red on those machines since it was added.
+- Nothing a user sees: the nightly random-action UI test (ui_monkey_many) starts every seed from the same input style
+  and brush size and frames the view by its action, so it is green on the PC again.
+
+### Fixed
+- After Bake Micro your strokes went to the coarse source Part under the dense baked surface and poked through it as
+  bumps. Now the baked Part is the active one and the source is hidden (kept; one Undo brings back the state before
+  the bake), and the status line says which: "Baked Micro 4 into 'Sphere baked' (21.0M); 'Sphere' is hidden".
+  Sculpting a Part that sits inside a much denser visible Part shows a one-time note naming both.
+- Windows Subsystem for Linux: big frames (orbiting a mesh of a million triangles or more) could lose the graphics
+  device and crash inside the graphics driver. The app now runs that driver layer (Mesa's OpenGL over D3D12) with its
+  own driver thread off; the log and the hardware profile say so. Orbiting is slower there (about 130-145 instead of
+  215-260 frames a second on an RTX 3060 under WSL, still far above the display's rate); set GALLIUM_THREAD=1 before
+  starting the app to turn that thread back on. Other systems are unchanged.
+- **Tool > Face Groups > From mask** (and Ctrl+W) on a quad mesh decided each triangle on its own, so where a
+  sharpened mask's border crossed a quad one half joined the group and the border looked like it had added triangles
+  along it. A quad now goes in or out as a whole (the average mask of its four corners); triangle meshes still decide
+  per triangle. The mesh itself is never changed. Reported by RichardAMcC on Discord.
+- A freeze after every stroke while Tool > Geometry was open on a dense Part: Merge by Distance counted the points
+  that would merge on the main thread after each stroke (about 0.1 s per 650,000 points), and the panel measured the
+  Part and counted its polygons every frame. A big Part is now counted on a worker once it has been still for a
+  moment, and the rest is kept until the mesh changes.
+- **macOS: Focus Detail**: very dense Micro levels streamed from a `.sfdetail` file (over 300M triangles, or a project
+  saved with one) drew nothing on a Mac since 0.12.1: two of their shader programs asked for a vertex colour the Micro
+  shader never sends, which Apple's OpenGL refuses to link. They link now, and a check builds every mesh shader
+  variant the way Apple's linker does. Reported by Fenix.
+- **Quad Remesh on long thin horns**: a model with long, thin, pointed horns (pulled out with Move) no longer sits at
+  about 65-70% for minutes: Quad Remesh 2 does such a part with the legacy method, in seconds, keeping the tips (a
+  20k-triangle sphere with five horns: 2 min -> 6 s; reported by Fenix). The progress bar no longer jumps back when a
+  part is tried again: it moves on, and the status line says "(retry N)".
+- **Quad Remesh in Clean view**: its progress shows again. Clean view hides the status bar, the only place the
+  percentage showed, so a Quad Remesh started from the Quick Menu there showed no progress at all; the note at the top
+  of the 3D view now shows it while it runs, then the result (Quick Remesh, Auto UV and bakes show their status there
+  too).
+- Setting Size (S), Strength (U) or Falloff (O) with a small brush: the bar with the number no longer covers the ring
+  you are tuning. Under 48 px the bar sits just below the ring (above it near the bottom of the screen), the strength
+  disc is a light tint, and the inner Falloff ring has a halo and a minimum width, so it still reads on a 10 px ring
+  (_wacom).
+- Voxel Remesh with Keep Masked on a sparse mesh left a patchwork: the new surface stopped up to half a coarse polygon
+  short of the mask's edge (narrow unmasked areas between masked ones stayed coarse or were bridged over), and the
+  strip joining the two fanned one coarse corner out to 10-35 thin triangles, some folded over. The cut around the
+  masked area now follows the masked triangles themselves (not their nearest corners), a one-triangle slot in the cut
+  is filled back, and the masked triangles along the edge are split down to the new polygons' size (their surface
+  stays exactly where it was), so the strip is even: on a 1,280-triangle sphere at Resolution 129, 100% of the
+  unmasked surface is rebuilt (was 74%), no seam vertex has more than 10 edges (was 35), and no seam triangle folds
+  (was 36). Quad Remesh's Keep Masked shares the join and gets the even strip too (a step in its quads along the edge
+  is cut back to a diagonal, so the strip no longer folds against it: 1,280-triangle sphere, mask inverted, seam
+  valence 26 to 9, folds 18 to 0). Reported by @cheteron (#244).
+- **Benchmark** (`--benchmark standard-1b` and the `core-<N>m` scenes with `SF_HW_SIMULATE=floor`): the first run of a
+  new install now uses the floor tier's 4 brush threads, like every run after it. It used every thread and read about
+  2x faster, so a first run and a later run could not be compared.
+
+### Security
+- **FBX import**: damaged FBX files are rejected safely.
+
+## [0.14.6] - 2026-11-29
+
+### Added
+- **French and German interface** (`src/app/I18nFrench.cpp`, `I18nGerman.cpp`): every interface string translated like
+  Spanish and Japanese (machine translation, native review welcome); Preferences > Interface > Language lists them,
+  the first start picks them from the system language (fr, fr-*, de, de-*), tool and brush names stay in English,
+  tooltips address you as *vous* / *du*. The guide's Interface chapter says how to report a bad translation.
+- **Russian and Korean interface** (Edit > Preferences > Interface > Language, and the welcome's language row). Every
+  menu, palette, shelf and message is translated (machine translation, native review welcome); names of tools and
+  brushes stay in English. A Russian (ru) or Korean (ko) system language starts SculptForge in it on the first start.
+  The command palette finds a command by its Russian or Korean name. Cyrillic comes from the bundled UI font; Korean
+  uses a small Hangul subset of Noto Sans CJK KR (SIL OFL).
+- **Membership appeal** at every start for anyone who isn't a member: why memberships matter, the price, Become a
+  member, Visit the shop and Maybe later, and a share row (Copy share link, Share on X, Share on Bluesky). One click
+  closes it (Maybe later, the x or Esc); never mid-stroke, during a job, in the first half hour after a crash, or for
+  members. It replaces the first-start membership card, the once-per-version card and the small cards at good moments.
+  Nothing is counted or sent.
+- **Member key**: I'm already a member (and Preferences > Support) has a field for the member key from the welcome
+  mail, for members without a GitHub account. A genuine key thanks you by your member code and turns every membership
+  ask off on that computer; it is checked on the computer, with nothing sent, and checked again at each start.
+- **Carry seams and UV maps** in the Blender add-on (SculptForge tab and add-on preferences, off by default; add-on
+  1.1.0): when a topology change rebuilds the Blender mesh (Add Level, remesh, Quad Remesh, Subdivide), the seams and
+  the UV maps other than the active one are copied onto the new faces from the closest point of the old surface
+  instead of being reset. Transferred UVs can stretch or split across new edges, and seams follow the new edges only
+  roughly; off, the mesh is rebuilt exactly as before.
+- **Hover and focus rings**: a soft ring follows the pointer over buttons, sliders and boxes (Preferences > Interface
+  > Look > Outlines sets how loud). Alt-dragging a control that sits right of another into My Panel takes just that
+  control.
+- **French and German** Remesh: the Use Vertex Paint checkbox reads in full beside Symmetry (French "Peinture
+  sommets", German "Mit Vertex-Malen").
+- **Portuguese (Brasil) stroke popup tile**: the shelf tile for the stroke popup keeps its label on narrow windows.
+- **Italian and Brazilian Portuguese polish**: labels that shared one word now read apart (Italian Rotate/Turn,
+  Levels/Layers, Bend/Crease; Portuguese Squash/Flatten), the Portuguese stroke popup tile shows its label, and the
+  first-run language bar wraps its English line instead of cutting it off.
+- **Italian and Brazilian Portuguese interface** (Edit > Preferences > Interface > Language, and the welcome's
+  language row). Every menu, palette, shelf and message is translated (machine translation, native review welcome);
+  names of tools and brushes stay in English. An Italian or Portuguese (pt, pt-BR, pt-PT) system language starts
+  SculptForge in it on the first start. The command palette finds a command by its Italian or Portuguese name.
+
+### Changed
+- The Android app follows the desktop's membership rules. A build switch (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS, on by
+  default) turns every membership ask and payment link off for app-store builds.
+- **I'm already a member** without a sign-in (cancelled, or the account isn't on the member list yet) now hides
+  membership asks for 30 days instead of three months.
+- Nothing a user sees: four automatic tests now pass on the Windows test machines (a line-ending difference, a thread
+  that started late on a busy machine, a quit-during-download test that can't start a download on the Windows test
+  machines (Linux and macOS only for now), and a panel that took longer than 10 s to settle).
+
+### Fixed
+- Android APKs missing from a release when Maven Central answered the build machine with errors: the build now starts
+  from the last saved Gradle downloads, fetches dependencies in a separate step that asks again after a pause, and
+  saves them even when the build fails.
+- A panel in a window of its own: dragging its scroll bar (or a slider) with a pen held the item but did not move it,
+  because the pen's position was put back on the system cursor every frame. The window now keeps the pointer on the
+  pen. Reported by Tpqz_ on Discord.
+- On a touch screen or with a pen, dragging the light ball (Render > Materials > Light) or a colour field slowly could
+  freeze after half a second and open the Add to My Panel / shelf menu over the drag, as the sliders did. A press on
+  the light ball and on the colour square and hue strip is now always a drag.
+- Quitting while an update check, a member sign-in or an update's download was still waiting on the network could
+  crash on the way out (the request kept running into the program's exit cleanup). Those requests are now cancelled
+  and waited for, two seconds at most, before SculptForge closes.
+- A faint cavity-shading seam along cluster borders after a stroke: a vertex that sits in two clusters now carries the
+  same cavity shading in both (the stroke's upload re-sent neighbours of the touched vertices with a stale value).
+- a red "Programmer error: 2 visible items with conflicting ID!" message appearing over the Brush panel while a custom
+  brush's "Edit recipe" section was open (Front faces only was in the panel and in the recipe), and over the "Paint
+  into: Vertex | Texture" switch when two paint panels share a tray. Each now has its own scope, and the interface's
+  internal debug messages are shown only in developer builds and tests, never in a release. Reported by Tpqz_ on
+  Discord.
+- Local symmetry follows a Part you have turned: rotating the whole Part (the Gizmo or the transform command) now
+  turns its mirror planes and radial axis with it, so a turned head mirrors onto the matching feature for sculpt,
+  mask, paint, face-group strokes and masked-transform poses. Mirror (Tool > Reshape) flips those axes with the Part.
+  Reset local axes (under Local in Symmetry) puts the planes back on the world axes.
+- Mirror (Tool > Geometry > Symmetry) can flip the visible Parts together, so the Eyes follow a head you mirror
+  instead of staying behind. The new choice beside the axes, This Part (the default, as before) or Visible Parts,
+  flips every shown Part about the same plane in one undo step; a hint under it points to Visible Parts when the Part
+  has linked copies, shares a folder, or has other Parts inside it (the Eyes of a head). Scripts and AI tools get
+  `mirror parts=active|visible|all` (active as before).
+- A masked Gizmo move, turn or scale with symmetry on now mirrors per side even when the pivot sits on the mirror
+  plane: mask the head, leave the jaw free on both sides and drag, and each half of the jaw moves its own mirrored way
+  instead of the far half being pulled along. Points on the plane only slide along it, so the middle never tears. The
+  side you drag toward (or the side of the ring you grab) leads.
+- The Gizmo's Falloff no longer eats small free areas: it reaches at most half of each unmasked area, so an eye or a
+  thin strip of jaw still moves all the way in its middle at 50%. Large areas bend exactly as before.
+- On a touch screen or with a pen, dragging a slider (Exposure, Roughness, Metallic and the rest) could freeze after
+  half a second and open the Add to My Panel / shelf menu over the drag. A touch on a slider is now always a drag; the
+  long-press menu is for buttons, boxes and section titles.
+- **Wireframe** with near-coplanar Parts (a garment, a Shell, Drape or a Duplicate 0.5-2% off the body): the Parts
+  fought at rest while the wireframe was on. The wire lines now come toward the eye by a slope-aware bias (half a
+  pixel of the surface's depth slope, from the vertex normal and the view) instead of every Part's fill stepping back,
+  so the lines still win over their own surface and the Parts keep their order; silhouettes of thin forms look as
+  before.
+
+### Security
+- **Image files**: a damaged PNG whose first image-data chunk is empty is now read safely (found by the new nightly
+  file-reader fuzz).
+- **PLY import**: PLY splat files with missing or damaged columns now open safely.
+- **File reading**: a damaged USDZ or project file whose last archive entry has an empty name is now read safely
+  (found by the new nightly file-reader fuzz).
+
 ## [0.14.5] - 2026-11-28
 
 ### Added

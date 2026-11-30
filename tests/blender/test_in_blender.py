@@ -7,7 +7,8 @@
 # Sends a small scene to SculptForge (sculptforge-cli stands in for the app: blender_receive, then
 # blender_send), receives it back and checks that the objects are unchanged: positions, n-gons,
 # transforms, materials, modifiers, UVs, colours, mask and face sets. Then a topology change (subdivide)
-# and a new Part come back as a rebuilt mesh and a new object. The classic keys preference adds and
+# and a new Part come back as a rebuilt mesh and a new object; with "Carry seams and UV maps" on, seams and a
+# second UV map follow the new faces within the closest-point error (off, they reset). The classic keys preference adds and
 # removes its keymap items, each bound to a real operator with valid settings. Vector displacement maps that
 # SculptForge exports read in Blender with the same orientation, and Blender's EXRs load in SculptForge.
 # CMake runs it when `blender` is found.
@@ -15,9 +16,11 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 import bpy
 import numpy as np
+from mathutils import bvhtree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "addons", "blender"))
@@ -333,6 +336,178 @@ def test_splats():
     check(dropped is not None and np.allclose(bridge.splat_arrays(dropped.data).positions[3], (3, 0, 1), atol=1e-6), ".splat positions")
 
 
+def segment_distance(points, a, b):
+    """Distance of each of `points` (n, 3) to the nearest of the segments a -> b (m, 3)."""
+    d = b - a
+    t = np.clip(((points[:, None] - a[None]) * d[None]).sum(2) / np.maximum((d * d).sum(1), 1e-30)[None], 0.0, 1.0)
+    return np.linalg.norm(points[:, None] - (a[None] + t[:, :, None] * d[None]), axis=2).min(1)
+
+
+def uv_border_edges(me, layer):
+    """Indices of the edges that are borders of the UV islands of `layer` (a seam as an unwrap leaves it)."""
+    nl = len(me.loops)
+    starts = arr(me.polygons, "loop_start", 1, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)
+    loop_vert = arr(me.loops, "vertex_index", 1, np.int32)
+    loop_edge = arr(me.loops, "edge_index", 1, np.int32)
+    l1, l2 = exchange.edge_pairs(loop_edge)
+    joined = exchange.uv_continuous(l1, l2, loop_vert, exchange.next_loop(starts, totals), arr(layer.data, "uv", 2).astype(np.float32), 1e-5)
+    return loop_edge[l1[~joined]]
+
+
+def make_carry():
+    """A rotated, scaled cube whose seams are the borders of its (cross-layout) UV map, as an unwrap leaves them, and a
+    second UV map (the planar projection of its position, so every corner's right value is known); the first UV map
+    stays the active one."""
+    for obj in [o for o in bpy.data.objects if o.name.startswith("Carry")]:
+        bpy.data.objects.remove(obj)
+    bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.5, 0.0, 0.0), rotation=(0.3, 0.2, 0.9))
+    cube = bpy.context.active_object
+    cube.name = "Carry"
+    cube.scale = (1.0, 2.0, 0.5)
+    me = cube.data
+    first = me.uv_layers.active.name  # (names: adding a layer moves the others in memory)
+    second = me.uv_layers.new(name="Second")
+    co = arr(me.vertices, "co", 3)
+    second.data.foreach_set("uv", co[arr(me.loops, "vertex_index", 1, np.int32)][:, :2].astype(np.float32).ravel())
+    me.uv_layers.active = me.uv_layers[first]
+    for i in uv_border_edges(me, me.uv_layers[first]).tolist():
+        me.edges[i].use_seam = True
+    return cube
+
+
+def carry_round_trip():
+    """Send Carry, subdivide it in SculptForge, receive it back."""
+    cube = bpy.data.objects["Carry"]
+    bpy.ops.object.select_all(action="DESELECT")
+    cube.select_set(True)
+    bpy.context.view_layer.objects.active = cube
+    check(bpy.ops.sculptforge.send() == {"FINISHED"}, "Carry: send")
+    sculptforge(["blender_receive", "part_select name=Carry", "subdivide", "blender_send"])
+    check(bpy.ops.sculptforge.receive() == {"FINISHED"}, "Carry: receive: " + bridge.state.message)
+    return bpy.data.objects["Carry"]
+
+
+def test_carry_invariants():
+    """Seams and a second UV map over a topology change (the "Carry seams and UV maps" setting): off, the rebuilt
+    mesh has neither (as always); on, every corner's second UV lies within the geometric error of where the
+    old surface puts it, the active UV map is the one SculptForge sent, and the new seams run along the old ones."""
+    check(bridge.prefs().carry_uv_seams is False, "Carry: the setting is off by default")
+    make_carry()
+    old = bpy.data.objects["Carry"].data
+    old_co = arr(old.vertices, "co", 3)
+    old_edges = arr(old.edges, "vertices", 2, np.int32)
+    seam_ends = old_edges[[e.use_seam for e in old.edges]]
+    a, b = old_co[seam_ends[:, 0]], old_co[seam_ends[:, 1]]
+    old.calc_loop_triangles()
+    tree = bvhtree.BVHTree.FromPolygons([tuple(v) for v in old_co.tolist()],
+                                        [tuple(t.vertices) for t in old.loop_triangles])
+    active = old.uv_layers.active.name
+
+    cube = carry_round_trip()
+    me = cube.data
+    check(len(me.polygons) > 6, "Carry (off): new topology")
+    check([l.name for l in me.uv_layers] == [active], "Carry (off): the other UV map is reset: " + str([l.name for l in me.uv_layers]))
+    check("without the UV map Second" in bridge.state.message, "Carry (off): the message names the UV map that was reset: " + bridge.state.message)
+    check(not any(e.use_seam for e in me.edges), "Carry (off): the seams are reset")
+
+    bridge.prefs().carry_uv_seams = True
+    make_carry()
+    cube = carry_round_trip()
+    me = cube.data
+    check("carried" in bridge.state.message, "Carry (on): the message says so: " + bridge.state.message)
+    check(len(me.polygons) > 6, "Carry (on): new topology")
+    check(me.uv_layers.active is not None and me.uv_layers.active.name == active, "Carry (on): the sent UV map stays active")
+    check([l.name for l in me.uv_layers if l.active_render] == [active], "Carry (on): and stays the one that renders")
+    second = me.uv_layers.get("Second")
+    check(second is not None, "Carry (on): the second UV map came across")
+    if second is not None:
+        co = arr(me.vertices, "co", 3)
+        loop_vert = arr(me.loops, "vertex_index", 1, np.int32)
+        starts = arr(me.polygons, "loop_start", 1, np.int32)
+        totals = np.diff(np.append(starts, len(me.loops)))
+        face_of = np.repeat(np.arange(len(me.polygons)), totals)
+        centre = np.zeros((len(me.polygons), 3))
+        np.add.at(centre, face_of, co[loop_vert])
+        centre /= totals[:, None]
+        corner = co[loop_vert]
+        nudge = exchange.CARRY_INSET * np.linalg.norm(centre[face_of] - corner, axis=1)
+        dist = np.array([tree.find_nearest(tuple(p))[3] for p in corner.tolist()])
+        err = np.linalg.norm(arr(second.data, "uv", 2) - corner[:, :2], axis=1)
+        # The UV is the planar position of the old surface point found for a point `nudge` inside the face, which is
+        # at most dist + nudge from the corner's nearest point: |uv - xy(corner)| <= dist + 2 nudge (xy is 1-Lipschitz).
+        check((err <= dist + 2 * nudge + 1e-4).all(), "Carry (on): second UV within the closest-point error (max %.4f, bound %.4f)"
+              % (err.max(), (dist + 2 * nudge).max()))
+        check(err.max() < 0.5, "Carry (on): second UV off by at most %.3f of a 2-unit cube" % err.max())
+
+    edges = arr(me.edges, "vertices", 2, np.int32)
+    flags = np.array([e.use_seam for e in me.edges], dtype=bool)
+    co = arr(me.vertices, "co", 3)
+    length = np.linalg.norm(co[edges[:, 1]] - co[edges[:, 0]], axis=1)
+    mid = (co[edges[:, 0]] + co[edges[:, 1]]) * 0.5
+    check(flags.sum() >= len(a), "Carry (on): at least one new seam edge per old one (%d for %d)" % (flags.sum(), len(a)))
+    check(flags.sum() <= 6 * len(a), "Carry (on): not seams everywhere (%d for %d)" % (flags.sum(), len(a)))
+    if flags.any():
+        check((segment_distance(mid[flags], a, b) <= 0.75 * np.median(length) + 1e-6).all(), "Carry (on): every new seam runs along an old one")
+    old_mid = (a + b) * 0.5
+    if flags.any():
+        far = np.linalg.norm(old_mid[:, None] - mid[flags][None], axis=2).min(1)
+        check((far <= length.max()).all(), "Carry (on): every old seam has new seam edges at it (worst %.3f)" % far.max())
+    bridge.prefs().carry_uv_seams = False
+    bpy.data.objects.remove(cube)
+
+
+def test_carry_cost():
+    """The same mesh carried onto itself: the UV map comes back (the identity within the closest-point error) and the
+    time per million corners is printed."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=256, ring_count=128, radius=1.0)
+    obj = bpy.context.active_object
+    me = obj.data
+    first = me.uv_layers.active.name
+    second = me.uv_layers.new(name="Second")
+    uv = arr(second.data, "uv", 2)
+    uv[:, 0] = np.sin(uv[:, 1] * 5.0) * 0.5 + uv[:, 0]
+    second.data.foreach_set("uv", uv.astype(np.float32).ravel())
+    me.uv_layers.active = me.uv_layers[first]
+    # Seams as an artist cuts them: the equator, and the meridian where the UV map wraps (its island border).
+    co = arr(me.vertices, "co", 3)
+    ends = arr(me.edges, "vertices", 2, np.int32)
+    on_equator = np.abs(co[:, 2]) < 1e-5
+    for i in np.nonzero(on_equator[ends[:, 0]] & on_equator[ends[:, 1]])[0].tolist() + uv_border_edges(me, me.uv_layers[first]).tolist():
+        me.edges[int(i)].use_seam = True
+    src = bridge.carry_source(me, first)
+    new = me.copy()
+    new.uv_layers.remove(new.uv_layers["Second"])
+    for e in new.edges:
+        e.use_seam = False
+    start = time.perf_counter()
+    seams, maps, dropped = bridge.carry_over(new, src, first)
+    check(not dropped, "Carry (cost mesh): no UV map is dropped")
+    spent = time.perf_counter() - start
+    corners = len(new.loops)
+    print("carry over: %d corners, %d seam edges, %.2f s (%.1f s per million corners)" % (corners, seams, spent, spent / corners * 1e6))
+    check(maps == 1 and new.uv_layers.get("Second") is not None, "Carry (cost mesh): the second UV map came across")
+    got = arr(new.uv_layers["Second"].data, "uv", 2)
+    # Each corner lands inside its own face: off by at most half that face's UV size (the point searched is a hair
+    # inside the face, and may fall in the face's other triangle). Faces over the sphere's u wrap are left out.
+    starts = arr(me.polygons, "loop_start", 1, np.int32)
+    totals = np.diff(np.append(starts, len(me.loops)))
+    face_of = np.repeat(np.arange(len(me.polygons)), totals)
+    centre = np.zeros((len(me.polygons), 2))
+    np.add.at(centre, face_of, uv)
+    centre /= totals[:, None]
+    extent = np.zeros(len(me.polygons))
+    np.maximum.at(extent, face_of, np.abs(uv - centre[face_of]).max(axis=1))
+    usable = extent[face_of] < 0.25
+    close = (np.abs(got - uv).max(axis=1)[usable] <= 0.5 * extent[face_of][usable] + 1e-4).mean()
+    check(close > 0.98, "Carry (cost mesh): %.1f%% of the corners are within half their face's UV size of where they were" % (100 * close))
+    want = np.array([e.use_seam for e in me.edges])
+    have = np.array([e.use_seam for e in new.edges])
+    check(0.9 * want.sum() <= have.sum() <= 3 * want.sum(), "Carry (cost mesh): seams kept, not widened beyond 3x (%d of %d)" % (have.sum(), want.sum()))
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(new)
+
+
 def main():
     check(bridge.prefs() is not None, "add-on enabled with its preferences")
     # No real SculptForge here: never start one.
@@ -400,6 +575,9 @@ def main():
     bpy.ops.sculptforge.receive()
     check(not box.modifiers["Bevel"].show_viewport, "the applied modifier is turned off")
     bridge.prefs().modifiers = "PRESERVE"  # (Apply sends the evaluated mesh without its shape keys: the shape key checks below send live)
+
+    test_carry_invariants()
+    test_carry_cost()
 
     # Facial shapes: SculptForge's sculpt layers arrive as shape keys with their names (the 52 ARKit ones).
     sculptforge(["new_head", "face_shapes_generate", "face_weights json={\"jawOpen\":0.25}", "blender_send"])

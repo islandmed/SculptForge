@@ -58,6 +58,14 @@ fix/micro-pick-reach. Floor iGPU: no machine.
 - From 11-04 every laptop run is offscreen (`SDL_VIDEO_DRIVER=offscreen`, the same GPU, no window or compositor).
   The beta.2 baseline below was windowed, so each candidate is re-measured against main offscreen, interleaved, and
   the baseline rows are replaced by those offscreen runs.
+- Floor-tier runs (`SF_HW_SIMULATE=floor`) must show `hardware.brush_threads` 4 in their JSON. Until the 11-29 fix the first
+  run on a new install wrote the standard-1b / core-<N>m scene on the full pool before the floor's cap, then sculpted on
+  every thread: about 2x faster than every later run (the "first run" effect on the Windows PC, 11-26..29). bench.py
+  leaves such runs out and lists them as INVALID.
+- Lag depends on how many dabs a build keeps, not only on what a dab costs. The backlog limit (strokeTo) is in seconds of
+  work, so a faster build thins fewer dabs and spends its gain on spacing: clang-cl on Windows has +7.7% 25 px lag on Lucy
+  112M at 24% more dabs and 17% cheaper dabs. With the queue pinned (`SF_STROKE_BACKLOG=8` in both builds), the same pair
+  reads 45.7 vs 50.4 ms. When lag moves, compare `dabs` and dab work (`stroke_work_ms`) before blaming the code.
 
 ## Shipping today: main 0.11.0-beta.2 defaults (11-04)
 

@@ -1,7 +1,7 @@
 # The small membership card at good moments (Support.h, PanelSupportCard.cpp): after ~20 minutes of active sculpting
 # in a session, a Save Render, an update or the monthly challenge's results; at most once a week, until someone becomes
 # a member. Never mid-stroke or during a job. Not now: a week. I'm already a member: the member builds' GitHub sign-in
-# (core/MemberBuilds.h): signed in, gone for good; no sign-in, three months. UI tests never reach GitHub or a browser.
+# (core/MemberBuilds.h): signed in, gone for good; no sign-in, 3 days. UI tests never reach GitHub or a browser.
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 run new_sphere subdivisions=3
 # A UI test is a test-mode start: a moment brings nothing.
@@ -84,7 +84,7 @@ expect_value member_card_open == 1
 expect_text The Creatures challenge results are in, on Discord.
 shot challenge
 
-# I'm already a member, no sign-in (cancelled here): three months, then weekly again.
+# I'm already a member, no sign-in (cancelled here): 3 days, then weekly again (the card was just shown: its week holds longer).
 click "I'm already a member##member_card.already"
 wait 0.3
 expect_value member_card_open == 0
@@ -98,25 +98,25 @@ wait 0.4
 expect_value member_card_verifying == 0
 expect_value member_signed_in == 0
 expect_value supporter == 0
-expect_status no membership cards for three months
-member_card render days=60
+expect_status no membership cards for 3 days
+member_card render days=25
 wait 0.3
 expect_value member_card_open == 0
-member_card render days=114
+member_card render days=31
 wait 0.4
 expect_value member_card_open == 1
 
-# Again, and GitHub says the account has no access: three months too.
+# Again, and GitHub says the account has no access: 3 days too.
 click "I'm already a member##member_card.already"
 wait 0.3
 member_sign_in fail
 wait 0.4
 expect_value member_card_verifying == 0
 expect_value supporter == 0
-member_card render days=200
+member_card render days=33
 wait 0.3
 expect_value member_card_open == 0
-member_card render days=205
+member_card render days=39
 wait 0.4
 expect_value member_card_open == 1
 

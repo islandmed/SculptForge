@@ -17,6 +17,7 @@
 #include "core/UpdateCheck.h"
 #include "core/Benchmark.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/Utf8Path.h"
 #include "core/ExitWatchdog.h"
 #include "core/Wavelet.h"
@@ -395,6 +396,9 @@ static int runMain(int argc, char** argv) {
             !why.empty() && why != "none")
             std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
     }
+    // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
+    // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).
+    if (sf::App::usesProfileThreads(options)) sf::applyFloorThreadCount();
     if (options.benchmarkScene == "standard-1b") { // the asset first (written once, a few seconds), before any window
         std::string error;
         if (sf::focusStandard1bPath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); }).empty()) {
@@ -467,11 +471,17 @@ static int runMain(int argc, char** argv) {
     // --ui-serve runs the next script in this process: never there.
     if (!g_uiServe) sf::armExitWatchdog(15000, code);
     app->shutdown();
+    const size_t stuck = app->networkWorkersLeft();
     app.reset();
     if (std::getenv("SF_STARTUP_TIMES"))
         std::fprintf(stderr, "run %.1f ms, shutdown %.1f ms\n", std::chrono::duration<double, std::milli>(runEnd - runStart).count(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - runEnd).count());
     sf::crashlog::stop();
+    if (stuck) { // a network request that didn't stop: no exit cleanup under it (static destructors, TLS's atexit)
+        const int result = finishIsolated(code);
+        std::fflush(nullptr);
+        std::_Exit(result);
+    }
     return finishIsolated(code);
 }
 
@@ -506,6 +516,7 @@ static void androidEnvironment() {
 #endif
 
 int main(int argc, char** argv) {
+    sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();
 #endif

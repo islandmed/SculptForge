@@ -113,7 +113,7 @@ void Camera::pan(float dx, float dy, float viewportHeight) {
 
 void Camera::zoom(float steps) { distance = std::clamp(distance * std::pow(0.88f, steps), 1e-4f, 1e6f); }
 
-void Camera::frame(const AABB& box, const glm::vec4& area) {
+void Camera::frame(const AABB& box, const glm::vec4& area, float pad) {
     if (!box.valid()) return;
     target = box.center();
     float radius = std::max(glm::length(box.extent()) * 0.5f, 1e-4f);
@@ -125,7 +125,7 @@ void Camera::frame(const AABB& box, const glm::vec4& area) {
     if (area == glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) fit = 1.0f; // the whole view: exactly as before
     fit = std::max(fit, 0.05f);
     const float half = std::atan(fit * std::tan(fovY * 0.5f));
-    distance = radius / std::sin(half) * 1.1f;
+    distance = radius / std::sin(half) * pad;
     shift = glm::vec2(x0 + x1 - 1.0f, 1.0f - (y0 + y1));
 }
 

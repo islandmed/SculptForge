@@ -160,6 +160,11 @@ void App::initProject() {
         supportCardPrefs_.updateOwed = prefs["update_card_owed"].asBool(false);
         if (prefs["appeal_version"].isString()) supportCardPrefs_.appealVersion = prefs["appeal_version"].asString().substr(0, 40);
         supportCardPrefs_.hiddenUntil = int64_t(prefs["member_card_hidden_until"].asNumber(0));
+        supportCardPrefs_.appealHiddenUntil = int64_t(prefs["appeal_hidden_until"].asNumber(0));
+        supportCardPrefs_.appealHero = int(prefs["appeal_hero"].asNumber(-1));
+        // A pasted member key, verified again now (Support.h restoreMemberKey): an edited one counts as none.
+        restoreMemberKey(supportCardPrefs_, prefs["member_key"].isString() ? prefs["member_key"].asString() : std::string(),
+                         memberkey::dayFromUnix(memberClock()));
         if (prefs["member_card_challenge"].isString())
             supportCardPrefs_.challengeSeen = prefs["member_card_challenge"].asString().substr(0, 32);
         { // the backoff and the milestones' counts (this computer only: never sent)
@@ -248,6 +253,20 @@ void App::initProject() {
                           updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
+    { // The launch appeal waits half an hour after a crash (recovery first): the crash log's marker (CrashLog.h
+      // previousCrashed) and the time of its last line (the previous log's last write).
+        const int64_t nowSec =
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        int64_t crashedAt = 0;
+        std::error_code ec;
+        if (crashlog::previousCrashed() && !crashlog::previousPath().empty()) {
+            const auto written = std::filesystem::last_write_time(fsPath(crashlog::previousPath()), ec);
+            if (!ec)
+                crashedAt = nowSec - int64_t(std::chrono::duration_cast<std::chrono::seconds>(
+                                                 std::filesystem::file_time_type::clock::now() - written).count());
+        }
+        launchAppealCrashRecent_ = crashRestartRecent(crashlog::previousCrashed(), crashedAt, nowSec);
+    }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
     // An autosave newer than the last clean exit means the previous session ended unexpectedly.
@@ -297,6 +316,9 @@ void App::saveProjectPrefs() {
     if (!supportCardPrefs_.appealVersion.empty()) prefs.set("appeal_version", supportCardPrefs_.appealVersion);
     if (supportCardPrefs_.updateOwed) prefs.set("update_card_owed", true);
     prefs.set("member_card_hidden_until", double(supportCardPrefs_.hiddenUntil));
+    if (supportCardPrefs_.appealHiddenUntil > 0) prefs.set("appeal_hidden_until", double(supportCardPrefs_.appealHiddenUntil));
+    if (supportCardPrefs_.appealHero >= 0) prefs.set("appeal_hero", supportCardPrefs_.appealHero);
+    if (!supportCardPrefs_.memberKey.empty()) prefs.set("member_key", supportCardPrefs_.memberKey);
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {
         const SupportCardPrefs& c = supportCardPrefs_;
@@ -563,7 +585,9 @@ void App::storeProjectSettings() {
     brush.set("smooth_strength", double(smoothStrength_));
     brush.set("smooth_keep_volume", smoothKeepVolume_);
     brush.set("smooth_group_borders", smoothGroupBorders_);
+    if (!accumulate_) brush.set("accumulate", false); // (on is the default: projects stay as they were)
     brush.set("rgb_intensity", double(rgbIntensity_));
+    if (paintBlend_ != 0) brush.set("paint_blend", brushBlendId(paintBlend_));
     brush.set("focal_shift", double(focalShift_));
     brush.set("invert", invertToggle_);
     brush.set("front_faces_only", frontFacesOnly_);
@@ -760,6 +784,7 @@ void App::applyProjectSettings() {
         readFloat(b, "strength", strength_);
         readFloat(b, "smooth_strength", smoothStrength_);
         readFloat(b, "rgb_intensity", rgbIntensity_);
+        if (!parseBrushBlend(b["paint_blend"].asString(), paintBlend_)) paintBlend_ = 0;
         readFloat(b, "focal_shift", focalShift_);
         radiusPx_ = clampDrawSize(radiusPx_);
         strength_ = std::clamp(strength_, 0.0f, 1.0f);
@@ -769,6 +794,8 @@ void App::applyProjectSettings() {
         readBool(b, "invert", invertToggle_);
         readBool(b, "smooth_keep_volume", smoothKeepVolume_);
         readBool(b, "smooth_group_borders", smoothGroupBorders_);
+        accumulate_ = true;
+        readBool(b, "accumulate", accumulate_);
         readBool(b, "front_faces_only", frontFacesOnly_);
         readBool(b, "connected_only", uiPrefs_.connectedOnly);
         readBool(b, "view_falloff", uiPrefs_.viewFalloff);
@@ -1022,7 +1049,7 @@ void App::startUpdateCheck(bool manual) {
         job->done = true;
         return;
     }
-    // Detached: a slow network never holds up quitting (the job is shared, so it outlives the app if it must).
+    // On a network worker: quitting cancels it and waits for it (2 s at most, ai/HttpWorkers.h).
     const UpdateChannel channel = updateChannel_;
     // Member builds only when signed in, never in UI tests (the network) and never in studio mode (its own channel).
     const std::shared_ptr<MemberAuth> member =
@@ -1034,16 +1061,17 @@ void App::startUpdateCheck(bool manual) {
     const bool featuredToo = !studioMode().active && policy::current().updateFeed.empty() && policy::current().updateMirror.empty();
 #endif
     const std::string featuredDir = prefDir_;
-    std::thread([job, source, fallback, channel, member, featuredToo, featuredDir] {
+    const bool started = httpWorkers_.start([job, source, fallback, channel, member, featuredToo, featuredDir] {
         std::string body;
         // A URL or a local file (a studio's mirror on a share; UI tests).
         auto fetch = [&](const std::string& from) { return readFeedText(from, body, job->error); };
         if (!fetch(source) && !fallback.empty()) fetch(fallback);
         if (job->error.empty()) job->ok = parseUpdateFeed(body, job->info, job->error, channel);
         if (featuredToo && !featuredDir.empty()) fetchFeatured(*job, source, fallback, featuredDir);
-        if (member) checkMemberBuilds(*member, *job); // (PanelUpdate.cpp)
+        if (member && !ai::httpAborted()) checkMemberBuilds(*member, *job); // (PanelUpdate.cpp)
         job->done = true;
-    }).detach();
+    });
+    if (!started) job->error = "quitting", job->done = true;
 }
 
 void App::pollUpdateCheck() {

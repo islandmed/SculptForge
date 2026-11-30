@@ -10,6 +10,11 @@
 // The meshes are the blockout shapes polygon modelling starts from: quads (Mesh::quadPartners, pairs sharing a
 // face group) everywhere but in the fan of a cap or a pole, closed and facing outwards, one face group per part
 // (bottom cap, side, top cap), built around the origin with their axis along +Y, then placed.
+//
+// The shape pack (0.15): rounded and tapered boxes, a rounded cylinder, dome, bowl and egg (revolved profiles), prism,
+// star, gear and threaded rod (a profile around the axis, extruded), coil, knot and chain link (a tube swept along a
+// curve), an arch, and stairs, I-beam, angle and channel (a profile of cells, extruded). Their own settings go in
+// count, count2 and amount; primitiveControls names each one and gives its range.
 #pragma once
 
 #include "core/Json.h"
@@ -29,7 +34,8 @@ class CommandRegistry;
 
 struct PrimitiveSpec {
     // sphere (an icosphere, as File > New Sphere), icosphere, quadsphere, cube, plane, cylinder, cone, torus,
-    // capsule, pipe (a hollow cylinder with a wall).
+    // capsule, pipe (a hollow cylinder with a wall); the pack: roundedbox, taperedbox, roundedcylinder, dome, bowl,
+    // egg, prism, star, gear, thread, coil, knot, link, arch, stairs, ibeam, angle, channel.
     std::string type = "cylinder";
     float size = 1.0f;     // the box it fits, scene units (part_append sizes it from the scene)
     int segments = 24;     // around the axis; cube / plane / quadsphere: cells per side; sphere / icosphere: subdivisions
@@ -39,6 +45,9 @@ struct PrimitiveSpec {
     float radius = 0.6f;   // as a fraction of size / 2
     float radius2 = 0.0f;  // cone: the top radius (0 = a point); torus: the tube radius; pipe: the inner radius
     float height = 1.0f;   // as a fraction of size (cylinder, cone, capsule, pipe)
+    int count = 0;         // the pack's own whole number: bevel steps, sides, points, teeth, turns, steps, knot p
+    int count2 = 0;        // knot: q (turns through the hole)
+    float amount = 0.0f;   // the pack's own fraction: bevel, top size, taper, tooth or thread depth, wall, legs, thickness
     int axis = 1;          // the shape's axis: 0 X, 1 Y (up, the default), 2 Z (a wheel, an eye)
     glm::mat4 placement{1.0f}; // where the Part sits: applied to the generated positions
 
@@ -57,14 +66,31 @@ void clampPrimitiveSpec(PrimitiveSpec& spec);
 // The mesh of `spec`: topology and normals built, placement applied.
 Mesh makePrimitive(const PrimitiveSpec& spec);
 
-// Which settings `type` uses, and how the panel names them.
+// Which settings `type` uses, how the panel names them and the ranges of its sliders (the pack's kinds are clamped
+// to exactly these; the first ten keep their wider typed ranges, clampPrimitiveSpec).
 struct PrimitiveControls {
-    bool segments = true, rings = false, caps = false, radius = false, radius2 = false, height = false, axis = false;
+    bool segments = true, rings = false, caps = false, quadCaps = false, radius = false, radius2 = false, height = false,
+         axis = false, count = false, count2 = false, amount = false;
     const char* segmentsLabel = "Segments %d"; // "Cells %d" for cube / plane / quadsphere, "Subdivisions %d" for spheres
+    const char* ringsLabel = "Rings %d";
+    const char* radiusLabel = "Radius %.2f";
     const char* radius2Label = "Top radius %.2f"; // "Tube radius %.2f" (torus), "Inner radius %.2f" (pipe)
+    const char* heightLabel = "Height %.2f";
+    const char* countLabel = "";
+    const char* count2Label = "";
+    const char* amountLabel = "";
+    int segmentsMin = 3, segmentsMax = 128, ringsMin = 1, ringsMax = 64, capsMin = 0, countMin = 0, countMax = 0,
+        count2Min = 0, count2Max = 0;
+    float radiusMin = 0.02f, radius2Min = 0.0f, radius2Max = 1.0f, heightMin = 0.02f, amountMin = 0.0f, amountMax = 1.0f;
 };
 PrimitiveControls primitiveControls(const std::string& type);
 const char* primitiveLabel(const std::string& type); // "Cylinder", "Quad Sphere", ...
+// The Append menu's sections: the first ten, then the pack by kind ("Rounded", "Hard surface", "Curves").
+struct PrimitiveGroup {
+    const char* label; // "" for the first ten
+    std::vector<std::string> types;
+};
+const std::vector<PrimitiveGroup>& primitiveGroups();
 
 Json primitiveSpecJson(const PrimitiveSpec& spec);
 bool primitiveSpecFromJson(const Json& j, PrimitiveSpec& out); // false when it is not a spec

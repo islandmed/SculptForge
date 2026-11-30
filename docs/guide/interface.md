@@ -29,7 +29,9 @@ interface and keep your changes. The pictures show the default look and layout.
 | Bottom shelf | Below the canvas | Your quick brushes |
 
 Press <kbd>Tab</kbd> to hide the shelves and trays for a bigger canvas, and again to bring them back. The
-menu bar stays, so every function is still one click away.
+menu bar stays, so every function is still one click away. With the cursor over a shelf, <kbd>Tab</kbd> hides
+only that shelf (the trays and the other shelves stay); press it again, anywhere, to bring back what it hid.
+Which shelves are hidden is saved with your layout.
 
 The **Classic layout** has a title strip and a bar of 16 alphabetical palettes instead of the menu bar, and
 a two-row top shelf; the rest is the same. See [The title strip](#the-title-strip-classic-layout) and
@@ -276,7 +278,8 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   change in My Panel is a change everywhere. While <kbd>Alt</kbd> is held a slider is picked up, not changed. A control
   its palette shows only sometimes (the Levels line of a Part without levels) shows as its dim name until it is back.
 - **On a tablet**: long-press a button, a control or a section's title (finger or pen held still for half a second), lift, and
-  choose **Add to My Panel**. It goes to the end of the panel. With a mouse, right-click the control for the same menu.
+  choose **Add to My Panel**. It goes to the end of the panel. A slider is the exception, and so are the light ball and the colour field: a finger on one is always dragging it, so it does not
+  take a long press. With a mouse, right-click the control for the same menu.
 - **Reorder**: hold <kbd>Alt</kbd> and drag an entry to a new place in My Panel.
 - **Take one out**: drag it out of My Panel (still holding <kbd>Alt</kbd>) and let go anywhere else, or right-click it
   and choose **Remove from My Panel**.
@@ -295,8 +298,8 @@ held to see what it does. **Any control from any palette can go on a shelf**: ho
 slider, choice, readout or button (**Backface culling**, the brush **Size**, **Orbit around the pointer** from
 Edit > Preferences > Input, **Subdivide**) onto the shelf you want; an orange line shows where it lands. It stays the
 palette's own control, live. On a tablet, with no keyboard: **long-press** a control (hold a finger or the pen still on it for half a
-second; a ring shows it took), lift, and pick **Add to the top shelf** (or left, right, bottom) from the small menu; with a mouse,
-right-click the control. Right-click an item on a shelf for **Remove from shelf**; see [Customizing the
+second; a ring shows it took), lift, and pick **Add to the top shelf** (or left, right, bottom) from the small menu (not a slider: a
+touch on one is always a drag); with a mouse, right-click the control. Right-click an item on a shelf for **Remove from shelf**; see [Customizing the
 interface](#customizing-the-interface) to move items around.
 
 ### Top shelf
@@ -686,7 +689,7 @@ layout saves itself.
 | Setting | Default | What it does |
 |---|---|---|
 | **Look**, **Outlines**, **Pop-up colours** and **Layout** | Forge Terminal, Neutral, Subtle, By role, SculptForge | See [Looks and layouts](#looks-and-layouts) |
-| **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese or **Japanese** (see below) |
+| **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese, **Japanese**, **Italiano**, **Português (Brasil)**, **Français**, **Deutsch**, **Russian** or **Korean** (see below) |
 | **Show startup splash** | On | The SculptForge logo and version at every start, for half a second or more while SculptForge loads, then it fades into the main window. Turn it off for an instant start. Applies at the next start |
 | **Ctrl+hover help** | On | Ctrl-hover help boxes |
 | **Help box opacity** | 0.97 | How solid the help box is |
@@ -711,16 +714,32 @@ usage and the brush and tool names in English; **Simplified Chinese** (the fourt
 simplified characters with mainland terms, drawn with mainland glyph shapes. The fifth button, **Japanese**, is Japanese
 with the same rules: names of tools and brushes stay in English, polite form in tooltips and help, Japanese glyph shapes.
 It is a first translation and a native speaker's review is welcome (tell us in #testers on Discord or open an issue).
+**Italiano** (the sixth button) and **Português (Brasil)** (the seventh; any Portuguese computer starts in it) follow
+the same rules: names of tools and brushes stay in English, short imperative labels (*tu* in Italian, *você* in
+Portuguese), Library, Part and Face group in the words Italian and Brazilian artists use (Libreria, Parte, Gruppo di
+facce; Biblioteca, Peça, Grupo de faces). Both are machine translations, and a native speaker's review is welcome: to
+report a bad translation, tell us in #testers on Discord or open an issue on GitHub with the screen and the text.
+**Français** and **Deutsch** (the eighth and ninth buttons) follow the same rules: names of tools and brushes stay in
+English, the generic words are French or German (Pièce and Teil for Part, Groupe de faces and Flächengruppe for Face
+group, Bibliothèque and Bibliothek for Library), tooltips address you as *vous* in French and *du* in German. Both are
+a machine translation, checked with care, and a native speaker's review is welcome.
+To report a bad translation in any of them, say the language, the English text and the better wording in #testers on Discord, or open an
+issue on GitHub; the fix rides the next release.
+**Russian** (the tenth button) and **Korean** (the eleventh) are the same: machine translations, native review welcome,
+names of tools and brushes in English, and Part, Library and Face group in the words Russian and Korean artists use.
+Russian has no plural forms in the tables, so a count is worded without agreement. Korean is drawn with a small Hangul
+font subset. If a Russian or Korean label looks cut off, say the window width and the panel in your report (Russian words run long, so
+some labels are short forms).
 Anything not translated yet (most Ctrl-help descriptions, this guide) shows in English. Scripts and `sculptforge-cli`
 commands are the same in every language.
 
 **On the first start** SculptForge looks at the language your computer's interface is in (Windows display language,
-macOS preferred language, or `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux). If it is one of the five above it starts in
+macOS preferred language, or `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux). If it is one of the eleven above it starts in
 it, with a small note along the bottom, *SculptForge is in Español. Change*, in that language and in English;
 **Change** opens Edit > Preferences > Interface.
 
-Any other computer language (Portuguese, French...) starts in English, and the **Language** row at the top of the
-welcome shows the five names, each in its own script: one click switches the whole interface. **Help > Welcome** shows
+Any other computer language (French, German...) starts in English, and the **Language** row at the top of the
+welcome shows the eleven names, each in its own script: one click switches the whole interface. **Help > Welcome** shows
 the row again. Nothing is ever sent anywhere, and the choice is asked once.
 
 **UI scale** is a slider from **70%** to **300%** in steps of 5% (double-click it to type a value). The size applies
@@ -799,10 +818,10 @@ The choice saves itself for the next session, and each project keeps the backgro
   <kbd>F11</kbd> or the green button to go full screen again).
 - <kbd>Shift</kbd>+<kbd>F11</kbd> (or **View > Clean view**) goes fullscreen and hides everything but the 3D view: the
   menu bar, shelves, trays, floating windows and status bar. Sculpting, navigation, the right-click menu, pie menus and
-  a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
+  a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. A job that runs in the background (Quad Remesh, Quick Remesh, Auto UV, a bake) shows its status line in a note at the top of the 3D view (Quad Remesh its percentage), then its result. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
-- <kbd>Tab</kbd> hides the shelves and trays.
+- <kbd>Tab</kbd> hides the shelves and trays; over one shelf, only that shelf.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

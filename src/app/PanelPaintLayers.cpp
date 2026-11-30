@@ -155,7 +155,9 @@ void App::drawPaintLayersContents() {
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("%s", tr("Paint into"));
         ImGui::SameLine();
+        ImGui::PushID("paint_into_layers"); // (the panels share a tray: one ID scope each)
         ui::Segmented(*this, {"draw.paint_vertex", "draw.paint_texture"});
+        ImGui::PopID();
     }
     auto indexArg = [](int i) { return Args{{"index", double(i)}}; };
 
