@@ -152,6 +152,7 @@ void App::startQRemesh() {
     job->cancel = std::make_shared<std::atomic<bool>>(false);
     job->result = std::make_shared<Mesh>();
     job->stats = std::make_shared<QRemeshStats>();
+    o.passes = job->passes;
     job->error = std::make_shared<std::string>();
     job->part = doc_.activePartInfo().id;
     job->triangles = doc_.mesh.triangleCount();
@@ -796,7 +797,10 @@ void App::pollQRemesh() {
     pollVoxelRemesh(); // polled with QRemesh, its sibling rebuild job
     if (!qremesh_) return;
     if (qremesh_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        status_ = "Quad Remesh: " + std::to_string(int(qremesh_->progress->load() * 100.0f)) + "%";
+        // (a retry of a piece that didn't come out clean says so: the bar then moves on slower, not back)
+        const int retry = qremesh_->passes->load();
+        status_ = "Quad Remesh: " + std::to_string(int(qremesh_->progress->load() * 100.0f)) + "%" +
+                  (retry > 0 ? " (retry " + std::to_string(retry) + ")" : "");
         return;
     }
     if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)

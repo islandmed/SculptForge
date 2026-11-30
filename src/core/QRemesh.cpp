@@ -2031,7 +2031,19 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         const float f0 = 0.03f + 0.9f * float(trisDone) / float(std::max<size_t>(totalTris, 1));
         const float f1 = 0.03f + 0.9f * float(trisDone + parts[i].T.size()) / float(std::max<size_t>(totalTris, 1));
         trisDone += parts[i].T.size();
-        const std::function<bool(float)> pieceReport = [&](float f) { return report(f0 + (f1 - f0) * f); };
+        // A pass that starts over (Quad Remesh 2 again at a finer density, the legacy method after it, another field
+        // seed) reports from 0 again: it gets the next half of what is left of the piece's bar, so the bar never goes
+        // back (it jumped from ~90% to the start once per retry: "restarts in a loop", a member, 0.14.5).
+        float passLo = 0.0f, passHi = 1.0f, passLast = 0.0f, shown = 0.0f;
+        const std::function<bool(float)> pieceReport = [&](float f) {
+            if (f + 0.2f < passLast) {
+                passLo = shown, passHi = shown + (1.0f - shown) * 0.5f;
+                if (opt.passes) opt.passes->fetch_add(1);
+            }
+            passLast = f;
+            shown = std::max(shown, passLo + (passHi - passLo) * std::clamp(f, 0.0f, 1.0f));
+            return report(f0 + (f1 - f0) * shown);
+        };
         PieceResult r;
         double want = budget[i];
         bool doneByV2 = false;

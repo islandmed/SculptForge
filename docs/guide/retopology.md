@@ -140,6 +140,9 @@ The legacy method (**Method > Legacy**, `method=legacy`) is the Instant Meshes s
 SculptForge 0.9 (Jakob, Tarini, Panozzo and Sorkine-Hornung, 2015): faster on small models but with many more
 poles, and its result is extracted at twice the spacing and split, which shows as paired loops.
 
+Long, thin, pointed horns (pulled out with Move) are done with the legacy method automatically: Quad Remesh 2 would
+have to refine their whole length and take minutes. Needle-thin ones come out best after a **Voxel Remesh** first.
+
 ## Quad Remesh Guides
 
 Draw curves on the sculpt and Quad Remesh puts an edge loop along each one, and turns the flow around it to follow,
