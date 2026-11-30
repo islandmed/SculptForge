@@ -1,0 +1,47 @@
+# Curves, part 3 (requested by Hameron and GABO): Tool > Geometry > Edges > Curve from Edges makes a Curve Part along the
+# selected edge loop of a quad sphere (closed, smooth through its join), the new curve active; Tool > Tube > Fit Smooth
+# keeps the fewest points that stay near the line; Tube from curve sweeps a ring round the ball. Undo takes each back
+# (the curve with all its Parts in one step). The shots feed the guide's Tube chapter.
+run part_append type=quadsphere name=Ball
+run part_delete index=0
+orbit 30 -25
+key f
+zoom 0.7
+click "Geometry##tool.geometry"
+click "Geometry/Edges mode"
+expect_value edges_mode == 1
+click_part Ball 0.5 0.5 2
+expect_value edges_selected > 16
+remember edges_selected loop
+shot curve-edges-loop
+click "Geometry/Curve from Edges"
+expect_status "(a loop)"
+expect_value parts == 2
+expect_value tube_curve == 1
+expect_value edges_mode == 0
+expect_value tube_points > $loop
+remember tube_points dense
+click "Tube##tool.tube"
+shot curve-from-edges
+ui_scale 200
+key f
+zoom 0.6
+shot curve-from-edges-200
+ui_scale 100
+key f
+zoom 0.7
+click "Tube/Fit Smooth"
+expect_status "Fit:"
+expect_value tube_points < $dense
+expect_value tube_curve == 1
+shot curve-fit-smooth
+click "Tube/Tube from curve"
+expect_value tube_curve == 0
+expect_value open_edges == 0
+shot curve-edges-tube
+key ctrl+z
+expect_value tube_curve == 1
+key ctrl+z
+expect_value tube_points == $dense
+key ctrl+z
+expect_value parts == 1

@@ -84,6 +84,8 @@ int runAppBenchmark(BenchCommandLine cl) {
         // when the model is not in the picture (render_matrix's check on the real hardware: nightly).
         const bool renderCheck = std::getenv("SF_BENCH_RENDER_CHECK") && std::string(std::getenv("SF_BENCH_RENDER_CHECK")) == "1";
         bool checkPbr = false, checkWire = false, checkFlat = false, renderCheckFailed = false;
+        // SF_BENCH_GLASS=1: the mesh is a glass Part (core/PartGlass.h): its orbit rows say what glass costs a frame.
+        const bool glass = std::getenv("SF_BENCH_GLASS") && std::string(std::getenv("SF_BENCH_GLASS")) == "1";
         // SF_BENCH_MATSET=<set id or a set's folder>: the mesh wears that material set (core/MaterialSet.h: the library's, a
         // built-in, or a folder holding set.sfmaterial and its PNGs, which needs no library) and the orbit frames draw in the
         // PBR view, so the cost of the triplanar material shows against a run without it.
@@ -104,9 +106,10 @@ int runAppBenchmark(BenchCommandLine cl) {
             }
             if (!matSetPlanes) std::fprintf(stderr, "SF_BENCH_MATSET: %s\n", err.c_str());
         }
-        auto scene = [&flat, &checkPbr, &checkWire, &checkFlat, &matSetPlanes](Mesh& m) {
+        auto scene = [&flat, &glass, &checkPbr, &checkWire, &checkFlat, &matSetPlanes](Mesh& m) {
             SceneMesh sm{1, &m, true, true, nullptr, checkWire, flat || checkFlat};
             sm.pbr = checkPbr || matSetPlanes != nullptr;
+            if (glass) sm.glass = glassFromPreset(GlassPreset::Glass);
             if (matSetPlanes) {
                 sm.materialPlanes = matSetPlanes;
                 sm.materialParams.tileScale = 0.25f * glm::length(m.bounds().max - m.bounds().min);

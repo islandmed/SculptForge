@@ -119,7 +119,7 @@
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
-//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat),
+//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, glass_drawn, glass_thickness,
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -257,7 +257,7 @@
 //                            antialiasing (Preferences > Performance: 1, 2, 4, 8), view_samples (what the interactive
 //                            view draws with now: 1 while Fast Navigation moves a big scene), multithreading (1 on), threads (the shared pool's size), profile_threads (the saved profile's, for the next start),
 //                            last_stroke_dabs (dabs of the last finished stroke)
-//                            xray (1 on), view_resolution (percent), light_yaw / light_pitch (degrees),
+//                            xray (1 on), pbr_view (1 PBR, 0 Lit Sphere), view_resolution (percent), light_yaw / light_pitch (degrees),
 //                            light_intensity, light_ambient, render_aspect (Save Render's shape: 0 view, 1 1:1, 2 16:9,
 //                            3 9:16, 4 4:3)
 //                            dynamic (1 while dynamic topology is on), dynamic_detail (its Detail, 0-100)
@@ -1168,6 +1168,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_slot") return double(int(app_.strokeSlot_));
     if (name == "main_brush") return double(int(app_.brush_));
     if (name == "rgb_intensity") return std::round(app_.rgbIntensity_ * 100.0f);
+    if (name == "paint_blend") return double(app_.paintBlend_);
     if (name == "focal_shift") return std::round(app_.focalShift_ * 100.0f);
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)
@@ -1519,11 +1520,16 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "unlit") return app_.renderSettings_.unlit ? 1.0 : 0.0;
+    if (name == "pbr_view") return app_.renderSettings_.pbr() ? 1.0 : 0.0;
     if (name == "flat_shading") return app_.renderSettings_.flatShading ? 1.0 : 0.0;
     if (name == "gradient_background") return app_.renderSettings_.gradientBackground ? 1.0 : 0.0;
     if (name == "background_r" || name == "background_g" || name == "background_b") // 0-255, display values
         return std::round(app_.renderSettings_.backgroundColor[name.back() == 'r' ? 0 : name.back() == 'g' ? 1 : 2] * 255.0f);
     if (name == "part_shading") return double(int(app_.doc_.activePartInfo().shading));
+    if (name == "part_glass") return double(app_.doc_.activePartInfo().glass.transmission); // 0 = not glass
+    if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
+    if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
+    if (name == "glass_thickness") return app_.renderer_.glassThickness() ? 1.0 : 0.0; // ... with the thickness tint
     if (name == "clean_view") return app_.cleanView_ ? 1.0 : 0.0;
     if (name == "toast_texts") return double(app_.viewportToastTexts_);
     // Everything the shell draws around the 3D view, in px squared (0 in Clean view): bars, shelves, trays, console.
@@ -4072,6 +4078,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.radiusPx_ = 60.0f;
             app_.strength_ = app_.smoothStrength_ = 0.5f;
             app_.rgbIntensity_ = 1.0f;
+            app_.paintBlend_ = 0;
             app_.focalShift_ = 0.0f;
         });
         wait(0.05f);

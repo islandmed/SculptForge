@@ -108,6 +108,7 @@ TEST(brush_settings_save_load_reset) {
     s.strength = 0.25f;
     s.focal = 0.5f;
     s.rgbIntensity = 0.3f;
+    s.paintBlend = uint8_t(BlendMode::Multiply);
     s.stroke = StrokeType::LazyMouse;
     s.lazyRadius = 80.0f;
     s.alphaName = "brick";
@@ -388,4 +389,27 @@ TEST(path_stroke_alpha_angle_invariant) {
     Mesh turned = before.mesh;
     turned.positions = b;
     CHECK(geom::flippedFaces(before.mesh.positions, turned) == 0); // ...and tears nothing
+}
+
+TEST(brush_settings_paint_blend_is_per_brush) {
+    BrushToolSettings s;
+    s.paintBlend = kBrushBlendErase;
+    BrushToolSettings back;
+    back.applyJson(s.toJson());
+    CHECK(back.paintBlend == kBrushBlendErase);
+    // Normal is not written (files of other brushes stay as they were); an unknown id or a file from before reads as Normal.
+    CHECK(!BrushToolSettings{}.toJson().has("paint_blend"));
+    Json j = Json::object();
+    j.set("paint_blend", "sparkle");
+    BrushToolSettings odd;
+    odd.paintBlend = 3;
+    odd.applyJson(j);
+    CHECK(odd.paintBlend == 0);
+    // A brush set to Multiply keeps it; the next brush not used yet starts Normal (the mode never follows).
+    BrushSettingsStore store;
+    BrushToolSettings mult;
+    mult.paintBlend = uint8_t(BlendMode::Multiply);
+    const BrushToolSettings other = store.switchBrush("builtin:Paint", "builtin:Clay", mult);
+    CHECK(other.paintBlend == 0);
+    CHECK(store.switchBrush("builtin:Clay", "builtin:Paint", other).paintBlend == uint8_t(BlendMode::Multiply));
 }
