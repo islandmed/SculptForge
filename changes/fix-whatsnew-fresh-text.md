@@ -7,4 +7,4 @@ testers:
   - Windows, fresh install (no data folder): start the app. What's New shows its cards as words, with no empty picture tiles; Try it / Read more is readable; at 1366 and 1920 wide nothing is cut off on the right.
   - Same start: the status bar does not say "Memory is tight" on a blank scene. Fill memory with other programs: it still does.
 ---
-Window sizes checked: 1366x768, 1920x1080, 800x1280 (the ui_whats_new_fresh test); fresh HOME/APPDATA.
+Window sizes checked: 1366x768, 1920x1080, 800x1280; looks: Classic, Monochrome, Nord (the ui_whats_new_fresh test); fresh HOME/APPDATA.
