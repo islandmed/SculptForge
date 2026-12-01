@@ -187,6 +187,19 @@ bool App::whatsNewEvent(const SDL_Event& event) {
     }
 }
 
+// What's New was open and is not any more: ImGui closes every pop-up for a focus change to a window that is not
+// part of it, a press that closes pop-ups, a focus-loss event. The windows that appeared this frame and the window
+// holding focus go in the log, so a closing seen on a real computer can be named (the card re-opens at once).
+static void logReopen() {
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    std::string fresh;
+    for (const ImGuiWindow* w : g.Windows)
+        if (w->Active && !w->WasActive && !(w->Flags & ImGuiWindowFlags_ChildWindow)) fresh += std::string(" ") + w->Name;
+    SDL_Log("What's New was closed by ImGui and opens again (frame %d): new windows:%s; focus in %s; app focus lost %d; pop-ups open %d",
+            g.FrameCount, fresh.empty() ? " none" : fresh.c_str(), g.NavWindow ? g.NavWindow->Name : "nothing", g.IO.AppFocusLost ? 1 : 0,
+            int(g.OpenPopupStack.Size));
+}
+
 void App::drawWhatsNew() {
     if (!whatsNew_) return;
     WhatsNewPopup& pop = *whatsNew_;
@@ -220,7 +233,10 @@ void App::drawWhatsNew() {
         pop.lastDrawnFrame = -1;
         return;
     }
-    if (!ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);
+    if (!ImGui::IsPopupOpen(kPopup)) {
+        if (pop.lastDrawnFrame >= 0) logReopen(); // (something closed it: the log names the likeliest cause)
+        ImGui::OpenPopup(kPopup);
+    }
     if (t < 1.0f || pop.closing) redrawIn(0.0); // animated while it opens and closes (then while a card's hover eases)
 
     // What's New is the New role (Theme.h): the SculptForge orange in every look (the look's accent with Pop-up colours off).
