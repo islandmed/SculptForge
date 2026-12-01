@@ -1689,7 +1689,7 @@ TEST(cloth_brush_fold_guide_strongest_stays_stable) {
 
 // Fold guide setup scales: a guide of 2000 segments across a 180k-triangle sheet is looked up through a grid, not by every hinge
 // against every segment (that took seconds).
-TEST(cloth_fold_guide_setup_is_fast_on_a_dense_sheet) {
+TEST(cloth_fold_guide_invariant_setup_is_fast_on_a_dense_sheet) {
     ClothSetup s = sheet(300, 2.0f, 0.0f);
     std::vector<glm::vec3> line;
     for (int k = 0; k <= 2000; ++k) { // a zigzag across the whole sheet
