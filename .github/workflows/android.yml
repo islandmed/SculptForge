@@ -36,9 +36,11 @@ run-name: ${{ inputs.verify_tag && format('Verify signed APKs of {0}', inputs.ve
 permissions:
   contents: read
 
+# A verify_tag dispatch runs on ref main, so it has its own group per tag: it never shares one with a main push or with another tag's
+# verify (0.15.0 and 0.14.8 cancelled each other 11-30). tests/release_apk_test.sh fails if either line below loses inputs.verify_tag.
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }} # (a release run waiting for the owner's approval is never cancelled)
+  group: android-${{ github.ref }}-${{ inputs.verify_tag || 'build' }}
+  cancel-in-progress: ${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }} # (a release run waiting for the owner's approval, and a verify, are never cancelled)
 
 jobs:
   apk:
