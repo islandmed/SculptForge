@@ -540,7 +540,8 @@ def test_multires():
     goal_me.vertices.foreach_set("co", np.ascontiguousarray(bumpy, dtype=np.float32).ravel())
     goal = bpy.data.objects.new("goal", goal_me)
     bpy.context.collection.objects.link(goal)
-    with bpy.context.temp_override(object=cube, active_object=cube, selected_objects=[cube, goal]):
+    with bpy.context.temp_override(object=cube, active_object=cube, selected_objects=[cube, goal],
+                                   selected_editable_objects=[cube, goal]):
         check(bpy.ops.object.multires_reshape(modifier="Multires") == {"FINISHED"}, "Multires: reshape the test object")
     bpy.data.objects.remove(goal)
     top_before, _ = evaluated_top(cube, 2)
