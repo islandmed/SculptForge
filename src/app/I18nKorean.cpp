@@ -3934,6 +3934,7 @@ constexpr Entry kKorean[] = {
     {"Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).",
      "3D 보기만 있는 전체 화면: 메뉴 모음, 셸프, 트레이 또는 상태 표시줄 없음 (다시 누름 또는 Esc: 복귀)."},
     {"Press %s to leave Clean view", "Clean 보기를 종료하려면 %s 키를 누르세요"},
+    {"Tap with four fingers to leave Clean view", "네 손가락으로 탭하면 Clean 보기를 종료합니다"},
     {"Show or hide the palette bar under the title.", "제목 아래의 팔레트 바 표시 또는 숨기기."},
     {"Open or close the left tray (or click its divider).",
      "왼쪽 트레이 열기 또는 닫기 (또는 구분선 클릭)."},

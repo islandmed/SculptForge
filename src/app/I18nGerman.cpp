@@ -4634,6 +4634,7 @@ constexpr Entry kGerman[] = {
      "Vollbild nur mit der 3D-Ansicht: keine Menüleiste, Leisten, Ablagen oder Statusleiste (erneut "
      "oder Esc: zurück)."},
     {"Press %s to leave Clean view", "Drücke %s, um die Reine Ansicht zu verlassen"},
+    {"Tap with four fingers to leave Clean view", "Tippe mit vier Fingern, um die Reine Ansicht zu verlassen"},
     {"Show or hide the palette bar under the title.", "Palettenleiste unter dem Titel ein- oder ausblenden."},
     {"Open or close the left tray (or click its divider).",
      "Linke Ablage öffnen oder schließen (oder auf deren Trennlinie klicken)."},

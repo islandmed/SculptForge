@@ -2353,6 +2353,7 @@ constexpr Entry kItalian[] = {
     {"Clean view", "Vista pulita"},
     {"Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).", "Schermo intero solo con la vista 3D: nessuna barra dei menu, ripiani, cassetti o barra di stato (di nuovo, o Esc: torna)."},
     {"Press %s to leave Clean view", "Premi %s per uscire da Vista pulita"},
+    {"Tap with four fingers to leave Clean view", "Tocca con quattro dita per uscire da Vista pulita"},
     {"Show or hide the palette bar under the title.", "Mostra o nascondi la barra delle palette sotto il titolo."},
     {"Open or close the left tray (or click its divider).", "Apri o chiudi il cassetto sinistro (o fai clic sul suo separatore)."},
     {"Open or close the right tray (or click its divider).", "Apri o chiudi il cassetto destro (o fai clic sul suo separatore)."},

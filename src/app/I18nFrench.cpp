@@ -4728,6 +4728,7 @@ constexpr Entry kFrench[] = {
      "Plein écran avec uniquement la vue 3D: pas de barre de menu, d'étagères, de panneaux ou de "
      "barre d'état (à nouveau, ou Esc: retour)."},
     {"Press %s to leave Clean view", "Appuyez sur %s pour quitter Clean view"},
+    {"Tap with four fingers to leave Clean view", "Touchez à quatre doigts pour quitter Clean view"},
     {"Show or hide the palette bar under the title.", "Afficher ou masquer la barre de palettes sous le titre."},
     {"Open or close the left tray (or click its divider).",
      "Ouvrir ou fermer le panneau gauche (ou cliquer sur son séparateur)."},

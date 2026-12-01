@@ -4217,6 +4217,7 @@ constexpr Entry kSpanish[] = {
     {"Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).",
      "Pantalla completa solo con la vista 3D: sin barra de menús, estantes, bandejas ni barra de estado (otra vez, o Esc: volver)."},
     {"Press %s to leave Clean view", "Pulsa %s para salir de la vista limpia"},
+    {"Tap with four fingers to leave Clean view", "Toca con cuatro dedos para salir de la vista limpia"},
     {"Show or hide the palette bar under the title.", "Muestra u oculta la barra de paletas bajo el título."},
     {"Open or close the left tray (or click its divider).",
      "Abre o cierra la bandeja izquierda (o haz clic en su divisor)."},
