@@ -70,6 +70,12 @@ def file_time(path):
         return 0
 
 
+def plain_file_name(name):
+    """True for a plain file name in the same folder (SculptForge's plainFileName: no separators, no drive, no '..')."""
+    return (isinstance(name, str) and bool(name) and os.path.basename(name) == name and name not in (".", "..")
+            and "/" not in name and "\\" not in name and ":" not in name and "\0" not in name)
+
+
 def read_manifest(folder):
     """The manifest in `folder` as a dict, or None when there is none. Raises ValueError when it is bad."""
     try:
@@ -84,9 +90,16 @@ def read_manifest(folder):
     if data.get("version", 1) > VERSION:
         raise ValueError("The manifest is from a newer SculptForge; update the add-on")
     for obj in data.get("objects", []) + data.get("splats", []):
-        name = obj.get("file", "")
-        if not name or os.path.basename(name) != name or name in (".", ".."):
-            raise ValueError("The manifest names a bad file: %r" % name)
+        names = [obj.get("file", "")]
+        names += [obj.get(k) for k in ("shapes",) if obj.get(k)]
+        multires = obj.get("multires")
+        if multires:
+            if not isinstance(multires, dict):
+                raise ValueError("The manifest has a bad multires entry")
+            names += [multires.get("top", ""), multires.get("pure", "")]
+        for name in names:
+            if not plain_file_name(name):
+                raise ValueError("The manifest names a bad file: %r" % (name,))
     return data
 
 
@@ -301,6 +314,15 @@ def multires_pairing(mine, my_faces, theirs, their_faces, nearest=nearest_vertic
     if not np.array_equal(_face_rows(mapped), _face_rows(their_faces)):
         raise ValueError("the two subdivisions do not have the same faces")
     return pair
+
+
+MULTIRES_MAX_FACES = 4000000  # SculptForge's cap on a carried top level (kBlenderMultiresMaxTriangles)
+
+
+def multires_too_big(base_faces, levels):
+    """True when `levels` Catmull-Clark levels of `base_faces` polygons would pass MULTIRES_MAX_FACES (each level
+    makes four times the faces), checked before anything is subdivided."""
+    return levels < 1 or levels > 16 or int(base_faces) * 4 ** int(levels) > MULTIRES_MAX_FACES
 
 
 def multires_target(top, pair):

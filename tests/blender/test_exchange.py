@@ -8,6 +8,7 @@
 # face groups, for objects with a rotation, a scale, a negative scale (mirrored) and n-gons. CMake runs this
 # when it finds Python 3 with numpy (ctest -R blender_exchange).
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -924,6 +925,40 @@ def test_multires_pairing():
         check("nearby" in str(e), "levels far apart are refused (%s)" % e)
 
 
+def test_multires_manifest_and_size(tmp):
+    base = {"format": exchange.FORMAT, "version": 1, "revision": 1}
+    for field, value in (("top", "../x.Bridge"), ("pure", "/etc/passwd"), ("top", "C:\\x.Bridge"), ("pure", "")):
+        multires = {"levels": 2, "top": "r1_000.top.Bridge", "pure": "r1_000.pure.Bridge"}
+        multires[field] = value
+        folder = os.path.join(tmp, "mr_%s_%d" % (field, len(value)))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "manifest.json"), "w") as f:
+            json.dump(dict(base, objects=[{"name": "A", "file": "r1_000.Bridge", "multires": multires}]), f)
+        try:
+            exchange.read_manifest(folder)
+            check(False, "multires %s %r is refused" % (field, value))
+        except ValueError:
+            pass
+    folder = os.path.join(tmp, "mr_shapes")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "manifest.json"), "w") as f:
+        json.dump(dict(base, objects=[{"name": "A", "file": "a.Bridge", "shapes": "../a.shapes"}]), f)
+    try:
+        exchange.read_manifest(folder)
+        check(False, "a shapes name outside the folder is refused")
+    except ValueError:
+        pass
+    folder = os.path.join(tmp, "mr_ok")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "manifest.json"), "w") as f:
+        json.dump(dict(base, objects=[{"name": "A", "file": "a.Bridge", "shapes": "a.shapes",
+                                       "multires": {"levels": 2, "top": "a.top.Bridge", "pure": "a.pure.Bridge"}}]), f)
+    check(exchange.read_manifest(folder) is not None, "plain multires and shapes names are accepted")
+    check(not exchange.multires_too_big(6, 2) and not exchange.multires_too_big(1000, 5), "small levels pass the size cap")
+    check(exchange.multires_too_big(1000, 6) and exchange.multires_too_big(6, 16) and exchange.multires_too_big(6, 0),
+          "levels past 4 million faces (or 16, or 0) are refused before subdividing")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", help="sculptforge-cli, for the round trip through SculptForge")
@@ -940,6 +975,7 @@ def main():
         test_carry_over_a_cube()
         test_carry_a_short_seam()
         test_multires_pairing()
+        test_multires_manifest_and_size(tmp)
         if args.cli:
             test_splats_through_sculptforge(tmp, args.cli)
             test_round_trip_through_sculptforge(tmp, args.cli)

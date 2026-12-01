@@ -464,6 +464,12 @@ def apply_multires(context, obj, info, folder):
     n = int(info.get("levels", 0))
     if n < 1 or n > 16:
         raise ValueError("no usable levels")
+    if exchange.multires_too_big(len(obj.data.polygons), n):
+        raise ValueError("%d levels of %d faces is more than %d million faces" % (
+            n, len(obj.data.polygons), exchange.MULTIRES_MAX_FACES // 1000000))
+    for name in (info.get("top"), info.get("pure")):
+        if not exchange.plain_file_name(name):
+            raise ValueError("a bad file name %r" % (name,))
     top = exchange.read_bridge(os.path.join(folder, info["top"]))
     pure = exchange.read_bridge(os.path.join(folder, info["pure"]))
     to_local = np.linalg.inv(np.array(obj.matrix_world, dtype=np.float64))
