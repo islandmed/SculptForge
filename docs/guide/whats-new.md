@@ -15,6 +15,11 @@ highlight: Morph panel: store a shape, blend back to it
 highlight: Fly through the scene with W A S D
 highlight: Carve grooves with the Tube tool
 highlight: Custom interface colours
+highlight: Fold guides: steer where cloth folds (requested by a member)
+highlight: Hide and show each shelf on its own
+highlight: Stored masks: keep, merge and reorder
+highlight: Tube: star profile and rounded square corners
+highlight: Pick the View Figure: head, skull or your own model
 title: Arrays
 line: Tool > Parts > Array shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes.
 action: guide:linked-duplicates.md#arrays
@@ -53,6 +58,10 @@ action: guide:navigation.md#fly-through-the-scene
 - **Tool > Geometry** puts Symmetry right under Levels, so a flip no longer needs a scroll to the bottom of the tray.
 - Button labels on the orange accent are now dark for easier reading (Classic and Streamlined).
 - **What's New** reads better on a new install: cards without a picture show their words alone, and the What's New card no longer blinks while it opens.
+- **File > Active Part only** makes exports write just the Part you're on, not every visible Part.
+- **Readable buttons on the orange**: the label on an orange button (Got it, Unwrap, Become a member, the active tool
+  and mode buttons) is dark, so it reads clearly in every look and colour scheme.
+- The **Quick Menu** has the X-Ray **See-through** slider under the X-Ray button. *Requested by a member*
 
 ## Version 0.15.0
 
