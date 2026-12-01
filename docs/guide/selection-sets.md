@@ -155,7 +155,7 @@ Every button is a command, so scripts, `sculptforge-cli`, the MCP server and the
 | `selection_set_move name=Head position=1` | Move a set to a place in the list (1 = first). |
 | `selection_set_merge names="Head\|Ears" into=HeadEars` | Merge sets (names joined with `\|`): the larger mask at every vertex, shown faces united; `channels=mask` for the mask only. |
 | `selection_set_flatten names="Head\|Ears"` | Make the sets' masks hard-edged in place. |
-| `selection_set_wipe names="Head\|Ears"` | Delete several sets in one step; no names = every set, `mask_only=true` keeps the sets that hold more than a mask. |
+| `selection_set_wipe names="Head\|Ears"` | Delete several sets in one step. **With no `names` it deletes every set of the Part** (scripts, the command line and AI tools can do this too); `mask_only=true` keeps the sets that hold more than a mask. One Undo brings them all back. |
 | `selection_set_list json=true` | List the sets with their channels and levels. |
 | `selection_set_combine a=Head b=Ears op=union into=HeadEars` | Combine two sets into a new one. |
 | `selection_set_from_visible` | The quick set from the visible faces. |
