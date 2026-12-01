@@ -1271,6 +1271,8 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
+        // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
+        drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
         ImGui::EndGroup();
         ImGui::SameLine(0.0f, 8.0f * s);
         ImGui::BeginGroup();
