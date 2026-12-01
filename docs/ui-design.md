@@ -293,7 +293,7 @@ Each tab shows a "Built-in" and a "User" folder at its root.
 ### 7.1 Ctrl-hover help ("Ctrl+hover help")
 - **Trigger**: an item is hovered (`ImGuiHoveredFlags_AllowWhenDisabled`) **and Ctrl is held**. No delay while Ctrl is down. Preferences > Interface > Ctrl+hover help (default on).
 - **Ctrl+Alt+hover** shows the alternate page: the command's parameter list (name, type, description, required), i.e. the scripting reference.
-- **Plain hover** without Ctrl: only icon-only buttons and elided labels get a small tooltip (label + shortcut) after 0.5 s. All other text tooltips that exist today (e.g. custom-brush description, Voxel remesh) move into the Ctrl help.
+- **Plain hover** without Ctrl: a control with a key shows a small tooltip "Label (key)" after the hover delay (`ui::ShortcutTooltip`, called by `HelpText` / `HelpAction` and the shelf tiles; the key is `ActionRegistry::shortcutText`, so rebinds and the input style show; the key text is not translated; no binding, no parentheses). Icon-only buttons and elided labels get the label alone when unbound. All other text tooltips that exist today (e.g. custom-brush description, Voxel remesh) move into the Ctrl help.
 - **Look** (tooltip window, width 340, padding 10, rounding 6, bg `#18181a` at 97%, 1 px border accent at 60% alpha):
   ```
   +------------------------------------------------------+

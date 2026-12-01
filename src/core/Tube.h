@@ -4,7 +4,7 @@
 // Tube: draw clay tubes freely in 3D space, like a 3D pen. A stroke becomes a smooth curve (centripetal
 // Catmull-Rom through control points, each with its own radius) and a tube is swept along it: rings placed
 // adaptively (closer where the curve bends), oriented by rotation-minimizing frames (double reflection), so the
-// tube never twists. The cross-section is round, square, triangular or a flat ribbon, turned and tapered as asked;
+// tube never twists. The cross-section is round, square (sharp or rounded corners), triangular, a star or a flat ribbon, turned and tapered as asked;
 // the ends are round or flat. Rope and Braid are strands (three by default) round the curve (a rope of one strand is a spring; a braid's round strands twist over and under each other), Sleeve is hollow with open ends; Twist
 // and Spin turn the cross-section along the length. A Curve Part is the same data swept as a thin wire (only the guide
 // line): Resample sets its point count exactly, Fit makes a smooth curve of few points from it, Curve from edges makes
@@ -32,6 +32,7 @@ constexpr size_t kTubeMaxPoints = 2000;      // control points per tube
 constexpr size_t kTubeStrokePoints = 500;    // a drawn stroke is simplified to at most this many
 constexpr size_t kTubeMaxTriangles = 2000000; // one tube's sweep: longer edges are used when it would make more
 constexpr int kTubeMaxStrands = 8;           // rope / braid strands
+constexpr int kTubeMaxStarPoints = 12;       // a star profile's points
 constexpr uint32_t kTubeBodyGroup = 1;       // face groups: the body, the start cap, the end cap
 constexpr uint32_t kTubeStartCapGroup = 2;   // (the mirror copy adds 3)
 constexpr uint32_t kTubeEndCapGroup = 3;
@@ -78,7 +79,7 @@ struct BraidLayout {
 };
 BraidLayout braidLayout(int count, float spread, float radius);
 
-// "round", "square", "triangle", "ribbon", "rope", "braid", "sleeve".
+// "round", "square", "triangle", "ribbon", "rope", "braid", "sleeve", "star".
 const char* tubeProfileName(TubeShape::Profile p);
 bool parseTubeProfile(const std::string& name, TubeShape::Profile& out);
 

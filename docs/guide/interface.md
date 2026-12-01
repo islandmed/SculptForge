@@ -503,8 +503,10 @@ Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> instead to see the **scripting reference** f
 the command's usage line and each parameter with its type and description. This is the same information the
 console, `sculptforge-cli` and AI agents use.
 
-Without <kbd>Ctrl</kbd>, icon-only buttons and labels that don't fit show their name after a short delay
-(**Edit > Preferences > Interface > Tooltip delay**). Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
+Without <kbd>Ctrl</kbd>, a button or slider that has a key shows its name and the key after a short delay, like
+**Size (S)** (**Edit > Preferences > Interface > Tooltip delay**). It is your own key: rebind it in **Hotkeys** or
+switch the input style and the tooltip follows; a control with no key shows no parentheses. Icon-only buttons and labels
+that don't fit show their name the same way. Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
 help**, and make the box more or less see-through with **Help box opacity**.
 
 ### The Controls sheet

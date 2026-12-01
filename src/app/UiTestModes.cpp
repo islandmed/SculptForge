@@ -87,6 +87,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(gradient_.armed || gradient_.placed, "mode: Line Gradient");
     add(capture_.armed, "mode: Capture from view");
     add(facePlacing_, "mode: Place Landmarks");
+    add(flying_, "mode: Fly");
     // Input still captured: a drag that never ended, an ImGui item still holding the mouse.
     if (drag_ != Drag::None) out.push_back("input: drag " + std::to_string(int(drag_)));
     if (const ImGuiContext* g = ImGui::GetCurrentContext(); g && g->ActiveId != 0 && g->ActiveIdMouseButton >= 0)
@@ -124,6 +125,7 @@ void App::unlatchForTest() {
     gradient_.handle = -1;
     capture_.armed = capture_.open = false;
     facePlacing_ = false;
+    if (flying_) setFly(false);
     packs_.newOpen = false; // (a floating window Esc leaves open, over the model: it would hide later cases' strokes)
     showBrushGallery_ = false; // (the same: Community brushes and AI Brush float over the model and survive Esc; a monkey
     showBrushLab_ = false;     // sequence that opened one lost its final stroke to the window on the Actions runner, 11-24)

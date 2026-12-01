@@ -57,7 +57,7 @@ private:
 class MultiTap {
 public:
     static constexpr double kTapSeconds = 0.35;
-    static constexpr double kLandSeconds = 0.15;
+    static constexpr double kLandSeconds = 0.25; // (four fingers rarely land within 0.15 s: Android member report 11-30)
     static constexpr int kMaxTapFingers = 4; // a fifth finger is a hand resting
     float slop = 14.0f;                      // pixels
 
@@ -82,6 +82,12 @@ private:
     int most_ = 0;
     double startAt_ = 0.0;
 };
+
+// What a tap of `fingers` fingers (2 to 4) does. Four fingers fill the screen: on a desktop that is the window's
+// fullscreen; on a phone or tablet the system already gives the app the whole screen (SDL's fullscreen changes nothing
+// there), so it hides the panels instead (Clean view), and the same tap brings them back.
+enum class TouchTapAction { None, Undo, Redo, Fullscreen, CleanView };
+TouchTapAction touchTapAction(int fingers, bool handheld);
 
 // Three fingers dragging: up and down changes the brush Size, left and right the Intensity. Once the fingers have
 // moved `slop` pixels the drag locks to the way they went (whichever is further) and stays on it until they lift, so
