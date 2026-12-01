@@ -1102,6 +1102,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
   set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_TUBE_SUBTRACT_BENCH=1: Tube Subtract on 100k, 1M and 5M triangle spheres (tests/test_tube.cpp).
+  add_test(NAME tube_subtract_bench COMMAND sculptforge_tests --nightly nightly_tube_subtract_bench)
+  set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_DECIMATE_AB=1: decimate() with and without its valence cap (tests/test_decimate_valence.cpp).
   add_test(NAME decimate_valence_ab COMMAND sculptforge_tests --nightly nightly_decimate_valence_cap)
   set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)

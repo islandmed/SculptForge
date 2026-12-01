@@ -1672,3 +1672,45 @@ TEST(tube_subtract_refuses_an_open_part_without_remeshing_it) {
     CHECK(doc.mesh.positions == before.positions && doc.mesh.triangles == before.triangles);
     CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangles == before.triangles); // no step was added
 }
+
+// Opt-in bench (labels bench + nightly): SF_TUBE_SUBTRACT_BENCH=1 times Tube Subtract on closed quad spheres of ~100k, ~1M and
+// ~5M triangles: the copy the preview makes at stroke start, one preview run (tubeCarveMesh), and the release (tubeSubtract:
+// the carve + the undo record), with the process's peak resident memory after each size.
+TEST(nightly_tube_subtract_bench) {
+    if (!std::getenv("SF_TUBE_SUBTRACT_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const auto peakMb = [] {
+        long kb = 0;
+        if (FILE* f = std::fopen("/proc/self/status", "r")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f))
+                if (std::sscanf(line, "VmHWM: %ld kB", &kb) == 1) break;
+            std::fclose(f);
+        }
+        return double(kb) / 1024.0;
+    };
+    for (int res : {91, 289, 646}) { // 6 * 2 * res^2 triangles: ~100k, ~1M, ~5M
+        Document doc;
+        doc.mesh = makeQuadSphere(res, 2.0f);
+        const size_t tris = doc.mesh.triangleCount();
+        TubeShape s; // along the top, a tenth of the radius thick
+        for (int i = 0; i < 5; ++i) s.points.push_back({vec3(-0.5f + 0.25f * float(i), 1.0f, 0.0f), 0.1f});
+        const auto t0 = std::chrono::steady_clock::now();
+        const Mesh copy = doc.mesh; // (the preview's copy at stroke start)
+        const double copyMs = ms(t0);
+        Mesh out;
+        std::string error;
+        const auto t1 = std::chrono::steady_clock::now();
+        const bool ok = tubeCarveMesh(copy, glm::mat4(1.0f), s, out, error);
+        const double runMs = ms(t1);
+        std::printf("tube subtract bench: %zu triangles: copy %.0f ms, preview run %.0f ms (%s, %zu triangles out)", tris, copyMs, runMs,
+                    ok ? "ok" : error.c_str(), out.triangleCount());
+        out = Mesh();
+        const auto t2 = std::chrono::steady_clock::now();
+        const CommandResult r = tubeSubtract(doc, s);
+        std::printf(", release %.0f ms (%s), peak RSS %.0f MB\n", ms(t2), r.ok ? "ok" : r.message.c_str(), peakMb());
+        CHECK(ok && r.ok);
+    }
+}
