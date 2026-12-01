@@ -76,6 +76,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(strokeLatch() == StrokeLatch::Mask, "mode: Mask latch");
     add(strokeLatch() == StrokeLatch::Select, "mode: Select latch");
     add(guidesMode_, "mode: QRemesh Guides");
+    add(faceGroupMode_, "mode: Face group brush");
     // Polygon mode holds the viewport (clicks and drags select; PanelPolygon.cpp) except while a gizmo mode is on, which is
     // named above and works inside it (W / E / R move the selection; Draw, Esc and a brush leave both).
     add(polyMode_ && gizmo_.mode == GizmoMode::Off, "mode: Polygon");
@@ -114,6 +115,7 @@ void App::unlatchForTest() {
     gizmo_.hover = GizmoHandle::None;
     strokeLatch_ = {};
     guidesMode_ = false;
+    faceGroupMode_ = false;
     if (polyMode_) setPolyMode(false); // (restores the wireframe toggle too)
     maskBrush_.on = false;
     stencil_.adjust = false;

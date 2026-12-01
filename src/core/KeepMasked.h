@@ -5,7 +5,8 @@
 // and rebuild only the rest. Decimate does it by never collapsing a masked vertex (core/Decimate.h); the
 // remeshers rebuild the surface, then the masked triangles are put back in place of the new surface there and
 // the two are joined by a strip of triangles along each edge of the masked area, so the result stays closed.
-// Masked edges longer than the new surface's are split first (gh#244), so the strip is even.
+// Masked edges longer than the new surface's are split first, and the new surface's edge is split down to a finer
+// mask's spacing (gh#244), so the strip is even either way.
 #pragma once
 
 #include "core/Mesh.h"

@@ -1,0 +1,236 @@
+# The shape pack (core/PrimitiveKit.h, core/PrimitivePack.cpp): Parts > Append's sections (Rounded, Hard surface,
+# Curves), each kind with its outline icon; every kind appends as a Part whose settings show below the list. A shot
+# of each, with the wireframe, for the look; the gear's Teeth slider rebuilds it; a stroke ends the settings, undo
+# brings them back. Every Part shown again before each Append (it sizes the new one from the shown Parts). Only at
+# 1440 and 2880 (CMakeLists.txt).
+run new_sphere subdivisions=3
+key shift+f
+expect_value wireframe == 1
+run part_show_all
+click "Parts/Append"
+hover "Rounded"
+click "Rounded Box"
+expect_value parts == 2
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot roundedbox
+run part_show_all
+click "Parts/Append"
+hover "Rounded"
+click "Rounded Cylinder"
+expect_value parts == 3
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot roundedcylinder
+run part_show_all
+click "Parts/Append"
+hover "Rounded"
+click "Dome"
+expect_value parts == 4
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot dome
+run part_show_all
+click "Parts/Append"
+hover "Rounded"
+click "Bowl"
+expect_value parts == 5
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot bowl
+run part_show_all
+click "Parts/Append"
+hover "Rounded"
+click "Egg"
+expect_value parts == 6
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot egg
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+expect "Gear"
+shot append-menu-hard-surface
+click "Tapered Box"
+expect_value parts == 7
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot taperedbox
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "Prism"
+expect_value parts == 8
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot prism
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "Star"
+expect_value parts == 9
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot star
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "Gear"
+expect_value parts == 10
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot gear
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "Arch"
+expect_value parts == 11
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot arch
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "Stairs"
+expect_value parts == 12
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot stairs
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "I-Beam"
+expect_value parts == 13
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot ibeam
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "L-Beam"
+expect_value parts == 14
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot angle
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "U-Channel"
+expect_value parts == 15
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot channel
+run part_show_all
+click "Parts/Append"
+hover "Curves"
+click "Threaded Rod"
+expect_value parts == 16
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot thread
+run part_show_all
+click "Parts/Append"
+hover "Curves"
+click "Coil"
+expect_value parts == 17
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot coil
+run part_show_all
+click "Parts/Append"
+hover "Curves"
+click "Knot"
+expect_value parts == 18
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot knot
+run part_show_all
+click "Parts/Append"
+hover "Curves"
+click "Chain Link"
+expect_value parts == 19
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+run part_solo
+camera 35 -25
+key f
+shot link
+
+# The gear's own settings: Teeth (typed) rebuilds it, one undo step; Hole and Tooth depth show beside it.
+run part_show_all
+click "Parts/Append"
+hover "Hard surface"
+click "Gear"
+expect_value parts == 20
+expect "Parts/##prim_count"
+expect "Parts/##prim_amount"
+expect "Parts/##prim_radius2"
+run part_solo
+camera 35 -25
+key f
+double_click "Parts/##prim_count"
+expect_value typing == 1
+type_here 24
+key enter
+expect_value typing == 0
+expect_value primitive_fresh == 1
+expect_value open_edges == 0
+shot gear-24-teeth
+# A stroke makes it an ordinary mesh: the settings go; undo brings them back.
+stroke 0.3 0.3 0.7 0.7
+expect_value primitive_fresh == 0
+expect_not "Parts/##prim_count"
+run undo
+expect_value primitive_fresh == 1
+expect "Parts/##prim_count"

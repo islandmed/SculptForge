@@ -52,6 +52,12 @@ The line under the buttons counts the selection (and the creased edges): *12 edg
 The selection belongs to the active Part. Picking another Part, or changing the mesh's polygons (remeshing,
 Dynamic topology, Remove Hidden), drops it. It isn't part of undo, and it stays when you leave Edges mode.
 
+## Curve from Edges
+
+**Curve from Edges** makes a Curve Part along the selected edges, a point on each vertex: an edge loop stays a closed
+loop. The curve becomes the active Part, ready for **Tool > Tube** (Resample, Fit Smooth, Tube from curve); see
+[Tube: a curve from edges of the model](tube.md#a-curve-from-edges-of-the-model).
+
 ## Creases
 
 **Crease** gives the selected edges a crease of the **Crease** value: 1 is fully sharp, lower values are softer (0.5
