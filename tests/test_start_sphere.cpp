@@ -9,6 +9,7 @@
 
 #include "core/Commands.h"
 #include "core/Primitives.h"
+#include "core/QRemesh.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,4 +149,61 @@ TEST(start_sphere_takes_dynamic_topology_strokes) {
                                     {"radius", 0.25}, {"strength", 1.0}, {"symmetry", std::string("x")}})
               .ok);
     CHECK(finite(d.mesh) && closedManifold(d.mesh));
+}
+
+TEST(start_sphere_quad_remesh_stays_closed_in_every_setting) {
+    // 0.15.1 report (Fenix): Quad Remesh of a quad sphere tore along a line. Default settings, symmetry, face groups
+    // and the legacy method must all leave a closed manifold.
+    CommandRegistry reg;
+    struct Case {
+        const char* name;
+        Args args;
+    };
+    const std::vector<Case> cases{
+        {"default", {}},
+        {"target 5000 + x symmetry", {{"target", 5000.0}, {"symmetry", std::string("x")}}},
+        {"follow face groups", {{"keep_groups", true}}},
+        {"no hard edges", {{"detect_edges", false}}},
+        {"legacy", {{"method", std::string("legacy")}, {"target", 3000.0}}},
+        {"keep original", {{"keep_original", true}}},
+    };
+    for (const Case& c : cases) {
+        Document d = startDoc(reg);
+        const CommandResult r = reg.execute(d, "qremesh", c.args);
+        std::printf("  qremesh %s: ok=%d, %zu triangles, closed manifold %d\n", c.name, int(r.ok), d.mesh.triangleCount(),
+                    int(closedManifold(d.mesh)));
+        CHECK(r.ok);
+        CHECK(finite(d.mesh) && closedManifold(d.mesh));
+    }
+}
+
+TEST(start_sphere_quad_remesh_quality_matches_the_icosphere) {
+    // Fenix 12-01 (0.15.1): a chain of triangles and poles after Quad Remesh. Not reproduced on the fresh ball: all quads,
+    // a few poles, as for the icosphere (12 poles at 5000 quads against 8; at 20,000 and 40,000 the two are alike).
+    CommandRegistry reg;
+    Document d = startDoc(reg);
+    CHECK(reg.execute(d, "qremesh", {{"target", 5000.0}}).ok);
+    const QuadQuality q = quadQuality(d.mesh);
+    std::printf("  quad sphere -> qremesh 5000: %zu quads %zu triangles, %zu poles\n", q.quads, q.triangles, q.poles);
+    CHECK(q.triangles == 0 && q.quads > 4000 && q.quads < 6000);
+    CHECK(q.poles >= 8 && q.poles <= 24);
+    CHECK(q.angleDeviation < 8.0f);
+}
+
+TEST(start_sphere_move_without_symmetry_moves_one_side_only) {
+    // Fenix 12-01: a Move drag with X/Y/Z/R off showed a mirrored ridge on the new ball.
+    CommandRegistry reg;
+    for (const char* kind : {"quad", "icosphere"}) {
+        Document d;
+        CHECK(reg.execute(d, "new_sphere", kind[0] == 'q' ? Args{} : Args{{"subdivisions", 6.0}}).ok);
+        const Mesh before = d.mesh;
+        CHECK(reg.execute(d, "stroke", {{"points", std::string("0.5,0.3,1.0 0.7,0.5,1.4")}, {"brush", std::string("Move")}, {"radius", 0.35},
+                                        {"strength", 1.0}})
+                  .ok);
+        size_t movedPos = 0, movedNeg = 0;
+        for (size_t i = 0; i < before.positions.size(); ++i)
+            if (glm::length(d.mesh.positions[i] - before.positions[i]) > 1e-5f) (before.positions[i].x > 0 ? movedPos : movedNeg)++;
+        std::printf("  %s sphere, Move at +X, symmetry off: moved %zu on +X, %zu on -X\n", kind, movedPos, movedNeg);
+        CHECK(movedPos > 0 && movedNeg == 0);
+    }
 }
