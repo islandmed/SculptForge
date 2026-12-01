@@ -1928,9 +1928,9 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // and as strong as the brush against a stored shape, so the stroke draws the vertices onto it as it passes.
             auto ring = mesh.polygonNeighbors(v);
             if (ring.empty() || nrm[v] == glm::vec3(0.0f)) break;
-            glm::vec3 avg(0.0f);
+            glm::vec3 avg(0.0f), ringNormal(0.0f);
             float minDot = 1.0f, edge = 0.0f;
-            for (uint32_t n : ring) avg += pos[n], minDot = std::min(minDot, glm::dot(nrm[v], nrm[n])), edge += glm::distance(pos[n], x);
+            for (uint32_t n : ring) avg += pos[n], ringNormal += nrm[n], minDot = std::min(minDot, glm::dot(nrm[v], nrm[n])), edge += glm::distance(pos[n], x);
             avg /= static_cast<float>(ring.size());
             edge /= static_cast<float>(ring.size());
             const float k = std::min(1.0f, s * f);
@@ -1940,7 +1940,11 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // (Against a stored shape the nearest point of a groove's far wall is a jump: each vertex finds its own, neighbours land on
             // different walls and the surface shreds. Only the stored triangles that face the way the vertex does count, and the pull
             // is half an edge at most per dab: the surface goes back gradually, together.)
-            const FacingFilter facing{glm::normalize(nrm[v]), 0.3f};
+            // (the direction is the neighbours' normal, not the vertex's own: a vertex left standing over a groove, a needle, has a
+            // garbage normal of its own, and a pull along it would not bring it down)
+            const float rl = glm::length(ringNormal);
+            const glm::vec3 dir = rl > 1e-12f ? ringNormal / rl : glm::normalize(nrm[v]);
+            const FacingFilter facing{dir, 0.3f};
             // (a vertex no stored triangle faces, a bump's steep flank, still goes back: left behind it would stand as a needle)
             if (!relaxSurface_.closest(x + slide, reach, on, relaxToStored_ ? &facing : nullptr) &&
                 !(relaxToStored_ && relaxSurface_.closest(x + slide, reach, on))) {
@@ -1949,8 +1953,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             if (relaxToStored_) {
                 // (along the vertex's normal only: the slide is the sideways part, and a sideways pull toward the nearest point is what
                 // lets neighbours cross each other and fold)
-                const glm::vec3 n = glm::normalize(nrm[v]);
-                glm::vec3 pull = n * glm::dot(on - (x + slide), n);
+                glm::vec3 pull = dir * glm::dot(on - (x + slide), dir);
                 const float len = glm::length(pull), cap = 0.5f * edge;
                 if (len > cap && len > 0.0f) pull *= cap / len;
                 d = slide + pull * k;

@@ -280,13 +280,6 @@ Sharp sharpVertices(Mesh m) {
         for (uint32_t n : m.polygonNeighbors(v)) least = std::min(least, glm::dot(m.normals[v], m.normals[n]));
         const float deg = std::acos(std::clamp(least, -1.0f, 1.0f)) * 180.0f / 3.14159265f;
         if (deg > 35.0f) ++s.count;
-        if (deg > s.worstDeg && deg > 120.0f) { // (diagnostic: where the fold is)
-            float lo = 1e9f, hi = 0.0f;
-            for (uint32_t n : m.polygonNeighbors(v)) lo = std::min(lo, glm::distance(m.positions[n], m.positions[v])), hi = std::max(hi, glm::distance(m.positions[n], m.positions[v]));
-            std::printf("  fold at v%u (%.3f %.3f %.3f) height %.4f, ring %zu, edges %.4f..%.4f, normal (%.2f %.2f %.2f)\n", v, double(m.positions[v].x),
-                        double(m.positions[v].y), double(m.positions[v].z), double(glm::length(m.positions[v]) - 1.0f), m.polygonNeighbors(v).size(),
-                        double(lo), double(hi), double(m.normals[v].x), double(m.normals[v].y), double(m.normals[v].z));
-        }
         s.worstDeg = std::max(s.worstDeg, deg);
     }
     return s;

@@ -272,11 +272,15 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
                         }
                         // Against a stored shape: only the stored triangles facing the way the vertex does, and half an edge at most a pass
                         // (the nearest point of a groove's far wall is a jump that shreds the surface; the brush does the same).
-                        const FacingFilter facing{N[j], 0.3f};
-                        if (!reference.closestPoint(P[j], 1e18f, hit, &facing) && !reference.closestPoint(P[j], 1e18f, hit)) continue; // (none facing: the nearest, not a needle left behind)
-                        vec3 pull = N[j] * glm::dot(hit.position - P[j], N[j]); // (the height only: the slide is the sideways part)
-                        float edge = 0.0f;
                         const IndexRing ring = m.polygonNeighbors(uint32_t(j));
+                        vec3 dir(0.0f);
+                        for (uint32_t n : ring) dir += N[n]; // (the neighbours' normal: a needle's own is garbage)
+                        const float dl = glm::length(dir);
+                        dir = dl > 1e-12f ? dir / dl : N[j];
+                        const FacingFilter facing{dir, 0.3f};
+                        if (!reference.closestPoint(P[j], 1e18f, hit, &facing) && !reference.closestPoint(P[j], 1e18f, hit)) continue; // (none facing: the nearest, not a needle left behind)
+                        vec3 pull = dir * glm::dot(hit.position - P[j], dir); // (the height only: the slide is the sideways part)
+                        float edge = 0.0f;
                         for (uint32_t n : ring) edge += glm::distance(P[n], P[j]);
                         edge /= float(std::max<size_t>(ring.size(), 1));
                         const float len = glm::length(pull), cap = 0.5f * edge;
