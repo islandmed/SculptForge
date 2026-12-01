@@ -10,6 +10,8 @@
 #                                                   build, install, launch
 #
 # A free provisioning profile lasts 7 days: run it again (the installed app and its projects stay) and the week restarts.
+# Signing needs the Mac's GUI session: over ssh the login keychain stays locked (errSecInternalComponent), so run this in
+# Terminal on the Mac itself (or a double-clicked .command that runs it).
 # Needs: Xcode with a SEPARATE free Apple ID added (Settings > Accounts; never the company's paid enrolment: a paid team is refused), the iPad paired by cable once (Developer Mode on, "Trust"), the
 # Mac's login keychain unlocked (over ssh: `security unlock-keychain ~/Library/Keychains/login.keychain-db` first).
 # The bundle id is app.sculptforge.ipad.dev: a free team can't register the real one if a paid team ever does.
@@ -49,14 +51,15 @@ fi
 
 # --- the free team (a separate free Apple ID added in Xcode > Settings > Accounts; never the company's paid one) ---
 cat > "$tmp/teams.py" <<'PYEOF'
-import json, sys
-try: d = json.load(sys.stdin)
+import plistlib, sys
+try: d = plistlib.load(open(sys.argv[1], "rb"))  # (Xcode's plist holds binary data: plutil's JSON conversion fails on it)
 except Exception: sys.exit(0)
 for teams in (d.get("IDEProvisioningTeamByIdentifier") or {}).values():
     for t in teams or []:
         if t.get("teamID"): print("free" if t.get("isFreeProvisioningTeam") else "paid", t["teamID"])
 PYEOF
-teams=$(defaults export com.apple.dt.Xcode - 2>/dev/null | plutil -convert json -o - - 2>/dev/null | python3 -I "$tmp/teams.py" || true)
+defaults export com.apple.dt.Xcode "$tmp/xcode.plist" 2>/dev/null || true
+teams=$(python3 -I "$tmp/teams.py" "$tmp/xcode.plist" || true)
 free=$(printf '%s\n' "$teams" | awk '$1 == "free" { print $2 }' | sort -u)
 if [ -n "$team" ]; then
   printf '%s\n' "$free" | grep -qx "$team" ||

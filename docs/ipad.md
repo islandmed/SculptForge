@@ -73,7 +73,9 @@ The owner's steps, once: install Xcode and open it (licence, components); Xcode 
 cable the iPad, unlock it, tap Trust; on the iPad Settings > Privacy & Security > Developer Mode > On (it restarts). The
 first launch may ask to trust the developer: Settings > General > VPN & Device Management. The bundle id here is
 `app.sculptforge.ipad.dev`, so it never clashes with a store build later. No signing secrets are involved: Xcode keeps the
-certificate in the Mac's keychain (over ssh, unlock the login keychain first).
+certificate in the Mac's keychain. Run the script in Terminal on the Mac itself (or a double-clicked `.command` that runs it):
+over ssh the login keychain stays locked and signing fails with `errSecInternalComponent`. If `xcode-select` still points at the
+command line tools, the script uses `/Applications/Xcode.app` by itself.
 
 ## Testers
 
