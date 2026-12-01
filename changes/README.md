@@ -31,4 +31,6 @@ Anything after the front matter is for reviewers and is not copied anywhere.
 Every key may repeat. A value continues on the next lines indented by two spaces; each `testers` item starts with
 `  - `. The version's tagline and feature cards (title, line, image, Try it) stay hand-written in the ```features block of
 `docs/guide/whats-new.md` (release.sh stops if the version has no tagline).
+A change that fixes only part of an issue names it as `part of #N` (`fixed: ... (part of #244)`): the release's issue sweep then asks the reporter
+nothing and leaves the issue open. A plain `#N` means the release fixes it, and the reporter is asked to confirm.
 `ctest -R release_notes` checks that every fragment parses.
