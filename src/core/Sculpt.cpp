@@ -1940,10 +1940,11 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // (Against a stored shape the nearest point of a groove's far wall is a jump: each vertex finds its own, neighbours land on
             // different walls and the surface shreds. Only the stored triangles that face the way the vertex does count, and the pull
             // is half an edge at most per dab: the surface goes back gradually, together.)
-            // (the direction is the neighbours' normal, not the vertex's own: a vertex left standing over a groove, a needle, has a
-            // garbage normal of its own, and a pull along it would not bring it down)
+            // (the direction is the dab's own, one for every vertex of it: pulled along each vertex's normal the flanks of a bump
+            // crowd together at the groove under it and fold, and a vertex left standing has a garbage normal of its own. The ring normal
+            // stands in where the dab has none.)
             const float rl = glm::length(ringNormal);
-            const glm::vec3 dir = rl > 1e-12f ? ringNormal / rl : glm::normalize(nrm[v]);
+            const glm::vec3 dir = glm::length(areaNormal) > 1e-12f ? glm::normalize(areaNormal) : rl > 1e-12f ? ringNormal / rl : glm::normalize(nrm[v]);
             const FacingFilter facing{dir, 0.3f};
             // (a vertex no stored triangle faces, a bump's steep flank, still goes back: left behind it would stand as a needle)
             if (!relaxSurface_.closest(x + slide, reach, on, relaxToStored_ ? &facing : nullptr) &&
@@ -1951,8 +1952,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 break; // (no surface within reach: no move)
             }
             if (relaxToStored_) {
-                // (along the vertex's normal only: the slide is the sideways part, and a sideways pull toward the nearest point is what
-                // lets neighbours cross each other and fold)
+                // (the height only: the slide is the sideways part, and a sideways pull toward the nearest point is what lets neighbours
+                // cross each other and fold)
                 glm::vec3 pull = dir * glm::dot(on - (x + slide), dir);
                 const float len = glm::length(pull), cap = 0.5f * edge;
                 if (len > cap && len > 0.0f) pull *= cap / len;
