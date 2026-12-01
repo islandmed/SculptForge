@@ -313,6 +313,14 @@ void applyLook(const LookSettings& settings, std::string* status) {
 
 ImVec4 readableOn(const ImVec4& c, const ImVec4& bg, const ImVec4& toward, float ratio) { return readable(c, bg, toward, ratio); }
 
+float contrastRatio(const ImVec4& a, const ImVec4& b) { return contrast(a, b); }
+
+ImVec4 textOnFills(const ImVec4& a, const ImVec4& b) {
+    const ImVec4 dark = rgb(0x101010), light = rgb(0xffffff);
+    const float onDark = std::min(contrast(dark, a), contrast(dark, b)), onLight = std::min(contrast(light, a), contrast(light, b));
+    return onDark >= onLight ? dark : light;
+}
+
 const char* roleIcon(Role r) {
     switch (r) {
     case Role::Info: return ICON_LC_LIGHTBULB;
