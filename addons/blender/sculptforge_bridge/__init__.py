@@ -442,15 +442,17 @@ def multires_arrays(context, obj, mod):
     with _multires_clone(context, obj, mod) as clone:
         clone.modifiers[mod.name].levels = n
         top = _evaluated_mesh_arrays(context, clone)
-    base = mesh_arrays(obj.data, False)
-    pure_me = bpy.data.meshes.new(".sculptforge_multires")
-    set_geometry(pure_me, base["positions"], base["faces"])
-    with _scratch_object(context, pure_me) as pure:
-        pure.modifiers.new("Multires", "MULTIRES")
-        with _active(context, pure):
+    # The same mesh without displacement (its edges and faces in the same order, so Blender numbers the subdivided
+    # vertices the same way as in `top`): the levels above the base deleted, then subdivided again.
+    with _multires_clone(context, obj, mod) as clone:
+        clone_mod = clone.modifiers[mod.name]
+        clone_mod.levels = 0
+        with _active(context, clone):
+            bpy.ops.object.multires_higher_levels_delete(modifier=clone_mod.name)
             for _ in range(n):
-                bpy.ops.object.multires_subdivide(modifier="Multires", mode="CATMULL_CLARK")
-        return top, _evaluated_mesh_arrays(context, pure)
+                bpy.ops.object.multires_subdivide(modifier=clone_mod.name, mode="CATMULL_CLARK")
+        clone_mod.levels = n
+        return top, _evaluated_mesh_arrays(context, clone)
 
 
 _MULTIRES_SETTINGS = ("name", "quality", "uv_smooth", "boundary_smooth", "use_creases", "use_custom_normals",
