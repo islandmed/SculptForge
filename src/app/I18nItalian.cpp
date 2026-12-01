@@ -2878,6 +2878,8 @@ constexpr Entry kItalian[] = {
     {"This graphics chip rejected drawing the texture on the model. Painting still goes into the texture (see it in the UV view or export it). Help > Copy log to clipboard shows what failed.", "Questo chip grafico ha rifiutato il rendering della texture sul modello. La pittura continua ad applicarsi alla texture (vedila nella vista UV o esportala). Aiuto > Copia log negli appunti mostra cosa è fallito."},
     {"No UVs: Tool > Texture Image > Auto UV", "Nessuna UV: Strumento > Immagine texture > Auto UV"},
     {"No alpha matches \"%s\"", "Nessun alpha corrisponde a \"%s\""},
+    {"No alpha", "Senza alpha"},
+    {"Round (no alpha)", "Tondo (senza alpha)"},
     {"No brush matches \"%s\"", "Nessun pennello corrisponde a \"%s\""},
     {"No brushes match your search.", "Nessun pennello corrisponde alla tua ricerca."},
     {"No camera? Open this in the phone's browser:", "Nessuna fotocamera? Apri questo link nel browser del telefono:"},

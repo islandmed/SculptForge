@@ -550,7 +550,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 
 | Alpha | What it does |
 |---|---|
-| **Round** | The plain round falloff (no alpha). The default. |
+| **Round** (**No alpha** in the picker) | The plain round falloff (no alpha). The default. |
 | **Square** | A square stamp with soft edges. |
 | **Noise** | A noisy stamp for rough, organic texture. |
 | **Pores** | Scattered skin pores of mixed sizes (use with Sub to press them in). |

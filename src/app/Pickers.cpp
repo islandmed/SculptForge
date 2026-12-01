@@ -1029,7 +1029,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
     std::vector<ListSortKey> keys;
     std::vector<size_t> kept;
     for (size_t i = 0; i < entries.size(); ++i) {
-        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos) continue;
+        // (the plain round tip is also found by "no alpha", the way people look for it)
+        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos &&
+            !(entries[i].builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
+            continue;
         kept.push_back(i);
         // Round is "no alpha": it stays first in every order (the pack order puts it with the built-ins).
         const Entry& e = entries[i];
@@ -1074,13 +1077,14 @@ void drawAlphaGrid(App& app, GridMode mode) {
         default: tex = app.thumbs_.file(e.path); break;
         }
         const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) + e.path;
-        if (AssetTile(id.c_str(), tex, glyph, e.name, tile, on)) {
+        const bool plain = e.kind == Entry::Kind::Builtin && e.builtin == 0; // Round = no alpha
+        if (AssetTile(id.c_str(), tex, glyph, plain ? std::string(tr("No alpha")) : e.name, tile, on)) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
             else if (e.kind != Entry::Kind::Current)
                 app.runCommand("brush_set_alpha", {{"path", e.path}, {"invert", app.alphaInvert_}});
         }
         if (e.kind == Entry::Kind::Builtin && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) BrushAlpha::prefetch(e.name);
-        quickInfo(tex, glyph, e.name, e.help, e.path);
+        quickInfo(tex, glyph, plain ? std::string(tr("Round (no alpha)")) : e.name, e.help, e.path);
         ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
         if (ImGui::BeginPopupContextItem(("##alphapoolmenu" + id).c_str())) { // the alpha pool (core/AlphaOptions.h)
             ImGui::TextDisabled("%s", e.name.c_str());
