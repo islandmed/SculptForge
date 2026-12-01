@@ -75,7 +75,7 @@ changes every copy at once and 64 copies of a dense Part cost about the memory o
 
 | Rule | Settings |
 |---|---|
-| **Radial** | **Count**, the axis (**X**, **Y**, **Z**), **Span** (360 = a closed ring; less puts the last copy at the end of the angle), **Radius**, **Centre** |
+| **Radial** | The axis (**X**, **Y**, **Z**), **Count**, **Span** (360 = a closed ring; less puts the last copy at the end of the angle), **Radius**, **Centre** |
 | **Linear** | **Count**, the offset from one copy to the next (X, Y, Z) |
 | **Grid** | Copies along X, Y and Z, and the spacing along each |
 | **Spiral** | **Count**, the axis, **Turns**, **Rise** (from the first copy to the last along the axis), **Radius**, **Centre** |
