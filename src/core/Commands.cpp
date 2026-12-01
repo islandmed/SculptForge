@@ -210,9 +210,9 @@ CommandRegistry::CommandRegistry() {
     using T = ParamSpec::Type;
 
     add({"new_sphere",
-         "Replace the scene with a new quad sphere ready for sculpting.",
-         {{"subdivisions", T::Number, "Make a triangle icosphere of this subdivision level (0-8) instead of the quad sphere.",
-           false},
+         "Replace the scene with a new sphere ready for sculpting (a triangle icosphere; quad=true: a quad sphere).",
+         {{"subdivisions", T::Number, "Icosphere subdivision level (0-8). Default 6.", false},
+          {"quad", T::Bool, "Make a quad sphere (cube-projected, even quads, 40,346 vertices) instead of the icosphere.", false},
           {"triangles", T::Number,
            "About this many triangles instead (a cube's quads pushed onto the sphere, up to 48M; benchmarks: "
            "tools/bench_strokes.sh).",
@@ -227,7 +227,7 @@ CommandRegistry::CommandRegistry() {
                  doc.path.clear();
                  return {true, "Created sphere with " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
              }
-             if (!a.contains("subdivisions")) doc.setMesh(makeStartSphere(), "Sphere");
+             if (argBool(a, "quad", false)) doc.setMesh(makeStartSphere(), "Sphere");
              else doc.setMesh(makeIcosphere(std::clamp(int(argNumber(a, "subdivisions", 6)), 0, 8)), "Sphere");
              doc.path.clear();
              return {true, "Created sphere with " + std::to_string(doc.mesh.triangleCount()) + " triangles"};

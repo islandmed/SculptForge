@@ -42,7 +42,7 @@ float maxRadiusError(const Mesh& m) {
 
 Document startDoc(CommandRegistry& reg) {
     Document d;
-    CHECK(reg.execute(d, "new_sphere").ok);
+    CHECK(reg.execute(d, "new_sphere", {{"quad", true}}).ok);
     return d;
 }
 
@@ -89,7 +89,8 @@ TEST(start_sphere_subdivisions_still_make_the_icosphere) {
     CHECK(d.mesh.triangleCount() == 1280);
     CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 6.0}}).ok);
     CHECK(d.mesh.triangleCount() == 81920);
-    CHECK(reg.execute(d, "new_sphere").ok && d.mesh.triangleCount() != 81920);
+    CHECK(reg.execute(d, "new_sphere").ok && d.mesh.triangleCount() == 81920); // the default is the icosphere again (0.15.2)
+    CHECK(reg.execute(d, "new_sphere", {{"quad", true}}).ok && d.mesh.triangleCount() == 80688);
 }
 
 TEST(start_sphere_survives_subdivide_remesh_qremesh_and_symmetric_strokes) {
