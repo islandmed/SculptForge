@@ -1704,19 +1704,24 @@ int App::run() {
         renderSettings_.motionProxy = false; // (other renders, e.g. project thumbnails, draw in full)
         renderSettings_.resolutionScale = 1.0f;
         mark();
-        // The first 20 s of a run: five pixels at the window's edges (where the shell draws) before and after the UI is
+        // SF_UI_PROBE=1, the first 20 s of a run: five pixels at the window's edges (where the shell draws) before and after the UI is
         // drawn. A frame in which the UI did not reach the screen (one frame of the 3D view alone, seen on Windows with no
         // sign in the draw data) shows them unchanged: logged with the framebuffer the UI went to.
-        const bool probeUi = SDL_GetTicks() < 20000 && fbW > 16 && fbH > 16;
+        // (SF_UI_PROBE=1 only: ten reads of the frame buffer wait for the GPU, which the frame's timing must not pay by default)
+        static const bool probeEnabled = std::getenv("SF_UI_PROBE") != nullptr;
+        const bool probeUi = probeEnabled && SDL_GetTicks() < 20000 && fbW > 16 && fbH > 16;
+        GLint readFboBefore = 0;
         const int probeAt[5][2] = {{3, fbH - 4}, {fbW - 4, fbH - 4}, {3, 3}, {fbW - 4, 3}, {fbW / 2, fbH - 4}};
         GLubyte probeBefore[5][4] = {}, probeAfter[5][4] = {};
         if (probeUi) {
+            gl::GetIntegerv(0x8CAA, &readFboBefore); // (GL_READ_FRAMEBUFFER_BINDING: put back below)
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
         }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (probeUi) {
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFboBefore));
             bool unchanged = true;
             for (int k = 0; k < 5; ++k) unchanged = unchanged && std::memcmp(probeBefore[k], probeAfter[k], 4) == 0;
             constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2; // (GL_DRAW_FRAMEBUFFER_BINDING, GL_VIEWPORT)
