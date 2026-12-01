@@ -108,7 +108,8 @@ form, or to keep a neutral pose while you sculpt an expression.
 - **Width**, **Height** and **Distance** set how much of the move happens along X, Y and Z (1 = all, 0 = that axis stays),
   for the slider and **Apply**. **Apply** moves the whole surface all of the way to the stored shape.
 - **Project Morph** moves every vertex onto the nearest point of the stored shape's surface within **Reach**, so
-  detail you sculpted since follows the target.
+  detail you sculpted since follows the target. Vertices close to the surface land on it; the pull fades out toward
+  Reach, so the edge of what moves is a slope, not a step.
 
 The morph is separate from sculpt layers: layers keep their own offsets, and the morph changes the active layer's
 offsets the way a brush does.

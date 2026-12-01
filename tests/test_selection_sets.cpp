@@ -395,6 +395,29 @@ TEST(morph_panel_store_apply_slider_axes_project) {
     CHECK(offSphere < bumpHeight * 0.5f);
     CHECK(run(d, "undo").ok);
     CHECK(d.mesh.positions == current);
+    // The pull fades toward Reach: with a Reach that ends inside the bump, the move is continuous across its edge (no step
+    // between neighbouring vertices anywhere near the size of the move itself; a hard edge made a cliff, artist-qa 11-30).
+    CHECK(run(d, "morph_project", {{"distance", 0.04}}).ok);
+    const float reach = 0.04f * glm::length(d.mesh.bounds().extent());
+    auto radial = [&](uint32_t v) { return std::abs(glm::length(current[v]) - glm::length(stored[v])); };
+    auto move = [&](uint32_t v) { return d.mesh.positions[v] - current[v]; };
+    float maxMove = 0.0f, nearEdge = 0.0f, edgeStep = 0.0f;
+    for (uint32_t v = 0; v < current.size(); ++v) {
+        maxMove = std::max(maxMove, glm::length(move(v)));
+        if (radial(v) > 0.85f * reach) nearEdge = std::max(nearEdge, glm::length(move(v))); // a hard edge moved these all the way
+    }
+    // Across the edge of what projects the move changes by a small part of Reach from one neighbour to the next (a hard edge:
+    // by the whole move).
+    for (const glm::uvec3& t : d.mesh.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            if (radial(a) > 0.7f * reach || radial(b) > 0.7f * reach) edgeStep = std::max(edgeStep, glm::length(move(a) - move(b)));
+        }
+    CHECK(maxMove > 0.02f);
+    CHECK(nearEdge < 0.3f * reach);
+    CHECK(edgeStep < 0.3f * reach);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
     // Delete takes the set and the target; undo brings both back; the project keeps them.
     CHECK(run(d, "morph_delete").ok);
     CHECK(!d.mesh.selectionSets);

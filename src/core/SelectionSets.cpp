@@ -1140,9 +1140,17 @@ bool projectMorph(Document& doc, float distance, std::string& message) {
     std::vector<glm::vec3> positions;
     ProjectStats st;
     if (!computeProjection(m, {&source}, opt, positions, nullptr, st, message)) return false;
+    // The pull fades to nothing toward Reach (a vertex that is nearly Reach away barely moves), so the edge of what
+    // projects is a slope, not a step (artist-qa: a hill became a plateau on a wall).
+    const float reach = std::max(opt.distance, 1e-6f) * glm::length(m.bounds().extent());
     std::vector<uint32_t> changed;
-    for (uint32_t v = 0; v < m.vertexCount(); ++v)
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        if (positions[v] == m.positions[v]) continue;
+        const glm::vec3 delta = positions[v] - m.positions[v];
+        const float t = std::min(glm::length(delta) / reach, 1.0f);
+        positions[v] = m.positions[v] + delta * (1.0f - t * t * (3.0f - 2.0f * t));
         if (positions[v] != m.positions[v]) changed.push_back(v);
+    }
     if (changed.empty()) {
         message = "Project Morph: the surface already lies on the morph target (or nothing was within Distance)";
         return true;
