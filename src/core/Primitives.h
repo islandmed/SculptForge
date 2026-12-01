@@ -20,7 +20,7 @@ Mesh makeTorus(int segments, float size = 2.0f);
 Mesh makeCapsule(int segments, float size = 2.0f);
 // A cube pushed out onto a sphere: all quads, no poles.
 Mesh makeQuadSphere(int resolution, float size = 2.0f);
-// The ball every new scene starts with: a quad sphere of unit radius, 82 cells per cube side (40,346 vertices, 80,688
+// The quad sphere new_sphere quad=true makes (0.15.1 started every scene with it): unit radius, 82 cells per cube side (40,346 vertices, 80,688
 // triangles; the icosphere it replaced had 40,962 / 81,920). An even count keeps a vertex line on X = 0 for symmetry.
 constexpr int kStartSphereCells = 82;
 Mesh makeStartSphere();
