@@ -8,12 +8,61 @@
 #include "core/Uv.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 
 namespace sf {
 
 namespace {
+
+// How much longer than the straight way a path over the source surface (not crossing a UV border) may be before the far
+// end counts as lying across a slit.
+constexpr float kChartDetour = 1.8f;
+
+// Per source triangle: within reach of a slit (a UV border between two triangles of one island: a seam that ends inside
+// the island), as far as a face of `target` can reach. Others take the plain closest point of their island.
+std::vector<uint8_t> slitNeighbourhood(const Mesh& source, const UvTopology& topo, const Mesh& target) {
+    const size_t sn = source.triangleCount();
+    std::vector<uint8_t> near(sn, 0);
+    std::vector<uint32_t> frontier;
+    for (uint32_t t = 0; t < sn; ++t)
+        for (uint32_t k = 0; k < 3; ++k) {
+            const uint32_t d = topo.twin[t * 3 + k];
+            if (d != kNoCorner && topo.border[t * 3 + k] && topo.island[d / 3] == topo.island[t] && !near[t]) {
+                near[t] = 1;
+                frontier.push_back(t);
+            }
+        }
+    if (frontier.empty()) return near;
+    // How many rings of triangles: a few, and as many as a target face is long in source edges.
+    const auto meanEdge = [](const Mesh& m) {
+        double sum = 0.0;
+        size_t n = 0;
+        const size_t step = std::max<size_t>(1, m.triangleCount() / 4096);
+        for (size_t t = 0; t < m.triangleCount(); t += step, ++n) {
+            const glm::uvec3 v = m.triangles[t];
+            sum += glm::length(m.positions[v.y] - m.positions[v.x]) + glm::length(m.positions[v.z] - m.positions[v.y]) +
+                   glm::length(m.positions[v.x] - m.positions[v.z]);
+        }
+        return n ? sum / double(3 * n) : 0.0;
+    };
+    const double ratio = meanEdge(target) / std::max(meanEdge(source), 1e-12);
+    const int rings = 4 + int(std::min(40.0, std::ceil(3.0 * ratio)));
+    std::vector<uint32_t> next;
+    for (int r = 0; r < rings && !frontier.empty(); ++r) {
+        next.clear();
+        for (uint32_t t : frontier)
+            for (uint32_t k = 0; k < 3; ++k) {
+                const uint32_t d = topo.twin[t * 3 + k];
+                if (d == kNoCorner || near[d / 3] || topo.island[d / 3] != topo.island[t]) continue;
+                near[d / 3] = 1;
+                next.push_back(d / 3);
+            }
+        frontier.swap(next);
+    }
+    return near;
+}
 
 // Island borders that lie between two faces (a quad's own diagonal is not one; open edges are not).
 size_t seamEdges(const Mesh& m, const UvTopology& topo) {
@@ -125,36 +174,169 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
         island = std::move(fixed);
     }
 
+    // Corner UVs: each corner reads the closest point of its face's island. Where a face reaches a seam that ends
+    // inside the island (a short slit: the surface goes on round its tip, so the island is still one), the closest
+    // point can lie on the far lip of the slit. Faces near a slit look among the triangles round the face's own
+    // that are close along the surface (reached without crossing a UV border, by a path not much longer than the
+    // straight way), so they stay on their side of the slit, and the slit becomes a seam.
+    std::vector<uint8_t> nearSlit = slitNeighbourhood(source, topo, target);
     std::vector<glm::vec2> uvs(tn * 3, glm::vec2(0.0f));
-    std::vector<uint8_t> missed(tn, 0);
+    std::vector<uint8_t> missed(tn, 0), suspect(tn, 0);
+    const auto sourceUv = [&](size_t s, const glm::vec3& bary) {
+        return source.uvs[s * 3] * bary.x + source.uvs[s * 3 + 1] * bary.y + source.uvs[s * 3 + 2] * bary.z;
+    };
+    const auto centroid = [&](uint32_t tri) {
+        const glm::uvec3 v = source.triangles[tri];
+        return (source.positions[v.x] + source.positions[v.y] + source.positions[v.z]) / 3.0f;
+    };
     parallelFor(tn, [&](size_t b, size_t e) {
+        struct Reached {
+            uint32_t tri;
+            float cost;
+        };
+        std::vector<Reached> patch;
+        std::vector<uint32_t> keep;
         for (size_t t = b; t < e; ++t) {
             const TriangleBVH& tree = trees[island[t]];
             const uint32_t* first = &topo.islandTriangles[topo.islandOffsets[island[t]]];
+            SurfaceHit mid;
+            glm::vec3 centre(0.0f);
+            uint32_t anchor = 0;
+            float diam = 0.0f;
             for (int c = 0; c < 3; ++c) {
                 SurfaceHit hit;
                 if (!tree.closestPoint(target.positions[target.triangles[t][c]], inf, hit)) {
                     missed[t] = 1;
                     continue;
                 }
-                const size_t s = size_t(first[hit.prim]) * 3;
-                uvs[t * 3 + size_t(c)] = source.uvs[s] * hit.bary.x + source.uvs[s + 1] * hit.bary.y + source.uvs[s + 2] * hit.bary.z;
+                uvs[t * 3 + size_t(c)] = sourceUv(size_t(first[hit.prim]), hit.bary);
+            }
+            if (missed[t]) continue;
+            // The face (a quad's two halves together): its centre, size, and the source triangle under it.
+            const uint32_t u = target.quadPartnerAt(uint32_t(t));
+            int n = 0;
+            for (uint32_t h : {uint32_t(t), u}) {
+                if (h == Mesh::kNoQuad) continue;
+                const glm::uvec3 tv = target.triangles[h];
+                centre += target.positions[tv.x] + target.positions[tv.y] + target.positions[tv.z];
+                n += 3;
+            }
+            centre /= float(n);
+            if (!tree.closestPoint(centre, inf, mid)) continue;
+            anchor = first[mid.prim];
+            if (!nearSlit[anchor]) continue;
+            suspect[t] = 1;
+            for (uint32_t h : {uint32_t(t), u}) {
+                if (h == Mesh::kNoQuad) continue;
+                for (int c = 0; c < 3; ++c) diam = std::max(diam, glm::length(target.positions[target.triangles[h][c]] - centre));
+            }
+
+            // The patch: triangles reached from the anchor without crossing a UV border within reach of the face, each
+            // with the length of the shortest path to it (centroid to centroid).
+            const glm::uvec3 av = source.triangles[anchor];
+            const float longest = std::max({glm::length(source.positions[av.y] - source.positions[av.x]),
+                                            glm::length(source.positions[av.z] - source.positions[av.y]),
+                                            glm::length(source.positions[av.x] - source.positions[av.z])});
+            const float reach = 2.5f * diam + 3.0f * longest;
+            const glm::vec3 anchorAt = centroid(anchor);
+            patch.assign(1, {anchor, 0.0f});
+            for (size_t q = 0; q < patch.size() && patch.size() < 768; ++q) {
+                const uint32_t tri = patch[q].tri;
+                const glm::vec3 from = centroid(tri);
+                for (uint32_t k = 0; k < 3; ++k) {
+                    const uint32_t cn = tri * 3 + k, d = topo.twin[cn];
+                    if (d == kNoCorner || topo.border[cn]) continue;
+                    const uint32_t next = d / 3;
+                    const glm::vec3 at = centroid(next);
+                    if (glm::length(at - centre) > reach) continue;
+                    const float cost = patch[q].cost + glm::length(at - from);
+                    auto found = std::find_if(patch.begin(), patch.end(), [&](const Reached& r) { return r.tri == next; });
+                    if (found == patch.end()) patch.push_back({next, cost});
+                    else if (cost < found->cost) found->cost = cost; // (a shorter way round: a later pass sees it)
+                }
+            }
+            // Close along the surface: the path is not much longer than the straight way (round a slit's tip it is).
+            keep.clear();
+            for (const Reached& r : patch)
+                if (r.cost <= kChartDetour * glm::length(centroid(r.tri) - anchorAt) + 1.5f * longest) keep.push_back(r.tri);
+            for (int c = 0; c < 3; ++c) {
+                const glm::vec3 x = target.positions[target.triangles[t][c]];
+                float best = inf;
+                for (uint32_t cand : keep) {
+                    const glm::uvec3 cv = source.triangles[cand];
+                    glm::vec3 bary;
+                    const glm::vec3 p = closestPointOnTriangle(x, source.positions[cv.x], source.positions[cv.y], source.positions[cv.z], bary);
+                    const float d = glm::length(p - x);
+                    if (d >= best) continue;
+                    best = d;
+                    uvs[t * 3 + size_t(c)] = sourceUv(cand, bary);
+                }
             }
         }
     }, 4096);
     if (std::find(missed.begin(), missed.end(), 1) != missed.end()) return false;
+
+    // The corners of one vertex that a slit's lip put on the same side meet again: the lookups of neighbouring faces
+    // differ by a hair, so they take their mean (UV connectivity is exact equality).
+    if (std::find(suspect.begin(), suspect.end(), 1) != suspect.end()) {
+        std::vector<float> lens;
+        for (size_t t = 0; t < tn; t += std::max<size_t>(1, tn / 4096))
+            for (int c = 0; c < 3; ++c) lens.push_back(glm::length(uvs[t * 3 + size_t((c + 1) % 3)] - uvs[t * 3 + size_t(c)]));
+        std::nth_element(lens.begin(), lens.begin() + lens.size() / 2, lens.end());
+        const float cell = 0.2f * lens[lens.size() / 2];
+        std::vector<uint8_t> touched(target.positions.size(), 0);
+        for (size_t t = 0; t < tn; ++t)
+            if (suspect[t])
+                for (int c = 0; c < 3; ++c) touched[target.triangles[t][c]] = 1;
+        std::vector<uint32_t> corners;
+        for (uint32_t c = 0; c < tn * 3; ++c)
+            if (touched[target.triangles[c / 3][c % 3]]) corners.push_back(c);
+        std::sort(corners.begin(), corners.end(), [&](uint32_t a, uint32_t b) {
+            const uint32_t va = target.triangles[a / 3][a % 3], vb = target.triangles[b / 3][b % 3];
+            return va != vb ? va < vb : a < b;
+        });
+        std::vector<uint32_t> members;
+        std::vector<glm::vec2> sums, centres;
+        for (size_t i = 0; i < corners.size();) {
+            size_t j = i;
+            const uint32_t v = target.triangles[corners[i] / 3][corners[i] % 3];
+            while (j < corners.size() && target.triangles[corners[j] / 3][corners[j] % 3] == v) ++j;
+            centres.clear();
+            sums.clear();
+            std::vector<uint32_t> counts, label(j - i);
+            for (size_t k = i; k < j; ++k) {
+                const glm::vec2 uv = uvs[corners[k]];
+                size_t found = centres.size();
+                for (size_t g = 0; g < centres.size(); ++g)
+                    if (glm::length(uv - centres[g]) <= cell) { found = g; break; }
+                if (found == centres.size()) {
+                    centres.push_back(uv);
+                    sums.push_back(glm::vec2(0.0f));
+                    counts.push_back(0);
+                }
+                sums[found] += uv;
+                ++counts[found];
+                label[k - i] = uint32_t(found);
+            }
+            for (size_t k = i; k < j; ++k) uvs[corners[k]] = sums[label[k - i]] / float(counts[label[k - i]]);
+            i = j;
+        }
+    }
     target.uvs = std::move(uvs);
 
-    // Marked seams: a target edge between two islands is one (a marked seam may run where the UVs are still
-    // continuous, which the UVs alone would not show).
+    // Marked seams: a target edge between two islands, or where the UVs split (a slit inside an island), is one (a
+    // marked seam may run where the UVs are still continuous, which the UVs alone would not show).
     target.uvFlags.clear();
     const bool marked = source.uvFlags.size() == sn * 3 &&
                         std::any_of(source.uvFlags.begin(), source.uvFlags.end(), [](uint8_t f) { return f & kUvSeam; });
     if (marked) {
         target.uvFlags.assign(tn * 3, 0);
         const std::vector<uint32_t> twin = cornerTwins(target);
+        const auto uvSplit = [&](uint32_t c, uint32_t d) {
+            return target.uvs[c] != target.uvs[cornerNext(d)] || target.uvs[cornerNext(c)] != target.uvs[d];
+        };
         for (uint32_t c = 0; c < twin.size(); ++c)
-            if (twin[c] != kNoCorner && island[c / 3] != island[twin[c] / 3]) target.uvFlags[c] |= kUvSeam;
+            if (twin[c] != kNoCorner && (island[c / 3] != island[twin[c] / 3] || uvSplit(c, twin[c]))) target.uvFlags[c] |= kUvSeam;
     }
     if (stats) {
         const UvTopology after = buildUvTopology(target);
