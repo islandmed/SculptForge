@@ -5,6 +5,55 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.1
+
+```features
+date: 2026-12-01
+tagline: Arrays, a Morph panel, fly navigation, Tube grooves and your own interface colours, plus many fixes asked for by the community.
+highlight: Arrays: live rings, rows, grids and spirals of a Part
+highlight: Morph panel: store a shape, blend back to it
+highlight: Fly through the scene with W A S D
+highlight: Carve grooves with the Tube tool
+highlight: Custom interface colours
+title: Arrays
+line: Tool > Parts > Array shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes.
+action: guide:linked-duplicates.md#arrays
+title: Morph panel
+line: Tool > Morph stores a Part's shape. The Morph slider blends back to it, per axis, and Project Morph snaps onto it.
+action: guide:selection-sets.md#the-morph-panel
+title: Fly through the scene
+line: Tap Ctrl+Shift+F, then W A S D move, Q and E go down and up, and the mouse looks around. Esc or a click lands.
+action: guide:navigation.md#fly-through-the-scene
+```
+
+- **Arrays**: **Tool > Parts > Array** shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes; **Apply** makes them linked Parts, **Merge** one mesh.
+- **Morph panel** (**Tool > Morph**): store a Part's shape, then blend back to it with the Morph slider, per axis with Width, Height and Distance, or snap onto it with **Project Morph**.
+- **Fly through the scene**: tap <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> (rebind it in **Edit > Preferences > Navigation**), then W A S D move, Q / E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Esc or a click lands.
+- **Tube > Result > Subtract**: draw a tube that carves into the active Part, a groove as deep as the tube is wide, with a live preview.
+- **Star tubes and rounded squares**: **Tool > Tube > Shape** has a **Star** profile with 3 to 12 points, and **Square** gets a **Corner** slider from sharp to a full circle.
+- **Custom colours** (**Edit > Preferences > Interface > Look**): pick an accent, a panel and a text colour of your own, in any look and either layout, with a warning when they fall below WCAG AA contrast.
+- **Fold guides** (**Tool > Cloth**): draw curves on a cloth Part and the Cloth brush and Drape fold the fabric along them.
+- **Stored Masks** (**Tool > Stored Masks**): keep masks by name, load them back with Replace, Union, Intersect or Subtract, merge several into one, flatten soft edges, reorder, delete or wipe them.
+- **Visible surface only** (**Sculpt > Brush**, off at first): a brush moves only the surface you can see, so a stroke across an eye or the mouth no longer reaches the hidden inside of the opening. Requested by _wacom.
+- **Mask strokes follow the stroke type and the alpha**: <kbd>Ctrl</kbd>+drag with Drag Stamp, Slide Stamp, Spray or Lazy Stroke masks the way those sculpt, and the brush's alpha shapes the mask.
+- **View Figure** can be the head, a built-in skull or your own model: **Draw > Camera > View Figure**.
+- **File > Export FBX...** saves the visible Parts as a plain FBX with no LOD copies, so the file stays small, and **File > Active Part only** makes every export write just the Part you're on.
+- **Screencast keys** (**Sculpt > Draw & Tablet > Camera**): the keys, mouse buttons and pen buttons you press show in a corner of the canvas, for talks and tutorials.
+- **Frame, edge to edge**: press <kbd>F</kbd> a second time and the model fills the view, fitted by its outline on screen. Requested by _wacom.
+- **Hide any shelf, any combination**: <kbd>Tab</kbd> over a shelf hides that shelf alone; a small tab on the canvas edge, or **Edit > Preferences**, brings each back. Thanks to ebarranco (#169).
+- **Tooltips show the key**: hover Size, Intensity, Falloff or any button and its tooltip names the key, like "Size (S)", following your own bindings. Thanks to DorienG.
+- **Quad start sphere**: new scenes start with an even quad sphere instead of a triangle ball, so strokes no longer spike at its poles. Requested by @SonicBlue555 (#212).
+- **See-through slider in the Quick Menu**, under the X-Ray button. Requested by Fenix.
+- **Models with mixed triangle windings open clean**: an OBJ, glTF, FBX or USD file whose triangles face different ways no longer shows holes; opening turns them the right way and the status line says how many. Requested by Fenix.
+- **Four-finger tap on Android** hides the panels for a clean canvas, and a second tap brings them back. Requested by ebarranco.
+- **Dynamic topology** no longer knots a detailed head into a hub of thin triangles that freezes the brush. Thanks to @cheteron (#244).
+- **Voxel Remesh repeated keeps its detail**: remeshing again on a surface you haven't changed gives the same wireframe and the same creases.
+- **Short seams survive Quad Remesh**, with the UVs split along them.
+- **Split Groups** and **Split Parts** keep the Part's glass and shading on every piece.
+- **Tool > Geometry** puts Symmetry right under Levels, so a flip no longer needs a scroll to the bottom of the tray.
+- Button labels on the orange accent are now dark for easier reading (Classic and Streamlined).
+- **What's New** reads better on a new install: cards without a picture show their words alone, and the What's New card no longer blinks while it opens.
+
 ## Version 0.15.0
 
 ```features
