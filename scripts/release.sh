@@ -1076,6 +1076,30 @@ apk_manifest_why() {
     done
     return 0
 }
+# apk_redispatch_verify OLD PRE: the tag's latest verify run OLD was cancelled or timed out (a cancelled one says nothing about the APKs:
+# 0.15.0 and 0.14.8, 11-30): dispatch ONE new verify_tag run, wait on it (gh_watch), and leave its id in vid (apk_verify_by_run's local)
+# when it succeeded; anything else is apk_missing with its URL and return 1. A run that concluded "failure" never gets here: that can be
+# a bad signature or a certificate mismatch, for a person to read.
+apk_redispatch_verify() {
+    local old=$1 pre=$2 new="" c
+    echo "   the verify run $old of $T was \"cancelled\" or timed out (nothing about the APKs): dispatching a new one once ..."
+    if ! gh workflow run android.yml -R "$REPO" --ref main -f "verify_tag=$T" >/dev/null 2>&1; then
+        apk_missing "$pre the verify run $old of $T did not finish and a new one could not be started: gh workflow run android.yml -R $REPO --ref main -f verify_tag=$T, then scripts/release.sh $V --only release; nothing uploaded"
+        return 1
+    fi
+    for _ in $(seq 1 ${SF_APK_POLLS:-30}); do
+        new=$(gh run list -R "$REPO" -w android.yml -e workflow_dispatch -b main -L 20 --json databaseId,displayTitle \
+            -q ".[] | select(.displayTitle == \"Verify signed APKs of $T\") | .databaseId" 2>/dev/null | head -1 || true)
+        { [ -n "$new" ] && [ "$new" != "$old" ]; } && break
+        new=""
+        sleep "${SF_APK_POLL_S:-10}"
+    done
+    [ -n "$new" ] || { apk_missing "$pre the new verify run of $T did not appear (after $old): gh run list -R $REPO -w android.yml -e workflow_dispatch; then scripts/release.sh $V --only release; nothing uploaded"; return 1; }
+    gh_watch "$new" >/dev/null 2>&1 || true
+    c=$(gh run view "$new" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    [ "$c" = success ] || { apk_missing "$pre the new verify run $new of $T is \"${c:-unfinished}\" (https://github.com/$REPO/actions/runs/$new): nothing uploaded"; return 1; }
+    vid=$new
+}
 # apk_verify_by_run RUN SHA DIR APK...: the check when this machine has no apksigner (the laptop has no Java): RUN, the tag's android.yml
 # run, must be a push run of the tag's commit whose job "Sign the release APKs" succeeded, and the APKs must be byte for byte what its
 # VERIFIED-SHA256SUMS lists (android-verify.sh ran in that job, so the manifest exists only for verified bytes). A tag from before the
@@ -1099,6 +1123,7 @@ apk_verify_by_run() {
                 fi
                 return 1 ;;
             *" completed success") vid=${vrow%% *} ;;
+            *" completed cancelled"|*" completed timed_out") apk_redispatch_verify "${vrow%% *}" "$pre" || return 1 ;; # (never "failure": a person reads that one)
             *" completed "*) apk_missing "$pre the verify run ${vrow%% *} of $T did not succeed (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded"; return 1 ;;
             *) apk_missing "$pre the verify run ${vrow%% *} of $T is still going (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded, run scripts/release.sh $V --only release when it is done"; return 1 ;;
         esac
