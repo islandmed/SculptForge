@@ -9,6 +9,7 @@
 
 #include "core/Commands.h"
 #include "core/Primitives.h"
+#include "core/QRemesh.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,4 +149,53 @@ TEST(start_sphere_takes_dynamic_topology_strokes) {
                                     {"radius", 0.25}, {"strength", 1.0}, {"symmetry", std::string("x")}})
               .ok);
     CHECK(finite(d.mesh) && closedManifold(d.mesh));
+}
+
+TEST(start_sphere_quad_remesh_with_x_symmetry_does_not_tear) {
+    // 0.15.1 (Fenix): new scene (X symmetry is on by default) -> Quad Remesh left a chain of poles and quads 30x the usual
+    // edge along the mirror seam, seam vertices pulled inside the ball (21% off the sculpt at 5000 quads, 4% at 10000).
+    CommandRegistry reg;
+    for (const double target : {2000.0, 5000.0, 10000.0, 20000.0}) {
+        Document d;
+        d.setMesh(makeStartSphere(), "Sphere"); // (the quad sphere, whatever new_sphere makes)
+        const Mesh source = d.mesh;
+        CHECK(reg.execute(d, "qremesh", {{"target", target}, {"symmetry", std::string("x")}}).ok);
+        const QuadQuality q = quadQuality(d.mesh, &source);
+        std::vector<float> len;
+        float longest = 0.0f;
+        for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+            glm::uvec4 f;
+            const int n = d.mesh.exportFace(t, f);
+            for (int k = 0; k < n; ++k) {
+                const float l = glm::length(d.mesh.positions[f[k]] - d.mesh.positions[f[(k + 1) % n]]);
+                len.push_back(l);
+                longest = std::max(longest, l);
+            }
+        }
+        std::nth_element(len.begin(), len.begin() + std::ptrdiff_t(len.size() / 2), len.end());
+        std::printf("  target %.0f + X symmetry: %zu quads, %zu poles, hausdorff %.3f%%, longest edge %.1fx the median\n", target, q.quads,
+                    q.poles, double(q.hausdorff), double(longest / len[len.size() / 2]));
+        CHECK(q.triangles == 0);
+        CHECK(q.hausdorff < 0.5f);
+        CHECK(longest < 10.0f * len[len.size() / 2]);
+        CHECK(closedManifold(d.mesh));
+    }
+}
+
+TEST(start_sphere_quad_remesh_without_symmetry_keeps_quad_remesh_2) {
+    // The tear check runs for symmetric remeshes only: a plain, Size Variation 1 remesh of the quad sphere stays on
+    // Quad Remesh 2 (no piece handed to the legacy method).
+    for (const double target : {5000.0, 20000.0}) {
+        Mesh source = makeStartSphere();
+        QRemeshOptions o;
+        o.targetQuads = int(target);
+        o.adaptive = 1.0f;
+        Mesh out;
+        QRemeshStats st;
+        std::string err;
+        CHECK(qremesh(source, o, out, err, {}, &st));
+        std::printf("  target %.0f, Size Variation 1, no symmetry: %zu quads, fallback pieces %zu\n", target, st.quads, st.fallbackPieces);
+        CHECK(st.fallbackPieces == 0);
+        CHECK(st.triangles == 0);
+    }
 }
