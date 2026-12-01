@@ -89,8 +89,29 @@ float meanDistance(const std::vector<vec3>& a, const std::vector<vec3>& b, bool 
 
 } // namespace
 
+std::vector<QRemeshGuide> remeshGuides(const std::vector<QRemeshGuide>& guides) {
+    std::vector<QRemeshGuide> out;
+    for (const QRemeshGuide& g : guides)
+        if (!g.fold) out.push_back(g);
+    return out;
+}
+
+size_t foldGuideCount(const std::vector<QRemeshGuide>& guides) {
+    return size_t(std::count_if(guides.begin(), guides.end(), [](const QRemeshGuide& g) { return g.fold; }));
+}
+
+std::vector<std::vector<vec3>> foldGuideLines(const std::vector<QRemeshGuide>& guides) {
+    std::vector<std::vector<vec3>> out;
+    for (const QRemeshGuide& g : guides) {
+        if (!g.fold || g.points.size() < 2) continue;
+        out.push_back(g.points);
+        if (g.closed) out.back().push_back(g.points.front());
+    }
+    return out;
+}
+
 int addQRemeshGuide(std::vector<QRemeshGuide>& guides, const Mesh& mesh, const BVH& bvh, const std::vector<vec3>& path,
-                    const Symmetry& symmetry, float step) {
+                    const Symmetry& symmetry, float step, bool fold) {
     if (path.size() < 2 || mesh.triangleCount() == 0) return 0;
     const float diag = glm::length(mesh.bounds().extent());
     if (!(diag > 0.0f)) return 0;
@@ -101,6 +122,7 @@ int addQRemeshGuide(std::vector<QRemeshGuide>& guides, const Mesh& mesh, const B
     const bool closed = length > 12.0f * step && glm::length(path.back() - path.front()) < std::max(0.1f * length, 3.0f * step);
     QRemeshGuide g;
     g.closed = closed;
+    g.fold = fold;
     std::vector<uint32_t> scratch;
     // Two passes of resample + snap: the chord between hits cuts under a curved surface.
     g.points = path;
@@ -127,10 +149,11 @@ int addQRemeshGuide(std::vector<QRemeshGuide>& guides, const Mesh& mesh, const B
     return int(added.size());
 }
 
-bool deleteLastQRemeshGuide(std::vector<QRemeshGuide>& guides) {
-    if (guides.empty()) return false;
-    const uint32_t last = guides.back().stroke;
-    guides.erase(std::remove_if(guides.begin(), guides.end(), [&](const QRemeshGuide& g) { return g.stroke == last; }),
+bool deleteLastQRemeshGuide(std::vector<QRemeshGuide>& guides, bool fold) {
+    auto last = std::find_if(guides.rbegin(), guides.rend(), [&](const QRemeshGuide& g) { return g.fold == fold; });
+    if (last == guides.rend()) return false;
+    const uint32_t stroke = last->stroke;
+    guides.erase(std::remove_if(guides.begin(), guides.end(), [&](const QRemeshGuide& g) { return g.fold == fold && g.stroke == stroke; }),
                  guides.end());
     return true;
 }
@@ -147,6 +170,7 @@ Json qremeshGuidesToJson(const std::vector<QRemeshGuide>& guides) {
         Json j = Json::object();
         j.set("closed", g.closed);
         j.set("stroke", double(g.stroke));
+        if (g.fold) j.set("fold", true); // (optional: older versions read it as a Quad Remesh guide)
         Json pts = Json::array();
         for (const vec3& p : g.points)
             for (int k = 0; k < 3; ++k) pts.push(double(p[k]));
@@ -164,6 +188,7 @@ std::vector<QRemeshGuide> qremeshGuidesFromJson(const Json& json) {
         if (!pts.isArray() || pts.size() < 6 || pts.size() % 3 != 0) continue;
         QRemeshGuide g;
         g.closed = j["closed"].asBool(false);
+        g.fold = j["fold"].asBool(false);
         g.stroke = uint32_t(std::max(0.0, j["stroke"].asNumber(double(out.size() + 1))));
         bool ok = true;
         for (size_t i = 0; i < pts.size() && ok; i += 3) {
@@ -176,20 +201,32 @@ std::vector<QRemeshGuide> qremeshGuidesFromJson(const Json& json) {
     return out;
 }
 
-void registerQRemeshGuideCommands(CommandRegistry& reg) {
+namespace {
+
+// The four commands of one kind of guide: Quad Remesh Guides (qremesh_*) or Fold guides (fold_*).
+void registerGuideKind(CommandRegistry& reg, bool fold) {
     using T = ParamSpec::Type;
-    reg.add({"qremesh_guide",
-             "Quad Remesh Guides: draw a curve on the active Part for Quad Remesh to "
-             "follow; an edge loop runs along it and the edge flow around it turns with it. A curve that ends where it "
-             "started becomes a loop (around an eye or the mouth). The guides are kept with the Part and saved in "
-             "projects.",
+    const std::string pre = fold ? "fold_guide" : "qremesh_guide", name = fold ? "Fold guides" : "Quad Remesh Guides";
+    const std::string one = fold ? "Fold guide" : "Quad Remesh guide", many = fold ? "Fold guides" : "Quad Remesh guides";
+    auto count = [fold](const Document& doc) {
+        const size_t folds = foldGuideCount(doc.qremeshGuides);
+        return fold ? folds : doc.qremeshGuides.size() - folds;
+    };
+    reg.add({pre,
+             fold ? "Fold guides: draw a curve on the active Part (cloth) that the Cloth brush and Drape pull folds along: "
+                    "the fabric buckles along it, with folds running parallel to it. The guides are kept with the Part and "
+                    "saved in projects."
+                  : "Quad Remesh Guides: draw a curve on the active Part for Quad Remesh to "
+                    "follow; an edge loop runs along it and the edge flow around it turns with it. A curve that ends where it "
+                    "started becomes a loop (around an eye or the mouth). The guides are kept with the Part and saved in "
+                    "projects.",
              {{"points", T::String, "The curve: \"x,y,z x,y,z ...\" (2+ points), on or near the surface.", true},
               {"view", T::String, "Project the points onto the surface along this direction \"x,y,z\" (as a stroke "
                                   "seen from the camera). Default: each point goes to the closest surface point.", false},
               {"symmetry", T::String, "Mirror the curve across these planes through the centre, e.g. \"x\" or \"xz\". "
                                       "Default: none.", false}},
-             [](Document& doc, const Args& a) -> CommandResult {
-                 if (doc.mesh.triangleCount() == 0) return {false, "Quad Remesh Guides: the Part is empty"};
+             [=](Document& doc, const Args& a) -> CommandResult {
+                 if (doc.mesh.triangleCount() == 0) return {false, name + ": the Part is empty"};
                  std::vector<vec3> pts;
                  std::string err;
                  if (!parsePathPoints(argString(a, "points"), pts, err)) return {false, err};
@@ -218,36 +255,45 @@ void registerQRemeshGuideCommands(CommandRegistry& reg) {
                      else if (c == 'z' || c == 'Z') s.z = true;
                      else return {false, "symmetry takes the letters x, y and z"};
                  }
-                 const int added = addQRemeshGuide(doc.qremeshGuides, doc.mesh, doc.bvh, pts, s);
-                 if (added == 0) return {false, "Quad Remesh Guides: the curve is too short or misses the Part"};
+                 const int added = addQRemeshGuide(doc.qremeshGuides, doc.mesh, doc.bvh, pts, s, 0.0f, fold);
+                 if (added == 0) return {false, name + ": the curve is too short or misses the Part"};
                  doc.modified = true;
                  const QRemeshGuide& g = doc.qremeshGuides[doc.qremeshGuides.size() - size_t(added)];
-                 return {true, std::string("Quad Remesh guide added (") + (g.closed ? "a loop" : "a curve") +
-                                   (added > 1 ? ", mirrored" : "") + "); " + std::to_string(doc.qremeshGuides.size()) +
-                                   " guides on the Part"};
+                 return {true, one + " added (" + (g.closed ? "a loop" : "a curve") + (added > 1 ? ", mirrored" : "") + "); " +
+                                   std::to_string(count(doc)) + " guides on the Part"};
              }});
-    reg.add({"qremesh_guide_delete_last", "Quad Remesh Guides: delete the last curve drawn (with its mirror copies).", {},
-             [](Document& doc, const Args&) -> CommandResult {
-                 if (!deleteLastQRemeshGuide(doc.qremeshGuides)) return {false, "No Quad Remesh guides to delete"};
+    reg.add({pre + "_delete_last", name + ": delete the last curve drawn (with its mirror copies).", {},
+             [=](Document& doc, const Args&) -> CommandResult {
+                 if (!deleteLastQRemeshGuide(doc.qremeshGuides, fold)) return {false, "No " + many + " to delete"};
                  doc.modified = true;
-                 return {true, std::to_string(doc.qremeshGuides.size()) + " Quad Remesh guides left"};
+                 return {true, std::to_string(count(doc)) + " " + many + " left"};
              }});
-    reg.add({"qremesh_guides_clear", "Quad Remesh Guides: delete every guide curve of the active Part.", {},
-             [](Document& doc, const Args&) -> CommandResult {
-                 if (doc.qremeshGuides.empty()) return {false, "No Quad Remesh guides to delete"};
-                 doc.qremeshGuides.clear();
+    reg.add({pre + "s_clear", name + ": delete every guide curve of the active Part.", {},
+             [=](Document& doc, const Args&) -> CommandResult {
+                 if (count(doc) == 0) return {false, "No " + many + " to delete"};
+                 auto& g = doc.qremeshGuides;
+                 g.erase(std::remove_if(g.begin(), g.end(), [fold](const QRemeshGuide& q) { return q.fold == fold; }), g.end());
                  doc.modified = true;
-                 return {true, "Quad Remesh guides cleared"};
+                 return {true, many + " cleared"};
              }});
-    reg.add({"qremesh_guides_info", "Quad Remesh Guides: how many guide curves the active Part has, and their length.", {},
-             [](Document& doc, const Args&) -> CommandResult {
-                 size_t loops = 0;
-                 for (const QRemeshGuide& g : doc.qremeshGuides) loops += g.closed;
+    reg.add({pre + "s_info", name + ": how many guide curves the active Part has, and their length.", {},
+             [=](Document& doc, const Args&) -> CommandResult {
+                 size_t loops = 0, n = 0;
+                 std::vector<QRemeshGuide> mine;
+                 for (const QRemeshGuide& g : doc.qremeshGuides)
+                     if (g.fold == fold) mine.push_back(g), loops += g.closed, ++n;
                  char buf[160];
-                 std::snprintf(buf, sizeof buf, "%zu Quad Remesh guides (%zu loops), total length %.4g", doc.qremeshGuides.size(),
-                               loops, double(qremeshGuideLength(doc.qremeshGuides)));
+                 std::snprintf(buf, sizeof buf, "%zu %s (%zu loops), total length %.4g", n, many.c_str(), loops,
+                               double(qremeshGuideLength(mine)));
                  return {true, buf};
              }});
+}
+
+} // namespace
+
+void registerQRemeshGuideCommands(CommandRegistry& reg) {
+    registerGuideKind(reg, false);
+    registerGuideKind(reg, true);
 }
 
 } // namespace sf

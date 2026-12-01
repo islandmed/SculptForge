@@ -63,6 +63,7 @@ void lookToJson(const UiPrefs& p, Json& j) {
     look.set("name", std::string(looks::lookKey(looks::LookId(p.look.look))));
     look.set("scheme", p.look.scheme);
     look.set("matchOmarchy", p.look.matchOmarchy);
+    look.set("custom", looks::customToJson(p.look.custom, p.look.customColours)); // kept while off, so switching it on finds them
     look.set("phosphor", std::string(p.look.amber ? "amber" : "green"));
     look.set("effects", p.look.effects);
     look.set("outlines", std::string(p.look.outlines == 0 ? "off" : p.look.outlines == 2 ? "on" : "subtle"));
@@ -78,6 +79,7 @@ bool lookFromJson(const Json& j, UiPrefs& p) {
         if (look["name"].isString()) p.look.look = int(looks::lookFromKey(look["name"].asString()));
         if (look["scheme"].isString() && looks::findScheme(look["scheme"].asString())) p.look.scheme = look["scheme"].asString();
         p.look.matchOmarchy = look["matchOmarchy"].asBool(p.look.matchOmarchy);
+        looks::customFromJson(look["custom"], p.look.custom, p.look.customColours);
         if (look["phosphor"].isString()) p.look.amber = look["phosphor"].asString() == "amber";
         p.look.effects = look["effects"].asBool(p.look.effects);
         if (look["outlines"].isString()) {
@@ -169,6 +171,8 @@ Json toJson(const UiPrefs& p) {
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
     j.set("showViewFigure", p.showViewFigure);
+    if (p.viewFigureKind == 1 || p.viewFigureKind == 2) j.set("viewFigure", std::string(p.viewFigureKind == 2 ? "model" : "skull"));
+    if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
@@ -321,6 +325,8 @@ void fromJson(const Json& j, UiPrefs& p) {
         p.axisGizmoSize = size == "small" ? 0 : size == "large" ? 2 : 1;
     }
     p.showViewFigure = j["showViewFigure"].asBool(p.showViewFigure);
+    if (j["viewFigure"].isString()) p.viewFigureKind = j["viewFigure"].asString() == "model" ? 2 : j["viewFigure"].asString() == "skull" ? 1 : 0;
+    p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
@@ -2888,7 +2894,7 @@ void drawNavigationSection(App& app) {
     }
     ImGui::Spacing();
     ImGui::TextDisabled("%s", tr("View keys"));
-    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset",
+    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset", "view.fly",
                                             "view.orbit_left", "view.orbit_right", "view.orbit_up", "view.orbit_down",
                                             "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                                             "view.zoom_in", "view.zoom_out"};
@@ -2999,6 +3005,50 @@ void drawLookMiniature(ImDrawList* dl, ImVec2 a, ImVec2 b, const looks::Palette&
 
 } // namespace config
 
+// Preferences > Interface > Look > Custom colours: an accent, a panel and a text colour of your own, in any look and
+// either layout. The contrast check names what falls below WCAG AA (text 4.5:1, accent 3:1) and changes nothing.
+void App::drawCustomColours() {
+    theme::LookSettings& l = uiPrefs_.look;
+    looks::CustomColours& c = l.customColours;
+    if (ui::Checkbox("Custom colours##look.custom", &l.custom)) lookDirty_ = true;
+    ui::HelpText("Custom colours", nullptr,
+                 "Your own accent, panel and text colours in place of the look's scheme, in every look and both layouts. "
+                 "The other colours (borders, buttons, hovers) are worked out from the panel and the text.",
+                 "Preferences > Interface > Look");
+    if (!l.custom) return;
+    struct Row {
+        const char* label;
+        const char* id;
+        unsigned* value;
+    };
+    const Row rows[] = {{"Accent", "##custom.accent", &c.accent}, {"Panel", "##custom.panel", &c.panel}, {"Text", "##custom.text", &c.text}};
+    for (const Row& r : rows) {
+        ImVec4 col = theme::rgb(*r.value);
+        if (ImGui::ColorEdit3(r.id, &col.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
+            auto byte = [](float v) { return unsigned(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+            *r.value = (byte(col.x) << 16) | (byte(col.y) << 8) | byte(col.z);
+            lookDirty_ = true;
+        }
+        // (An outline, so a swatch the colour of the panel behind it still shows.)
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), theme::u32(theme::textDim), 0.0f, 0,
+                                            1.0f * uiScale_);
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s  %s", tr(r.label), looks::toHex(*r.value).c_str());
+    }
+    const looks::ContrastReport rep = looks::checkContrast(c);
+    if (!rep.ok()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::ink(theme::Role::Warning));
+        if (!rep.textOk) ImGui::TextWrapped("%s", tr("Text on the panel is below WCAG AA (4.5:1): small labels will be hard to read."));
+        if (!rep.accentOk) ImGui::TextWrapped("%s", tr("Accent on the panel is below WCAG AA (3:1): the current tool and focus will be hard to see."));
+        ImGui::PopStyleColor();
+    }
+    if (ImGui::SmallButton(tr("Reset colours##look.custom_reset"))) {
+        c = looks::CustomColours{};
+        lookDirty_ = true;
+    }
+}
+
 // Preferences > Interface > Look: four looks as swatch cards, the look's own options, and the layout.
 void App::drawLookSection() {
     theme::LookSettings& l = uiPrefs_.look;
@@ -3049,7 +3099,7 @@ void App::drawLookSection() {
         int n = 0;
         const looks::SchemeInfo* list = looks::schemes(n);
         const looks::SchemeInfo* cur = looks::findScheme(l.scheme);
-        ImGui::BeginDisabled(l.matchOmarchy);
+        ImGui::BeginDisabled(l.matchOmarchy || l.custom); // (Custom colours replace the scheme)
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo("##look_scheme", (std::string(tr("Colours:")) + " " + tr(cur ? cur->name : list[0].name)).c_str())) {
             for (int i = 0; i < n; ++i) {
@@ -3098,6 +3148,7 @@ void App::drawLookSection() {
                      "Faint scanlines and a glow around the focused panel, on the interface only (never on the 3D view). Off by default.",
                      "Preferences > Interface > Look");
     }
+    drawCustomColours();
     if (l.look != int(looks::LookId::Classic)) { // the tiled looks' panel borders (Classic has none to speak of)
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(tr("Outlines"));

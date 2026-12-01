@@ -116,11 +116,11 @@ namespace {
 
 // The hairline under each sub-palette header: opaque, a clear step above panelBg so the closed list reads as rows.
 // Should become a theme token (Theme.h).
-ImU32 sectionRule() { return theme::look.id == 0 ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
+ImU32 sectionRule() { return theme::classicGreys() ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
 constexpr float kSectionHeaderH = 22.0f; // sub-palette header height, unscaled
 constexpr float kSectionInset = 8.0f;    // header titles and section content start this far in, unscaled
 // Check marks in the palettes: the text colour, so a column of options doesn't read as a row of accents.
-ImVec4 checkMark() { return theme::look.id == 0 ? theme::rgb(0xd8d8d8) : theme::text; }
+ImVec4 checkMark() { return theme::classicGreys() ? theme::rgb(0xd8d8d8) : theme::text; }
 
 // Phosphor's rules: a run of box-drawing lines from x0 to x1 on the text's centre line, in the current font.
 void asciiRule(ImDrawList* dl, float x0, float x1, float y, ImU32 col) {
@@ -470,7 +470,7 @@ void App::drawPalette_Draw() {
         ImGui::SetNextItemWidth(-1);
         float rgb = rgbIntensity_ * 100.0f;
         if (ui::SliderInside("##rgbintensity", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-        ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
+        ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
     }
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##paintblend", (std::string(tr("Blend")) + ": " + brushBlendLabel(paintBlend_)).c_str())) {
@@ -486,7 +486,7 @@ void App::drawPalette_Draw() {
     ImGui::SetNextItemWidth(-1);
     float focal = focalShift_ * 100.0f;
     if (ui::SliderInside("##focalshift", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-    ui::HelpText("Falloff", "O",
+    ui::HelpTextKey(*this, "Falloff", "ui.focal_popup",
                  "The brush falloff: below 0 a broad, hard tip, above 0 a soft point. The brush cursor's inner ring shows "
                  "where the brush works at half strength.",
                  "Draw");
@@ -570,8 +570,18 @@ void App::drawPalette_Draw() {
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
                      "Draw > Camera");
+        // What the figure is: the head, a built-in skull, or a model of yours (the active Part or an .obj file, kept small).
+        segmented(*this, {"view.figure_head", "view.figure_skull", "view.figure_model"});
+        ui::ActionButton(*this, "view.figure_from_part", ImVec2(-1, 0));
+        ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
+        ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
+        ui::HelpText("Screencast keys", nullptr,
+                     "For talks and tutorials: show the keys, mouse buttons and pen buttons you press in a small stack at the "
+                     "bottom right of the canvas, each fading a moment after you let go. Off by default. Nothing you type "
+                     "into a text field is ever shown.",
+                     "Draw > Camera");
     }
     // Tablet: the same Pressure > Strength / Size toggles as the top shelf (not checkboxes), and the pen state as
     // a hint line.
@@ -673,6 +683,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_glb");
     menuAction(*this, "file.export_lods");
     menuAction(*this, "file.export_usd");
+    menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
     menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");

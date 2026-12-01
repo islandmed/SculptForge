@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -1436,4 +1437,272 @@ TEST(cloth_sleeve_started_in_a_bent_arm_leaves_it_outward) {
     }
     CHECK(worstInside == 0);
     CHECK(worstStretch < 2.0f); // (split across the forearm: x3)
+}
+
+namespace {
+
+// Where the folds run, in degrees from +Z toward +X, for a square grid sheet of `res` cells (vertex j * (res + 1) + i at
+// column i = X, row j = Z): the height field blurred over `blur` cells (the tooth-size ripples of one cell are no fold), its
+// structure tensor, and the direction the height changes least. A fold of any shape gives its own line.
+float gridRidgeAngle(const std::vector<glm::vec3>& x, int res, int blur = 3) {
+    const int n = res + 1;
+    std::vector<float> h(size_t(n) * size_t(n)), g(h.size());
+    for (size_t i = 0; i < h.size(); ++i) h[i] = x[i].y;
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            float sum = 0.0f;
+            int count = 0;
+            for (int dj = -blur; dj <= blur; ++dj)
+                for (int di = -blur; di <= blur; ++di) {
+                    const int jj = j + dj, ii = i + di;
+                    if (jj < 0 || ii < 0 || jj >= n || ii >= n) continue;
+                    sum += h[size_t(jj * n + ii)], ++count;
+                }
+            g[size_t(j * n + i)] = sum / float(count);
+        }
+    double gxx = 0.0, gxz = 0.0, gzz = 0.0;
+    for (int j = 2 * blur; j + 2 * blur < n; ++j) // (away from the border, where the blur is lopsided)
+        for (int i = 2 * blur; i + 2 * blur < n; ++i) {
+            const float gx = g[size_t(j * n + i + 1)] - g[size_t(j * n + i - 1)], gz = g[size_t((j + 1) * n + i)] - g[size_t((j - 1) * n + i)];
+            gxx += double(gx) * gx, gxz += double(gx) * gz, gzz += double(gz) * gz;
+        }
+    const double major = 0.5 * std::atan2(2.0 * gxz, gxx - gzz); // the direction the height changes most, from +X toward +Z
+    double ridge = -major * 180.0 / 3.14159265358979;
+    while (ridge > 90.0) ridge -= 180.0;
+    while (ridge <= -90.0) ridge += 180.0;
+    return float(ridge);
+}
+
+// A flat cloth fixture (gravity off), optionally squeezed between two pinned sides: where the fold runs, in degrees
+// from +Z toward +X (the principal axis of the 4% of the vertices furthest from the sheet's plane), and the height
+// range through `range`.
+float foldRidgeAngle(const ClothFolds* folds, float squeeze, float* range = nullptr) {
+    const int res = 40;
+    const float size = 1.0f;
+    ClothSetup s = sheet(res, size, 0.0f);
+    s.rest = s.positions;
+    for (size_t i = 0; i < s.positions.size(); ++i) // (a deterministic hair of height so a fold has a side to choose)
+        s.positions[i].y += 2e-4f * std::sin(37.0f * s.positions[i].x + 23.0f * s.positions[i].z);
+    if (folds) s.folds = *folds;
+    ClothSettings settings;
+    settings.gravity = glm::vec3(0.0f);
+    settings.restFrames = 1 << 30;
+    ClothSim sim;
+    CHECK(sim.init(s, fabricPreset(FabricPreset::Silk), settings));
+    if (squeeze > 0.0f)
+        for (size_t i = 0; i < s.positions.size(); ++i) {
+            const float x = s.positions[i].x;
+            if (std::abs(std::abs(x) - 0.5f * size) < 1e-4f)
+                sim.pinTo(uint32_t(i), 1.0f, glm::vec3(x * (1.0f - squeeze), s.positions[i].y, s.positions[i].z));
+        }
+    for (int f = 0; f < 240; ++f) sim.step();
+    const auto& x = sim.positions();
+    float lo = 1e9f, hi = -1e9f;
+    for (const glm::vec3& p : x) lo = std::min(lo, p.y), hi = std::max(hi, p.y);
+    if (range) *range = hi - lo;
+    return gridRidgeAngle(x, res);
+}
+
+// The angle between two fold directions (lines, so 180 apart is the same), degrees.
+float lineAngleBetween(float a, float b) {
+    float d = std::fmod(std::abs(a - b), 180.0f);
+    return d > 90.0f ? 180.0f - d : d;
+}
+
+// A straight guide through the middle of the sheet, `degrees` from +Z toward +X.
+ClothFolds tiltedGuide(float degrees, float strength, float width) {
+    ClothFolds folds;
+    const float a = degrees * 3.14159265f / 180.0f;
+    const glm::vec3 dir(std::sin(a), 0.0f, std::cos(a));
+    std::vector<glm::vec3> line;
+    for (int k = -30; k <= 30; ++k) line.push_back(dir * (0.02f * float(k)));
+    folds.lines.push_back(line);
+    folds.strength = strength;
+    folds.width = width;
+    return folds;
+}
+
+} // namespace
+
+// Fold guides: a flat sheet with a guide curve folds along it, whatever the curve's direction; without one it stays flat.
+TEST(cloth_fold_guide_steers_the_folds) {
+    float flat = 1.0f;
+    foldRidgeAngle(nullptr, 0.0f, &flat);
+    CHECK(flat < 1e-3f);
+    for (float angle : {0.0f, 25.0f, -40.0f, 70.0f}) {
+        float range = 0.0f;
+        const ClothFolds guide = tiltedGuide(angle, 1.0f, 0.08f);
+        const float ridge = foldRidgeAngle(&guide, 0.0f, &range);
+        std::printf("  fold guide %.0f deg: the fold runs %.1f deg, %.0f mm high\n", double(angle), double(ridge), double(range) * 1000.0);
+        CHECK(range > 0.02f);
+        CHECK(lineAngleBetween(ridge, angle) < 10.0f);
+    }
+}
+
+// Squeezed between two pinned sides the sheet buckles across the squeeze, in folds that wander (the free sheet is chaotic:
+// printed, not checked); a guide at 30 degrees pulls the fold onto itself.
+TEST(cloth_fold_guide_pulls_a_squeezed_sheet_onto_it) {
+    for (float squeeze : {0.04f, 0.08f}) {
+        float rangeFree = 0.0f, rangeGuided = 0.0f;
+        const float free = foldRidgeAngle(nullptr, squeeze, &rangeFree);
+        const ClothFolds guide = tiltedGuide(30.0f, 1.0f, 0.08f);
+        const float guided = foldRidgeAngle(&guide, squeeze, &rangeGuided);
+        std::printf("  squeezed %.0f%%: folds run %.1f deg free, %.1f deg with a guide at 30\n", double(squeeze) * 100.0, double(free),
+                    double(guided));
+        CHECK(lineAngleBetween(guided, 30.0f) < 15.0f);
+    }
+}
+
+// Strength: 0 is no guide at all (the same sheet, bit for bit), a lighter guide folds less.
+TEST(cloth_fold_guide_strength) {
+    float none = 0.0f, off = 0.0f, light = 0.0f, full = 0.0f;
+    foldRidgeAngle(nullptr, 0.04f, &none);
+    const ClothFolds zero = tiltedGuide(30.0f, 0.0f, 0.08f), half = tiltedGuide(30.0f, 0.3f, 0.08f), all = tiltedGuide(30.0f, 1.0f, 0.08f);
+    foldRidgeAngle(&zero, 0.04f, &off);
+    CHECK(off == none);
+    foldRidgeAngle(&half, 0.0f, &light);
+    foldRidgeAngle(&all, 0.0f, &full);
+    std::printf("  fold height: strength 0.3 %.0f mm, strength 1 %.0f mm\n", double(light) * 1000.0, double(full) * 1000.0);
+    CHECK(light > 0.002f && light < 0.7f * full);
+    // A guide far from the sheet does nothing.
+    ClothFolds away = tiltedGuide(30.0f, 1.0f, 0.08f);
+    for (auto& line : away.lines)
+        for (glm::vec3& p : line) p += glm::vec3(5.0f, 0.0f, 0.0f);
+    float far = 1.0f;
+    foldRidgeAngle(&away, 0.0f, &far);
+    CHECK(far < 1e-3f);
+}
+
+// The Cloth brush: a drag across a flat sheet buckles it across the drag (folds along Z); with a Fold guide at 40 degrees
+// across the stroke's end the folds there run along the guide.
+TEST(cloth_brush_fold_guide_steers_the_drag) {
+    float ridge[2] = {0.0f, 0.0f}, lift[2] = {0.0f, 0.0f}, rough[2] = {0.0f, 0.0f};
+    for (int guided = 0; guided < 2; ++guided) {
+        Document d = makeDoc(makePlane(100, 2.0f));
+        if (guided) {
+            d.sculptor.clothFolds = tiltedGuide(40.0f, 1.0f, 0.2f);
+            for (auto& line : d.sculptor.clothFolds.lines)
+                for (glm::vec3& p : line) p *= 3.0f, p += glm::vec3(0.1f, 0.0f, 0.0f);
+        }
+        clothDrag(d, 0.2f, 20, 0.02f);
+        for (const glm::vec3& q : d.mesh.positions) lift[guided] = std::max(lift[guided], std::abs(q.y));
+        ridge[guided] = gridRidgeAngle(d.mesh.positions, 100);
+        rough[guided] = roughness(d.mesh, makePlane(100, 2.0f).positions).p99;
+    }
+    std::printf("  cloth brush drag: roughness p99 %.5f free, %.5f guided (lift %.4f)\n", double(rough[0]), double(rough[1]), double(lift[1]));
+    std::printf("  cloth brush drag: folds run %.1f deg (%.0f mm) free, %.1f deg (%.0f mm) with a guide at 40\n", double(ridge[0]),
+                double(lift[0]) * 1000.0, double(ridge[1]), double(lift[1]) * 1000.0);
+    CHECK(lineAngleBetween(ridge[1], 40.0f) < 15.0f);
+    CHECK(lift[1] > 0.5f * lift[0]); // (the guide steers the folds, it doesn't flatten them)
+    CHECK(rough[1] < 2.0f * rough[0]); // (a smooth ridge, not a row of teeth one cell wide)
+}
+
+// Drape takes the active Part's Fold guides in metres (scale divides them), and only while the strength is above 0.
+TEST(cloth_drape_takes_the_parts_fold_guides) {
+    CommandRegistry reg;
+    Document doc;
+    reg.execute(doc, "new_plane", {{"size", 2.0}});
+    CHECK(reg.execute(doc, "fold_guide", {{"points", std::string("-0.6,0,-0.5 0,0,0 0.6,0,0.5")}}).ok);
+    CHECK(foldGuideCount(doc.qremeshGuides) == 1);
+    DrapeRequest q;
+    q.scale = 2.0f;
+    q.foldStrength = 0.8f;
+    q.foldWidth = 0.05f;
+    DrapeScene scene;
+    std::string err;
+    CHECK(drapeScene(doc, q, scene, err));
+    CHECK(scene.setup.folds.active() && scene.setup.folds.lines.size() == 1);
+    CHECK(std::abs(scene.setup.folds.strength - 0.8f) < 1e-6f);
+    const float diag = glm::length(doc.mesh.bounds().extent());
+    CHECK(std::abs(scene.setup.folds.width - 0.05f * diag / 2.0f) < 1e-5f);
+    const auto& line = scene.setup.folds.lines[0];
+    CHECK(std::abs(line.front().x * 2.0f - doc.qremeshGuides[0].points.front().x) < 1e-5f);
+    q.foldStrength = 0.0f; // (the panel's 0: the curves are ignored)
+    CHECK(drapeScene(doc, q, scene, err) && !scene.setup.folds.active());
+    reg.execute(doc, "fold_guides_clear");
+    q.foldStrength = 0.8f;
+    CHECK(drapeScene(doc, q, scene, err) && !scene.setup.folds.active());
+}
+
+// Fold guide invariants: with a guide the solver keeps its promises (nothing non-finite, pinned particles never move,
+// no edge stretches: the folds buckle, they don't pull), and the result is the same on any thread count.
+TEST(cloth_fold_guide_invariants) {
+    const ClothFolds guide = tiltedGuide(30.0f, 1.0f, 0.1f);
+    auto run = [&](bool serial) {
+        ClothSetup s = sheet(40, 1.0f, 0.0f);
+        s.folds = guide;
+        s.pin.assign(s.positions.size(), 0.0f);
+        for (size_t i = 0; i < s.positions.size(); ++i)
+            if (std::abs(s.positions[i].x + 0.5f) < 1e-4f) s.pin[i] = 1.0f; // one side held
+        ClothSettings settings;
+        settings.gravity = glm::vec3(0.0f);
+        settings.restFrames = 1 << 30;
+        ClothSim sim;
+        CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton), settings));
+        ThreadPool::shared().setSerial(serial);
+        for (int f = 0; f < 120; ++f) sim.step();
+        ThreadPool::shared().setSerial(false);
+        for (size_t i = 0; i < s.positions.size(); ++i) {
+            const glm::vec3& p = sim.positions()[i];
+            CHECK(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z));
+            if (s.pin[i] >= 1.0f) CHECK(p == s.positions[i]);
+        }
+        float longest = 0.0f; // (stretch only: the folds may compress an edge a little, that is what a fold is; a hard pull stretches a few percent)
+        for (const ClothSim::Edge& e : sim.stretchEdges())
+            longest = std::max(longest, glm::distance(sim.positions()[e.a], sim.positions()[e.b]) / e.rest - 1.0f);
+        CHECK(longest < 0.06f);
+        return sim.positions();
+    };
+    const std::vector<glm::vec3> parallel = run(false), serial = run(true);
+    CHECK(parallel.size() == serial.size() && std::memcmp(parallel.data(), serial.data(), serial.size() * sizeof(glm::vec3)) == 0);
+}
+
+// The strongest guide in every shape stays stable: Fold strength 100, a narrow and a wide band, guides at 0 / 30 / 90 degrees
+// under a drag across them: the sheet stays within a few times its size (a runaway pull threw it 24 m away), nothing is
+// non-finite, and the surface is no rougher than a few times the free drag's.
+TEST(cloth_brush_fold_guide_strongest_stays_stable) {
+    Document free = makeDoc(makePlane(100, 2.0f));
+    const std::vector<glm::vec3> before = free.mesh.positions;
+    clothDrag(free, 0.2f, 20, 0.02f);
+    const float freeRough = roughness(free.mesh, before).p99;
+    for (float angle : {0.0f, 30.0f, 90.0f})
+        for (float width : {0.05f, 0.22f}) {
+            Document d = makeDoc(makePlane(100, 2.0f));
+            d.sculptor.clothFolds = tiltedGuide(angle, 1.0f, width);
+            for (auto& line : d.sculptor.clothFolds.lines)
+                for (glm::vec3& p : line) p *= 3.0f;
+            clothDrag(d, 0.2f, 20, 0.02f);
+            float farthest = 0.0f;
+            bool finite = true;
+            for (const glm::vec3& p : d.mesh.positions) {
+                finite = finite && std::isfinite(p.x + p.y + p.z);
+                farthest = std::max(farthest, glm::length(p));
+            }
+            const float rough = roughness(d.mesh, before).p99;
+            std::printf("  strongest guide %.0f deg, width %.2f: farthest %.2f m, roughness p99 %.5f (free %.5f)\n", double(angle),
+                        double(width), double(farthest), double(rough), double(freeRough));
+            CHECK(finite);
+            CHECK(farthest < 3.0f); // (the plane is 2 m across: its corners are 1.41 m out)
+            CHECK(rough < 3.0f * freeRough + 0.001f);
+        }
+}
+
+// Fold guide setup scales: a guide of 2000 segments across a 180k-triangle sheet is looked up through a grid, not by every hinge
+// against every segment (that took seconds).
+TEST(cloth_fold_guide_invariant_setup_is_fast_on_a_dense_sheet) {
+    ClothSetup s = sheet(300, 2.0f, 0.0f);
+    std::vector<glm::vec3> line;
+    for (int k = 0; k <= 2000; ++k) { // a zigzag across the whole sheet
+        const float t = float(k) / 2000.0f;
+        line.push_back(glm::vec3(-0.95f + 1.9f * t, 0.0f, 0.9f * std::sin(40.0f * t)));
+    }
+    s.folds.lines.push_back(line);
+    s.folds.strength = 1.0f;
+    s.folds.width = 0.05f;
+    ClothSim sim;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton)));
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  fold guide setup: %zu triangles, 2000 segments: %.2f s\n", s.triangles.size(), seconds);
+    CHECK(seconds < 2.0);
 }

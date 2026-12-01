@@ -4,7 +4,7 @@
 // Tube: draw clay tubes freely in 3D space, like a 3D pen. A stroke becomes a smooth curve (centripetal
 // Catmull-Rom through control points, each with its own radius) and a tube is swept along it: rings placed
 // adaptively (closer where the curve bends), oriented by rotation-minimizing frames (double reflection), so the
-// tube never twists. The cross-section is round, square, triangular or a flat ribbon, turned and tapered as asked;
+// tube never twists. The cross-section is round, square (sharp or rounded corners), triangular, a star or a flat ribbon, turned and tapered as asked;
 // the ends are round or flat. Rope and Braid are strands (three by default) round the curve (a rope of one strand is a spring; a braid's round strands twist over and under each other), Sleeve is hollow with open ends; Twist
 // and Spin turn the cross-section along the length. A Curve Part is the same data swept as a thin wire (only the guide
 // line): Resample sets its point count exactly, Fit makes a smooth curve of few points from it, Curve from edges makes
@@ -13,7 +13,7 @@
 // point becomes a smooth curve and back. A Tube Part keeps its curve in Mesh::tube and its triangles are
 // made from it, so the points can be moved and resized until Bake makes it a plain, sculptable mesh. Merged into
 // the active Part instead, the tube is swept with even edge lengths (rings with as many sides as their size
-// needs), which suits dynamic topology. Every change is one undo step.
+// needs), which suits dynamic topology. Subtract carves the tube out of the active Part instead. Every change is one undo step.
 #pragma once
 
 #include "core/Json.h"
@@ -32,6 +32,7 @@ constexpr size_t kTubeMaxPoints = 2000;      // control points per tube
 constexpr size_t kTubeStrokePoints = 500;    // a drawn stroke is simplified to at most this many
 constexpr size_t kTubeMaxTriangles = 2000000; // one tube's sweep: longer edges are used when it would make more
 constexpr int kTubeMaxStrands = 8;           // rope / braid strands
+constexpr int kTubeMaxStarPoints = 12;       // a star profile's points
 constexpr uint32_t kTubeBodyGroup = 1;       // face groups: the body, the start cap, the end cap
 constexpr uint32_t kTubeStartCapGroup = 2;   // (the mirror copy adds 3)
 constexpr uint32_t kTubeEndCapGroup = 3;
@@ -78,7 +79,7 @@ struct BraidLayout {
 };
 BraidLayout braidLayout(int count, float spread, float radius);
 
-// "round", "square", "triangle", "ribbon", "rope", "braid", "sleeve".
+// "round", "square", "triangle", "ribbon", "rope", "braid", "sleeve", "star".
 const char* tubeProfileName(TubeShape::Profile p);
 bool parseTubeProfile(const std::string& name, TubeShape::Profile& out);
 
@@ -115,6 +116,21 @@ TubeShape tubeMirrored(const TubeShape& shape);
 // goes back to the Part before it), for a curve built point by point.
 CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const std::string& name = "Tube",
                       int* edited = nullptr, bool select = false);
+// Subtract: the tube is carved out of the active Part (the boolean of core/MeshBoolean.h: the Part minus the swept tube), so
+// a stroke over a surface cuts a groove as deep as the tube's radius, and one that runs through cuts a channel. The tube is
+// swept with even edges near the Part's own, in the Part's space (its place in the scene is allowed for), and the faces the
+// cut leaves get a face group of their own. One undo step; the result is a plain mesh (a Tube Part's own tube is baked).
+// Exact only (no voxel remesh): `error` / the message say when it can't (a curve, subdivision levels, a micro level or sculpt
+// layers on the Part, a Part that isn't closed, a stroke that crosses itself, or an empty result), and the Part is left as it was. The Part's mask, hidden faces and creases don't carry over (a boolean makes a plain mesh).
+// Subtract runs the exact boolean over every triangle of the Part, on the main thread at release (a quad sphere on the PC:
+// 100k triangles 27 ms, 250k 160 ms, 480k 360 ms, 1M 0.8 s, 5M 7 s and 2.2 GB), so a Part above kTubeSubtractMaxTriangles is
+// refused (with the reason: a floor laptop is slower than the PC, and a release stays well under a second). The live preview
+// runs on another thread, one cut at a time (18 ms at 100k, 160 ms at 250k), so above kTubeCarvePreviewTriangles the pen's
+// trail shows and the cut lands on release (the nightly tube bench in tests/test_tube.cpp has the numbers).
+constexpr size_t kTubeSubtractMaxTriangles = 600000;
+constexpr size_t kTubeCarvePreviewTriangles = 100000;
+bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error);
+CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited = nullptr);
 // True when `mesh` is still the tube its Mesh::tube sweeps (not moved, sculpted or otherwise changed since): a
 // tube is only re-swept from its points then, so nothing done to it afterwards is lost silently.
 bool tubeMatchesMesh(const Mesh& mesh);

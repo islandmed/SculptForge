@@ -8,16 +8,6 @@
    "slug": "brushes",
    "ideas": [
     {
-     "slug": "brush-accumulate-on-off",
-     "anchor": "vote-brush-accumulate-on-off",
-     "title": "Brush Accumulate on/off",
-     "line": "Turn it off so a stroke does not pile up over itself.",
-     "where": "Brush settings",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "brush-auto-masking",
      "anchor": "vote-brush-auto-masking",
      "title": "Brush auto-masking",
@@ -66,6 +56,16 @@
      "votes": 2,
      "status": "shipped",
      "shipped": "0.12.7"
+    },
+    {
+     "slug": "brush-accumulate-on-off",
+     "anchor": "vote-brush-accumulate-on-off",
+     "title": "Brush Accumulate on/off",
+     "line": "Turn it off so a stroke does not pile up over itself.",
+     "where": "Brush settings",
+     "votes": 1,
+     "status": "shipped",
+     "shipped": "0.15.0"
     },
     {
      "slug": "wood-detail-brush-pack",
@@ -336,16 +336,6 @@
      "shipped": ""
     },
     {
-     "slug": "new-parts-land-on-the-origin",
-     "anchor": "vote-new-parts-land-on-the-origin",
-     "title": "New Parts land on the origin",
-     "line": "New Parts and tools land exactly on the world origin so symmetry works.",
-     "where": "Parts list and tools",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "morph-panel",
      "anchor": "vote-morph-panel",
      "title": "Morph panel",
@@ -394,6 +384,16 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.12.7"
+    },
+    {
+     "slug": "new-parts-land-on-the-origin",
+     "anchor": "vote-new-parts-land-on-the-origin",
+     "title": "New Parts land on the origin",
+     "line": "New Parts and tools land exactly on the world origin so symmetry works.",
+     "where": "Parts list and tools",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.0"
     }
    ]
   },
@@ -608,16 +608,6 @@
      "shipped": ""
     },
     {
-     "slug": "tab-hides-one-shelf",
-     "anchor": "vote-tab-hides-one-shelf",
-     "title": "Tab hides one shelf",
-     "line": "Tab over a shelf hides only that shelf.",
-     "where": "Shelves",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "hotkeys-in-categories",
      "anchor": "vote-hotkeys-in-categories",
      "title": "Hotkeys in categories",
@@ -726,6 +716,16 @@
      "votes": 1,
      "status": "shipped",
      "shipped": "0.12.7"
+    },
+    {
+     "slug": "tab-hides-one-shelf",
+     "anchor": "vote-tab-hides-one-shelf",
+     "title": "Tab hides one shelf",
+     "line": "Tab over a shelf hides only that shelf.",
+     "where": "Shelves",
+     "votes": 1,
+     "status": "shipped",
+     "shipped": "0.15.0"
     },
     {
      "slug": "multi-key-shortcut-sequences",
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-11-30T20:38:19Z"
+ "updated": "2026-12-01T08:38:08Z"
 }

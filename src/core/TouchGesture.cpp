@@ -134,6 +134,15 @@ bool BrushDrag::update(glm::vec2 c) {
     return true;
 }
 
+TouchTapAction touchTapAction(int fingers, bool handheld) {
+    switch (fingers) {
+    case 2: return TouchTapAction::Undo;
+    case 3: return TouchTapAction::Redo;
+    case 4: return handheld ? TouchTapAction::CleanView : TouchTapAction::Fullscreen;
+    default: return TouchTapAction::None;
+    }
+}
+
 float touchIntensityDrag(float start, float dx, float fullPx) {
     if (!std::isfinite(start) || !std::isfinite(dx) || !(fullPx > 0.0f)) return std::clamp(std::isfinite(start) ? start : 0.5f, 0.0f, 1.0f);
     return std::clamp(start + dx / fullPx, 0.0f, 1.0f);

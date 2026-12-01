@@ -1,0 +1,61 @@
+# Draw > Camera > View Figure: the figure in the corner is the head (default), a built-in skull, or a model of yours:
+# the active Part or an .obj file, decimated to a few thousand triangles and kept in the preferences.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=6                  # ~49k triangles: far over the figure's bound
+key f
+expect_value view_figure == 0
+expect_value view_figure_kind == 0
+
+# Choosing a figure shows it. Skull: its own shape, within the bound and the figure's radius.
+click "Draw##palette.draw"
+click "Skull##view.figure_skull"
+expect_value view_figure == 1
+expect_value view_figure_kind == 1
+expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles <= 4000
+expect_value view_figure_reach <= 1.25
+key escape
+key numpad6
+key numpad6
+key numpad6
+shot skull
+view_figure_click
+expect_value camera_yaw > 89.9
+expect_value camera_yaw < 90.1
+axis_click +z
+expect_value camera_yaw == 0
+shot skull_front
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+expect_value view_figure_kind == 0
+click "Skull##view.figure_skull"
+expect_value view_figure_kind == 1
+
+# Use active Part: the 49k-triangle sphere becomes a small figure (the Part keeps its triangles).
+click "Use active Part##view.figure_from_part"
+expect_value view_figure_kind == 2
+expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles <= 4000
+expect_value triangles > 40000
+key escape
+shot model_part
+
+# Choose OBJ...: the file dialog answers the queued pick (a small model is kept as it is).
+click "Draw##palette.draw"
+dialog_answer data/stud.obj
+click "Choose OBJ...##view.figure_from_file"
+wait_value view_figure_triangles == 8 10
+expect_value view_figure_kind == 2
+key escape
+shot model_obj
+
+# Kept after a restart: the model comes back; the head and the skull too.
+restart
+expect_value view_figure == 1
+expect_value view_figure_kind == 2
+expect_value view_figure_triangles == 8
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+restart
+expect_value view_figure_kind == 0
+expect_value view_figure_triangles > 1000

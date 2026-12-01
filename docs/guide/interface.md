@@ -80,6 +80,13 @@ Switching the layout swaps the shelves for that layout's standard ones; the tray
   the 3D view).
 - **Blueprint**: deep blue with cyan and white line work.
 
+**Custom colours** (below the looks): tick it for an accent, a panel and a text colour of your own, in any look and
+either layout. Click a swatch to pick; the shelves, buttons, borders and hovers are worked out from the panel and
+the text, and deletes and errors keep their red. If the text on the panel is below WCAG AA (4.5:1), or the accent
+is below 3:1 (it marks the current tool and the focus), a warning says so; it changes nothing, the choice is yours.
+**Reset colours** goes back to Neutral's three. The colours are saved with your preferences and kept while the
+option is off. The `ui_look` command takes `custom`, `accent`, `panel` and `text` (`#rrggbb`; quote it in a script, where `5e81ac` alone reads as a number).
+
 **Outlines** (Forge Terminal, Phosphor and Blueprint) sets the panels' borders: **Subtle** (the default: faint
 borders, and nothing lights up under the pointer), **Off** (no borders; the gaps alone separate the panels) or
 **On** (clear borders, the panel under the pointer a faint step lighter). **Outline opacity** (0-100%, default
@@ -503,8 +510,10 @@ Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> instead to see the **scripting reference** f
 the command's usage line and each parameter with its type and description. This is the same information the
 console, `sculptforge-cli` and AI agents use.
 
-Without <kbd>Ctrl</kbd>, icon-only buttons and labels that don't fit show their name after a short delay
-(**Edit > Preferences > Interface > Tooltip delay**). Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
+Without <kbd>Ctrl</kbd>, a button or slider that has a key shows its name and the key after a short delay, like
+**Size (S)** (**Edit > Preferences > Interface > Tooltip delay**). It is your own key: rebind it in **Hotkeys** or
+switch the input style and the tooltip follows; a control with no key shows no parentheses. Icon-only buttons and labels
+that don't fit show their name the same way. Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
 help**, and make the box more or less see-through with **Help box opacity**.
 
 ### The Controls sheet
