@@ -59,6 +59,22 @@ it does on the desktop: the memory guard steps the tier down earlier there. Thes
 build runs on a base iPad (the budgets to measure: RSS at a 2M-triangle mesh and at a Micro level 3, and the frame time
 while sculpting). Next: the increased-memory-limit entitlement (an App ID capability) would roughly double what fits.
 
+## Your own iPad (no paid account)
+
+A free Apple ID is enough to put the app on one iPad, from a Mac with Xcode 16 or later (the profile lasts 7 days; the same
+command renews it, and the projects on the iPad stay):
+
+```sh
+scripts/ios-install.sh --check   # lists what is missing: Xcode opened once, an Apple ID in Xcode, the iPad paired, Developer Mode
+scripts/ios-install.sh           # builds (Xcode, automatic signing with the Personal Team), installs and starts it
+```
+
+The owner's steps, once: install Xcode and open it (licence, components); Xcode > Settings > Accounts > add the Apple ID;
+cable the iPad, unlock it, tap Trust; on the iPad Settings > Privacy & Security > Developer Mode > On (it restarts). The
+first launch may ask to trust the developer: Settings > General > VPN & Device Management. The bundle id here is
+`app.sculptforge.ipad.dev`, so it never clashes with the TestFlight app. No signing secrets are involved: Xcode keeps the
+certificate in the Mac's keychain (over ssh, unlock the login keychain first).
+
 ## Testers
 
 TestFlight builds are for members only, by email invitation (an internal group, or the **Members** external group filled

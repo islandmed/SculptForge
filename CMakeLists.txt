@@ -61,6 +61,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(SCULPTFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE) # (the desktop suite runs programs, Python and the app's UI scripts)
   option(SCULPTFORGE_IOS_TESTS "iPad: build the core test suite for the simulator" OFF)
   set(SCULPTFORGE_IOS_BUILD "1" CACHE STRING "iPad: the build number (CFBundleVersion, rises with every TestFlight upload)")
+  set(SCULPTFORGE_IOS_BUNDLE_ID "app.sculptforge.ipad" CACHE STRING "iPad: the bundle id (scripts/ios-install.sh uses its own for a free personal team)")
   add_compile_definitions(SF_IOS=1 GLES_SILENCE_DEPRECATION=1)
   # (App Store guideline 3.1.1: no purchase path in the app, app/Support.h)
   set(SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF CACHE BOOL "" FORCE)
@@ -732,12 +733,12 @@ if(SCULPTFORGE_BUILD_APP)
       MACOSX_BUNDLE TRUE
       OUTPUT_NAME "SculptForge"
       MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/ios/Info.plist.in
-      MACOSX_BUNDLE_GUI_IDENTIFIER "app.sculptforge.ipad"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "${SCULPTFORGE_IOS_BUNDLE_ID}"
       MACOSX_BUNDLE_EXECUTABLE_NAME "SculptForge"
       MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2026 The SculptForge contributors. GPL-3.0-or-later."
       MACOSX_BUNDLE_BUNDLE_VERSION "${SCULPTFORGE_IOS_BUILD}"
       MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
-      XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "app.sculptforge.ipad"
+      XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${SCULPTFORGE_IOS_BUNDLE_ID}"
       XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "2"
       XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
       XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
