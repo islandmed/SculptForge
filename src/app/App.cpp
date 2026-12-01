@@ -556,6 +556,32 @@ void App::splashCheckpoint() {
     makeMainContextCurrent(true);
 }
 
+// Start-up blink hunt (Windows, 240 Hz display + vsync): with SF_SWAP_INTERVAL=0 the whole-UI blink was gone in six starts of six. These
+// two switches (both off by default) put a pace back: DwmFlush waits for the desktop's next composition (what a windowed
+// vsync should wait for), a limit sleeps to n frames a second.
+void App::presentPacing() {
+    static const bool dwmFlush = std::getenv("SF_PRESENT_DWMFLUSH") != nullptr;
+    static const int limitHz = std::getenv("SF_FRAME_LIMIT_HZ") ? std::clamp(std::atoi(std::getenv("SF_FRAME_LIMIT_HZ")), 0, 1000) : 0;
+#ifdef _WIN32
+    if (dwmFlush) {
+        using DwmFlushFn = long(__stdcall*)();
+        static const DwmFlushFn flush = [] {
+            SDL_SharedObject* lib = SDL_LoadObject("dwmapi.dll");
+            return lib ? reinterpret_cast<DwmFlushFn>(SDL_LoadFunction(lib, "DwmFlush")) : nullptr;
+        }();
+        if (flush) flush();
+    }
+#else
+    (void)dwmFlush;
+#endif
+    if (limitHz > 0) {
+        static uint64_t next = 0;
+        const uint64_t step = 1000000000ull / uint64_t(limitHz), now = SDL_GetTicksNS();
+        if (now < next) SDL_DelayPrecise(next - now);
+        next = std::max(next, now) + step;
+    }
+}
+
 void App::revealMainWindow() {
     mainWindowHidden_ = false;
     if (splash_) { // up for at least kMinVisibleMs, so it is seen (a start slower than that waits for nothing)
@@ -1749,6 +1775,7 @@ int App::run() {
         // (a start-up glitch hunt: one frame of the 3D view without the UI on Windows)
         static const bool presentFinish = std::getenv("SF_PRESENT_FINISH") != nullptr;
         if (presentFinish) gl::Finish();
+        presentPacing(); // SF_PRESENT_DWMFLUSH=1, SF_FRAME_LIMIT_HZ=n (the same hunt: what replaces the swap's own wait at interval 0)
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
