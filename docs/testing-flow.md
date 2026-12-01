@@ -234,6 +234,11 @@ it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastIt
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
 
+The CY2026 / CY2027 VFX package jobs run the ctest Python tools on Python 3.9, which branch T0 does not. The T0 check `py39`
+(tools/ci/check_py39.py, under a second, stdlib only; also ctest `py39_syntax`) reads every tracked `.py` for what 3.9 refuses:
+newer syntax, `X | None` in an annotation Python evaluates without `from __future__ import annotations` (a TypeError, not a syntax
+error: 0.15.0 stage), and a few newer library names. A file not run by a 3.9 job goes in its EXCLUDED with the reason.
+
 ## Modes and the monkey
 
 A mode that won't let go (Draw Tube or Append > Insert taking every drag after another brush was picked) breaks the
