@@ -119,6 +119,7 @@ add_library(sculptforge_core STATIC
   src/core/MeshTransform.cpp
   src/core/FigurePose.cpp
   src/core/Deform.cpp
+  src/core/Noise.cpp
   src/core/TransformCommands.cpp
   src/core/Decimate.cpp
   src/core/ViewFigure.cpp
@@ -637,6 +638,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelIntegrations.cpp
     src/app/WhatsNewPopup.cpp
     src/app/PanelDeform.cpp
+    src/app/PanelNoise.cpp
     src/app/PanelExtract.cpp
     src/app/PanelMeshCheck.cpp
     src/app/PanelTimeline.cpp
@@ -1491,6 +1493,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1966,6 +1969,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(stack_buttons_fixed_1440 stack_buttons_fixed --size 1440x900)
     sculptforge_ui_test(stack_buttons_fixed_2880 stack_buttons_fixed --size 2880x1800)
     sculptforge_ui_test(stack_buttons_fixed_1024 narrow/stack_buttons_fixed --size 1024x768)
+    # Tool > Reshape > Noise (tests/ui/noise_panel.sfui): the window, its preview, Apply, Mask / Unmask by noise, presets.
+    sculptforge_ui_test(noise_panel_1440 noise_panel --size 1440x900)
+    sculptforge_ui_test(noise_panel_2880 noise_panel --size 2880x1800)
     # The membership moments' card and the top bar's heart at 1440 and 1024 px (tests/ui/support/support_shots.sfui).
     sculptforge_ui_test(support_shots_1440 support/support_shots --size 1440x900)
     # Help > Support (the welcome screen) and the full membership card at 1440 px: the perk lines fit (100 % and 200 %).

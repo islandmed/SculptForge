@@ -420,6 +420,41 @@ a new stack, **Apply Selected** keeps only the selected step, and **Reset** take
 The mask holds what it covers and hidden faces stay. For scripts and the AI: `deform_stack ops="bend 45 y soft; twist
 90 y; taper -30 y"`, or one step at a time with `deform_bend amount=45 axes=y soft=true direction=90`.
 
+### Noise
+
+**Tool > Reshape > Noise > Make Noise** opens the **Noise** window: noise over the whole active Part, set while you
+watch it on the model. Nothing changes until **Apply**: the preview is not an undo step and is never saved or exported.
+
+| Type | What it makes |
+|---|---|
+| **Bumps** | Soft rolling bumps. |
+| **Ridges** | Sharp creases between soft hollows: wrinkles, veins, cracked earth. |
+| **Cells** | Rounded cells: pebbles, scales, hammered metal (a negative **Strength** turns them into dents). |
+| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). |
+
+**Scale** is how many features fit across the Part (higher is finer), **Strength** the largest offset in percent of
+the Part's size (below 0 bumps become dents), and **Detail** adds layers of finer noise on top. **Seed** picks
+another pattern with the same settings, and **Symmetric** makes both sides of X = 0 the same.
+
+The **Curve** shapes the noise: its value (left to right) becomes the height (bottom to top), and the middle line is
+no change. Flatten the top for plateaus, or the bottom to keep only the pits. Drag a point, double-click to add one
+(up to 5), right-click a point to remove it; **Straight** sets it back.
+
+**Mask Magnify** says what the mask does: at 0 masked areas stay as they are (as with brushes), at 1 the mask is
+ignored, above 1 the noise is that many times stronger where it is masked, so you can paint where the noise goes
+deeper. **Mask by noise** masks the Part by the noise (high is masked, added to the mask it has) and **Unmask by
+noise** takes mask away where the noise is high: mask by **Cells**, for example, then sculpt between the cells.
+
+**Apply** adds the noise as one undo step. On a Part with a micro level the noise goes onto the micro level, at full
+micro resolution, and **Mask by noise** sets the micro level's own mask. The preview follows each change as you drag
+while it is quick, and when you let go of the slider on heavy Parts; on very dense Parts (over 8 million vertices, or
+a streamed micro level) there is no preview: Apply, then undo to compare.
+
+**Presets** has starting points (**Fine Pores**, **Wrinkles**, **Rough Stone**, **Pebbles**, **Hammered**) and the
+presets you saved: type a name and **Save preset**, and it is kept in the Library's **Noise** folder as a `.sfnoise`
+file. For scripts and the AI: `noise_apply type=ridges scale=60 strength=0.25 detail=3`, and `mask_by_noise` with the
+same settings (`unmask=true` to unmask); `curve="0,0;0.5,0.8;1,1"` sets the curve.
+
 ## Strokes
 
 The stroke type decides how cursor movement becomes brush dabs. Choose it from the **Stroke** tile on the left

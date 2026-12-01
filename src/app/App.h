@@ -45,6 +45,7 @@
 #include "core/Parts.h"
 #include "core/Document.h"
 #include "core/Deform.h"
+#include "core/Noise.h"
 #include "core/Drape.h"
 #include "core/Garment.h"
 #include "core/DiscordPresence.h"
@@ -1213,6 +1214,9 @@ private:
     void loadBrushCurves();
     void drawPressureCurveEditor(const char* id, float width);
     int curveDragPoint_ = -1;
+    // The curve graph both curve editors draw (Precision.cpp): x left to right, y bottom to top, 0..1; drag a point,
+    // double-click to add one, right-click to remove one. `changed` while a point moves, `done` when an edit ends.
+    void drawCurveGraph(PressurePoints& curve, float width, float height, int& dragPoint, bool& changed, bool& done);
     Spray spray_;
     float sprayScatter_ = 1.0f;          // jitter radius as a fraction of brush size
     glm::vec2 dragAnchor_{0.0f};         // DragRect: where the click landed (window pixels)
@@ -2933,6 +2937,34 @@ private:
         bool uniform = true;
     } deformSize_;
     void drawDeformSize();
+    // Reshape > Noise (PanelNoise.cpp, core/Noise.h): Make Noise opens the Noise window; while it is open with Preview on,
+    // a copy of the active Part with the noise is drawn in its place (nothing changes until Apply). The copy is made
+    // again when the Part changes (undo revision, Part, vertex count) and its noise again when a setting changes.
+    struct NoiseUi {
+        bool open = false;
+        bool preview = true;
+        NoiseSettings settings;        // what the window shows
+        NoiseSettings target;          // what the preview is to show (settings, once a slow preview's slider is let go)
+        std::shared_ptr<const BrushAlpha> alpha; // the Alpha type's alpha, loaded once for the preview
+        std::unique_ptr<Mesh> shown;   // the preview, drawn in place of the active Part
+        uint64_t revision = ~uint64_t(0);
+        uint32_t part = 0;
+        size_t vertices = 0;
+        NoiseSettings shownSettings;   // what `shown` has
+        bool fresh = true;             // `shown` has no noise yet (just copied)
+        double ms = 0.0;               // how long the last preview update took (above kNoiseLiveMs: on release only)
+        std::string note;              // why there is no preview, or what the last action did
+        int curveDrag = -1;
+        char presetName[64] = "";
+        std::string preset;            // the preset picked last (its name)
+    } noise_;
+    static constexpr uint32_t kNoisePreviewKey = 0xFFFFFF02u; // its renderer slot (after the Boolean and Tube previews')
+    void drawNoiseSection();
+    void drawNoiseWindow();
+    void updateNoisePreview();   // syncScene: the preview copy and its noise up to date (or dropped)
+    Mesh* noisePreviewMesh();    // ... while it stands in for the active Part, else null
+    void noiseRun(const char* command, Args extra = {});
+    std::string noisePresetFolder() const; // <user library>/Noise (empty without a user library)
     void deformStackRefresh();           // undo the preview if it is still the last step, then preview again
     bool deformStackUndoPreview();       // undo it if it is the last step; false when there was none (or it is stale)
     void deformStackRun(const std::vector<DeformStep>& steps); // as one undo step (the preview, or an apply)

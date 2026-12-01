@@ -20,6 +20,8 @@
 
 namespace sf {
 
+class NoiseField;
+
 class CommandRegistry;
 class ScreenPolygon;
 
@@ -52,6 +54,9 @@ bool maskByPeaks(Mesh& mesh, float strength, float threshold);
 // Masks vertices whose vertex paint is within `tolerance` (0-1, distance in RGB / sqrt 3) of `color`, with a soft
 // ramp over the last fifth. A mesh without vertex paint is all white. With `add` the mask grows, else it is replaced.
 bool maskByColor(Mesh& mesh, const glm::vec3& color, float tolerance, float strength, bool add);
+// Mask by noise (Tool > Reshape > Noise, core/Noise.h): each visible vertex's mask becomes at least the noise's value
+// there (the curve's output 0..1); `unmask` instead lowers it to at most 1 - value.
+bool maskByNoise(Mesh& mesh, const NoiseField& field, bool unmask);
 // Masks vertices whose normal points within `angleDeg` (1-180) of `direction` (any length), with a soft ramp
 // over the last 15 degrees, e.g. the view direction reversed to mask what faces the camera, or +Y for what faces
 // up. With `add` the mask grows, else it is replaced.

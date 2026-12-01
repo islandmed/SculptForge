@@ -5,6 +5,7 @@
 #include "core/Commands.h"
 #include "core/Micro.h"
 #include "core/MicroHistory.h"
+#include "core/Noise.h"
 #include "core/VertexPaint.h"
 #include "core/ScreenSelect.h"
 #include "core/Sculpt.h"
@@ -382,6 +383,13 @@ bool maskByPeaks(Mesh& mesh, float strength, float threshold) {
     constexpr float kRamp = 0.15f; // (as maskByCavity)
     return maskPass(mesh, [&](const std::vector<float>&, uint32_t v) {
         return strength * smoothstep01(threshold, threshold + kRamp, -cav[v]);
+    });
+}
+
+bool maskByNoise(Mesh& mesh, const NoiseField& field, bool unmask) {
+    if (mesh.vertexCount() == 0 || mesh.normals.size() != mesh.vertexCount()) return false;
+    return maskPass(mesh, [&](const std::vector<float>& mask, uint32_t v) {
+        return noiseMaskValue(mask[v], field.value(mesh.positions[v], mesh.normals[v]), unmask);
     });
 }
 
@@ -778,6 +786,13 @@ std::shared_ptr<MicroUndo> microMaskBorder(Mesh& mesh, const std::vector<float>&
     });
 }
 
+// Each grid point's mask from the noise at its place on the micro surface (maskByNoise).
+std::shared_ptr<MicroUndo> microMaskByNoise(Mesh& mesh, const NoiseField& field, bool unmask) {
+    return microMaskBy(mesh, MicroShape::Normals, false, [&](uint32_t, uint32_t, uint32_t, uint32_t k, const MicroTileShape& g, float old) {
+        return noiseMaskValue(old, field.value(g.p[k], g.nrm[k]), unmask);
+    });
+}
+
 } // namespace
 
 void registerMaskingCommands(CommandRegistry& registry) {
@@ -876,6 +891,23 @@ void registerMaskingCommands(CommandRegistry& registry) {
             return microMaskByColor(m, c, float(argNumber(a, "tolerance", 0.15)), float(argNumber(a, "strength", 1.0)),
                                     argBool(a, "add", false));
         });
+    {
+        std::vector<ParamSpec> params = noiseParams();
+        params.push_back({"unmask", T::Bool, "Unmask by noise: lower the mask where the noise is high. Default false.", false});
+        add("mask_by_noise", "Mask by Noise",
+            "Mask by the surface noise of Tool > Reshape > Noise (the same settings as noise_apply): each vertex is "
+            "masked at least as much as the curve's output there (0-1), adding to the current mask; unmask=true "
+            "removes mask where the noise is high instead.",
+            std::move(params),
+            [](Mesh& m, const Args& a) {
+                const NoiseField f(NoiseSettings::fromArgs(a), m.bounds());
+                return f.ok() && maskByNoise(m, f, argBool(a, "unmask", false));
+            },
+            [](Mesh& m, const Args& a) -> std::shared_ptr<MicroUndo> {
+                const NoiseField f(NoiseSettings::fromArgs(a), m.bounds());
+                return f.ok() ? microMaskByNoise(m, f, argBool(a, "unmask", false)) : nullptr;
+            });
+    }
     add("mask_by_facing", "Mask by Facing",
         "Mask the vertices whose surface faces a direction (within an angle): e.g. 0 0 1 masks what faces the front "
         "view, 0 1 0 what faces up.",
