@@ -40,6 +40,9 @@ constexpr uint32_t kKindShift = 30;
 // Fold guides: a held hinge's bend gives kFoldSoft times more, and pullFolds pulls its far corners toward a fold of tangent
 // kFoldTan, kFoldPull of the way each substep (both x the guides' drive); a band is at least kFoldCells edges wide.
 constexpr float kFoldSoft = 10.0f, kFoldTan = 0.5f, kFoldPull = 0.15f, kFoldCells = 4.0f;
+// A corner never moves more than this share of its reach in one pull: a hard pull (Fold strength 100, a wide band) fed on
+// itself and threw the sheet 24 m away.
+constexpr float kFoldStep = 0.35f;
 
 // How much a Fold guide holds the hinge a-b (0..1): 1 on the curve and along it, falling off over `width`, and zero for
 // a hinge across the curve (the fold runs along the hinge, so only hinges parallel to it help).
@@ -465,7 +468,7 @@ void ClothSim::pullFolds() {
             if (w_[i] <= 0.0f) continue;
             const glm::vec3 v = x_[i] - m;
             const float reach = glm::length(v - axis * glm::dot(v, axis));
-            const float d = (reach * kFoldTan * foldDrive_ * foldStrength_ * f.hold - glm::dot(v, up)) * k;
+            const float d = std::clamp((reach * kFoldTan * foldDrive_ * foldStrength_ * f.hold - glm::dot(v, up)) * k, -kFoldStep * reach, kFoldStep * reach);
             x_[i] += up * d;
             lift += d;
         }

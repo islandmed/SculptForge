@@ -1656,3 +1656,33 @@ TEST(cloth_fold_guide_invariants) {
     const std::vector<glm::vec3> parallel = run(false), serial = run(true);
     CHECK(parallel.size() == serial.size() && std::memcmp(parallel.data(), serial.data(), serial.size() * sizeof(glm::vec3)) == 0);
 }
+
+// The strongest guide in every shape stays stable: Fold strength 100, a narrow and a wide band, guides at 0 / 30 / 90 degrees
+// under a drag across them: the sheet stays within a few times its size (a runaway pull threw it 24 m away), nothing is
+// non-finite, and the surface is no rougher than a few times the free drag's.
+TEST(cloth_brush_fold_guide_strongest_stays_stable) {
+    Document free = makeDoc(makePlane(100, 2.0f));
+    const std::vector<glm::vec3> before = free.mesh.positions;
+    clothDrag(free, 0.2f, 20, 0.02f);
+    const float freeRough = roughness(free.mesh, before).p99;
+    for (float angle : {0.0f, 30.0f, 90.0f})
+        for (float width : {0.05f, 0.22f}) {
+            Document d = makeDoc(makePlane(100, 2.0f));
+            d.sculptor.clothFolds = tiltedGuide(angle, 1.0f, width);
+            for (auto& line : d.sculptor.clothFolds.lines)
+                for (glm::vec3& p : line) p *= 3.0f;
+            clothDrag(d, 0.2f, 20, 0.02f);
+            float farthest = 0.0f;
+            bool finite = true;
+            for (const glm::vec3& p : d.mesh.positions) {
+                finite = finite && std::isfinite(p.x + p.y + p.z);
+                farthest = std::max(farthest, glm::length(p));
+            }
+            const float rough = roughness(d.mesh, before).p99;
+            std::printf("  strongest guide %.0f deg, width %.2f: farthest %.2f m, roughness p99 %.5f (free %.5f)\n", double(angle),
+                        double(width), double(farthest), double(rough), double(freeRough));
+            CHECK(finite);
+            CHECK(farthest < 3.0f); // (the plane is 2 m across: its corners are 1.41 m out)
+            CHECK(rough < 3.0f * freeRough + 0.001f);
+        }
+}
