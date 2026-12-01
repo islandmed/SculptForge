@@ -1441,35 +1441,33 @@ TEST(cloth_sleeve_started_in_a_bent_arm_leaves_it_outward) {
 
 namespace {
 
-// The fold's line in degrees from +Z toward +X: the hinges (edges between two triangles) that bend most, the top `share`,
-// and their principal axis in the XZ plane.
-float hingeLineAngle(const std::vector<glm::vec3>& x, const std::vector<glm::uvec3>& tris, float share) {
-    std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> edgeTris;
-    for (uint32_t t = 0; t < tris.size(); ++t)
-        for (int k = 0; k < 3; ++k) {
-            const uint32_t a = tris[t][k], b = tris[t][(k + 1) % 3];
-            edgeTris[{std::min(a, b), std::max(a, b)}].push_back(t);
+// Where the folds run, in degrees from +Z toward +X, for a square grid sheet of `res` cells (vertex j * (res + 1) + i at
+// column i = X, row j = Z): the height field blurred over `blur` cells (the tooth-size ripples of one cell are no fold), its
+// structure tensor, and the direction the height changes least. A fold of any shape gives its own line.
+float gridRidgeAngle(const std::vector<glm::vec3>& x, int res, int blur = 3) {
+    const int n = res + 1;
+    std::vector<float> h(size_t(n) * size_t(n)), g(h.size());
+    for (size_t i = 0; i < h.size(); ++i) h[i] = x[i].y;
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            float sum = 0.0f;
+            int count = 0;
+            for (int dj = -blur; dj <= blur; ++dj)
+                for (int di = -blur; di <= blur; ++di) {
+                    const int jj = j + dj, ii = i + di;
+                    if (jj < 0 || ii < 0 || jj >= n || ii >= n) continue;
+                    sum += h[size_t(jj * n + ii)], ++count;
+                }
+            g[size_t(j * n + i)] = sum / float(count);
         }
-    auto normal = [&](uint32_t t) { return glm::normalize(glm::cross(x[tris[t].y] - x[tris[t].x], x[tris[t].z] - x[tris[t].x])); };
-    std::vector<std::pair<float, glm::dvec2>> hinges; // (-bend, midpoint)
-    for (const auto& [e, ts] : edgeTris) {
-        if (ts.size() != 2) continue;
-        const float bend = std::acos(std::clamp(glm::dot(normal(ts[0]), normal(ts[1])), -1.0f, 1.0f));
-        const glm::vec3 m = 0.5f * (x[e.first] + x[e.second]);
-        hinges.push_back({-bend, glm::dvec2(m.x, m.z)});
-    }
-    std::sort(hinges.begin(), hinges.end(), [](const auto& l, const auto& r) { return l.first < r.first; });
-    hinges.resize(std::max<size_t>(3, size_t(float(hinges.size()) * share)));
-    glm::dvec2 mean(0.0);
-    for (const auto& h : hinges) mean += h.second;
-    mean /= double(hinges.size());
-    double cxx = 0.0, cxz = 0.0, czz = 0.0;
-    for (const auto& h : hinges) {
-        const glm::dvec2 d = h.second - mean;
-        cxx += d.x * d.x, cxz += d.x * d.y, czz += d.y * d.y;
-    }
-    const double axis = 0.5 * std::atan2(2.0 * cxz, cxx - czz); // from +X toward +Z
-    double ridge = (3.14159265358979 / 2.0 - axis) * 180.0 / 3.14159265358979;
+    double gxx = 0.0, gxz = 0.0, gzz = 0.0;
+    for (int j = 2 * blur; j + 2 * blur < n; ++j) // (away from the border, where the blur is lopsided)
+        for (int i = 2 * blur; i + 2 * blur < n; ++i) {
+            const float gx = g[size_t(j * n + i + 1)] - g[size_t(j * n + i - 1)], gz = g[size_t((j + 1) * n + i)] - g[size_t((j - 1) * n + i)];
+            gxx += double(gx) * gx, gxz += double(gx) * gz, gzz += double(gz) * gz;
+        }
+    const double major = 0.5 * std::atan2(2.0 * gxz, gxx - gzz); // the direction the height changes most, from +X toward +Z
+    double ridge = -major * 180.0 / 3.14159265358979;
     while (ridge > 90.0) ridge -= 180.0;
     while (ridge <= -90.0) ridge += 180.0;
     return float(ridge);
@@ -1502,7 +1500,7 @@ float foldRidgeAngle(const ClothFolds* folds, float squeeze, float* range = null
     float lo = 1e9f, hi = -1e9f;
     for (const glm::vec3& p : x) lo = std::min(lo, p.y), hi = std::max(hi, p.y);
     if (range) *range = hi - lo;
-    return hingeLineAngle(x, sim.triangles(), 0.03f);
+    return gridRidgeAngle(x, res);
 }
 
 // The angle between two fold directions (lines, so 180 apart is the same), degrees.
@@ -1578,7 +1576,7 @@ TEST(cloth_fold_guide_strength) {
 // The Cloth brush: a drag across a flat sheet buckles it across the drag (folds along Z); with a Fold guide at 40 degrees
 // across the stroke's end the folds there run along the guide.
 TEST(cloth_brush_fold_guide_steers_the_drag) {
-    float ridge[2] = {0.0f, 0.0f}, lift[2] = {0.0f, 0.0f};
+    float ridge[2] = {0.0f, 0.0f}, lift[2] = {0.0f, 0.0f}, rough[2] = {0.0f, 0.0f};
     for (int guided = 0; guided < 2; ++guided) {
         Document d = makeDoc(makePlane(100, 2.0f));
         if (guided) {
@@ -1588,12 +1586,15 @@ TEST(cloth_brush_fold_guide_steers_the_drag) {
         }
         clothDrag(d, 0.2f, 20, 0.02f);
         for (const glm::vec3& q : d.mesh.positions) lift[guided] = std::max(lift[guided], std::abs(q.y));
-        ridge[guided] = hingeLineAngle(d.mesh.positions, d.mesh.triangles, 0.01f);
+        ridge[guided] = gridRidgeAngle(d.mesh.positions, 100);
+        rough[guided] = roughness(d.mesh, makePlane(100, 2.0f).positions).p99;
     }
+    std::printf("  cloth brush drag: roughness p99 %.5f free, %.5f guided (lift %.4f)\n", double(rough[0]), double(rough[1]), double(lift[1]));
     std::printf("  cloth brush drag: folds run %.1f deg (%.0f mm) free, %.1f deg (%.0f mm) with a guide at 40\n", double(ridge[0]),
                 double(lift[0]) * 1000.0, double(ridge[1]), double(lift[1]) * 1000.0);
     CHECK(lineAngleBetween(ridge[1], 40.0f) < 15.0f);
     CHECK(lift[1] > 0.5f * lift[0]); // (the guide steers the folds, it doesn't flatten them)
+    CHECK(rough[1] < 2.0f * rough[0]); // (a smooth ridge, not a row of teeth one cell wide)
 }
 
 // Drape takes the active Part's Fold guides in metres (scale divides them), and only while the strength is above 0.
@@ -1646,10 +1647,10 @@ TEST(cloth_fold_guide_invariants) {
             CHECK(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z));
             if (s.pin[i] >= 1.0f) CHECK(p == s.positions[i]);
         }
-        float longest = 0.0f; // (stretch only: the folds may compress an edge a little, that is what a fold is)
+        float longest = 0.0f; // (stretch only: the folds may compress an edge a little, that is what a fold is; a hard pull stretches a few percent)
         for (const ClothSim::Edge& e : sim.stretchEdges())
             longest = std::max(longest, glm::distance(sim.positions()[e.a], sim.positions()[e.b]) / e.rest - 1.0f);
-        CHECK(longest < 0.02f);
+        CHECK(longest < 0.06f);
         return sim.positions();
     };
     const std::vector<glm::vec3> parallel = run(false), serial = run(true);

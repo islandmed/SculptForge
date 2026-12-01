@@ -312,6 +312,7 @@ void Sculptor::dabCloth(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) 
         }
         if (setup.triangles.empty()) return;
         setup.folds = clothFolds;
+        setup.folds.drive = 4.0f; // (a few frames a dab: it pulls harder than Drape, which runs hundreds)
         setup.folds.atRest = true; // (the curves were drawn on the surface as it was: the stroke's start)
         double edges = 0.0;
         for (const glm::uvec3& t : setup.triangles)

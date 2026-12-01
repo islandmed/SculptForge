@@ -57,14 +57,18 @@ struct ClothSeam {
     uint32_t a = 0, b = 0;
 };
 
-// Fold guides: curves on the cloth that folds form along (the Part's Fold guides, drawn with the guides brush). Near a
-// curve, bend constraints whose hinge runs along it get softer and rest pre-folded, so the fabric buckles there and
-// the ridge follows the curve; away from it the cloth folds as it would. `strength` 0..1 (0: off); `width` is how
-// far from a curve it reaches, in the units of the positions.
+// Fold guides: curves on the cloth that folds form along (the Part's Fold guides, drawn with the Fold Guides brush). Near
+// a curve, the bend constraints whose hinge runs along it give more and a pass pulls the hinge's far corners toward one
+// side of the sheet, every hinge the same way, so the cloth rolls into a smooth ridge along the curve; away from it the
+// cloth folds as it would. `strength` 0..1 (0: off); `width` is how far from a curve it reaches, in the units of the
+// positions (at least a few edges: a narrower band folds cell by cell).
 struct ClothFolds {
     std::vector<std::vector<glm::vec3>> lines; // each curve's points (a loop repeats its first point at the end)
     float strength = 0.5f;
     float width = 0.0f;
+    // How hard the guides fold the cloth, x (1: Drape, which runs hundreds of frames; the Cloth brush, which runs a few
+    // frames a dab, takes more).
+    float drive = 1.0f;
     bool atRest = false; // the curves are in the rest shape's space (the Cloth brush: the stroke's start), else the positions'
     bool active() const { return strength > 0.0f && width > 0.0f && !lines.empty(); }
 };
@@ -214,8 +218,17 @@ private:
     std::vector<uint32_t> selfNbr_;
     size_t selfPairs_ = 0;
     std::vector<Edge> stretch_, bend_, seam_;
-    std::vector<float> bendFold_; // per bend constraint: 0..1, how much a Fold guide holds it (empty: no guides)
-    float foldStrength_ = 0.0f;
+    std::vector<float> bendFold_;
+    // (bendFold_: per bend constraint 0..1, how much a Fold guide holds it; empty: no guides)
+    // The hinges a Fold guide holds: edge a-b between corners c and d, which side of the sheet each corner's triangle faces
+    // (+1 / -1, from its winding), and the hold 0..1. A serial pass folds them all the same way, so the ridge is smooth.
+    struct FoldHinge {
+        uint32_t a, b, c, d;
+        float sideC, sideD, hold;
+    };
+    std::vector<FoldHinge> foldHinges_;
+    float foldStrength_ = 0.0f, foldDrive_ = 1.0f;
+    void pullFolds(); // after each substep's constraints
     // Every constraint (kind << 30 | index), grouped by colour: no two of a colour share a particle.
     std::vector<uint32_t> order_, colourOffset_;
     uint32_t serialBegin_ = 0;
