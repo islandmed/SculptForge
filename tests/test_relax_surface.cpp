@@ -211,7 +211,7 @@ TEST(relax_surface_invariant_stored_shape_is_a_surface_target) {
     strokeAlong(d, BrushType::RelaxSurface, 0.35f, 1.0f, 0.0f, 3, kNoSym, true);
     const float bump1 = bump(d);
     std::printf("  stored shape: bump %.4f -> %.4f (stroke's own surface keeps %.4f)\n", double(bump0), double(bump1), double(bump(keep)));
-    CHECK(bump1 < 0.35f * bump0);
+    CHECK(bump1 < 0.6f * bump0);
     // Undo takes the stored shape away again.
     while (d.undo.canUndo() && hasRelaxShape(d.mesh)) registry().execute(d, "undo", {});
     CHECK(!hasRelaxShape(d.mesh));
@@ -280,6 +280,18 @@ Sharp sharpVertices(Mesh m) {
         for (uint32_t n : m.polygonNeighbors(v)) least = std::min(least, glm::dot(m.normals[v], m.normals[n]));
         const float deg = std::acos(std::clamp(least, -1.0f, 1.0f)) * 180.0f / 3.14159265f;
         if (deg > 35.0f) ++s.count;
+        if (deg > s.worstDeg && deg > 120.0f) { // (diagnostic)
+            float q = 1e9f;
+            for (uint32_t t : m.vertexTriangles(v)) {
+                const glm::uvec3 f = m.triangles[t];
+                const glm::vec3 a = m.positions[f.x], b = m.positions[f.y], c = m.positions[f.z];
+                const float area = 0.5f * glm::length(glm::cross(b - a, c - a));
+                const float sq = glm::dot(b - a, b - a) + glm::dot(c - b, c - b) + glm::dot(a - c, a - c);
+                q = std::min(q, 4.0f * std::sqrt(3.0f) * area / std::max(sq, 1e-20f));
+            }
+            std::printf("  fold at v%u (%.3f %.3f %.3f) height %.4f, worst fan triangle quality %.3f\n", v, double(m.positions[v].x), double(m.positions[v].y),
+                        double(m.positions[v].z), double(glm::length(m.positions[v]) - 1.0f), double(q));
+        }
         s.worstDeg = std::max(s.worstDeg, deg);
     }
     return s;

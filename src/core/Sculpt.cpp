@@ -1939,7 +1939,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             const float reach = relaxToStored_ ? 1e18f : 2.0f * r;
             // (Against a stored shape the nearest point of a groove's far wall is a jump: each vertex finds its own, neighbours land on
             // different walls and the surface shreds. Only the stored triangles that face the way the vertex does count, and the pull
-            // is half an edge at most per dab: the surface goes back gradually, together.)
+            // is a fifth of an edge at most per dab: the surface goes back gradually, together.)
             // (the direction is the dab's own, one for every vertex of it: pulled along each vertex's normal the flanks of a bump
             // crowd together at the groove under it and fold, and a vertex left standing has a garbage normal of its own. The ring normal
             // stands in where the dab has none.)
@@ -1955,7 +1955,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 // (the height only: the slide is the sideways part, and a sideways pull toward the nearest point is what lets neighbours
                 // cross each other and fold)
                 glm::vec3 pull = dir * glm::dot(on - (x + slide), dir);
-                const float len = glm::length(pull), cap = 0.5f * edge;
+                const float len = glm::length(pull), cap = 0.2f * edge;
                 if (len > cap && len > 0.0f) pull *= cap / len;
                 d = slide + pull * k;
             } else {
