@@ -435,6 +435,16 @@ words_ok() {
     local ph
     ph=$(grep -Hn '{{[A-Z0-9_]*}}' docs/guide/whats-new.md CHANGELOG.md changes/*.md ${HIGHLIGHTS:+"$HIGHLIGHTS"} 2>/dev/null | head -5 || true)
     [ -z "$ph" ] || die "unfilled placeholders: $ph" "put the measured numbers in (or drop those lines), commit, push main"
+    # Every performance figure in the words must match the release's bench row (perfcheck.py --text). 0.14.7: "past 300 million triangles"
+    # in a What's New FIX line was found by the post-promote lockstep, a whole release too late: check it where the words are checked.
+    local pcf=$HOME/Work/.sf/perfcheck.py pwords pout
+    if [ -f "$pcf" ]; then
+        pwords=$(awk -v v="## Version $BASE" '$0==v{f=1;next} f&&/^## /{exit} f' docs/guide/whats-new.md)$'\n'
+        if [ -n "${HIGHLIGHTS:-}" ] && [ -f "$HIGHLIGHTS" ]; then pwords+=$(cat "$HIGHLIGHTS")
+        else pwords+=$(python3 tools/release/assemble_notes.py "$BASE" --highlights 2>/dev/null || true); fi
+        pout=$(printf '%s\n' "$pwords" | python3 -I "$pcf" --text - 2>&1) ||
+            die "perfcheck.py --text: What's New / highlights carry a figure no bench row backs: $(head -3 <<<"$pout" | cut -c1-200 | paste -sd'|')" "reword those lines (no figure, or the current bench row's), commit, push main, run again"
+    fi
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
 }

@@ -70,7 +70,8 @@ HAND_MAP = [
     ("src/app/Selection.cpp", "ui_selection_space ui_space_camera ui_mask_lasso ui_cut_tool"),
     ("src/app/SpaceCamera.h", "ui_space_camera ui_classic_feel ui_right_click_drag ui_right_click_menu ui_paint_intensity ui_selection_space"),
     ("src/app/*.cpp", "i18n_coverage"), ("src/*", "native_dialogs else_if_chains"),
-    ("scripts/check_else_if_chains.py", "else_if_chains else_if_chains_self_test"), ("tools/i18n/*", "i18n_coverage"),
+    ("scripts/check_else_if_chains.py", "else_if_chains else_if_chains_self_test"), ("scripts/check_py39.py", "py39_compat py39_compat_self_test"),
+("tools/i18n/*", "i18n_coverage"),
     ("tools/test/*", "test_impact test_affected test_areas"),
     ("tests/render_matrix/*", "ui_render_matrix"),
     ("tests/ui/data/*", ""),  # step 3 handles these
@@ -78,7 +79,8 @@ HAND_MAP = [
 # Public text is checked for third-party marks on every change: cheap, and the one check nobody may skip. stale_tree
 # (a branch on an old base reverting main's work, ~10 s) too: 11-11 qa-lean replay, 5 of its reds only ran because a
 # CMake edit made the run full.
-ALWAYS = ["marks", "stale_tree", "test_hook_guard", "test_hook_guard_self_test", "betas_paused", "betas_paused_self_test"]
+ALWAYS = ["marks", "stale_tree", "test_hook_guard", "test_hook_guard_self_test", "betas_paused", "betas_paused_self_test",
+          "py39_compat", "py39_compat_self_test"]  # retro 27: ~1 s; a 3.10 idiom in any tool fails the VFX/Rocky 9 jobs after the stage
 # The app's own sanity set, whenever the app program changed.
 SMOKE = ["ui_shell_layout", "ui_sculpt_basics", "ui_idle_redraw", "ui_release_smoke", "ui_render_matrix",
          "ui_mode_matrix_0of4", "ui_mode_matrix_1of4", "ui_mode_matrix_2of4", "ui_mode_matrix_3of4", "ui_monkey"]  # (every mode can be left; seeded user-action fuzz: UiTestModes.cpp)
