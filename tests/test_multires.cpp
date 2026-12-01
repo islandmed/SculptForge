@@ -729,6 +729,63 @@ TEST(multires_freeze_edit_unfreeze_keeps_the_detail) {
     CHECK(!run(d, "subdiv_unfreeze").ok); // nothing frozen
 }
 
+// The promise as geometric invariants on a dense curved mesh (a quad sphere at 110K triangles with a symmetric wave of
+// detail): after freeze and unfreeze no point is lost (non-finite) and nothing folds or flips against the surface the
+// levels give without the detail, the volume stays, and detail that was symmetric across x stays symmetric (base kept);
+// after a voxel remesh of the base the same holds against its own smooth levels, and no face turns inward.
+TEST(multires_freeze_unfreeze_invariants_dense_sphere) {
+    using namespace sf::geom;
+    const auto volume = [](const Mesh& m) {
+        double v = 0.0;
+        for (const glm::uvec3& f : m.triangles)
+            v += double(glm::dot(m.positions[f.x], glm::cross(m.positions[f.y], m.positions[f.z])));
+        return v / 6.0;
+    };
+    // The top level a base gets from `levels` - 1 smooth divides, without any detail (the surface Unfreeze projects from).
+    const auto smoothLevels = [](const Mesh& base, int levels) {
+        Document s = makeDoc(Mesh(base));
+        for (int i = 1; i < levels; ++i) run(s, "subdiv_divide");
+        return std::move(s.mesh);
+    };
+    Document d = makeDoc(makeQuadSphere(12));
+    for (int i = 0; i < 3; ++i) CHECK(run(d, "subdiv_divide").ok);
+    CHECK(d.mesh.triangleCount() > 100000);
+    for (glm::vec3& p : d.mesh.positions)
+        p += glm::normalize(p) * 0.008f * std::cos(30.0f * p.x) * std::sin(30.0f * p.y) * std::sin(30.0f * p.z);
+    d.mesh.recomputeAllNormals();
+    d.mesh.markAllDirty();
+    const Mesh before = subdivLevelMesh(d.mesh, 3);
+    const double v0 = volume(before);
+    const std::vector<uint32_t> mirror = mirrorMapX(before, 1e-4f);
+    CHECK(symmetryError(before, mirror) < 1e-4f);
+
+    CHECK(run(d, "subdiv_level", {{"level", 1.0}}).ok);
+    CHECK(run(d, "subdiv_freeze_detail").ok);
+    const Mesh smooth = smoothLevels(d.mesh, 4);
+    CHECK(run(d, "subdiv_unfreeze").ok);
+    CHECK(d.mesh.vertexCount() == smooth.vertexCount());
+    CHECK(nonFinite(d.mesh) == 0);
+    CHECK(flippedFaces(smooth.positions, d.mesh) == 0);
+    CHECK(foldedFaces(smooth.positions, d.mesh) == 0);
+    CHECK(std::abs(volumeChange(v0, volume(d.mesh))) < 0.002);
+    std::printf("  base kept: symmetry %.6f, volume %+.4f%%\n", symmetryError(d.mesh, mirrorMapX(d.mesh, 1e-4f)),
+                100.0 * volumeChange(v0, volume(d.mesh)));
+    CHECK(symmetryError(d.mesh, mirrorMapX(d.mesh, 1e-4f)) < 2e-4f);
+
+    CHECK(run(d, "undo").ok);
+    CHECK(run(d, "remesh", {{"resolution", 60.0}}).ok);
+    const Mesh remeshed = d.mesh;
+    CHECK(run(d, "subdiv_unfreeze").ok);
+    const Mesh smoothRemeshed = smoothLevels(remeshed, subdivLevelCount(d.mesh));
+    CHECK(d.mesh.vertexCount() == smoothRemeshed.vertexCount());
+    CHECK(nonFinite(d.mesh) == 0);
+    CHECK(flippedFaces(smoothRemeshed.positions, d.mesh) == 0);
+    CHECK(foldedFaces(smoothRemeshed.positions, d.mesh) == 0);
+    CHECK(inwardFaces(d.mesh) == 0);
+    std::printf("  remeshed base: %s, volume %+.4f%%\n", subdivLevelText(d.mesh).c_str(), 100.0 * volumeChange(v0, volume(d.mesh)));
+    CHECK(std::abs(volumeChange(v0, volume(d.mesh))) < 0.005);
+}
+
 // Freeze from the level shown (the top here: what a remesh from the levels prompt sees), then the Part moved (a whole-Part
 // transform, which keeps its frame up to date): Unfreeze puts the detail back where the Part is now.
 TEST(multires_freeze_at_the_level_shown_follows_the_part) {
