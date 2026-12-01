@@ -23,6 +23,15 @@ on:
   schedule:
     - cron: '17 9 * * *' # daily on main: any change to the shared code that breaks the Android build shows the next day
   workflow_dispatch:
+    inputs:
+      verify_tag:
+        description: 'A release tag (vX.Y.Z) whose signed APKs get verified again: run on main only; writes the VERIFIED-SHA256SUMS release.sh trusts when its machine has no apksigner'
+        required: false
+        default: ''
+        type: string
+
+# (a verify_tag run shows its tag in the run list: scripts/release.sh finds that run by this title)
+run-name: ${{ inputs.verify_tag && format('Verify signed APKs of {0}', inputs.verify_tag) || '' }}
 
 permissions:
   contents: read
@@ -34,6 +43,7 @@ concurrency:
 jobs:
   apk:
     name: APK (${{ matrix.abi }})
+    if: inputs.verify_tag == '' # (a verify_tag run builds nothing)
     strategy:
       fail-fast: false
       matrix:
@@ -181,10 +191,65 @@ jobs:
         run: |
           # (apksigner verify --print-certs on every APK; fails unless the SHA-256 is the pin in scripts/android-cert.sha256)
           scripts/android-verify.sh signed/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record what was verified
+        shell: bash
+        run: |
+          # (this step is reached only when the step above passed: `shell: bash` is `bash -e -o pipefail`, and a failed step skips
+          # every later step. VERIFIED-SHA256SUMS is therefore the signing job's own record of "these exact bytes are signed with the
+          # pinned key": scripts/release.sh release_apk checks the downloaded APKs against it when its machine has no apksigner.)
+          cd signed
+          { sha256sum -- *.apk; printf 'cert %s\n' "$(tr -d ' :\n\r' < ../scripts/android-cert.sha256 | tr 'A-F' 'a-f')"; } > VERIFIED-SHA256SUMS
+          cat VERIFIED-SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sculptforge-android-release
-          path: signed/*.apk
+          path: |
+            signed/*.apk
+            signed/VERIFIED-SHA256SUMS
+          retention-days: 14
+
+  # The same record for a tag built before the manifest existed (v0.14.7, v0.14.8, v0.15.0): `gh workflow run android.yml --ref main
+  # -f verify_tag=vX.Y.Z` downloads that tag's signed APKs (the run of the tag's own commit, on the tag), runs scripts/android-verify.sh on
+  # them again and uploads the same VERIFIED-SHA256SUMS as the artifact sculptforge-android-verified-<tag>. No secret, no environment.
+  # scripts/release.sh accepts it only from a run on main whose job here succeeded.
+  verify-tag:
+    name: Verify the tag's signed APKs
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_tag != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TAG: ${{ inputs.verify_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the tag's signed APKs
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || { echo "not a release tag: $TAG"; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" -q .sha)
+          id=$(gh run list -R "$GITHUB_REPOSITORY" -w android.yml -e push -b "$TAG" -c "$sha" -s success -L 1 --json databaseId -q '.[0].databaseId')
+          [ -n "$id" ] || { echo "no successful android.yml run of $TAG ($sha)"; exit 1; }
+          echo "run $id of $TAG ($sha)"
+          gh run download "$id" -R "$GITHUB_REPOSITORY" -n sculptforge-android-release -D tagged
+      - name: Check the certificate
+        shell: bash
+        run: scripts/android-verify.sh tagged/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record what was verified
+        shell: bash
+        run: |
+          mkdir verified
+          cd tagged
+          { sha256sum -- *.apk; printf 'cert %s\n' "$(tr -d ' :\n\r' < ../scripts/android-cert.sha256 | tr 'A-F' 'a-f')"; } > ../verified/VERIFIED-SHA256SUMS
+          cat ../verified/VERIFIED-SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sculptforge-android-verified-${{ inputs.verify_tag }}
+          path: verified/VERIFIED-SHA256SUMS
           retention-days: 14
 
   # Every run that is not a `v*` tag proves the signing job did not start: no secret was ever offered to it.
