@@ -15,6 +15,14 @@ highlight: Face group brush: paint face groups straight onto the model
 highlight: Paint blend modes: Multiply, Screen, Overlay and more on the Paint brush
 highlight: 18 new primitives: gears, bevelled boxes, coils, stairs and more
 highlight: Quad Remesh fuses a kitbash in one click
+highlight: Touch gestures for undo, redo, fullscreen, brush Size and Intensity (requested by a member)
+highlight: Accumulate off, so a stroke never piles up over itself
+highlight: Paint face groups with a brush
+highlight: Glass, water and diamond Parts (requested by a member)
+highlight: Bind a key tapped twice (A then A) (requested by a member)
+highlight: Paint brush blend modes: Multiply, Screen, Overlay, Add and more
+highlight: Curves from edge loops, and Fit Smooth (requested by a member)
+highlight: See which faces From mask will take
 title: Glass, water and diamond
 line: Render > Materials > This Part makes a Part see-through, with an index of refraction that bends the scene behind it, like water, glass or diamond.
 action: guide:pbr-painting.md
@@ -46,6 +54,17 @@ action: guide:vertex-paint.md
 - **Voxel Remesh** with **Keep Masked** joins a finely detailed mask with an even strip at a low Resolution.
 - **Fixed**: Redo after undoing Make Boolean Mesh brings the Part back; a project saved on Smooth no longer hands Smooth's settings to the next brush; a generator command that exits with an error after writing its mesh is imported with a note.
 - **Downloads carry their version** in the file name.
+- **Curves, part 3**: **Tool > Geometry > Edges > Curve from Edges** makes a curve along the selected edges of the
+  model (an edge loop stays a closed loop, smooth where it meets itself), ready for Resample and Tube from curve;
+  **Tool > Tube > Fit Smooth** turns a polyline of many points into a smooth curve with as few points as it needs.
+  *Requested by a member*
+- **Tab over a shelf**: with the cursor over a shelf, <kbd>Tab</kbd> hides only that shelf; <kbd>Tab</kbd> anywhere
+  else still hides every shelf and tray, and <kbd>Tab</kbd> again brings back what it hid.
+- **Brush after Smooth**: a project saved on Smooth no longer hands Smooth's size, falloff and tip to the next brush
+  you pick.
+- **My generator command**: a command that exits with an error code after writing its mesh is imported with a note,
+  and a failure says the exit code and the last line it printed.
+- **Redo after undoing Make Boolean Mesh** brings the made Part back (it stayed gone before).
 
 ## Version 0.14.8
 
