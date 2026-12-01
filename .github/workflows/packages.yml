@@ -564,7 +564,7 @@ jobs:
         if: env.SIGN == 'true'
         id: sign-binaries
         continue-on-error: ${{ env.SIGN_TEST != 'true' }} # not approved in time: the unsigned exes ship (the test dry run fails instead)
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -630,7 +630,7 @@ jobs:
         if: env.SIGN == 'true' && steps.sign-binaries.outcome == 'success'
         id: sign-installer
         continue-on-error: ${{ env.SIGN_TEST != 'true' }} # not approved in time: the unsigned installer ships
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
