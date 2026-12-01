@@ -1985,6 +1985,10 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // Draw > Camera > Screencast keys: the preference, and how many entries are on screen.
+    if (name == "screencast_keys") return app_.uiPrefs_.screencastKeys ? 1.0 : 0.0;
+    if (name == "screencast_presses") return double(app_.screencast_.presses());
+    if (name == "screencast_entries") return double(app_.screencast_.shown(ImGui::GetTime()).size());
     // Draw > Camera > Corner gizmo (CornerGizmo.cpp): the widget shows (the preference, else by layout); what the corner
     // shows (0 hidden, 1 the axes, 2 the orientation widget); which corner and where the disc is; the dot under the
     // pointer; an eased camera turn running.
