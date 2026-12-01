@@ -739,7 +739,6 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
         }
     }
 
-
     Mesh merged = mergeMeshes({&kept, &rest});
     const uint32_t offset = uint32_t(kept.vertexCount());
     const size_t keptTris = kept.triangleCount();
@@ -859,34 +858,37 @@ void closeKept(const Mesh& source, std::vector<uint8_t>& keep, int rings) {
     }
 }
 
-
 // A mask a brush drew, or one Dynamic topology split and moved vertices of, holds in-between values that no longer follow
 // the surface they sit on: the 0.5 contour zigzags at the scale of the source's edges, and when those are much finer than
 // the new polygons the strip joining it to the new surface fans and folds along every zigzag. The in-between values are
-// smoothed over about one new polygon (a Laplacian pass per source edge squared, the 0 and 1 vertices held), the triangles
-// whose corners were in between are chosen again, and all others stay as they were. A mask with no in-between values (or a
-// source as coarse as the new surface) is unchanged. `keep` is only tidied when it is the mask's own (keepMaskedTriangles).
+// smoothed over about one new polygon (a Laplacian pass per squared ratio of the new edge to the source's, at most 150; the 0
+// and 1 vertices held), the triangles whose corners were in between are chosen again, and all others stay as they were. A mask
+// with no in-between values (or a source as coarse as the new surface) is unchanged. `keep` is only tidied when it is the
+// mask's own (keepMaskedTriangles).
 void tidyKeptEdge(const Mesh& source, std::vector<uint8_t>& keep, float newEdge) {
     const size_t nv = source.vertexCount(), nt = source.triangleCount();
     if (!source.hasMask() || source.mask.size() != nv || keep != keepMaskedTriangles(source)) return;
     const float srcEdge = typicalEdge(source);
     if (!(srcEdge > 0.0f) || !(newEdge > 2.0f * srcEdge)) return;
-    const int passes = std::min(400, int(std::lround((newEdge / srcEdge) * (newEdge / srcEdge) * 4.0f)));
+    const int passes = std::min(150, int(std::lround((newEdge / srcEdge) * (newEdge / srcEdge))));
     std::vector<uint32_t> soft;
     for (uint32_t v = 0; v < nv; ++v)
         if (source.mask[v] > 0.0f && source.mask[v] < 1.0f) soft.push_back(v);
     if (soft.empty() || passes < 2) return;
     std::vector<float> f = source.mask, next = source.mask;
-    for (int pass = 0; pass < passes; ++pass) {
-        for (uint32_t v : soft) {
-            float sum = 0.0f;
-            size_t n = 0;
-            for (uint32_t w : source.neighbors(v)) {
-                sum += f[w];
-                ++n;
+    for (int pass = 0; pass < passes; ++pass) { // (Jacobi: each pass reads `f` and writes `next`, so it splits over the vertices)
+        parallelFor(soft.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = soft[i];
+                float sum = 0.0f;
+                size_t n = 0;
+                for (uint32_t w : source.neighbors(v)) {
+                    sum += f[w];
+                    ++n;
+                }
+                next[v] = n ? sum / float(n) : f[v];
             }
-            next[v] = n ? sum / float(n) : f[v];
-        }
+        });
         for (uint32_t v : soft) f[v] = next[v];
     }
     std::vector<uint8_t> inBetween(nv, 0);
