@@ -718,7 +718,7 @@ TubeShape App::tubeStrokeShape(const TubeDrag& d) const {
 void App::updateTubeCarvePreview() {
     const TubeDrag& d = tubeDrag_;
     const bool on = tubeSubtract_ && !tubeCurve_ && drag_ == Drag::Tube && d.drawing && d.samples.size() >= 2 &&
-                    doc_.activePartInfo().id != 0;
+                    doc_.activePartInfo().id != 0 && doc_.mesh.triangleCount() <= kTubeCarvePreviewTriangles; // (a denser Part: the trail only)
     if (!on) {
         if (!tubeCarve_) return;
         if (tubeCarve_->job.valid() && tubeCarve_->job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {

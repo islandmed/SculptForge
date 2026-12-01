@@ -884,6 +884,12 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
         error = "Tube: the active Part has no faces to carve";
         return false;
     }
+    if (target.triangleCount() > kTubeSubtractMaxTriangles) {
+        error = "Tube Subtract can't cut here: this Part has " + std::to_string(target.triangleCount()) +
+                " triangles, more than the " + std::to_string(kTubeSubtractMaxTriangles / 1000) +
+                "k it carves without stalling the window. Draw the tube as a new Part and use the Parts list's Subtract, or reduce the Part first";
+        return false;
+    }
     // The tube in the Part's own space (the Part may be moved, turned or scaled in the scene).
     TubeShape local = shape;
     if (placement != glm::mat4(1.0f)) {
@@ -920,7 +926,12 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
     options.voxelFallback = false;
     std::string why;
     if (!booleanExact(a, tube, BooleanOp::Subtract, out, why, options)) {
-        if (why.rfind("Boolean: ", 0) == 0) why.erase(0, 9);
+        if (why.find("isn't closed") != std::string::npos)
+            why = "this Part isn't closed (it has open borders or edges shared by more than two faces)";
+        else if (why.find("runs through itself") != std::string::npos)
+            why = "the tube crosses itself, or the Part does, where they meet";
+        else if (why.rfind("Boolean: ", 0) == 0)
+            why.erase(0, 9);
         error = "Tube Subtract can't cut here: " + why + ". It needs a closed Part and a stroke that doesn't cross itself (close the Part's holes first, or draw the tube as a new Part)";
         return false;
     }

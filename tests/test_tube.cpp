@@ -1714,3 +1714,14 @@ TEST(nightly_tube_subtract_bench) {
         CHECK(ok && r.ok);
     }
 }
+
+TEST(tube_subtract_refuses_a_part_over_the_triangle_budget_and_says_so_first) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(320, 2.0f); // 1.23M triangles: over kTubeSubtractMaxTriangles
+    CHECK(doc.mesh.triangleCount() > kTubeSubtractMaxTriangles);
+    const size_t tris = doc.mesh.triangleCount();
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.5,1,0 0.5,1,0")}, {"radius", 0.1}, {"subtract", true}});
+    CHECK(!res.ok && res.message.rfind("Tube Subtract can't cut here: this Part has", 0) == 0);
+    CHECK(doc.mesh.triangleCount() == tris);
+}
