@@ -2890,7 +2890,7 @@ void drawNavigationSection(App& app) {
     }
     ImGui::Spacing();
     ImGui::TextDisabled("%s", tr("View keys"));
-    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset",
+    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset", "view.fly",
                                             "view.orbit_left", "view.orbit_right", "view.orbit_up", "view.orbit_down",
                                             "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                                             "view.zoom_in", "view.zoom_out"};

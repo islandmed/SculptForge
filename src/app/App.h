@@ -1809,6 +1809,18 @@ private:
     void resetNavigationBindings();          // Preferences > Navigation > Navigation defaults
     SDL_Keycode navHoldKey_ = SDLK_UNKNOWN;
     int navHoldMove_ = -1;
+    // Fly navigation (FlyNav.cpp, FlyNav.h): the Fly action turns the mouse and W A S D Q E into a flight through the scene
+    // (perspective only); the view keeps its orbit target underneath, so orbiting after it turns about where it looks.
+    void setFly(bool on);                           // the action (a toggle; held longer than a tap: the key's release ends it)
+    void updateFly(float dt);                       // once a frame: the held keys move the view
+    bool flyKeyEvent(const SDL_KeyboardEvent& k);   // dispatchEvent: true when flying took the key
+    bool flyWheel(float steps);                     // the wheel sets the speed while flying
+    bool flying() const { return flying_; }
+    bool flying_ = false;
+    float flySpeed_ = 0.6f;                         // view distances per second (kFlySpeedDefault); the wheel changes it
+    Uint64 flyStartNs_ = 0;
+    SDL_Keycode flyChordKey_ = SDLK_UNKNOWN;        // the key that started it, for hold-to-fly
+    unsigned flyKeys_ = 0;                          // the held W A S D Q E, as bits (physical keys: any layout)
     bool autoRemeshDue_ = false;                    // a stroke stretched the surface: remesh once nothing waits
     size_t lastStrokeStretched_ = 0;                // the last stroke's stretched edges (UI tests: stroke_stretched)
     std::set<std::pair<uint32_t, int>> remeshSkipNoted_; // (Part id, reason) already told why a remesh was skipped

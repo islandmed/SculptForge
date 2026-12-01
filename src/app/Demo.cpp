@@ -355,8 +355,11 @@ void Demo::mouseMotion(float x, float y, SDL_MouseID which) {
     e.motion.which = which;
     e.motion.x = x;
     e.motion.y = y;
-    e.motion.xrel = mouseSteps_ || which == SDL_PEN_MOUSEID ? x - mouse_.x : 0.0f;
-    e.motion.yrel = mouseSteps_ || which == SDL_PEN_MOUSEID ? y - mouse_.y : 0.0f;
+    // (While flying the pointer is captured: only `mouse_by` is the mouse turning the view; the glides onto a button or a
+    // model that other steps make carry no steps, as a real flight's pointer can't be moved there.)
+    const bool steps = (mouseSteps_ && (!app_.flying() || mouseLook_)) || which == SDL_PEN_MOUSEID;
+    e.motion.xrel = steps ? x - mouse_.x : 0.0f;
+    e.motion.yrel = steps ? y - mouse_.y : 0.0f;
     e.motion.state = buttonDown_ ? SDL_BUTTON_LMASK : 0;
     mouse_ = ImVec2(x, y);
     app_.handleEvent(e);

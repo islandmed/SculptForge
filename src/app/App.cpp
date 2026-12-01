@@ -5,6 +5,7 @@
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
+#include "app/FlyNav.h"
 #include "app/App.h"
 #include "ai/Http.h"
 #include "app/Python.h"
@@ -757,6 +758,7 @@ int App::runUiTest(int w, int h, int fps) {
         updateCameraAspect();
         updateSpaceMouse(dt);
         updateKeyNav(dt);
+        updateFly(dt);
         if (osModsEachFrame_) syncModifiersFromOs();
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
@@ -1121,6 +1123,7 @@ bool App::wantsFrames(double now) const {
            backgroundBusy() || playingLayer_ >= 0 || faceTakePlaying_ ||
            timelapseBusy() || hardwareCalibrating() || // both render a step per frame: they stop when the frames do
            keyNavMoving() || // a held pan or zoom key sends no events after its first repeat
+           flying_ || // Fly navigation: a held W A S D Q E key sends no events either (FlyNav.cpp)
            actions_.sequenceWaiting() || // a first key waiting for its second, then for its own action (Actions.cpp)
            spaceMouseMoving() || // a held SpaceMouse cap sends no events, but the view keeps moving (SpaceMouse.cpp)
            perf_.framesStill < 10 || // the view just moved: Fast Navigation's full-quality frame comes after it stops
@@ -1579,6 +1582,7 @@ int App::run() {
         // spaceMouseMoving() is true and a loop that waits for events when idle must keep drawing.
         updateSpaceMouse(dt);
         updateKeyNav(dt); // the held pan and zoom keys (runUiTest calls it too)
+        updateFly(dt);    // Fly navigation's held keys (the same)
         if (osModsEachFrame_) syncModifiersFromOs(); // a modifier's key-up the system took (OsModifiers.h)
         touchTick(); // a finger's press that waited for a second finger long enough goes through
 
@@ -2102,6 +2106,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         spaceHeld_ = selectSpace_ = false; // Space let go in another window never reaches us
         quickRemeshDragKey_ = SDLK_UNKNOWN; // (the same for the Quick Remesh drag key)
         navHoldKey_ = SDLK_UNKNOWN, navHoldMove_ = -1; // (and a Hold to orbit / pan / zoom key)
+        setFly(false); // (a flight ends with the window's focus: its keys' releases won't come here)
         break;
 #ifdef __ANDROID__
     case SDL_EVENT_WINDOW_RESIZED: // rotation, split screen, a free-form window: the geometry the touches map onto changed
@@ -2150,6 +2155,10 @@ void App::dispatchEvent(const SDL_Event& event) {
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         actions_.flushSequence(); // a click is not the second key: the first key runs alone before it
+        if (flying_) { // a click lands the flight (it neither sculpts nor orbits)
+            setFly(false);
+            break;
+        }
         lastInputPen_ = e.button.which == SDL_PEN_MOUSEID;
         // Strokes and navigation start only on the canvas, never on the shell around it.
         // (Nor under a floating window the pointer only now reached: ImGui's hover is a frame behind, #161.)
@@ -2182,6 +2191,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         // (Not the scroll a trackpad sends during a pinch or twist: Touch.cpp zooms for that.)
         ++penDiag_.wheel;
         if (penInProximity_) ++penDiag_.wheelPenInRange;
+        if (flyWheel(e.wheel.y)) break; // (flying: the wheel is the speed)
         if (uiPrefs_.splitView && drag_ == Drag::None && !io.WantCaptureMouse) { // (the wheel zooms the pane under the pointer)
             const int pane = splitPaneAt(e.wheel.mouse_x, e.wheel.mouse_y);
             if (pane >= 0) splitActivate(pane);
@@ -2200,6 +2210,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         }
         if (!isModifierKey(e.key.key) && std::none_of(keysDown_.begin(), keysDown_.end(), [&](const auto& k) { return k.first == e.key.key; }))
             keysDown_.emplace_back(e.key.key, e.key.mod);
+        if (flyKeyEvent(e.key)) break; // W A S D Q E, Esc and Enter while flying (FlyNav.cpp)
         if (e.key.key == SDLK_SPACE && drag_ == Drag::Select && !io.WantTextInput) { // #214: slide the shape
             selectSpace_ = true; // (before the camera and the QuickMenu: Space mid-drag is only for this)
             break;
@@ -2219,6 +2230,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         break;
     case SDL_EVENT_KEY_UP:
         actions_.keyUp(e.key.key); // (a two-key shortcut's waiting key let go)
+        flyKeyEvent(e.key);        // (a flight's key let go; a held Fly key ends it)
         std::erase_if(keysDown_, [&](const auto& k) { return k.first == e.key.key; });
         if (isModifierKey(e.key.key)) keysDown_.clear(); // Ctrl let go: a Ctrl chord's key stops (it must be pressed again)
         if (e.key.key == SDLK_SPACE) spaceHeld_ = selectSpace_ = false;
@@ -2563,6 +2575,11 @@ bool App::blenderNavigationDown(Uint8 button) {
 }
 
 void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
+    if (flying_) { // the mouse turns the view about the eye (Preferences > Input > Mouse orbit speed scales it)
+        flyLook(camera_, dx * clampMouseOrbitSpeed(uiPrefs_.mouseOrbitSpeed), dy * clampMouseOrbitSpeed(uiPrefs_.mouseOrbitSpeed));
+        activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 0.25);
+        return;
+    }
     if (holdingPointer_) { // (after a held press: it moves as it did once the stroke before is done)
         heldPointer_.push_back({HeldPointer::Move, x, y, dx, dy, 0, fromPen, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
         mouseX_ = x;

@@ -648,6 +648,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Controller.cpp
     src/app/Touch.cpp
     src/app/Input.cpp
+    src/app/FlyNav.cpp
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/render/GL.cpp
@@ -1470,6 +1471,8 @@ if(SCULPTFORGE_BUILD_TESTS)
       get_filename_component(name ${script} NAME_WE)
       sculptforge_ui_test(${name} ${name})
     endforeach()
+    sculptforge_ui_test(fly_nav_1440 fly_nav --size 1440x900) # Fly navigation: the flight's status line
+    sculptforge_ui_test(fly_nav_2880 fly_nav --size 2880x1800)
     sculptforge_ui_test(hover_rings_hook_off_1440 hover_rings_hook_off --size 1440x900) # the rings with the item hook off
     sculptforge_ui_test(hover_rings_hook_off_2880 hover_rings_hook_off --size 2880x1800)
     sculptforge_ui_test(launch_appeal_shots_1440 launch_appeal_shots --size 1440x900) # the launch appeal's look, a/b/c
