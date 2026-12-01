@@ -1110,6 +1110,20 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         doc_.setMesh(std::move(m), "Benchmark");
         // SF_BENCH_GLASS=1 (bench.sh with SHA_ENV): the scene is one glass Part (core/PartGlass.h), to read what glass costs a frame.
         if (const char* g = std::getenv("SF_BENCH_GLASS"); g && std::string(g) == "1") doc_.activePartInfo().glass = glassFromPreset(GlassPreset::Glass);
+        // SF_BENCH_PLACED_LIGHTS=N (1..4, bench.sh with SHA_ENV): N placed lights (Point, Spot, Point, Spot; the first casts
+        // shadows), to read what they cost a frame against the same build without them.
+        if (const char* pl = std::getenv("SF_BENCH_PLACED_LIGHTS"); pl && std::atoi(pl) > 0) {
+            const AABB b = sceneBounds();
+            const glm::vec3 c = b.valid() ? b.center() : glm::vec3(0.0f);
+            const float d = b.valid() ? glm::length(b.extent()) : 2.0f;
+            renderSettings_.lights.clear();
+            for (int i = 0; i < std::min(std::atoi(pl), kMaxViewLights); ++i) {
+                ViewLight l = placedLightPreset(i % 2 ? ViewLight::Kind::Spot : ViewLight::Kind::Point, c, d,
+                                                glm::vec3(i < 2 ? 1.0f : -1.0f, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1));
+                l.shadows = i == 0;
+                renderSettings_.lights.push_back(l);
+            }
+        }
         r.buildSeconds = nowSeconds() - t0;
         p.buildStart = t0;
         r.vramFreeBeforeKb = vramBefore;
