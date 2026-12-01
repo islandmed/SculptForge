@@ -1659,3 +1659,16 @@ TEST(tube_subtract_symmetry_x_carves_both_copies_exactly) {
     CHECK(std::abs(cx / w) < 1e-3);
     CHECK(doc.undo.undo(doc.mesh, doc.bvh) && std::abs(meshVolume(doc.mesh) - before) < 1e-6);
 }
+
+TEST(tube_subtract_refuses_an_open_part_without_remeshing_it) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makePlane(24, 2.0f); // open: an exact cut can't run, and a voxel rebuild would throw the Part's triangles away
+    const Mesh before = doc.mesh;
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.5,0,0 0,0,0 1.5,0,0")}, {"radius", 0.1},
+                                                           {"subtract", true}});
+    CHECK(!res.ok);
+    CHECK(res.message.rfind("Tube Subtract can't cut here", 0) == 0); // (the reason comes first: the status line is short)
+    CHECK(doc.mesh.positions == before.positions && doc.mesh.triangles == before.triangles);
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangles == before.triangles); // no step was added
+}

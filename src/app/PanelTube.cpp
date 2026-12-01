@@ -750,7 +750,7 @@ void App::updateTubeCarvePreview() {
         std::pair<uint64_t, std::shared_ptr<Mesh>> r{stroke, nullptr};
         auto out = std::make_shared<Mesh>();
         std::string error;
-        if (!tubeCarveMesh(*target, placement, s, *out, error, nullptr, 96)) return r; // (a quick voxel fallback)
+        if (!tubeCarveMesh(*target, placement, s, *out, error)) return r; // (can't cut: nothing shown, the release says why)
         out->topologyDirty = true;
         r.second = std::move(out);
         return r;

@@ -18,7 +18,6 @@
 
 #include "core/Json.h"
 #include "core/Mesh.h"
-#include "core/MeshBoolean.h"
 
 #include <string>
 #include <vector>
@@ -120,10 +119,9 @@ CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const s
 // a stroke over a surface cuts a groove as deep as the tube's radius, and one that runs through cuts a channel. The tube is
 // swept with even edges near the Part's own, in the Part's space (its place in the scene is allowed for), and the faces the
 // cut leaves get a face group of their own. One undo step; the result is a plain mesh (a Tube Part's own tube is baked).
-// `error` / the message say when it can't (a curve, subdivision levels, a micro level or sculpt layers on the Part, or an
-// empty result). The Part's mask, hidden faces and creases don't carry over (a boolean makes a plain mesh).
-bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error,
-                   BooleanInfo* info = nullptr, int voxelResolution = 256);
+// Exact only (no voxel remesh): `error` / the message say when it can't (a curve, subdivision levels, a micro level or sculpt
+// layers on the Part, a Part that isn't closed, a stroke that crosses itself, or an empty result), and the Part is left as it was. The Part's mask, hidden faces and creases don't carry over (a boolean makes a plain mesh).
+bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error);
 CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited = nullptr);
 // True when `mesh` is still the tube its Mesh::tube sweeps (not moved, sculpted or otherwise changed since): a
 // tube is only re-swept from its points then, so nothing done to it afterwards is lost silently.

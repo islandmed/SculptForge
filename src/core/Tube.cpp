@@ -867,8 +867,7 @@ Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles) {
 namespace {
 
 // One tube (no mirror copy) carved out of `target`.
-bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error,
-              BooleanInfo* info, int voxelResolution) {
+bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error) {
     if (const std::string err = tubeValidate(shape); !err.empty()) {
         error = "Tube: " + err;
         return false;
@@ -916,10 +915,13 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
     for (uint32_t g : a.facegroups) top = std::max(top, g);
     tube.facegroups.assign(tube.triangleCount(), a.facegroups.empty() ? 1u : top + 1); // what the cut leaves: its own group
     if (a.facegroups.empty()) a.facegroups.assign(a.triangleCount(), 0u);
+    // Exact only: the voxel fallback would remesh the whole Part (flat facets, every triangle lost) from one stroke.
     BooleanOptions options;
-    options.voxelResolution = voxelResolution;
-    if (!booleanMeshes(a, tube, BooleanOp::Subtract, out, error, options, info)) {
-        error = "Tube: " + error;
+    options.voxelFallback = false;
+    std::string why;
+    if (!booleanExact(a, tube, BooleanOp::Subtract, out, why, options)) {
+        if (why.rfind("Boolean: ", 0) == 0) why.erase(0, 9);
+        error = "Tube Subtract can't cut here: " + why + ". It needs a closed Part and a stroke that doesn't cross itself (close the Part's holes first, or draw the tube as a new Part)";
         return false;
     }
     return true;
@@ -927,9 +929,8 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
 
 } // namespace
 
-bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error,
-                   BooleanInfo* info, int voxelResolution) {
-    if (!shape.mirrorX) return carveOne(target, placement, shape, out, error, info, voxelResolution);
+bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error) {
+    if (!shape.mirrorX) return carveOne(target, placement, shape, out, error);
     // Symmetry X: the two copies cross at x = 0 (one mesh of them would run through itself), so each is carved in turn.
     TubeShape first = shape;
     first.mirrorX = false;
@@ -938,31 +939,22 @@ bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeSha
         xmax = std::max(xmax, std::abs(p.position.x));
         rmax = std::max(rmax, p.radius);
     }
-    if (!(xmax > 1e-4f * rmax)) return carveOne(target, placement, first, out, error, info, voxelResolution);
+    if (!(xmax > 1e-4f * rmax)) return carveOne(target, placement, first, out, error);
     Mesh half;
-    BooleanInfo a, b;
-    if (!carveOne(target, placement, first, half, error, &a, voxelResolution)) return false;
-    if (!carveOne(half, placement, tubeMirrored(first), out, error, &b, voxelResolution)) return false;
-    if (info) {
-        *info = b;
-        info->voxel = a.voxel || b.voxel;
-        if (a.voxel && !b.voxel) info->exactError = a.exactError;
-    }
-    return true;
+    return carveOne(target, placement, first, half, error) && carveOne(half, placement, tubeMirrored(first), out, error);
 }
 
 CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited) {
     Mesh out;
     std::string error;
-    BooleanInfo info;
     const bool wasTube = !doc.mesh.tube.empty();
-    if (!tubeCarveMesh(doc.mesh, doc.activePartInfo().transform, shape, out, error, &info)) return {false, error};
+    if (!tubeCarveMesh(doc.mesh, doc.activePartInfo().transform, shape, out, error)) return {false, error};
     const size_t triangles = out.triangleCount();
     out.topologyDirty = true;
     doc.replaceMeshUndoable(std::move(out), "Tube Subtract");
     if (edited) *edited = doc.activePart;
     return {true, "Tube subtracted from \"" + doc.activePartInfo().name + "\": " + std::to_string(triangles) + " triangles" +
-                      (info.voxel ? " (voxel: " + info.exactError + ")" : "") + (wasTube ? " (that Part's own tube is baked now)" : "")};
+                      (wasTube ? " (that Part's own tube is baked now)" : "")};
 }
 
 CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const std::string& name, int* edited, bool select) {
