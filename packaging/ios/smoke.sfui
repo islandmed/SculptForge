@@ -16,3 +16,10 @@ shot 03-strokes
 key ctrl+z
 wait 0.3
 shot 04-undo
+# Help > User Guide opens with its chapters (the iPad's embedded guide has no membership page: no link may lead to one).
+key shift+f1
+wait 0.5
+expect_value guide_open == 1
+expect_value guide_load_failed == 0
+expect_value guide_chapters >= 40
+shot 05-guide

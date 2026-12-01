@@ -5,6 +5,8 @@ run new_sphere subdivisions=3
 click "Help##palette.help"
 click "User Guide##help.guide"
 expect_value guide_open == 1
+expect_value guide_load_failed == 0
+expect_value guide_chapters >= 40
 expect_guide index.md
 expect_text SculptForge User Guide
 shot contents

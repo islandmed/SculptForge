@@ -578,6 +578,43 @@ Target splitTarget(std::string_view target) {
     return t;
 }
 
+std::string withoutLinksTo(std::string_view markdown, std::string_view file) {
+    std::vector<std::string_view> lines;
+    for (size_t at = 0; at <= markdown.size();) {
+        size_t nl = markdown.find('\n', at);
+        if (nl == std::string_view::npos) nl = markdown.size();
+        lines.push_back(markdown.substr(at, nl - at));
+        at = nl + 1;
+    }
+    const std::string link = "(" + std::string(file), action = "guide:" + std::string(file);
+    auto mentions = [&](std::string_view l) { return l.find(link) != std::string_view::npos || l.find(action) != std::string_view::npos; };
+    auto listItem = [](std::string_view l) {
+        if (l.rfind("- ", 0) == 0 || l.rfind("* ", 0) == 0) return true;
+        size_t d = 0;
+        while (d < l.size() && l[d] >= '0' && l[d] <= '9') ++d;
+        return d > 0 && l.compare(d, 2, ". ") == 0;
+    };
+    std::vector<bool> drop(lines.size(), false);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (!mentions(lines[i])) continue;
+        if (listItem(lines[i]) || lines[i].rfind("action:", 0) == 0) {
+            drop[i] = true;
+            continue;
+        }
+        size_t a = i, b = i; // the paragraph: the lines around it up to blank lines
+        while (a > 0 && !lines[a - 1].empty()) --a;
+        while (b + 1 < lines.size() && !lines[b + 1].empty()) ++b;
+        for (size_t k = a; k <= b; ++k) drop[k] = true;
+    }
+    std::string out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (drop[i]) continue;
+        out.append(lines[i]);
+        if (i + 1 < lines.size()) out += '\n';
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // Book
 // ---------------------------------------------------------------------------

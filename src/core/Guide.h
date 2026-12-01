@@ -78,6 +78,11 @@ struct Target {
 };
 Target splitTarget(std::string_view target);
 
+// The Markdown of a page with every mention of another page taken out, for a build that does not carry that page (the iPad
+// has no membership page: cmake/EmbedGuide.cmake). A list item or an `action:` line that links to FILE ("support.md",
+// "support.md#x", "guide:support.md") goes alone; any other line goes with the rest of its paragraph.
+std::string withoutLinksTo(std::string_view markdown, std::string_view file);
+
 // ---------------------------------------------------------------------------
 
 struct Chapter {

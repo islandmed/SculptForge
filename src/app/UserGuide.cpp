@@ -87,7 +87,18 @@ std::string guideDir() {
     return dir && *dir ? std::string(dir) : std::string();
 }
 
+bool readGuideFileRaw(const std::string& name, std::string& out);
+
+// The guide a build shows: without the membership page (the iPad's embedded guide has none: cmake/EmbedGuide.cmake), no page
+// links to it either, so the table of contents and the chapters all open.
 bool readGuideFile(const std::string& name, std::string& out) {
+    if (!readGuideFileRaw(name, out)) return false;
+    if (!kInAppMembership && name.size() > 3 && name.compare(name.size() - 3, 3, ".md") == 0)
+        out = guide::withoutLinksTo(out, "support.md");
+    return true;
+}
+
+bool readGuideFileRaw(const std::string& name, std::string& out) {
     if (name.find("..") != std::string::npos) return false;
     if (const std::string dir = guideDir(); !dir.empty()) {
         std::ifstream f(fsPath(dir) / fsPath(name), std::ios::binary);

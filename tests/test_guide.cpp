@@ -191,6 +191,36 @@ TEST(guide_book_and_search) {
     CHECK(!broken.load(loadBroken, nullptr, err) && err.find("glossary.md") != std::string::npos);
 }
 
+// A build without a page (the iPad has no membership page) shows a guide nothing in links to it.
+TEST(guide_without_links_to_a_page) {
+    const std::string index = "# Guide\n\n## Start\n\n1. [Welcome](welcome.md)\n2. [Support and membership](support.md)\n";
+    const std::string welcome = "# Welcome\n\nSculptForge is free.\nMembers get early builds, see\n[Support](support.md#x).\n\n"
+                                "- [The interface](interface.md)\n- [Support and membership](support.md)\n\nLast words.\n";
+    const std::string news = "```features\ntitle: A\naction: guide:interface.md\ntitle: Member key\naction: guide:support.md\n```\n";
+    CHECK(withoutLinksTo(index, "support.md") == "# Guide\n\n## Start\n\n1. [Welcome](welcome.md)\n");
+    CHECK(withoutLinksTo(welcome, "support.md") ==
+          "# Welcome\n\n\n- [The interface](interface.md)\n\nLast words.\n");
+    CHECK(withoutLinksTo(news, "support.md") == "```features\ntitle: A\naction: guide:interface.md\ntitle: Member key\n```\n");
+    CHECK(withoutLinksTo("no links here\n", "support.md") == "no links here\n");
+    // The table of contents then loads with the page missing (what Help > User Guide did on the iPad: "Chapter ... not found").
+    static const std::string kIndex = index, kWelcome = welcome;
+    auto load = [](const std::string& file, std::string& text, void* filtered) {
+        const bool f = *static_cast<bool*>(filtered);
+        if (file == "index.md") text = f ? withoutLinksTo(kIndex, "support.md") : kIndex;
+        else if (file == "welcome.md") text = f ? withoutLinksTo(kWelcome, "support.md") : kWelcome;
+        else if (file == "interface.md") text = "# The interface\n\nPanels.\n";
+        else return false; // (no support.md)
+        return true;
+    };
+    bool filtered = true;
+    Book book;
+    std::string err;
+    CHECK(book.load(load, &filtered, err) && book.chapters().size() == 1);
+    filtered = false;
+    Book unfiltered;
+    CHECK(!unfiltered.load(load, &filtered, err) && err.find("support.md") != std::string::npos);
+}
+
 // What's New as data (core/WhatsNew.h): the ```features block, and the newest three versions in full with the older
 // ones folded into groups, so each release slides the window.
 TEST(guide_whats_new_features) {
