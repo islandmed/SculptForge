@@ -2226,6 +2226,7 @@ double Demo::query(const std::string& name, bool& known) const {
         }
         return -1.0;
     }
+    if (name == "panel_end_hidden") return double(app_.panelEndHidden_); // the last item of a panel in a window of its own, px below its visible area
     if (name == "detached_panels") return double(app_.panelWindows_.size()); // in windows of their own (PanelWindows.cpp)
     if (name == "floor_grid") return app_.renderSettings_.floorGrid ? 1.0 : 0.0;
     if (name == "floor_height") return double(app_.renderSettings_.floorHeight); // (the visible Parts' lowest point)

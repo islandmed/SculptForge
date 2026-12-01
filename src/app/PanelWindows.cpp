@@ -19,6 +19,7 @@
 
 #include <IconsLucide.h>
 #include <imgui_impl_opengl3.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
@@ -394,6 +395,13 @@ void App::drawPanelWindows(bool force) {
         if (panelWindows_[i].window) drawPanelWindow(panelWindows_[i]);
 }
 
+// How much of the body's last item (the last section header) lies below the window's visible area: 0 once the window is
+// scrolled to its end. UI tests read it as panel_end_hidden.
+void App::notePanelEndHidden() {
+    const ImGuiWindow* win = ImGui::GetCurrentWindow();
+    panelEndHidden_ = std::max(0.0f, ImGui::GetItemRectMax().y - win->InnerClipRect.Max.y);
+}
+
 void App::drawPanelWindow(PanelWindow& p) {
     // The User Guide and Controls hide while closed and show again when opened (F1, Help), on their monitor.
     const bool visible = p.id == "guide" ? guide_.isOpen() : p.id == "controls" ? showHelp_ : true;
@@ -469,6 +477,7 @@ void App::drawPanelWindow(PanelWindow& p) {
             Demo::pushScope(def->name);
             if (def->scope) Demo::pushScope(def->scope);
             drawPaletteBody(def->id);
+            notePanelEndHidden();
             if (def->scope) Demo::popScope();
             Demo::popScope();
         }
@@ -536,14 +545,18 @@ void App::drawFloatingPanels() {
         const PaletteDef* def = paletteOfPanel(id);
         if (!def) continue;
         const CanvasRect c = canvasRect();
-        ImGui::SetNextWindowSize(ImVec2(320.0f * s, 480.0f * s), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowPos(ImVec2(c.x + c.w - 340.0f * s, c.y + 20.0f * s), ImGuiCond_FirstUseEver);
+        // (Inside the main window, bottom edge too: a body running past it would show its last header cut.)
+        const float top = c.y + 20.0f * s;
+        ImGui::SetNextWindowSize(ImVec2(320.0f * s, std::min(480.0f * s, std::max(160.0f * s, c.y + c.h - top - 8.0f * s))),
+                                 ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2(c.x + c.w - 340.0f * s, top), ImGuiCond_FirstUseEver);
         bool open = true;
         const std::string title = panelTitle(id) + "###float." + id;
         if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_NoCollapse)) {
             Demo::pushScope(def->name);
             if (def->scope) Demo::pushScope(def->scope);
             drawPaletteBody(def->id);
+            notePanelEndHidden();
             if (def->scope) Demo::popScope();
             Demo::popScope();
         }

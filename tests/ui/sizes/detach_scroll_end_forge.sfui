@@ -1,0 +1,14 @@
+# The same in the Streamlined layout, where the Tool palette lives in a tray: its window of its own (a real one, as
+# detach_panel_scroll_bar drives it) scrolls to its very end with the bar dragged down, and no pixel of the last header is
+# below the visible area (panel_end_hidden). The artist-qa nit of 12-01 was a half-cut last header at 200 %.
+# CMake: ui_detach_scroll_end_forge_1440 at 100 %, ui_detach_scroll_end_forge_2880 at 200 %.
+logical_width 1440
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=3
+panel_drag_bar palette.tool mouse
+expect_value panel_scroll_max > 100
+expect_value panel_scroll_y > 100
+expect_value panel_end_hidden == 0
+shot end-closed
+panel_drag_bar palette.tool close
+expect_value detached_panels == 0

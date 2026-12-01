@@ -2080,6 +2080,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Panels in windows of their own (Founding Member #1's request), for the look review at 1440 px, 100 % and 200 %.
     sculptforge_ui_test(detach_panels_1440 sizes/detach_panels --size 1440x900)
     sculptforge_ui_test(detach_panels_1440_200 sizes/detach_panels --size 2880x1800)
+    # A detached palette scrolls to its very end, Classic and Streamlined (tests/ui/sizes/detach_scroll_end_*.sfui).
+    foreach(look classic forge)
+      sculptforge_ui_test(detach_scroll_end_${look}_1440 sizes/detach_scroll_end_${look} --size 1440x900)
+      sculptforge_ui_test(detach_scroll_end_${look}_2880 sizes/detach_scroll_end_${look} --size 2880x1800)
+    endforeach()
     # No two items share an ID (tpqz.draw, 0.14.5): the recipe editor beside the brush panel, and every palette and floating panel.
     sculptforge_ui_test(brush_recipe_ids_1440 sizes/brush_recipe_ids --size 1440x900)
     sculptforge_ui_test(brush_recipe_ids_1440_200 sizes/brush_recipe_ids --size 2880x1800)

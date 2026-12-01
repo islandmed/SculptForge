@@ -2667,6 +2667,8 @@ private:
     bool panelsDirty_ = false;       // a panel needs a frame (hover in it), the main window doesn't
     bool benchPanels_ = false;       // SF_BENCH_PANELS: panel windows offscreen too (bench.sh A/B)
     PanelWindow* panelHost_ = nullptr; // drawing inside this panel window's ImGui context now
+    void notePanelEndHidden();
+    float panelEndHidden_ = 0.0f;      // px of the last item of the last panel body drawn that lie below its visible area (UI tests)
     enum class PanelEvent { None, PanelOnly, Main }; // not a panel's / redraw the panel only / the main window too
     PanelEvent panelWindowEvent(const SDL_Event& e);
     PanelWindow* findPanel(std::string_view id);

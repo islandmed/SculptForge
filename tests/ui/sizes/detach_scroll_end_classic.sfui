@@ -1,0 +1,28 @@
+# A palette in a window of its own scrolls to its very end (artist-qa 12-01: at 200 % the detached Tool window's last section
+# header sat half cut and the wheel couldn't bring it in). Floating offscreen, as detach_panels is. After a wheel to the end, no
+# pixel of the last header is below the visible area (panel_end_hidden); again with the last section open, then closed.
+# CMake: ui_detach_scroll_end_classic_1440 at 100 %, ui_detach_scroll_end_classic_2880 at 200 %.
+logical_width 1440
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Tool##palette.tool"
+wait 0.3
+click "Tool/##detach"
+wait 0.5
+expect_value detached_panels == 1
+expect_value panel_end_hidden > 0               # (the measure is live: the window shows the top, the last header is below it)
+wheel_item "Append" 0 -400
+wait 0.4
+shot end-closed
+expect_value panel_end_hidden == 0
+click "Viewport Look##tool.display"
+wait 0.4
+wheel_item "Viewport Look##tool.display" 0 -400
+wait 0.4
+shot end-open
+expect_value panel_end_hidden == 0
+click "Viewport Look##tool.display"
+wait 0.4
+wheel_item "Viewport Look##tool.display" 0 -400
+wait 0.4
+expect_value panel_end_hidden == 0
