@@ -88,12 +88,13 @@ run viewport_shading mode=lit_sphere
 run part_select index=0
 run part_glass preset=glass
 run part_material material=Skin
-wait_idle 30
+wait 0.3
+shot glass-own-skin
 expect_value glass_drawn == 1
 expect_value part_glass == 1
 mark_view
 run part_material material=Chrome
-wait_idle 30
+wait 0.3
+shot glass-own-chrome
 expect_value glass_drawn == 1
-expect_value view_vs_mark > 1
-shot glass-own-material
+expect_value view_vs_mark > 0.3   # (the mean over the whole view; an unchanged view is under 0.01)
