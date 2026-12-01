@@ -13,7 +13,7 @@ the def runs, not a syntax error, so compiling the file for 3.9 does not see it 
   1. syntax newer than 3.9 (ast.parse feature_version 3.9: match, except*, ...);
   2. `X | Y` in an annotation Python evaluates (a def's arguments and return, a class or module level `x: T = v`) in a file
      without `from __future__ import annotations`; and `X | None` / `None | X` anywhere (a union written as a value);
-  3. a few library names newer than 3.9 (tomllib, itertools.pairwise, zip(strict=), dataclass(slots=/kw_only=), StrEnum,
+  3. a few library names newer than 3.9: a short DENYLIST of known traps, not a compatibility proof (a name it does not list passes) (tomllib, itertools.pairwise, zip(strict=), dataclass(slots=/kw_only=), StrEnum,
      typing.Self / TypeAlias / ParamSpec / ..., datetime.UTC, int.bit_count).
 A file that must not run on 3.9 is listed in EXCLUDED with the reason. Exit 0 ok, 1 refused, 2 usage error.
 """
@@ -48,22 +48,22 @@ def is_union(n):
 
 
 def evaluated_annotations(tree):
-    """The annotation nodes Python evaluates when the def / class / module body runs (not a def's local `x: T`)."""
+    """The annotation nodes Python evaluates when the def / class / module body runs: every def's arguments and return (a def
+    nested in a function runs when that function is called), and `x: T` at module or class level (not a function's local one)."""
     out = []
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = n.args
+            out += [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
+            if n.returns is not None:
+                out.append(n.returns)
 
     def walk(body):
         for st in body:
-            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                a = st.args
-                for arg in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg]:
-                    if arg is not None and arg.annotation is not None:
-                        out.append(arg.annotation)
-                if st.returns is not None:
-                    out.append(st.returns)
+            if isinstance(st, ast.AnnAssign):
+                out.append(st.annotation)
             elif isinstance(st, ast.ClassDef):
                 walk(st.body)
-            elif isinstance(st, ast.AnnAssign):
-                out.append(st.annotation)
             elif isinstance(st, (ast.If, ast.For, ast.While, ast.With, ast.AsyncWith, ast.AsyncFor)):
                 walk(st.body); walk(getattr(st, "orelse", []))
             elif isinstance(st, ast.Try):
@@ -187,7 +187,8 @@ def self_test():
         ("def f(a: str | None): pass\n", 1),
         ("def f() -> int | str: pass\n", 1),
         ("class C:\n    y: int | None = None\n", 1),
-        ("def f():\n    x: int | None = None\n    return 1\n", 0),  # a local annotation is never evaluated
+        ("def f():\n    x: int | None = None\n    return 1\n", 0),
+        ("def f():\n    def g(a: int | None = None): pass\n", 1),  # a nested def's annotations run when f is called  # a local annotation is never evaluated
         ("import typing\nx: typing.Optional[int] = None\ndef g(a: list[int] | None = None): pass\n", 1),
         ("isinstance(x, int | None)\n", 1),
         ("match x:\n    case 1: pass\n", 1),
