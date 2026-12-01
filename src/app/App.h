@@ -793,6 +793,10 @@ private:
     const whatsnew::Version* whatsNewVersion() const; // what the popup shows (UI tests), null when closed
     int whatsNewMore() const;       // improvements past the cards (UI tests)
     bool whatsNewScrolled() const;  // the cards scrolled (UI tests)
+    float whatsNewButtonContrast() const; // lowest contrast of a Try it / Read more label on its fill (UI tests)
+    float whatsNewOverflow() const;       // logical px anything ran past the window or into Close (UI tests)
+    int whatsNewPictures() const;         // cards showing a picture (UI tests)
+    int whatsNewPicturesMissing() const;  // cards that name a picture that did not load (UI tests)
     bool whatsNewNote() const;      // its footer's membership line is showing (UI tests)
     bool whatsNewEvent(const SDL_Event& e);           // input while it's open goes to it
     void drawWhatsNew();

@@ -86,6 +86,10 @@ inline const ImVec4& edge(Role r) { return roleEdge[int(r)]; }
 inline const ImVec4& ink(Role r) { return roleInk[int(r)]; }
 // `c`, moved towards `toward` only as far as it takes to reach `ratio` (WCAG contrast) on `bg`.
 ImVec4 readableOn(const ImVec4& c, const ImVec4& bg, const ImVec4& toward, float ratio);
+// WCAG contrast ratio of two colours, and the label colour (near-black or white) that reads best on both fills `a` and `b`
+// (a button and its hover): textOnAccent is white in some looks, which is 2:1 on the SculptForge orange.
+float contrastRatio(const ImVec4& a, const ImVec4& b);
+ImVec4 textOnFills(const ImVec4& a, const ImVec4& b);
 const char* roleIcon(Role r); // Lucide: lightbulb, graduation cap, sparkles, triangle alert, octagon alert
 
 inline ImU32 u32(const ImVec4& c, float alpha = 1.0f) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }

@@ -1798,6 +1798,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;
     if (name == "whats_new_more") return double(app_.whatsNewMore());
+    if (name == "whats_new_button_contrast") return double(app_.whatsNewButtonContrast());
+    if (name == "whats_new_overflow") return double(app_.whatsNewOverflow());
+    if (name == "whats_new_pictures") return double(app_.whatsNewPictures());
+    if (name == "whats_new_pictures_missing") return double(app_.whatsNewPicturesMissing());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
     if (name == "whats_new_contents") return double(app_.guide_.whatsNewContents().size());
     if (name == "whats_new_expanded") return double(app_.guide_.whatsNewExpanded());
