@@ -792,6 +792,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         lap(frameMs[2]);
@@ -1026,6 +1027,7 @@ int App::runRecording() {
         drawUi();
         demo_->drawOverlay();
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1596,6 +1598,7 @@ int App::run() {
         drawUi();
         drawHardwareProfileOverlay();
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();

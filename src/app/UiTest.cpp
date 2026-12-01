@@ -1800,6 +1800,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_more") return double(app_.whatsNewMore());
     if (name == "whats_new_button_contrast") return double(app_.whatsNewButtonContrast());
     if (name == "whats_new_overflow") return double(app_.whatsNewOverflow());
+    if (name == "whats_new_lost_frames") return double(app_.whatsNewLostFrames());
+    if (name == "whats_new_hidden_frames") return double(app_.whatsNewHiddenFrames());
     if (name == "whats_new_pictures") return double(app_.whatsNewPictures());
     if (name == "whats_new_pictures_missing") return double(app_.whatsNewPicturesMissing());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
@@ -2657,7 +2659,7 @@ enum class StepVerb { None,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
-    Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
+    Orbit, Camera, Zoom, HideUi, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
@@ -2709,7 +2711,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"release", StepVerb::Release},
         {"orbit", StepVerb::Orbit},
         {"camera", StepVerb::Camera},
-        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi},
+        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi}, {"close_popups", StepVerb::ClosePopups},
         {"camera_distance", StepVerb::CameraDistance},
         {"brush_size", StepVerb::BrushSize},
         {"facegroup_pick", StepVerb::FaceGroupPick},
@@ -4096,6 +4098,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         run([this, on = num(1, 1) != 0.0] { app_.hideUi_ = on; });
         wait(0.1f);
         break;
+    }
+    case StepVerb::ClosePopups: { // close_popups: every open pop-up closed as ImGui does for a focus change (an open window draws it again)
+        run([] {
+            ImGui::ClosePopupToLevel(0, false);
+            ImGui::FocusWindow(nullptr);
+        });
+        break; // (no wait: the next step sees the very next frame, where ImGui hides the pop-up)
     }
     case StepVerb::CameraDistance: { // camera_distance D: the camera this far from its target (extreme zoom)
         if (!need(1)) return false;
