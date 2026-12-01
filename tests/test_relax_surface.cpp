@@ -297,9 +297,10 @@ TEST(relax_surface_invariant_stored_shape_over_a_groove_does_not_shred) {
         for (int i = 0; i < 4; ++i) strokeAlong(d, BrushType::RelaxSurface, 0.2f, 0.5f, 0.0f, 1, kNoSym, stored);
         return sharpVertices(d.mesh);
     };
-    const Sharp off = run(false), on = run(true);
-    std::printf("  stored shape over a groove: vertices > 35 deg off their neighbours %zu (worst %.0f) with the stored shape, %zu (worst %.0f) without\n",
-                on.count, double(on.worstDeg), off.count, double(off.worstDeg));
-    CHECK(on.count <= off.count + off.count / 4 + 5);
-    CHECK(on.worstDeg < std::max(90.0f, off.worstDeg + 25.0f));
+    const Sharp off = run(false), on = run(true), groove = sharpVertices(grooved().mesh);
+    std::printf("  stored shape over a groove: vertices > 35 deg off their neighbours %zu (worst %.0f) with the stored shape, %zu (worst %.0f) without; the groove alone %zu (worst %.0f)\n",
+                on.count, double(on.worstDeg), off.count, double(off.worstDeg), groove.count, double(groove.worstDeg));
+    // (the groove's own cusp is as sharp as the stored shape it is pulled back toward: the pull may bring that back, not more)
+    CHECK(on.count <= std::max(off.count, groove.count) + 10);
+    CHECK(on.worstDeg <= std::max(off.worstDeg, groove.worstDeg) + 10.0f);
 }
