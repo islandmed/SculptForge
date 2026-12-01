@@ -2527,7 +2527,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 p = ImGui::GetItemRectMin();
         if (hovered) dl->AddRectFilled(p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(close ? theme::danger : theme::frameHover));
-        centredText(dl, nullptr, p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(hovered && close ? theme::textOnAccent : theme::textDim),
+        centredText(dl, nullptr, p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(hovered && close ? theme::labelOnFill(theme::danger) : theme::textDim),
                     close ? ICON_LC_X : ICON_LC_MINUS);
         if (close) {
             if (clicked) requestQuit();
