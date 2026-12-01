@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 
@@ -180,4 +181,59 @@ TEST(orient_winding_reports_nothing_left_on_a_manifold_mesh) {
     Mesh ok = scattered(makeIcosphere(2), 4);
     CHECK(orientWinding(ok, &left) > 0 && left == 0);
     CHECK(orientWinding(ok, &left) == 0 && left == 0); // (and a second pass: untouched, nothing left)
+}
+
+namespace {
+
+// A closed shell (radius 10) with `pieces` small closed pieces inside it, wound inward when `inverted`.
+Mesh hullWithPieces(int shellSub, int pieces, bool inverted, bool inside = true) {
+    Mesh m = makeIcosphere(shellSub);
+    for (glm::vec3& p : m.positions) p *= 10.0f;
+    Mesh small = makeIcosphere(0);
+    if (inverted)
+        for (auto& t : small.triangles) std::swap(t.y, t.z);
+    for (int i = 0; i < pieces; ++i) {
+        // a spiral of points inside the hull, none touching another piece
+        const float a = float(i) * 2.399963f, r = 7.0f * std::sqrt(float(i + 1) / float(pieces + 1));
+        const glm::vec3 at = inside ? glm::vec3(r * std::cos(a), r * std::sin(a), 6.0f * std::cos(float(i) * 0.7f))
+                                    : glm::vec3(r * std::cos(a) + 30.0f, r * std::sin(a), 0.0f); // (clear of the hull)
+        const uint32_t base = uint32_t(m.positions.size());
+        for (const glm::vec3& p : small.positions) m.positions.push_back(p * 0.1f + at);
+        for (const auto& t : small.triangles) m.triangles.push_back({t.x + base, t.y + base, t.z + base});
+    }
+    m.rebuildTopology();
+    return m;
+}
+
+} // namespace
+
+TEST(orient_winding_turns_inverted_loose_pieces_outward_but_not_those_inside_a_hull) {
+    // Loose pieces wound inward are turned out; ones inside a closed hull keep their winding (an eye in a head, a wall of a hollow).
+    Mesh inside = hullWithPieces(3, 50, true, true);
+    size_t n = 0;
+    OrientInfo in;
+    CHECK(orientWinding(inside, &n, &in) == 0 && !in.nestSkipped);
+    Mesh m = hullWithPieces(3, 50, true, false);
+    size_t left = 0;
+    OrientInfo info;
+    CHECK(orientWinding(m, &left, &info) == 50 * 20); // each piece turned, the hull (outward) kept
+    CHECK(!info.nestSkipped && left == 0 && flipped(m) == 0);
+}
+
+TEST(orient_winding_many_inverted_pieces_in_a_hull_stays_bounded) {
+    // 10,000 inverted pieces in a 82k-triangle hull is ~8e8 ray tests unbounded; the budget stops the containment step
+    // and says so, and the import stays in seconds (about 1 s here; the limit is for slow CI machines).
+    Mesh m = hullWithPieces(6, 10000, true);
+    const auto start = std::chrono::steady_clock::now();
+    size_t left = 0;
+    OrientInfo info;
+    orientWinding(m, &left, &info);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    CHECK(info.nestSkipped);
+    CHECK(seconds < 20.0);
+    // Consistent pieces never pay for the containment test at all.
+    Mesh ok = hullWithPieces(6, 10000, false);
+    const auto start2 = std::chrono::steady_clock::now();
+    CHECK(orientWinding(ok, &left, &info) == 0 && !info.nestSkipped);
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start2).count() < 10.0);
 }

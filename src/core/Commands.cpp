@@ -162,13 +162,16 @@ void fileUnitsToMetres(Mesh& m, double perMetre) {
 // Parts). Returns the triangles turned.
 struct WindingFixed {
     size_t turned = 0, left = 0; // turned to face outward; still against their neighbours (can't be wound one way)
+    bool nestSkipped = false;    // too many closed pieces to check which way out each faces
 };
 WindingFixed orientImportedObjects(std::vector<MeshObject>& objects) {
     WindingFixed r;
     for (auto& o : objects) {
         size_t left = 0;
-        r.turned += orientWinding(o.mesh, &left);
+        OrientInfo info;
+        r.turned += orientWinding(o.mesh, &left, &info);
         r.left += left;
+        r.nestSkipped |= info.nestSkipped;
     }
     return r;
 }
@@ -188,6 +191,7 @@ std::string turnedText(const WindingFixed& w) {
     if (w.left)
         s += "; " + withCommas(w.left) + (w.left == 1 ? " is" : " are") +
              " still against " + (w.left == 1 ? "its" : "their") + " neighbours (a twisted or non-manifold piece): Find Problems lists them";
+    if (w.nestSkipped) s += "; there were too many closed pieces to check which way each faces out";
     return s;
 }
 

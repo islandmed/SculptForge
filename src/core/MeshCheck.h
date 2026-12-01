@@ -68,7 +68,11 @@ MeshReport checkMesh(const Mesh& mesh);
 // Returns false (and leaves `out` alone) when there was nothing to fix.
 bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed);
 
-// How many triangles Find Problems > Flipped triangles > Fix would turn (the Flipped count of checkMesh, alone).
+// Budgets (see orientWinding): meshes over kOrientFullPassLimit triangles, containment work kOrientNestWork.
+inline constexpr size_t kOrientFullPassLimit = 8000000;
+inline constexpr size_t kOrientNestWork = 80000000;
+// How many triangles Find Problems > Flipped triangles > Fix would turn (the Flipped count of checkMesh, alone, with the
+// containment step bounded as below: closed pieces wound inward in a huge scene may not be counted).
 size_t countFlipped(const Mesh& mesh);
 // "N flipped triangles show as pits, not holes: Find Problems > Flipped triangles > Fix turns the ones it can" ("" for 0): what Fill
 // Holes and Find Problems add when the pits someone sees are triangles wound the wrong way (Fill Holes can't close those).
@@ -78,7 +82,15 @@ std::string flippedHint(size_t flipped);
 // closed piece faces outward, as Find Problems > Flipped > Fix does; nothing is welded or deleted. Returns how many
 // triangles were turned (0: the mesh is untouched). `left` (optional) gets how many still disagree with their neighbours
 // afterwards: pieces that can't be wound one way (a twisted band, non-manifold edges), which Find Problems lists too.
-size_t orientWinding(Mesh& mesh, size_t* left = nullptr);
+// Import costs (about 0.2 us per triangle on the floor tier): a mesh over kOrientFullPassLimit triangles is only checked
+// by one parallel pass (hasSameWayNeighbours) and left alone when nothing disagrees; the closed-piece containment test
+// stops at kOrientNestWork box checks and ray tests (`nestSkipped`: pieces still keep their majority winding, but one
+// wound inward inside a hull may not be turned outward); the `left` recount is skipped on a mesh that big.
+struct OrientInfo {
+    bool quick = false;       // a huge consistent mesh: nothing was done
+    bool nestSkipped = false; // the containment budget ran out
+};
+size_t orientWinding(Mesh& mesh, size_t* left = nullptr, OrientInfo* info = nullptr);
 
 // Fix all: every issue but holes, in passes until a re-check finds none (a fix can make another issue: a collapse
 // can leave a duplicate or a fin, loosening a fin opens holes), at most kMaxFixPasses; a pass that leaves no fewer

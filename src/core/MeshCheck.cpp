@@ -9,6 +9,7 @@
 #include "core/Uv.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <mutex>
 #include <numeric>
@@ -88,7 +89,13 @@ bool crossesX(const Mesh& mesh, const glm::uvec3& tri, const glm::dvec3& o) {
 
 // Which triangles to flip so each piece is wound one way (its majority), and closed pieces face outward. A closed
 // piece inside another keeps its majority either way: a hollow's wall faces into the hollow, an eye in a head out.
-std::vector<uint8_t> flipsNeeded(const Mesh& mesh, size_t& count) {
+// `nestWork` (null: unlimited): a budget of box checks and ray tests for the containment step below; past it the
+// remaining closed pieces keep their majority winding (not turned by their volume) and `nestSkipped` says so.
+struct NestBudget {
+    size_t work = SIZE_MAX;
+    bool skipped = false;
+};
+std::vector<uint8_t> flipsNeeded(const Mesh& mesh, size_t& count, NestBudget* budget = nullptr) {
     const size_t nt = mesh.triangleCount();
     std::vector<uint8_t> flip(nt, 0), seen(nt, 0);
     std::vector<uint32_t> around;
@@ -141,23 +148,32 @@ std::vector<uint8_t> flipsNeeded(const Mesh& mesh, size_t& count) {
         pieces.push_back(std::move(pc));
     }
     // A closed piece is turned the right way out only when it isn't inside another (an even number of closed pieces
-    // round it: a solid inside a hollow counts as outside). Only pieces whose box holds it can be round it.
+    // round it: a solid inside a hollow counts as outside). Only a piece wound inward (volume < 0) can change by it, so
+    // the others never pay for the test; only pieces whose box holds it can be round it.
+    size_t work = 0;
+    const size_t limit = budget ? budget->work : SIZE_MAX;
     for (Piece& pc : pieces) {
-        if (!pc.closed) continue;
+        if (!pc.closed || pc.volume >= 0.0) continue;
+        if (work > limit) {
+            budget->skipped = true;
+            break;
+        }
         const glm::uvec3 tri = mesh.triangles[pc.tris[0]];
         const glm::dvec3 at = (glm::dvec3(mesh.positions[tri.x]) + glm::dvec3(mesh.positions[tri.y]) +
                                glm::dvec3(mesh.positions[tri.z])) / 3.0;
         const glm::vec3 p(at);
         size_t depth = 0;
+        work += pieces.size();
         for (const Piece& other : pieces) {
             if (&other == &pc || !other.closed || glm::any(glm::lessThan(p, other.box.min)) ||
                 glm::any(glm::greaterThan(p, other.box.max)))
                 continue;
             size_t crossings = 0;
             for (uint32_t t : other.tris) crossings += crossesX(mesh, mesh.triangles[t], at);
+            work += other.tris.size();
             depth += crossings % 2;
         }
-        if (depth % 2 == 0 && pc.volume < 0.0) pc.invert = !pc.invert;
+        if (depth % 2 == 0) pc.invert = !pc.invert;
     }
     for (const Piece& pc : pieces)
         for (uint32_t t : pc.tris) {
@@ -678,7 +694,9 @@ size_t withoutHoles(const MeshReport& r) { return r.total() - r.count[int(MeshIs
 
 size_t countFlipped(const Mesh& mesh) {
     size_t n = 0;
-    if (mesh.triangleCount()) flipsNeeded(mesh, n);
+    NestBudget budget; // (a hint and a recount, not a check: bounded like the import)
+    budget.work = kOrientNestWork;
+    if (mesh.triangleCount()) flipsNeeded(mesh, n, &budget);
     return n;
 }
 
@@ -688,11 +706,46 @@ std::string flippedHint(size_t flipped) {
            ": Find Problems > Flipped triangles > Fix turns the ones it can";
 }
 
-size_t orientWinding(Mesh& mesh, size_t* left) {
+namespace {
+
+// Is any directed edge used by two triangles the same way (two neighbours wound against each other, or a repeated triangle)?
+// One parallel pass over the corners, no allocation: how a huge, already consistent mesh is told from a mixed one.
+bool hasSameWayNeighbours(const Mesh& mesh) {
+    std::atomic<bool> found{false};
+    parallelFor(mesh.triangleCount(), [&](size_t begin, size_t end) {
+        for (size_t t = begin; t < end && !found.load(std::memory_order_relaxed); ++t) {
+            const glm::uvec3 tri = mesh.triangles[t];
+            if (degenerate(tri)) continue;
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t a = tri[k], b = tri[(k + 1) % 3];
+                for (uint32_t u : mesh.vertexTriangles(a))
+                    if (u != t && runs(mesh.triangles[u], a, b) && !degenerate(mesh.triangles[u])) {
+                        found.store(true, std::memory_order_relaxed);
+                        return;
+                    }
+            }
+        }
+    });
+    return found.load();
+}
+
+} // namespace
+
+size_t orientWinding(Mesh& mesh, size_t* left, OrientInfo* info) {
     size_t turned = 0;
     if (left) *left = 0;
+    if (info) *info = {};
     if (mesh.triangleCount() == 0) return 0;
-    const std::vector<uint8_t> flip = flipsNeeded(mesh, turned);
+    // A huge mesh whose neighbours all agree is left alone (no pass over its pieces: a closed piece wound inside out
+    // in a consistent file isn't turned either, to keep the import under a couple of seconds per 28 M triangles).
+    if (mesh.triangleCount() > kOrientFullPassLimit && !hasSameWayNeighbours(mesh)) {
+        if (info) info->quick = true;
+        return 0;
+    }
+    NestBudget budget;
+    budget.work = kOrientNestWork;
+    const std::vector<uint8_t> flip = flipsNeeded(mesh, turned, &budget);
+    if (info) info->nestSkipped = budget.skipped;
     if (!turned) return 0;
     // In place (unlike rebuildTriangles): the vertices stay as the file had them (order, unused points, creases).
     // Corners (x, y, z) become (x, z, y): corner attributes follow, and an edge's value (crease, seam) moves with
@@ -713,7 +766,7 @@ size_t orientWinding(Mesh& mesh, size_t* left) {
     }
     mesh.rebuildTopology();
     mesh.recomputeAllNormals();
-    if (left) *left = countFlipped(mesh);
+    if (left && mesh.triangleCount() <= kOrientFullPassLimit) *left = countFlipped(mesh);
     return turned;
 }
 
