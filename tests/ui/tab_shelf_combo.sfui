@@ -1,0 +1,94 @@
+# Each shelf hides and shows on its own, in any combination (GH #169 follow-up): Tab over a shelf hides that shelf (the
+# others stay, even after one was hidden already), a tab on the canvas edge where it was brings that one back (click, or
+# Tab over it), Preferences > Saving & Layouts lists the four, and the layout keeps them over a restart. Over the canvas
+# Tab keeps its meaning. Both shell layouts; CMake also runs this at 1440 and 2880.
+run new_sphere subdivisions=3
+
+run ui_look look=classic layout=classic
+expect "Clay##brush.clay"
+expect "##drawsize"
+expect "Undo##edit.undo"
+expect_value shelves_hidden == 0
+
+# Three shelves, one after the other: top (1), bottom (8), right (4).
+hover "##drawsize"
+key tab
+expect_value shelves_hidden == 1
+hover "Clay##brush.clay"
+key tab
+expect_value shelves_hidden == 9
+hover "Undo##edit.undo"
+key tab
+expect_value shelves_hidden == 13
+expect_not "##drawsize"
+expect_not "Clay##brush.clay"
+expect_not "Undo##edit.undo"
+expect "##shelfhandle.top"
+expect "##shelfhandle.bottom"
+expect "##shelfhandle.right"
+expect_value shelves == 1
+shot three-shelves-hidden
+
+# One comes back, by its tab: the other two stay hidden.
+click "##shelfhandle.bottom"
+expect_value shelves_hidden == 5
+expect "Clay##brush.clay"
+expect_not "##drawsize"
+expect_not "##shelfhandle.bottom"
+shot bottom-shelf-back
+
+# Another by Tab over its tab.
+hover "##shelfhandle.top"
+key tab
+expect_value shelves_hidden == 4
+expect "##drawsize"
+expect "##shelfhandle.right"
+
+# The layout keeps it over a restart.
+wait_value ui_config == 1 5
+restart
+wait 0.2
+expect_value shelves_hidden == 4
+expect "##shelfhandle.right"
+
+# Preferences > Saving & Layouts lists the four shelves: the right one is off, the others on; tick it to show it.
+click "Preferences##palette.preferences"
+click "Saving & Layouts##preferences.config"
+expect "Right shelf##ui.shelf.right"
+click "Right shelf##ui.shelf.right"
+expect_value shelves_hidden == 0
+expect "Undo##edit.undo"
+click "Top shelf##ui.shelf.top"
+expect_value shelves_hidden == 1
+click "Top shelf##ui.shelf.top"
+expect_value shelves_hidden == 0
+key escape
+
+# Over the canvas Tab keeps its meaning: with one hidden it brings it back, with none it hides everything and back.
+hover "Clay##brush.clay"
+key tab
+expect_value shelves_hidden == 8
+hover_window 0.5 0.5
+key tab
+expect_value shelves_hidden == 0
+expect_value shelves == 1
+key tab
+expect_value shelves == 0
+expect_not "##shelfhandle.bottom"
+key tab
+expect_value shelves == 1
+expect "Clay##brush.clay"
+
+# The SculptForge layout: the same.
+run ui_look look=forge layout=sculptforge
+hover "Clay##brush.clay"
+key tab
+hover "##drawsize"
+key tab
+expect_value shelves_hidden == 9
+click "##shelfhandle.top"
+expect_value shelves_hidden == 8
+shot sculptforge-top-back
+hover_window 0.5 0.5
+key tab
+expect_value shelves_hidden == 0

@@ -195,6 +195,7 @@
     "uiScale": 1,
     "libraryAtStartup": true,
     "startupSplash": true,
+    "fixImportWinding": true,
     "libraryFolder": "",
     "cameraNotch": 0,
     "orbitLock": "free",
@@ -253,6 +254,12 @@
       "name": "classic",
       "scheme": "neutral",
       "matchOmarchy": false,
+      "custom": {
+        "enabled": false,
+        "accent": "#f0882e",
+        "panel": "#202020",
+        "text": "#d7d7d7"
+      },
       "phosphor": "green",
       "effects": false,
       "outlines": "subtle",

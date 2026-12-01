@@ -64,6 +64,7 @@
 #include "core/BrushLibrary.h"
 #include "core/Benchmark.h"
 #include "core/Decimate.h"
+#include "io/ObjIO.h"
 #include "core/ImageTo3D.h"
 #include "core/Project.h"
 #include "core/Script.h"
@@ -3737,6 +3738,11 @@ void App::runCommand(const std::string& name, const Args& args) {
             withUnit["unit"] = uiPrefs_.fileUnit;
         }
     }
+    // Preferences > Interface > Fix triangle winding on import (off: the file's windings stay as they are).
+    if ((name == "open" || name == "open_obj" || name == "part_append") && !uiPrefs_.fixImportWinding && !args.contains("keep_winding")) {
+        if (withUnit.empty()) withUnit = args;
+        withUnit["keep_winding"] = true;
+    }
     // Auto UV unwraps on a worker (seconds on big meshes): the frame never waits for it. A running macro keeps the
     // synchronous command, as its next steps read the UVs at once.
     // Image / text to 3D waits on a hosted model (seconds to minutes): the same, the window never freezes.
@@ -3811,7 +3817,7 @@ void App::queueFile(FileAction action, std::string path) {
     aiLinkPicked(path); // the user chose it: a connected AI tool may use it without asking (PanelAiLink.cpp)
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
-        action != FileAction::InsertSet &&
+        action != FileAction::InsertSet && action != FileAction::ViewFigure &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -3956,16 +3962,17 @@ void App::processPendingFiles() {
         switch (f.action) {
         case FileAction::OpenObj: openPath(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
-        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}}); break;
-        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}}); break;
+        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
+        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportLods:
-            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)}});
+            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)},
+                                       {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         case FileAction::SaveBrush: runCommand("brush_save", {{"path", f.path}}); break;
         case FileAction::LoadBrush: installBrushFile(f.path); break;
-        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}}); break;
+        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::SaveSplats: runCommand("splat_save", {{"path", f.path}}); break;
-        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}}); break; // one model per Part, no LODs
+        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break; // one model per Part, no LODs
         case FileAction::ExportUnreal: {
             auto p = std::filesystem::path(std::u8string(f.path.begin(), f.path.end()));
             auto folder = p.parent_path().u8string();
@@ -3974,7 +3981,8 @@ void App::processPendingFiles() {
                                          {"name", std::string(stem.begin(), stem.end())},
                                          {"height_cm", double(unrealHeightCm_)},
                                          {"lods", double(lodLevels_)},
-                                         {"ratio", double(lodRatio_)}});
+                                         {"ratio", double(lodRatio_)},
+                                         {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         }
         case FileAction::SaveProject: saveProjectTo(f.path); break;
@@ -3995,6 +4003,13 @@ void App::processPendingFiles() {
                       ": drag on the model to place it. Esc or a brush stops.";
             break;
         case FileAction::InsertSet: chooseInsertSet(f.path); break; // Insert on the model > Set (PanelParts.cpp)
+        case FileAction::ViewFigure: { // Draw > Camera > View Figure > Choose OBJ...
+            Mesh picked;
+            std::string error;
+            if (loadObj(f.path, picked, error)) setViewFigureFromMesh(picked);
+            else status_ = "View Figure: " + (error.empty() ? std::string("that file could not be read") : error);
+            break;
+        }
         case FileAction::Count: break;
         }
     }
@@ -4022,6 +4037,8 @@ void App::syncScene() {
     lastDisplayed_ = &shown;
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
+    updateTubeCarvePreview();
+    Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4043,6 +4060,7 @@ void App::syncScene() {
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.
@@ -4059,6 +4077,11 @@ void App::syncScene() {
                 scene.back().model = places[k] * source.model; // (moves with the Part while the Gizmo drags it)
             }
         }
+    }
+    if (tubeCarve) {
+        scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
@@ -4190,6 +4213,7 @@ void App::drawUi() {
         drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+        drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
@@ -4428,6 +4452,7 @@ void App::sendToUnreal() {
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;
     o.ratio = lodRatio_;
+    o.activeOnly = uiPrefs_.exportActivePartOnly;
     o.folder = (std::filesystem::temp_directory_path() / "sculptforge_unreal").string();
     UnrealExportResult r;
     std::string err;
@@ -5665,12 +5690,69 @@ void App::drawAxisGizmo() {
     if (lockAxis >= 0) drawNavLockBadge(dl, c, discR, lockAxis, light);
 }
 
+std::string App::viewFigureFile() const { return configDir_.empty() ? std::string() : configDir_ + "view_figure.obj"; }
+
+bool App::viewFigureModelSaved() const {
+    const std::string f = viewFigureFile();
+    std::error_code ec;
+    return !f.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(f.begin(), f.end())), ec);
+}
+
+const Mesh& App::viewFigureMesh() {
+    // Built once per choice. A model that can't be read any more (its file was deleted) falls back to the head.
+    const int kind = uiPrefs_.viewFigureKind;
+    if (viewFigureBuilt_ != kind) {
+        Mesh m;
+        if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
+        else if (kind == int(ViewFigureKind::Model)) {
+            std::string error;
+            Mesh loaded;
+            if (loadObj(viewFigureFile(), loaded, error)) m = makeViewFigureFromMesh(loaded);
+        }
+        if (m.triangles.empty()) {
+            m = makeBenchHead(3000);
+        }
+        viewFigureMesh_ = std::move(m);
+        viewFigureBuilt_ = kind;
+    }
+    return viewFigureMesh_;
+}
+
+void App::setViewFigure(ViewFigureKind kind) {
+    uiPrefs_.viewFigureKind = int(kind);
+    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+}
+
+void App::setViewFigureFromMesh(const Mesh& source) {
+    // Fit it, keep the small copy in the user folder (the prefs name only the kind), then switch to it.
+    Mesh fit = makeViewFigureFromMesh(source);
+    if (fit.triangles.empty()) {
+        status_ = "View Figure: that model has no triangles to show";
+        return;
+    }
+    std::string error;
+    const std::string file = viewFigureFile();
+    if (file.empty() || !saveObj(file, fit, error)) {
+        status_ = "View Figure: the model could not be kept (" + (error.empty() ? std::string("no user folder") : error) + ")";
+        return;
+    }
+    viewFigureMesh_ = std::move(fit);
+    uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
+    viewFigureBuilt_ = uiPrefs_.viewFigureKind;
+    uiPrefs_.showViewFigure = true;
+}
+
+void App::chooseViewFigureFile() {
+    static const SDL_DialogFileFilter kObjFilters[] = {{"OBJ models", "obj"}, {"All files", "*"}};
+    sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::ViewFigure)], window_, kObjFilters, 2, nullptr, false);
+}
+
 void App::drawViewFigure() {
-    // A low-resolution copy of the benchmark's procedural head (our own formula, core/Benchmark.cpp), turned with
-    // the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
+    // A low-resolution figure (the benchmark's procedural head, our own formula, core/Benchmark.cpp, or the skull or
+    // the user's model: viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
     // click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
-    static const Mesh head = makeBenchHead(3000);
     static std::vector<std::pair<float, uint32_t>> order;
+    const Mesh& head = viewFigureMesh();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <cctype>
 #include <unordered_map>
 
@@ -46,13 +47,14 @@ constexpr float kFoldStep = 0.35f;
 
 // How much a Fold guide holds the hinge a-b (0..1): 1 on the curve and along it, falling off over `width`, and zero for
 // a hinge across the curve (the fold runs along the hinge, so only hinges parallel to it help).
-float foldHold(const std::vector<std::pair<glm::vec3, glm::vec3>>& segments, const glm::vec3& a, const glm::vec3& b,
-               float width) {
+float foldHold(const std::vector<std::pair<glm::vec3, glm::vec3>>& segments, std::span<const uint32_t> near, const glm::vec3& a,
+               const glm::vec3& b, float width) {
     const glm::vec3 mid = 0.5f * (a + b), edge = b - a;
     const float el = glm::length(edge);
     if (el < 1e-12f) return 0.0f;
     float best = width, along = 0.0f;
-    for (const auto& [u, v] : segments) {
+    for (uint32_t si : near) {
+        const auto& [u, v] = segments[si];
         const glm::vec3 d = v - u;
         const float l2 = glm::dot(d, d);
         const float t = std::clamp(glm::dot(mid - u, d) / l2, 0.0f, 1.0f);
@@ -60,8 +62,8 @@ float foldHold(const std::vector<std::pair<glm::vec3, glm::vec3>>& segments, con
         if (dist < best) best = dist, along = std::abs(glm::dot(edge, d)) / (el * std::sqrt(l2));
     }
     if (best >= width) return 0.0f;
-    const float near = 1.0f - best / width;
-    return near * near * (3.0f - 2.0f * near) * along * along;
+    const float closeness = 1.0f - best / width;
+    return closeness * closeness * (3.0f - 2.0f * closeness) * along * along;
 }
 
 enum Kind : uint32_t { kStretch = 0, kBend = 1, kSeam = 2 };
@@ -382,9 +384,28 @@ void ClothSim::buildConstraints(const ClothSetup& setup) {
         double sum = 0.0;
         for (const Edge& e : stretch_) sum += e.rest;
         if (!stretch_.empty()) width = std::max(width, kFoldCells * float(sum / double(stretch_.size())));
+        // The segments in a grid of cells one width across, each in every cell its box (a width wider) touches: a hinge looks
+        // at its own cell only (every hinge against every segment took seconds on 2000 segments over 180k triangles).
+        glm::vec3 lo(std::numeric_limits<float>::max());
+        for (const auto& [u, v] : segments) lo = glm::min(lo, glm::min(u, v));
+        lo -= width;
+        auto cellOf = [&](const glm::vec3& p) {
+            const glm::ivec3 c = glm::ivec3(glm::max(glm::floor((p - lo) / width), glm::vec3(0.0f)));
+            return (uint64_t(uint32_t(c.x) & 0x1FFFFF) << 42) | (uint64_t(uint32_t(c.y) & 0x1FFFFF) << 21) | uint64_t(uint32_t(c.z) & 0x1FFFFF);
+        };
+        std::unordered_map<uint64_t, std::vector<uint32_t>> grid;
+        for (uint32_t si = 0; si < segments.size(); ++si) {
+            const glm::vec3 b0 = glm::min(segments[si].first, segments[si].second) - width, b1 = glm::max(segments[si].first, segments[si].second) + width;
+            const glm::ivec3 c0 = glm::ivec3(glm::max(glm::floor((b0 - lo) / width), glm::vec3(0.0f))), c1 = glm::ivec3(glm::max(glm::floor((b1 - lo) / width), glm::vec3(0.0f)));
+            for (int x = c0.x; x <= c1.x; ++x)
+                for (int y = c0.y; y <= c1.y; ++y)
+                    for (int z = c0.z; z <= c1.z; ++z)
+                        grid[(uint64_t(uint32_t(x) & 0x1FFFFF) << 42) | (uint64_t(uint32_t(y) & 0x1FFFFF) << 21) | uint64_t(uint32_t(z) & 0x1FFFFF)].push_back(si);
+        }
         bendFold_.reserve(hinges.size());
         for (const HingeAt& h : hinges) {
-            const float hold = foldHold(segments, space[h.a], space[h.b], width);
+            const auto cell = grid.find(cellOf(0.5f * (space[h.a] + space[h.b])));
+            const float hold = cell == grid.end() ? 0.0f : foldHold(segments, cell->second, space[h.a], space[h.b], width);
             bendFold_.push_back(hold);
             if (hold > 0.0f) foldHinges_.push_back({h.a, h.b, h.c, h.d, h.sideC, h.sideD, hold});
         }

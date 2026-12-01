@@ -264,13 +264,14 @@ PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, floa
     return r;
 }
 
-Mesh mergedVisibleMesh(const Document& doc) {
+Mesh mergedVisibleMesh(const Document& doc, bool activeOnly) {
     if (doc.partCount() == 1 && !doc.parts[0].array.active()) return placedMesh(doc.mesh, doc.parts[0].transform);
+    const auto shown = [&](int i) { return activeOnly ? i == doc.activePart : doc.partCount() == 1 || doc.parts[size_t(i)].visible; };
     noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::deque<Mesh> placed;
     std::vector<const Mesh*> meshes;
     for (int i = 0; i < doc.partCount(); ++i)
-        if ((doc.partCount() == 1 || doc.parts[size_t(i)].visible) && doc.partMesh(i).triangleCount()) {
+        if (shown(i) && doc.partMesh(i).triangleCount()) {
             meshes.push_back(&partPlacedMesh(doc, i, placed.emplace_back()));
             // Its array's copies (core/PartArray.h) are written as the geometry they show.
             for (const glm::mat4& m : partArrayCopies(doc, i)) meshes.push_back(&placed.emplace_back(placedMesh(doc.partMesh(i), m)));
@@ -280,7 +281,7 @@ Mesh mergedVisibleMesh(const Document& doc) {
     return mergeMeshes(meshes);
 }
 
-std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances) {
+std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances, bool activeOnly) {
     noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::vector<MeshObjectRef> out;
     std::vector<const PartData*> data; // by object, for instanceOf
@@ -326,7 +327,7 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
         return out;
     }
     for (int i = 0; i < doc.partCount(); ++i)
-        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount()) {
+        if ((activeOnly ? i == doc.activePart : doc.parts[size_t(i)].visible) && doc.partMesh(i).triangleCount()) {
             add(i, doc.parts[size_t(i)].name);
             addCopies(i, doc.parts[size_t(i)].name);
         }
@@ -844,6 +845,7 @@ void registerPartCommands(CommandRegistry& reg) {
              {{"type", T::String, "'sphere' (default), 'cube', 'plane', 'cylinder', 'cone', 'torus', 'capsule', 'pipe', 'icosphere', 'quadsphere', or the shape pack: 'roundedbox', 'roundedcylinder', 'dome', 'bowl', 'egg', 'taperedbox', 'prism', 'star', 'gear', 'arch', 'stairs', 'ibeam', 'angle', 'channel', 'thread', 'coil', 'knot', 'link'.", false},
               {"path", T::String, "Model file to append instead of a primitive (.obj, .glb, .fbx, .ply, .stl, .usd...).", false},
               {"unit", T::String, "Unit of the numbers in an STL, OBJ or PLY file (mm, cm, m, in), as open's.", false},
+              {"keep_winding", T::Bool, "A model file: keep its triangle winding as it is (open's keep_winding).", false},
               {"name", T::String, "Name for the new Part.", false},
               {"size", T::Number, "Primitive size relative to the largest visible Part (0.05-2). Default 0.35.", false},
               {"low_poly", T::Bool, "The low-poly cage for Polygon mode (12 segments, 1 ring, fan caps; a 1-cell cube) instead of the dense sculpting mesh. Default false.", false},
@@ -873,6 +875,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      const std::string path = argString(a, "path");
                      Args openArgs{{"path", path}};
                      if (a.contains("unit")) openArgs["unit"] = argString(a, "unit");
+                     if (a.contains("keep_winding")) openArgs["keep_winding"] = argBool(a, "keep_winding", false);
                      CommandResult r = CommandRegistry().execute(scratch, "open", openArgs);
                      if (!r.ok) return r;
                      if (scratch.partCount() == 1) {

@@ -34,6 +34,7 @@
 #include "core/BrushSets.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
+#include "core/ViewFigure.h"
 #include "core/CommandParse.h"
 #include "core/Image.h"
 #include "link/AiLinkSession.h"
@@ -59,6 +60,7 @@
 #include "core/RadialMenu.h"
 #include "core/Precision.h"
 #include "core/ScreenSelect.h"
+#include "core/SelectionSets.h"
 #include "core/StrokePopup.h"
 #include "core/Stroke.h"
 #include "core/StrokePath.h"
@@ -228,7 +230,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -794,6 +796,10 @@ private:
     const whatsnew::Version* whatsNewVersion() const; // what the popup shows (UI tests), null when closed
     int whatsNewMore() const;       // improvements past the cards (UI tests)
     bool whatsNewScrolled() const;  // the cards scrolled (UI tests)
+    float whatsNewButtonContrast() const; // lowest contrast of a Try it / Read more label on its fill (UI tests)
+    float whatsNewOverflow() const;       // logical px anything ran past the window or into Close (UI tests)
+    int whatsNewPictures() const;         // cards showing a picture (UI tests)
+    int whatsNewPicturesMissing() const;  // cards that name a picture that did not load (UI tests)
     bool whatsNewNote() const;      // its footer's membership line is showing (UI tests)
     bool whatsNewEvent(const SDL_Event& e);           // input while it's open goes to it
     void drawWhatsNew();
@@ -2140,6 +2146,22 @@ private:
     Mesh tubeLookBefore_;          // (its mesh before, put back before the one undo step)
     bool tubeMerge_ = false;       // into the active Part (even edges) instead of a new Tube Part
     bool tubeCurve_ = false;       // each stroke makes a Curve Part (a guide line; Tube from curve makes the tube)
+    bool tubeSubtract_ = false;    // each stroke is carved out of the active Part (a boolean subtract) instead
+    // Subtract's live preview while a stroke is drawn (PanelTube.cpp): the Part and the stroke so far go to another thread
+    // (a run at a time, the next when it is done), and the result is drawn in place of the Part until the pen lifts.
+    struct TubeCarvePreview {
+        std::shared_ptr<const Mesh> target; // the active Part when the stroke began
+        glm::mat4 placement{1.0f};
+        std::future<std::pair<uint64_t, std::shared_ptr<Mesh>>> job; // (the stroke's number, its cut)
+        std::shared_ptr<Mesh> shown;
+        size_t sampled = 0;                 // stroke samples the last run began with
+        uint64_t stroke = 0, started = 0;   // counts strokes: a run for an earlier one is dropped (`started`: the run's)
+        ~TubeCarvePreview() {
+            if (job.valid()) job.wait();
+        }
+    };
+    std::unique_ptr<TubeCarvePreview> tubeCarve_;
+    static constexpr uint32_t kTubeCarveKey = 0xFFFFFF01u; // its renderer slot (next to the Boolean preview's)
     float tubeResampleEdit_ = -1.0f; // the Resample slider while held (the point count), else -1
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
@@ -2183,6 +2205,9 @@ private:
         float x = 0.0f, y = 0.0f;
         bool changed = false;
     } tubeDrag_;
+    TubeShape tubeStrokeShape(const TubeDrag& d) const;     // the tube a drawn stroke makes (what a release adds)
+    void updateTubeCarvePreview();                          // Subtract: the cut so far, worked out on another thread
+    Mesh* tubeCarvePreviewMesh();                           // ... its result while it stands in for the active Part, else null
     const BrushRecipe* strokeRecipe() const; // recipe the current stroke sculpts with (none for Smooth / paint only)
     // Bridge bridge and Bridge/STL files (PanelBridge.cpp).
     void drawBridgeMenu();
@@ -2596,6 +2621,7 @@ public:
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
     void drawLookSection(); // Preferences > Interface > Look (Config.cpp)
+    void drawCustomColours(); // its Custom colours: three pickers and the WCAG AA check (Config.cpp)
     void drawLookPicker();  // the first-run welcome's three look cards (PanelSupport.cpp)
     ImFont* smallFont() const { return fontSmall_; } // 12 px captions (shelf labels, tiles)
     ImFont* boldFont() const { return fontBold_; }   // SemiBold 15 (help titles)
@@ -2626,6 +2652,8 @@ private:
     int menuRectChanges_ = 0;
     std::map<std::string, std::string> menuSection_; // each task menu's last section (palette id)
     void drawShelf(int shelf, const CanvasRect& rect);
+    void drawShelfHandles();               // the tabs that bring back a shelf Tab hid (ShellGeometry::shelfHandle)
+    void setShelfHidden(int shelf, bool hidden); // one shelf on its own (shelvesHidden bit), any combination
     void drawShelfItem(int shelf, int index, const std::string& item, bool vertical);
     bool shelfItemShown(int shelf, const std::string& item) const;
     void drawTray(bool right, const CanvasRect& rect);
@@ -2792,6 +2820,11 @@ private:
     float morphAmount_ = 1.0f;
     bool renamingSet_ = false;
     char setRenameBuffer_[64] = "";
+    // Tool > Morph (PanelMorph.cpp): the Morph slider's live blend while it is dragged, and the axis and reach sliders.
+    void drawMorphSection();
+    MorphBlend morphBlend_;
+    MorphAxes morphAxes_;
+    float morphSlider_ = 0.0f, morphReach_ = 0.05f;
     void drawGeometrySection(); // PanelGeometry.cpp: Add Level, Level, Lower / Higher Level, Remove Below / Above, Rebuild Lower Levels
     bool smt_ = true;           // Tool > Geometry > Smooth: Add Level smooths
     float sdivSlider_ = 1.0f;   // the Level slider while dragged (1-based)
@@ -3001,6 +3034,7 @@ public:
     // Preferences > Interface > Units (core/Units.h): the unit sizes show in.
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
+    void drawExportActiveOnly(); // File > Import / Export: "Active Part only" (Palettes.cpp)
     // The active Part's and the visible Parts' bounds for the size readouts (#148): walked again only when the undo
     // revision, the active Part, its vertex count or the Parts and their visibility changed, never every frame.
     struct SizeBounds {
@@ -3119,6 +3153,16 @@ private:
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
     void drawViewFigure();
+    // The figure's shape (core/ViewFigure.h): the head, the skull or the user's model, built when first drawn. The model
+    // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
+    const Mesh& viewFigureMesh();
+    void setViewFigure(ViewFigureKind kind);
+    void setViewFigureFromMesh(const Mesh& source); // fits `source` as the model figure and switches to it
+    bool viewFigureModelSaved() const;
+    std::string viewFigureFile() const;
+    void chooseViewFigureFile(); // Choose OBJ...: a file dialog (FileAction::ViewFigure)
+    Mesh viewFigureMesh_;
+    int viewFigureBuilt_ = -1;   // the kind viewFigureMesh_ holds, -1 = none yet
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).
     bool orientationWidgetOn() const; // the corner shows the widget (not the axes): the preference, else by layout

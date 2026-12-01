@@ -116,11 +116,11 @@ namespace {
 
 // The hairline under each sub-palette header: opaque, a clear step above panelBg so the closed list reads as rows.
 // Should become a theme token (Theme.h).
-ImU32 sectionRule() { return theme::look.id == 0 ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
+ImU32 sectionRule() { return theme::classicGreys() ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
 constexpr float kSectionHeaderH = 22.0f; // sub-palette header height, unscaled
 constexpr float kSectionInset = 8.0f;    // header titles and section content start this far in, unscaled
 // Check marks in the palettes: the text colour, so a column of options doesn't read as a row of accents.
-ImVec4 checkMark() { return theme::look.id == 0 ? theme::rgb(0xd8d8d8) : theme::text; }
+ImVec4 checkMark() { return theme::classicGreys() ? theme::rgb(0xd8d8d8) : theme::text; }
 
 // Phosphor's rules: a run of box-drawing lines from x0 to x1 on the text's centre line, in the current font.
 void asciiRule(ImDrawList* dl, float x0, float x1, float y, ImU32 col) {
@@ -570,6 +570,10 @@ void App::drawPalette_Draw() {
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
                      "Draw > Camera");
+        // What the figure is: the head, a built-in skull, or a model of yours (the active Part or an .obj file, kept small).
+        segmented(*this, {"view.figure_head", "view.figure_skull", "view.figure_model"});
+        ui::ActionButton(*this, "view.figure_from_part", ImVec2(-1, 0));
+        ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
         ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
@@ -639,7 +643,7 @@ const App::SizeBounds& App::sizeBounds() {
 // File > Import / Export (#148): the size the exports write, in the Units preference, and the unit STL, OBJ and PLY
 // numbers are written in (the unit-less file the scene was opened from, else each format's convention).
 void App::drawExportSizeLine() {
-    const AABB b = sizeBounds().visible;
+    const AABB b = uiPrefs_.exportActivePartOnly ? sizeBounds().part : sizeBounds().visible;
     if (!b.valid()) return;
     ImGui::TextDisabled("%s", (std::string(tr("Export size")) + ": " + formatSize(b.extent(), lengthUnit())).c_str());
     const LengthUnit* stl = unitForScale(doc_.unitlessExportScale("stl"));
@@ -651,6 +655,18 @@ void App::drawExportSizeLine() {
                              std::string(obj ? obj->id : "custom units") + from +
                              ", glTF and USD metres, FBX centimetres. Units: Preferences > Interface.";
     ui::HelpText("Export size", nullptr, help.c_str(), "File");
+}
+
+// File > Import / Export > Active Part only (GH #184): OBJ, STL, glTF, LOD chain, USD, FBX and the Unreal export write the
+// active Part alone, shown or not; off (the default): every visible Part, as always. Saved with the preferences.
+// A row after 0.14: Classic keeps its File menu as it was unless asked (Show newer menu rows); once on, it stays reachable.
+void App::drawExportActiveOnly() {
+    if (!newerMenuRows() && !uiPrefs_.exportActivePartOnly) return;
+    ui::Checkbox(tr("Active Part only"), &uiPrefs_.exportActivePartOnly);
+    ui::HelpText("Active Part only", nullptr,
+                 "Exports write only the active Part (even if it is hidden), not every visible Part.",
+                 "File");
+    ui::PinControl("Active Part only");
 }
 
 void App::drawPalette_File() {
@@ -673,6 +689,7 @@ void App::drawPalette_File() {
     drawFileMenuProjectItems(); // Open Recent, Save, Save As, autosave
     tray::GroupLabel(*this, "Import / Export");
     drawExportSizeLine();
+    drawExportActiveOnly();
     menuAction(*this, "file.import");
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
@@ -771,6 +788,15 @@ void App::drawPalette_Preferences() {
         for (int i = 1; i <= 3; ++i) {
             ImGui::SameLine();
             ui::ActionButton(*this, ("ui.preset." + std::to_string(i)).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.4f, 0));
+        }
+        // Each shelf on its own, any combination (Tab over a shelf hides it; its tab on the canvas edge brings it back).
+        ImGui::TextDisabled("%s", tr("Shelves"));
+        for (const char* id : {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"}) {
+            const Action* a = actions().find(id);
+            if (!a) continue;
+            bool on = a->checked && a->checked();
+            if (ImGui::Checkbox((std::string(tr(a->label.c_str())) + "##" + id).c_str(), &on) && a->run) a->run();
+            ui::HelpAction(*this, id);
         }
     }
     if (subpalette("preferences.interface", "Interface")) {
@@ -1160,8 +1186,11 @@ void App::drawPalette_Tool() {
         ui::HelpText("Material colour", nullptr, "Colour of the Studio material (the clay colour).", "Tool > Viewport Look");
         drawShadingControls();
     }
-    // After Viewport Look, not beside Masking: a Tool palette in a window of its own (detach_panels.sfui) is only so tall,
-    // and a section added above Viewport Look pushes its rows out of reach.
+    // After Viewport Look so a section that grew the palette never pushes the older ones out of view (the detached Tool window).
+    if (subpalette("tool.morph", "Morph")) {
+        tray::Section section;
+        drawMorphSection();
+    }
     if (subpalette("tool.stored_masks", "Stored Masks")) {
         tray::Section section;
         drawSelectionSetsSection(true);

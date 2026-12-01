@@ -158,6 +158,48 @@ void fileUnitsToMetres(Mesh& m, double perMetre) {
         for (glm::vec3& d : layer.delta) d = glm::vec3(glm::dvec3(d) / perMetre);
 }
 
+// Imported objects wound one way per connected piece, closed pieces facing outward (core/MeshCheck.h): a file with
+// mixed windings shows holes where the back faces are culled. Each object on its own (nothing is welded across
+// Parts). Returns the triangles turned.
+struct WindingFixed {
+    size_t turned = 0, left = 0; // turned to face outward; still against their neighbours (can't be wound one way)
+    bool nestSkipped = false;    // too many closed pieces to check which way out each faces
+};
+WindingFixed orientImportedObjects(std::vector<MeshObject>& objects) {
+    WindingFixed r;
+    for (auto& o : objects) {
+        size_t left = 0;
+        OrientInfo info;
+        r.turned += orientWinding(o.mesh, &left, &info);
+        r.left += left;
+        r.nestSkipped |= info.nestSkipped;
+    }
+    return r;
+}
+
+std::string withCommas(size_t n) {
+    std::string digits = std::to_string(n), grouped;
+    for (size_t i = 0; i < digits.size(); ++i) {
+        if (i && (digits.size() - i) % 3 == 0) grouped += ',';
+        grouped += digits[i];
+    }
+    return grouped;
+}
+
+// "Turned 325,909 triangles to face outward" (+ "; 3,519 can't be wound one way: Find Problems > Flipped triangles lists them")
+std::string turnedText(const WindingFixed& w) {
+    std::string s = "Turned " + withCommas(w.turned) + (w.turned == 1 ? " triangle" : " triangles") + " to face outward";
+    if (w.left)
+        s += "; " + withCommas(w.left) + (w.left == 1 ? " is" : " are") +
+             " still against " + (w.left == 1 ? "its" : "their") + " neighbours (a twisted or non-manifold piece): Find Problems lists them";
+    if (w.nestSkipped) s += "; there were too many closed pieces to check which way each faces out";
+    return s;
+}
+
+constexpr const char* kKeepWindingHelp = "Keep the file's triangle winding as it is. By default an imported model's "
+                                         "triangles are turned to one winding per connected piece, closed pieces "
+                                         "facing outward (the status says how many), so mixed windings don't show holes.";
+
 constexpr const char* kUnitArgHelp = "Unit of the numbers in a unit-less file (STL, OBJ, PLY): mm, cm, m or in. Default "
                                      "mm for STL, m for OBJ and PLY. Exports to the same kind of file write that unit "
                                      "back, so the part keeps its size.";
@@ -203,7 +245,8 @@ CommandRegistry::CommandRegistry() {
 
     add({"open_obj",
          "Load a Wavefront OBJ file, replacing the current scene.",
-         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false}},
+         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false},
+          {"keep_winding", T::Bool, kKeepWindingHelp, false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::vector<MeshObject> objects;
@@ -212,12 +255,14 @@ CommandRegistry::CommandRegistry() {
              if (!unit) return {false, err};
              if (!loadObj(path, objects, err)) return {false, err};
              for (auto& o : objects) fileUnitsToMetres(o.mesh, unit->perMetre);
+             const WindingFixed turned = argBool(a, "keep_winding", false) ? WindingFixed{} : orientImportedObjects(objects);
              const size_t count = objects.size();
              setSceneObjects(doc, std::move(objects), fileStem(path));
              doc.path = path;
              doc.unitlessScale = unit->perMetre;
              doc.unitlessFormat = "obj";
-             return {true, "Loaded " + path + (count > 1 ? " (" + std::to_string(count) + " Parts)" : "")};
+             return {true, "Loaded " + path + (count > 1 ? " (" + std::to_string(count) + " Parts)" : "") +
+                               (turned.turned ? ". " + turnedText(turned) : std::string())};
          }});
 
     add({"open",
@@ -226,7 +271,8 @@ CommandRegistry::CommandRegistry() {
          "glTF morph targets and FBX/USD blend shapes become sculpt layers. Files with several objects (OBJ `o`, "
          "glTF nodes, FBX models, USD meshes) open as one Part each. SculptForge projects (.sfproj) "
          "restore the whole scene.",
-         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false}},
+         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false},
+          {"keep_winding", T::Bool, kKeepWindingHelp, false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              if (isProjectPath(path)) return openProjectCommand(doc, path);
@@ -259,6 +305,9 @@ CommandRegistry::CommandRegistry() {
              }
              if (m.triangleCount() > 0) objects.push_back({"", std::move(m)});
              std::erase_if(objects, [](const MeshObject& o) { return o.mesh.triangleCount() == 0; });
+             // Our own Bridge files already carry the winding they were saved with.
+             const bool foreign = ext != bridgefile::kExtLower && ext != ".sculptforge";
+             const WindingFixed turned = foreign && !argBool(a, "keep_winding", false) ? orientImportedObjects(objects) : WindingFixed{};
              std::string msg = "Opened " + fileNameUtf8(path);  // file name only: status shows in screen recordings
              const bool hasMesh = !objects.empty();
              if (hasMesh) {
@@ -286,6 +335,7 @@ CommandRegistry::CommandRegistry() {
                         std::to_string(doc.splats.shDegree) + ")";
                  if (hasMesh) doc.markClean(); // a model with its own splats is one freshly opened scene
              }
+             if (turned.turned) msg += ". " + turnedText(turned);
              if (!warnings.empty()) msg += ". " + warnings;
              return {true, msg};
          }});
@@ -408,13 +458,14 @@ CommandRegistry::CommandRegistry() {
          "path and unsaved-changes state. UVs are kept; a textured Part also writes <name>.mtl and its PNG beside "
          "the file. Positions are in metres, or in the units of the STL/OBJ/PLY the scene was opened from (an STL's "
          "millimetres stay millimetres).",
-         {{"path", T::String, "File path (UTF-8). Defaults to the current document path unless that is a project.", false}},
+         {{"path", T::String, "File path (UTF-8). Defaults to the current document path unless that is a project.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path", isProjectPath(doc.path) ? std::string() : doc.path);
              if (path.empty()) return {false, "No path given"};
              if (isProjectPath(path)) return {false, "Use save_project for .sfproj files"};
              std::string err;
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              if (!saveObj(path, objects, err, doc.unitlessExportScale("obj"))) return {false, err};
              return {true, "Saved " + path + objectCountText(objects)};
@@ -509,11 +560,12 @@ CommandRegistry::CommandRegistry() {
          "each). Sculpt layers become "
          "morph targets (blend shapes). UVs are kept and Part textures are embedded. A baked face take "
          "(face_take_bake) becomes an animation of the morph target weights.",
-         {{"path", T::String, "Output .glb path (UTF-8).", true}},
+         {{"path", T::String, "Output .glb path (UTF-8).", true},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::string err;
-             const auto objects = visiblePartObjects(doc, true); // (linked copies, #94: one mesh, placed each)
+             const auto objects = visiblePartObjects(doc, true, argBool(a, "only_active", false)); // (linked copies, #94: one mesh, placed each)
              if (objects.empty()) return {false, "Nothing visible to export"};
              MorphAnimation take;
              const bool animated = bakedFaceAnimation(doc, take);
@@ -529,12 +581,13 @@ CommandRegistry::CommandRegistry() {
          "(packed into .usdz, else a PNG beside the file). A baked face take (face_take_bake) becomes time samples "
          "of the blend shape weights.",
          {{"path", T::String, "Output .usda, .usd or .usdz path (UTF-8).", true},
-          {"splats", T::Bool, "Include the loaded Gaussian splats. Default true.", false}},
+          {"splats", T::Bool, "Include the loaded Gaussian splats. Default true.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::string err;
              const SplatCloud* splats = argBool(a, "splats", true) && !doc.splats.empty() ? &doc.splats : nullptr;
-             const auto objects = visiblePartObjects(doc, true); // (linked copies, #94: one mesh, placed each)
+             const auto objects = visiblePartObjects(doc, true, argBool(a, "only_active", false)); // (linked copies, #94: one mesh, placed each)
              MorphAnimation take;
              const bool animated = bakedFaceAnimation(doc, take);
              if (!saveUsd(path, objects, splats, doc.assetName(), err, animated ? &take : nullptr)) return {false, err};
@@ -550,10 +603,11 @@ CommandRegistry::CommandRegistry() {
          {{"path", T::String, "Output .fbx path (UTF-8).", true},
           {"lods", T::Number, "LOD levels including LOD0 (1-8). Default 1.", false},
           {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false},
-          {"scale", T::Number, "Multiply positions (FBX units are centimetres). Default 100 (1 unit = 1 m).", false}},
+          {"scale", T::Number, "Multiply positions (FBX units are centimetres). Default 100 (1 unit = 1 m).", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              const int levels = std::clamp(int(argNumber(a, "lods", 1)), 1, 8);
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              // One model per visible Part; with lods > 1 each gets its own LOD group (see FbxIO.h).
              std::vector<std::vector<Mesh>> lods(objects.size());
@@ -583,9 +637,11 @@ CommandRegistry::CommandRegistry() {
           {"name", T::String, "Asset name (default SM_<document> or SK_<document>).", false},
           {"height_cm", T::Number, "Model height in Unreal, in cm. Default: 1 unit = 1 m.", false},
           {"lods", T::Number, "LOD levels for static meshes (1-8). Default 4.", false},
-          {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false}},
+          {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              UnrealExportOptions o;
+             o.activeOnly = argBool(a, "only_active", false);
              o.folder = argString(a, "folder");
              o.assetName = argString(a, "name");
              o.heightCm = float(argNumber(a, "height_cm", 0.0));
@@ -595,7 +651,7 @@ CommandRegistry::CommandRegistry() {
              std::string err;
              if (!exportForUnreal(doc, o, r, err)) return {false, err};
              size_t morphs = 0;
-             for (const auto& obj : visiblePartObjects(doc)) morphs += obj.mesh->layers.size();
+             for (const auto& obj : visiblePartObjects(doc, false, o.activeOnly)) morphs += obj.mesh->layers.size();
              return {true, "Exported " + r.path + " (" + (r.skeletal ? "skeletal mesh, " + std::to_string(morphs) + " morph targets"
                                                                      : "static mesh, " + std::to_string(r.lodCount) + " LODs") + ")"};
          }});
@@ -605,13 +661,14 @@ CommandRegistry::CommandRegistry() {
          "Blend shapes are kept on every LOD. Reports progress and can be cancelled before it writes the files or between them.",
          {{"path", T::String, "Base output path, e.g. /assets/rock.glb.", true},
           {"levels", T::Number, "Number of LODs including LOD0 (1-8). Default 4.", false},
-          {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false}},
+          {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              const std::string pathArg = argString(a, "path");
              std::filesystem::path base(std::u8string(pathArg.begin(), pathArg.end()));
              int levels = std::clamp(int(argNumber(a, "levels", 4)), 1, 8);
              float ratio = float(std::clamp(argNumber(a, "ratio", 0.5), 0.1, 0.9));
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              // Every visible Part is decimated on its own; LOD n of each goes into <name>_LOD<n>.glb.
              std::vector<std::vector<Mesh>> lods;

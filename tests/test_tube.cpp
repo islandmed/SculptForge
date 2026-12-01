@@ -7,6 +7,7 @@
 
 #include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/MeshBoolean.h"
 #include "core/EdgeSelect.h"
 #include "core/MeshTransform.h"
 #include "core/Primitives.h"
@@ -1741,4 +1742,147 @@ TEST(tube_fit_invariant_few_points_within_tolerance) {
     const CommandResult r = reg.execute(doc, "tube_fit");
     CHECK(r.ok && !doc.mesh.tube.straight && doc.mesh.tube.points.size() < 50 && tubeMatchesMesh(doc.mesh));
     CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.straight && doc.mesh.tube.points.size() == wave.size());
+}
+
+// Subtract: a tube drawn along the top of a sphere carves a groove as deep as its radius, watertight, one undo step.
+TEST(tube_subtract_invariant_groove_depth_is_the_tube_radius_and_the_result_is_manifold) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f); // radius 1 about the origin, closed
+    const Mesh before = doc.mesh;
+    CHECK(watertight(before));
+    const float r = 0.15f;
+    // Along x at the top of the sphere (its axis on the surface), well past both sides.
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 -0.5,1,0 0.5,1,0 1.6,1,0")},
+                                                           {"radius", double(r)}, {"subtract", true}});
+    CHECK(res.ok);
+    CHECK(res.message.find("voxel") == std::string::npos); // the exact path made it
+    CHECK(doc.partCount() == 1 && doc.mesh.tube.empty());
+    CHECK(watertight(doc.mesh));
+    float nearest = 1e9f, farthest = 0.0f;
+    for (const vec3& p : doc.mesh.positions) {
+        nearest = std::min(nearest, glm::length(p));
+        farthest = std::max(farthest, glm::length(p));
+    }
+    std::printf("tube_subtract: deepest %.4f of %.4f radius (depth %.4f), outermost %.4f\n", nearest, 1.0f, 1.0f - nearest, farthest);
+    CHECK(std::abs((1.0f - nearest) - r) < 0.02f); // the floor of the groove: radius below the surface
+    CHECK(farthest < 1.002f);                      // nothing rose
+    CHECK(meshVolume(doc.mesh) < meshVolume(before) - 0.01);
+    // The cut's walls are a face group of their own.
+    uint32_t top = 0, cut = 0;
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) top = std::max(top, doc.mesh.facegroupAt(t));
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) cut += doc.mesh.facegroupAt(t) == top;
+    CHECK(top >= 1 && cut > 0);
+    // One undo step.
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.triangleCount() == before.triangleCount());
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangleCount() == before.triangleCount());
+}
+
+TEST(tube_subtract_a_moved_part_and_refusals) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f);
+    doc.parts[size_t(doc.activePart)].transform = glm::translate(glm::mat4(1.0f), vec3(5.0f, 0.0f, 0.0f));
+    // Drawn in the scene (the sphere is at x = 5): the groove is as deep as the radius in the Part's own space too.
+    const float r = 0.2f;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("3.4,1,0 4.5,1,0 5.5,1,0 6.6,1,0")}, {"radius", double(r)},
+                                        {"subtract", true}}).ok);
+    float nearest = 1e9f;
+    for (const vec3& p : doc.mesh.positions) nearest = std::min(nearest, glm::length(p));
+    CHECK(std::abs((1.0f - nearest) - r) < 0.025f);
+    CHECK(watertight(doc.mesh));
+    // A curve is only a guide line: it says so and changes nothing.
+    const size_t tris = doc.mesh.triangleCount();
+    CHECK(!reg.execute(doc, "tube_new", {{"points", std::string("3.4,1,0 6.6,1,0")}, {"curve", true}, {"subtract", true}}).ok);
+    CHECK(doc.mesh.triangleCount() == tris);
+}
+
+TEST(tube_subtract_symmetry_x_carves_both_copies_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f);
+    const double before = meshVolume(doc.mesh);
+    // A stroke that crosses x = 0: its mirror copy runs through it, so the two are carved one after the other.
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.85,0.43 0,0.95,0.31 0.5,0.8,0.33")},
+                                                           {"radius", 0.08}, {"symmetry", std::string("x")}, {"subtract", true}});
+    CHECK(res.ok);
+    CHECK(res.message.find("voxel") == std::string::npos);
+    CHECK(watertight(doc.mesh));
+    // Both sides are cut: the volume lost is symmetric about x (the centroid's x stays near 0).
+    double cx = 0.0, w = 0.0;
+    for (const glm::uvec3& t : doc.mesh.triangles) {
+        const vec3 a = doc.mesh.positions[t.x], b = doc.mesh.positions[t.y], c = doc.mesh.positions[t.z];
+        const double v = double(glm::dot(a, glm::cross(b, c))) / 6.0;
+        cx += v * double(a.x + b.x + c.x) / 4.0;
+        w += v;
+    }
+    CHECK(meshVolume(doc.mesh) < before - 0.005);
+    CHECK(std::abs(cx / w) < 1e-3);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && std::abs(meshVolume(doc.mesh) - before) < 1e-6);
+}
+
+TEST(tube_subtract_refuses_an_open_part_without_remeshing_it) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makePlane(24, 2.0f); // open: an exact cut can't run, and a voxel rebuild would throw the Part's triangles away
+    const Mesh before = doc.mesh;
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.5,0,0 0,0,0 1.5,0,0")}, {"radius", 0.1},
+                                                           {"subtract", true}});
+    CHECK(!res.ok);
+    CHECK(res.message.rfind("Tube Subtract can't cut here", 0) == 0); // (the reason comes first: the status line is short)
+    CHECK(doc.mesh.positions == before.positions && doc.mesh.triangles == before.triangles);
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangles == before.triangles); // no step was added
+}
+
+// Opt-in bench (labels bench + nightly): SF_TUBE_SUBTRACT_BENCH=1 times Tube Subtract on closed quad spheres of ~100k, ~1M and
+// ~5M triangles: the copy the preview makes at stroke start, one preview run (tubeCarveMesh), and the release (tubeSubtract:
+// the carve + the undo record), with the process's peak resident memory after each size.
+TEST(nightly_tube_subtract_bench) {
+    if (!std::getenv("SF_TUBE_SUBTRACT_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const auto peakMb = [] {
+        long kb = 0;
+        if (FILE* f = std::fopen("/proc/self/status", "r")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f))
+                if (std::sscanf(line, "VmHWM: %ld kB", &kb) == 1) break;
+            std::fclose(f);
+        }
+        return double(kb) / 1024.0;
+    };
+    for (int res : {91, 144, 200, 223, 646}) { // 6 * 2 * res^2 triangles: ~100k, ~250k, ~480k, ~600k (the release cap), ~5M (refused)
+        Document doc;
+        doc.mesh = makeQuadSphere(res, 2.0f);
+        const size_t tris = doc.mesh.triangleCount();
+        TubeShape s; // along the top, a tenth of the radius thick
+        for (int i = 0; i < 5; ++i) s.points.push_back({vec3(-0.5f + 0.25f * float(i), 1.0f, 0.0f), 0.1f});
+        const auto t0 = std::chrono::steady_clock::now();
+        const Mesh copy = doc.mesh; // (the preview's copy at stroke start)
+        const double copyMs = ms(t0);
+        Mesh out;
+        std::string error;
+        const auto t1 = std::chrono::steady_clock::now();
+        const bool ok = tubeCarveMesh(copy, glm::mat4(1.0f), s, out, error);
+        const double runMs = ms(t1);
+        std::printf("tube subtract bench: %zu triangles: copy %.0f ms, preview run %.0f ms (%s, %zu triangles out)", tris, copyMs, runMs,
+                    ok ? "ok" : error.c_str(), out.triangleCount());
+        out = Mesh();
+        const auto t2 = std::chrono::steady_clock::now();
+        const CommandResult r = tubeSubtract(doc, s);
+        std::printf(", release %.0f ms (%s), peak RSS %.0f MB\n", ms(t2), r.ok ? "ok" : r.message.c_str(), peakMb());
+        CHECK(ok == r.ok && ok == (tris <= kTubeSubtractMaxTriangles)); // (above the budget both refuse)
+    }
+}
+
+TEST(tube_subtract_refuses_a_part_over_the_triangle_budget_and_says_so_first) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(240, 2.0f); // 691k triangles: over kTubeSubtractMaxTriangles
+    CHECK(doc.mesh.triangleCount() > kTubeSubtractMaxTriangles);
+    const size_t tris = doc.mesh.triangleCount();
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.5,1,0 0.5,1,0")}, {"radius", 0.1}, {"subtract", true}});
+    CHECK(!res.ok && res.message.rfind("Tube Subtract can't cut here: this Part has", 0) == 0);
+    CHECK(doc.mesh.triangleCount() == tris);
 }

@@ -120,6 +120,24 @@ Both work at any subdivision level, not only the one the shape was stored at, an
 goes into the active layer). Use them to undo a sculpting session locally, to blend between two versions of a
 form, or to keep a neutral pose while you sculpt an expression.
 
+## The Morph panel
+
+**Tool > Morph** is the short way to the same thing: one stored shape per Part, and a slider to go back to it.
+
+- **Store Morph Target** keeps the Part's shape as its morph target (storing again replaces it); **Delete Morph
+  Target** removes it. Both are one undo step, and the target is saved in the project. It is the set called
+  "Morph Target" in **Tool > Selection Sets**, so the **Morph** brush pulls toward it too.
+- The **Morph** slider blends the surface from where it is (0) to the stored shape (1) while you drag; letting go is one
+  undo step and the slider returns to 0, the new "current". The mask and hidden faces hold vertices back.
+- **Width**, **Height** and **Distance** set how much of the move happens along X, Y and Z (1 = all, 0 = that axis stays),
+  for the slider and **Apply**. **Apply** moves the whole surface all of the way to the stored shape.
+- **Project Morph** moves every vertex onto the nearest point of the stored shape's surface within **Reach**, so
+  detail you sculpted since follows the target. Vertices close to the surface land on it; the pull fades out toward
+  Reach, so the edge of what moves is a slope, not a step.
+
+The morph is separate from sculpt layers: layers keep their own offsets, and the morph changes the active layer's
+offsets the way a brush does.
+
 ## Projects, files and other apps
 
 Sets are saved in the project with each Part (older versions of SculptForge open such projects and leave the sets
@@ -161,6 +179,9 @@ Every button is a command, so scripts, `sculptforge-cli`, the MCP server and the
 | `selection_set_from_visible` | The quick set from the visible faces. |
 | `selection_set_morph_target name=Rest` | Make a set the Morph brush's target (empty name: none). |
 | `selection_set_morph name=Rest amount=0.5` | Morph to Set. |
+| `morph_store` / `morph_delete` | The Morph panel's Store and Delete Morph Target. |
+| `morph_apply amount=0.5 width=1 height=1 distance=0` | Move the surface `amount` (0..1) toward the morph target, per axis. |
+| `morph_project distance=0.05` | Project Morph. |
 | `selection_sets_export` / `selection_sets_import` | `.sfsets` files. |
 
 In Python (`import sculptforge as sf`), push and pull sets as NumPy arrays:

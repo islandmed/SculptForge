@@ -65,3 +65,27 @@ expect_value morph_target == 0
 key ctrl+z
 expect_value selection_sets == 3
 expect_value morph_target == 1
+
+# Tool > Morph: store the shape, sculpt a bump, Apply puts the shape back in one undo step; Delete takes the target away.
+run new_sphere subdivisions=5
+key f
+click "Morph##tool.morph"
+expect "Store Morph Target##morph"
+expect_text No morph target yet
+click "Store Morph Target##morph"
+expect_status Stored the shape as the morph target
+expect_value morph_target == 1
+snapshot
+run stroke points="-0.3,0,2 0.3,0,2" brush=Standard radius=0.4 strength=1
+run stroke points="-0.3,0,2 0.3,0,2" brush=Standard radius=0.4 strength=1
+expect_value moved_max > 0.01
+click "Apply##morph"
+expect_status Morphed
+expect_value moved_max < 0.001
+shot morph_panel
+key ctrl+z
+expect_value moved_max > 0.01
+click "Project Morph##morph"
+expect_status Project Morph
+click "Delete Morph Target##morph"
+expect_value morph_target == 0

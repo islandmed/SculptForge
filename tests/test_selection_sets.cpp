@@ -321,6 +321,147 @@ TEST(selection_sets_morph_brush_and_morph_to_set) {
     CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == "Rest");
 }
 
+// Tool > Morph: Store / Delete / Apply, the Morph slider (live blend), the per-axis sliders and Project Morph.
+TEST(morph_panel_store_apply_slider_axes_project) {
+    Document d = makeDoc(makeIcosphere(4));
+    const std::vector<glm::vec3> stored = d.mesh.positions;
+    CHECK(!registry().execute(d, "morph_apply", {{"amount", 1.0}}).ok); // no target yet
+    CHECK(!registry().execute(d, "morph_delete").ok);
+    CHECK(run(d, "morph_store").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    CHECK(setCount(d.mesh) == 1);
+    // One undo step: set and target together.
+    CHECK(run(d, "undo").ok);
+    CHECK(!d.mesh.selectionSets);
+    CHECK(run(d, "redo").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    for (int i = 0; i < 1; ++i)
+        CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Standard"}, {"radius", 0.5}, {"strength", 1.0}}).ok);
+    const std::vector<glm::vec3> current = d.mesh.positions;
+    CHECK(maxDistance(current, stored) > 0.01f);
+    // The slider's two ends: 0 is the current shape, 1 the stored one.
+    CHECK(run(d, "morph_apply", {{"amount", 0.0}}).ok);
+    CHECK(d.mesh.positions == current);
+    MorphBlend blend;
+    std::string msg;
+    CHECK(blend.begin(d, MorphAxes{}, msg));
+    blend.set(d, 1.0f);
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    blend.set(d, 0.5f);
+    for (size_t v = 0; v < current.size(); ++v) CHECK(glm::length(d.mesh.positions[v] - (current[v] + stored[v]) * 0.5f) < 1e-5f);
+    blend.set(d, 0.0f); // dragging back is exact
+    CHECK(d.mesh.positions == current);
+    blend.set(d, 1.0f);
+    CHECK(blend.commit(d, msg));
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    CHECK(run(d, "undo").ok); // the whole drag is one step
+    CHECK(d.mesh.positions == current);
+    CHECK(run(d, "redo").ok);
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    CHECK(run(d, "undo").ok);
+    // Cancel puts the surface back and leaves no undo step.
+    CHECK(blend.begin(d, MorphAxes{}, msg));
+    blend.set(d, 0.7f);
+    blend.cancel(d);
+    CHECK(d.mesh.positions == current);
+    // Axes: Width 0 keeps every x, Height and Distance move.
+    CHECK(run(d, "morph_apply", {{"amount", 1.0}, {"width", 0.0}}).ok);
+    for (size_t v = 0; v < current.size(); ++v) {
+        CHECK(d.mesh.positions[v].x == current[v].x);
+        CHECK(std::abs(d.mesh.positions[v].y - stored[v].y) < 1e-5f);
+        CHECK(std::abs(d.mesh.positions[v].z - stored[v].z) < 1e-5f);
+    }
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // The mask holds vertices back.
+    d.mesh.ensureMask();
+    for (size_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = d.mesh.positions[v].x > 0.1f ? 1.0f : 0.0f;
+    CHECK(run(d, "morph_apply").ok);
+    for (size_t v = 0; v < current.size(); ++v) {
+        if (d.mesh.mask[v] == 1.0f) CHECK(d.mesh.positions[v] == current[v]);
+        else CHECK(glm::length(d.mesh.positions[v] - stored[v]) < 1e-5f);
+    }
+    CHECK(run(d, "undo").ok);
+    d.mesh.clearMask();
+    // Project Morph: the surface ends on the stored shape's surface (here the bump goes back).
+    CHECK(run(d, "morph_project", {{"distance", 0.2}}).ok);
+    // (Vertices slide along their normals onto the sphere, so judge the radius, not the distance to their own stored place.)
+    float bumpHeight = 0.0f, offSphere = 0.0f;
+    for (size_t v = 0; v < current.size(); ++v) {
+        bumpHeight = std::max(bumpHeight, std::abs(glm::length(current[v]) - glm::length(stored[v])));
+        offSphere = std::max(offSphere, std::abs(glm::length(d.mesh.positions[v]) - glm::length(stored[v])));
+    }
+    CHECK(bumpHeight > 0.05f);
+    CHECK(offSphere < bumpHeight * 0.5f);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // The pull fades toward Reach: with a Reach that ends inside the bump, the move is continuous across its edge (no step
+    // between neighbouring vertices anywhere near the size of the move itself; a hard edge made a cliff, artist-qa 11-30).
+    CHECK(run(d, "morph_project", {{"distance", 0.04}}).ok);
+    const float reach = 0.04f * glm::length(d.mesh.bounds().extent());
+    auto radial = [&](uint32_t v) { return std::abs(glm::length(current[v]) - glm::length(stored[v])); };
+    auto move = [&](uint32_t v) { return d.mesh.positions[v] - current[v]; };
+    float maxMove = 0.0f, nearEdge = 0.0f, edgeStep = 0.0f;
+    for (uint32_t v = 0; v < current.size(); ++v) {
+        maxMove = std::max(maxMove, glm::length(move(v)));
+        if (radial(v) > 0.85f * reach) nearEdge = std::max(nearEdge, glm::length(move(v))); // a hard edge moved these all the way
+    }
+    // Across the edge of what projects the move changes by a small part of Reach from one neighbour to the next (a hard edge:
+    // by the whole move).
+    for (const glm::uvec3& t : d.mesh.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            if (radial(a) > 0.7f * reach || radial(b) > 0.7f * reach) edgeStep = std::max(edgeStep, glm::length(move(a) - move(b)));
+        }
+    CHECK(maxMove > 0.02f);
+    CHECK(nearEdge < 0.3f * reach);
+    CHECK(edgeStep < 0.3f * reach);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // Delete takes the set and the target; undo brings both back; the project keeps them.
+    CHECK(run(d, "morph_delete").ok);
+    CHECK(!d.mesh.selectionSets);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+}
+
+// Project Morph on the two shapes artist-qa found rough: a ring-shaped bump and a bump cut with crease lines. Whatever Reach, the move
+// changes by a small part of itself from one vertex to its neighbour (no saw-toothed ring, no torn lines).
+TEST(morph_project_ring_and_creased_bump_move_is_smooth) {
+    for (const bool creased : {false, true}) {
+        Document d = makeDoc(makeIcosphere(5));
+        CHECK(run(d, "morph_store").ok);
+        std::string ring;
+        for (int k = 0; k <= 24; ++k) {
+            const float a = 6.2831853f * float(k) / 24.0f;
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%s%.3f,%.3f,2", k ? " " : "", double(0.45f * std::cos(a)), double(0.45f * std::sin(a)));
+            ring += buf;
+        }
+        for (int i = 0; i < 2; ++i) CHECK(run(d, "stroke", {{"points", ring}, {"brush", "Inflate"}, {"radius", 0.3}, {"strength", 1.0}}).ok);
+        if (creased)
+            for (const char* line : {"-0.5,-0.4,2 0.5,0.4,2", "-0.5,0.4,2 0.5,-0.4,2", "0,-0.6,2 0,0.6,2"})
+                CHECK(run(d, "stroke", {{"points", line}, {"brush", "Crease"}, {"radius", 0.08}, {"strength", 1.0}}).ok);
+        const std::vector<glm::vec3> current = d.mesh.positions;
+        CHECK(maxDistance(current, d.mesh.selectionSets->sets[0]->positions) > 0.05f);
+        for (const double distance : {0.05, 0.15}) {
+            CHECK(run(d, "morph_project", {{"distance", distance}}).ok);
+            float maxMove = 0.0f, maxStep = 0.0f;
+            for (size_t v = 0; v < current.size(); ++v) maxMove = std::max(maxMove, glm::length(d.mesh.positions[v] - current[v]));
+            for (const glm::uvec3& t : d.mesh.triangles)
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t a = t[k], b = t[(k + 1) % 3];
+                    maxStep = std::max(maxStep, glm::length((d.mesh.positions[a] - current[a]) - (d.mesh.positions[b] - current[b])));
+                }
+            const float reach = float(distance) * glm::length(d.mesh.bounds().extent());
+            CHECK(maxMove > 0.01f);
+            CHECK(maxStep < 0.15f * reach); // (a per-vertex fade without smoothing: 0.26 at Reach 0.05)
+            CHECK(run(d, "undo").ok);
+            CHECK(d.mesh.positions == current);
+        }
+    }
+}
+
 TEST(selection_sets_morph_across_levels) {
     Document d = makeDoc(makeCube(3));
     CHECK(run(d, "subdiv_divide").ok); // levels 1..2, at the top

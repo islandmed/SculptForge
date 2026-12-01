@@ -12,7 +12,7 @@ hold none
 click "Viewport Look##tool.display"
 click "Geometry##tool.geometry"
 hold alt
-drag_to "Tool/Subdivide (removes levels)##geometry.subdivide" "Draw##tool.draw" -30 0
+drag_to "Tool/Rebuild Lower Levels##geometry.reconstruct" "Draw##tool.draw" -30 0
 hold none
 click "Geometry##tool.geometry"
 click "Draw##palette.draw"
@@ -31,7 +31,7 @@ hold alt
 drag_to "Preferences/Orbit around the pointer##input.orbit_at_pointer" "##tile.brush" 0 -30
 hold none
 expect_value "shelf_has_control:tool.display/Backface culling" == 1
-expect_value shelf_has_geometry.subdivide == 1
+expect_value shelf_has_geometry.reconstruct == 1
 expect_value "shelf_has_control:draw/Size" == 1
 expect_value "shelf_has_control:preferences.input/Orbit around the pointer" == 1
 hover "Top shelf/Backface culling##display"

@@ -35,7 +35,7 @@
 //   drag_item_to LABEL TARGET [S] [keep]  left-drag from the item onto the centre of another item (Customize Shelves + Ctrl+Alt held:
 //                            drop a palette widget or button on a shelf)
 //   drag_shelf_items N       Customize Shelves + Ctrl+Alt held: drag every action off the shelves; each must come off (at least N)
-//   wheel_item LABEL X Y      the mouse wheel over the item: X sideways (a trackpad swipe), Y up/down
+//   wheel_item LABEL X Y      the mouse wheel over the item (over its panel when it is scrolled out of view): X sideways (a trackpad swipe), Y up/down
 //   drag_path U0 V0 U1 V1 ... [keep] [S=seconds]   left-drag through the points (fractions of the model's
 //                            on-screen bounds; outside 0..1 is the background) with the held modifiers: a lasso,
 //                            or a rectangle from the first point to the last. keep: leave the button down
@@ -1078,6 +1078,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "forgesphere_preview") return m.forgespherePreview ? 1.0 : 0.0;
     if (name == "tube_points") return double(m.tube.points.size()); // the active Tube Part's (Tube, PanelTube.cpp)
     if (name == "tube_draw") return app_.tubeDraw_ ? 1.0 : 0.0;
+    if (name == "tube_subtract") return app_.tubeSubtract_ ? 1.0 : 0.0;
     if (name == "insert_mode") return app_.insertType_.empty() ? 0.0 : 1.0; // Append > Insert on the model waits for a drag
     if (name == "tube_selected") return double(app_.tubeSelection());
     if (name == "tube_first_radius_x1000" || name == "tube_last_radius_x1000") // the active Tube Part's ends
@@ -1265,6 +1266,14 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "look_outline_opacity") return double(std::lround(app_.uiPrefs_.look.outlineOpacity * 100.0f)); // percent
     if (name == "look_outlines") return double(app_.uiPrefs_.look.outlines); // 0 off, 1 subtle, 2 on
     if (name == "look_neutral") return app_.uiPrefs_.look.scheme == "neutral" ? 1.0 : 0.0; // Forge Terminal's Neutral colours
+    if (name == "look_custom") return app_.uiPrefs_.look.custom ? 1.0 : 0.0;                       // Custom colours on
+    if (name == "look_custom_warnings") { // how many of the Custom colours' two AA checks show a warning (0 when it is off)
+        const looks::ContrastReport r = looks::checkContrast(app_.uiPrefs_.look.customColours);
+        return app_.uiPrefs_.look.custom ? double(!r.textOk) + double(!r.accentOk) : 0.0;
+    }
+    if (name == "style_classic_greys") return theme::classicGreys() ? 1.0 : 0.0; // Classic's fixed greys (the Part list well...) in use
+    if (name == "style_panel_bg") return double(int(theme::panelBg.x * 255.0f + 0.5f) << 16 | int(theme::panelBg.y * 255.0f + 0.5f) << 8 | int(theme::panelBg.z * 255.0f + 0.5f)); // what the theme draws
+    if (name == "style_accent") return double(int(theme::accent.x * 255.0f + 0.5f) << 16 | int(theme::accent.y * 255.0f + 0.5f) << 8 | int(theme::accent.z * 255.0f + 0.5f));
     if (name == "look_monochrome") return app_.uiPrefs_.look.scheme == "monochrome" ? 1.0 : 0.0; // Forge Terminal's grey-only colours
     if (name == "style_accent_chroma") { // 0 when the accent has no hue (Monochrome), else the spread of its channels in 0-255
         const ImVec4& a = theme::accent;
@@ -1805,6 +1814,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;
     if (name == "whats_new_more") return double(app_.whatsNewMore());
+    if (name == "whats_new_button_contrast") return double(app_.whatsNewButtonContrast());
+    if (name == "whats_new_overflow") return double(app_.whatsNewOverflow());
+    if (name == "whats_new_pictures") return double(app_.whatsNewPictures());
+    if (name == "whats_new_pictures_missing") return double(app_.whatsNewPicturesMissing());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
     if (name == "whats_new_contents") return double(app_.guide_.whatsNewContents().size());
     if (name == "whats_new_expanded") return double(app_.guide_.whatsNewExpanded());
@@ -1993,6 +2006,15 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
+    // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
+    if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
+    if (name == "view_figure_reach") {
+        float reach = 0.0f;
+        for (const glm::vec3& p : app_.viewFigureMesh().positions) reach = std::max(reach, glm::length(p));
+        return double(reach);
+    }
     // Draw > Camera > Screencast keys: the preference, and how many entries are on screen.
     if (name == "screencast_keys") return app_.uiPrefs_.screencastKeys ? 1.0 : 0.0;
     if (name == "screencast_presses") return double(app_.screencast_.presses());
@@ -5709,7 +5731,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::string label = w[1];
         auto at = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, at](float t) {
-            if (findItem(label, *at)) {
+            bool visible = false;
+            ImVec4 clip;
+            if (findItem(label, *at, &visible, &clip)) {
+                // An item scrolled out of its panel is not under the pointer: the wheel goes over the panel (its clip
+                // rectangle), as a person's would, so a long tray scrolls towards it.
+                if (!visible && clip.z > clip.x && clip.w > clip.y) *at = ImVec2((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
                 mouseMotion(at->x, at->y);
                 return true;
             }

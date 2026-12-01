@@ -15,8 +15,8 @@ All of them work on the **active Part** and, except the LOD preview, are undoabl
 <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
 
 In **Tool > Geometry** they are grouped by what you do: **Levels** (see [Subdivision levels](subdivision-levels.md)),
-**Micro Detail**, **Resolution** (Decimate, Quad Remesh, Subdivide), **Cleanup** (Fill Holes) and **Symmetry**
-(Make Symmetric).
+**Symmetry** (Make Symmetric, Mirror), **Edges**, **Micro Detail**, **Resolution** (Decimate, Quad Remesh,
+Subdivide) and **Cleanup** (Fill Holes).
 
 ## At a glance
 
@@ -92,6 +92,12 @@ crease narrower than about two voxels can't be held at that Resolution: when a r
 creases, the status line starts *Resolution 384 keeps fine creases (about 1.1M triangles)*. Undo, set that
 Resolution and remesh again to keep them. The hint only appears when that Resolution fits in the free memory, once per
 Part and Resolution in a session, and not when you have already raised the Resolution above the default.
+
+The voxels sit on a fixed grid in the Part's own space, the same for the same Resolution, so remeshing again
+without changing anything gives the same wireframe and the same creases instead of slowly smoothing them; after a
+stroke, only the area it touched is rebuilt. (Detail finer than a voxel is still
+rounded to the grid: raise the Resolution for finer work.) The voxel size is rounded to a fixed step, so a
+Resolution can give voxels up to 1% finer or coarser than the slider says.
 
 512 is safe on an 8 GB computer: a 28M-triangle scan remeshes at 512 in about 8 s (14 s on 4 cores) into about
 760,000 triangles; a round 2M-triangle sculpt, which fills its box, in about 3 s (5 s on 4 cores) into about 2.5

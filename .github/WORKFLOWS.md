@@ -8,7 +8,7 @@ requests. New here? You only need the first two rows.
 
 | Path | What it is |
 |---|---|
-| `workflows/ci.yml` | **CI**, on every push and pull request: the trademark check (`tools/check_marks.py`), then build and test on Linux x86_64 and ARM64, macOS and Windows (tests split into shards), the Blender add-on, the VFX Reference Platform builds and the oldest supported Linux. The `result` jobs (one per platform) turn all of those into one pass or fail |
+| `workflows/ci.yml` | **CI**, on every push and pull request: the trademark check (`tools/check_marks.py`), then build and test on Linux x86_64 and ARM64, macOS and Windows (tests split into shards; UI tests with screenshots on all three, a Mac-relevant subset on macOS), the Blender add-on, the VFX Reference Platform builds and the oldest supported Linux. The `result` jobs (one per platform) turn all of those into one pass or fail |
 | `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md` | The forms for bugs, feature requests and benchmark results, and the pull request checklist. [CONTRIBUTING.md](../CONTRIBUTING.md) explains what to put in them |
 | `dependabot.yml` | Monthly updates of the GitHub Actions versions we use |
 
@@ -21,7 +21,7 @@ need a maintainer's review.
 |---|---|---|
 | `t0.yml` | a branch pushed for a quick check | Builds the branch once, then runs only the tests the change can break (`tools/test/impacted.py`), plus the trademark check, split over runners by measured duration (jobs `build`, `test` x N, `iwyu`, `verdict`) |
 | `ci.yml` | push, pull request | The full matrix above |
-| `nightly.yml` | daily | The tests labelled `nightly`: stress and benchmark checks left out of CI |
+| `nightly.yml` | daily, main only | The tests labelled `nightly`: stress and benchmark checks left out of CI; the UI checks labelled nightly that don't measure the GPU; every file reader fuzzed under ASan + UBSan (`tests/fuzz/fuzz_parsers.cpp`). Each job is capped at 45 minutes |
 | `android.yml` | push, daily | The Android APK build (see [android](../android/README.md)) |
 | `flatpak.yml`, `arch.yml`, `repos.yml` | packaging changes | Build and install the Flatpak, the Arch package, and the signed apt and dnf repositories from scratch |
 | `signing-selftest.yml` | by hand | The Windows code-signing checks, against a throwaway certificate |
