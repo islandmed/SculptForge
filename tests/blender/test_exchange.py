@@ -717,6 +717,67 @@ def test_carry_over_a_cube():
     check(none is None, "cube (no seams): the new mesh gets none")
 
 
+def slit_uv(p, side, right):
+    """GH #246: the +z side's UV map with a slit: the planar UVs of `island_uv` ("main"), the right lip's moved by a gap
+    that grows from nothing at the tip (y = 0.25) to 0.08 at the cube's edge (y = 1) and fades out to the right."""
+    uv = island_uv(p, side, "main")
+    if side == 5 and right:
+        uv[0] += 0.08 * min(max((p[1] - 0.25) / 0.75, 0.0), 1.0) * max(0.0, 1.0 - p[0] / 0.5)
+    return uv
+
+
+def slit_src(n):
+    """`carry_source`'s src for the n x n cube whose +z side has a short seam: a slit down x = 0 from the cube's edge to
+    y = 0.25 (3 of 8 edges), ending inside the side (its UV map is split along it, the side is still one island)."""
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(n)
+    uv = np.zeros((len(loop_vert), 2), dtype=np.float32)
+    for loop in range(len(loop_vert)):
+        poly = loop // 4
+        right = co[loop_vert[poly * 4:poly * 4 + 4]][:, 0].mean() > 0
+        uv[loop] = slit_uv(co[loop_vert[loop]], side[poly], right)
+    layers = {"slit": uv}
+    loops = np.concatenate([starts[:, None] + np.array([[0, 1, 2], [0, 2, 3]])[None, k] for k in range(2)])
+    tri_poly = np.concatenate([np.arange(len(starts))] * 2)
+    seam = np.zeros(len(pairs), dtype=bool)
+    for (v0, v1), e in pairs.items():
+        p0, p1 = co[v0], co[v1]
+        cube_edge = ((np.abs(p0) > 1 - 1e-9) & (np.abs(p1) > 1 - 1e-9)).sum() >= 2
+        in_slit = abs(p0[0]) < 1e-9 and abs(p1[0]) < 1e-9 and p0[2] > 1 - 1e-9 and p1[2] > 1 - 1e-9 and min(p0[1], p1[1]) > 0.25 - 1e-9
+        seam[e] = cube_edge or in_slit
+    labels, cut, near = exchange.carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers)
+    return {"co": co, "layers": layers, "labels": labels, "seam_labels": cut, "seam_near": near, "tri_verts": loop_vert[loops], "tri_loops": loops,
+            "tri_poly": tri_poly}, seam
+
+
+def test_carry_a_short_seam():
+    """GH #246 (0.15.0 retest): a short seam that ends inside an island (3 edges, joined to the cube's edge) is carried:
+    the new mesh has a seam chain along it, the UVs split across the chain, and nothing else splits."""
+    src, old_seam = slit_src(8)
+    check(int(old_seam.sum()) == 12 * 8 + 3, "slit cube: 12 cube edges and 3 slit edges are seams (%d)" % int(old_seam.sum()))
+    check(len(set(src["seam_labels"].tolist())) == 6, "slit cube: the slit does not split its side (6 pieces)")
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(7)
+    maps, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, len(pairs), None, brute_nearest(src))
+    uv = maps["slit"]
+    nxt = exchange.next_loop(starts, totals)
+    step = float(np.median(np.linalg.norm(uv[nxt] - uv, axis=1)))
+    span = float(np.linalg.norm(uv[nxt] - uv, axis=1).max())
+    check(span < 1.6 * step, "slit cube: no face smears across the slit (longest UV edge %.4f, typical %.4f)" % (span, step))
+    cube_edge = lambda p0, p1: ((np.abs(p0) > 1 - 1e-9) & (np.abs(p1) > 1 - 1e-9)).sum() >= 2
+    top = {e: (co[v0], co[v1]) for (v0, v1), e in pairs.items() if co[v0][2] > 1 - 1e-9 and co[v1][2] > 1 - 1e-9}
+    zone = [e for e, (p0, p1) in top.items() if abs(p0[0]) < 0.3 and abs(p1[0]) < 0.3 and min(p0[1], p1[1]) > 0.1 and max(p0[1], p1[1]) < 1.01 and not cube_edge(p0, p1)]
+    chain = [e for e in zone if seam[e]]
+    check(len(chain) >= 2, "slit cube: a seam chain follows the slit (%d seam edges)" % len(chain))
+    stray = [e for (v0, v1), e in pairs.items() if seam[e] and not cube_edge(co[v0], co[v1]) and e not in zone]
+    check(not stray, "slit cube: no seam but the cube's edges and the slit's chain (%d stray)" % len(stray))
+    l1, l2 = exchange.edge_pairs(loop_edge)
+    split = ~exchange.uv_continuous(l1, l2, loop_vert, nxt, uv, 1e-5)
+    split_edges = {int(loop_edge[l1[i]]) for i in np.flatnonzero(split)}
+    ends = {e: (co[v0], co[v1]) for (v0, v1), e in pairs.items()}
+    inside = {e for e in split_edges if not cube_edge(*ends[e])}
+    check(inside <= set(zone) and len(inside) >= 2, "slit cube: the UVs split across the chain and nowhere else inside the sides (%d)" % len(inside))
+    check(all(seam[e] for e in inside), "slit cube: every UV split is a seam")
+
+
 def side_uv(p, side):
     """UV of a point of the cube [-1, 1]^3 on side `side` (axis * 2 + positive): planar, an island 1.0 apart from the next."""
     axis = side // 2
@@ -800,6 +861,7 @@ def main():
         test_splat_bake()
         test_carry_invariant_helpers()
         test_carry_over_a_cube()
+        test_carry_a_short_seam()
         if args.cli:
             test_splats_through_sculptforge(tmp, args.cli)
             test_round_trip_through_sculptforge(tmp, args.cli)

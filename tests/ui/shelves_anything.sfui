@@ -24,14 +24,14 @@ click "Top shelf/Backface culling##display"
 expect_value backface_culling == 1
 click "Tool/Backface culling##display"
 expect_value backface_culling == 0
-# A button: Subdivide (Tool > Geometry) onto the right shelf, a tile like the others there.
+# A button: Rebuild Lower Levels (Tool > Geometry, near the top of the long tray) onto the right shelf, a tile like the others there.
 click "Viewport Look##tool.display"
 click "Geometry##tool.geometry"
-expect "Tool/Subdivide (removes levels)##geometry.subdivide"
+expect "Tool/Rebuild Lower Levels##geometry.reconstruct"
 hold alt
-drag_to "Tool/Subdivide (removes levels)##geometry.subdivide" "Undo##edit.undo" 0 -22
+drag_to "Tool/Rebuild Lower Levels##geometry.reconstruct" "Undo##edit.undo" 0 -22
 hold none
-expect_value shelf_has_geometry.subdivide == 1
+expect_value shelf_has_geometry.reconstruct == 1
 click "Geometry##tool.geometry"
 # A slider: the Draw palette's Size onto the bottom shelf. Alt held, the drag picks it up and the size stays; the shelf's copy works.
 click "Draw##palette.draw"
@@ -93,7 +93,7 @@ expect_value "shelf_has_control:tool.display/Backface culling" == 0
 # Kept at the next start, in their shelves, and working.
 restart
 expect_value "shelf_has_control:draw/Size" == 1
-expect_value shelf_has_geometry.subdivide == 1
+expect_value shelf_has_geometry.reconstruct == 1
 expect_value "shelf_has_control:preferences.input/Orbit around the pointer" == 1
 expect "Bottom shelf/##drawsize"
 expect "Left shelf/Orbit around the pointer##input.orbit_at_pointer"

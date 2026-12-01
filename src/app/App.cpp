@@ -64,6 +64,7 @@
 #include "core/BrushLibrary.h"
 #include "core/Benchmark.h"
 #include "core/Decimate.h"
+#include "io/ObjIO.h"
 #include "core/ImageTo3D.h"
 #include "core/Project.h"
 #include "core/Script.h"
@@ -80,6 +81,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -794,6 +796,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         lap(frameMs[2]);
@@ -1028,6 +1031,7 @@ int App::runRecording() {
         drawUi();
         demo_->drawOverlay();
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1141,6 +1145,50 @@ uint64_t App::frameKey() const {
                              uint64_t(doc_.partCount()), uint64_t(int64_t(doc_.activePart))})
         h = h * 1099511628211ull ^ v;
     return h;
+}
+
+// A frame whose UI went missing (seen on Windows: one frame of the 3D view alone, no trays, no pop-up): half the windows
+// the last frame drew are gone, or the draw data holds nothing. The frames' own numbers are kept (the last 12); a drop logs one line for it (the size ImGui
+// was given: 0 x 0 for a window the system calls minimised; the window's size and flags; the vertices drawn; the windows
+// left) and the frames before it, so such a frame can be named from the log.
+void App::logUiDrop(int fbW, int fbH) {
+    struct Frame {
+        double t;
+        int frame, windows, lists, vertices, fbW, fbH;
+        float displayW, displayH;
+        unsigned long long flags;
+        bool hidden;
+    };
+    static std::array<Frame, 12> ring;
+    static int count = 0;
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    int active = 0;
+    for (const ImGuiWindow* w : g.Windows) active += w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow) ? 1 : 0;
+    const ImDrawData* data = ImGui::GetDrawData();
+    const Frame now{double(SDL_GetTicksNS()) * 1e-9, g.FrameCount, active, data ? data->CmdListsCount : -1, data ? data->TotalVtxCount : -1, fbW, fbH,
+                    g.IO.DisplaySize.x, g.IO.DisplaySize.y, window_ ? static_cast<unsigned long long>(SDL_GetWindowFlags(window_)) : 0ULL,
+                    mainWindowHidden_};
+    const int before = count > 0 ? ring[size_t((count - 1) % int(ring.size()))].windows : 0;
+    // (also a frame the renderer has nothing to draw for: no draw lists or vertices, or a display of no size, which makes
+    // ImGui_ImplOpenGL3_RenderDrawData return at once while every window is still there)
+    const bool nothingDrawn = data && (data->CmdListsCount == 0 || data->TotalVtxCount == 0 || data->DisplaySize.x <= 0.0f ||
+                                       data->DisplaySize.y <= 0.0f || data->FramebufferScale.x * data->DisplaySize.x < 1.0f);
+    if ((before >= 4 && active * 2 < before) || (nothingDrawn && before >= 4)) {
+        std::string left;
+        for (const ImGuiWindow* w : g.Windows)
+            if (w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow)) left += std::string(" ") + w->Name;
+        SDL_Log("UI frame dropped (frame %d, %.3f s): %d windows after %d%s; windows left:%s", now.frame, now.t, active, before,
+                nothingDrawn ? ", nothing to draw (no draw lists or vertices, or a display of no size)" : "", left.empty() ? " none" : left.c_str());
+        auto line = [](const char* tag, const Frame& f) {
+            SDL_Log("  %s frame %d %.3f s: %d windows, %d draw lists, %d vertices; ImGui display %.0fx%.0f, framebuffer %dx%d, window flags 0x%llx%s",
+                    tag, f.frame, f.t, f.windows, f.lists, f.vertices, double(f.displayW), double(f.displayH), f.fbW, f.fbH, f.flags,
+                    f.hidden ? ", main window still hidden" : "");
+        };
+        for (int i = std::max(0, count - 4); i < count; ++i) line("before", ring[size_t(i % int(ring.size()))]);
+        line("dropped", now);
+    }
+    ring[size_t(count % int(ring.size()))] = now;
+    ++count;
 }
 
 int App::run() {
@@ -1600,6 +1648,8 @@ int App::run() {
         drawUi();
         drawHardwareProfileOverlay();
         ImGui::Render();
+        logUiDrop(fbW, fbH);
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1654,7 +1704,39 @@ int App::run() {
         renderSettings_.motionProxy = false; // (other renders, e.g. project thumbnails, draw in full)
         renderSettings_.resolutionScale = 1.0f;
         mark();
+        // SF_UI_PROBE=1, the first 20 s of a run: five pixels at the window's edges (where the shell draws) before and after the UI is
+        // drawn. A frame in which the UI did not reach the screen (one frame of the 3D view alone, seen on Windows with no
+        // sign in the draw data) shows them unchanged: logged with the framebuffer the UI went to.
+        // (SF_UI_PROBE=1 only: ten reads of the frame buffer wait for the GPU, which the frame's timing must not pay by default)
+        static const bool probeEnabled = std::getenv("SF_UI_PROBE") != nullptr;
+        const bool probeUi = probeEnabled && SDL_GetTicks() < 20000 && fbW > 16 && fbH > 16;
+        GLint readFboBefore = 0;
+        const int probeAt[5][2] = {{3, fbH - 4}, {fbW - 4, fbH - 4}, {3, 3}, {fbW - 4, 3}, {fbW / 2, fbH - 4}};
+        GLubyte probeBefore[5][4] = {}, probeAfter[5][4] = {};
+        if (probeUi) {
+            gl::GetIntegerv(0x8CAA, &readFboBefore); // (GL_READ_FRAMEBUFFER_BINDING: put back below)
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
+        }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (probeUi) {
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFboBefore));
+            bool unchanged = true;
+            for (int k = 0; k < 5; ++k) unchanged = unchanged && std::memcmp(probeBefore[k], probeAfter[k], 4) == 0;
+            constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2; // (GL_DRAW_FRAMEBUFFER_BINDING, GL_VIEWPORT)
+            GLint drawFbo = -1, viewport[4] = {};
+            gl::GetIntegerv(kDrawFramebufferBinding, &drawFbo);
+            gl::GetIntegerv(kViewport, viewport);
+            if (unchanged || drawFbo != 0) {
+                const ImDrawData* dd = ImGui::GetDrawData();
+                SDL_Log("UI not on the frame (frame %d, %.3f s): edge pixels unchanged by the UI draw %d, draw framebuffer %d, viewport %d,%d %dx%d, "
+                        "window %dx%d, draw data: %d lists, %d vertices, display %.0fx%.0f, GL error 0x%x",
+                        ImGui::GetFrameCount(), double(SDL_GetTicks()) * 1e-3, unchanged ? 1 : 0, int(drawFbo), viewport[0], viewport[1], viewport[2],
+                        viewport[3], fbW, fbH, dd ? dd->CmdListsCount : -1, dd ? dd->TotalVtxCount : -1, dd ? double(dd->DisplaySize.x) : 0.0,
+                        dd ? double(dd->DisplaySize.y) : 0.0, unsigned(gl::GetError()));
+            }
+        }
         hardwareProfileFrameEnd();
         if (proof_) proofBeforeSwap(fbW, fbH); // Help > Benchmark: timing, video capture, the scripted pointer
         if (take_) takeBeforeSwap(fbW, fbH);   // --benchmark-script: the same for a take
@@ -3737,6 +3819,11 @@ void App::runCommand(const std::string& name, const Args& args) {
             withUnit["unit"] = uiPrefs_.fileUnit;
         }
     }
+    // Preferences > Interface > Fix triangle winding on import (off: the file's windings stay as they are).
+    if ((name == "open" || name == "open_obj" || name == "part_append") && !uiPrefs_.fixImportWinding && !args.contains("keep_winding")) {
+        if (withUnit.empty()) withUnit = args;
+        withUnit["keep_winding"] = true;
+    }
     // Auto UV unwraps on a worker (seconds on big meshes): the frame never waits for it. A running macro keeps the
     // synchronous command, as its next steps read the UVs at once.
     // Image / text to 3D waits on a hosted model (seconds to minutes): the same, the window never freezes.
@@ -3811,7 +3898,7 @@ void App::queueFile(FileAction action, std::string path) {
     aiLinkPicked(path); // the user chose it: a connected AI tool may use it without asking (PanelAiLink.cpp)
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
-        action != FileAction::InsertSet &&
+        action != FileAction::InsertSet && action != FileAction::ViewFigure &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -3956,16 +4043,17 @@ void App::processPendingFiles() {
         switch (f.action) {
         case FileAction::OpenObj: openPath(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
-        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}}); break;
-        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}}); break;
+        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
+        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportLods:
-            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)}});
+            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)},
+                                       {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         case FileAction::SaveBrush: runCommand("brush_save", {{"path", f.path}}); break;
         case FileAction::LoadBrush: installBrushFile(f.path); break;
-        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}}); break;
+        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::SaveSplats: runCommand("splat_save", {{"path", f.path}}); break;
-        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}}); break; // one model per Part, no LODs
+        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break; // one model per Part, no LODs
         case FileAction::ExportUnreal: {
             auto p = std::filesystem::path(std::u8string(f.path.begin(), f.path.end()));
             auto folder = p.parent_path().u8string();
@@ -3974,7 +4062,8 @@ void App::processPendingFiles() {
                                          {"name", std::string(stem.begin(), stem.end())},
                                          {"height_cm", double(unrealHeightCm_)},
                                          {"lods", double(lodLevels_)},
-                                         {"ratio", double(lodRatio_)}});
+                                         {"ratio", double(lodRatio_)},
+                                         {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         }
         case FileAction::SaveProject: saveProjectTo(f.path); break;
@@ -3995,6 +4084,13 @@ void App::processPendingFiles() {
                       ": drag on the model to place it. Esc or a brush stops.";
             break;
         case FileAction::InsertSet: chooseInsertSet(f.path); break; // Insert on the model > Set (PanelParts.cpp)
+        case FileAction::ViewFigure: { // Draw > Camera > View Figure > Choose OBJ...
+            Mesh picked;
+            std::string error;
+            if (loadObj(f.path, picked, error)) setViewFigureFromMesh(picked);
+            else status_ = "View Figure: " + (error.empty() ? std::string("that file could not be read") : error);
+            break;
+        }
         case FileAction::Count: break;
         }
     }
@@ -4022,6 +4118,8 @@ void App::syncScene() {
     lastDisplayed_ = &shown;
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
+    updateTubeCarvePreview();
+    Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4043,6 +4141,7 @@ void App::syncScene() {
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.
@@ -4059,6 +4158,11 @@ void App::syncScene() {
                 scene.back().model = places[k] * source.model; // (moves with the Part while the Gizmo drags it)
             }
         }
+    }
+    if (tubeCarve) {
+        scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
@@ -4190,6 +4294,7 @@ void App::drawUi() {
         drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+        drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
@@ -4428,6 +4533,7 @@ void App::sendToUnreal() {
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;
     o.ratio = lodRatio_;
+    o.activeOnly = uiPrefs_.exportActivePartOnly;
     o.folder = (std::filesystem::temp_directory_path() / "sculptforge_unreal").string();
     UnrealExportResult r;
     std::string err;
@@ -5665,12 +5771,69 @@ void App::drawAxisGizmo() {
     if (lockAxis >= 0) drawNavLockBadge(dl, c, discR, lockAxis, light);
 }
 
+std::string App::viewFigureFile() const { return configDir_.empty() ? std::string() : configDir_ + "view_figure.obj"; }
+
+bool App::viewFigureModelSaved() const {
+    const std::string f = viewFigureFile();
+    std::error_code ec;
+    return !f.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(f.begin(), f.end())), ec);
+}
+
+const Mesh& App::viewFigureMesh() {
+    // Built once per choice. A model that can't be read any more (its file was deleted) falls back to the head.
+    const int kind = uiPrefs_.viewFigureKind;
+    if (viewFigureBuilt_ != kind) {
+        Mesh m;
+        if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
+        else if (kind == int(ViewFigureKind::Model)) {
+            std::string error;
+            Mesh loaded;
+            if (loadObj(viewFigureFile(), loaded, error)) m = makeViewFigureFromMesh(loaded);
+        }
+        if (m.triangles.empty()) {
+            m = makeBenchHead(3000);
+        }
+        viewFigureMesh_ = std::move(m);
+        viewFigureBuilt_ = kind;
+    }
+    return viewFigureMesh_;
+}
+
+void App::setViewFigure(ViewFigureKind kind) {
+    uiPrefs_.viewFigureKind = int(kind);
+    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+}
+
+void App::setViewFigureFromMesh(const Mesh& source) {
+    // Fit it, keep the small copy in the user folder (the prefs name only the kind), then switch to it.
+    Mesh fit = makeViewFigureFromMesh(source);
+    if (fit.triangles.empty()) {
+        status_ = "View Figure: that model has no triangles to show";
+        return;
+    }
+    std::string error;
+    const std::string file = viewFigureFile();
+    if (file.empty() || !saveObj(file, fit, error)) {
+        status_ = "View Figure: the model could not be kept (" + (error.empty() ? std::string("no user folder") : error) + ")";
+        return;
+    }
+    viewFigureMesh_ = std::move(fit);
+    uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
+    viewFigureBuilt_ = uiPrefs_.viewFigureKind;
+    uiPrefs_.showViewFigure = true;
+}
+
+void App::chooseViewFigureFile() {
+    static const SDL_DialogFileFilter kObjFilters[] = {{"OBJ models", "obj"}, {"All files", "*"}};
+    sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::ViewFigure)], window_, kObjFilters, 2, nullptr, false);
+}
+
 void App::drawViewFigure() {
-    // A low-resolution copy of the benchmark's procedural head (our own formula, core/Benchmark.cpp), turned with
-    // the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
+    // A low-resolution figure (the benchmark's procedural head, our own formula, core/Benchmark.cpp, or the skull or
+    // the user's model: viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
     // click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
-    static const Mesh head = makeBenchHead(3000);
     static std::vector<std::pair<float, uint32_t>> order;
+    const Mesh& head = viewFigureMesh();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();

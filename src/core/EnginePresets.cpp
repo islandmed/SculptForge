@@ -24,7 +24,7 @@ std::string unrealName(const std::string& text) {
 } // namespace
 
 bool exportForUnreal(const Document& doc, const UnrealExportOptions& o, UnrealExportResult& r, std::string& error) {
-    const std::vector<MeshObjectRef> objects = visiblePartObjects(doc);
+    const std::vector<MeshObjectRef> objects = visiblePartObjects(doc, false, o.activeOnly);
     if (objects.empty()) {
         error = "The mesh is empty";
         return false;

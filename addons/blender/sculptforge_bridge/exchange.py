@@ -380,13 +380,107 @@ def carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers):
 CARRY_INSET = 0.02  # a new corner looks up the old surface this far (of the way to its face's centre) inside its face, to pick its side of a seam
 
 
+CHART_DETOUR = 1.8  # a path over the old surface (not crossing a UV border) this much longer than the straight way leads across a slit
+
+
+def chart_graph(tri_verts, tri_loops, uv, eps=1e-5):
+    """The old triangles' neighbours across edges with a triangle on each side: (t1, t2, joined) per such edge, `joined`
+    where both ends have the same UV (within `eps`) in both triangles, i.e. the edge is not a UV border."""
+    nt = len(tri_verts)
+    nxt = np.array([1, 2, 0])
+    a = np.concatenate([tri_verts[:, k] for k in range(3)]).astype(np.int64)
+    b = np.concatenate([tri_verts[:, nxt[k]] for k in range(3)]).astype(np.int64)
+    key = np.minimum(a, b) * (int(tri_verts.max()) + 1) + np.maximum(a, b)
+    order = np.argsort(key, kind="stable")
+    sorted_key = key[order]
+    first = np.flatnonzero(np.r_[True, sorted_key[1:] != sorted_key[:-1]])
+    two = first[np.diff(np.r_[first, len(order)]) == 2]
+    e1, e2 = order[two], order[two + 1]
+    t1, k1, t2, k2 = e1 % nt, e1 // nt, e2 % nt, e2 // nt
+    same = tri_verts[t2, k2] == tri_verts[t1, k1]  # (a mirrored neighbour runs the edge the same way)
+    ua1, ub1 = uv[tri_loops[t1, k1]], uv[tri_loops[t1, nxt[k1]]]
+    ua2 = np.where(same[:, None], uv[tri_loops[t2, k2]], uv[tri_loops[t2, nxt[k2]]])
+    ub2 = np.where(same[:, None], uv[tri_loops[t2, nxt[k2]]], uv[tri_loops[t2, k2]])
+    joined = (np.abs(ua1 - ua2).max(axis=1) <= eps) & (np.abs(ub1 - ub2).max(axis=1) <= eps)
+    return t1, t2, joined
+
+
+def slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre, anchor_tri, got, nearest):
+    """Corners that read the far lip of a slit. A seam that ends inside an island (a short vertical seam joined to a
+    longer one) does not split its piece: the surface goes on round its tip, so the closest point of the piece to a
+    corner by a slit can lie across it, and a face over the slit would take its UVs from both lips. A face near a
+    slit (a UV border between two triangles of one piece) looks again among the old triangles round its own (the one
+    under its centre) that are close along the surface: reached without crossing a UV border, by a path not much longer
+    than the straight way, which round a slit's tip it is. It stays on its side of the slit. Returns `got` with the
+    corners of those faces replaced."""
+    import heapq
+    old, tv, tl = src["co"], src["tri_verts"], src["tri_loops"]
+    t1, t2, joined = chart_graph(tv, tl, uv)
+    in_piece = tri_piece[t1] == tri_piece[t2]
+    slit = in_piece & ~joined
+    if not slit.any():
+        return got
+    nt = len(tv)
+    near = np.zeros(nt, dtype=bool)
+    near[t1[slit]] = near[t2[slit]] = True
+    cent = (old[tv[:, 0]] + old[tv[:, 1]] + old[tv[:, 2]]) / 3.0
+    edge_len = np.maximum(np.linalg.norm(old[tv[:, 1]] - old[tv[:, 0]], axis=1),
+                          np.maximum(np.linalg.norm(old[tv[:, 2]] - old[tv[:, 1]], axis=1), np.linalg.norm(old[tv[:, 0]] - old[tv[:, 2]], axis=1)))
+    nl = len(face_of)
+    new_edge = float(np.linalg.norm(corner[np.arange(nl)] - corner[next_loop(starts, totals)], axis=1).mean())
+    rings = 4 + int(min(40.0, np.ceil(3.0 * new_edge / max(float(edge_len.mean()) * 2.0 / 3.0, 1e-30))))
+    for _ in range(rings):  # (as many rings of triangles as a new face is long in old edges)
+        grown = near.copy()
+        grown[t2[near[t1] & in_piece]] = True
+        grown[t1[near[t2] & in_piece]] = True
+        if (grown == near).all():
+            break
+        near = grown
+    faces = np.unique(face_of[near[anchor_tri][face_of]])
+    if not len(faces):
+        return got
+    both = np.concatenate([t1[joined], t2[joined]]), np.concatenate([t2[joined], t1[joined]])
+    sort = np.argsort(both[0], kind="stable")
+    link = both[1][sort]
+    start = np.searchsorted(both[0][sort], np.arange(nt + 1))
+    diam = np.zeros(len(starts))
+    np.maximum.at(diam, face_of, np.linalg.norm(corner - centre[face_of], axis=1))
+    got = got.copy()
+    for f in faces.tolist():
+        anchor = int(anchor_tri[f])
+        reach = 2.5 * diam[f] + 3.0 * edge_len[anchor]
+        cost = {anchor: 0.0}
+        heap = [(0.0, anchor)]
+        while heap and len(cost) < 768:
+            c, tri = heapq.heappop(heap)
+            if c > cost.get(tri, np.inf):
+                continue
+            for nb in link[start[tri]:start[tri + 1]].tolist():
+                if np.linalg.norm(cent[nb] - centre[f]) > reach:
+                    continue
+                step = c + float(np.linalg.norm(cent[nb] - cent[tri]))
+                if step < cost.get(nb, np.inf):
+                    cost[nb] = step
+                    heapq.heappush(heap, (step, nb))
+        tris = np.fromiter(cost.keys(), dtype=np.int64, count=len(cost))
+        paid = np.fromiter(cost.values(), dtype=np.float64, count=len(cost))
+        keep = tris[paid <= CHART_DETOUR * np.linalg.norm(cent[tris] - cent[anchor], axis=1) + 1.5 * edge_len[anchor]]
+        loops = np.arange(starts[f], starts[f] + totals[f])
+        hit_tri, hit = nearest(keep, corner[loops])
+        hv, hl = tv[hit_tri], tl[hit_tri]
+        wh = barycentric(hit, old[hv[:, 0]], old[hv[:, 1]], old[hv[:, 2]])
+        got[loops] = uv[hl[:, 0]] * wh[:, :1] + uv[hl[:, 1]] * wh[:, 1:2] + uv[hl[:, 2]] * wh[:, 2:3]
+    return got
+
+
 def carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, nearest):
     """UV maps and seams for a rebuilt mesh (positions `co`, corners `loop_vert`, polygons `starts` / `totals`, the
     edge of each corner `loop_edge`, `ne` edges) from `carry_source`'s `src`. `nearest(tris, points)` gives, for
     each point, the closest old triangle among `tris` (None = all) and the closest point on it.
 
     Every new face takes its island of each UV map from the old face under its centre, and every corner the UVs of
-    the closest point of that island alone, so a face next to a seam never reads the island across it. A new edge is
+    the closest point of that island alone, so a face next to a seam never reads the island across it (and a face next
+    to a short seam that ends inside its island, a slit, reads only its own side of it: `slit_corrections`). A new edge is
     a seam when the faces on its two sides lie in different pieces of the old surface (cut by its seams), or, next
     to an old seam, when the UVs (of `sent_uv`, the active map SculptForge sent, else the first carried map) split there.
     Returns ({name: UVs per corner}, per-edge seam flags or None)."""
@@ -413,6 +507,7 @@ def carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, neare
             tv, tl = src["tri_verts"][hit_tri], src["tri_loops"][hit_tri]
             w = barycentric(hit, old[tv[:, 0]], old[tv[:, 1]], old[tv[:, 2]])
             got[sel] = uv[tl[:, 0]] * w[:, :1] + uv[tl[:, 1]] * w[:, 1:2] + uv[tl[:, 2]] * w[:, 2:3]
+        got = slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre, anchor_tri, got, nearest)
         edge_uv = np.linalg.norm(got[nxt] - got, axis=1)
         typical = float(np.median(edge_uv)) if nl else 0.0
         maps[name] = weld_uvs(loop_vert, loop_piece, got, 0.2 * typical)

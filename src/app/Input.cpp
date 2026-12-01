@@ -359,6 +359,28 @@ void App::registerViewActions() {
         [this] { uiPrefs_.cornerPosition = 0; }, [this] { return uiPrefs_.cornerPosition != 1; });
     add("view.corner_top_right", "Top right", "", "Position: the corner gizmo and the View Figure at the top right of the canvas.",
         [this] { uiPrefs_.cornerPosition = 1; }, [this] { return uiPrefs_.cornerPosition == 1; });
+    // Draw > Camera > View Figure: what the figure in the corner is. The head (as always), a built-in skull, or a model
+    // of the user's: the active Part, or an OBJ file (decimated to a few thousand triangles, kept in the user folder).
+    add("view.figure_head", "Head", "", "View Figure: the shaded head (the default).",
+        [this] { setViewFigure(ViewFigureKind::Head); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Head); });
+    add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Skull); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
+    add("view.figure_model", "Model", "",
+        "View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when "
+        "you have not picked one yet).",
+        [this] {
+            if (!viewFigureModelSaved()) setViewFigureFromMesh(doc_.mesh);
+            else setViewFigure(ViewFigureKind::Model);
+        },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Model); });
+    add("view.figure_from_part", "Use active Part", "",
+        "View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+        [this] { setViewFigureFromMesh(doc_.mesh); });
+    add("view.figure_from_file", "Choose OBJ...", "",
+        "View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+        [this] { chooseViewFigureFile(); });
     add("view.ortho", "Orthographic", "Numpad 5",
         "Switch between a perspective and an orthographic view (no foreshortening: sizes don't shrink with depth).",
         [this] {
@@ -676,15 +698,19 @@ void App::frameKeyPress() {
     const Uint64 window = Uint64(uiPrefs_.frameDoubleTapMs) * 1000000ull;
     const bool twice = lastFrameKeyNs_ != 0 && now - lastFrameKeyNs_ < window;
     lastFrameKeyNs_ = twice ? 0 : now;
-    // Pressed again soon with the view where the last press left it: the same target, tighter; a third press, normal.
+    // Pressed again soon with the view where the last press left it: the shown geometry's outline fills the view edge to
+    // edge (frameSilhouette); a third press, normal.
     constexpr Uint64 kTightWindowNs = 1500000000ull;
     const bool again = framePresses_ > 0 && now - lastFrameNs_ < kTightWindowNs && camera_.target == frameSeenTarget_ &&
                        camera_.distance == frameSeenDistance_ && camera_.orientation() == frameSeenOrientation_;
     const bool tight = again && framePresses_ == 1 && !twice;
     framePresses_ = tight ? 2 : twice ? 0 : 1;
     lastFrameNs_ = now;
-    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameShown(-1, tight);
-    else frameActivePart(tight);
+    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) {
+        if (!tight || !frameSilhouette()) frameShown(-1, tight);
+    } else {
+        frameActivePart(tight);
+    }
     frameSeenTarget_ = camera_.target;
     frameSeenDistance_ = camera_.distance;
     frameSeenOrientation_ = camera_.orientation();
@@ -692,8 +718,8 @@ void App::frameKeyPress() {
 
 void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
-    if (b.valid()) frameShown(doc_.activePart, tight);
-    else frameShown(-1, tight);
+    const bool fitted = tight && b.valid() && frameSilhouette(doc_.activePart);
+    if (!fitted) frameShown(b.valid() ? doc_.activePart : -1, tight);
     noteViewInsideAnotherPart();
 }
 

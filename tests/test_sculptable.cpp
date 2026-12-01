@@ -348,8 +348,16 @@ TEST(sculptable_stages_and_landmarks) {
     CHECK(faceLandmarksFromJson(json, lm, err));
     lm.mouthCorner[0].x -= 0.03f;
     lm.mouthCorner[1].x += 0.03f;
+    // (A Fold guide drawn on the Part stays when the face guides are made again.)
+    QRemeshGuide fold;
+    fold.fold = true;
+    fold.points = {glm::vec3(0.0f), glm::vec3(0.1f, 0.0f, 0.0f), glm::vec3(0.2f, 0.0f, 0.0f)};
+    d.qremeshGuides.push_back(fold);
     const CommandResult fg = reg.execute(d, "face_guides", {{"landmarks", faceLandmarksJson(lm)}, {"target", 2500.0}});
     CHECK(fg.ok && fg.message.find("loops") != std::string::npos);
+    CHECK(foldGuideCount(d.qremeshGuides) == 1);
+    d.qremeshGuides.erase(std::remove_if(d.qremeshGuides.begin(), d.qremeshGuides.end(), [](const QRemeshGuide& g) { return g.fold; }),
+                          d.qremeshGuides.end());
     const size_t guides = d.qremeshGuides.size();
     CHECK(guides >= 4);
     const CommandResult fin = reg.execute(d, "splat_to_mesh", {{"stage", std::string("finish")}, {"target", 2500.0}});

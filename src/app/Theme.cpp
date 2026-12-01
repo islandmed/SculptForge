@@ -147,6 +147,23 @@ void setRoles(const ImVec4& yellow, const ImVec4& red, bool mono, float monoMix 
     }
 }
 
+float contrastOf(const ImVec4& a, const ImVec4& b) {
+    const float x = luminance(a), y = luminance(b);
+    return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+}
+
+// The label colour for a button fill and its hover: the look's own ink if it reads 4.5:1 (WCAG AA) on both, else
+// near-black or white, whichever reads better (some accents are light, some dark; white on the orange was 2.5:1).
+ImVec4 inkOnFills(const ImVec4& preferred, const ImVec4& fill, const ImVec4& hover) {
+    auto worst = [&](const ImVec4& ink) { return std::min(contrastOf(ink, fill), contrastOf(ink, hover)); };
+    ImVec4 best = preferred;
+    for (const ImVec4& c : {preferred, rgb(0x101010), rgb(0xffffff), rgb(0x000000)}) {
+        if (worst(c) >= 4.5f) return c;
+        if (worst(c) > worst(best)) best = c;
+    }
+    return best; // (pure black or white always reaches 4.5:1 on one fill; two very different fills may not)
+}
+
 void syncUiColors() {
     ui::color::accent = u32(accent);
     ui::color::accentHover = u32(accentHover);
@@ -197,7 +214,7 @@ void setTokens(const looks::Palette& p, looks::LookId id) {
     textBright = br;
     textOff = sub;
     textDim = mixc(ov, sub, 0.25f);
-    textOnAccent = p.light ? rgb(0xffffff) : crust;
+    textOnAccent = inkOnFills(p.light ? rgb(0xffffff) : crust, accent, accentHover);
     textHover = br;
     border = crust;
     danger = rgb(p.red);
@@ -218,11 +235,12 @@ void applyLook(const LookSettings& settings, std::string* status) {
                                                                                          : looks::LookId::Classic;
     look = LookStyle{};
     look.id = int(id);
+    look.custom = settings.custom;
     // (The hover rings follow Outlines in every look: Classic has no panel borders, but a calm hover all the same.)
     look.outlines = std::clamp(settings.outlines, 0, 2);
     look.outlineOpacity = std::clamp(settings.outlineOpacity, 0.0f, 1.0f);
     rolePopups = settings.rolePopups;
-    if (id == looks::LookId::Classic) {
+    if (id == looks::LookId::Classic && !settings.custom) {
         for (size_t i = 0; i < std::size(kTokens); ++i) *kTokens[i] = classic[i];
         g_gradCentre = ImVec4(0.217f, 0.217f, 0.217f, 1.0f);
         g_gradEdge = ImVec4(0.109f, 0.109f, 0.109f, 1.0f);
@@ -259,7 +277,7 @@ void applyLook(const LookSettings& settings, std::string* status) {
         look.headers = LookStyle::Headers::Ascii;
         look.upperHeaders = true;
         look.scanlines = look.glow = settings.effects;
-    } else {
+    } else if (id == looks::LookId::Blueprint) {
         palette = looks::blueprintPalette();
         look.tiled = true;
         look.gap = 6.0f;
@@ -269,6 +287,9 @@ void applyLook(const LookSettings& settings, std::string* status) {
         look.headers = LookStyle::Headers::Grid;
         look.upperHeaders = true;
     }
+    // Custom colours replace the scheme's colours in every look; the look keeps its shape (Classic stays untiled).
+    const bool custom = settings.custom;
+    if (custom) palette = looks::customPalette(settings.customColours);
     for (size_t i = 0; i < std::size(kTokens); ++i) *kTokens[i] = classic[i];
     setTokens(palette, id);
     // Outlines: on keeps the scheme's borders, subtle fades them most of the way into the panels, off hides them.
@@ -280,16 +301,18 @@ void applyLook(const LookSettings& settings, std::string* status) {
     tileBorder = look.outlines == 0 ? panelBg : mixc(panelBg, strong, (look.outlines == 1 ? 0.4f : 1.0f) * opacity);
     focusBorder = look.outlines == 2 ? mixc(tileBorder, textDim, 0.35f * opacity) : tileBorder;
     // Monochrome has no hue to mix into: the roles go fully grey and keep only their icons (and red for Danger).
-    const bool monochrome = id == looks::LookId::ForgeTerminal && !settings.matchOmarchy && settings.scheme == "monochrome";
+    const bool monochrome = id == looks::LookId::ForgeTerminal && !settings.matchOmarchy && !custom && settings.scheme == "monochrome";
     look.monochrome = monochrome;
     setRoles(rgb(palette.yellow), rgb(palette.red), id == looks::LookId::Phosphor || id == looks::LookId::Blueprint || monochrome,
              monochrome ? 1.0f : 0.5f);
     applyStyle();
     ImGuiStyle& s = ImGui::GetStyle();
-    s.WindowRounding = s.ChildRounding = s.PopupRounding = s.FrameRounding = s.GrabRounding = s.TabRounding = 0.0f;
-    s.ScrollbarRounding = 0.0f;
-    s.ScrollbarSize = 8.0f;
-    s.WindowBorderSize = s.PopupBorderSize = 1.0f;
+    if (look.tiled) {
+        s.WindowRounding = s.ChildRounding = s.PopupRounding = s.FrameRounding = s.GrabRounding = s.TabRounding = 0.0f;
+        s.ScrollbarRounding = 0.0f;
+        s.ScrollbarSize = 8.0f;
+        s.WindowBorderSize = s.PopupBorderSize = 1.0f;
+    }
     ImVec4* c = s.Colors;
     const ImVec4 s1 = rgb(palette.surface1), s2 = rgb(palette.surface2);
     c[ImGuiCol_WindowBg] = ImVec4(panelBg.x, panelBg.y, panelBg.z, 1.0f); // opaque, as in Classic
@@ -312,6 +335,16 @@ void applyLook(const LookSettings& settings, std::string* status) {
 }
 
 ImVec4 readableOn(const ImVec4& c, const ImVec4& bg, const ImVec4& toward, float ratio) { return readable(c, bg, toward, ratio); }
+
+float contrastRatio(const ImVec4& a, const ImVec4& b) { return contrast(a, b); }
+
+ImVec4 textOnFills(const ImVec4& a, const ImVec4& b) {
+    const ImVec4 dark = rgb(0x101010), light = rgb(0xffffff);
+    const float onDark = std::min(contrast(dark, a), contrast(dark, b)), onLight = std::min(contrast(light, a), contrast(light, b));
+    return onDark >= onLight ? dark : light;
+}
+
+ImVec4 labelOnFill(const ImVec4& fill) { return inkOnFills(textOnAccent, fill, fill); }
 
 const char* roleIcon(Role r) {
     switch (r) {

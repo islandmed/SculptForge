@@ -44,7 +44,7 @@ constexpr Uint64 kPartClickNs = 500000000ull; // a pen pressed longer than this 
 constexpr int kListRows = 6;         // the list scrolls beyond this many Parts
 // The Part list's colours; should become theme tokens (Theme.h).
 // The recessed area behind the rows, a step below panelBg (the Classic look's #1c1c1f; other looks their shelf shade).
-ImVec4 listWell() { return theme::look.id == 0 ? theme::rgb(0x1c1c1f) : theme::shellBg; }
+ImVec4 listWell() { return theme::classicGreys() ? theme::rgb(0x1c1c1f) : theme::shellBg; }
 constexpr ImVec4 kRowSelected = theme::rgb(0xffffff, 0.09f); // the active row: lighter neutral, plus the accent bar
 constexpr ImVec4 kRowHover = theme::rgb(0xffffff, 0.11f);
 constexpr ImVec4 kRowPressed = theme::rgb(0xffffff, 0.14f);

@@ -6,6 +6,8 @@
 // tokens. The colour values of the open-source schemes are credited in THIRD_PARTY_NOTICES.md.
 #pragma once
 
+#include "core/Json.h"
+
 #include <string>
 #include <string_view>
 
@@ -47,6 +49,30 @@ Palette blueprintPalette();
 
 // "#7aa2f7" or "7aa2f7" -> 0x7aa2f7.
 bool parseHex(std::string_view text, unsigned& out);
+std::string toHex(unsigned rgb); // 0x7aa2f7 -> "#7aa2f7"
+
+// Preferences > Interface > Look > Custom colours: three colours of the person's own, whatever the look.
+struct CustomColours {
+    unsigned accent = 0xf0882e; // the current tool or mode, grabs, focus
+    unsigned panel = 0x202020;  // panel background: the shelves, gaps and surfaces step from it
+    unsigned text = 0xd7d7d7;
+};
+// ui.json's look.custom: {"enabled": bool, "accent": "#rrggbb", "panel": ..., "text": ...}. Read leaves what is
+// missing or not a colour as it was; the colours are kept while Custom colours is off.
+Json customToJson(bool enabled, const CustomColours& c);
+void customFromJson(const Json& j, bool& enabled, CustomColours& c);
+// WCAG 2.x contrast ratio of two 0xRRGGBB colours, 1 to 21.
+double contrastRatio(unsigned a, unsigned b);
+// The whole Palette from the three colours: shelves and gaps step away from the panel, surfaces towards the text, a
+// light panel (WCAG luminance above 0.3) gets the light-scheme tints, shelves and gaps lighter than it. Red, green and yellow keep Neutral's.
+Palette customPalette(const CustomColours& c);
+// WCAG AA: text on the panel 4.5:1, the accent (a graphical object) 3:1.
+struct ContrastReport {
+    double text = 21.0, accent = 21.0;
+    bool textOk = true, accentOk = true;
+    bool ok() const { return textOk && accentOk; }
+};
+ContrastReport checkContrast(const CustomColours& c);
 
 // An Omarchy theme's colours. `colorsToml` is its colors.toml (accent, background, foreground, ... = "#rrggbb");
 // `alacrittyToml` its alacritty.toml, used for what colors.toml lacks (older themes have only that). Either may

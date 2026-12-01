@@ -116,9 +116,9 @@ the ones you will use most:
 | Vertex Paint | `paint_from_cavity` | `color`, `strength`, `smoothing` |
 | AI | `image_to_3d` | `path` (required), `service`, `model`, `remesh`, `resolution` |
 | AI | `text_to_3d` | `prompt` (required), `service`, `model` |
-| Export | `export_glb`, `export_usd`, `export_stl`, `export_ply` | `path` (required); `export_stl` also `height_mm`, `scale`, `z_up` |
-| Export | `export_fbx` | `path` (required), `lods`, `ratio`, `scale` |
-| Export | `export_lods` | `path` (required), `levels`, `ratio` |
+| Export | `export_glb`, `export_usd`, `export_stl`, `export_ply` | `path` (required), `only_active`; `export_stl` also `height_mm`, `scale`, `z_up` |
+| Export | `export_fbx` | `path` (required), `lods`, `ratio`, `scale`, `only_active` |
+| Export | `export_lods` | `path` (required), `levels`, `ratio`, `only_active` |
 | Unreal | `unreal_send` | `destination`, `height_cm`, `lods`, `network` |
 | Splats | `splat_to_mesh` (Make sculptable) | `detail`, `preset`, `color`, `crop`, `face_guides`, `stage` |
 | Splats | `face_guides` | `landmarks`, `front`, `up`, `target` |

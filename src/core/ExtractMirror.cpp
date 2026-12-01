@@ -4,6 +4,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/MeshCheck.h"
 #include "core/PaintLayer.h"
 
 #include <algorithm>
@@ -234,6 +235,17 @@ Mesh extractShell(const Mesh& mesh, const ExtractOptions& o, std::string& error)
     std::vector<glm::vec3> p(np);
     for (uint32_t i = 0; i < np; ++i) p[i] = mesh.positions[kept[i]];
 
+    // A source with triangles wound against their neighbours (a file opened before import turned them, Find problems >
+    // Flipped triangles) would give a shell with the same pits: the patch is wound one way first (its triangles
+    // keep their order, so quad pairs and groups still match). A consistent patch is left as it is.
+    {
+        Mesh probe;
+        probe.positions = p;
+        probe.triangles = tris;
+        probe.rebuildTopology();
+        if (orientWinding(probe)) tris = std::move(probe.triangles);
+    }
+
     // Edge Smooth: Taubin smoothing along the patch's edge, which follows the triangles' staircase, so it doesn't shrink.
     const auto boundary = boundaryEdges(tris);
     if (o.smooth > 0 && !boundary.empty()) smoothPatchEdge(p, tris, boundary, o.smooth);
@@ -261,7 +273,9 @@ Mesh extractShell(const Mesh& mesh, const ExtractOptions& o, std::string& error)
             glm::vec3 sum(0.0f);
             for (uint32_t t : mesh.vertexTriangles(kept[v])) {
                 const glm::uvec3 c = mesh.triangles[t];
-                sum += glm::cross(mesh.positions[c.y] - mesh.positions[c.x], mesh.positions[c.z] - mesh.positions[c.x]);
+                glm::vec3 n = glm::cross(mesh.positions[c.y] - mesh.positions[c.x], mesh.positions[c.z] - mesh.positions[c.x]);
+                if (glm::dot(n, patch.normals[v]) < 0.0f) n = -n; // a flipped source triangle still leans the way the patch faces
+                sum += n;
             }
             if (glm::length(sum) > 0.0f) offsetDir[v] = glm::normalize(sum);
         }

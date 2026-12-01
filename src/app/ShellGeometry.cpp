@@ -108,6 +108,8 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
             if (r.h > 0.0f) r.y += half, r.h = std::max(1.0f, r.h - 2.0f * half);
         };
         shift(g.notchBand);
+        for (CanvasRect& h : g.shelfHandle)
+            if (h.w > 0.0f) shift(h); // (on the canvas edge, which is inset by half the gap on each side)
         for (CanvasRect* r : {&g.title, &g.paletteBar, &g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console,
                               &g.leftTray, &g.rightTray, &g.canvas})
             inset(*r);
@@ -123,7 +125,8 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         }
         if (l.leftHanded)
             for (CanvasRect* r : {&g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console, &g.leftDivider,
-                                  &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas})
+                                  &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas, &g.shelfHandle[0], &g.shelfHandle[1],
+                                  &g.shelfHandle[2], &g.shelfHandle[3]})
                 r->x = W - r->x - r->w;
         return g;
     }
@@ -182,9 +185,22 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     g.rightShelf = {right - rightW, y0, rightW, y1 - y0};
     g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
 
+    if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
+        const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
+        const float thick = 18.0f * s, along = std::min(72.0f * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
+        for (int k = 0; k < 4; ++k) {
+            if (!(l.shelvesHidden & (1 << k)) || shelfEmpty(*lists[k])) continue;
+            const CanvasRect& c = g.canvas;
+            if (k == 0) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y, along, thick};
+            else if (k == 3) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y + c.h - thick, along, thick};
+            else if (k == 1) g.shelfHandle[k] = {c.x, c.y + (c.h - along) * 0.5f, thick, along};
+            else g.shelfHandle[k] = {c.x + c.w - thick, c.y + (c.h - along) * 0.5f, thick, along};
+        }
+    }
     if (l.leftHanded) { // the mirrored layout: everything swaps sides
         for (CanvasRect* r : {&g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console, &g.leftDivider,
-                              &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas})
+                              &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas, &g.shelfHandle[0], &g.shelfHandle[1],
+                              &g.shelfHandle[2], &g.shelfHandle[3]})
             r->x = W - r->x - r->w;
     }
     return g;

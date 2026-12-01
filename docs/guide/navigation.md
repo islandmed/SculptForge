@@ -65,7 +65,10 @@ the preferences.
 UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**, off until you turn it on)
 adds a small shaded head in the corner that turns with the camera, so you can tell front from back at a glance.
 Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
-axes.
+axes. Under it, **Head**, **Skull** and **Model** choose what the figure is: the head (the default), a skull built into
+SculptForge, or a model of your own. **Use active Part** makes a small copy of the active Part the figure, and **Choose
+OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
+is not changed, and the choice is kept in the preferences.
 
 **Sculpt > Draw & Tablet > Camera > Screencast keys** (off until you turn it on) is for talks and tutorials: the keys you
 press (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> shows as one entry), the mouse buttons (with the modifiers held), the
@@ -91,7 +94,7 @@ camera.
 | Roll (turn about the view axis) | <kbd>Shift</kbd>+click the background, let go of <kbd>Shift</kbd>, then drag (Maya style: hold <kbd>Alt</kbd>, add <kbd>Ctrl</kbd>, left-drag sideways) |
 | Pan | <kbd>Alt</kbd>+left-drag on the background, <kbd>Alt</kbd>+right-drag, or middle-drag |
 | Zoom | Mouse wheel (toward the middle of the view, or toward the pointer with **Edit > Preferences > Input > Wheel zooms toward the pointer**, on in the Maya style); <kbd>Alt</kbd>+left-drag on the background, then let go of <kbd>Alt</kbd> and keep dragging; <kbd>Ctrl</kbd>+right-drag; <kbd>Ctrl</kbd>+middle-drag; <kbd>Ctrl</kbd>+left-drag on the background when nothing is masked (not with the Classic sculpting keys) |
-| Frame the model | <kbd>F</kbd> (Blender style: <kbd>Home</kbd>), or **Frame** on the right shelf. Classic sculpting keys, several Parts: <kbd>F</kbd> frames the active Part, <kbd>F</kbd> twice quickly frames the whole scene (**Frame scene** can take a key of its own). Press <kbd>F</kbd> again within a second and a half, without moving the view, and the same target is framed with half the margin; a third press goes back to the normal margin |
+| Frame the model | <kbd>F</kbd> (Blender style: <kbd>Home</kbd>), or **Frame** on the right shelf. Classic sculpting keys, several Parts: <kbd>F</kbd> frames the active Part, <kbd>F</kbd> twice quickly frames the whole scene (**Frame scene** can take a key of its own). Press <kbd>F</kbd> again within a second and a half, without moving the view, and the model's outline as you see it from this angle fills the free part of the view edge to edge (about 1% to spare, perspective or orthographic); a third press goes back to the normal margin |
 | Front, right, top view | <kbd>Numpad 1</kbd>, <kbd>Numpad 3</kbd>, <kbd>Numpad 7</kbd>; <kbd>Ctrl</kbd> for the back, left and bottom |
 | Front, side, top or bottom view with the mouse | Click an end of the axis gizmo in the canvas corner, or a dot of the orientation widget (it glides there) |
 | Orthographic on or off | <kbd>Numpad 5</kbd> |

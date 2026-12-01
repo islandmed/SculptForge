@@ -25,7 +25,7 @@
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="style.css?v=45">
-  <link rel="stylesheet" href="home.css?v=6">
+  <link rel="stylesheet" href="home.css?v=7">
   <link rel="preload" as="image" type="image/avif" imagesrcset="media/home-lion-gold-640.avif 640w, media/home-lion-gold-960.avif 960w, media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="motion.js?v=16" defer></script>
   <script src="testimonials.js?v=2" defer></script>
@@ -282,6 +282,11 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="wrap"><p class="eyebrow">Artist work</p><h2 id="made-with-title">Made with SculptForge</h2><div class="ha-made-grid"></div></div>
     </section>
 
+    <!-- Monthly challenge winners: newest first, from challenge-winners.json (the next months append an entry); hidden while the file has none. -->
+    <section id="challenge-winners" class="ha-sec" data-slot="challenge-winners" hidden aria-labelledby="cw-title">
+      <div class="wrap"><p class="eyebrow">Monthly challenge</p><h2 id="cw-title">Challenge winners</h2><div class="ha-win-list"></div></div>
+    </section>
+
     <section id="vfx" class="ha-sec" aria-label="Studios">
       <div class="wrap">
         <p class="eyebrow" id="studios">VFX Reference Platform CY2026 &middot; CY2027</p>
@@ -455,6 +460,25 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         var b = document.getElementById(id); if (!b) return;
         b.textContent = b.dataset.label + " for " + names[os]; b.href = p.getAttribute("href");
       });
+    })();
+    // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.
+    (function () {
+      var s = document.querySelector('[data-slot="challenge-winners"]'); if (!s) return;
+      fetch("challenge-winners.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { winners: [] }; }).then(function (j) {
+        var l = s.querySelector(".ha-win-list"), n = 0;
+        (j.winners || []).slice().reverse().forEach(function (w) {
+          if (!w || !/^media\/[\w.-]+\.(jpg|jpeg|png|webp)$/.test(w.image || "") || !w.by || !w.label || !w.theme) return;
+          var f = document.createElement("figure"), i = document.createElement("img"), c = document.createElement("figcaption"), t = document.createElement("strong");
+          i.src = w.image; i.alt = w.alt || ""; i.loading = "lazy"; i.width = w.width || 1200; i.height = w.height || 675;
+          t.textContent = w.label + ": " + w.theme;
+          c.append(t, document.createElement("br"), "By " + w.by + ". ");
+          if (/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(w.post || "")) {
+            var a = document.createElement("a"); a.href = w.post; a.textContent = "See the challenge on Discord"; c.append(a);
+          }
+          f.append(i, c); l.append(f); n++;
+        });
+        s.hidden = n === 0;
+      }).catch(function () { });
     })();
     // Made with SculptForge: credited work with consent on record, from members-work.json; hidden while the file has none.
     (function () {

@@ -18,6 +18,7 @@
 #include "app/I18n.h"
 #include "core/LitSphere.h"
 #include "core/MemoryGuard.h"
+#include "core/PartArray.h"
 #include "core/Micro.h"
 #include "core/Multires.h"
 #include "core/VertexPaint.h"
@@ -892,20 +893,48 @@ void App::registerShellActions() {
     add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
          "Hide or show the shelves and trays around the canvas.", "Preferences", "Tab", "",
          [this] {
-             if (layout_.shelvesHidden) { // what an earlier press hid, shelf by shelf, comes back
+             // Over a shelf: that shelf alone goes, in any combination with the others. Over the tab where one went: that
+             // shelf comes back. Anywhere else: what shelf-by-shelf presses hid comes back, else everything hides (as before).
+             const ImVec2 m = ImGui::GetIO().MousePos;
+             const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
+             int over = -1;
+             bool onHandle = false;
+             if (layout_.shelvesVisible && !layout_.customize)
+                 for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom}) {
+                     const CanvasRect& h = shell_.shelfHandle[k];
+                     if (h.w > 0.0f && h.h > 0.0f && h.contains(m.x, m.y)) over = k, onHandle = true;
+                     else if (!onHandle && shelves[k]->w > 0.0f && shelves[k]->h > 0.0f && shelves[k]->contains(m.x, m.y)) over = k;
+                 }
+             if (over >= 0) {
+                 setShelfHidden(over, !onHandle);
+                 return;
+             }
+             if (layout_.shelvesHidden) {
                  layout_.shelvesHidden = 0;
-             } else if (!layout_.shelvesVisible) {
-                 layout_.shelvesVisible = true;
              } else {
-                 const ImVec2 m = ImGui::GetIO().MousePos;
-                 const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
-                 for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom})
-                     if (shelves[k]->w > 0.0f && shelves[k]->h > 0.0f && shelves[k]->contains(m.x, m.y)) layout_.shelvesHidden = 1 << k;
-                 if (!layout_.shelvesHidden) layout_.shelvesVisible = false;
+                 layout_.shelvesVisible = !layout_.shelvesVisible;
              }
              updateCameraAspect();
          },
          [this] { return layout_.shelvesVisible; }, nullptr});
+    // Each shelf on its own (Preferences > Saving & Layouts, the tabs on the canvas edge): any combination, saved with the layout.
+    {
+        static const char* const kNames[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+        static const char* const kIds[] = {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"};
+        for (int k = 0; k < kShelfCount; ++k)
+            add({kIds[k], kNames[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+                 "Preferences", "", "",
+                 [this, k] {
+                     if (!layout_.shelvesVisible) { // everything was hidden: asking for one shelf brings back that one
+                         layout_.shelvesVisible = true;
+                         layout_.shelvesHidden = 15 & ~(1 << k);
+                         updateCameraAspect();
+                     } else {
+                         setShelfHidden(k, !(layout_.shelvesHidden & (1 << k)));
+                     }
+                 },
+                 [this, k] { return layout_.shelvesVisible && !(layout_.shelvesHidden & (1 << k)); }, nullptr});
+    }
     add({"ui.menus", "Menus", ICON_LC_MENU, "Show or hide the palette bar under the title.", "Preferences", "", "",
          [this] {
              layout_.paletteBarVisible = !layout_.paletteBarVisible;
@@ -954,6 +983,10 @@ void App::registerShellActions() {
                     {"scheme", ParamSpec::Type::String,
                      "Forge Terminal's colours: neutral, tokyo_night, catppuccin_mocha, gruvbox_dark, nord, rose_pine, kanagawa or everforest.",
                      false},
+                    {"custom", ParamSpec::Type::Bool, "Custom colours on or off (accent, panel and text below; any look).", false},
+                    {"accent", ParamSpec::Type::String, "Custom colours: the accent as #rrggbb.", false},
+                    {"panel", ParamSpec::Type::String, "Custom colours: the panel background as #rrggbb.", false},
+                    {"text", ParamSpec::Type::String, "Custom colours: the text as #rrggbb.", false},
                     {"match_omarchy", ParamSpec::Type::Bool, "Forge Terminal: match the desktop theme (the current Omarchy theme's colours, Linux).", false},
                     {"phosphor", ParamSpec::Type::String, "Phosphor's colour: green or amber.", false},
                     {"effects", ParamSpec::Type::Bool, "Phosphor's scanlines and glow (on the interface only).", false},
@@ -977,6 +1010,12 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "scheme");
                            if (!looks::findScheme(key)) return {false, "Unknown scheme " + key};
                            l.scheme = key;
+                       }
+                       if (a.contains("custom")) l.custom = argBool(a, "custom", false);
+                       for (const auto& [key, field] : {std::pair{"accent", &l.customColours.accent}, std::pair{"panel", &l.customColours.panel},
+                                                        std::pair{"text", &l.customColours.text}}) {
+                           if (!a.contains(key)) continue;
+                           if (!looks::parseHex(argString(a, key), *field)) return {false, std::string(key) + " must be a colour like \"#f0882e\" (quote it in a script: 5e81ac alone reads as a number)"};
                        }
                        if (a.contains("match_omarchy")) l.matchOmarchy = argBool(a, "match_omarchy", false);
                        if (a.contains("phosphor")) l.amber = argString(a, "phosphor") == "amber";
@@ -1178,6 +1217,41 @@ glm::vec4 App::freeCanvasArea() const {
 
 void App::frameView(const AABB& box, bool tight) {
     camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+}
+
+// Every point the view shows, in world space: the corners of each shown Part's triangles that are not hidden (its array's
+// copies too), and a box round the splats. `part` >= 0: that Part alone.
+void App::forEachShownPoint(int part, const std::function<void(const glm::vec3&)>& fn) const {
+    const auto addMesh = [&fn](const Mesh& m, const glm::mat4& t, bool moved) {
+        const auto put = [&](uint32_t v) { fn(moved ? glm::vec3(t * glm::vec4(m.positions[v], 1.0f)) : m.positions[v]); };
+        if (m.hasHidden()) {
+            for (size_t i = 0; i < m.triangles.size(); ++i)
+                if (!m.triangleHidden(uint32_t(i))) put(m.triangles[i].x), put(m.triangles[i].y), put(m.triangles[i].z);
+        } else {
+            for (uint32_t v = 0; v < m.positions.size(); ++v) put(v);
+        }
+    };
+    for (int i = 0; i < doc_.partCount(); ++i) {
+        if (part >= 0 ? i != part : !doc_.parts[size_t(i)].visible) continue;
+        const Mesh& m = doc_.partMesh(i);
+        if (!m.vertexCount()) continue;
+        addMesh(m, doc_.parts[size_t(i)].transform, doc_.parts[size_t(i)].moved());
+        for (const glm::mat4& t : partArrayCopies(doc_, i)) addMesh(m, t, true);
+    }
+    if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) {
+        const AABB b = doc_.splats.bounds(0.9f);
+        if (b.valid())
+            for (int c = 0; c < 8; ++c) fn(glm::vec3(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z));
+    }
+}
+
+// The second F in a row: this view's own angle and lens, as close as the shown geometry's projected outline allows
+// (nothing clipped, about 1% of the free area left over on the limiting axis). `part` -1 = every shown Part.
+// False when there is nothing to fit.
+bool App::frameSilhouette(int part) {
+    Camera::SilhouetteFit fit(camera_, freeCanvasArea());
+    forEachShownPoint(part, [&fit](const glm::vec3& p) { fit.add(p); });
+    return fit.apply(camera_);
 }
 
 void App::frameShown(int part, bool tight) {
@@ -2476,7 +2550,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 p = ImGui::GetItemRectMin();
         if (hovered) dl->AddRectFilled(p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(close ? theme::danger : theme::frameHover));
-        centredText(dl, nullptr, p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(hovered && close ? theme::textOnAccent : theme::textDim),
+        centredText(dl, nullptr, p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(hovered && close ? theme::labelOnFill(theme::danger) : theme::textDim),
                     close ? ICON_LC_X : ICON_LC_MINUS);
         if (close) {
             if (clicked) requestQuit();
@@ -2952,6 +3026,48 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     const ImU32 grip = theme::u32(hovered || active ? theme::accent : theme::textDim, hovered || active ? 1.0f : 0.5f);
     dl->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s), grip, theme::rounding(1.0f * s));
     ImGui::End();
+}
+
+void App::setShelfHidden(int shelf, bool hidden) {
+    const int bit = 1 << shelf;
+    layout_.shelvesHidden = hidden ? (layout_.shelvesHidden | bit) : (layout_.shelvesHidden & ~bit);
+    updateCameraAspect();
+}
+
+// A small tab on the canvas edge for each shelf Tab hid: click or tap it to bring that shelf back (pen and touch have no Tab).
+// It sits over the canvas edge only, and only while its shelf is hidden.
+void App::drawShelfHandles() {
+    static const char* const kLabels[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+    static const char* const kIds[] = {"##shelfhandle.top", "##shelfhandle.left", "##shelfhandle.right", "##shelfhandle.bottom"};
+    static const char* const kWindows[] = {"##ShelfHandleTop", "##ShelfHandleLeft", "##ShelfHandleRight", "##ShelfHandleBottom"};
+    const float s = uiScale_;
+    for (int k = 0; k < kShelfCount; ++k) {
+        const CanvasRect& r = shell_.shelfHandle[k];
+        if (r.w <= 0.0f || r.h <= 0.0f) continue;
+        ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+        ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+        const bool open = ImGui::Begin(kWindows[k], nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+        if (open) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip, a tray's edge or a pop-up's backdrop
+            if (ImGui::InvisibleButton(kIds[k], ImVec2(r.w, r.h))) setShelfHidden(k, false);
+            const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const bool horizontal = k == kShelfTop || k == kShelfBottom;
+            const float pill = 5.0f * s, along = horizontal ? r.w : r.h;
+            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y : r.y + r.h - pill)
+                                        : ImVec2(k == kShelfLeft ? r.x : r.x + r.w - pill, r.y);
+            const ImVec2 b(a.x + (horizontal ? along : pill), a.y + (horizontal ? pill : along));
+            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.55f), theme::rounding(2.0f * s));
+        }
+        ImGui::End();
+    }
 }
 
 // The left shelf's inner edge: drag to widen or narrow the column (the colour field and its swatches grow with it, a
