@@ -1867,15 +1867,16 @@ namespace {
 // typical width two voxels, rounded up to the slider's step, if it fits the free memory; else none.
 // Only creases about one to two voxels wide (median): thinner ones on a real sculpt are mostly the facets of a decimated
 // surface, which keep turning up finer at every Resolution, so no number would be honest for them. "About one": the
-// median moves by a tenth of a voxel with where the lattice falls on the creases (the starter head at 120: 0.97 to 1.09),
-// while those facets measure 0.6 at 160 and 200, so the floor sits between.
+// median moves by a tenth of a voxel with where the lattice falls on the creases and with Keep Thin Parts (the starter head
+// at 120: 0.97 to 1.09, and 0.90 with Keep Thin on, which finds 4% more creases and 9% more fine ones: 1591 / 182 against
+// 1530 / 167), while those facets measure 0.6 at 160 and 200, so the floor sits between: 0.8.
 void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, VoxelRemeshNotes* notes) {
     if (!notes || r.fine < 64 || r.fine * 20 < r.creases || !(r.fineWidth > 0.0f)) return;
     const glm::vec3 ext = mesh.bounds().extent();
     const double longest = double(std::max({ext.x, ext.y, ext.z}));
     VoxelLattice lattice; // (the cell the remesh used: rounded to the lattice's ladder, not longest / resolution)
     if (!voxelLattice(mesh.bounds(), resolution, 4, lattice)) return;
-    constexpr double kFloorVoxels = 0.9;
+    constexpr double kFloorVoxels = 0.8;
     const double voxels = double(r.fineWidth) / double(lattice.cell);
     if (voxels < kFloorVoxels || voxels >= 2.0) return;
     double want = std::ceil(2.0 * longest / double(r.fineWidth));
