@@ -116,11 +116,11 @@ namespace {
 
 // The hairline under each sub-palette header: opaque, a clear step above panelBg so the closed list reads as rows.
 // Should become a theme token (Theme.h).
-ImU32 sectionRule() { return theme::look.id == 0 ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
+ImU32 sectionRule() { return theme::classicGreys() ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
 constexpr float kSectionHeaderH = 22.0f; // sub-palette header height, unscaled
 constexpr float kSectionInset = 8.0f;    // header titles and section content start this far in, unscaled
 // Check marks in the palettes: the text colour, so a column of options doesn't read as a row of accents.
-ImVec4 checkMark() { return theme::look.id == 0 ? theme::rgb(0xd8d8d8) : theme::text; }
+ImVec4 checkMark() { return theme::classicGreys() ? theme::rgb(0xd8d8d8) : theme::text; }
 
 // Phosphor's rules: a run of box-drawing lines from x0 to x1 on the text's centre line, in the current font.
 void asciiRule(ImDrawList* dl, float x0, float x1, float y, ImU32 col) {

@@ -954,6 +954,10 @@ void App::registerShellActions() {
                     {"scheme", ParamSpec::Type::String,
                      "Forge Terminal's colours: neutral, tokyo_night, catppuccin_mocha, gruvbox_dark, nord, rose_pine, kanagawa or everforest.",
                      false},
+                    {"custom", ParamSpec::Type::Bool, "Custom colours on or off (accent, panel and text below; any look).", false},
+                    {"accent", ParamSpec::Type::String, "Custom colours: the accent as #rrggbb.", false},
+                    {"panel", ParamSpec::Type::String, "Custom colours: the panel background as #rrggbb.", false},
+                    {"text", ParamSpec::Type::String, "Custom colours: the text as #rrggbb.", false},
                     {"match_omarchy", ParamSpec::Type::Bool, "Forge Terminal: match the desktop theme (the current Omarchy theme's colours, Linux).", false},
                     {"phosphor", ParamSpec::Type::String, "Phosphor's colour: green or amber.", false},
                     {"effects", ParamSpec::Type::Bool, "Phosphor's scanlines and glow (on the interface only).", false},
@@ -977,6 +981,12 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "scheme");
                            if (!looks::findScheme(key)) return {false, "Unknown scheme " + key};
                            l.scheme = key;
+                       }
+                       if (a.contains("custom")) l.custom = argBool(a, "custom", false);
+                       for (const auto& [key, field] : {std::pair{"accent", &l.customColours.accent}, std::pair{"panel", &l.customColours.panel},
+                                                        std::pair{"text", &l.customColours.text}}) {
+                           if (!a.contains(key)) continue;
+                           if (!looks::parseHex(argString(a, key), *field)) return {false, std::string(key) + " must be a colour like \"#f0882e\" (quote it in a script: 5e81ac alone reads as a number)"};
                        }
                        if (a.contains("match_omarchy")) l.matchOmarchy = argBool(a, "match_omarchy", false);
                        if (a.contains("phosphor")) l.amber = argString(a, "phosphor") == "amber";
