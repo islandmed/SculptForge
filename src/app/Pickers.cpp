@@ -498,6 +498,9 @@ const char* brushTypeDescription(int type) {
     case BrushType::Cloth:
         return "Moves the surface like fabric: drag to pull it along and it folds where it bunches up; Push presses it "
                "in, Settle lets it sag and drape over other Parts. Mode and fabric in Brush > Cloth; the mask pins it.";
+    case BrushType::RelaxSurface:
+        return "Evens out stretched and pinched triangles without changing the shape: the vertices slide along the surface and are put back "
+               "onto it, so grooves and detail keep their depth. Store a shape for Relax in Brush to pull toward it instead.";
     case BrushType::SmoothPeaks:
         return "Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the "
                "hollows alone. Hold Shift with any brush for the plain smooth.";

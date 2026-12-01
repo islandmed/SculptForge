@@ -9,7 +9,8 @@
 //             bilateral average of its neighbours' heights (Fleishman, Drori and Cohen-Or 2003, one ring), so
 //             small bumps average out and big steps (edges) barely count.
 //   Relax   - evens out the spacing of the vertices along the surface without changing its shape: the Laplacian
-//             step with its normal part removed.
+//             step with its normal part removed. Keep shape snaps each pass back onto the surface the Part had (or its
+//             stored shape's surface), so grooves keep their depth.
 //   Smooth  - Laplacian smoothing; with keepVolume, Taubin's lambda | mu steps, which don't shrink the form.
 //   Balloon - pushes the surface out along its normals with a little smoothing each step, so the form fills out
 //             toward a rounder volume (a negative amount lets the air out).
@@ -54,6 +55,8 @@ enum DeformAxis : uint8_t { DeformX = 1, DeformY = 2, DeformZ = 4 };
 struct DeformOptions {
     float amount = 50.0f;    // see deformRange
     bool keepVolume = false; // Smooth: Taubin smoothing
+    bool keepShape = false;  // Relax: after each pass every vertex goes back onto the surface it started on (core/RelaxSurface.h)
+    bool toStored = false;   // Relax with keepShape: onto the surface of the Part's stored Relax shape instead, when it has one
     bool useMask = true;     // false: the mask is ignored (hidden faces are still kept)
     uint8_t axes = DeformY;  // DeformAxis bits; shape operations only
     float direction = 0.0f;  // Bend, Shear: degrees about the axis (0: +Y for X and Z, +X for Y)

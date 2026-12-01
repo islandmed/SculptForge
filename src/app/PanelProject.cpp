@@ -585,6 +585,7 @@ void App::storeProjectSettings() {
     brush.set("smooth_strength", double(smoothStrength_));
     brush.set("smooth_keep_volume", smoothKeepVolume_);
     brush.set("smooth_group_borders", smoothGroupBorders_);
+    if (!relaxStored_) brush.set("relax_stored", false); // (on is the default)
     if (!accumulate_) brush.set("accumulate", false); // (on is the default: projects stay as they were)
     brush.set("rgb_intensity", double(rgbIntensity_));
     if (paintBlend_ != 0) brush.set("paint_blend", brushBlendId(paintBlend_));
@@ -795,6 +796,8 @@ void App::applyProjectSettings() {
         readBool(b, "invert", invertToggle_);
         readBool(b, "smooth_keep_volume", smoothKeepVolume_);
         readBool(b, "smooth_group_borders", smoothGroupBorders_);
+        relaxStored_ = true;
+        readBool(b, "relax_stored", relaxStored_);
         accumulate_ = true;
         readBool(b, "accumulate", accumulate_);
         readBool(b, "front_faces_only", frontFacesOnly_);

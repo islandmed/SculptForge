@@ -8,6 +8,7 @@
 #include "core/Multires.h"
 #include "core/PaintLayer.h"
 #include "core/Projection.h"
+#include "core/RelaxSurface.h"
 #include "core/Sculpt.h"
 #include "io/Zip.h"
 
@@ -1178,6 +1179,34 @@ bool deleteMorphTarget(Document& doc, std::string& message) {
     return true;
 }
 
+// --- Relax: one stored shape per Part (the set "Relax Shape", core/RelaxSurface.h) ---
+
+bool storeRelaxShape(Document& doc, std::string& message) {
+    if (doc.mesh.vertexCount() == 0) {
+        message = "This Part has no shape to store";
+        return false;
+    }
+    auto list = editableList(doc.mesh);
+    auto shared = std::make_shared<const SelectionSet>(captureSelectionSet(doc.mesh, kRelaxShapeName, kSetMorph));
+    const int at = list->find(kRelaxShapeName);
+    if (at >= 0) list->sets[size_t(at)] = std::move(shared);
+    else list->sets.push_back(std::move(shared));
+    commitList(doc, std::move(list), "Store shape for Relax");
+    message = "Stored the shape: Relax Surface (and Tool > Reshape > Relax with Stored shape on) now keeps vertices on its surface";
+    return true;
+}
+
+bool deleteRelaxShape(Document& doc, std::string& message) {
+    const SelectionSetList* list = doc.mesh.selectionSets.get();
+    if (!list || list->find(kRelaxShapeName) < 0) {
+        message = "This Part has no stored Relax shape";
+        return false;
+    }
+    if (!deleteSelectionSet(doc, kRelaxShapeName, message)) return false;
+    message = "Deleted the stored Relax shape";
+    return true;
+}
+
 bool MorphBlend::begin(Document& doc, const MorphAxes& axes, std::string& error) {
     active_ = false;
     verts_.clear();
@@ -1551,6 +1580,23 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
              [](Document& doc, const Args&) {
                  std::string msg;
                  const bool ok = deleteMorphTarget(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"relax_store_shape",
+             "Store the active Part's shape for Relax (replaces the old one): the Relax Surface brush and the whole-Part Relax "
+             "step with Stored shape on keep vertices on that shape's surface. One undo step; saved in the project.",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = storeRelaxShape(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"relax_delete_shape",
+             "Delete the active Part's stored Relax shape (undo brings it back).",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = deleteRelaxShape(doc, msg);
                  return result(ok, msg);
              }});
     reg.add({"morph_apply",

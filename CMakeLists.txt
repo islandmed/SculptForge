@@ -100,6 +100,7 @@ add_library(sculptforge_core STATIC
   src/core/FaceGroups.cpp
   src/core/PolyExtrude.cpp
   src/core/SelectionSets.cpp
+  src/core/RelaxSurface.cpp
   src/core/ScreenSelect.cpp
   src/core/Parts.cpp
   src/core/PartArray.cpp

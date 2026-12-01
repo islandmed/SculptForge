@@ -543,6 +543,7 @@ App::DabSettings App::dabSettings() const {
     st.smoothStrength = smoothStrength_;
     st.smoothKeepVolume = smoothKeepVolume_ != strokeAltSmooth_;
     st.smoothGroupBorders = smoothGroupBorders_;
+    st.relaxStored = relaxStored_;
     st.accumulate = accumulate_;
     st.focal = focalShift_;
     st.maskStrength = maskStrength_;

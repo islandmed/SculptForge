@@ -48,6 +48,7 @@ std::string stepLabel(const DeformStep& st) {
         s += " " + axes;
     }
     if (st.options.soft && deformUsesSoft(st.op)) s += std::string(" ") + tr("Soft");
+    if (st.options.keepShape && st.op == DeformOp::Relax) s += std::string(" ") + tr("Keep shape");
     return s;
 }
 
@@ -306,6 +307,41 @@ void App::drawDeformStack() {
         }
         if (st.op == DeformOp::Smooth)
             changed |= ui::Checkbox((std::string(tr("Keep volume")) + "##deform_step_volume").c_str(), &st.options.keepVolume);
+        if (st.op == DeformOp::Relax) {
+            changed |= ui::Checkbox((std::string(tr("Keep shape")) + "##deform_step_keepshape").c_str(), &st.options.keepShape);
+            ui::HelpText("Keep shape", nullptr,
+                         "After each pass every vertex goes back onto the surface the Part had, so grooves and detail keep "
+                         "their depth while the triangles even out.",
+                         "Tool > Reshape > Stack");
+            const bool has = hasRelaxShape(doc_.mesh);
+            ImGui::BeginDisabled(!st.options.keepShape || !has);
+            changed |= ui::Checkbox((std::string(tr("Stored shape")) + "##deform_step_stored").c_str(), &st.options.toStored);
+            ImGui::EndDisabled();
+            ui::HelpText("Stored shape", nullptr,
+                         "With Keep shape: go onto the surface of the shape stored for Relax (Store shape for Relax) instead of "
+                         "the Part's own.",
+                         "Tool > Reshape > Stack");
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            if (ImGui::Button(tr("Store shape for Relax##deform_relax_store"), ImVec2(half, 0))) {
+                deformStackUndoPreview();
+                runCommand("relax_store_shape");
+                changed = true;
+            }
+            ui::HelpText("Store shape for Relax", nullptr,
+                         "Store this Part's shape. Relax Surface (and the Reshape > Relax step with Stored shape on) then puts the "
+                         "vertices it moves onto the nearest point of that stored surface, so a relax can bring the surface back to "
+                         "it. Storing again replaces it; one undo step; saved in the project.",
+                         "Brush");
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!has);
+            if (ImGui::Button(tr("Delete stored shape##deform_relax_delete"), ImVec2(-1, 0))) {
+                deformStackUndoPreview();
+                runCommand("relax_delete_shape");
+                changed = true;
+            }
+            ImGui::EndDisabled();
+            ui::HelpText("Delete stored shape", nullptr, "Delete the shape stored for Relax (undo brings it back).", "Brush");
+        }
         if (changed) deformStackRefresh();
     }
     Demo::popScope();

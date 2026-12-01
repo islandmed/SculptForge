@@ -5,6 +5,8 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/PathStroke.h"
+#include "core/RelaxSurface.h"
+#include "core/SurfaceQuery.h"
 #include "core/ThreadPool.h"
 
 #include <glm/gtc/quaternion.hpp>
@@ -109,6 +111,10 @@ bool parseDeformStack(const std::string& text, std::vector<DeformStep>& steps, s
                 st.options.soft = true;
             } else if (word == "volume") {
                 st.options.keepVolume = true;
+            } else if (word == "keepshape") {
+                st.options.keepShape = true;
+            } else if (word == "stored") {
+                st.options.keepShape = st.options.toStored = true;
             } else if (word == "nomask") {
                 st.options.useMask = false;
             } else if (word.rfind("dir=", 0) == 0) {
@@ -139,6 +145,7 @@ std::string deformStackText(const std::vector<DeformStep>& steps) {
         if (st.options.soft && deformUsesSoft(st.op)) out << " soft";
         if (st.options.direction != 0.0f && deformUsesDirection(st.op)) out << " dir=" << st.options.direction;
         if (st.options.keepVolume && st.op == DeformOp::Smooth) out << " volume";
+        if (st.options.keepShape && st.op == DeformOp::Relax) out << (st.options.toStored ? " stored" : " keepshape");
         if (!st.options.useMask) out << " nomask";
     }
     return out.str();
@@ -231,12 +238,35 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
     case DeformOp::Relax: {
         passes(o.amount, 20, count, each);
         const float lambda = 0.5f * each;
+        // Keep shape: the surface to come back to, the Part's as the step found it or the stored shape's, whole when it is the
+        // Part's own (the slide only has to be undone) and by the step's own share against a stored shape (so the amount decides how far).
+        TriangleBVH reference;
+        bool stored = false;
+        if (o.keepShape) {
+            std::vector<vec3> shape;
+            stored = o.toStored && relaxShapeAt(m, shape);
+            reference.build(stored ? std::move(shape) : P, m.triangles);
+        }
         for (int i = 0; i < count; ++i) {
             normalsOf(m, P, N);
             step(k, P, Q, [&](uint32_t v) {
                 const vec3 l = laplacian(m, P, v);
-                return (l - N[v] * glm::dot(N[v], l)) * lambda; // along the surface only
+                float free = 1.0f; // (Keep shape: a crease's vertices stay on their line, relaxFreedom)
+                if (o.keepShape) {
+                    float minDot = 1.0f;
+                    for (uint32_t n : m.polygonNeighbors(v)) minDot = std::min(minDot, glm::dot(N[v], N[n]));
+                    free = relaxFreedom(minDot);
+                }
+                return (l - N[v] * glm::dot(N[v], l)) * (lambda * free); // along the surface only
             });
+            if (!reference.empty())
+                poolFor(P.size(), [&](size_t b, size_t e) {
+                    for (size_t j = b; j < e; ++j) {
+                        if (k[j] <= 0.0f) continue;
+                        SurfaceHit hit;
+                        if (reference.closestPoint(P[j], 1e18f, hit)) P[j] = stored ? P[j] + (hit.position - P[j]) * lambda : hit.position;
+                    }
+                }, kGrain);
         }
         break;
     }
@@ -719,6 +749,10 @@ void registerDeformCommands(CommandRegistry& reg) {
         std::vector<ParamSpec> params = {{"amount", T::Number, range, false},
                                          {"masked", T::Bool, "Masked parts stay (default true; false ignores the mask).", false}};
         if (op == DeformOp::Smooth) params.push_back({"keep_volume", T::Bool, "Taubin smoothing (default false).", false});
+        if (op == DeformOp::Relax) {
+            params.push_back({"keep_shape", T::Bool, "Snap every pass back onto the surface the Part had, so grooves and detail keep their shape (default false).", false});
+            params.push_back({"stored", T::Bool, "With keep_shape: snap onto the surface of the stored Relax shape (relax_store_shape) when the Part has one (default false).", false});
+        }
         if (deformUsesAxes(op)) {
             params.push_back({"axes", T::String, "Any of x, y, z (default y).", false});
             params.push_back({"pivot", T::String, "x,y,z (default: the Part's bounds centre).", false});
@@ -735,6 +769,8 @@ void registerDeformCommands(CommandRegistry& reg) {
                      o.amount = float(std::clamp(argNumber(a, "amount", double(def)), double(lo), double(hi)));
                      o.useMask = argBool(a, "masked", true);
                      o.keepVolume = argBool(a, "keep_volume", false);
+                     o.toStored = argBool(a, "stored", false);
+                     o.keepShape = argBool(a, "keep_shape", false) || o.toStored;
                      std::string err;
                      if (deformUsesAxes(op) && !shapeArgs(a, o, err)) return {false, err};
                      if (o.amount == 0.0f) return {true, std::string(deformName(op)) + ": amount 0, nothing to do"};
@@ -775,7 +811,7 @@ void registerDeformCommands(CommandRegistry& reg) {
              }});
     reg.add({"deform_stack",
              "Run several whole-Part deformations in order as one undo step, e.g. ops=\"bend 40 y soft dir=90; twist "
-             "90 y; taper -30 xz\" (name, amount, axes letters, soft, dir=degrees, volume for Smooth, nomask; "
+             "90 y; taper -30 xz\" (name, amount, axes letters, soft, dir=degrees, volume for Smooth, keepshape or stored for Relax, nomask; "
              "names: polish relax smooth balloon move turn scale squash bend twist taper shear round box flatten sag "
              "depth).",
              {{"ops", T::String, "The steps, separated by ';'.", true},

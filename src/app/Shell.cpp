@@ -190,6 +190,16 @@ void drawBrushIcon(ImDrawList* dl, ImVec2 c, float r, int type) {
         dl->AddPolyline(pts, 12, hi, 0, w);
         break;
     }
+    case BrushType::RelaxSurface: { // the wave, with its dots evenly spaced along it
+        ImVec2 pts[12];
+        for (int i = 0; i < 12; ++i) {
+            const float u = float(i) / 11.0f;
+            pts[i] = ImVec2(c.x - r * 0.62f + r * 1.24f * u, c.y + std::sin(u * 6.28f) * r * 0.16f);
+        }
+        dl->AddPolyline(pts, 12, hi, 0, w * 0.6f);
+        for (int i = 0; i < 12; i += 2) dl->AddCircleFilled(pts[i], w * 0.9f, hi, 8);
+        break;
+    }
     case BrushType::Move:
     case BrushType::Tendril:
     case BrushType::Nudge: {
@@ -489,6 +499,7 @@ void App::registerShellActions() {
         "Target); Alt pushes away. Works at any subdivision level.",
         "Moves the surface like fabric: drag it and it folds where it bunches up. Mode and fabric in Brush > Cloth.",
         "Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the hollows alone.",
+        "Evens out stretched and pinched triangles without changing the shape: the vertices slide along the surface and stay on it.",
     };
     static_assert(std::size(kBrushHelp) == size_t(BrushType::Count));
     for (int i = 0; i < int(BrushType::Count); ++i) {

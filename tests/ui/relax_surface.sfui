@@ -1,0 +1,38 @@
+# Relax Surface (a member's ask): a brush that evens out the triangles along the surface and puts them back onto it. A bumpy stroke,
+# then Relax Surface over it: vertices move, the B pop-up lists the brush, the stored shape is one click, and undo puts it all back.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=6
+wait_idle 30
+camera 0 0
+key x
+expect_value symmetry_x == 0
+
+action brush.crease
+stroke 0.3 0.5 0.7 0.5
+wait_idle 30
+shot groove
+
+key b
+wait 0.2
+expect "Relax Surface"
+shot picker
+key escape
+
+run relax_store_shape
+expect_value relax_shape_stored == 1
+run undo
+expect_value relax_shape_stored == 0
+run relax_store_shape
+expect_value relax_stored == 1
+
+action brush.relaxsurface
+expect_value brush_type == 23
+snapshot
+stroke 0.3 0.5 0.7 0.5
+stroke 0.3 0.5 0.7 0.5
+expect_value moved > 100
+wait_idle 30
+shot relaxed
+key ctrl+z
+key ctrl+z
+expect_value moved == 0

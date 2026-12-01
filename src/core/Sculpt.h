@@ -10,6 +10,7 @@
 #include "core/Kelvinlet.h"
 #include "core/MicroHistory.h"
 #include "core/Mesh.h"
+#include "core/RelaxSurface.h"
 #include "core/PaintLayer.h"
 #include "core/Stencil.h"
 #include "core/Symmetry.h"
@@ -49,6 +50,7 @@ enum class BrushType {
     Morph,       // pulls the surface toward the Part's morph target, a selection set's shape (core/SelectionSets.h)
     Cloth,       // simulates the surface under the stroke as fabric: drags fold, gravity drapes (core/Cloth.h)
     SmoothPeaks, // Smooth that only lowers the points above the local average along their normal; hollows stay
+    RelaxSurface, // evens out the spacing of the vertices along the surface, snapped back onto it: the shape and its grooves stay (core/RelaxSurface.h)
     Count
 };
 
@@ -98,6 +100,9 @@ struct DabParams {
     // each toward its two neighbours along the border and kept on the surface's tangent plane, so a jagged border
     // straightens into a clean line while the rest stays put. Junctions of three or more groups hold still.
     bool groupBorders = false;
+    // Relax Surface: snap onto the surface of the Part's stored Relax shape (core/RelaxSurface.h) when it has one; off (or none), onto the
+    // surface as the stroke found it.
+    bool relaxStored = false;
     // Falloff options (#55, Blender's proportional editing): `connectedOnly` keeps the dab to the surface joined
     // to the point under the cursor (the other leg, the next finger stay put); `viewFalloff` measures the falloff
     // on screen, so the brush reaches through the model along the view as a cylinder.
@@ -582,6 +587,17 @@ private:
         size_t bytes() const { return bits.capacity() * 8 + keys.capacity() * 4 + starts.capacity() * sizeof(glm::vec3); }
     };
     StartStore clayStart_;
+    // Relax Surface: the surface the stroke found (each vertex's place when a dab first reached it), and the stored shape at this level.
+    StartStore relaxStart_;
+    LocalSurface relaxSurface_;
+    bool relaxToStored_ = false;
+    std::vector<glm::vec3> relaxShape_;
+    std::shared_ptr<const SelectionSet> relaxSet_;
+    int relaxLevel_ = -1;
+    size_t relaxVertices_ = 0;
+    bool relaxShapeFits_ = false;
+    const std::vector<glm::vec3>* relaxShape(const Mesh& mesh);
+    void prepareRelaxSurface(const Mesh& mesh, bool stored);
     std::vector<uint32_t> pinchDabStamp_; // (the dab that worked out pinchTaper_: every copy of a symmetry's dab shares it)
     std::vector<float> pinchTaper_;
     uint32_t pinchDab_ = 0;

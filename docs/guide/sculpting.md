@@ -56,10 +56,13 @@ are on the bottom shelf by default and in the brush picker.
 | **DetailClone** | | Paints copies of a captured detail (the VDM brush's map) along the stroke, each turned to follow it. | Digs them in |
 | **Morph** | | Pulls the surface back toward the morph target, a selection set with its shape ([Selection sets](selection-sets.md#morph-targets)). Does nothing until you pick one. | Pushes away from it |
 | **Cloth** | | Moves the surface like fabric: drag it and it folds where it bunches up (see [Cloth brush](#cloth-brush)). | Push mode: pulls out |
+| **Relax Surface** | | Evens out stretched and pinched triangles without changing the shape: the vertices slide along the surface and are put back onto it, so a groove keeps its depth ([Relax Surface](#relax-surface)). | No change |
 | **Smooth Peaks** | | Smooths only the high points: lowers what sticks out above the surrounding surface and leaves the hollows alone. <kbd>Shift</kbd> still gives the plain Smooth. | No change |
 | **Paint** | <kbd>P</kbd> | Paints colour without sculpting. See [Vertex Paint and materials](vertex-paint.md). | Paints back to white |
 
 Notes on particular brushes:
+
+- **Relax Surface** is the local version of the Relax step (see [Relax Surface](#relax-surface)).
 
 - **Move**, **Tendril** and the Kelvinlet brushes (except Detail Clone) move the surface with the cursor
   instead of placing dabs, so stroke types (Dots, Spray and so on) don't apply to them.
@@ -366,7 +369,7 @@ open borders stay where they are:
 | Operation | What it does |
 |---|---|
 | **Smooth** | Smooths everything; with the step's **Keep volume** it doesn't shrink the form. |
-| **Relax** | Evens out the spacing of the vertices along the surface without changing its shape, for areas a big Move or Tendril stretched. |
+| **Relax** | Evens out the spacing of the vertices along the surface without changing its shape, for areas a big Move or Tendril stretched. Its step's **Keep shape** puts every vertex back onto the surface the Part had after each pass, so grooves keep their depth (see [Relax Surface](#relax-surface)). |
 | **Polish** | Flattens fine noise and small bumps while flat areas and sharp edges stay sharp: a scan's grain, or the ripples a voxel remesh leaves on a hard-surface piece. |
 | **Balloon** | Fills the form out toward a rounder volume, like blowing into it. A negative amount lets the air out. |
 
@@ -375,6 +378,26 @@ keep_volume=true`, `deform_relax`, `deform_polish amount=60`, `deform_balloon am
 ignore the mask); from a menu, a key or the command palette, **Smooth**, **Relax**, **Polish** and **Balloon** run
 once at amount 50. On a 10-million-vertex Part at amount 50,
 Smooth takes about 0.5 s, Balloon 0.7 s, Relax 0.9 s and Polish 2 s (Apple M1 Pro).
+
+### Relax Surface
+
+Pinched and stretched triangles are what a deep groove, a hard pull or a big Move leaves behind. **Relax Surface** (a
+brush, the whole-Part **Relax** step too) slides each vertex toward the middle of its neighbours along the surface and
+puts it back onto the surface it came from: the triangles even out, and the shape and its detail stay.
+
+- **The brush:** paint over the stretched area; **Intensity** is how much. The mask, symmetry and the falloff work as
+  for any brush. It keeps the surface the stroke found, so going over a groove again and again does not wear it down.
+  It keeps the triangles it has: not on Micro levels, and Dynamic topology does not remesh under it.
+- **Keep shape** on the Relax step (**Tool > Reshape > Stack**, step **Relax**) does the same for the whole Part: after
+  each pass every vertex goes back onto the surface the Part had.
+- **Store shape for Relax** (the brush's **Brush** tray, or the Relax step) stores the Part's shape, one per Part, saved
+  in the project (it shows in Selection Sets as *Relax Shape*). With **Snap to stored shape** (the brush) or **Stored
+  shape** (the step) the vertices go onto the nearest point of the stored *surface*, not back to where each vertex
+  was, so a relax can bring a surface that has wandered back to the stored form while the triangles even out.
+  **Delete stored shape** removes it.
+
+Scripts: `stroke brush="Relax Surface"`, `deform_relax amount=50 keep_shape=true` (add `stored=true` for the stored
+shape), `relax_store_shape`, `relax_delete_shape`.
 
 ### Size
 

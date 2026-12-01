@@ -6,6 +6,8 @@
 
 #include "core/AtomicRef.h"
 #include "core/BrushAlpha.h"
+#include "core/Multires.h"
+#include "core/SelectionSets.h"
 #include "core/ThreadPool.h"
 
 #include <algorithm>
@@ -48,6 +50,7 @@ const char* brushName(BrushType type) {
     case BrushType::Morph: return "Morph";
     case BrushType::Cloth: return "Cloth";
     case BrushType::SmoothPeaks: return "SmoothPeaks";
+    case BrushType::RelaxSurface: return "RelaxSurface";
     default: return "?";
     }
 }
@@ -56,6 +59,7 @@ const char* brushLabel(BrushType type) {
     switch (type) {
     case BrushType::SharpCrease: return "Sharp Crease";
     case BrushType::SmoothPeaks: return "Smooth Peaks";
+    case BrushType::RelaxSurface: return "Relax Surface";
     case BrushType::ClayBlock: return "Clay Block";
     case BrushType::Tendril: return "Tendril";
     case BrushType::KelvinSnake: return "Elastic Tendril";
@@ -1262,6 +1266,7 @@ UndoRecord Sculptor::endStroke() {
     std::vector<uint32_t>().swap(pinchStamp_), std::vector<glm::vec3>().swap(pinchStart_);
     std::vector<uint32_t>().swap(pinchDabStamp_), std::vector<float>().swap(pinchTaper_);
     clayStart_ = StartStore();
+    relaxStart_ = StartStore();
     std::vector<uint32_t>().swap(capStamp_), std::vector<glm::vec3>().swap(capStart_), std::vector<float>().swap(capMax_);
     clearRecorded();
     active_ = false;
@@ -1305,6 +1310,8 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     if (mesh.micro) inkMesh_ = &mesh; // (Forge Ink: endStroke settles this mesh's kept strokes)
     // Morph: nothing without a target (Tool > Selection Sets > Morph Target); not on micro levels (no grid shapes).
     if (type == BrushType::Morph && (mesh.micro || !morphTarget(mesh))) return;
+    // Relax Surface: not on micro levels (the grid has no vertex ring of its own to slide along).
+    if (type == BrushType::RelaxSurface && mesh.micro) return;
     if (type == BrushType::Cloth) { // ClothBrush.cpp (no remeshing: the simulation keeps its own topology)
         dabCloth(mesh, bvh, p, sym);
         return;
@@ -1355,7 +1362,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         return;
     }
     if (!pending_.empty()) flushBatch(mesh, bvh);
-    if (type != BrushType::Move && type != BrushType::Morph) { // (Morph needs the vertices the target has)
+    if (type != BrushType::Move && type != BrushType::Morph && type != BrushType::RelaxSurface) { // (Morph needs the vertices the target has; Relax Surface keeps the topology it relaxes)
         const bool useAlpha = p.alpha && !p.alpha->empty(); // (the reach dabSingle gives the brush)
         const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
         const float scale = type == BrushType::Smooth ? dyntopoSmoothScale(dyntopo) : 1.0f;
@@ -1609,7 +1616,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
     const bool capStroke = !p.accumulate && brushAccumulates(type) && !dynTopo_.active() && !draft_;
     adaptiveDab_ = (adaptiveDabs || analyticNormals) && !dynTopo_.active() && !draft_ && !capStroke && verts_.size() >= kAdaptiveMinVertices &&
-                   type != BrushType::Smooth && type != BrushType::SmoothPeaks && type != BrushType::Layer && type != BrushType::Morph &&
+                   type != BrushType::Smooth && type != BrushType::SmoothPeaks && type != BrushType::Layer && type != BrushType::Morph && type != BrushType::RelaxSurface &&
                    // (an alpha's fine pattern or Clay Block's square tip, which turn with the area normal, and the brushes that move along each vertex's own normal amplify a
                    // hair's difference in the normals the next dabs read)
                    type != BrushType::Nudge && type != BrushType::Inflate && type != BrushType::ClayBlock && !useAlpha &&
@@ -1772,6 +1779,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         trimNormals.resize(verts_.size());
         for (size_t i = 0; i < verts_.size(); ++i) trimNormals[i] = nrm[verts_[i]];
     }
+    if (type == BrushType::RelaxSurface) prepareRelaxSurface(mesh, p.relaxStored);
     scratch_.resize(verts_.size());
     // Each vertex's offset depends only on the positions before the dab (and, for Layer, on its own state). The
     // offset of the i-th vertex v if it were at x (x = pos[v] for the dab itself; the adaptive normals ask for
@@ -1913,6 +1921,27 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // Slide the surface sideways along the stroke without lifting it.
             d = projectOnPlane(p.strokeDelta, areaNormal) * (f * std::min(1.0f, 0.4f + s));
             break;
+        case BrushType::RelaxSurface: {
+            // Slide toward the middle of the neighbours along the surface (the step with its normal part removed), then back onto the
+            // surface the stroke found, or the stored shape's: the spacing evens out and the shape stays. The slide is capped at
+            // the brush's strength; the snap is whole against the stroke's own surface (where it only undoes the slide's curvature),
+            // and as strong as the brush against a stored shape, so the stroke draws the vertices onto it as it passes.
+            auto ring = mesh.polygonNeighbors(v);
+            if (ring.empty() || nrm[v] == glm::vec3(0.0f)) break;
+            glm::vec3 avg(0.0f);
+            float minDot = 1.0f;
+            for (uint32_t n : ring) avg += pos[n], minDot = std::min(minDot, glm::dot(nrm[v], nrm[n]));
+            avg /= static_cast<float>(ring.size());
+            const float k = std::min(1.0f, s * f);
+            const glm::vec3 slide = projectOnPlane(avg - x, nrm[v]) * (k * relaxFreedom(minDot)); // (not off a crease)
+            glm::vec3 on;
+            const float reach = relaxToStored_ ? 1e18f : 2.0f * r;
+            if (!relaxSurface_.closest(x + slide, reach, on)) {
+                break; // (no surface within reach: no move)
+            }
+            d = relaxToStored_ ? (x + slide) + (on - (x + slide)) * k - x : on - x;
+            break;
+        }
         case BrushType::Morph:
             // Toward the morph target (away from it, by a quarter as much, with Alt).
             d = ((*morph)[v] - x) * (p.invert ? -0.25f * s * f : std::min(1.0f, s * f));
@@ -2125,6 +2154,52 @@ void Sculptor::limitFolds(const Mesh& mesh, std::vector<glm::vec3>& d) {
         work.swap(next);
     }
     for (size_t i = 0; i < n; ++i) d[i] = foldD_[i], foldSlot_[verts_[i]] = ~0u;
+}
+
+// The Part's stored Relax shape at the mesh's level, cached by set and level (like the Morph target).
+const std::vector<glm::vec3>* Sculptor::relaxShape(const Mesh& mesh) {
+    const std::shared_ptr<const SelectionSet> set = relaxShapeSet(mesh);
+    if (!set) {
+        relaxSet_.reset();
+        relaxShape_.clear();
+        return nullptr;
+    }
+    const int level = subdivCurrentLevel(mesh);
+    if (set != relaxSet_ || level != relaxLevel_ || mesh.vertexCount() != relaxVertices_) {
+        relaxSet_ = set;
+        relaxLevel_ = level;
+        relaxVertices_ = mesh.vertexCount();
+        relaxShape_.clear();
+        relaxShapeFits_ = false;
+        if (set->vertexCount == mesh.vertexCount() && set->triangleCount == mesh.triangleCount()) {
+            relaxShape_ = set->positions;
+            relaxShapeFits_ = relaxShape_.size() == mesh.vertexCount();
+        } else {
+            relaxShapeFits_ = relaxShapeAt(mesh, relaxShape_);
+        }
+    }
+    return relaxShapeFits_ ? &relaxShape_ : nullptr;
+}
+
+// The surface a Relax Surface dab snaps back onto, for the brush's region only: the stored shape's (when `stored` and the Part
+// has one) or the surface as the stroke found it. The region's vertices are noted at their places before the dab moves them;
+// a vertex outside it, never reached, is still where the stroke found it.
+void Sculptor::prepareRelaxSurface(const Mesh& mesh, bool stored) {
+    const std::vector<glm::vec3>* shape = stored ? relaxShape(mesh) : nullptr;
+    relaxToStored_ = shape != nullptr;
+    if (shape) {
+        relaxSurface_.build(mesh, verts_, [&](uint32_t v) { return (*shape)[v]; });
+        return;
+    }
+    if (relaxStart_.bits.size() != (mesh.vertexCount() + 63) / 64) relaxStart_ = StartStore(), relaxStart_.bits.assign((mesh.vertexCount() + 63) / 64, 0);
+    for (const uint32_t v : verts_) {
+        glm::vec3 at;
+        if (!relaxStart_.find(v, at)) relaxStart_.insert(v, mesh.positions[v]);
+    }
+    relaxSurface_.build(mesh, verts_, [&](uint32_t v) {
+        glm::vec3 at;
+        return relaxStart_.find(v, at) ? at : mesh.positions[v];
+    });
 }
 
 // After a dragging dab: each vertex of verts_ slides toward the middle of its neighbours along its own surface (never off it),

@@ -499,6 +499,7 @@ private:
         bool smoothKeepVolume = false; // Smooth keeps the volume (smoothKeepVolume_, or the alternate smooth)
         bool accumulate = true; // Accumulate (accumulate_): off, a stroke does not pile up over itself
         bool smoothGroupBorders = false; // Smooth moves face group borders only (smoothGroupBorders_, #81)
+        bool relaxStored = true; // Relax Surface snaps onto the Part's stored Relax shape when it has one (relaxStored_)
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
         bool connectedOnly = false, viewFalloff = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
@@ -3551,6 +3552,7 @@ private:
     bool accumulate_ = true; // Brush > Accumulate (this brush's own, kept in BrushToolSettings; off: DabParams::accumulate)
     bool smoothKeepVolume_ = false; // Brush > Smooth keeps volume: a Taubin smooth instead of the plain one (#40)
     bool smoothGroupBorders_ = false; // Brush > Smooth face group borders only: straightens the borders (#81)
+    bool relaxStored_ = true; // Brush > Relax Surface snaps onto the Part's stored Relax shape (core/RelaxSurface.h), when it has one
     // the classic alternate smooth (#40): a stroke begun with Shift held that lets go of Shift while still pressing
     // smooths the other way (keeping the volume, or plainly when Smooth keeps volume) for the rest of the stroke.
     bool strokeAltSmooth_ = false;

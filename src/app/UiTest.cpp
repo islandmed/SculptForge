@@ -1204,6 +1204,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "accumulate") return app_.accumulate_ ? 1.0 : 0.0;
     if (name == "smooth_keep_volume") return app_.smoothKeepVolume_ ? 1.0 : 0.0;
     if (name == "smooth_group_borders") return app_.smoothGroupBorders_ ? 1.0 : 0.0;
+    if (name == "relax_stored") return app_.relaxStored_ ? 1.0 : 0.0;
+    if (name == "relax_shape_stored") return hasRelaxShape(app_.doc_.mesh) ? 1.0 : 0.0;
     if (name == "stroke_keep_volume") return app_.dabSettings().smoothKeepVolume ? 1.0 : 0.0; // (Smooth's dabs)
     if (name == "smooth_intensity") return std::round(app_.smoothStrength_ * 100.0f);
     // the Shift / Ctrl brushes (ModifierBrush.cpp): BrushType numbers, -1 the default; the stroke's brush and slot

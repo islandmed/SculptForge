@@ -443,6 +443,28 @@ void App::drawPalette_Brush() {
                  "else alone: a jagged clothing edge, a cuff or a panel line becomes a clean line along the surface. "
                  "Corners where three groups meet stay where they are.",
                  "Brush");
+    if (!activeRecipe() && brush_ == BrushType::RelaxSurface) {
+        const bool has = hasRelaxShape(doc_.mesh);
+        const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        if (ImGui::Button(tr("Store shape for Relax##relax_store"), ImVec2(half, 0))) runCommand("relax_store_shape");
+        ui::HelpText("Store shape for Relax", nullptr,
+                     "Store this Part's shape. Relax Surface (and the Reshape > Relax step with Stored shape on) then puts the "
+                     "vertices it moves onto the nearest point of that stored surface, so a relax can bring the surface back to "
+                     "it. Storing again replaces it; one undo step; saved in the project.",
+                     "Brush");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!has);
+        if (ImGui::Button(tr("Delete stored shape##relax_delete"), ImVec2(-1, 0))) runCommand("relax_delete_shape");
+        ImGui::EndDisabled();
+        ui::HelpText("Delete stored shape", nullptr, "Delete the shape stored for Relax (undo brings it back).", "Brush");
+        ImGui::BeginDisabled(!has);
+        ImGui::Checkbox(tr("Snap to stored shape##relax_stored"), &relaxStored_);
+        ImGui::EndDisabled();
+        ui::HelpText("Snap to stored shape", nullptr,
+                     "On, with a shape stored: Relax Surface pulls the surface toward the stored shape as it evens out the "
+                     "triangles (Intensity decides how far). Off: it keeps the surface as the stroke found it.",
+                     "Brush");
+    }
     if (BrushRecipe* recipe = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())
                                   ? &doc_.brushes[size_t(doc_.activeBrush)]
                                   : nullptr) {
