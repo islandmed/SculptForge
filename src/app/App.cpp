@@ -79,6 +79,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -1698,7 +1699,34 @@ int App::run() {
         renderSettings_.motionProxy = false; // (other renders, e.g. project thumbnails, draw in full)
         renderSettings_.resolutionScale = 1.0f;
         mark();
+        // The first 20 s of a run: five pixels at the window's edges (where the shell draws) before and after the UI is
+        // drawn. A frame in which the UI did not reach the screen (one frame of the 3D view alone, seen on Windows with no
+        // sign in the draw data) shows them unchanged: logged with the framebuffer the UI went to.
+        const bool probeUi = SDL_GetTicks() < 20000 && fbW > 16 && fbH > 16;
+        const int probeAt[5][2] = {{3, fbH - 4}, {fbW - 4, fbH - 4}, {3, 3}, {fbW - 4, 3}, {fbW / 2, fbH - 4}};
+        GLubyte probeBefore[5][4] = {}, probeAfter[5][4] = {};
+        if (probeUi) {
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
+        }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (probeUi) {
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
+            bool unchanged = true;
+            for (int k = 0; k < 5; ++k) unchanged = unchanged && std::memcmp(probeBefore[k], probeAfter[k], 4) == 0;
+            constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2; // (GL_DRAW_FRAMEBUFFER_BINDING, GL_VIEWPORT)
+            GLint drawFbo = -1, viewport[4] = {};
+            gl::GetIntegerv(kDrawFramebufferBinding, &drawFbo);
+            gl::GetIntegerv(kViewport, viewport);
+            if (unchanged || drawFbo != 0) {
+                const ImDrawData* dd = ImGui::GetDrawData();
+                SDL_Log("UI not on the frame (frame %d, %.3f s): edge pixels unchanged by the UI draw %d, draw framebuffer %d, viewport %d,%d %dx%d, "
+                        "window %dx%d, draw data: %d lists, %d vertices, display %.0fx%.0f, GL error 0x%x",
+                        ImGui::GetFrameCount(), double(SDL_GetTicks()) * 1e-3, unchanged ? 1 : 0, int(drawFbo), viewport[0], viewport[1], viewport[2],
+                        viewport[3], fbW, fbH, dd ? dd->CmdListsCount : -1, dd ? dd->TotalVtxCount : -1, dd ? double(dd->DisplaySize.x) : 0.0,
+                        dd ? double(dd->DisplaySize.y) : 0.0, unsigned(gl::GetError()));
+            }
+        }
         hardwareProfileFrameEnd();
         if (proof_) proofBeforeSwap(fbW, fbH); // Help > Benchmark: timing, video capture, the scripted pointer
         if (take_) takeBeforeSwap(fbW, fbH);   // --benchmark-script: the same for a take
