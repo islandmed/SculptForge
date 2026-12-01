@@ -506,3 +506,48 @@ TEST(forgespheres_release_keeps_the_drag_tree) {
     CHECK(doc.undo.redo(doc.mesh, doc.bvh));
     CHECK(doc.mesh.forgespheres[size_t(tip)].center == t[size_t(tip)].center);
 }
+
+// Draw's hit-test zones (#167): a press near the edge resizes, the rest of the sphere moves, a small sphere has no rim.
+TEST(forgespheres_draw_hit_zones) {
+    // 100 px wide at scale 1: the band is 8 px (15% would be 15), so 92 px and out is the rim.
+    CHECK(!forgesphereOnRim(0.0f, 100.0f, 1.0f));
+    CHECK(!forgesphereOnRim(50.0f, 100.0f, 1.0f));
+    CHECK(!forgesphereOnRim(91.9f, 100.0f, 1.0f));
+    CHECK(forgesphereOnRim(92.0f, 100.0f, 1.0f));
+    CHECK(forgesphereOnRim(100.0f, 100.0f, 1.0f));
+    // 40 px: the band is 15% = 6 px.
+    CHECK(!forgesphereOnRim(33.0f, 40.0f, 1.0f));
+    CHECK(forgesphereOnRim(34.0f, 40.0f, 1.0f));
+    // Under 16 px (scaled) there is no rim at all: a click moves it, never resizes.
+    CHECK(!forgesphereOnRim(15.0f, 15.0f, 1.0f));
+    CHECK(!forgesphereOnRim(15.0f, 20.0f, 2.0f)); // 20 < 16 * 2
+    CHECK(forgesphereOnRim(34.0f, 40.0f, 2.0f));  // band 8 * 2 capped by 15% of 40 = 6: from 34
+    CHECK(!forgesphereOnRim(33.0f, 40.0f, 2.0f));
+}
+
+// Child size: a new sphere is that fraction of its parent's radius, kept in range; the default is the half it always was.
+TEST(forgespheres_child_size) {
+    CHECK(kForgeSphereChildSizeDefault == 0.5f);
+    CHECK(forgesphereChildRadius(2.0f, kForgeSphereChildSizeDefault) == 1.0f);
+    CHECK(forgesphereChildRadius(2.0f, 1.0f) == 2.0f);
+    CHECK(std::abs(forgesphereChildRadius(2.0f, 0.0f) - 2.0f * kForgeSphereChildSizeMin) < 1e-6f);
+    CHECK(std::abs(forgesphereChildRadius(2.0f, 50.0f) - 2.0f * kForgeSphereChildSizeMax) < 1e-6f);
+    // As Draw adds it: the new sphere takes that radius and grows from its parent.
+    std::vector<ForgeSphere> s{{vec3(0.0f), 1.0f, -1}};
+    int added = -1;
+    CHECK(forgesphereAdd(s, 0, vec3(1, 0, 0), forgesphereChildRadius(s[0].radius, 0.25f), Symmetry{}, &added));
+    CHECK(added == 1 && s[1].radius == 0.25f && s[1].parent == 0);
+}
+
+// The in-between preview: evenly spaced on the link, sizes blending, none of them part of the armature.
+TEST(forgespheres_in_between_preview) {
+    const ForgeSphere a{vec3(0.0f), 1.0f, -1}, b{vec3(4, 0, 0), 0.2f, 0};
+    const std::vector<ForgeSphere> mid = forgesphereInBetween(a, b, 3);
+    CHECK(mid.size() == 3);
+    for (int k = 0; k < 3; ++k) {
+        CHECK(std::abs(mid[size_t(k)].center.x - float(k + 1)) < 1e-5f);
+        CHECK(std::abs(mid[size_t(k)].radius - (1.0f - 0.2f * float(k + 1))) < 1e-5f);
+        CHECK(mid[size_t(k)].parent == -1);
+    }
+    CHECK(forgesphereInBetween(a, b, 0).empty());
+}

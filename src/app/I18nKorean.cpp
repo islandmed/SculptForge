@@ -2560,6 +2560,10 @@ constexpr Entry kKorean[] = {
      "구체를 이동하면 거기서 자라난 모든 것이 형태를 유지하며 함께 움직입니다. 다리를 드래그하면 발도 따라오고, 몸통을 드래그하면 생명체 전체가 움직입니다. 끄면 구체만 "
      "이동하고 링크가 늘어납니다."},
     {"Drag places child", "드래그로 자식 배치"},
+    {"Child size", "자식 크기"},
+    {"Child size %.2f", "자식 크기 %.2f"},
+    {"How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+     "새 구체의 크기이며, 부모 반지름의 배수입니다. 그리기 클릭과 드래그로 자식 배치가 이 크기에서 시작합니다."},
     {"Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
      "instead of moving the sphere. Off, hold Ctrl while you drag for the same.",
      "Draw: 구체를 이동하는 대신 구체 위를 드래그하여 새 구체를 키우고 바깥으로 이동합니다(한 번의 드래그로 팔다리 관절 배치). 꺼져 있을 때는 Ctrl 키를 누른 채 "

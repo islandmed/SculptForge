@@ -2364,6 +2364,10 @@ constexpr Entry kTraditionalChinese[] = {
     {"Moving a sphere carries everything that grows from it along, keeping its shape: drag a leg and the foot comes too, drag the body and the whole creature moves. Off, only the sphere moves and its links stretch.",
      "移動球體時，從它長出的所有部分會一起移動並保持形狀：拖曳腿，腳也跟著走；拖曳身體，整個生物一起移動。關閉時只移動該球，連結會伸展。"},
     {"Drag places child", "拖曳放置子球"},
+    {"Child size", "子球大小"},
+    {"Child size %.2f", "子球大小 %.2f"},
+    {"How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+     "新球的大小，以其母球的半徑為單位。繪製中的點擊和「拖曳放置子球」都從這個大小開始。"},
     {"Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
      "instead of moving the sphere. Off, hold Ctrl while you drag for the same.",
      "繪製：在球體上拖曳會長出新球體並讓它遠離該球體（一次拖曳放置一個肢體關節），而不是移動該球體。關閉時，拖曳時按住 "

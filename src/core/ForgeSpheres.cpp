@@ -679,4 +679,23 @@ void registerForgeSphereCommands(CommandRegistry& reg) {
              }});
 }
 
+bool forgesphereOnRim(float distPx, float radiusPx, float uiScale) {
+    if (radiusPx < 16.0f * uiScale) return false;
+    const float band = std::min(0.15f * radiusPx, 8.0f * uiScale);
+    return distPx >= radiusPx - band;
+}
+
+float forgesphereChildRadius(float parentRadius, float size) {
+    return parentRadius * std::clamp(size, kForgeSphereChildSizeMin, kForgeSphereChildSizeMax);
+}
+
+std::vector<ForgeSphere> forgesphereInBetween(const ForgeSphere& parent, const ForgeSphere& child, int n) {
+    std::vector<ForgeSphere> out;
+    for (int k = 1; k <= n; ++k) {
+        const float t = float(k) / float(n + 1);
+        out.push_back({parent.center + (child.center - parent.center) * t, parent.radius + (child.radius - parent.radius) * t, -1});
+    }
+    return out;
+}
+
 } // namespace sf

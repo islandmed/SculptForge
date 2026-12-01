@@ -2964,6 +2964,10 @@ constexpr Entry kGerman[] = {
      "ein Bein und der Fuß folgt, ziehe den Körper und die ganze Kreatur bewegt sich. Aus: Nur die "
      "Kugel bewegt sich und ihre Verbindungen dehnen sich."},
     {"Drag places child", "Ziehen platziert Kind"},
+    {"Child size", "Kindgröße"},
+    {"Child size %.2f", "Kindgröße %.2f"},
+    {"How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+     "Wie groß eine neue Kugel ist, in Radien ihrer Elternkugel. Ein Klick in Zeichnen und Ziehen platziert Kind beginnen mit dieser Größe."},
     {"Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
      "instead of moving the sphere. Off, hold Ctrl while you drag for the same.",
      "Zeichnen: Ziehen an einer Kugel lässt eine neue Kugel wachsen und entfernt sie von ihr "
