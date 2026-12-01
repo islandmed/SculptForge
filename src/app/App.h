@@ -799,6 +799,10 @@ private:
     float whatsNewButtonContrast() const; // lowest contrast of a Try it / Read more label on its fill (UI tests)
     float whatsNewOverflow() const;       // logical px anything ran past the window or into Close (UI tests)
     int whatsNewPictures() const;         // cards showing a picture (UI tests)
+    void logUiDrop(int fbW, int fbH);     // (logs a frame whose windows mostly went missing)
+    void whatsNewAfterRender();           // (checks the frame's draw data holds the window)
+    int whatsNewLostFrames() const;       // frames in which the open window showed nothing: skipped, or drawn where ImGui did not (UI tests: none)
+    int whatsNewHiddenFrames() const;     // frames ImGui hid its pop-up and the card was drawn on the foreground list instead
     int whatsNewPicturesMissing() const;  // cards that name a picture that did not load (UI tests)
     bool whatsNewNote() const;      // its footer's membership line is showing (UI tests)
     bool whatsNewEvent(const SDL_Event& e);           // input while it's open goes to it

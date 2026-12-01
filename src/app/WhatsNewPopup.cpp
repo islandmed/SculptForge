@@ -43,6 +43,8 @@ struct App::WhatsNewPopup {
     float minContrast = 21.0f;
     float overflow = 0.0f;
     int pictures = 0, missing = 0;
+    int lastDrawnFrame = -1, lostFrames = 0, hiddenFrames = 0; // (frames the window drew nothing a person saw; pop-up hidden by ImGui)
+    const ImDrawList* lastList = nullptr; // (where the last frame drew: its draw data must hold it)
 };
 
 void App::WhatsNewDelete::operator()(WhatsNewPopup* p) const { delete p; }
@@ -82,6 +84,20 @@ float App::whatsNewButtonContrast() const { return whatsNew_ ? whatsNew_->minCon
 float App::whatsNewOverflow() const { return whatsNew_ ? whatsNew_->overflow : 0.0f; }
 
 int App::whatsNewPictures() const { return whatsNew_ ? whatsNew_->pictures : 0; }
+
+// After ImGui::Render: the frame's draw data must hold what drawWhatsNew drew into (a pop-up ImGui hid is not in it).
+void App::whatsNewAfterRender() {
+    if (!whatsNew_ || whatsNew_->lastDrawnFrame != ImGui::GetFrameCount()) return;
+    const ImDrawData* data = ImGui::GetDrawData();
+    bool seen = false;
+    if (data)
+        for (const ImDrawList* l : data->CmdLists) seen = seen || (l == whatsNew_->lastList && l->VtxBuffer.Size > 0);
+    whatsNew_->lostFrames += seen ? 0 : 1;
+}
+
+int App::whatsNewLostFrames() const { return whatsNew_ ? whatsNew_->lostFrames : 0; }
+
+int App::whatsNewHiddenFrames() const { return whatsNew_ ? whatsNew_->hiddenFrames : 0; }
 
 int App::whatsNewPicturesMissing() const { return whatsNew_ ? whatsNew_->missing : 0; }
 
@@ -171,11 +187,27 @@ bool App::whatsNewEvent(const SDL_Event& event) {
     }
 }
 
+// What's New was open and is not any more: ImGui closes every pop-up for a focus change to a window that is not
+// part of it, a press that closes pop-ups, a focus-loss event. The windows that appeared this frame and the window
+// holding focus go in the log, so a closing seen on a real computer can be named (the card re-opens at once).
+static void logReopen() {
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    std::string fresh;
+    for (const ImGuiWindow* w : g.Windows)
+        if (w->Active && !w->WasActive && !(w->Flags & ImGuiWindowFlags_ChildWindow)) fresh += std::string(" ") + w->Name;
+    SDL_Log("What's New was closed by ImGui and opens again (frame %d): new windows:%s; focus in %s; app focus lost %d; pop-ups open %d",
+            g.FrameCount, fresh.empty() ? " none" : fresh.c_str(), g.NavWindow ? g.NavWindow->Name : "nothing", g.IO.AppFocusLost ? 1 : 0,
+            int(g.OpenPopupStack.Size));
+}
+
 void App::drawWhatsNew() {
     if (!whatsNew_) return;
     WhatsNewPopup& pop = *whatsNew_;
     const double now = nowSeconds();
-    const float t = float(now - pop.openedAt);
+    // SF_WHATS_NEW_AT=SECONDS holds the opening animation at that time (UI tests look at its first frames, which a real
+    // run passes in a blink).
+    const char* holdAt = std::getenv("SF_WHATS_NEW_AT");
+    const float t = holdAt && *holdAt ? float(std::atof(holdAt)) : float(now - pop.openedAt);
     const ImGuiIO& io = ImGui::GetIO();
     const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
 
@@ -197,8 +229,14 @@ void App::drawWhatsNew() {
         }
         shown *= 1.0f - easeInOut(c);
     }
-    if (supportCard_) return; // the membership card (Try it) is on top; this one waits behind it, closing
-    if (!ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);
+    if (supportCard_) { // the membership card (Try it) is on top; this one waits behind it, closing
+        pop.lastDrawnFrame = -1;
+        return;
+    }
+    if (!ImGui::IsPopupOpen(kPopup)) {
+        if (pop.lastDrawnFrame >= 0) logReopen(); // (something closed it: the log names the likeliest cause)
+        ImGui::OpenPopup(kPopup);
+    }
     if (t < 1.0f || pop.closing) redrawIn(0.0); // animated while it opens and closes (then while a card's hover eases)
 
     // What's New is the New role (Theme.h): the SculptForge orange in every look (the look's accent with Pop-up colours off).
@@ -288,7 +326,17 @@ void App::drawWhatsNew() {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
     if (!began) return;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // ImGui hides a pop-up for the frame after it opens again (anything that closed it: a focus change, a press that
+    // closes pop-ups; Begin hid it "while it measures"): its draw list is not drawn, so the card and its dim vanished for
+    // one frame and the viewport showed alone (owner video 11-30, Windows). That frame goes to the foreground list.
+    ImGuiWindow* self = ImGui::GetCurrentWindow();
+    const bool hiddenByImGui = self->Hidden;
+    ImDrawList* dl = hiddenByImGui ? ImGui::GetForegroundDrawList() : ImGui::GetWindowDrawList();
+    const int frame = ImGui::GetFrameCount();
+    if (pop.lastDrawnFrame >= 0) pop.lostFrames += std::max(0, frame - pop.lastDrawnFrame - 1); // (frames it drew nothing)
+    pop.lastDrawnFrame = frame;
+    pop.lastList = dl;
+    pop.hiddenFrames += self->Hidden ? 1 : 0;
     Painter paint{dl, k};
     const float A = shown;
     float minContrast = 21.0f, rightMost = b.x, leftMost = a.x; // (what the frame drew: see WhatsNewPopup)
@@ -299,7 +347,9 @@ void App::drawWhatsNew() {
     glow(dl, a, b, radius, 90.0f * k, accent, 0.035f * A, 14);
     {
         const int v0 = dl->VtxBuffer.Size;
-        dl->AddRectFilled(a, b, col(0xffffff, A), radius);
+        // Opaque from the first frame to the last (owner video 11-30: the fade left the body see-through for a frame and the
+        // sphere's circle showed through the hero and the cards): the dim behind it, its shadow and its contents fade in, and it fades out with them.
+        dl->AddRectFilled(a, b, col(0xffffff, pop.closing ? A : 1.0f), radius);
         ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, a.y + size.y * 0.45f),
                                                       tc(mix(bg, accent, 0.06f), 1.0f), tc(bg, 1.0f));
     }
@@ -402,7 +452,10 @@ void App::drawWhatsNew() {
     }
     pop.ensureFocus = false;
     pop.scroll = scrolls ? std::clamp(pop.scroll, 0.0f, maxScroll / k) : 0.0f;
-    if (scrolls) ImGui::PushClipRect(ImVec2(a.x, top - 4.0f * k), ImVec2(b.x, bottom), true);
+    if (scrolls) {
+        ImGui::PushClipRect(ImVec2(a.x, top - 4.0f * k), ImVec2(b.x, bottom), true);
+        if (hiddenByImGui) dl->PushClipRect(ImVec2(a.x, top - 4.0f * k), ImVec2(b.x, bottom), true); // (ImGui's clips its own list)
+    }
 
     auto tryButton = [&](const whatsnew::Card& c, int i, ImVec2 at, bool primary, float appear) {
         const bool guideLink = isGuideAction(c.action);
@@ -535,6 +588,7 @@ void App::drawWhatsNew() {
 
     if (scrolls) { // a thin bar on the right shows there is more below
         ImGui::PopClipRect();
+        if (hiddenByImGui) dl->PopClipRect();
         const float trackH = bottom - top, barH = std::max(30.0f * k, trackH * trackH / contentH);
         const float y = top + (trackH - barH) * (pop.scroll * k / maxScroll);
         dl->AddRectFilled(ImVec2(b.x - 16.0f * k, y), ImVec2(b.x - 12.0f * k, y + barH), tc(line, 0.28f * A), 2.0f * k);

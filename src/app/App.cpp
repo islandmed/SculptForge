@@ -81,6 +81,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -795,6 +796,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         lap(frameMs[2]);
@@ -1029,6 +1031,7 @@ int App::runRecording() {
         drawUi();
         demo_->drawOverlay();
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1142,6 +1145,50 @@ uint64_t App::frameKey() const {
                              uint64_t(doc_.partCount()), uint64_t(int64_t(doc_.activePart))})
         h = h * 1099511628211ull ^ v;
     return h;
+}
+
+// A frame whose UI went missing (seen on Windows: one frame of the 3D view alone, no trays, no pop-up): half the windows
+// the last frame drew are gone, or the draw data holds nothing. The frames' own numbers are kept (the last 12); a drop logs one line for it (the size ImGui
+// was given: 0 x 0 for a window the system calls minimised; the window's size and flags; the vertices drawn; the windows
+// left) and the frames before it, so such a frame can be named from the log.
+void App::logUiDrop(int fbW, int fbH) {
+    struct Frame {
+        double t;
+        int frame, windows, lists, vertices, fbW, fbH;
+        float displayW, displayH;
+        unsigned long long flags;
+        bool hidden;
+    };
+    static std::array<Frame, 12> ring;
+    static int count = 0;
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    int active = 0;
+    for (const ImGuiWindow* w : g.Windows) active += w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow) ? 1 : 0;
+    const ImDrawData* data = ImGui::GetDrawData();
+    const Frame now{double(SDL_GetTicksNS()) * 1e-9, g.FrameCount, active, data ? data->CmdListsCount : -1, data ? data->TotalVtxCount : -1, fbW, fbH,
+                    g.IO.DisplaySize.x, g.IO.DisplaySize.y, window_ ? static_cast<unsigned long long>(SDL_GetWindowFlags(window_)) : 0ULL,
+                    mainWindowHidden_};
+    const int before = count > 0 ? ring[size_t((count - 1) % int(ring.size()))].windows : 0;
+    // (also a frame the renderer has nothing to draw for: no draw lists or vertices, or a display of no size, which makes
+    // ImGui_ImplOpenGL3_RenderDrawData return at once while every window is still there)
+    const bool nothingDrawn = data && (data->CmdListsCount == 0 || data->TotalVtxCount == 0 || data->DisplaySize.x <= 0.0f ||
+                                       data->DisplaySize.y <= 0.0f || data->FramebufferScale.x * data->DisplaySize.x < 1.0f);
+    if ((before >= 4 && active * 2 < before) || (nothingDrawn && before >= 4)) {
+        std::string left;
+        for (const ImGuiWindow* w : g.Windows)
+            if (w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow)) left += std::string(" ") + w->Name;
+        SDL_Log("UI frame dropped (frame %d, %.3f s): %d windows after %d%s; windows left:%s", now.frame, now.t, active, before,
+                nothingDrawn ? ", nothing to draw (no draw lists or vertices, or a display of no size)" : "", left.empty() ? " none" : left.c_str());
+        auto line = [](const char* tag, const Frame& f) {
+            SDL_Log("  %s frame %d %.3f s: %d windows, %d draw lists, %d vertices; ImGui display %.0fx%.0f, framebuffer %dx%d, window flags 0x%llx%s",
+                    tag, f.frame, f.t, f.windows, f.lists, f.vertices, double(f.displayW), double(f.displayH), f.fbW, f.fbH, f.flags,
+                    f.hidden ? ", main window still hidden" : "");
+        };
+        for (int i = std::max(0, count - 4); i < count; ++i) line("before", ring[size_t(i % int(ring.size()))]);
+        line("dropped", now);
+    }
+    ring[size_t(count % int(ring.size()))] = now;
+    ++count;
 }
 
 int App::run() {
@@ -1601,6 +1648,8 @@ int App::run() {
         drawUi();
         drawHardwareProfileOverlay();
         ImGui::Render();
+        logUiDrop(fbW, fbH);
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1655,7 +1704,39 @@ int App::run() {
         renderSettings_.motionProxy = false; // (other renders, e.g. project thumbnails, draw in full)
         renderSettings_.resolutionScale = 1.0f;
         mark();
+        // SF_UI_PROBE=1, the first 20 s of a run: five pixels at the window's edges (where the shell draws) before and after the UI is
+        // drawn. A frame in which the UI did not reach the screen (one frame of the 3D view alone, seen on Windows with no
+        // sign in the draw data) shows them unchanged: logged with the framebuffer the UI went to.
+        // (SF_UI_PROBE=1 only: ten reads of the frame buffer wait for the GPU, which the frame's timing must not pay by default)
+        static const bool probeEnabled = std::getenv("SF_UI_PROBE") != nullptr;
+        const bool probeUi = probeEnabled && SDL_GetTicks() < 20000 && fbW > 16 && fbH > 16;
+        GLint readFboBefore = 0;
+        const int probeAt[5][2] = {{3, fbH - 4}, {fbW - 4, fbH - 4}, {3, 3}, {fbW - 4, 3}, {fbW / 2, fbH - 4}};
+        GLubyte probeBefore[5][4] = {}, probeAfter[5][4] = {};
+        if (probeUi) {
+            gl::GetIntegerv(0x8CAA, &readFboBefore); // (GL_READ_FRAMEBUFFER_BINDING: put back below)
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
+        }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (probeUi) {
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFboBefore));
+            bool unchanged = true;
+            for (int k = 0; k < 5; ++k) unchanged = unchanged && std::memcmp(probeBefore[k], probeAfter[k], 4) == 0;
+            constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2; // (GL_DRAW_FRAMEBUFFER_BINDING, GL_VIEWPORT)
+            GLint drawFbo = -1, viewport[4] = {};
+            gl::GetIntegerv(kDrawFramebufferBinding, &drawFbo);
+            gl::GetIntegerv(kViewport, viewport);
+            if (unchanged || drawFbo != 0) {
+                const ImDrawData* dd = ImGui::GetDrawData();
+                SDL_Log("UI not on the frame (frame %d, %.3f s): edge pixels unchanged by the UI draw %d, draw framebuffer %d, viewport %d,%d %dx%d, "
+                        "window %dx%d, draw data: %d lists, %d vertices, display %.0fx%.0f, GL error 0x%x",
+                        ImGui::GetFrameCount(), double(SDL_GetTicks()) * 1e-3, unchanged ? 1 : 0, int(drawFbo), viewport[0], viewport[1], viewport[2],
+                        viewport[3], fbW, fbH, dd ? dd->CmdListsCount : -1, dd ? dd->TotalVtxCount : -1, dd ? double(dd->DisplaySize.x) : 0.0,
+                        dd ? double(dd->DisplaySize.y) : 0.0, unsigned(gl::GetError()));
+            }
+        }
         hardwareProfileFrameEnd();
         if (proof_) proofBeforeSwap(fbW, fbH); // Help > Benchmark: timing, video capture, the scripted pointer
         if (take_) takeBeforeSwap(fbW, fbH);   // --benchmark-script: the same for a take

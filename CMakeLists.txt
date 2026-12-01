@@ -1713,6 +1713,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(whats_new_fresh_1366 whats_new_fresh --size 1366x768)
     sculptforge_ui_test(whats_new_fresh_1920 whats_new_fresh --size 1920x1080)
     sculptforge_ui_test(whats_new_fresh_phone whats_new_fresh --size 800x1280)
+    # The panel's body is opaque from its first frame (tests/ui/whats_new_no_see_through.sfui), at the sizes of the owner's PC.
+    sculptforge_ui_test(whats_new_no_see_through_1366 whats_new_no_see_through --size 1366x768)
+    sculptforge_ui_test(whats_new_no_see_through_1920 whats_new_no_see_through --size 1920x1080)
+    # No frame without the card, even when ImGui hides its pop-up for one (tests/ui/whats_new_no_dropped_frame.sfui).
+    sculptforge_ui_test(whats_new_no_dropped_frame_1366 whats_new_no_dropped_frame --size 1366x768)
+    sculptforge_ui_test(whats_new_no_dropped_frame_1920 whats_new_no_dropped_frame --size 1920x1080)
     sculptforge_ui_test(selection_space_1440 selection_space --size 1440x900)
     sculptforge_ui_test(selection_space_2880 selection_space --size 2880x1800)
     # Preferences > Navigation: hold keys, drag gestures, pen buttons, warnings (tests/ui/nav_bindings.sfui), at the review sizes.
