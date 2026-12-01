@@ -5,7 +5,7 @@
 // face groups, vertex paint, visibility, UVs and shape; pick one as the Morph brush's target or morph toward it.
 // Every button runs a selection_set_* command (core/SelectionSets.h), so each is one undo step. The list takes several
 // picks (Ctrl+click toggles, Shift+click picks a range); Merge, Flatten, Delete and Wipe work on the picks.
-// Tool > Stored Masks (under Masking) is the same list narrowed to masks: only sets that hold a mask, Store keeps just the mask.
+// Tool > Stored Masks (after Viewport Look) is the same list narrowed to masks: only sets that hold a mask, Store keeps just the mask.
 #include "app/App.h"
 
 #include "app/I18n.h"

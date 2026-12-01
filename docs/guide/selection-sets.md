@@ -77,7 +77,7 @@ every set of the Part (one undo step).
 
 ## Stored Masks
 
-**Tool > Stored Masks** (under Masking) is the same list narrowed to masks, for when you only want to keep and
+**Tool > Stored Masks** (after Viewport Look) is the same list narrowed to masks, for when you only want to keep and
 reuse masks and nothing else. **Store** keeps just the mask (soft edges included), the list shows the sets that hold
 a mask, **Restore** brings back only the mask (with the mode menu: Replace, Union = the larger of the two,
 Intersect, Subtract), and Merge, Flatten, Up and Down work as above. **Wipe All** here deletes the mask-only sets
