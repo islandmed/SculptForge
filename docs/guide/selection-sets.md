@@ -61,6 +61,30 @@ Every store, restore, rename, delete and combine is one undo step.
 A set greyed out in the list no longer fits the Part: its topology changed since (a remesh, Dynamic topology,
 Remove Hidden). Undo the change, or delete the set.
 
+## Several sets at once
+
+Click a set to pick it, **Ctrl**+click to add or remove one, **Shift**+click to pick a range. With more than one
+picked:
+
+- **Delete** deletes all of them (one undo step).
+- **Merge** makes a new set ("Merged") from the picked ones: at every vertex the **larger** of their masks, and the
+  faces any of them shows. The picked sets stay. Sets merge by the mask and visibility they all hold.
+- **Flatten** makes the picked sets' masks hard-edged in place: from one half up becomes fully masked, the rest
+  unmasked. Their other channels stay.
+
+**Up** and **Down** move the picked set along the list; the order is saved in the project. **Wipe All** deletes
+every set of the Part (one undo step).
+
+## Stored Masks
+
+**Tool > Stored Masks** (under Masking) is the same list narrowed to masks, for when you only want to keep and
+reuse masks and nothing else. **Store** keeps just the mask (soft edges included), the list shows the sets that hold
+a mask, **Restore** brings back only the mask (with the mode menu: Replace, Union = the larger of the two,
+Intersect, Subtract), and Merge, Flatten, Up and Down work as above. **Wipe All** here deletes the mask-only sets
+and leaves any that also hold groups, paint, visibility, UVs or a shape. Stored masks are separate from face groups:
+storing or restoring a mask never touches them. They are saved in the project with each Part, at any subdivision
+level.
+
 ## Combine sets
 
 Pick a second set in the menu under **Restore**, choose **Union**, **Intersect** or **Subtract** above, and click
@@ -128,6 +152,10 @@ Every button is a command, so scripts, `sculptforge-cli`, the MCP server and the
 | `selection_set_restore name=Head mode=union` | Restore; `channels=` restores some of them (add `morph` to restore the shape). |
 | `selection_set_rename name=Head to=Face` | Rename. |
 | `selection_set_delete name=Head` | Delete. |
+| `selection_set_move name=Head position=1` | Move a set to a place in the list (1 = first). |
+| `selection_set_merge names="Head\|Ears" into=HeadEars` | Merge sets (names joined with `\|`): the larger mask at every vertex, shown faces united; `channels=mask` for the mask only. |
+| `selection_set_flatten names="Head\|Ears"` | Make the sets' masks hard-edged in place. |
+| `selection_set_wipe names="Head\|Ears"` | Delete several sets in one step; no names = every set, `mask_only=true` keeps the sets that hold more than a mask. |
 | `selection_set_list json=true` | List the sets with their channels and levels. |
 | `selection_set_combine a=Head b=Ears op=union into=HeadEars` | Combine two sets into a new one. |
 | `selection_set_from_visible` | The quick set from the visible faces. |

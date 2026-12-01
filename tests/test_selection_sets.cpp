@@ -444,3 +444,93 @@ TEST(selection_sets_usd_roundtrip) {
     }
     std::filesystem::remove(path);
 }
+
+// Stored masks (Tool > Stored Masks): store-load round trip, reorder, merge = per-vertex max, flatten, wipe, project.
+TEST(stored_masks_roundtrip_merge_flatten_wipe_order) {
+    Document d = makeDoc(makeIcosphere(3));
+    Mesh& m = d.mesh;
+    m.ensureMask();
+    // Mask A: top half soft (0.5); mask B: right half (x > 0) with a graded 0.25 band; mask C: nothing.
+    for (size_t v = 0; v < m.vertexCount(); ++v) m.mask[v] = m.positions[v].y > 0.0f ? 0.5f : 0.0f;
+    CHECK(run(d, "selection_set_store", {{"name", "A"}, {"channels", "mask"}}).ok);
+    const std::vector<float> maskA = m.mask;
+    for (size_t v = 0; v < m.vertexCount(); ++v) m.mask[v] = m.positions[v].x > 0.2f ? 1.0f : (m.positions[v].x > 0.0f ? 0.25f : 0.0f);
+    CHECK(run(d, "selection_set_store", {{"name", "B"}, {"channels", "mask"}}).ok);
+    const std::vector<float> maskB = m.mask;
+    m.clearMask();
+    CHECK(run(d, "selection_set_store", {{"name", "C"}, {"channels", "mask"}}).ok);
+    CHECK(setCount(m) == 3);
+
+    // Store-load round trip: clear, load, identical.
+    CHECK(run(d, "selection_set_restore", {{"name", "A"}, {"channels", "mask"}}).ok);
+    CHECK(m.mask == maskA);
+
+    // Merge = max of the masks at every vertex; sources stay; one undo step.
+    CHECK(run(d, "selection_set_merge", {{"names", "A|B"}, {"into", "AB"}, {"channels", "mask"}}).ok);
+    CHECK(setCount(m) == 4);
+    SelectionSetData ab;
+    decodeSelectionSet(*setNamed(m, "AB"), kSetMask, ab);
+    bool allMax = ab.mask.size() == maskA.size();
+    for (size_t v = 0; allMax && v < maskA.size(); ++v) allMax = ab.mask[v] == std::max(maskA[v], maskB[v]);
+    CHECK(allMax);
+    CHECK(setNamed(m, "A") && setNamed(m, "B"));
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(m) == 3);
+    CHECK(run(d, "redo").ok);
+    CHECK(!registry().execute(d, "selection_set_merge", {{"names", "A"}}).ok);      // needs two
+    CHECK(!registry().execute(d, "selection_set_merge", {{"names", "A|Nope"}}).ok); // unknown
+
+    // Flatten: soft values go hard (>= 0.5 -> 1), in place, and only the mask sets change.
+    CHECK(run(d, "selection_set_flatten", {{"names", "A|B"}}).ok);
+    SelectionSetData fa, fb;
+    decodeSelectionSet(*setNamed(m, "A"), kSetMask, fa);
+    decodeSelectionSet(*setNamed(m, "B"), kSetMask, fb);
+    bool hard = true;
+    for (size_t v = 0; v < fa.mask.size(); ++v) hard = hard && fa.mask[v] == (maskA[v] >= 0.5f ? 1.0f : 0.0f);
+    for (size_t v = 0; v < fb.mask.size(); ++v) hard = hard && fb.mask[v] == (maskB[v] >= 0.5f ? 1.0f : 0.0f);
+    CHECK(hard);
+    CHECK(setCount(m) == 4);
+    CHECK(run(d, "undo").ok);
+    SelectionSetData ua;
+    decodeSelectionSet(*setNamed(m, "A"), kSetMask, ua);
+    CHECK(ua.mask == maskA);
+    CHECK(run(d, "redo").ok);
+
+    // Reorder: move C to the front, and the order stays through undo and a saved project.
+    CHECK(run(d, "selection_set_move", {{"name", "C"}, {"position", 1.0}}).ok);
+    CHECK(m.selectionSets->sets.front()->name == "C");
+    CHECK(run(d, "undo").ok);
+    CHECK(m.selectionSets->sets.front()->name == "A");
+    CHECK(run(d, "redo").ok);
+    CHECK(run(d, "selection_set_move", {{"name", "C"}, {"position", 99.0}}).ok); // clamps to the end
+    CHECK(m.selectionSets->sets.back()->name == "C");
+    CHECK(run(d, "selection_set_move", {{"name", "C"}, {"position", 2.0}}).ok);
+    std::vector<std::string> order;
+    for (const auto& s : m.selectionSets->sets) order.push_back(s->name);
+    const std::string path = tempPath("sf_stored_masks.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    std::vector<std::string> loaded;
+    if (back.mesh.selectionSets)
+        for (const auto& s : back.mesh.selectionSets->sets) loaded.push_back(s->name);
+    CHECK(loaded == order);
+    SelectionSetData la;
+    if (setNamed(back.mesh, "AB")) decodeSelectionSet(*setNamed(back.mesh, "AB"), kSetMask, la);
+    CHECK(la.mask == ab.mask); // merged before flatten: soft values survive the project
+    std::filesystem::remove(path);
+
+    // Wipe: some by name, then the mask-only ones, never the sets holding more.
+    CHECK(run(d, "selection_set_store", {{"name", "Big"}, {"channels", "mask,visibility"}}).ok);
+    CHECK(run(d, "selection_set_wipe", {{"names", "C"}}).ok);
+    CHECK(!setNamed(m, "C") && setCount(m) == 4);
+    CHECK(run(d, "selection_set_wipe", {{"mask_only", true}}).ok);
+    CHECK(setCount(m) == 1 && setNamed(m, "Big"));
+    CHECK(run(d, "undo").ok); // one step brings every wiped mask back
+    CHECK(setCount(m) == 4);
+    CHECK(run(d, "selection_set_wipe").ok);
+    CHECK(setCount(m) == 0);
+    CHECK(!m.selectionSets);
+    CHECK(run(d, "selection_set_wipe").ok); // nothing left: harmless
+}

@@ -875,6 +875,144 @@ bool combineSelectionSets(Document& doc, const std::string& a, const std::string
     return addSelectionSet(doc, std::move(out), std::string("Combine sets (") + setOpName(op) + ")", message);
 }
 
+std::vector<std::string> splitSetNames(const std::string& text) {
+    std::vector<std::string> out;
+    size_t from = 0;
+    while (from <= text.size()) {
+        size_t to = text.find('|', from);
+        if (to == std::string::npos) to = text.size();
+        if (to > from) out.push_back(text.substr(from, to - from));
+        from = to + 1;
+    }
+    return out;
+}
+
+bool moveSelectionSet(Document& doc, const std::string& name, int position, std::string& message) {
+    if (!findSet(doc, name, message)) return false;
+    auto list = editableList(doc.mesh);
+    const int from = list->find(name);
+    const int to = std::clamp(position - 1, 0, int(list->sets.size()) - 1);
+    if (to == from) {
+        message = "Selection set " + quote(name) + " is already at position " + std::to_string(to + 1);
+        return true;
+    }
+    auto moved = std::move(list->sets[size_t(from)]);
+    list->sets.erase(list->sets.begin() + from);
+    list->sets.insert(list->sets.begin() + to, std::move(moved));
+    commitList(doc, std::move(list), "Move set " + name);
+    message = "Moved selection set " + quote(name) + " to position " + std::to_string(to + 1);
+    return true;
+}
+
+bool mergeSelectionSets(Document& doc, const std::vector<std::string>& names, const std::string& into, uint32_t wanted,
+                        std::string& message) {
+    if (names.size() < 2) {
+        message = "Merge needs at least two sets";
+        return false;
+    }
+    std::vector<const SelectionSet*> sets;
+    uint32_t channels = (wanted & (kSetMask | kSetVisibility)) ? wanted & (kSetMask | kSetVisibility) : kSetMask | kSetVisibility;
+    for (const std::string& n : names) {
+        const SelectionSet* s = findSet(doc, n, message);
+        if (!s) return false;
+        sets.push_back(s);
+        channels &= s->channels;
+    }
+    if (!channels) {
+        message = "Sets merge by their mask and visibility, and these don't all share either";
+        return false;
+    }
+    SelectionSetData merged;
+    for (size_t i = 0; i < sets.size(); ++i) {
+        SelectionSetData d;
+        if (!selectionSetAt(doc.mesh, *sets[i], channels, d, message)) return false;
+        if (i == 0) {
+            merged = std::move(d);
+            continue;
+        }
+        if (channels & kSetMask) combineMask(merged.mask, d.mask, SetOp::Union);
+        if (channels & kSetVisibility) combineHidden(merged.hidden, d.hidden, SetOp::Union);
+    }
+    const std::string name = into.empty() ? uniqueSetName(doc.mesh, "Merged") : into;
+    SelectionSet out;
+    if (!makeSelectionSet(name, merged, uint32_t(doc.mesh.vertexCount()), uint32_t(doc.mesh.triangleCount()),
+                          subdivCurrentLevel(doc.mesh), out, message))
+        return false;
+    if (!addSelectionSet(doc, std::move(out), "Merge sets", message)) return false;
+    message += "; merged " + std::to_string(names.size()) + " sets";
+    return true;
+}
+
+bool flattenSelectionSets(Document& doc, const std::vector<std::string>& names, std::string& message) {
+    if (names.empty()) {
+        message = "Name the sets to flatten";
+        return false;
+    }
+    auto list = editableList(doc.mesh);
+    size_t changed = 0;
+    for (const std::string& n : names) {
+        const int i = list->find(n);
+        if (i < 0) {
+            message = "No selection set " + quote(n);
+            return false;
+        }
+        const SelectionSet& s = *list->sets[size_t(i)];
+        if (!s.has(kSetMask)) continue;
+        SelectionSetData d;
+        decodeSelectionSet(s, s.channels, d);
+        bool soft = false;
+        for (float& v : d.mask) {
+            const float hard = v >= 0.5f ? 1.0f : 0.0f;
+            soft |= hard != v;
+            v = hard;
+        }
+        if (!soft) continue;
+        SelectionSet out;
+        if (!makeSelectionSet(s.name, d, s.vertexCount, s.triangleCount, s.level, out, message)) return false;
+        list->sets[size_t(i)] = std::make_shared<const SelectionSet>(std::move(out));
+        ++changed;
+    }
+    if (!changed) {
+        message = "Nothing to flatten: no soft mask edges in those sets";
+        return true;
+    }
+    commitList(doc, std::move(list), "Flatten set masks");
+    message = "Flattened the mask of " + std::to_string(changed) + " selection set" + (changed == 1 ? "" : "s");
+    return true;
+}
+
+bool wipeSelectionSets(Document& doc, const std::vector<std::string>& names, bool maskOnly, std::string& message) {
+    const SelectionSetList* cur = doc.mesh.selectionSets.get();
+    if (!cur || cur->sets.empty()) {
+        message = "This Part has no selection sets";
+        return true;
+    }
+    auto list = editableList(doc.mesh);
+    for (const std::string& n : names)
+        if (list->find(n) < 0) {
+            message = "No selection set " + quote(n);
+            return false;
+        }
+    size_t removed = 0;
+    auto& sets = list->sets;
+    sets.erase(std::remove_if(sets.begin(), sets.end(),
+                              [&](const std::shared_ptr<const SelectionSet>& s) {
+                                  const bool picked = names.empty() || std::find(names.begin(), names.end(), s->name) != names.end();
+                                  const bool kill = picked && (!maskOnly || s->channels == kSetMask);
+                                  removed += kill;
+                                  return kill;
+                              }),
+               sets.end());
+    if (list->find(list->morphTarget) < 0) list->morphTarget.clear();
+    if (!removed) {
+        message = "No selection sets to delete";
+        return true;
+    }
+    commitList(doc, std::move(list), removed == 1 ? "Delete set" : "Delete sets");
+    message = "Deleted " + std::to_string(removed) + " selection set" + (removed == 1 ? "" : "s");
+    return true;
+}
+
 bool morphToSelectionSet(Document& doc, const std::string& name, float amount, std::string& message) {
     const SelectionSet* s = findSet(doc, name, message);
     if (!s) return false;
@@ -1030,6 +1168,46 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) {
                  std::string msg;
                  const bool ok = deleteSelectionSet(doc, argString(a, "name"), msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_move", "Move a selection set to another place in the Part's list (1 = first).",
+             {{"name", ParamSpec::Type::String, "Set name", true},
+              {"position", ParamSpec::Type::Number, "New position, counted from 1", true}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = moveSelectionSet(doc, argString(a, "name"), int(argNumber(a, "position", 1.0)), msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_merge",
+             "Merge selection sets into a new one: the mask is the per-vertex maximum, the shown faces are united. The "
+             "sources stay.",
+             {{"names", ParamSpec::Type::String, "Two or more set names joined with |", true},
+              {"into", ParamSpec::Type::String, "Name of the new set (default Merged)"},
+              {"channels", ParamSpec::Type::String, "mask, visibility (default: both, where every set holds them)"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 uint32_t channels = 0;
+                 if (!channelsArg(a, "channels", 0, channels, msg)) return result(false, msg);
+                 const bool ok = mergeSelectionSets(doc, splitSetNames(argString(a, "names")), argString(a, "into"), channels, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_flatten",
+             "Flatten the stored masks of selection sets: soft mask edges become hard (0 or 1) in place; other channels "
+             "stay.",
+             {{"names", ParamSpec::Type::String, "Set names joined with |", true}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = flattenSelectionSets(doc, splitSetNames(argString(a, "names")), msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_wipe",
+             "Delete several selection sets in one undo step: the named ones, or every set of the active Part when no "
+             "names are given. mask_only keeps the sets that hold more than a mask.",
+             {{"names", ParamSpec::Type::String, "Set names joined with | (default: all)"},
+              {"mask_only", ParamSpec::Type::Bool, "Only delete sets that hold nothing but a mask"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = wipeSelectionSets(doc, splitSetNames(argString(a, "names")), argBool(a, "mask_only", false), msg);
                  return result(ok, msg);
              }});
     reg.add({"selection_set_list", "List the active Part's selection sets with their channels and levels.",

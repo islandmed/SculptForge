@@ -1089,6 +1089,10 @@ void App::drawPalette_Tool() {
         tray::Section section;
         drawMaskingSection();
     }
+    if (subpalette("tool.stored_masks", "Stored Masks")) {
+        tray::Section section;
+        drawSelectionSetsSection(true);
+    }
     if (subpalette("tool.facegroups", "Face Groups")) {
         tray::Section section;
         drawFaceGroupsSection();
