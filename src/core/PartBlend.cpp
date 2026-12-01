@@ -92,6 +92,7 @@ std::shared_ptr<const PartBlendField> partBlendField(const Document& doc, std::s
     if (!mine.valid()) return nullptr;
     const glm::vec3 pad(0.05f * glm::length(mine.extent()));
     mine.min -= pad, mine.max += pad;
+    if (!(std::abs(glm::determinant(doc.activePartInfo().transform)) > 1e-12f)) return nullptr; // (a Part scaled to nothing)
     const glm::mat4 toActive = glm::inverse(doc.activePartInfo().transform);
     std::string key;
     appendMatrix(key, toActive);
@@ -99,12 +100,15 @@ std::shared_ptr<const PartBlendField> partBlendField(const Document& doc, std::s
     for (int i = 0; i < doc.partCount(); ++i) {
         const Part& part = doc.parts[size_t(i)];
         const Mesh& m = doc.partMesh(i);
-        if (i == doc.activePart || doc.checkedOut(i) || !part.visible || m.triangleCount() == 0) continue;
+        if (i == doc.activePart || doc.checkedOut(i) || !part.visible || m.triangleCount() == 0 ||
+            !(std::abs(glm::determinant(part.transform)) > 1e-12f))
+            continue;
         if (!overlaps(mine, transformedBounds(m.bounds(), toActive * part.transform))) continue;
         picked.push_back(i);
         key += "|" + std::to_string(part.id) + ":" + std::to_string(doc.meshKey(i)) + ":" +
                std::to_string(doc.partUndo(i).revision()) + ":" + std::to_string(m.vertexCount()) + ":" +
-               std::to_string(m.triangleCount());
+               std::to_string(m.triangleCount()) + ":" + std::to_string(std::count(m.hidden.begin(), m.hidden.end(), uint8_t(0))) +
+               ":" + std::to_string(reinterpret_cast<uintptr_t>(m.positions.data())); // (hidden faces; and the mesh itself, a new document's too)
         appendMatrix(key, part.transform);
     }
     if (picked.empty()) return nullptr;
@@ -138,13 +142,13 @@ bool partBlendDistance(const PartBlendField& field, const glm::vec3& p, float ma
     if (field.surface.empty() || !field.surface.closestPoint(p, maxDistance, hit)) return false;
     const glm::uvec3 t = field.surface.triangles()[hit.prim];
     glm::vec3 n = hit.bary.x * field.normals[t.x] + hit.bary.y * field.normals[t.y] + hit.bary.z * field.normals[t.z];
-    if (glm::dot(n, n) < 1e-12f) n = field.surface.faceNormal(hit.prim);
-    if (glm::dot(n, n) < 1e-12f) return false;
+    if (!(glm::dot(n, n) >= 1e-12f)) return false; // (no normal there, or not a number)
     normal = glm::normalize(n);
     distance = glm::dot(p - hit.position, normal) >= 0.0f ? hit.distance : -hit.distance;
     if (flat) {
         const glm::vec3 face = field.surface.faceNormal(hit.prim);
-        const float c = glm::dot(face, face) > 0.0f ? glm::dot(glm::normalize(face), normal) : 0.0f;
+        // (abs: a mirrored Part's triangles wind the other way, its face normals point in)
+        const float c = glm::dot(face, face) > 0.0f ? std::abs(glm::dot(glm::normalize(face), normal)) : 0.0f;
         constexpr float kEdge = 0.9063f, kFlat = 0.9903f; // (cos 25 and cos 8 degrees)
         const float t = std::clamp((c - kEdge) / (kFlat - kEdge), 0.0f, 1.0f);
         *flat = t * t * (3.0f - 2.0f * t);
@@ -166,7 +170,7 @@ bool partBlendTarget(const glm::vec3& p, const glm::vec3& na, float d, const glm
     const float L = width;
     const float c = std::clamp(glm::dot(na, nb), -1.0f, 1.0f);
     const float sinG = std::sqrt(std::max(0.0f, 1.0f - c * c));
-    if (!(L > 0.0f) || !std::isfinite(d) || sinG < 0.05f) return false;
+    if (!(L > 0.0f) || !std::isfinite(d) || !(std::abs(glm::dot(na, na) - 1.0f) < 0.1f) || !(sinG >= 0.05f)) return false; // (unit normals only)
     const float s = d / sinG;
     if (!(std::abs(s) < L)) return false;
     const glm::vec3 u = (nb - c * na) / sinG;
@@ -189,7 +193,9 @@ std::vector<int> partsTouching(Document& doc, const glm::vec3& center, float rad
     std::vector<uint32_t> tris;
     for (int i = 0; i < doc.partCount(); ++i) {
         const Part& part = doc.parts[size_t(i)];
-        if (i == doc.activePart || doc.checkedOut(i) || !part.visible || doc.partMesh(i).triangleCount() == 0) continue;
+        if (i == doc.activePart || doc.checkedOut(i) || !part.visible || doc.partMesh(i).triangleCount() == 0 ||
+            !(std::abs(glm::determinant(part.transform)) > 1e-12f))
+            continue;
         const glm::mat4 toLocal = glm::inverse(part.transform);
         const glm::mat3 l(toLocal);
         const float r = radius * std::max({glm::length(l[0]), glm::length(l[1]), glm::length(l[2])});
@@ -289,10 +295,16 @@ CommandResult blendPartsIntoActive(Document& doc, const std::vector<int>& others
     BooleanInfo info;
     std::string error;
     for (int i : others) {
+        if (i < 0 || i >= doc.partCount() || i == doc.activePart || doc.checkedOut(i) ||
+            std::find(crossing.begin(), crossing.end(), i) != crossing.end())
+            continue;
         const Mesh& m = doc.partMesh(i);
-        if (i == doc.activePart || doc.checkedOut(i) || m.micro || !m.layers.empty() || m.hasHidden() || m.hasMask() ||
-            !m.triangleCount())
-            continue; // (nor one whose mask, layers, hidden faces or micro detail the Union would drop)
+        const char* skip = m.micro ? "has micro detail" : !m.layers.empty() ? "has sculpt layers" : m.hasHidden() ? "has hidden faces"
+                           : m.hasMask() ? "has a mask" : nullptr;
+        if (skip || !m.triangleCount()) { // (nor one whose mask, layers, hidden faces or micro detail the Union would drop)
+            if (skip && error.empty()) error = doc.parts[size_t(i)].name + " " + skip + ", so it isn't merged";
+            continue;
+        }
         BooleanOperand other = operandOf(doc, i);
         Mesh pair;
         BooleanInfo pairInfo;

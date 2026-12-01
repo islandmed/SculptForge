@@ -3177,31 +3177,33 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
     return alongNormalAnchor_ + alongNormalDir_ * s;
 }
 
-void App::blendPartsAtStroke(float x, float y, RayHit& hit) {
-    doc_.sculptor.partBlend = nullptr;
-    if (!uiPrefs_.blendParts || !strokeSculpt_ || doc_.partCount() < 2 || doc_.mesh.micro) return;
+std::shared_ptr<const PartBlendField> App::blendPartsAtStroke(float x, float y, RayHit& hit) {
+    if (!uiPrefs_.blendParts || !strokeSculpt_ || doc_.partCount() < 2 || doc_.mesh.micro) return nullptr;
     if (!doc_.sculptor.dyntopo.enabled) {
-        if (strokeBrush_ == BrushType::Smooth) doc_.sculptor.partBlend = partBlendCache_ = partBlendField(doc_, partBlendCache_);
-        return;
+        if (strokeBrush_ != BrushType::Smooth) return nullptr;
+        return partBlendCache_ = partBlendField(doc_, partBlendCache_);
     }
     // (the brushes Dynamic remeshes under; not with subdivision levels)
     const BrushType b = strokeBrush_;
     if (b == BrushType::Move || b == BrushType::Morph || b == BrushType::Cloth || b == BrushType::Tendril || isKelvinletBrush(b) ||
         !dyntopoBlocker(doc_.mesh).empty())
-        return;
+        return nullptr;
     const glm::mat4& place = doc_.activePartInfo().transform;
     const glm::vec3 center = glm::vec3(place * glm::vec4(hit.position, 1.0f));
     const float scale = std::max({glm::length(glm::vec3(place[0])), glm::length(glm::vec3(place[1])), glm::length(glm::vec3(place[2]))});
     const float radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()) * scale;
+    if (!std::isfinite(radius) || !std::isfinite(center.x + center.y + center.z)) return nullptr;
     const std::vector<int> touched = partsTouching(doc_, center, radius);
-    if (touched.empty()) return;
+    if (touched.empty()) return nullptr;
     const CommandResult r = blendPartsIntoActive(doc_, touched);
     status_ = r.message;
-    if (!r.ok) return;
+    if (!r.ok) return nullptr;
     clearLods();
     doc_.syncBvh();
     RayHit again;
     if (pick(x, y, again)) hit = again; // (the same surface, now the merged Part's)
+    else hit = RayHit{0.0f, 0u, center, hit.normal}; // (the merged Part is in scene space: the press point, no triangle of the old mesh)
+    return nullptr;
 }
 
 void App::beginStroke(float x, float y, const RayHit& pressHit) {
@@ -3236,7 +3238,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         const std::string note = doc_.buriedPartNote(&denseId);
         if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
     }
-    blendPartsAtStroke(x, y, hit);
+    const std::shared_ptr<const PartBlendField> blend = blendPartsAtStroke(x, y, hit);
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).
     discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
@@ -3270,6 +3272,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
         return;
     }
     drag_ = Drag::Stroke;
+    doc_.sculptor.partBlend = blend; // (only once the stroke has begun: endStroke takes it away again)
     noteStrokePoint(hit.position); // (the first dab: where it began; the last dab replaces it as the stroke ends)
     playingLayer_ = -1;
     if (strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot) doc_.sculptor.holdTopology(); // (they re-stamp)

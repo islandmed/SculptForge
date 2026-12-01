@@ -309,3 +309,29 @@ TEST(part_blend_fillet_onto_cube_edges) {
     CHECK(sliversAfter <= sliversBefore + 2);
     CHECK(nonFinite(d.mesh) == 0);
 }
+
+// A mirrored other Part (negative scale: its triangles wind the other way) fillets as the plain one does; a masked other
+// Part is left out of a merge and the status line says why.
+TEST(part_blend_mirrored_and_masked_partners) {
+    Document plain = twoSpheres(5), mirrored = makeDoc(makeIcosphere(5));
+    mirrored.addPart(makeIcosphere(5, 0.6f), "Blob", false); // at the origin, placed by a mirroring transform
+    mirrored.parts[1].transform = glm::mat4(glm::vec4(-1, 0, 0, 0), glm::vec4(0, 1, 0, 0), glm::vec4(0, 0, 1, 0), glm::vec4(1, 0, 0, 1));
+    float moved[2] = {0.0f, 0.0f};
+    Document* docs[2] = {&plain, &mirrored};
+    for (int k = 0; k < 2; ++k) {
+        Document& d = *docs[k];
+        const std::vector<glm::vec3> start = d.mesh.positions;
+        d.sculptor.partBlend = partBlendField(d);
+        CHECK(d.sculptor.partBlend != nullptr);
+        smoothAroundSeam(d, 0.2f, 1);
+        d.sculptor.partBlend = nullptr;
+        moved[k] = maxMove(start, d.mesh);
+    }
+    std::printf("  largest move: plain partner %.4f, mirrored %.4f\n", moved[0], moved[1]);
+    CHECK(moved[1] > 0.5f * moved[0]);
+    Document masked = twoSpheres(4);
+    masked.partMesh(1).mask.assign(masked.partMesh(1).vertexCount(), 0.0f);
+    const CommandResult r = blendPartsIntoActive(masked, {1});
+    std::printf("  %s\n", r.message.c_str());
+    CHECK(!r.ok && r.message.find("Blob has a mask") != std::string::npos);
+}
