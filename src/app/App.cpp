@@ -1143,7 +1143,7 @@ uint64_t App::frameKey() const {
 }
 
 // A frame whose UI went missing (seen on Windows: one frame of the 3D view alone, no trays, no pop-up): half the windows
-// the last frame drew are gone. The frames' own numbers are kept (the last 12); a drop logs one line for it (the size ImGui
+// the last frame drew are gone, or the draw data holds nothing. The frames' own numbers are kept (the last 12); a drop logs one line for it (the size ImGui
 // was given: 0 x 0 for a window the system calls minimised; the window's size and flags; the vertices drawn; the windows
 // left) and the frames before it, so such a frame can be named from the log.
 void App::logUiDrop(int fbW, int fbH) {
@@ -1164,12 +1164,16 @@ void App::logUiDrop(int fbW, int fbH) {
                     g.IO.DisplaySize.x, g.IO.DisplaySize.y, window_ ? static_cast<unsigned long long>(SDL_GetWindowFlags(window_)) : 0ULL,
                     mainWindowHidden_};
     const int before = count > 0 ? ring[size_t((count - 1) % int(ring.size()))].windows : 0;
-    if (before >= 4 && active * 2 < before) {
+    // (also a frame the renderer has nothing to draw for: no draw lists or vertices, or a display of no size, which makes
+    // ImGui_ImplOpenGL3_RenderDrawData return at once while every window is still there)
+    const bool nothingDrawn = data && (data->CmdListsCount == 0 || data->TotalVtxCount == 0 || data->DisplaySize.x <= 0.0f ||
+                                       data->DisplaySize.y <= 0.0f || data->FramebufferScale.x * data->DisplaySize.x < 1.0f);
+    if ((before >= 4 && active * 2 < before) || (nothingDrawn && before >= 4)) {
         std::string left;
         for (const ImGuiWindow* w : g.Windows)
             if (w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow)) left += std::string(" ") + w->Name;
-        SDL_Log("UI frame dropped (frame %d, %.3f s): %d windows after %d; windows left:%s", now.frame, now.t, active, before,
-                left.empty() ? " none" : left.c_str());
+        SDL_Log("UI frame dropped (frame %d, %.3f s): %d windows after %d%s; windows left:%s", now.frame, now.t, active, before,
+                nothingDrawn ? ", nothing to draw (no draw lists or vertices, or a display of no size)" : "", left.empty() ? " none" : left.c_str());
         auto line = [](const char* tag, const Frame& f) {
             SDL_Log("  %s frame %d %.3f s: %d windows, %d draw lists, %d vertices; ImGui display %.0fx%.0f, framebuffer %dx%d, window flags 0x%llx%s",
                     tag, f.frame, f.t, f.windows, f.lists, f.vertices, double(f.displayW), double(f.displayH), f.fbW, f.fbH, f.flags,
