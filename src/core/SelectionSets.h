@@ -152,8 +152,44 @@ bool combineSelectionSets(Document& doc, const std::string& a, const std::string
 bool morphToSelectionSet(Document& doc, const std::string& name, float amount, std::string& message);
 bool setMorphTarget(Document& doc, const std::string& name, std::string& message);
 
+// --- Tool > Morph: one stored shape per Part (the set "Morph Target", also the Morph brush's target) ---
+// The sliders scale the move per axis of the Part (Width = X, Height = Y, Distance = Z), 0..1 each.
+inline constexpr const char* kMorphTargetName = "Morph Target";
+struct MorphAxes {
+    float width = 1.0f, height = 1.0f, distance = 1.0f;
+};
+// Stores the Part's shape as the morph target (replaces the old one); one undo step.
+bool storeMorphTarget(Document& doc, std::string& message);
+// Deletes the Part's morph target (the shape the Morph brush pulls toward, whichever set it is); one undo step.
+bool deleteMorphTarget(Document& doc, std::string& message);
+// Moves the surface `amount` (0..1) of the way from where it is to the morph target, scaled by 1 - mask, hidden
+// faces and the axes; one undo step. amount 0 changes nothing, 1 puts every unmasked vertex on the stored shape.
+bool applyMorph(Document& doc, float amount, const MorphAxes& axes, std::string& message);
+// Moves each vertex onto the nearest point of the stored shape's surface within `distance` (fraction of its bounding
+// box diagonal; see core/Projection.h), so detail sculpted since follows the target; one undo step.
+bool projectMorph(Document& doc, float distance, std::string& message);
+
+// The Morph slider: blends from the shape at begin() to the morph target, live. set(t) puts the surface at t (0 = as it
+// was at begin(), 1 = the stored shape) and may be called any number of times; commit() then makes it one undo step
+// (nothing when t is 0), cancel() puts the surface back.
+class MorphBlend {
+public:
+    bool begin(Document& doc, const MorphAxes& axes, std::string& error);
+    void set(Document& doc, float t);
+    bool commit(Document& doc, std::string& message);
+    void cancel(Document& doc);
+    bool active() const { return active_; }
+
+private:
+    bool active_ = false;
+    int layer_ = -1;
+    float weight_ = 1.0f, t_ = 0.0f;
+    std::vector<uint32_t> verts_;
+    std::vector<glm::vec3> base_, delta_; // the layer's value before, and the full move (already scaled by influence and axes)
+};
+
 // selection_set_store, _restore, _rename, _delete, _list, _combine, _from_visible, _morph_target, _morph,
-// selection_sets_export, selection_sets_import.
+// selection_sets_export, selection_sets_import; morph_store, morph_delete, morph_apply, morph_project.
 void registerSelectionSetCommands(CommandRegistry& registry);
 
 } // namespace sf

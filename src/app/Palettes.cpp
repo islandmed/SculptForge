@@ -1164,6 +1164,11 @@ void App::drawPalette_Tool() {
         ui::HelpText("Material colour", nullptr, "Colour of the Studio material (the clay colour).", "Tool > Viewport Look");
         drawShadingControls();
     }
+    // After Viewport Look so a section that grew the palette never pushes the older ones out of view (the detached Tool window).
+    if (subpalette("tool.morph", "Morph")) {
+        tray::Section section;
+        drawMorphSection();
+    }
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (or while a Scatter is still live). Last,
     // so the rows above sit in the same place in both looks.
     if ((newerMenuRows() || scatterRevision_) && subpalette("tool.scatter", "Scatter")) {
