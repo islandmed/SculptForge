@@ -336,10 +336,12 @@ TEST(tube_profiles_watertight) {
     // Every cross-section, swept in quads and in even edges, with round and flat ends, tapered or not, on a bending
     // curve and as a one-point ball: closed, consistently wound, facing out.
     using P = TubeShape::Profile;
-    for (P p : {P::Round, P::Square, P::Triangle, P::Ribbon})
+    for (P p : {P::Round, P::Square, P::Triangle, P::Ribbon, P::Star})
         for (int variant = 0; variant < 8; ++variant) {
             TubeShape s = curvy();
             s.profile = p;
+            s.corner = (variant & 2) ? 0.4f : 0.0f; // (a rounded square on half of them)
+            s.starPoints = 3 + variant;             // (three to ten points)
             s.flatCaps = variant & 1;
             s.roll = (variant & 2) ? 30.0f : 0.0f;
             if (variant & 4) s.taperStart = 0.3f, s.taperEnd = 0.9f; // (over 1 together: shared out)
@@ -399,6 +401,165 @@ TEST(tube_profile_outlines) {
         if (v.x > 0.4f && v.x < 0.6f) mid = std::max(mid, r);
     }
     CHECK(mid > 0.099f && tip < 0.025f);
+}
+
+TEST(tube_invariant_square_corner_radius_rounds_the_corners_only) {
+    // A straight tube along X (radius 0.1, up = +Y): ring outlines lie in the YZ plane, flat sides facing +-Y and +-Z.
+    const float R = 0.1f;
+    TubeShape s = line(2.0f, R);
+    s.up = vec3(0, 1, 0);
+    s.profile = TubeShape::Profile::Square;
+    const auto middle = [&](const Mesh& m) {
+        std::vector<vec3> out;
+        for (const vec3& v : m.positions)
+            if (v.x > 0.5f && v.x < 1.5f) out.push_back(v);
+        return out;
+    };
+    const double sharp = signedVolume(tubeSweep(s));
+    for (float c : {0.25f, 0.5f, 1.0f}) {
+        s.corner = c;
+        const Mesh m = tubeSweep(s);
+        CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+        const float rr = c * R, centre = R - rr; // the corner arc's radius and its centre (both coordinates)
+        float reach = 0.0f;
+        int flat = 0, arc = 0;
+        for (const vec3& v : middle(m)) {
+            const float y = std::abs(v.y), z = std::abs(v.z);
+            CHECK(y < R + 1e-5f && z < R + 1e-5f); // never outside the square
+            reach = std::max(reach, std::hypot(y, z));
+            if (y > centre + 1e-5f && z > centre + 1e-5f) {
+                ++arc; // in a corner: on the arc round its centre
+                CHECK(std::abs(std::hypot(y - centre, z - centre) - rr) < 1e-4f);
+            } else {
+                ++flat; // else on a flat side
+                CHECK(std::abs(y - R) < 1e-4f || std::abs(z - R) < 1e-4f);
+            }
+        }
+        // The corner is cut: the far point is the arc's, not the square's corner (R * sqrt 2).
+        // (vertices sample the arc: the far one is at most the arc's apex and, with a vertex or two on each arc, near it)
+        const float apex = centre * 1.41421356f + rr;
+        CHECK(reach <= apex + 1e-4f && reach > apex - 0.1f * rr - 1e-4f);
+        CHECK(c >= 1.0f || reach < R * 1.4142f - 0.05f * rr);
+        CHECK(arc >= 4 && flat >= 4);
+        int ringArc = 0; // one ring (the first vertex's x): each of the four corners has several segments, so it does not look faceted
+        const float ringX = middle(m).front().x;
+        for (const vec3& v : middle(m))
+            if (std::abs(v.x - ringX) < 1e-5f && std::abs(v.y) > centre + 1e-5f && std::abs(v.z) > centre + 1e-5f) ++ringArc;
+        CHECK(ringArc >= 4 * 3); // (4 segments per corner: 3 vertices inside each arc)
+        CHECK(signedVolume(m) < sharp); // trimmed corners hold less
+        if (c >= 1.0f) { // corner 1: a circle (every vertex on the circle of radius R)
+            for (const vec3& v : middle(m)) CHECK(std::abs(std::hypot(v.y, v.z) - R) < 1e-4f);
+        }
+    }
+    // 0 is the sharp square, unchanged: its corners are vertices.
+    s.corner = 0.0f;
+    float corner = 0.0f;
+    for (const vec3& v : middle(tubeSweep(s))) corner = std::max(corner, std::min(std::abs(v.y), std::abs(v.z)));
+    CHECK(std::abs(corner - R) < 1e-4f);
+    // It is saved, listed and refused out of range.
+    s.corner = 0.3f;
+    CHECK(std::abs(tubeFromJson(tubeToJson(s)).corner - 0.3f) < 1e-6f);
+    s.corner = 1.5f;
+    CHECK(!tubeValidate(s).empty());
+}
+
+TEST(tube_invariant_star_profile_points_orientation_and_follows_the_frame) {
+    const float R = 0.1f;
+    for (int n : {3, 5, 8, 12}) {
+        TubeShape s = line(2.0f, R);
+        s.up = vec3(0, 1, 0);
+        s.profile = TubeShape::Profile::Star;
+        s.starPoints = n;
+        const Mesh m = tubeSweep(s);
+        CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+        // The middle ring (the vertices sharing one x): 2n vertices at least, a multiple of 2n; n tips at R and valleys inside.
+        std::map<int, std::vector<vec3>> rings;
+        for (const vec3& v : m.positions)
+            if (v.x > 0.5f && v.x < 1.5f) rings[int(std::lround(v.x * 1000.0f))].push_back(v);
+        CHECK(!rings.empty());
+        for (const auto& [x, ring] : rings) {
+            CHECK(ring.size() % size_t(2 * n) == 0 && ring.size() >= size_t(2 * n));
+            int tips = 0, valleys = 0;
+            bool onUp = false; // a tip faces +Y (the frame's normal)
+            for (const vec3& v : ring) {
+                const float r = std::hypot(v.y, v.z);
+                CHECK(r < R + 1e-5f);
+                if (std::abs(r - R) < 1e-5f) {
+                    ++tips;
+                    if (std::abs(v.y - R) < 1e-5f && std::abs(v.z) < 1e-5f) onUp = true;
+                } else if (std::abs(r - 0.45f * R) < 1e-5f) ++valleys;
+            }
+            CHECK(tips == n && valleys == n && onUp);
+        }
+    }
+    // Turned about the curve: a quarter turn puts the first tip on +Z (right-handed about the tangent), and the star
+    // keeps following the frame round a bend (watertight, every ring's tips at right angles to the tangent).
+    TubeShape s = line(2.0f, R);
+    s.up = vec3(0, 1, 0);
+    s.profile = TubeShape::Profile::Star;
+    s.roll = 90.0f;
+    bool tipOnZ = false;
+    for (const vec3& v : tubeSweep(s).positions)
+        if (v.x > 0.5f && v.x < 1.5f && std::abs(std::abs(v.z) - R) < 1e-4f && std::abs(v.y) < 1e-4f) tipOnZ = true;
+    CHECK(tipOnZ);
+    TubeShape bent = curvy();
+    bent.profile = TubeShape::Profile::Star;
+    bent.starPoints = 6;
+    const std::vector<TubeSample> centre = tubeCenterline(bent, tubeEdgeLength(bent));
+    const Mesh m = tubeSweep(bent);
+    CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+    // Every vertex lies in some ring's plane at its own radius: the ring of sample i is the vertices with
+    // |dot(v - c, t)| ~ 0 and distance <= radius; a sample of the middle must have a full ring (>= 12) there.
+    const TubeSample& mid = centre[centre.size() / 2];
+    int inPlane = 0;
+    for (const vec3& v : m.positions)
+        if (std::abs(glm::dot(v - mid.position, mid.tangent)) < 1e-4f && glm::distance(v, mid.position) <= mid.radius + 1e-4f) ++inPlane;
+    CHECK(inPlane >= 12);
+}
+
+TEST(tube_star_and_corner_commands_save_and_mirror) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0.3,0 2,0,0.4")}, {"radius", 0.1},
+                                        {"profile", std::string("star")}, {"star_points", 7.0}}).ok);
+    doc.selectPart(1);
+    CHECK(doc.mesh.tube.profile == TubeShape::Profile::Star && doc.mesh.tube.starPoints == 7 && watertight(doc.mesh));
+    CHECK(!reg.execute(doc, "tube_set", {{"star_points", 2.0}}).ok && !reg.execute(doc, "tube_set", {{"star_points", 13.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set", {{"profile", std::string("square")}, {"corner", 1.2}}).ok);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("square")}, {"corner", 0.35}}).ok);
+    CHECK(std::abs(doc.mesh.tube.corner - 0.35f) < 1e-6f && reg.execute(doc, "tube_list").message.find("corner 0.35") != std::string::npos);
+    CHECK(reg.execute(doc, "undo").ok && doc.mesh.tube.profile == TubeShape::Profile::Star && doc.mesh.tube.starPoints == 7);
+    const std::string path = tempPath("sf_tube_star.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partMesh(1).tube.profile == TubeShape::Profile::Star && back.partMesh(1).tube.starPoints == 7);
+    back.selectPart(1);
+    CHECK(tubeMatchesMesh(back.mesh));
+    std::filesystem::remove(path);
+    // The X mirror copy of a rounded square and of a star is the exact mirror image.
+    for (int k = 0; k < 2; ++k) {
+        TubeShape s = curvy();
+        for (TubePoint& p : s.points) p.position.x += 1.0f;
+        s.profile = k ? TubeShape::Profile::Star : TubeShape::Profile::Square;
+        s.corner = 0.4f;
+        s.starPoints = 5;
+        s.roll = 25.0f;
+        s.up = vec3(0.3f, 1.0f, 0.2f);
+        TubeShape one = s;
+        s.mirrorX = true;
+        const Mesh a = tubeSweep(one), both = tubeSweep(s);
+        CHECK(both.vertexCount() == 2 * a.vertexCount() && watertight(both) && signedVolume(both) > 0.0);
+        float worst = 0.0f;
+        for (size_t i = 0; i < a.vertexCount(); i += 5) {
+            const vec3 mir(-a.positions[i].x, a.positions[i].y, a.positions[i].z);
+            float best = 1e9f;
+            for (size_t j = a.vertexCount(); j < both.vertexCount(); ++j) best = std::min(best, glm::distance(mir, both.positions[j]));
+            worst = std::max(worst, best);
+        }
+        CHECK(worst < 1e-4f);
+    }
 }
 
 TEST(tube_profile_mirror_exact) {

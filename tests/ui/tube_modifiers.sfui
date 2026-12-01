@@ -45,3 +45,22 @@ ui_scale 100
 wait 0.3
 key ctrl+z
 expect_value tube_strands == 3
+# Star and rounded Square (Tool > Tube > Shape): Points sets the star's count, Corner rounds the square; each one undo step.
+click "Tube/Star"
+expect_value tube_profile == 7
+expect_value tube_star_points == 5
+expect "Tube/##tubestar"
+shot star
+drag_item "Tube/##tubestar" 400 0
+wait 0.2
+expect_value tube_star_points == 12
+expect_value open_edges == 0
+key ctrl+z
+expect_value tube_star_points == 5
+click "Tube/Square"
+expect_value tube_profile == 1
+drag_item "Tube/##tubecorner" 400 0
+wait 0.2
+expect_value tube_corner > 0.5
+expect_value open_edges == 0
+shot corner

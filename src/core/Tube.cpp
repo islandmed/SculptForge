@@ -89,18 +89,32 @@ using Profile = TubeShape::Profile;
 // of the way round by length, counter-clockwise. Every outline is symmetric across its u axis (v -> -v), so the X
 // mirror's sweep (roll negated) is the exact mirror image; corners fall on vertices when the sides are a multiple
 // of profileStep.
-float profilePerimeter(Profile p, float thickness) {
+struct ProfileParams {
+    float thickness = 0.25f; // Ribbon
+    float corner = 0.0f;     // Square: corner radius, a fraction of the half width
+    int points = 5;          // Star
+};
+constexpr float kStarInner = 0.45f; // a star's valleys, as a fraction of its tips' reach
+float starEdge(int n) { // one edge from a tip (1, 0) to the next valley
+    const float a = kPi / float(n);
+    return std::hypot(1.0f - kStarInner * std::cos(a), kStarInner * std::sin(a));
+}
+float profilePerimeter(Profile p, const ProfileParams& k) {
     switch (p) {
-    case Profile::Square: return 8.0f;
+    case Profile::Square: return 8.0f - 8.0f * k.corner + 2.0f * kPi * k.corner;
     case Profile::Triangle: return 6.0f;
-    case Profile::Ribbon: return 4.0f * (1.0f - thickness) + 2.0f * kPi * thickness;
+    case Profile::Ribbon: return 4.0f * (1.0f - k.thickness) + 2.0f * kPi * k.thickness;
+    case Profile::Star: return 2.0f * float(k.points) * starEdge(k.points);
     case Profile::Round: case Profile::Rope: case Profile::Braid: case Profile::Sleeve: break;
     }
     return 2.0f * kPi;
 }
-int profileStep(Profile p) { return p == Profile::Square ? 4 : p == Profile::Triangle ? 6 : 2; }
-glm::vec2 profilePoint(Profile p, float thickness, float s) {
+int profileStep(Profile p, const ProfileParams& k) {
+    return p == Profile::Square ? 4 : p == Profile::Triangle ? 6 : p == Profile::Star ? 2 * k.points : 2;
+}
+glm::vec2 profilePoint(Profile p, const ProfileParams& k, float s) {
     s -= std::floor(s);
+    const float thickness = k.thickness;
     const auto along = [](const glm::vec2* corners, size_t n, float d) { // a polygon with sides 2 long
         const float e = d / 2.0f;
         const size_t i = std::min(size_t(e), n - 1);
@@ -110,17 +124,40 @@ glm::vec2 profilePoint(Profile p, float thickness, float s) {
     static const float in = 1.0f / std::sqrt(3.0f); // centred on the centroid; a flat side faces n
     static const glm::vec2 triangle[] = {{in, -1}, {in, 1}, {-2.0f * in, 0}};
     switch (p) {
-    case Profile::Square: return along(square, 4, 8.0f * s);
+    case Profile::Square: {
+        if (k.corner <= 0.0f) return along(square, 4, 8.0f * s);
+        // Rounded: from the middle of the side facing n, a quarter at a time (side, corner arc, side), turned 90 degrees
+        // for each quarter; symmetric across u, so the vertices mirror.
+        const float r = k.corner, side = 1.0f - r, arc = 0.5f * kPi * r;
+        const float quarter = 2.0f * side + arc;
+        float d = s * 4.0f * quarter;
+        const int turns = std::min(int(d / quarter), 3);
+        d -= float(turns) * quarter;
+        glm::vec2 q;
+        if (d < side) q = {1.0f, d};
+        else if ((d -= side) < arc) q = {side + r * std::cos(d / r), side + r * std::sin(d / r)};
+        else q = {side - (d - arc), 1.0f};
+        for (int t = 0; t < turns; ++t) q = {-q.y, q.x};
+        return q;
+    }
     case Profile::Triangle: return along(triangle, 3, 6.0f * s);
     case Profile::Ribbon: { // a flat stadium: thin along u, wide along v
         const float h = thickness, l = 1.0f - h;
-        float d = s * profilePerimeter(p, h);
+        float d = s * profilePerimeter(p, k);
         const float arc = kPi * h;
         if (d < l) return {h, d};
         if ((d -= l) < arc) return {h * std::cos(d / h), l + h * std::sin(d / h)};
         if ((d -= arc) < 2.0f * l) return {-h, l - d};
         if ((d -= 2.0f * l) < arc) return {-h * std::cos(d / h), -l - h * std::sin(d / h)};
         return {h, -l + (d - arc)};
+    }
+    case Profile::Star: { // tips at radius 1 (one on +u), valleys between them; every edge the same length
+        const int n = k.points, e = std::min(int(s * float(2 * n)), 2 * n - 1);
+        const auto vertex = [&](int i) {
+            const float a = kPi * float(i) / float(n), r = i % 2 ? kStarInner : 1.0f;
+            return glm::vec2(r * std::cos(a), r * std::sin(a));
+        };
+        return glm::mix(vertex(e), vertex(e + 1), s * float(2 * n) - float(e));
     }
     case Profile::Round: case Profile::Rope: case Profile::Braid: case Profile::Sleeve: break;
     }
@@ -141,7 +178,7 @@ struct Builder {
     std::vector<uint32_t> groups;
     bool quads = true; // pair matching bands into quads (not for even-edge sweeps: triangles for dynamic topology)
     Profile profile = Profile::Round;
-    float thickness = 1.0f;
+    ProfileParams pp;
     // A sweep that would make more than `budget` triangles stops before it allocates them (`overflow`): a stretched
     // or thickened point on a rope or braid (strands times rings times sides) once asked for tens of millions.
     size_t budget = kTubeMaxTriangles, planned = 0;
@@ -166,7 +203,7 @@ struct Builder {
                 m.positions.push_back(r.center + r.radius * (std::cos(a) * r.n + std::sin(a) * r.b));
                 continue;
             }
-            const glm::vec2 q = profilePoint(profile, thickness, float(j) / float(r.sides));
+            const glm::vec2 q = profilePoint(profile, pp, float(j) / float(r.sides));
             m.positions.push_back(r.center + r.radius * (q.x * n + q.y * b));
         }
         return first;
@@ -207,14 +244,16 @@ struct Builder {
     void sweepLine(const std::vector<TubeSample>& line, const std::vector<float>& angle, Profile prof, bool uniform, float edge,
                    uint32_t groupOffset, bool flat, const vec3& shapeUp, float wall) {
         profile = prof;
-        const float perimeter = profilePerimeter(profile, thickness);
-        const int step = profileStep(profile);
+        const float perimeter = profilePerimeter(profile, pp);
+        const int step = profileStep(profile, pp);
         auto multiple = [&](int n) { return profile == Profile::Round ? n : (n + step - 1) / step * step; };
         float rmax = 0.0f;
         for (const TubeSample& s : line) rmax = std::max(rmax, s.radius);
         const int leastBody = profile == Profile::Ribbon ? 12 : 6;
         int fixedSides = std::clamp(int(std::lround(perimeter * rmax / edge)), leastBody, kMaxSides);
         fixedSides = profile == Profile::Round ? fixedSides + (fixedSides & 1) : multiple(fixedSides);
+        if (profile == Profile::Square && pp.corner > 0.0f) // (at least 4 segments round each corner, up to kMaxSides)
+            fixedSides = std::max(fixedSides, multiple(std::min(int(std::ceil(8.0f * perimeter / (kPi * pp.corner))), 96)));
         auto sidesFor = [&](float radius, int least) {
             if (radius <= 0.0f) return 1;
             return uniform ? multiple(std::clamp(int(std::lround(perimeter * radius / edge)), least, kMaxSides)) : fixedSides;
@@ -310,7 +349,9 @@ struct Builder {
         if (line.empty()) return;
         quads = !uniform;
         const bool flat = shape.flatCaps && line.size() > 1;
-        thickness = std::clamp(shape.thickness, 0.05f, 1.0f);
+        pp.thickness = std::clamp(shape.thickness, 0.05f, 1.0f);
+        pp.corner = std::clamp(shape.corner, 0.0f, 1.0f);
+        pp.points = std::clamp(shape.starPoints, 3, kTubeMaxStarPoints);
         float mean = 0.0f;
         for (const TubePoint& p : shape.points) mean += p.radius;
         mean /= float(shape.points.size());
@@ -484,13 +525,14 @@ const char* tubeProfileName(TubeShape::Profile p) {
     case Profile::Rope: return "rope";
     case Profile::Braid: return "braid";
     case Profile::Sleeve: return "sleeve";
+    case Profile::Star: return "star";
     case Profile::Round: break;
     }
     return "round";
 }
 
 bool parseTubeProfile(const std::string& name, TubeShape::Profile& out) {
-    for (Profile p : {Profile::Round, Profile::Square, Profile::Triangle, Profile::Ribbon, Profile::Rope, Profile::Braid, Profile::Sleeve})
+    for (Profile p : {Profile::Round, Profile::Square, Profile::Triangle, Profile::Ribbon, Profile::Rope, Profile::Braid, Profile::Sleeve, Profile::Star})
         if (name == tubeProfileName(p)) {
             out = p;
             return true;
@@ -507,6 +549,8 @@ std::string tubeValidate(const TubeShape& s) {
     }
     if (!(s.edge >= 0.0f) || !std::isfinite(s.edge)) return "edge length must be 0 (automatic) or more";
     if (!(s.thickness > 0.0f && s.thickness <= 1.0f)) return "thickness must be above 0 and at most 1";
+    if (!(s.corner >= 0.0f && s.corner <= 1.0f)) return "corner must be from 0 to 1";
+    if (s.starPoints < 3 || s.starPoints > kTubeMaxStarPoints) return "star points must be from 3 to " + std::to_string(kTubeMaxStarPoints);
     if (!std::isfinite(s.roll) || std::abs(s.roll) > 3600.0f) return "turn must be finite degrees";
     if (!finite(s.up)) return "up must be finite";
     if (!std::isfinite(s.twist) || std::abs(s.twist) > 36000.0f) return "twist must be finite degrees";
@@ -1192,6 +1236,8 @@ Json tubeToJson(const TubeShape& s) {
     if (s.edge > 0.0f) out.set("edge", double(s.edge));
     if (s.profile != Profile::Round) out.set("profile", std::string(tubeProfileName(s.profile)));
     if (s.profile == Profile::Ribbon) out.set("thickness", double(s.thickness));
+    if (s.profile == Profile::Square && s.corner > 0.0f) out.set("corner", double(s.corner));
+    if (s.profile == Profile::Star && s.starPoints != 5) out.set("star_points", double(s.starPoints));
     if (s.roll != 0.0f) out.set("roll", double(s.roll));
     if (s.twist != 0.0f) out.set("twist", double(s.twist));
     if (s.spin != 0.0f) out.set("spin", double(s.spin));
@@ -1221,6 +1267,8 @@ TubeShape tubeFromJson(const Json& json) {
     s.edge = float(json["edge"].asNumber(0.0));
     if (json["profile"].isString() && !parseTubeProfile(json["profile"].asString(), s.profile)) return {};
     s.thickness = float(json["thickness"].asNumber(0.25));
+    s.corner = float(json["corner"].asNumber(0.0));
+    s.starPoints = int(json["star_points"].asNumber(5.0));
     s.roll = float(json["roll"].asNumber(0.0));
     s.twist = float(json["twist"].asNumber(0.0));
     s.spin = float(json["spin"].asNumber(0.0));
@@ -1278,8 +1326,10 @@ bool validPoint(const TubeShape& s, int i) { return i >= 0 && size_t(i) < s.poin
 std::string applyOptions(TubeShape& s, const Args& a) {
     if (a.contains("caps")) s.flatCaps = argString(a, "caps") == "flat";
     if (a.contains("profile") && !parseTubeProfile(argString(a, "profile"), s.profile))
-        return "profile must be round, square, triangle, ribbon, rope, braid or sleeve";
+        return "profile must be round, square, triangle, ribbon, rope, braid, sleeve or star";
     if (a.contains("thickness")) s.thickness = float(argNumber(a, "thickness", 0.25));
+    if (a.contains("corner")) s.corner = float(argNumber(a, "corner", 0.0));
+    if (a.contains("star_points")) s.starPoints = int(std::lround(argNumber(a, "star_points", 5.0)));
     if (a.contains("turn")) s.roll = float(argNumber(a, "turn", 0.0));
     if (a.contains("twist")) s.twist = float(argNumber(a, "twist", 0.0));
     if (a.contains("spin")) s.spin = float(argNumber(a, "spin", 0.0));
@@ -1327,9 +1377,11 @@ void registerTubeCommands(CommandRegistry& reg) {
     const ParamSpec edgeParam{"edge", T::Number, "Target edge length (0 = automatic, from the radius).", false};
     const std::vector<ParamSpec> shapeParams{
         {"profile", T::String,
-         "Cross-section: \"round\" (default), \"square\", \"triangle\", \"ribbon\", \"rope\" or \"braid\" (three strands round the curve), or \"sleeve\" (hollow, open ends).",
+         "Cross-section: \"round\" (default), \"square\", \"triangle\", \"ribbon\", \"rope\" or \"braid\" (three strands round the curve), \"sleeve\" (hollow, open ends) or \"star\" (a star-shaped section).",
          false},
         {"thickness", T::Number, "Ribbon: its thickness as a fraction of its width (0.05 to 1, default 0.25).", false},
+        {"corner", T::Number, "Square: how round the corners are, as a fraction of the half width (0 sharp, the default; 1 a circle).", false},
+        {"star_points", T::Number, "Star: how many points (3 to 12, default 5).", false},
         {"turn", T::Number, "Degrees the cross-section is turned about the curve (default 0).", false},
         {"twist", T::Number, "Degrees the cross-section turns from the start to the end of the tube (default 0).", false},
         {"spin", T::Number, "Degrees the cross-section turns per average radius of length (default 0).", false},
@@ -1390,6 +1442,8 @@ void registerTubeCommands(CommandRegistry& reg) {
                                    (s.profile == Profile::Round ? std::string()
                                                                 : std::string(tubeProfileName(s.profile)) + " profile" +
                                                                       (s.profile == Profile::Ribbon ? " (thickness " + num(s.thickness) + ")" : "") +
+                                                                      (s.profile == Profile::Square && s.corner > 0.0f ? " (corner " + num(s.corner) + ")" : "") +
+                                                                      (s.profile == Profile::Star ? " (" + std::to_string(s.starPoints) + " points)" : "") +
                                                                       (s.roll != 0.0f ? ", turned " + num(s.roll) + " degrees" : "") + ", ") +
                                    (s.flatCaps ? "flat" : "round") + " caps" + (s.mirrorX ? ", mirrored in X" : "") +
                                    (s.taperStart > 0.0f ? ", taper start " + num(s.taperStart) : "") +
