@@ -134,7 +134,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Action | Keys | What it does |
 |---|---|---|
 | Export GLB... | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export the model as glTF binary, with sculpt layers as blend shapes (morph targets). |
-| New Sphere | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Replace the scene with a new sphere ready for sculpting. |
+| New Sphere | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Replace the scene with a new quad sphere ready for sculpting. |
 | Open... | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a project (.sfproj), a model (.obj, .glb, .fbx, .stl, .ply, .usd ...) or splats. |
 | Quit | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Close SculptForge (asks to save changes first). |
 | Save | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time. |
