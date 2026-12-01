@@ -1142,6 +1142,46 @@ uint64_t App::frameKey() const {
     return h;
 }
 
+// A frame whose UI went missing (seen on Windows: one frame of the 3D view alone, no trays, no pop-up): half the windows
+// the last frame drew are gone. The frames' own numbers are kept (the last 12); a drop logs one line for it (the size ImGui
+// was given: 0 x 0 for a window the system calls minimised; the window's size and flags; the vertices drawn; the windows
+// left) and the frames before it, so such a frame can be named from the log.
+void App::logUiDrop(int fbW, int fbH) {
+    struct Frame {
+        double t;
+        int frame, windows, lists, vertices, fbW, fbH;
+        float displayW, displayH;
+        unsigned long long flags;
+        bool hidden;
+    };
+    static std::array<Frame, 12> ring;
+    static int count = 0;
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    int active = 0;
+    for (const ImGuiWindow* w : g.Windows) active += w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow) ? 1 : 0;
+    const ImDrawData* data = ImGui::GetDrawData();
+    const Frame now{double(SDL_GetTicksNS()) * 1e-9, g.FrameCount, active, data ? data->CmdListsCount : -1, data ? data->TotalVtxCount : -1, fbW, fbH,
+                    g.IO.DisplaySize.x, g.IO.DisplaySize.y, window_ ? static_cast<unsigned long long>(SDL_GetWindowFlags(window_)) : 0ULL,
+                    mainWindowHidden_};
+    const int before = count > 0 ? ring[size_t((count - 1) % int(ring.size()))].windows : 0;
+    if (before >= 4 && active * 2 < before) {
+        std::string left;
+        for (const ImGuiWindow* w : g.Windows)
+            if (w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow)) left += std::string(" ") + w->Name;
+        SDL_Log("UI frame dropped (frame %d, %.3f s): %d windows after %d; windows left:%s", now.frame, now.t, active, before,
+                left.empty() ? " none" : left.c_str());
+        auto line = [](const char* tag, const Frame& f) {
+            SDL_Log("  %s frame %d %.3f s: %d windows, %d draw lists, %d vertices; ImGui display %.0fx%.0f, framebuffer %dx%d, window flags 0x%llx%s",
+                    tag, f.frame, f.t, f.windows, f.lists, f.vertices, double(f.displayW), double(f.displayH), f.fbW, f.fbH, f.flags,
+                    f.hidden ? ", main window still hidden" : "");
+        };
+        for (int i = std::max(0, count - 4); i < count; ++i) line("before", ring[size_t(i % int(ring.size()))]);
+        line("dropped", now);
+    }
+    ring[size_t(count % int(ring.size()))] = now;
+    ++count;
+}
+
 int App::run() {
     if (!options_.renderPath.empty()) return renderHeadless();
     if (!options_.recordPath.empty() || !options_.uiTest.empty()) return runRecording();
@@ -1598,6 +1638,7 @@ int App::run() {
         drawUi();
         drawHardwareProfileOverlay();
         ImGui::Render();
+        logUiDrop(fbW, fbH);
         whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
