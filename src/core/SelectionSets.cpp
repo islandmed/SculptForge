@@ -1362,10 +1362,10 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
     reg.add({"morph_project",
              "Morph panel (Project Morph): move each vertex onto the nearest point of the morph target's surface within "
              "distance, so detail sculpted since follows the stored shape. One undo step.",
-             {{"distance", ParamSpec::Type::Number, "How far to search, as a fraction of the bounding box diagonal (default 0.02)"}},
+             {{"distance", ParamSpec::Type::Number, "How far to search, as a fraction of the bounding box diagonal (default 0.05)"}},
              [](Document& doc, const Args& a) {
                  std::string msg;
-                 const bool ok = projectMorph(doc, float(argNumber(a, "distance", 0.02)), msg);
+                 const bool ok = projectMorph(doc, float(argNumber(a, "distance", 0.05)), msg);
                  return result(ok, msg);
              }});
 }

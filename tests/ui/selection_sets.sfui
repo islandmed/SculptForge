@@ -82,10 +82,10 @@ expect_value moved_max > 0.01
 click "Apply##morph"
 expect_status Morphed
 expect_value moved_max < 0.001
+shot morph_panel
 key ctrl+z
 expect_value moved_max > 0.01
 click "Project Morph##morph"
 expect_status Project Morph
-shot morph_panel
 click "Delete Morph Target##morph"
 expect_value morph_target == 0

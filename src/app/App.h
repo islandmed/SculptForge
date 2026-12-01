@@ -2773,7 +2773,7 @@ private:
     void drawMorphSection();
     MorphBlend morphBlend_;
     MorphAxes morphAxes_;
-    float morphSlider_ = 0.0f, morphReach_ = 0.02f;
+    float morphSlider_ = 0.0f, morphReach_ = 0.05f;
     void drawGeometrySection(); // PanelGeometry.cpp: Add Level, Level, Lower / Higher Level, Remove Below / Above, Rebuild Lower Levels
     bool smt_ = true;           // Tool > Geometry > Smooth: Add Level smooths
     float sdivSlider_ = 1.0f;   // the Level slider while dragged (1-based)

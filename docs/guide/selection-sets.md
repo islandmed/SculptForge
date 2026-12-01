@@ -152,7 +152,7 @@ Every button is a command, so scripts, `sculptforge-cli`, the MCP server and the
 | `selection_set_morph name=Rest amount=0.5` | Morph to Set. |
 | `morph_store` / `morph_delete` | The Morph panel's Store and Delete Morph Target. |
 | `morph_apply amount=0.5 width=1 height=1 distance=0` | Move the surface `amount` (0..1) toward the morph target, per axis. |
-| `morph_project distance=0.02` | Project Morph. |
+| `morph_project distance=0.05` | Project Morph. |
 | `selection_sets_export` / `selection_sets_import` | `.sfsets` files. |
 
 In Python (`import sculptforge as sf`), push and pull sets as NumPy arrays:
