@@ -3182,17 +3182,19 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         DabParams p;
         p.center = hit.position;
         p.viewDir = partCamera().forward();
+        p.eye = partCamera().position(), p.hasEye = !partCamera().ortho;
         p.radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight());
         p.strength = strength_;
         p.focal = focalShift_;
         p.connectedOnly = uiPrefs_.connectedOnly;
         p.viewFalloff = uiPrefs_.viewFalloff;
+        p.visibleOnly = uiPrefs_.visibleOnly;
         p.frontFacesOnly = frontFacesOnly_;
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
+        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
             &displayedMesh() == &doc_.mesh && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
@@ -3513,6 +3515,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     DabParams p;
     p.center = hit.position;
     p.viewDir = cam.forward();
+    p.eye = cam.position(), p.hasEye = !cam.ortho;
     p.pickDir = cam.ortho ? cam.forward() : hit.position - cam.position();
     p.pickNormal = glm::length(hit.normal) > 0.0f ? glm::normalize(hit.normal) : glm::vec3(0.0f);
     p.radius = baseRadius * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;

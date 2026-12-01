@@ -256,10 +256,10 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
 // view that is a few degrees off in perspective); a vertex whose normal turns this far from the camera (cosine) is covered without one.
 static constexpr float kVisibleLift = 0.03f, kVisibleFacingAway = 0.3f;
 
-void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& verts) {
-    const float len = glm::length(viewDir);
+void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
+    const float len = glm::length(p.viewDir);
     if (verts.empty() || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
-    const glm::vec3 toward = -viewDir / len; // (towards the camera)
+    const glm::vec3 parallel = -p.viewDir / len; // (towards an orthographic camera)
     const float lift = kVisibleLift * radius;
     static thread_local std::vector<uint8_t> keepStore;
     std::vector<uint8_t>& keep = keepStore; // (the workers write the caller's, not their own thread_local)
@@ -268,6 +268,12 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewD
         RayHit hit;
         for (size_t i = b; i < e; ++i) {
             const uint32_t v = verts[i];
+            glm::vec3 toward = parallel;
+            if (p.hasEye) {
+                toward = p.eye - mesh.positions[v];
+                const float d = glm::length(toward);
+                toward = d > 1e-9f ? toward / d : parallel;
+            }
             // (well away from the view: the model's own front covers it; a vertex near the silhouette still gets its ray)
             if (glm::dot(mesh.normals[v], toward) < -kVisibleFacingAway) keep[i] = 0;
             else keep[i] = !bvh.raycast(mesh, mesh.positions[v] + toward * lift, toward, hit);
@@ -1584,7 +1590,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         if (verts_.empty()) return;
     }
     if (p.visibleOnly) {
-        keepVisibleSurface(mesh, bvh, p.viewDir, p.radius * reach, verts_);
+        keepVisibleSurface(mesh, bvh, p, p.radius * reach, verts_);
         if (verts_.empty()) return;
     }
     const bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
@@ -2528,7 +2534,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         if (verts_.empty()) return;
     }
     if (p.visibleOnly) {
-        keepVisibleSurface(mesh, bvh, p.viewDir, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_);
+        keepVisibleSurface(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_);
         if (verts_.empty()) return;
     }
     // A locked Flatten cut never moves a point below its plane (Crisp Flatten only cuts), and once a stroke has cut
@@ -3056,7 +3062,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     for (const SymCopy& m : copies(sym)) {
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
         brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
-        if (p.visibleOnly) keepVisibleSurface(mesh, bvh, view, p.radius, verts_); // (what the model covers along the view stays put)
+        if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
         // Front faces only: what faces away stays, and the surface towards it eases in (a hard cut tore it, on a thin part
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
         std::unordered_map<uint32_t, float> front;

@@ -7,4 +7,4 @@ testers:
   - Any OS: Human Head starter, front view, Standard brush, X symmetry, stroke down the face across an eye and the mouth. Turn on Sculpt > Brush > Visible surface only and stroke again on a fresh head: the eyelids and lips move, the inside of the eye and the mouth do not.
   - Any OS: save the project and a brush with it on, reopen; it is still on. Projects from before open with it off.
 ---
-Core: keepVisibleSurface (Sculpt.cpp), one ray per candidate vertex towards the camera, only with the option on; fused batching is skipped with it. Not on Micro levels (they keep their own dab path), nor against other Parts.
+Core: keepVisibleSurface (Sculpt.cpp), one ray per candidate vertex to the camera eye (DabParams::eye), only with the option on; fused batching is skipped with it. Covers dabs, recipes, Move/Grab. Not Micro levels, Kelvinlet grabs, nor other Parts.
