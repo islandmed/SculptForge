@@ -1,0 +1,60 @@
+# Custom colours (Preferences > Interface > Look > Custom colours): your own accent, panel and text colours in any look and
+# either layout, a warning below WCAG AA, and Reset. (The colour pickers themselves are ImGui's; the command sets the
+# same three colours, so the test checks what the theme draws.)
+run new_sphere subdivisions=3
+expect_value look_custom == 0
+expect_value style_accent == 15763502        # Neutral's orange, 0xf0882e
+
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Interface##preferences.interface"
+click "Custom colours##look.custom"
+wait 0.2
+expect_value look_custom == 1
+expect "Reset colours##look.custom_reset"
+expect_value look_custom_warnings == 0       # the defaults pass AA
+key escape
+
+# Forge Terminal with the SculptForge layout: the theme draws the three colours.
+run ui_look look=forge custom=true accent=4d9de0 panel=1a1b26 text=c0caf5 layout=sculptforge
+wait 0.2
+expect_value look_custom == 1
+expect_value style_accent == 5086688         # 0x4d9de0
+expect_value style_panel_bg == 1710886       # 0x1a1b26
+expect "Sculpt##menu.sculpt"
+expect "Clay##brush.clay"
+shot custom-forge
+
+# Classic with the Classic layout: the same colours, the untiled look.
+run ui_look look=classic layout=classic
+wait 0.2
+expect_value look == 0
+expect_value shell_layout == 0
+expect_value style_accent == 5086688
+expect_value style_panel_bg == 1710886
+expect "Tool##palette.tool"
+shot custom-classic
+
+# Text below AA on the panel: the warning names it, and changes nothing.
+run ui_look look=forge layout=sculptforge custom=true text=6a6a78
+wait 0.2
+expect_value style_panel_bg == 1710886
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+expect "Reset colours##look.custom_reset"     # (Interface stays open from the first visit: a click would close it)
+expect_value look_custom_warnings == 1       # the text check (the warning line is drawn under the swatches)
+shot custom-warning
+key escape
+
+# Off: the look's own colours come back (Classic's grey panels), the three colours are kept for next time.
+run ui_look custom=false
+wait 0.2
+expect_value look_custom == 0
+expect_value look_custom_warnings == 0
+expect_value style_panel_bg != 1710886
+run ui_look custom=true
+wait 0.2
+expect_value style_panel_bg == 1710886
+run ui_look custom=false look=forge scheme=neutral layout=sculptforge
+wait 0.2
+expect_value style_accent == 15763502

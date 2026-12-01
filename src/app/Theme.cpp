@@ -222,7 +222,7 @@ void applyLook(const LookSettings& settings, std::string* status) {
     look.outlines = std::clamp(settings.outlines, 0, 2);
     look.outlineOpacity = std::clamp(settings.outlineOpacity, 0.0f, 1.0f);
     rolePopups = settings.rolePopups;
-    if (id == looks::LookId::Classic) {
+    if (id == looks::LookId::Classic && !settings.custom) {
         for (size_t i = 0; i < std::size(kTokens); ++i) *kTokens[i] = classic[i];
         g_gradCentre = ImVec4(0.217f, 0.217f, 0.217f, 1.0f);
         g_gradEdge = ImVec4(0.109f, 0.109f, 0.109f, 1.0f);
@@ -259,7 +259,7 @@ void applyLook(const LookSettings& settings, std::string* status) {
         look.headers = LookStyle::Headers::Ascii;
         look.upperHeaders = true;
         look.scanlines = look.glow = settings.effects;
-    } else {
+    } else if (id == looks::LookId::Blueprint) {
         palette = looks::blueprintPalette();
         look.tiled = true;
         look.gap = 6.0f;
@@ -269,6 +269,9 @@ void applyLook(const LookSettings& settings, std::string* status) {
         look.headers = LookStyle::Headers::Grid;
         look.upperHeaders = true;
     }
+    // Custom colours replace the scheme's colours in every look; the look keeps its shape (Classic stays untiled).
+    const bool custom = settings.custom;
+    if (custom) palette = looks::customPalette(settings.customColours);
     for (size_t i = 0; i < std::size(kTokens); ++i) *kTokens[i] = classic[i];
     setTokens(palette, id);
     // Outlines: on keeps the scheme's borders, subtle fades them most of the way into the panels, off hides them.
@@ -280,16 +283,18 @@ void applyLook(const LookSettings& settings, std::string* status) {
     tileBorder = look.outlines == 0 ? panelBg : mixc(panelBg, strong, (look.outlines == 1 ? 0.4f : 1.0f) * opacity);
     focusBorder = look.outlines == 2 ? mixc(tileBorder, textDim, 0.35f * opacity) : tileBorder;
     // Monochrome has no hue to mix into: the roles go fully grey and keep only their icons (and red for Danger).
-    const bool monochrome = id == looks::LookId::ForgeTerminal && !settings.matchOmarchy && settings.scheme == "monochrome";
+    const bool monochrome = id == looks::LookId::ForgeTerminal && !settings.matchOmarchy && !custom && settings.scheme == "monochrome";
     look.monochrome = monochrome;
     setRoles(rgb(palette.yellow), rgb(palette.red), id == looks::LookId::Phosphor || id == looks::LookId::Blueprint || monochrome,
              monochrome ? 1.0f : 0.5f);
     applyStyle();
     ImGuiStyle& s = ImGui::GetStyle();
-    s.WindowRounding = s.ChildRounding = s.PopupRounding = s.FrameRounding = s.GrabRounding = s.TabRounding = 0.0f;
-    s.ScrollbarRounding = 0.0f;
-    s.ScrollbarSize = 8.0f;
-    s.WindowBorderSize = s.PopupBorderSize = 1.0f;
+    if (look.tiled) {
+        s.WindowRounding = s.ChildRounding = s.PopupRounding = s.FrameRounding = s.GrabRounding = s.TabRounding = 0.0f;
+        s.ScrollbarRounding = 0.0f;
+        s.ScrollbarSize = 8.0f;
+        s.WindowBorderSize = s.PopupBorderSize = 1.0f;
+    }
     ImVec4* c = s.Colors;
     const ImVec4 s1 = rgb(palette.surface1), s2 = rgb(palette.surface2);
     c[ImGuiCol_WindowBg] = ImVec4(panelBg.x, panelBg.y, panelBg.z, 1.0f); // opaque, as in Classic

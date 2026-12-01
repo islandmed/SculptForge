@@ -5,6 +5,8 @@
 // with the SculptForge orange kept for the one current tool or mode in each group.
 #pragma once
 
+#include "app/LookSchemes.h"
+
 #include <imgui.h>
 
 #include <string>
@@ -135,6 +137,8 @@ void applyStyle();
 struct LookSettings {
     int look = 1;                        // looks::LookId: 0 Classic, 1 Forge Terminal (the default), Phosphor, Blueprint
     std::string scheme = "neutral";      // Forge Terminal's colour scheme (looks::schemes); Tokyo Night before 0.10.9
+    bool custom = false;                 // Custom colours: customColours below, in every look (Classic included)
+    looks::CustomColours customColours;
     bool matchOmarchy = false;           // Forge Terminal: the colours of the current Omarchy theme (Linux, read-only)
     bool amber = false;                  // Phosphor: amber instead of green
     bool effects = false;                // Phosphor: scanlines and glow on the chrome (never on the 3D view)
