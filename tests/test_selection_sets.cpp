@@ -425,6 +425,43 @@ TEST(morph_panel_store_apply_slider_axes_project) {
     CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
 }
 
+// Project Morph on the two shapes artist-qa found rough: a ring-shaped bump and a bump cut with crease lines. Whatever Reach, the move
+// changes by a small part of itself from one vertex to its neighbour (no saw-toothed ring, no torn lines).
+TEST(morph_project_ring_and_creased_bump_move_is_smooth) {
+    for (const bool creased : {false, true}) {
+        Document d = makeDoc(makeIcosphere(5));
+        CHECK(run(d, "morph_store").ok);
+        std::string ring;
+        for (int k = 0; k <= 24; ++k) {
+            const float a = 6.2831853f * float(k) / 24.0f;
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%s%.3f,%.3f,2", k ? " " : "", double(0.45f * std::cos(a)), double(0.45f * std::sin(a)));
+            ring += buf;
+        }
+        for (int i = 0; i < 2; ++i) CHECK(run(d, "stroke", {{"points", ring}, {"brush", "Inflate"}, {"radius", 0.3}, {"strength", 1.0}}).ok);
+        if (creased)
+            for (const char* line : {"-0.5,-0.4,2 0.5,0.4,2", "-0.5,0.4,2 0.5,-0.4,2", "0,-0.6,2 0,0.6,2"})
+                CHECK(run(d, "stroke", {{"points", line}, {"brush", "Crease"}, {"radius", 0.08}, {"strength", 1.0}}).ok);
+        const std::vector<glm::vec3> current = d.mesh.positions;
+        CHECK(maxDistance(current, d.mesh.selectionSets->sets[0]->positions) > 0.05f);
+        for (const double distance : {0.05, 0.15}) {
+            CHECK(run(d, "morph_project", {{"distance", distance}}).ok);
+            float maxMove = 0.0f, maxStep = 0.0f;
+            for (size_t v = 0; v < current.size(); ++v) maxMove = std::max(maxMove, glm::length(d.mesh.positions[v] - current[v]));
+            for (const glm::uvec3& t : d.mesh.triangles)
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t a = t[k], b = t[(k + 1) % 3];
+                    maxStep = std::max(maxStep, glm::length((d.mesh.positions[a] - current[a]) - (d.mesh.positions[b] - current[b])));
+                }
+            const float reach = float(distance) * glm::length(d.mesh.bounds().extent());
+            CHECK(maxMove > 0.01f);
+            CHECK(maxStep < 0.15f * reach); // (a per-vertex fade without smoothing: 0.26 at Reach 0.05)
+            CHECK(run(d, "undo").ok);
+            CHECK(d.mesh.positions == current);
+        }
+    }
+}
+
 TEST(selection_sets_morph_across_levels) {
     Document d = makeDoc(makeCube(3));
     CHECK(run(d, "subdiv_divide").ok); // levels 1..2, at the top

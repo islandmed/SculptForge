@@ -1140,15 +1140,37 @@ bool projectMorph(Document& doc, float distance, std::string& message) {
     std::vector<glm::vec3> positions;
     ProjectStats st;
     if (!computeProjection(m, {&source}, opt, positions, nullptr, st, message)) return false;
-    // The pull fades to nothing toward Reach (a vertex that is nearly Reach away barely moves), so the edge of what
-    // projects is a slope, not a step (artist-qa: a hill became a plateau on a wall).
+    // Each vertex finds its own nearest point, so on a steep wall or a crease neighbours land far apart (a saw-toothed edge, torn
+    // lines) and some find nothing at all. The pull fades to nothing toward Reach (a vertex that is nearly Reach away barely
+    // moves), then the whole move is smoothed over the neighbours for a few passes (vertices it spreads to keep what the mask
+    // lets through), so the edge of what projects is a slope, not a step (artist-qa 11-30).
+    const size_t nv = m.vertexCount();
     const float reach = std::max(opt.distance, 1e-6f) * glm::length(m.bounds().extent());
-    std::vector<uint32_t> changed;
-    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
-        if (positions[v] == m.positions[v]) continue;
+    std::vector<glm::vec3> move(nv, glm::vec3(0.0f)), next;
+    std::vector<uint8_t> direct(nv, 0);
+    for (uint32_t v = 0; v < nv; ++v) {
         const glm::vec3 delta = positions[v] - m.positions[v];
+        if (delta == glm::vec3(0.0f)) continue;
         const float t = std::min(glm::length(delta) / reach, 1.0f);
-        positions[v] = m.positions[v] + delta * (1.0f - t * t * (3.0f - 2.0f * t));
+        move[v] = delta * (1.0f - t * t * (3.0f - 2.0f * t));
+        direct[v] = 1;
+    }
+    for (int pass = 0; pass < 8; ++pass) {
+        next = move;
+        for (uint32_t v = 0; v < nv; ++v) {
+            if (vertexInfluence(m, v) <= 0.0f) continue;
+            const auto ring = m.neighbors(v);
+            if (ring.empty()) continue;
+            glm::vec3 sum(0.0f);
+            for (uint32_t u : ring) sum += move[u];
+            next[v] = glm::mix(move[v], sum / float(ring.size()), 0.5f);
+        }
+        move.swap(next);
+    }
+    std::vector<uint32_t> changed;
+    for (uint32_t v = 0; v < nv; ++v) {
+        if (!direct[v]) move[v] *= vertexInfluence(m, v);
+        positions[v] = m.positions[v] + move[v];
         if (positions[v] != m.positions[v]) changed.push_back(v);
     }
     if (changed.empty()) {
