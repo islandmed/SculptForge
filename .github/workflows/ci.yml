@@ -216,7 +216,7 @@ jobs:
           Write-Host $v
           if ($v -notmatch 'clang version 20\.1\.8') { throw "expected clang-cl 20.1.8 (as in packages.yml), got: $v" }
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
@@ -233,7 +233,7 @@ jobs:
         run: echo "id=${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: Configure cache (restore)
         id: cmake-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
           key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
@@ -361,7 +361,7 @@ jobs:
           sudo ./packaging/linux/install-build-deps.sh
           sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-blender-${{ matrix.bpy }}.${{ github.sha }}
@@ -427,7 +427,7 @@ jobs:
           echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
           echo "CCACHE_DEPEND=true" >> "$GITHUB_ENV"
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}

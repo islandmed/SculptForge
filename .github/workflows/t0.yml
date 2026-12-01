@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 0 # impacted.py: the merge base with origin/main and the last 600 commits' file lists
           filter: blob:none
       - name: Downloads (ci.yml's, restored only)
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps
           key: deps-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
@@ -65,7 +65,7 @@ jobs:
           sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools >/dev/null
           python -m pip install -q numpy pytest
       - name: Compiler cache (restore, this ref's then main's)
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-t0rel-linux.${{ github.sha }}
