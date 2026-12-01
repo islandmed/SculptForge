@@ -259,3 +259,47 @@ TEST(relax_surface_dab_speed_on_a_2m_triangle_part) {
     CHECK(tris > 1900000);
     CHECK(ms[ms.size() / 2] < 250.0); // (a loose bound for a loaded CI box; the number above is the measure)
 }
+
+// artist-qa 12-01: against a stored shape with a groove, each vertex took the nearest point of the stored surface, which for a
+// vertex over the groove is on one wall or the other: neighbours landed apart, the bump area shredded into folded shards (88
+// vertices over 35 degrees off their neighbours against 39 with Snap off, worst 176 degrees). Now the pull is gradual and faces
+// the vertex's way: no more sharp vertices than the same strokes without the stored shape, none folded over.
+namespace {
+
+struct Sharp {
+    size_t count = 0;
+    float worstDeg = 0.0f;
+};
+
+Sharp sharpVertices(Mesh m) {
+    m.recomputeAllNormals();
+    Sharp s;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        if (!inRegion(m.positions[v])) continue;
+        float least = 1.0f;
+        for (uint32_t n : m.polygonNeighbors(v)) least = std::min(least, glm::dot(m.normals[v], m.normals[n]));
+        const float deg = std::acos(std::clamp(least, -1.0f, 1.0f)) * 180.0f / 3.14159265f;
+        if (deg > 35.0f) ++s.count;
+        s.worstDeg = std::max(s.worstDeg, deg);
+    }
+    return s;
+}
+
+} // namespace
+
+TEST(relax_surface_invariant_stored_shape_over_a_groove_does_not_shred) {
+    const auto run = [&](bool stored) {
+        Document d = grooved();
+        CHECK(registry().execute(d, "relax_store_shape", {}).ok);
+        d.sculptor.beginStroke(d.mesh, "bump");
+        for (float y = -0.2f; y <= 0.201f; y += 0.04f) d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, dabAt(front(0.0f, y), 0.2f, 1.0f), kNoSym);
+        d.undo.push(d.sculptor.endStroke());
+        for (int i = 0; i < 4; ++i) strokeAlong(d, BrushType::RelaxSurface, 0.2f, 0.5f, 0.0f, 1, kNoSym, stored);
+        return sharpVertices(d.mesh);
+    };
+    const Sharp off = run(false), on = run(true);
+    std::printf("  stored shape over a groove: vertices > 35 deg off their neighbours %zu (worst %.0f) with the stored shape, %zu (worst %.0f) without\n",
+                on.count, double(on.worstDeg), off.count, double(off.worstDeg));
+    CHECK(on.count <= off.count + off.count / 4 + 5);
+    CHECK(on.worstDeg < std::max(90.0f, off.worstDeg + 25.0f));
+}

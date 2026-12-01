@@ -259,14 +259,33 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
                 }
                 return (l - N[v] * glm::dot(N[v], l)) * (lambda * free); // along the surface only
             });
-            if (!reference.empty())
+            if (!reference.empty()) {
+                // (into Q from P: the edge lengths a vertex's pull is capped by are read from its neighbours, which must not move meanwhile)
+                Q = P;
                 poolFor(P.size(), [&](size_t b, size_t e) {
                     for (size_t j = b; j < e; ++j) {
                         if (k[j] <= 0.0f) continue;
                         SurfaceHit hit;
-                        if (reference.closestPoint(P[j], 1e18f, hit)) P[j] += (hit.position - P[j]) * (stored ? lambda * k[j] : k[j]); // (a partly masked vertex goes back partly, as it moved)
+                        if (!stored) {
+                            if (reference.closestPoint(P[j], 1e18f, hit)) Q[j] = P[j] + (hit.position - P[j]) * k[j]; // (a partly masked vertex goes back partly, as it moved)
+                            continue;
+                        }
+                        // Against a stored shape: only the stored triangles facing the way the vertex does, and half an edge at most a pass
+                        // (the nearest point of a groove's far wall is a jump that shreds the surface; the brush does the same).
+                        const FacingFilter facing{N[j], 0.3f};
+                        if (!reference.closestPoint(P[j], 1e18f, hit, &facing)) continue;
+                        vec3 pull = hit.position - P[j];
+                        float edge = 0.0f;
+                        const IndexRing ring = m.polygonNeighbors(uint32_t(j));
+                        for (uint32_t n : ring) edge += glm::distance(P[n], P[j]);
+                        edge /= float(std::max<size_t>(ring.size(), 1));
+                        const float len = glm::length(pull), cap = 0.5f * edge;
+                        if (len > cap && len > 0.0f) pull *= cap / len;
+                        Q[j] = P[j] + pull * (lambda * k[j]);
                     }
                 }, kGrain);
+                P.swap(Q);
+            }
         }
         break;
     }

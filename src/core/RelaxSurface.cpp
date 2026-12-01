@@ -46,10 +46,10 @@ void LocalSurface::build(const Mesh& mesh, std::span<const uint32_t> verts, cons
     bvh_.build(std::move(pos), std::move(tris));
 }
 
-bool LocalSurface::closest(const glm::vec3& p, float maxDistance, glm::vec3& out) const {
+bool LocalSurface::closest(const glm::vec3& p, float maxDistance, glm::vec3& out, const FacingFilter* facing) const {
     if (bvh_.empty()) return false;
     SurfaceHit hit;
-    if (!bvh_.closestPoint(p, maxDistance, hit)) return false;
+    if (!bvh_.closestPoint(p, maxDistance, hit, facing)) return false;
     out = hit.position;
     return true;
 }

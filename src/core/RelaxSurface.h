@@ -34,7 +34,8 @@ class LocalSurface {
 public:
     void build(const Mesh& mesh, std::span<const uint32_t> verts, const std::function<glm::vec3(uint32_t)>& at);
     // The closest point of the surface within `maxDistance` of `p`; false when none.
-    bool closest(const glm::vec3& p, float maxDistance, glm::vec3& out) const;
+    // `facing` (optional): only triangles that face the way it says count (the far wall of a groove does not).
+    bool closest(const glm::vec3& p, float maxDistance, glm::vec3& out, const FacingFilter* facing = nullptr) const;
     bool empty() const { return bvh_.empty(); }
     size_t triangles() const { return count_; }
 

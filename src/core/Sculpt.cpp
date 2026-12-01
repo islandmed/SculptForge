@@ -1929,17 +1929,29 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             auto ring = mesh.polygonNeighbors(v);
             if (ring.empty() || nrm[v] == glm::vec3(0.0f)) break;
             glm::vec3 avg(0.0f);
-            float minDot = 1.0f;
-            for (uint32_t n : ring) avg += pos[n], minDot = std::min(minDot, glm::dot(nrm[v], nrm[n]));
+            float minDot = 1.0f, edge = 0.0f;
+            for (uint32_t n : ring) avg += pos[n], minDot = std::min(minDot, glm::dot(nrm[v], nrm[n])), edge += glm::distance(pos[n], x);
             avg /= static_cast<float>(ring.size());
+            edge /= static_cast<float>(ring.size());
             const float k = std::min(1.0f, s * f);
             const glm::vec3 slide = projectOnPlane(avg - x, nrm[v]) * (k * relaxFreedom(minDot)); // (not off a crease)
             glm::vec3 on;
             const float reach = relaxToStored_ ? 1e18f : 2.0f * r;
-            if (!relaxSurface_.closest(x + slide, reach, on)) {
+            // (Against a stored shape the nearest point of a groove's far wall is a jump: each vertex finds its own, neighbours land on
+            // different walls and the surface shreds. Only the stored triangles that face the way the vertex does count, and the pull
+            // is half an edge at most per dab: the surface goes back gradually, together.)
+            const FacingFilter facing{glm::normalize(nrm[v]), 0.3f};
+            if (!relaxSurface_.closest(x + slide, reach, on, relaxToStored_ ? &facing : nullptr)) {
                 break; // (no surface within reach: no move)
             }
-            d = relaxToStored_ ? (x + slide) + (on - (x + slide)) * k - x : on - x;
+            if (relaxToStored_) {
+                glm::vec3 pull = on - (x + slide);
+                const float len = glm::length(pull), cap = 0.5f * edge;
+                if (len > cap && len > 0.0f) pull *= cap / len;
+                d = slide + pull * k;
+            } else {
+                d = on - x;
+            }
             break;
         }
         case BrushType::Morph:
