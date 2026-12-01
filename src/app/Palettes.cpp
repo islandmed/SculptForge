@@ -572,6 +572,12 @@ void App::drawPalette_Draw() {
                      "Draw > Camera");
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
+        ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
+        ui::HelpText("Screencast keys", nullptr,
+                     "For talks and tutorials: show the keys, mouse buttons and pen buttons you press in a small stack at the "
+                     "bottom right of the canvas, each fading a moment after you let go. Off by default. Nothing you type "
+                     "into a text field is ever shown.",
+                     "Draw > Camera");
     }
     // Tablet: the same Pressure > Strength / Size toggles as the top shelf (not checkboxes), and the pen state as
     // a hint line.
@@ -673,6 +679,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_glb");
     menuAction(*this, "file.export_lods");
     menuAction(*this, "file.export_usd");
+    menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
     menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
