@@ -2,14 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/App.h"
 #include "app/NativeDialog.h"
+#include "app/Python.h"
 #include "app/Bench.h"
 #include "app/Calibration.h"
 #include "app/CrashLog.h"
 #include "app/OptimisticBench.h"
 #include "app/StartupSplashWindow.h"
+#include "app/UserData.h"
+#include "core/UiTestSeed.h"
 #include "app/UiServe.h"
 #include "ai/AiPolicy.h"
+#include "core/BenchPack.h"
+#include "core/BuildStamp.h"
+#include "core/UpdateCheck.h"
 #include "core/Benchmark.h"
+#include "core/DataDir.h"
+#include "core/DriverEnv.h"
+#include "core/Utf8Path.h"
 #include "core/ExitWatchdog.h"
 #include "core/Wavelet.h"
 #include "core/FocusDetail.h"
@@ -24,6 +33,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -31,6 +42,10 @@
 #include <vector>
 #ifndef _WIN32
 #include <unistd.h> // execv (--cli)
+
+#ifndef SCULPTFORGE_VERSION
+#define SCULPTFORGE_VERSION "unknown" // (the build sets it: CMakeLists.txt)
+#endif
 #endif
 
 #if defined(_WIN32)
@@ -89,6 +104,7 @@ void usage() {
         "  --bench-no-project       Skip the project save / open (it needs twice the memory)\n"
         "  --bench-view             Benchmark only what the viewport costs (uploads, orbit)\n"
         "  --bench-dyntopo          Benchmark dynamic topology strokes (e.g. --bench-sizes 0.25,1,4)\n"
+        "  --bench-dyntopo-uvs      The same on a painted Part (UVs and a texture): what keeping them costs\n"
         "  --bench-micro            Benchmark micro-displacement levels (sizes = micro triangles, e.g. 33,100,300)\n"
         "  --bench-micro-level N    Micro level for --bench-micro (default 4: 256 per base triangle)\n"
         "  --bench-out FILE         Write the benchmark report (Markdown) to FILE\n"
@@ -96,6 +112,11 @@ void usage() {
         "                           profile as JSON and save it (add --calibrate-quick, --calibrate-no-save)\n"
         "  --splash-shot out.png    The start-up splash as a PNG (size from --size, default 1440x810) and exit\n"
         "  --splash-selftest        Open the splash by each way the window system allows, check its picture, exit\n"
+        "  --portable-selftest [V]  Say where this copy keeps its data (portable: a portable.txt or data/ folder beside\n"
+        "                           the program), save V there if given, print what is saved, exit\n"
+        "  --version                Print the version (a developer's build adds \"dev <commit>\"), exit\n"
+        "  --acp-selftest           Windows: check the process code page is UTF-8 (0 = it is), exit\n"
+        "  --python-selftest        Start the Python scripting runtime, run a few lines, exit (0 = it works)\n"
         "  --timelapse out.mp4      Render the opened project's history (saved beside it as .sfhist) as a\n"
         "                           turntable timelapse and exit (--size 3840x2160 for 4K, --fps N)\n"
         "  --timelapse-seconds S    Length of the timelapse (default 20)\n"
@@ -106,14 +127,18 @@ void usage() {
         "                           brush (standard-33m: 33M; standard-100m: 104M, needs ~16 GB free; standard: 15M + 33M). The numbers on sculptforge.app/benchmarks\n"
         "  --benchmark standard-1b  Experimental Focus Detail: a billion micro triangle head streamed from disk\n"
         "  --benchmark core-200m    Research: a 200 million micro triangle head in memory (open, strokes, orbit)\n"
-        "  --benchmark core-100m    The same at 100 million micro triangles\n"
+        "  --benchmark core-<N>m    The same head at N million micro triangles (core-100m, core-400m, core-800m: 805M, about 4.2 GB of\n"
+        "                           memory and a 0.6 GB scene file, written once; too little of either is a message and exit 1)\n"
         "  --benchmark-file PATH    Open the project PATH, then the same strokes and orbit\n"
+        "  --benchmark-pack DIR     The scene pack (the folder with pack.json, from sculptforge.app/benchmarks): its scenes\n"
+        "                           from the entry level up, the standard strokes on each; add --out results.json (no video\n"
+        "                           unless --benchmark-video)\n"
         "  --benchmark-script T.sfui  Play a take (a UI test script's strokes, orbits, keys and waits) in real time\n"
         "                           with the HUD; writes an MP4 and a per-frame CSV (frame ms, stroke lag) and exits.\n"
         "                           A project to open goes after it: --benchmark-script take.sfui head.sfproj\n"
         "  --focus-detail FILE      Experimental: open a Focus Detail file (.sfdetail)\n"
         "  --benchmark-sizes 5,20   Proof mode mesh sizes in millions of triangles\n"
-        "  --benchmark-out FILE     Where the JSON result goes (default: sculptforge-benchmark-<time>.json here)\n"
+        "  --benchmark-out FILE     Where the JSON result goes (default: sculptforge-benchmark-<time>.json here); --out is the same\n"
         "  --benchmark-video FILE   Where the MP4 goes; --benchmark-no-video records none\n"
         "  --benchmark-vsync        Keep vertical sync on (default off: frame times are not capped)\n"
         "  --benchmark-seconds S    Length of each scripted stroke (default 6)\n"
@@ -140,6 +165,7 @@ void isolateSettings() {
 #else
     setenv("XDG_DATA_HOME", d.c_str(), 1);
     setenv("XDG_CONFIG_HOME", d.c_str(), 1);
+    setenv("SF_USER_DATA_DIR", d.c_str(), 1);   // (a portable copy's data/ folder gives way to it: core/DataDir.h)
     setenv("HOST_XDG_DATA_HOME", d.c_str(), 1); // in a Flatpak, the Blender bridge folder (io/BlenderBridge.h)
     setenv("SF_AI_LIVE_DIR", d.c_str(), 1);     // live mode's socket (link/AiLink.h): never the user's window's
 #if defined(__APPLE__)
@@ -195,6 +221,43 @@ int finishIsolated(int code) {
 }
 
 static bool g_uiServe = false; // --ui-serve: runMain runs once per script in one process
+
+// --portable-selftest [VALUE]: the data folder this run uses (tests/portable_data.cmake starts the real program from a
+// folder with spaces, moves the folder and starts it again), a value kept in it across runs.
+static int portableSelfTest(const char* value) {
+    const sf::DataLocation& loc = sf::dataLocation();
+    const std::string dir = sf::userDataDir();
+    if (dir.empty()) {
+        std::fprintf(stderr, "portable-selftest: no data folder\n");
+        return 1;
+    }
+    const std::filesystem::path file = std::filesystem::path(std::u8string(dir.begin(), dir.end())) / "portable-selftest.txt";
+    if (value && *value) std::ofstream(file, std::ios::binary | std::ios::trunc) << value;
+    std::ifstream in(file, std::ios::binary);
+    const std::string kept((std::istreambuf_iterator<char>(in)), {});
+    std::printf("portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(), kept.c_str());
+    return 0;
+}
+
+// A portable copy (a portable.txt or data/ folder beside the program: core/DataDir.h) on a computer that has SculptForge
+// settings of its own: once, before anything reads or writes its data folder, ask whether to copy them in. A copy,
+// never a move, and nothing is written to the computer's own folder. Windowed runs only (the dialog stays out of tests,
+// renders and agents); the answer, either way, is remembered in data/.import-offered.
+static void offerPortableImport() {
+    if (!sf::importAvailable()) return;
+    const int answer = sf::dialogs::choose(
+        "SculptForge (portable)",
+        "This is a portable copy: its settings, brushes and layouts stay in the data folder next to the program.\n\n"
+        "SculptForge found settings on this computer. Copy them into the portable copy? Your installed copy is not changed.",
+        "Import my settings and brushes", "Start fresh", nullptr);
+    if (answer < 0) return; // (no dialog could be shown: ask again on a run that can)
+    if (answer == 1) {
+        std::string summary, error;
+        if (sf::importInstalledData(summary, error)) std::fprintf(stderr, "sculptforge: %s\n", summary.c_str());
+        else std::fprintf(stderr, "sculptforge: import failed: %s\n", error.c_str());
+    }
+    sf::markImportOffered();
+}
 
 // One run of the app: the whole of main, also each script of the warm UI test server (--ui-serve, UiServe.cpp).
 static int runMain(int argc, char** argv) {
@@ -255,7 +318,11 @@ static int runMain(int argc, char** argv) {
                 options.measureStrokeRadius = float(std::atof(v.c_str() + comma + 1));
         }
         else if (a == "--splash-shot") options.splashShotPath = next();
+        else if (a == "--portable-selftest") return portableSelfTest(i + 1 < argc ? argv[i + 1] : nullptr);
         else if (a == "--splash-selftest") return sf::splash::selfTest(); // (SDL_VIDEO_DRIVER=dummy in the test run)
+        else if (a == "--version") { std::printf("SculptForge %s\n", sf::shownVersion(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE, sf::devCommit()).text().c_str()); return 0; }
+        else if (a == "--acp-selftest") return sf::utf8CodePageSelfTest(); // (core/Utf8Path.h: Windows' manifest code page)
+        else if (a == "--python-selftest") return sf::pythonSelfTest(); // (app/Python.h: the shipped Python starts)
         else if (a == "--timelapse") options.timelapsePath = next();
         else if (a == "--timelapse-seconds") options.timelapseSeconds = std::max(2.0f, float(std::atof(next().c_str())));
         else if (a == "--benchmark") {
@@ -265,8 +332,8 @@ static int runMain(int argc, char** argv) {
                 options.benchmarkScene = argv[++i];
                 if (options.benchmarkScene != "standard" && options.benchmarkScene != "standard-15m" &&
                     options.benchmarkScene != "standard-33m" && options.benchmarkScene != "standard-100m" && options.benchmarkScene != "standard-1b" &&
-                    options.benchmarkScene != "core-200m" && options.benchmarkScene != "core-100m") {
-                    std::fprintf(stderr, "Unknown benchmark scene %s (standard-15m, standard-33m, standard-100m, standard, standard-1b, core-100m or core-200m)\n", argv[i]);
+                    sf::coreSceneMillions(options.benchmarkScene) == 0) {
+                    std::fprintf(stderr, "Unknown benchmark scene %s (standard-15m, standard-33m, standard-100m, standard, standard-1b, core-100m, core-200m, core-400m, core-800m or core-<N>m)\n", argv[i]);
                     return 1;
                 }
             }
@@ -276,12 +343,16 @@ static int runMain(int argc, char** argv) {
             options.benchmark = true;
             options.benchmarkScene = "file:" + next();
         }
+        else if (a == "--benchmark-pack") { // the downloadable scene pack (docs/benchmark.md "The scene pack")
+            options.benchmark = true;
+            options.benchmarkScene = "pack:" + next();
+        }
         else if (a == "--benchmark-script") { // a take in real time (BenchTake.cpp)
             options.benchmark = true;
             options.benchmarkScript = next();
         }
         else if (a == "--benchmark-sizes") options.benchmarkSizes = next();
-        else if (a == "--benchmark-out") options.benchmarkOut = next();
+        else if (a == "--benchmark-out" || a == "--out") options.benchmarkOut = next();
         else if (a == "--benchmark-video") options.benchmarkVideo = next();
         else if (a == "--benchmark-no-video") options.benchmarkNoVideo = true;
         else if (a == "--benchmark-vsync") options.benchmarkVsync = true;
@@ -318,23 +389,35 @@ static int runMain(int argc, char** argv) {
             options.uiRecordClip = true;
         }
         isolateSettings();
+        // "# prefs: {...}" in the script: the settings the test starts from, written only into the isolated profile
+        // (core/UiTestSeed.h refuses anything else, so a script can never touch a real user's settings).
+        if (const std::string why = sf::uitest::seedPrefs(options.uiTest, g_isolatedDir.string(), sf::userDataDir(), std::getenv("SF_ISOLATE"),
+                                                           SCULPTFORGE_VERSION);
+            !why.empty() && why != "none")
+            std::fprintf(stderr, "ui-test: '# prefs:' %s\n", why.c_str());
     }
+    // The floor tier's threads before a scene below is written on the pool (the first standard-1b run of an install
+    // wrote its asset on every core, and then sculpted on all 12 of the PC's threads: 2x the later runs, on 4).
+    if (sf::App::usesProfileThreads(options)) sf::applyFloorThreadCount();
     if (options.benchmarkScene == "standard-1b") { // the asset first (written once, a few seconds), before any window
-#if defined(_WIN32)
-        std::fprintf(stderr, "standard-1b (experimental Focus Detail) needs Linux or macOS for now\n");
-        return 1;
-#endif
         std::string error;
         if (sf::focusStandard1bPath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); }).empty()) {
             std::fprintf(stderr, "standard-1b: %s\n", error.c_str());
             return 1;
         }
     }
-    if (options.benchmarkScene == "core-200m" || options.benchmarkScene == "core-100m") { // research: micro triangles in memory, the project written once
+    if (options.benchmarkScene.rfind("pack:", 0) == 0) { // the pack first: a missing or damaged one is a message, not a window
+        sf::BenchPack pack;
         std::string error;
-        if (sf::core200mScenePath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); },
-                                  options.benchmarkScene == "core-100m" ? 100 : 200).empty()) {
-            std::fprintf(stderr, "%s: %s\n", options.benchmarkScene.c_str(), error.c_str());
+        if (!sf::loadBenchPack(options.benchmarkScene.substr(5), pack, error)) {
+            std::fprintf(stderr, "--benchmark-pack: %s\n", error.c_str());
+            return 1;
+        }
+    }
+    if (const int millions = sf::coreSceneMillions(options.benchmarkScene)) { // research: micro triangles in memory, the project written once
+        std::string error;
+        if (sf::core200mScenePath(error, [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); }, millions).empty()) {
+            std::fprintf(stderr, "%s\n", error.c_str()); // (it names the scene itself: too little memory or disk is a message, not a crash)
             return 1;
         }
     }
@@ -346,6 +429,9 @@ static int runMain(int argc, char** argv) {
         options.width *= options.supersample;
         options.height *= options.supersample;
     }
+    if (options.renderPath.empty() && options.recordPath.empty() && options.uiTest.empty() && options.timelapsePath.empty() &&
+        !options.benchmark && options.demo.empty() && crashTest.empty() && !automatedRun())
+        offerPortableImport();
     sf::crashlog::start(logDir); // after isolateSettings: a UI test logs into its own folder
     { // studio mode: the network policy, brush shares and packs (after isolateSettings: tests install into their folder)
         const char* base = SDL_GetBasePath();
@@ -385,11 +471,17 @@ static int runMain(int argc, char** argv) {
     // --ui-serve runs the next script in this process: never there.
     if (!g_uiServe) sf::armExitWatchdog(15000, code);
     app->shutdown();
+    const size_t stuck = app->networkWorkersLeft();
     app.reset();
     if (std::getenv("SF_STARTUP_TIMES"))
         std::fprintf(stderr, "run %.1f ms, shutdown %.1f ms\n", std::chrono::duration<double, std::milli>(runEnd - runStart).count(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - runEnd).count());
     sf::crashlog::stop();
+    if (stuck) { // a network request that didn't stop: no exit cleanup under it (static destructors, TLS's atexit)
+        const int result = finishIsolated(code);
+        std::fflush(nullptr);
+        std::_Exit(result);
+    }
     return finishIsolated(code);
 }
 
@@ -433,6 +525,7 @@ static void iosEnvironment() {
 #endif
 
 int main(int argc, char** argv) {
+    sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();
 #endif

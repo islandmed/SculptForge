@@ -66,8 +66,10 @@ UV map, colour, mask and face sets are updated.
 
 **When the topology changes** (Add Level, a remesh, Quad Remesh, Subdivide...), the object's mesh is rebuilt from what
 SculptForge sent. The object keeps its transform, materials, modifiers and the names of its active UV map and
-colour attribute; things tied to the old faces (material per face, seams, other UV maps, shape keys) can't
-follow and are reset.
+colour attribute; things tied to the old faces (material per face, shape keys) can't follow and are reset. The
+active UV map comes back from SculptForge, with its name, its islands and its seams following the old ones (Quad
+Remesh keeps it). The seams and the other UV maps are reset, unless you turn on **Carry seams and UV maps** (below);
+the status line names every UV map that was reset.
 
 ## Modifiers
 
@@ -84,6 +86,17 @@ In the SculptForge tab:
 
 - **Receive automatically**: after a send, load what SculptForge sends back as soon as it arrives (on by
   default). Off: click **Receive from SculptForge** yourself.
+- **Carry seams and UV maps** (off by default): when the topology changes, copy the object's seams and its other UV
+  maps (not the active one, which SculptForge sends) onto the new faces, instead of resetting them. Each new face
+  takes the island of the old face under it, and each of its corners the UVs of the closest point of that island
+  alone, so a face next to a seam never reads the island across it; every map keeps its name, and the active and
+  render maps stay as they were. A new edge becomes a seam when the faces on its two sides were on different sides
+  of an old seam (or of a UV border next to one), so the seams follow the old ones, as a row of edges that is
+  stepped where a seam crosses the new faces at an angle. A seam that is neither the border of a UV island nor
+  cuts the surface apart (marked but not yet unwrapped) is not carried. UVs can stretch where the new faces are much bigger than
+  the old ones and a new face straddles a seam; check the UV Editor after a remesh. It adds about 5 seconds per
+  million face corners for each UV map to the receive (a search per corner: a million quads is about 20 seconds).
+  A UV map Blender has no room for is named on the status line. Material per face and shape keys are not carried.
 
 In SculptForge's **File > Blender**:
 
@@ -189,7 +202,7 @@ file formats and what SculptForge does with a capture are in [Gaussian splats](s
 **File > Export > Gaussian Splats (.ply)** saves the selected splat object as a standard 3D Gaussian Splatting PLY
 (Blender has no splat export of its own), which SculptForge, SuperSplat, Postshot and most tools open. By default it
 applies the object's transform; turn off **Apply Object Transform** to write the splats as they are in the object. A
-turned splat keeps its plain colour but loses its view-dependent colour, because that would point the wrong way.
+turned splat keeps its view-dependent colour: it turns with the splat, so the capture looks the same from the turned view.
 
 > **Note:** Blender's own **Apply > All Transforms** doesn't update a splat's rotations and spherical harmonics yet
 > (Blender 5.3 release notes), so move splat objects with their transform and let SculptForge or the export apply it.
@@ -214,11 +227,15 @@ SculptForge with `--blender` loads what Blender last sent.
   programs. Set the add-on's exchange folder to a folder both can reach, start SculptForge yourself with
   `SCULPTFORGE_BLENDER_EXCHANGE` set to it, and send.
 - **Linked duplicates** (objects sharing one mesh) all show the last one received.
-- **Shape keys**: the Basis and the keys named like SculptForge's layers are updated; other keys keep their shapes.
+- **Shape keys**: the Basis and the keys named like SculptForge's layers are updated; other keys keep their shapes (a key you
+  add in Blender goes to SculptForge as a layer the next time you send).
 - **Subdivision levels** don't go to Blender: it receives the level you're on (like Bridge files).
-- **Sculpt layers** arrive as **shape keys** (Basis plus one key per layer, with its name and weight), so the 52
-  [facial shapes](facial-shapes.md) keep their ARKit names. Shape keys don't come back from Blender, and textures
-  stay in SculptForge.
+- **Sculpt layers and shape keys** go both ways. A layer arrives in Blender as a **shape key** (Basis plus one key per
+  layer, with its name and weight), so the 52 [facial shapes](facial-shapes.md) keep their ARKit names. A shape key
+  sent from Blender arrives in SculptForge as a [sculpt layer](layers.md) with its name and value, in the same order;
+  each key counts from the Basis (not from the key it is "relative to"), and a key limited by a vertex group or a
+  slider range is sent as it is. With **Apply modifiers** on, the keys are baked into the sent mesh and don't travel.
+  Textures stay in SculptForge.
 - **Nothing arrives in SculptForge?** Check **File > Blender > Receive automatically**, or choose **Receive from
   Blender**. **Nothing arrives in Blender?** Click **Receive from SculptForge**; automatic receiving starts after the
   first send from that Blender session.

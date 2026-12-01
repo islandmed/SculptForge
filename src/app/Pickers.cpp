@@ -6,11 +6,13 @@
 #include "app/Theme.h"
 #include "app/NativeDialog.h"
 #include "app/Pickers.h"
+#include "app/TypedNumber.h"
 
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/UiServe.h"
 #include "app/AssetLibrary.h"
+#include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "core/BrushLibrary.h"
 #include "core/BrushPacks.h"
@@ -54,10 +56,10 @@ constexpr ImU32 kMarkerLight = IM_COL32(255, 255, 255, 245);  // SV ring and hue
 constexpr ImU32 kMarkerDark = IM_COL32(0, 0, 0, 150);         // their outline, readable on white
 constexpr float kFieldGap = 4.0f;   // one gap between every part of the colour field (square, strip, swatches, Fill)
 constexpr float kHueStripW = 10.0f; // wide enough to read as a control next to the square
-constexpr float kSwatchH = 18.0f;
-constexpr float kRecentH = 12.0f; // the recent colours' rows: thin
+constexpr float kSwatchH = 30.0f;  // the main and second colour: the ones in use, clearly the biggest cells (Fenix: 18 px was too small)
+constexpr float kRecentMin = 20.0f; // a recent colour cell is never smaller than this (logical px); the row wraps instead
 
-const SDL_DialogFileFilter kAlphaFilters[] = {{"Images", "png;jpg;jpeg;bmp;tga;psd;gif"}, {"All files", "*"}};
+const SDL_DialogFileFilter kAlphaFilters[] = {{"Images", "png;exr;jpg;jpeg;bmp;tga;psd;gif"}, {"All files", "*"}};
 
 std::string lower(std::string s) {
     for (auto& c : s)
@@ -112,9 +114,14 @@ struct State {
     ImVec2 sliderPos{0, 0}; // the window's place, fixed once the knob is under sliderAt
     bool sliderPlaced = false;
     ImVec2 sliderKnob{0, 0};
+    ImVec2 sliderSize{0, 0}; // the window as last drawn (it sits below or above a small ring)
+    ImVec2 sliderShownPos{0, 0};
     int sliderFrame = -1;
     std::string sliderTyped;
     bool sliderWasActive = false;
+    bool sliderDisplaced = false; // the bar sits below / above a small ring, not under the cursor
+    bool sliderGrab = false;      // a press on the canvas where it opened took the knob that is not under it: the drag sets the value
+    bool sliderFollowed = false; // it has followed the pointer since it opened (it goes on following, back near the start too)
     // Follow mode (the Blender-style feel): after the key, moving the mouse sideways sets the value live from where it
     // opened; a click or Enter keeps it, Esc or a right click puts back what it was.
     bool sliderBaseSet = false;
@@ -457,7 +464,7 @@ const char* brushTypeDescription(int type) {
         return "A sharp V-shaped crease with the sides pinched in, for wrinkles and folds.";
     case BrushType::ClayBlock:
         return "Square, flat-topped clay strokes that stack up quickly, for bold blocking.";
-    case BrushType::SnakeHook:
+    case BrushType::Tendril:
         return "Pulls the surface out along the stroke into horns, tentacles and spikes.";
     case BrushType::Trim:
         return "Trim: cuts away everything above a plane, for hard planar surfaces.";
@@ -623,12 +630,12 @@ void PickerUi::select(App& app, const BrushItem& item) {
 ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
     switch (item.kind) {
     case BrushItem::Kind::Type:
-        return app.thumbs_.brush(item.index);
+        return app.brushThumbnail(item.index);
     case BrushItem::Kind::Paint:
         return app.thumbs_.brush(kPaintBrush);
     case BrushItem::Kind::Recipe:
         return item.index >= 0 && item.index < int(app.doc_.brushes.size())
-                   ? app.thumbs_.recipe(app.doc_.brushes[size_t(item.index)])
+                   ? app.recipeThumbnail(app.doc_.brushes[size_t(item.index)])
                    : ImTextureID(0);
     case BrushItem::Kind::File:
     case BrushItem::Kind::Guides:
@@ -702,7 +709,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             std::string shownTyped = typed;
             for (auto& c : shownTyped)
                 c = char(std::toupper(static_cast<unsigned char>(c)));
-            ImGui::TextColored(ImVec4(0.94f, 0.53f, 0.18f, 1.0f), "%s", shownTyped.c_str());
+            ImGui::TextColored(theme::ink(ImVec4(0.94f, 0.53f, 0.18f, 1.0f)), "%s", shownTyped.c_str());
             ImGui::SameLine();
             ImGui::TextDisabled("%s", tr(substring ? "(contains)  Backspace: undo a letter  Enter: first match"
                                           : "Backspace: undo a letter  Enter: first match"));
@@ -764,6 +771,8 @@ void drawBrushGrid(App& app, GridMode mode) {
                              : b.kind == BrushItem::Kind::File   ? "Library file - pick to load it"
                              : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
                                                                  : "Built-in brush";
+        if (b.kind == BrushItem::Kind::Recipe && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            BrushAlpha::prefetch(app.doc_.brushes[size_t(b.index)].alpha); // (a Creature Skin alpha, made by the click)
         quickInfo(tex, glyph, b.name, b.description, footer);
         ui::HelpText(b.name.c_str(), nullptr, b.description.c_str(), "Brush");
         if (ImGui::BeginPopupContextItem()) {
@@ -776,6 +785,11 @@ void drawBrushGrid(App& app, GridMode mode) {
                 shelf.insert(std::find(shelf.begin(), shelf.end(), "widget.add_brush"), action); // before [+]
                 app.status_ = "Added " + b.name + " to the bottom shelf";
             }
+            // The thumbnail shows the brush's alpha and stroke (#208): made again from the alpha file as it is now.
+            if (b.kind == BrushItem::Kind::Type && ImGui::MenuItem(tr("Regenerate thumbnail")))
+                app.regenerateBrushThumbnail(b.index);
+            if (b.kind == BrushItem::Kind::Recipe && ImGui::MenuItem(tr("Regenerate thumbnail")))
+                app.regenerateRecipeThumbnail(app.doc_.brushes[size_t(b.index)]);
             if (b.kind == BrushItem::Kind::Recipe) {
                 // The same menu as the Brush palette's custom-brush list (PanelBrushLibrary.cpp).
                 if (ImGui::MenuItem(tr("Copy brush code"))) app.copyBrushCode(b.index);
@@ -969,7 +983,8 @@ void drawAlphaGrid(App& app, GridMode mode) {
     std::vector<Entry> entries;
     for (int i = 0; i < int(BrushAlpha::builtins().size()); ++i) {
         const std::string& name = builtinAlpha(i).name;
-        entries.push_back({Entry::Kind::Builtin, name, BrushAlpha::builtinHelp(name), "", "", "Built-in", i});
+        const std::string group = BrushAlpha::builtinGroup(name); // (the Creature Skin set sorts as its own pack)
+        entries.push_back({Entry::Kind::Builtin, name, BrushAlpha::builtinHelp(name), "", group, group.empty() ? "Built-in" : group, i});
     }
     const bool custom = !current.empty() && !current.path.empty();
     if (custom)
@@ -978,7 +993,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
     if (!app.library_.user.empty()) {
         const std::string dir = app.library_.user + "/Alphas";
         if (const auto* list = app.libraryScanner_.get(dir, "alpha", [](const std::string& p) {
-                return isImageFile(p) ? AssetKind::AlphaFile : AssetKind::Folder;
+                return isAlphaImageFile(p) ? AssetKind::AlphaFile : AssetKind::Folder;
             }))
             for (const auto& e : *list)
                 if (e.kind == AssetKind::AlphaFile && !(custom && lower(e.name) == lower(current.name)))
@@ -997,7 +1012,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
         kept.push_back(i);
         // Round is "no alpha": it stays first in every order (the pack order puts it with the built-ins).
         const Entry& e = entries[i];
-        ListSortKey k{e.name, e.kind == Entry::Kind::Builtin ? std::string() : "\x01" + e.group,
+        ListSortKey k{e.name, e.kind == Entry::Kind::Builtin ? e.pack : "\x01" + e.group,
                       recentRank(s.recentAlphas, lower(e.name))};
         if (e.builtin == 0) k.name = std::string(1, '\0');
         keys.push_back(std::move(k));
@@ -1043,6 +1058,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
             else if (e.kind != Entry::Kind::Current)
                 app.runCommand("brush_set_alpha", {{"path", e.path}, {"invert", app.alphaInvert_}});
         }
+        if (e.kind == Entry::Kind::Builtin && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) BrushAlpha::prefetch(e.name);
         quickInfo(tex, glyph, e.name, e.help, e.path);
         ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
         if (ImGui::BeginPopupContextItem(("##alphapoolmenu" + id).c_str())) { // the alpha pool (core/AlphaOptions.h)
@@ -1280,6 +1296,9 @@ void PickerUi::sizePopup(App& app, Slider which) {
     s.sliderFrame = ImGui::GetFrameCount();
     s.sliderTyped.clear();
     s.sliderWasActive = false;
+    s.sliderFollowed = false;
+    s.sliderDisplaced = false;
+    s.sliderGrab = false;
     s.sliderBaseSet = false;
     s.sliderValue = nullptr;
 }
@@ -1289,13 +1308,18 @@ namespace {
 // half a point (of the shown 0-100) per unscaled pixel, so 200 px cover the range.
 constexpr float kFollowPerPx = 0.5f;
 constexpr float kFollowSlopPx = 2.0f; // less than this is a click on the knob, not a move
+// A hovering pen drifts a few pixels as the tip comes down onto the knob: that is still a press on the knob (gh#184).
+constexpr float kFollowSlopPenPx = 8.0f;
 } // namespace
 
 bool PickerUi::sliderFollowing(const App& app) {
     const State& s = st();
-    // (Not with a pen in range: it keeps dragging the knob, and a driver's stray mouse events would move the value.)
-    return s.slider >= 0 && !s.sliderWasActive && s.sliderTyped.empty() && !app.penInProximity_ &&
-           std::fabs(app.mouseX_ - s.sliderAt.x) > kFollowSlopPx;
+    // A pen hovering in range follows too (gh#184: with it left out, holding S and moving a Wacom pen showed the size
+    // standing still until the tip came down). The pen alone moves the pointer then (App::strayMouseMotion): a driver's
+    // stray mouse events don't move the value.
+    const float slop = app.penInProximity_ ? kFollowSlopPenPx * app.uiScale_ : kFollowSlopPx;
+    return s.slider >= 0 && !s.sliderWasActive && s.sliderTyped.empty() &&
+           (s.sliderFollowed || std::fabs(app.mouseX_ - s.sliderAt.x) > slop);
 }
 
 void drawPickers(App& app) {
@@ -1338,7 +1362,7 @@ void drawPickers(App& app) {
         const float gridW = 6 * (64.0f * scale + 6.0f) + 20.0f + ImGui::GetStyle().ScrollbarSize;
         if (s.held != 0) { // Ctrl / Ctrl+Shift held: the mask or selection brushes (Brush and Stroke only)
             if (beginPickerWindow(tr(s.picker == Picker::Brush ? "Brushes##picker" : "Strokes##picker"),
-                                  (s.held == 1 ? 3 : 4) * (64.0f * scale + 6.0f) + 20.0f)) { // Ctrl+Shift: 4 Cut shapes a row
+                                  (s.held == 1 ? 4 : 5) * (64.0f * scale + 6.0f) + 20.0f)) { // Ctrl: 4 mask shapes; Ctrl+Shift: 5 Cut shapes a row
                 const bool strokes = s.picker == Picker::Stroke;
                 pickerTitle(strokes ? ICON_LC_SPLINE : ICON_LC_BRUSH,
                             tr(s.held == 1 ? (strokes ? "Mask stroke (Ctrl)" : "Mask brushes (Ctrl)")
@@ -1433,7 +1457,26 @@ void drawPickers(App& app) {
         // As  the knob (the current value) opens right under the cursor, so pressing there drags it. The
         // first frame (hidden while the window sizes itself) measures where the knob is; the window then stays put.
         if (!s.sliderPlaced) s.sliderPos = ImVec2(s.sliderAt.x - w * 0.5f, s.sliderAt.y - ImGui::GetFrameHeight() * 0.5f);
-        ImGui::SetNextWindowPos(s.sliderPos, ImGuiCond_Always);
+        ImVec2 winPos = s.sliderPos;
+        if (s.sliderPlaced) {
+            // A small ring (a fine-detail brush) would sit under the 200 px bar and be hidden: the bar goes just below it, or
+            // above it near the canvas bottom, so the ring being set stays visible. Big rings: the bar's knob is under the cursor.
+            ImVec2 at;
+            PickerUi::Slider ringWhich;
+            float ringValue;
+            if (PickerUi::sliderPreview(app, at, ringWhich, ringValue) && app.canvasRect().contains(at.x, at.y)) {
+                const float r = ringWhich == PickerUi::Slider::DrawSize ? ringValue : app.radiusPx_;
+                if (r < kSmallRingPx * app.uiScale_) {
+                    const float gap = 10.0f * app.uiScale_; // (the ring on a slanted surface is a little wider than the flat one)
+                    const CanvasRect canvas = app.canvasRect();
+                    const float h = s.sliderSize.y, bottom = canvas.y + canvas.h;
+                    const float below = at.y + r + gap;
+                    winPos.y = below + h <= bottom ? below : std::max(canvas.y, at.y - r - gap - h);
+                }
+            }
+        }
+        s.sliderDisplaced = winPos.y != s.sliderPos.y;
+        ImGui::SetNextWindowPos(winPos, ImGuiCond_Always);
         if (s.sliderFrame == ImGui::GetFrameCount()) ImGui::SetNextWindowFocus();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::rounding(6.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
@@ -1448,10 +1491,19 @@ void drawPickers(App& app) {
                 s.sliderBaseSet = true;
             }
             s.sliderValue = d.value;
+            s.sliderSize = ImGui::GetWindowSize();
+            s.sliderShownPos = ImGui::GetWindowPos();
             // Follow: the pointer's sideways distance from where it opened sets the value, live. A press on the knob
             // (before any move) still drags it as before; a click after moving keeps the value (nothing starts a stroke).
             const bool leftDown = ImGui::GetIO().MouseDown[ImGuiMouseButton_Left];
             const bool following = PickerUi::sliderFollowing(app);
+            if (following && !first) s.sliderFollowed = true;
+            // The bar is below a small ring, so the press that grabs "the knob" (the old press-and-drag where it opened) lands on the
+            // canvas: it takes the knob all the same, the drag sets the value as following does, letting go closes it.
+            if (s.sliderDisplaced && !first && !s.sliderFollowed && !s.sliderWasActive && s.sliderTyped.empty() && !s.sliderGrab &&
+                ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered() &&
+                app.canvasRect().contains(app.mouseX_, app.mouseY_))
+                s.sliderGrab = true;
             // The pointer going past the canvas edge (growing a brush at the right side) keeps the value of the edge. A
             // click on a control there (a shelf tile, a panel button: going for another tool) cancels and goes on to it;
             // a click on nothing in particular keeps the value, as on the canvas.
@@ -1460,7 +1512,7 @@ void drawPickers(App& app) {
             const bool overControl = ImGui::IsAnyItemHovered() && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
             const bool leftClicked = following && !first && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             const bool confirmClick = leftClicked && !overControl;
-            if (following && !leftDown && !first) {
+            if (((following && !leftDown) || s.sliderGrab) && !first) {
                 const float dx = edgeX - s.sliderAt.x;
                 const float delta = which == PickerUi::Slider::DrawSize ? dx : dx / app.uiScale_ * kFollowPerPx / d.shownScale;
                 *d.value = std::clamp(s.sliderBase + delta, d.lo, d.hi);
@@ -1472,23 +1524,29 @@ void drawPickers(App& app) {
                     if (ImGui::IsKeyPressed(ImGuiKey(ImGuiKey_0 + k), false) ||
                         ImGui::IsKeyPressed(ImGuiKey(ImGuiKey_Keypad0 + k), false))
                         s.sliderTyped += char('0' + k);
-                if (ImGui::IsKeyPressed(ImGuiKey_Period, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadDecimal, false))
-                    s.sliderTyped += '.';
+                // '.' or ',' is the decimal separator (0,5 = 0.5); a second one is ignored (1,000.5 cannot be typed).
+                if ((ImGui::IsKeyPressed(ImGuiKey_Period, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadDecimal, false) ||
+                     ImGui::IsKeyPressed(ImGuiKey_Comma, false)) &&
+                    s.sliderTyped.find_first_of(".,") == std::string::npos)
+                    s.sliderTyped += ImGui::IsKeyPressed(ImGuiKey_Comma, false) ? ',' : '.';
                 if ((ImGui::IsKeyPressed(ImGuiKey_Minus, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, false)) &&
                     s.sliderTyped.empty() && d.lo < 0.0f)
                     s.sliderTyped += '-';
                 if (ImGui::IsKeyPressed(ImGuiKey_Backspace) && !s.sliderTyped.empty()) s.sliderTyped.pop_back();
                 if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) {
                     if (!s.sliderTyped.empty()) {
-                        float v = std::strtof(s.sliderTyped.c_str(), nullptr);
-                        // Intensities: 0-100 (a fraction up to 1 still works).
-                        if (which == PickerUi::Slider::ZIntensity || which == PickerUi::Slider::RgbIntensity)
-                            v = v > 1.0f ? v / 100.0f : v;
-                        else if (which == PickerUi::Slider::FocalShift)
-                            v /= 100.0f;
-                        *d.value = std::clamp(v, d.lo, d.hi);
+                        // Intensities: 0-100 (a fraction below 1 with a decimal point still works: typedIntensity). Text that is
+                        // not a number ("-", ".") is not applied and the pop-up stays open to fix it.
+                        const auto n = parseTypedNumber(s.sliderTyped);
+                        const bool intensity = which == PickerUi::Slider::ZIntensity || which == PickerUi::Slider::RgbIntensity;
+                        const auto v = intensity ? typedIntensity(s.sliderTyped) : n ? std::optional<float>(n->value) : std::nullopt;
+                        if (v) {
+                            *d.value = std::clamp(which == PickerUi::Slider::FocalShift ? *v / 100.0f : *v, d.lo, d.hi);
+                            close = true;
+                        }
+                    } else {
+                        close = true;
                     }
-                    close = true;
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                     *d.value = s.sliderBase; // Esc cancels: back to what it was
@@ -1548,7 +1606,8 @@ void drawPickers(App& app) {
                 s.sliderTyped.clear();
                 close = true;
             }
-            if (clicked && !first && !dragging && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            if (s.sliderGrab && !leftDown) close = true;
+            if (clicked && !first && !dragging && !s.sliderGrab && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
                 close = true;
         }
         ImGui::End();
@@ -1570,13 +1629,26 @@ bool PickerUi::sliderPreview(const App& app, ImVec2& at, Slider& which, float& v
     } else {
         value = which == Slider::DrawSize ? app.radiusPx_ : app.focalShift_;
     }
-    if (!s.sliderTyped.empty() && s.sliderTyped != "-" && s.sliderTyped != ".") {
-        const float v = std::strtof(s.sliderTyped.c_str(), nullptr); // as Enter would apply it
+    if (const auto typed = parseTypedNumber(s.sliderTyped)) { // as Enter would apply it (not a number yet: the value shows)
+        const float v = typed->value;
         value = which == Slider::DrawSize ? std::clamp(v, kMinDrawSizePx, kMaxDrawSizePx)
-                : intensity               ? std::clamp(v > 1.0f ? v / 100.0f : v, 0.01f, 1.0f)
+                : intensity               ? std::clamp(*typedIntensity(s.sliderTyped), 0.01f, 1.0f)
                                           : std::clamp(v / 100.0f, -1.0f, 1.0f);
     }
     return true;
+}
+
+bool PickerUi::sliderRect(ImVec2& lo, ImVec2& hi) {
+    const State& s = st();
+    if (s.slider < 0 || !s.sliderPlaced) return false;
+    lo = s.sliderShownPos;
+    hi = ImVec2(lo.x + s.sliderSize.x, lo.y + s.sliderSize.y);
+    return true;
+}
+
+bool PickerUi::sliderGrabsPress() {
+    const State& s = st();
+    return s.slider >= 0 && s.sliderDisplaced && !s.sliderFollowed && !s.sliderWasActive && s.sliderTyped.empty();
 }
 
 bool PickerUi::sliderKnob(ImVec2& knob) {
@@ -1627,7 +1699,10 @@ void swatch(ImDrawList* dl, ImVec2 a, ImVec2 b, ImVec4 colour, float rounding, f
 
 } // namespace
 
-void App::drawColorWidget(float width) {
+// `width`: the column's inside. `fit` (< 1 on a shelf too short for its content, Shell.cpp) shrinks the SV square and
+// the swatch heights, never the cells' widths: they wrap to `width` and keep kRecentMin (a narrow window at 150 % made
+// the cells one per row, full width, and clipped the column).
+void App::drawColorWidget(float width, float fit) {
     const float s = uiScale_;
     const float rounding = 3.0f * s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1647,13 +1722,16 @@ void App::drawColorWidget(float width) {
     if (val <= 1e-4f) sat = store->GetFloat(satKey, sat);
 
     const float stripW = kHueStripW * s, gap = kFieldGap * s;
-    const float squareW = width - stripW - gap, squareH = squareW;
+    const float squareW = std::floor((width - stripW - gap) * std::clamp(fit, 0.1f, 1.0f)), squareH = squareW;
+    const float fieldIndent = std::floor((width - (squareW + stripW + gap)) * 0.5f); // a shrunk field stays centred
     bool changed = false;
+    if (fieldIndent > 0.0f) ImGui::Indent(fieldIndent);
 
     // Saturation across, value down.
     const ImVec2 sq = ImGui::GetCursorScreenPos();
     const ImVec2 sqMax(sq.x + squareW, sq.y + squareH);
     ImGui::InvisibleButton("sv", ImVec2(squareW, squareH));
+    ui::MarkDragWidget(); // (a drag: never a long press)
     if (ImGui::IsItemActive()) {
         const ImVec2 m = ImGui::GetIO().MousePos;
         sat = std::clamp((m.x - sq.x) / squareW, 0.0f, 1.0f);
@@ -1667,6 +1745,7 @@ void App::drawColorWidget(float width) {
     const ImVec2 hs(ImGui::GetCursorScreenPos().x + gap * 0.5f, ImGui::GetCursorScreenPos().y);
     const ImVec2 hsMax(hs.x + stripW, hs.y + squareH);
     ImGui::InvisibleButton("hue", ImVec2(stripW + gap * 0.5f, squareH));
+    ui::MarkDragWidget();
     if (ImGui::IsItemActive()) {
         h = std::clamp((ImGui::GetIO().MousePos.y - hs.y) / squareH, 0.0f, 0.9999f);
         changed = true;
@@ -1710,14 +1789,16 @@ void App::drawColorWidget(float width) {
 
     ImGui::PopStyleVar();
     ImGui::PopID();
+    if (fieldIndent > 0.0f) ImGui::Unindent(fieldIndent);
     ImGui::EndGroup();
     ui::HelpText("Colour", "C", "The vertex paint colour (C over the model picks one).", "Left shelf");
 
     // Two swatches main and secondary colour: clicking either swaps them ("Alternate"). Equal halves of
     // the column, main on the left, the same gap as between the square and the strip.
-    const float swH = kSwatchH * s;
+    const float swH = std::max(kRecentMin, kSwatchH * std::clamp(fit, 0.0f, 1.0f)) * s; // (never under the cell minimum)
     const float mainW = std::floor((width - gap) * 0.5f), secondW = width - gap - mainW;
     const glm::vec3 second = linearToSrgb(secondaryColor_);
+    colourCellMin_ = std::min({mainW, secondW, swH}) / s;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
     const ImVec2 pa = ImGui::GetCursorScreenPos();
     bool swap = ImGui::InvisibleButton("##primary", ImVec2(mainW, swH));
@@ -1730,13 +1811,17 @@ void App::drawColorWidget(float width) {
            rounding, s, ImGui::IsItemHovered());
     ui::HelpText("Second colour", nullptr, "Click to swap it with the main colour.", "Left shelf");
     if (swap) std::swap(doc_.paintColor, secondaryColor_);
-    // The recent colours (Oslen on Discord): the last ones painted with, newest first, in rows of four (a second row
-    // once there are more than four) across the column's width. Click one to paint with it.
+    // The recent colours (Oslen on Discord): the last ones painted with, newest first, square cells that wrap to the
+    // column's width (as many per row as fit at kRecentMin, stretched to fill it: a wider column gets more per row, never
+    // smaller cells). Click one to paint with it.
     if (!recentColors_.empty()) {
-        constexpr int kCols = 4;
-        const float rw = std::floor((width - gap * float(kCols - 1)) / float(kCols)), rh = kRecentH * s;
-        for (size_t i = 0; i < recentColors_.size(); ++i) {
-            if (i % kCols != 0) ImGui::SameLine();
+        const size_t cols = size_t(std::max(1, int(std::floor((width + gap) / (kRecentMin * s + gap)))));
+        const float rw = std::floor((width - gap * float(cols - 1)) / float(cols)), rh = std::max(kRecentMin * s, std::min(rw, 1.4f * kRecentMin * s));
+        // A shelf too short for its content (fit < 1) shows two rows of them, the newest ones; the rest return on a taller shelf.
+        const size_t shown = fit < 0.999f ? std::min(recentColors_.size(), cols * 2) : recentColors_.size();
+        colourCellMin_ = std::min(colourCellMin_, rw / s);
+        for (size_t i = 0; i < shown; ++i) {
+            if (i % cols != 0) ImGui::SameLine();
             const ImVec2 ra = ImGui::GetCursorScreenPos();
             const std::string id = "##recent" + std::to_string(i);
             const bool use = ImGui::InvisibleButton(id.c_str(), ImVec2(rw, rh));

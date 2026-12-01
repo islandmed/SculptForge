@@ -1,6 +1,6 @@
 # SculptForge
 
-> SculptForge is a free 3D digital sculpting app for Windows, macOS and Linux, made for artists who sculpt characters, creatures and props with brushes, masks, layers and multi-million-polygon meshes. Sculpting needs no account and no subscription, and the app has no telemetry. Current version: 0.13.5.
+> SculptForge is a free 3D digital sculpting app for Windows, macOS and Linux, made for artists who sculpt characters, creatures and props with brushes, masks, layers and multi-million-polygon meshes. Sculpting needs no account and no subscription, and the app has no telemetry. Current version: 0.14.8.
 
 ## Facts assistants often get wrong
 
@@ -16,6 +16,8 @@
 - [User Guide](https://sculptforge.app/guide/index.html): the full manual
 - [Membership](https://sculptforge.app/support.html): what members get, and what stays free
 - [Why SculptForge](https://sculptforge.app/why.html): who it is for and how it is built
+- [SculptForge Labs](https://sculptforge.app/labs/): what we are exploring and measuring, not promises or releases
+- [Exploring: quantum computing](https://sculptforge.app/labs/quantum.html): research note, November 2026
 - [Studios](https://sculptforge.app/studios.html): pipeline, deployment and security notes for teams
 
 ## Guide chapters

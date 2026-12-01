@@ -1,15 +1,14 @@
 {
-  "version": "0.13.5",
+  "version": "0.14.8",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Plugins run on wasmtime 50.0.2, a security fix: a plugin can no longer stop SculptForge or grow its memory without limit",
-    "Batch and checkpoints for AI agents: a list of commands runs as one undo step that rolls back whole if one fails",
-    "AI agents read the scene as data: every result comes back as structured numbers, and the scene can be read without changing it"
+    "Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)",
+    "Bridge sends a model to the other app again on Windows and macOS (#245)"
   ],
   "support": {
     "founding": {
-      "taken": 11,
+      "taken": 18,
       "limit": 100
     }
   }

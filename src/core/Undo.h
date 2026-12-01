@@ -10,6 +10,7 @@
 #include "core/ThreadPool.h"
 #include "core/TileImage.h"
 
+#include <algorithm>
 #include <deque>
 #include <map>
 #include <memory>
@@ -127,6 +128,7 @@ struct SelectionSetsUndo {
 // Adding or removing a whole Part (Extract's Accept; core/Document.h). Applied by the undo / redo commands,
 // which see the whole scene: the record itself leaves the mesh alone.
 struct PartStep;
+struct MicroInkStep;
 // The transform and per-vertex weights of a transform step (core/MeshTransform.h), kept on Pose Mesh steps so
 // Figure Pose can replay them at full resolution (core/FigurePose.h).
 struct TransformOp;
@@ -149,6 +151,7 @@ inline constexpr int kActivePaintLayer = -2;
 //  - topology: the slots a dynamic-topology stroke changed (core/Dyntopo.h), applied before the channels
 //  - part: a Part added to the scene (Extract), taken out on undo and put back on redo
 //  - micro: the grid tiles a stroke on a micro level changed, or a whole micro level (core/Micro.h)
+//  - ink: an edit or removal of a stroke a micro level keeps editable (core/MicroHistory.h), applied on its own
 //  - uvs: per triangle corner texture coordinates (restoring a selection set's UVs)
 //  - sets: the Selection Sets list (core/SelectionSets.h)
 //  - creases: per triangle corner edge creases (core/EdgeSelect.h)
@@ -177,9 +180,13 @@ struct UndoRecord {
     std::unique_ptr<TopologyUndo> topology;
     std::shared_ptr<PartStep> part; // (shared: PartStep is defined in core/Document.h)
     std::unique_ptr<UvUndo> uv;           // UVs, seams and pins (UV Editor, core/Uv.h)
-    std::unique_ptr<MicroUndo> micro;     // micro-displacement tiles of a stroke, or a micro level added / removed (core/Micro.h)
+    // Micro-displacement tiles of a stroke, or a micro level added / removed (core/Micro.h). Shared: a stroke kept
+    // editable (Forge Ink, core/MicroHistory.h) keeps the same tiles in its record, and replaying it rewrites them here.
+    std::shared_ptr<MicroUndo> micro;
+    std::shared_ptr<MicroInkStep> ink;    // an edit or removal of a kept stroke (core/MicroHistory.h)
     UndoChannel<glm::vec2> uvs;           // per corner (index = triangle * 3 + corner)
     std::unique_ptr<SelectionSetsUndo> sets;
+    std::unique_ptr<glm::mat3> axes;      // Mesh::localAxes before this step (undo and redo swap it with the mesh's)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
     // Steps pushed together on several Parts' histories (Figure Pose's Apply) share a non-zero id: the undo and
@@ -192,7 +199,13 @@ struct UndoRecord {
 
     bool empty() const {
         return positions.empty() && mask.empty() && colors.empty() && paintAlpha.empty() && hidden.empty() &&
-               facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro &&
+               facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro && !ink &&
+               uvs.empty() && !sets && !uv && creases.empty() && !axes;
+    }
+    // Only a micro level's tiles or a kept stroke's edit: the base mesh (points, faces, mask...) is untouched.
+    bool microOnly() const {
+        return (micro || ink) && positions.empty() && layerOffsets.empty() && mask.empty() && colors.empty() && paintAlpha.empty() &&
+               hidden.empty() && facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part &&
                uvs.empty() && !sets && !uv && creases.empty();
     }
     size_t approxBytes() const;
@@ -244,7 +257,8 @@ uint64_t undoClearEpoch();
 // applied step (0 = none), plus what the scene looked like then. No copies of the scene: going back is undo.
 struct HistoryMark {
     uint64_t epoch = 0; // undoClearEpoch() when made
-    uint64_t hash = 0;  // sceneHash() when made
+    uint64_t hash = 0;  // sceneHash() when made, of the scope below
+    bool everything = false; // HashScope::Everything (a checkpoint) rather than Mesh (a batch)
     std::map<uint32_t, uint64_t> tops;
 };
 
@@ -272,12 +286,33 @@ public:
     // The undo step BACK places below the top (0 = the next undo), or null.
     const UndoRecord* undoStep(size_t back) const { return back < undo_.size() ? &undo_[undo_.size() - 1 - back] : nullptr; }
 
+    // Every step, undo side then redo side (oldest first within each): a walk that stamps batch ids puts them back with it.
+    template <class F> void forEachStep(F&& f) {
+        for (UndoRecord& r : undo_) f(r);
+        for (UndoRecord& r : redo_) f(r);
+    }
+    bool hasStep(uint64_t seq) const {
+        const auto is = [&](const UndoRecord& r) { return r.seq == seq; };
+        return std::any_of(undo_.begin(), undo_.end(), is) || std::any_of(redo_.begin(), redo_.end(), is);
+    }
+    // The `seq` of the last step the byte budget dropped from the bottom (0 = none has been): with every undo step
+    // undone, the Part is exactly as that step left it. A history position is "after step N" (0 = the very start).
+    uint64_t retainedBase() const { return retainedBase_; }
+    // The position this history is at now: the top applied step, or the retained base when none is left.
+    uint64_t topSeq() const { return undo_.empty() ? retainedBase_ : undo_.back().seq; }
+    // Whether undoing / redoing can bring this history to "after step `seq`": it holds that step, or the steps below
+    // it were dropped (it IS the base). Position 0 is reachable only while nothing has been dropped.
+    bool reaches(uint64_t seq) const { return seq == retainedBase_ || hasStep(seq); }
+
     // Both rebuild/refit the BVH as needed.
     bool undo(Mesh& mesh, BVH& bvh);
     bool redo(Mesh& mesh, BVH& bvh);
     void clear();
     // Bumped by every push, undo and redo (unsaved-changes tracking).
     uint64_t revision() const { return revision_; }
+    // revision() without the pushes, undos and redos of microOnly() steps: changes when the base mesh may have (#184: a
+    // stroke on a micro level re-counted Merge by Distance over every base point, ~300 ms at its end on 2.6M points).
+    uint64_t baseRevision() const { return revision_ - microRevisions_; }
     // Memory the undo steps hold (UndoRecord::approxBytes), as counted against byteBudget.
     size_t undoBytes() const;
 
@@ -302,7 +337,7 @@ private:
     void enforceBudget();
 
     std::deque<UndoRecord> undo_, redo_;
-    uint64_t revision_ = 0;
+    uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;
     size_t droppedPending_ = 0, droppedTotal_ = 0;
     bool lastStepOver_ = false, overPending_ = false;
 };

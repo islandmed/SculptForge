@@ -18,6 +18,19 @@ namespace gl {
 namespace {
 uint32_t g_testTexelLimit = 0;
 bool g_es30 = false;
+int g_testCopyUploads = -1; // -1: the driver decides
+int g_layerCopyUploads = -1; // -1: not looked at yet
+}
+
+void setTestCopyUploads(int copies) { g_testCopyUploads = copies; }
+
+bool copyUploads() {
+    if (g_testCopyUploads >= 0) return g_testCopyUploads != 0;
+    if (g_layerCopyUploads < 0) {
+        const auto* r = reinterpret_cast<const char*>(GetString(GL_RENDERER));
+        g_layerCopyUploads = r && std::strstr(r, "D3D12") ? 1 : 0; // (Mesa's OpenGL over D3D12: "D3D12 (NVIDIA GeForce ...)")
+    }
+    return g_layerCopyUploads != 0;
 }
 
 bool es30Tier() { return g_es30; }
@@ -33,6 +46,31 @@ void SF_GLAPI bindFramebufferToWindow(GLenum target, GLuint framebuffer) {
 void setWindowFramebuffer(GLuint framebuffer) { g_windowFramebuffer = framebuffer; }
 
 void setTestTexelLimit(uint32_t texels) { g_testTexelLimit = texels; }
+namespace { bool g_testRejectTextured = false; }
+void setTestRejectTextured(bool reject) { g_testRejectTextured = reject; }
+bool testRejectTextured() { return g_testRejectTextured; }
+
+namespace {
+void SF_GLAPI debugMessage(GLenum, GLenum type, GLuint id, GLenum, GLsizei length, const GLchar* message, const void*) {
+    if (type != GL_DEBUG_TYPE_ERROR && type != GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR) return;
+    static std::vector<GLuint> seen;
+    if (seen.size() >= 40 || std::find(seen.begin(), seen.end(), id) != seen.end()) return;
+    seen.push_back(id);
+    SDL_Log("GL driver message %u: %.*s", id, std::min(length, 400), message);
+}
+} // namespace
+
+void enableDebugLog() {
+#ifndef SF_GLES
+    if (!std::getenv("SF_GL_DEBUG")) return;
+#endif
+    if (!DebugMessageCallback) return;
+    DebugMessageCallback(&debugMessage, nullptr);
+    Enable(GL_DEBUG_OUTPUT);
+    while (GetError() != GL_NO_ERROR) { // (a stub entry point, or a context without it, may say so: nothing to log)
+    }
+}
+bool testTinyGpu() { return g_testTexelLimit != 0 && g_testTexelLimit <= 256; }
 
 GLint maxTextureBufferTexels() {
     GLint texels = 0;
@@ -40,7 +78,27 @@ GLint maxTextureBufferTexels() {
     return g_testTexelLimit ? std::min(texels, GLint(g_testTexelLimit)) : texels;
 }
 
-uint32_t bufferChunkTexels(uint32_t natural) { return g_testTexelLimit ? std::min(natural, g_testTexelLimit) : natural; }
+bool contextHealthy() {
+    while (gl::GetError() != GL_NO_ERROR) {
+    }
+    GLuint fbo = 0, rb = 0;
+    gl::GenFramebuffers(1, &fbo);
+    gl::GenRenderbuffers(1, &rb);
+    gl::BindRenderbuffer(GL_RENDERBUFFER, rb);
+    gl::RenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 4, 4);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    gl::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    const bool complete = gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl::DeleteFramebuffers(1, &fbo);
+    gl::DeleteRenderbuffers(1, &rb);
+    return complete && gl::GetError() == GL_NO_ERROR;
+}
+
+uint32_t bufferChunkTexels(uint32_t natural) { // (the driver's limit always: a Mali's 65536 texels, not only a test's)
+    const GLint driver = maxTextureBufferTexels();
+    return driver > 0 ? std::min(natural, uint32_t(driver)) : natural;
+}
 
 #define SF_GL_DEFINE(ret, name, ...) PFN_##name name = nullptr;
 SF_GL_FUNCTIONS(SF_GL_DEFINE)
@@ -677,6 +735,38 @@ bool wantsEs30(ProcLoader loader) {
     return false;
 }
 } // namespace
+namespace {
+PFN_TexBuffer g_realTexBuffer = nullptr;
+uint32_t g_texBufferOver = 0;
+// Bytes of one texel in a buffer texture's format (0: not one this renderer uses).
+size_t texelBytes(GLenum format) {
+    switch (format) {
+    case GL_R16UI: case 0x8233 /* R16I */: return 2;
+    case GL_R32UI: case GL_RG16F: case GL_RGBA8: return 4;
+    case GL_RG32F: case 0x881A /* RGBA16F */: return 8;
+    case GL_RGBA32F: case GL_RGBA32UI: return 16;
+    default: return 0;
+    }
+}
+// TexBuffer, then a look at the buffer's size: a buffer texture holds at most GL_MAX_TEXTURE_BUFFER_SIZE texels (a Mali's 65536).
+void SF_GLAPI checkedTexBuffer(GLenum target, GLenum format, GLuint buffer) {
+    g_realTexBuffer(target, format, buffer);
+    const size_t bytes = texelBytes(format);
+    if (!bytes || !buffer) return;
+    GLint previous = 0, size = 0;
+    GetIntegerv(GL_COPY_READ_BUFFER, &previous); // (GL_COPY_READ_BUFFER_BINDING has the same value)
+    BindBuffer(GL_COPY_READ_BUFFER, buffer);
+    GetBufferParameteriv(GL_COPY_READ_BUFFER, 0x8764 /* GL_BUFFER_SIZE */, &size);
+    BindBuffer(GL_COPY_READ_BUFFER, GLuint(previous));
+    const size_t texels = size_t(size) / bytes;
+    if (texels <= size_t(std::max(maxTextureBufferTexels(), 0))) return;
+    ++g_texBufferOver;
+    static int said = 0;
+    if (said++ < 8) SDL_Log("Buffer texture past the GPU's limit: %zu texels (format 0x%04x), limit %d", texels, unsigned(format), maxTextureBufferTexels());
+}
+} // namespace
+uint32_t texBufferOverLimit() { return g_texBufferOver; }
+bool testTexelLimitSet() { return g_testTexelLimit != 0; }
 
 const char* load(ProcLoader loader) {
     g_es30 = wantsEs30(loader);
@@ -696,6 +786,10 @@ const char* load(ProcLoader loader) {
     if (g_windowFramebuffer && BindFramebuffer != &bindFramebufferToWindow) {
         g_realBindFramebuffer = BindFramebuffer;
         BindFramebuffer = &bindFramebufferToWindow;
+    }
+    if (!g_es30) { // (the ES 3.0 tier's buffer textures are 2D textures: es30::install)
+        g_realTexBuffer = TexBuffer;
+        TexBuffer = &checkedTexBuffer;
     }
     return nullptr;
 }

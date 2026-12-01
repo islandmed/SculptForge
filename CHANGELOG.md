@@ -6,6 +6,1403 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.8] - 2026-11-30
+
+### Changed
+- The quit-during-update-check test runs on Windows again: it now quits once its local server has the request, instead
+  of at a fixed moment after the click. Test setup only; nothing changes in the app.
+- Nothing a user sees: the automatic trademark check runs in seconds instead of minutes (a rerun reads only the files
+  that changed), and the Auto UV frame-rate test no longer fails on a busy Windows test machine.
+
+### Fixed
+- **Bridge**: sending a model to the other app works again on Windows and macOS: it was written to a misnamed folder
+  since 0.11.0. Reported by @infinder (#245)
+- Quad Remesh dropped the Part's UV map, so Blender's active UV map was missing after a round trip (a material that
+  used it turned pink); the UV map is now carried by island (a new face reads only its own island, no distortion at
+  the borders) and the status line says what was kept. The Blender add-on's **Carry seams and UV maps** now transfers
+  seams along the old ones instead of multiplying them (15 became 184 on a rounded cube), keeps every UV map's name
+  and the active and render map, reads each new face's UVs from its own island (welded by distance, so corners beside
+  a seam stay joined instead of falling into small islands), and names any UV map it had to reset or could not carry
+  (#246). Reported by @maxyui77.
+
+## [0.14.7] - 2026-11-30
+
+### Added
+- Android release builds are signed with a stable key: from this version an update installs in place. Builds from
+  before need one more uninstall first (save or export projects before). The certificate fingerprint is in the guide's
+  Installing page.
+
+### Changed
+- The membership appeal's text is larger and higher-contrast (the headline, the sentence under it, the perks and the
+  buttons), and its picture changes from one start to the next: the silver lion, then a community member's sculpt with
+  the artist's name on it.
+- **I'm already a member** without a completed sign-in (cancelled, declined, no access yet) hides the launch appeal
+  and the membership cards for 3 days instead of 30. A longer snooze saved by an earlier version ends within 3 days.
+- Nothing a user sees: the automatic near-coplanar Parts test runs in about 10 s instead of 20 s, so it fits the test
+  time budget on busy machines.
+- UI test harness (src/app/UiTestRender.cpp, tests/render_matrix): a render matrix cell turns the view's ambient
+  occlusion and shadows on at 4x multisample and measures how many pixels they darken (a driver whose multisample
+  depth reads empty would darken none).
+- The network-guard test runs without the area filter, so CI's selective test runs no longer report it as failed ("0
+  tests"). Test setup only; nothing changes in the app.
+- The nightly GPU render check (every shading mode drawn at 1M triangles) runs with Mesa's driver thread off on D3D12
+  (Windows with WSL, Windows on ARM): that driver thread removed the GPU device and crashed inside the driver, so the
+  check was red on those machines since it was added.
+- Nothing a user sees: the nightly random-action UI test (ui_monkey_many) starts every seed from the same input style
+  and brush size and frames the view by its action, so it is green on the PC again.
+
+### Fixed
+- After Bake Micro your strokes went to the coarse source Part under the dense baked surface and poked through it as
+  bumps. Now the baked Part is the active one and the source is hidden (kept; one Undo brings back the state before
+  the bake), and the status line says which: "Baked Micro 4 into 'Sphere baked' (21.0M); 'Sphere' is hidden".
+  Sculpting a Part that sits inside a much denser visible Part shows a one-time note naming both.
+- Windows Subsystem for Linux: big frames (orbiting a mesh of a million triangles or more) could lose the graphics
+  device and crash inside the graphics driver. The app now runs that driver layer (Mesa's OpenGL over D3D12) with its
+  own driver thread off; the log and the hardware profile say so. Orbiting is slower there (about 130-145 instead of
+  215-260 frames a second on an RTX 3060 under WSL, still far above the display's rate); set GALLIUM_THREAD=1 before
+  starting the app to turn that thread back on. Other systems are unchanged.
+- **Tool > Face Groups > From mask** (and Ctrl+W) on a quad mesh decided each triangle on its own, so where a
+  sharpened mask's border crossed a quad one half joined the group and the border looked like it had added triangles
+  along it. A quad now goes in or out as a whole (the average mask of its four corners); triangle meshes still decide
+  per triangle. The mesh itself is never changed. Reported by RichardAMcC on Discord.
+- A freeze after every stroke while Tool > Geometry was open on a dense Part: Merge by Distance counted the points
+  that would merge on the main thread after each stroke (about 0.1 s per 650,000 points), and the panel measured the
+  Part and counted its polygons every frame. A big Part is now counted on a worker once it has been still for a
+  moment, and the rest is kept until the mesh changes.
+- **macOS: Focus Detail**: very dense Micro levels streamed from a `.sfdetail` file (over 300M triangles, or a project
+  saved with one) drew nothing on a Mac since 0.12.1: two of their shader programs asked for a vertex colour the Micro
+  shader never sends, which Apple's OpenGL refuses to link. They link now, and a check builds every mesh shader
+  variant the way Apple's linker does. Reported by Fenix.
+- **Quad Remesh on long thin horns**: a model with long, thin, pointed horns (pulled out with Move) no longer sits at
+  about 65-70% for minutes: Quad Remesh 2 does such a part with the legacy method, in seconds, keeping the tips (a
+  20k-triangle sphere with five horns: 2 min -> 6 s; reported by Fenix). The progress bar no longer jumps back when a
+  part is tried again: it moves on, and the status line says "(retry N)".
+- **Quad Remesh in Clean view**: its progress shows again. Clean view hides the status bar, the only place the
+  percentage showed, so a Quad Remesh started from the Quick Menu there showed no progress at all; the note at the top
+  of the 3D view now shows it while it runs, then the result (Quick Remesh, Auto UV and bakes show their status there
+  too).
+- Setting Size (S), Strength (U) or Falloff (O) with a small brush: the bar with the number no longer covers the ring
+  you are tuning. Under 48 px the bar sits just below the ring (above it near the bottom of the screen), the strength
+  disc is a light tint, and the inner Falloff ring has a halo and a minimum width, so it still reads on a 10 px ring
+  (_wacom).
+- Voxel Remesh with Keep Masked on a sparse mesh left a patchwork: the new surface stopped up to half a coarse polygon
+  short of the mask's edge (narrow unmasked areas between masked ones stayed coarse or were bridged over), and the
+  strip joining the two fanned one coarse corner out to 10-35 thin triangles, some folded over. The cut around the
+  masked area now follows the masked triangles themselves (not their nearest corners), a one-triangle slot in the cut
+  is filled back, and the masked triangles along the edge are split down to the new polygons' size (their surface
+  stays exactly where it was), so the strip is even: on a 1,280-triangle sphere at Resolution 129, 100% of the
+  unmasked surface is rebuilt (was 74%), no seam vertex has more than 10 edges (was 35), and no seam triangle folds
+  (was 36). Quad Remesh's Keep Masked shares the join and gets the even strip too (a step in its quads along the edge
+  is cut back to a diagonal, so the strip no longer folds against it: 1,280-triangle sphere, mask inverted, seam
+  valence 26 to 9, folds 18 to 0). Reported by @cheteron (#244).
+- **Benchmark** (`--benchmark standard-1b` and the `core-<N>m` scenes with `SF_HW_SIMULATE=floor`): the first run of a
+  new install now uses the floor tier's 4 brush threads, like every run after it. It used every thread and read about
+  2x faster, so a first run and a later run could not be compared.
+
+### Security
+- **FBX import**: damaged FBX files are rejected safely.
+
+## [0.14.6] - 2026-11-29
+
+### Added
+- **French and German interface** (`src/app/I18nFrench.cpp`, `I18nGerman.cpp`): every interface string translated like
+  Spanish and Japanese (machine translation, native review welcome); Preferences > Interface > Language lists them,
+  the first start picks them from the system language (fr, fr-*, de, de-*), tool and brush names stay in English,
+  tooltips address you as *vous* / *du*. The guide's Interface chapter says how to report a bad translation.
+- **Russian and Korean interface** (Edit > Preferences > Interface > Language, and the welcome's language row). Every
+  menu, palette, shelf and message is translated (machine translation, native review welcome); names of tools and
+  brushes stay in English. A Russian (ru) or Korean (ko) system language starts SculptForge in it on the first start.
+  The command palette finds a command by its Russian or Korean name. Cyrillic comes from the bundled UI font; Korean
+  uses a small Hangul subset of Noto Sans CJK KR (SIL OFL).
+- **Membership appeal** at every start for anyone who isn't a member: why memberships matter, the price, Become a
+  member, Visit the shop and Maybe later, and a share row (Copy share link, Share on X, Share on Bluesky). One click
+  closes it (Maybe later, the x or Esc); never mid-stroke, during a job, in the first half hour after a crash, or for
+  members. It replaces the first-start membership card, the once-per-version card and the small cards at good moments.
+  Nothing is counted or sent.
+- **Member key**: I'm already a member (and Preferences > Support) has a field for the member key from the welcome
+  mail, for members without a GitHub account. A genuine key thanks you by your member code and turns every membership
+  ask off on that computer; it is checked on the computer, with nothing sent, and checked again at each start.
+- **Carry seams and UV maps** in the Blender add-on (SculptForge tab and add-on preferences, off by default; add-on
+  1.1.0): when a topology change rebuilds the Blender mesh (Add Level, remesh, Quad Remesh, Subdivide), the seams and
+  the UV maps other than the active one are copied onto the new faces from the closest point of the old surface
+  instead of being reset. Transferred UVs can stretch or split across new edges, and seams follow the new edges only
+  roughly; off, the mesh is rebuilt exactly as before.
+- **Hover and focus rings**: a soft ring follows the pointer over buttons, sliders and boxes (Preferences > Interface
+  > Look > Outlines sets how loud). Alt-dragging a control that sits right of another into My Panel takes just that
+  control.
+- **French and German** Remesh: the Use Vertex Paint checkbox reads in full beside Symmetry (French "Peinture
+  sommets", German "Mit Vertex-Malen").
+- **Portuguese (Brasil) stroke popup tile**: the shelf tile for the stroke popup keeps its label on narrow windows.
+- **Italian and Brazilian Portuguese polish**: labels that shared one word now read apart (Italian Rotate/Turn,
+  Levels/Layers, Bend/Crease; Portuguese Squash/Flatten), the Portuguese stroke popup tile shows its label, and the
+  first-run language bar wraps its English line instead of cutting it off.
+- **Italian and Brazilian Portuguese interface** (Edit > Preferences > Interface > Language, and the welcome's
+  language row). Every menu, palette, shelf and message is translated (machine translation, native review welcome);
+  names of tools and brushes stay in English. An Italian or Portuguese (pt, pt-BR, pt-PT) system language starts
+  SculptForge in it on the first start. The command palette finds a command by its Italian or Portuguese name.
+
+### Changed
+- The Android app follows the desktop's membership rules. A build switch (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS, on by
+  default) turns every membership ask and payment link off for app-store builds.
+- **I'm already a member** without a sign-in (cancelled, or the account isn't on the member list yet) now hides
+  membership asks for 30 days instead of three months.
+- Nothing a user sees: four automatic tests now pass on the Windows test machines (a line-ending difference, a thread
+  that started late on a busy machine, a quit-during-download test that can't start a download on the Windows test
+  machines (Linux and macOS only for now), and a panel that took longer than 10 s to settle).
+
+### Fixed
+- Android APKs missing from a release when Maven Central answered the build machine with errors: the build now starts
+  from the last saved Gradle downloads, fetches dependencies in a separate step that asks again after a pause, and
+  saves them even when the build fails.
+- A panel in a window of its own: dragging its scroll bar (or a slider) with a pen held the item but did not move it,
+  because the pen's position was put back on the system cursor every frame. The window now keeps the pointer on the
+  pen. Reported by Tpqz_ on Discord.
+- On a touch screen or with a pen, dragging the light ball (Render > Materials > Light) or a colour field slowly could
+  freeze after half a second and open the Add to My Panel / shelf menu over the drag, as the sliders did. A press on
+  the light ball and on the colour square and hue strip is now always a drag.
+- Quitting while an update check, a member sign-in or an update's download was still waiting on the network could
+  crash on the way out (the request kept running into the program's exit cleanup). Those requests are now cancelled
+  and waited for, two seconds at most, before SculptForge closes.
+- A faint cavity-shading seam along cluster borders after a stroke: a vertex that sits in two clusters now carries the
+  same cavity shading in both (the stroke's upload re-sent neighbours of the touched vertices with a stale value).
+- a red "Programmer error: 2 visible items with conflicting ID!" message appearing over the Brush panel while a custom
+  brush's "Edit recipe" section was open (Front faces only was in the panel and in the recipe), and over the "Paint
+  into: Vertex | Texture" switch when two paint panels share a tray. Each now has its own scope, and the interface's
+  internal debug messages are shown only in developer builds and tests, never in a release. Reported by Tpqz_ on
+  Discord.
+- Local symmetry follows a Part you have turned: rotating the whole Part (the Gizmo or the transform command) now
+  turns its mirror planes and radial axis with it, so a turned head mirrors onto the matching feature for sculpt,
+  mask, paint, face-group strokes and masked-transform poses. Mirror (Tool > Reshape) flips those axes with the Part.
+  Reset local axes (under Local in Symmetry) puts the planes back on the world axes.
+- Mirror (Tool > Geometry > Symmetry) can flip the visible Parts together, so the Eyes follow a head you mirror
+  instead of staying behind. The new choice beside the axes, This Part (the default, as before) or Visible Parts,
+  flips every shown Part about the same plane in one undo step; a hint under it points to Visible Parts when the Part
+  has linked copies, shares a folder, or has other Parts inside it (the Eyes of a head). Scripts and AI tools get
+  `mirror parts=active|visible|all` (active as before).
+- A masked Gizmo move, turn or scale with symmetry on now mirrors per side even when the pivot sits on the mirror
+  plane: mask the head, leave the jaw free on both sides and drag, and each half of the jaw moves its own mirrored way
+  instead of the far half being pulled along. Points on the plane only slide along it, so the middle never tears. The
+  side you drag toward (or the side of the ring you grab) leads.
+- The Gizmo's Falloff no longer eats small free areas: it reaches at most half of each unmasked area, so an eye or a
+  thin strip of jaw still moves all the way in its middle at 50%. Large areas bend exactly as before.
+- On a touch screen or with a pen, dragging a slider (Exposure, Roughness, Metallic and the rest) could freeze after
+  half a second and open the Add to My Panel / shelf menu over the drag. A touch on a slider is now always a drag; the
+  long-press menu is for buttons, boxes and section titles.
+- **Wireframe** with near-coplanar Parts (a garment, a Shell, Drape or a Duplicate 0.5-2% off the body): the Parts
+  fought at rest while the wireframe was on. The wire lines now come toward the eye by a slope-aware bias (half a
+  pixel of the surface's depth slope, from the vertex normal and the view) instead of every Part's fill stepping back,
+  so the lines still win over their own surface and the Parts keep their order; silhouettes of thin forms look as
+  before.
+
+### Security
+- **Image files**: a damaged PNG whose first image-data chunk is empty is now read safely (found by the new nightly
+  file-reader fuzz).
+- **PLY import**: PLY splat files with missing or damaged columns now open safely.
+- **File reading**: a damaged USDZ or project file whose last archive entry has an empty name is now read safely
+  (found by the new nightly file-reader fuzz).
+
+## [0.14.5] - 2026-11-28
+
+### Added
+- **Quick Menu in the Classic layout**: the Quick Menu's last row (Quick Remesh, Quad Remesh, Remove Hidden) is no
+  longer SculptForge-layout only; the same commands, undo steps and dialogs in both layouts. The **Quick Remesh**
+  button works in Classic even with the Quick Remesh keys off (Tool > Remesh > Quick Remesh), which stays the switch
+  for Shift+R and N.
+- **Controller buttons** (Edit > Preferences > Hotkeys, Input > Controller): a game controller's buttons and triggers,
+  and the SpaceMouse's buttons, bind to any action the way keys do (click the controller button beside the action,
+  press the button; Esc cancels, Backspace clears). The action runs on the press; a pie menu, the Quick Menu and the
+  Stroke popup follow the button as they follow a key (hold, point, let go; or tap and click), in Clean view as well.
+  Plug and unplug while running; buttons only, no sticks or rumble; nothing changes without a controller.
+- **Each blur widens** (Tool > Masking, next to Passes): consecutive Blur clicks (the button or Ctrl+click on the
+  model) on the same mask reach this many times further each click (1x to 3x; default 1x, so every click blurs the
+  same as before). The chain ends when the mask changes by anything but a blur, after an undo, or after about 2
+  seconds without a click. Dense Parts cap the reach so each click stays quick. Every click is still one undo step.
+- **Quad Remesh Target steps**: the 50% and 200% buttons act on the Target Quads value itself (halve, double), so
+  repeated clicks keep going; the first click, before the Target has been set, starts from the Part's polygon count as
+  before. The target stops at 100 and 2,000,000 with a note in the status line. 100% still sets it to the Part's
+  polygon count.
+- **See-through** (Parts panel, View > Render): X-Ray's strength, 0-100% (default 70%, the look X-Ray always had).
+  Display only: never the Part or an export; brushes, masks and picking work on the visible front surface. Saved with
+  the project (the X-Ray state too). A lone Part now draws only its nearest back and front faces, so a dense Part
+  reads as a clean ghost. The `xray` command takes `strength`.
+
+### Changed
+- **Developer tooling**: the pre-merge test run builds once and splits the tests over several runners by measured
+  duration, so a full run takes about 8 to 20 minutes instead of 40 to 60.
+- **Test flow**: T0 and the test suite now refuse production code that reads what only the interface test hook
+  collects (it is off in a normal run, so such a guard passes the UI tests and does nothing for people);
+  `docs/testing-flow.md` has the rule.
+- UI test harness (src/app/UiTestRender.cpp, tools/test): the render matrix's splat pre-pass check compares the colour
+  channels only (one pixel's opacity wobbles by up to 4 between identical draws on OpenGL over D3D12, the colour never
+  by more than 1), and a test that passed on its retry is listed with the line it failed on.
+
+### Fixed
+- **Fast Navigation seemed to stay on after turning it off** (GitHub #184, thanks @HG4Science): View > Turbo,
+  remembered on the computer, draws the lighter view (no antialiasing, 75% resolution) while the view moves, whatever
+  Fast Navigation says. The Fast Navigation row now says so while Turbo is on, with a **Turn Turbo off** button; its
+  help and the status line name Turbo.
+- **Saving & Layouts**: a member who tried to get their custom interface back ended up resetting it. The page is
+  grouped into **My layout** (**Save my layout**, **Restore my saved layout** with the save time, greyed with "Nothing
+  saved yet" until you have saved one), **Share** (**Export layout file...**, **Import layout file...**) and **Start
+  over** (**Reset panels and shelves**, **Reset layout and shortcuts**, **Reset panel windows**). Each reset asks
+  "This replaces your current layout. Your current one is kept as a backup." and writes the backup
+  (`ui.reset-backup.json`) before it changes anything, and **Undo last reset** restores exactly that: layout,
+  shortcuts, radial menus and panel windows, also after a restart. Pressing Reset twice keeps the first backup.
+  **Restore my saved layout** and **Import layout file...** keep what they replace too. Commands and shortcut bindings
+  keep their ids.
+- **Project Detail** (Part > Project Detail): a vertex next to a crevice could jump across to the opposite wall (the
+  nearest hit along its normal faced the other way), and the vertices of a plate border that reached a neighbouring
+  plate frayed into hair-like fins; Mean averaged the two walls and was worse. A hit now counts only when its surface
+  faces the way the vertex does, a vertex whose offset differs from its neighbours' median by more than two edge
+  lengths takes that median instead, and a vertex whose nearest source point lies more than 45 degrees off its normal
+  follows its neighbours instead of collapsing onto that point (many vertices of a concave pocket shared one, a
+  star-shaped pinch). On a 7.6M-triangle test sculpt the spiked vertices at the default Dist go from 2477 to 0.
+- **Tool > Reshape > Stack**: the Repeat, Remove, Apply Selected, Apply and Reset buttons moved down as the step list
+  grew, out from under the pen. They now stay in one place at the top of the section (greyed while there is nothing to
+  act on) and the step list scrolls in its own area below them, in both layouts.
+- **Brush size slider**: the app no longer closes when the typed number of a slider (double-click it to type an exact
+  value) was opened while Alt was held over a palette and then Alt was let go (#184, thanks @HG4Science for the crash
+  log). ImGui keeps no text for a read-only field and then read that missing text; such a field now closes instead,
+  and the Alt check that closes it runs for everyone, not only in UI tests. The same sequence of Remove Above, Micro
+  divide, strokes and Undo / Redo is covered by a new test and runs clean.
+- **Voxel Remesh left a dotted rim along the edge of a deep crease** (#240). Where a crease was cut deep with repeated
+  Crease strokes, the remesh at Resolution 752 put a line of extra voxels along its edge: points that stood out from
+  the original as small bumps in a row. A voxel next to the surface that the sign test counted as inside while the
+  triangle under it faced out is now turned out. On the test box with a deep crease, points more than 0.7 voxel off
+  the original along the crease went from 159 to 0 (more than a voxel: 19 to 0). The rim is a short, faint dashed line
+  now, not a row of dots, and the one-voxel grain along a very sharp crease stays; that is the Resolution's own grain.
+  Reported by @nino3thd.
+- **Voxel Remesh filled narrow creases and left speckled bits along them** (#240). On a sculpt with deep, narrow
+  creases (face wrinkles, eye bags, nasolabial folds, especially a decimated mesh), the remesh rebuilt a crease only
+  down to where its two walls came within about four voxels of each other, then filled the rest and left stray sheets
+  and one-voxel bits along it, at any Resolution. The remesh now follows the crease on down to where it is under a
+  voxel wide. On a test slab with V-shaped creases 24 voxels deep it now reaches the tip at Resolution 200 (it stopped
+  4 to 24 voxels short before) and makes one clean surface (it left up to 85 loose pieces), and a smooth or bumpy
+  surface comes out as before. With the crease cleaning of 0.14.1, the test sphere with creases 1.6 voxels wide at the
+  default Resolution (200) measures: depth variation along the crease 40% lower than without the cleaning, its sides
+  tilted 44 to 24 degrees off, its cross-section 41% closer to the original. Where two sides of a crease or a closed
+  lip line touch, the surface is now two sheets instead of one pinched seam (the starter head at Resolution 200 and
+  400 had 20 and 6 pinched edges, now none), and the loose voxels that seam used to hide along a rim are dropped: on a
+  head with deep creases at Resolution 752, points of the result more than a voxel off the original along the face
+  went from 1311 to 368. Reported by @nino3thd.
+
+## [0.14.4] - 2026-11-27
+
+### Fixed
+- **Micro levels: both sides of a stroke show while you sculpt**. When a stroke changed more patches per frame than
+  the shading budget takes, the budget always went to the same patches first, so with X symmetry one side showed live
+  and the other only once you lifted the pen. The budget now moves through the changed patches in turn, so every one
+  is shaded within a few frames and both sides update together; the total shading per frame is the same. Reported by
+  @HG4Science.
+- Monochrome: the Command palette's frame and highlighted row, the shortcut boxes, the radial menu's highlight, the
+  corner gizmo's hover dot, the guide's search highlight and selected text in a field were still orange. They take the
+  white accent now, and the Library's selected page button keeps a light fill when hovered so its dark text reads.
+
+## [0.14.3] - 2026-11-27
+
+### Added
+- **Update check on Android**: once a day at most, the sideloaded APK fetches latest.json from sculptforge.app (then
+  its GitHub copy), the same file as the desktop app: no query, no ids, nothing about you or the device. A newer
+  version shows the update banner with a link to the download page (the APK is not installed from the app). Off with
+  **Edit > Preferences > Updates** or the welcome window's switch. Needs Android's `INTERNET` permission, the only
+  one. Store builds can leave it out (`SCULPTFORGE_ANDROID_UPDATE_CHECK=OFF`).
+- **Clean view** (View > Clean view, Shift+F11, rebindable): goes fullscreen and hides the menu bar, shelves, trays,
+  floating windows and status bar so only the 3D view is on screen; a 2 second note names the key. Sculpting,
+  navigation, the brush ring and the right-click menu keep working. The key again, or Esc once nothing else uses it,
+  leaves and restores the window and layout exactly.
+- **Paint > Layers** (the Color palette in the Classic layout): the Part's paint (or texture) layers in a compact
+  list, above the material channels: select a layer, show or hide it, set its blend mode and opacity, add a layer. It
+  is the same stack as Tool > Paint Layers (same data, order and undo). Opens and closes, remembered; in the Classic
+  layout it appears with Show newer menu rows.
+- Windows: Focus Detail streams very dense Micro levels from a .sfdetail file beside the project, as on Linux and
+  macOS: full detail loads where you look and sculpt, saves write only what changed.
+- **Add HDRI...** in the PBR view's Environment list: pick a `.hdr` or `.exr` file of your own once and it is listed
+  and remembered (by its path; the file is not copied). A file that goes missing greys its entry out instead of
+  failing, and **Remove from list** takes it out again. Images up to 8192 x 4096 are read, and `.exr` files must be
+  uncompressed.
+- **Environment: Fixed in the world / Follows the view** (Material > Viewport Shading): fixed in the world (as before)
+  the environment's highlights and background stay where they are while you orbit; following the view they stay still
+  on screen while the model turns, as the Lit Sphere view does (the lights you add already follow the view). The
+  Rotation slider works in both, and the choice is saved with the project.
+- **Monochrome** colour scheme for Forge Terminal (Preferences > Interface > Look > Colours, next to Neutral): every
+  panel, text and accent colour is a pure grey and the accent is white, so the current tool, the switches that are on,
+  the focus and selected text read by lightness (7:1 or better against idle controls). Deletes and errors keep their
+  red; masks, face groups and paint stay coloured. The Library's active tab underline and page buttons, the Packs
+  notes, the Mask icons and the Lazy Stroke dot are white too. `ui_look scheme=monochrome`. The default is unchanged.
+- **Wax and Oil Stain Material Recipes** (Tool > Paint Layers > Material Recipe): Wax is a warm, semi-glossy body
+  whose roughness varies, with a soft uneven build-up (height) and glossier edges; SculptForge renders no
+  translucency, so thin parts and edges get a lighter, warmer tint as a stand-in. Oil Stain lays patches of darker,
+  more saturated amber with a soft edge, glossy in the middle and rougher toward the rim. Both are Fill layers you can
+  edit, and they work with `material_recipe name=wax` / `name=oil_stain`.
+- **What's New membership line**: after an update, What's New's footer carries one quiet line (no price) and a link to
+  the membership page (utm_campaign=whats-new, never a checkout). It is this version's one ask, so the start-up note
+  does not also show; Close ends it. Not shown to members, Studio builds, with update checks off, in tests, or in the
+  Android APK.
+- **Show hidden selection** (Tool > Polygon): the selection on the far side of the surface is drawn dimmer and thinner
+  than the visible part, so you can see what is selected without orbiting. The visible selection looks as before,
+  unselected elements behind the surface stay hidden. On by default; saved in the preferences.
+- Focus Detail on very dense Micro levels keeps up while you sculpt and orbit: after a stroke or a camera move the
+  detail you left goes back to its coarse form in parallel and in small batches that fit the frame, instead of one
+  long frame, so the pause after a big brush is gone.
+
+### Changed
+- **Windows builds** are made with clang-cl 20.1.8 instead of MSVC. The heavy brush and mesh loops run faster on the
+  same hardware; strokes produce the same results (no fused multiply-adds, no fast-math), and the installer, zip and
+  signing steps are unchanged.
+- The Android APKs (arm64-v8a for phones and tablets, x86_64 for emulators) are attached to each public release too,
+  with SHA256SUMS-android.txt; members still get them first on their own release. The release script counts the files
+  on both releases and stops with an error if one is missing.
+- Guide: the Android early build is free for everyone, installed from the public latest release; the
+  members-repository step is gone. Early builds as a membership perk now read "the next version before everyone else".
+- Polygon mode, Extrude **Inset** is a fraction of the selected region's narrowest width (per separate region; same 0
+  to 0.25 range, same `inset` parameter for poly_op and MCP) instead of a fraction of the Part's size, so 0.1 takes a
+  tenth off each side of one cell of a grid and the cap no longer collapses into a stub. Scripts that passed a larger
+  inset for big regions get proportionally more inset on small cells and less on large regions.
+- The membership card no longer says early builds are "like SculptForge for Android today" (Android is free for
+  everyone). Its Member perks now read what members get today: one Member Request a month built first, the monthly
+  feature vote, the members' channel on Discord and your name in the credits. The Become a member button opens the
+  membership page (both prices, the terms) instead of the checkout, and the small update card says the same.
+  Translated in all interface languages.
+- **Third-party notices**: Help > About names every library, font, icon set and data set SculptForge ships (the Lucide
+  icons, the Noto Sans CJK fonts, the face template, the starter meshes, the environment maps, the plugin runtime and
+  the Python runtime were missing). The Android app now carries the licence and the full notices inside the app: the
+  About buttons open them offline.
+- **Third-party notices** (installed with the app): the notices file now holds the licence texts of the libraries
+  inside the bundled Python (OpenSSL, SQLite, expat, libffi, zlib, bzip2, xz, mpdecimal, libedit, ncurses, libuuid,
+  Berkeley DB), and `CRATE_NOTICES.md` beside it holds those of the Rust crates inside the plugin runtime. The logging
+  library's notice no longer carries another project's copyright line.
+
+### Fixed
+- The Android APK build no longer fails when Maven Central refuses the CI runner's dependency downloads (the 0.14.1
+  and 0.14.2 members' releases came out without APKs until the job was rerun): the Gradle dependencies are cached,
+  resolution is retried, and a release that still ends up without its APKs now stops the release script with an error.
+- Focus Detail files saved on Linux open on Windows and macOS too (every platform reads every detail file).
+- EXR files with damaged headers are rejected safely.
+- Polygon mode, Bevel with Faces picked bevelled every edge inside the selection (one side of a 4x4 cage box turned
+  into a waffle, all faces into a mess). It now bevels the selection's border only; a selection with no border (all
+  faces of a closed Part) bevels the sharp edges (over 30 degrees), so a gridded box rounds its 12 box edges. A smooth
+  Part with everything selected says there is no edge to round.
+- **A shape or modifier left latched from the stroke popup broke the Gizmo and the next Ctrl+Shift drag** (macOS
+  report, artist-qa): after Cut Line (or Select, Mask, Smooth) was latched from the stroke popup, switching to the
+  Gizmo left it on, so a drag on a handle moved nothing and on release cut the Part. Choosing the Gizmo (any mode) or
+  another tool that takes the drags now ends the latch, and a handle drag never cuts, selects or masks. One Esc ends a
+  latch even while it closes the popup (G or a click beside it closes the popup and keeps the latch), and with a Cut
+  Polyline latched one Esc drops its points and ends the latch (Enter only finishes the polyline). A Cut Line used
+  through the popup no longer stays on the Ctrl+Shift drag: ending the latch brings back the shape the Visibility and
+  Cut panels had, Select Rectangle at first, and a shape picked on a panel meanwhile stays.
+- **A latched shape could not be switched off** (macOS report, all systems): after Cut Line, Lasso or Rectangle (Mask,
+  Select or Cut) was picked in the stroke popup, plain drags kept using it, and the tool panel's shape buttons only
+  changed the shape and never ended it. Esc now ends a latch (Smooth, Mask, Select or a shape), the panel button of
+  the latched shape ends it, and a label stays in the corner of the canvas while one is on.
+- **Remove Hidden** (Tool > Visibility) and some 45 other controls (Show all, Invert visible, Delete masked, the Face
+  Groups buttons, the Masking sliders, the Parts buttons, Fill, Cavity, the colour picker, the LOD and Unreal export
+  controls, Autosave, the hint switches and more) could not be added to a shelf or My Panel. They can now; a shelf
+  copy of Remove Hidden does the same as the button, undo included. A UI test (`shelf_every_control`) now opens every
+  palette and fails on any control that cannot be added, so a new one cannot slip through; the few left out on purpose
+  (lists, text boxes, presets, menu rows) are listed with their reasons.
+- Holding **Alt** and clicking a text box in a palette (for example Tool > Selection Sets > Set name) closed the app
+  when Alt was let go; the box now just closes.
+- **A Threads setting above 16 capped at a stale count** (#184, thanks @HG4Science): the computer's thread count saved
+  in the hardware profile was trusted over the live one, so a profile written while the app was limited (a restricted
+  start, a container, a copied profile) held **Preferences > Performance > Threads** at that count for good. The count
+  is now read again at every start, and on Windows it covers every processor group.
+- **Voxel Remesh: vertex paint edges came out in blocks** when the new surface is denser than the old one, because
+  each new vertex copied the colour of the nearest old vertex. When the new surface has more triangles than the old
+  one, each new vertex now takes the colour at the closest point of the old surface, interpolated across its triangle
+  (a denser Part keeps the nearest-vertex copy, which needs no extra memory). When the result has fewer vertices than
+  the Part had, the status line says that paint finer than the new vertices is softened and that a higher Resolution
+  keeps it. Reported by a member.
+
+## [0.14.2] - 2026-11-26
+
+### Added
+- **`sculptforge --version`** prints the version and exits; a developer's build adds the commit it was built at
+  ("0.13.14 dev 1a2b3c4").
+- **Touch way to add shelf and My Panel items**: hold a finger or the pen still on any control, button or section
+  title for half a second (a ring shows it took) and, as it lifts, a one-level menu offers **Add to My Panel** and the
+  four shelves; the item lands where an Alt-drop at the end would put it. A mouse's right-click opens the same menu on
+  a control with no menu of its own. A slider held this way does not move, and a quick tap on one still sets it.
+- **Stop at mesh depth** (Brush > Edit recipe, pinching carve brushes; Classic shows it with Show newer menu rows): on
+  by default; untick it to cut on, as before. With Dynamic on the groove keeps deepening (it adds the triangles it
+  needs) and only its pinch stops.
+
+### Changed
+- A developer's build shows the commit it was compiled at, not the one it was configured at, so an incremental rebuild
+  after a commit no longer shows the previous commit in the title bar.
+- **Release tooling**: a release's staging holds `main` until its promote has finished, so site pushes and the merge
+  queue cannot move it between the two; the merge queue judges a CI run only once it has finished, and retries a watch
+  that errors mid-run instead of reading it as red.
+- **Navigation bindings**: while a hold key is bound, the status bar keeps the HOLD TO ORBIT, PAN or ZOOM label's
+  place free when the bar is wide enough, so no item moves when the key goes down; in a narrower bar the label shows
+  in place of the status text while the key is held. No item ever moves or drops.
+- `SF_STROKE_LOG=1` (start SculptForge with it set) now gives each stroke batch, commit and stroke end the time it
+  happened (and on Linux the CPU core it ran on), and marks the batches that run after the pen lifts (catch-up,
+  finalize). On Linux with a CPU that has efficiency cores, a slow release then shows whether its last batches ran on
+  one.
+
+### Fixed
+- Pinching carve brushes (Crease Line, Engrave, Fold Valley, Panel Groove, Scratches, Check Split, Board Gap): ten
+  up-and-down passes over one line, with Mirror X on or off and Contact facing on or off, left serrated, sawtooth
+  walls inside the groove (its walls squeezed past the mesh's own triangle rows). The groove now stops deepening and
+  tightening at about a brush radius and a quarter under its rim, and a stroke on the mirror plane is one dab instead
+  of two done one after the other. The first passes dig as before.
+- Dynamic topology no longer erases a Part's painted texture. The remesh runs exactly as on a Part without UVs;
+  afterwards every triangle it changed takes its UVs from the surface as it was before the dab (closest point, one
+  chart per triangle, drawn in where it would sample outside the painted area), so the paint stays in place, no white
+  specks appear where big brushes simplify a painted head, and Undo restores the UVs exactly.
+- **Group visible / Ctrl+W**: after hiding part of an ungrouped mesh, Group from Mask with nothing masked now makes
+  the visible part its own face group. It kept group 0, the same group the hidden faces have, so nothing changed. A
+  fully visible mesh and an already grouped mesh behave as before.
+- **A modifier key held down after the system took its release** (macOS first, also Windows): when a native menu or
+  another window took the key-up of Shift, Ctrl/Cmd or Alt, the app kept it held. The held keys are now compared with
+  the system's own state every frame while one is down and when the window gains or loses focus; a key the system says
+  is up is released. Linux has no system query: the window system already tells SDL.
+- **macOS: Cmd+W also asked to close the window, Cmd+H also hid the app.** SDL's menu bound Close (Cmd+W), Minimize
+  (Cmd+M) and Hide (Cmd+H) and ran them after the app had used the key (Cmd is Ctrl here): Group from Mask also opened
+  the save and quit prompt, View Mask also hid SculptForge. The menu items stay, without those keys.
+- **The surface lagging a second or two behind the brush on a dense Micro level** (#184, thanks @HG4Science): each dab
+  re-shaded every patch within reach of the brush, not just the ones it changed. With an alpha (whose square reaches
+  well past what it moves) that was more than twice the work, and the shading fell behind the stroke. A dab now
+  re-shades only what it changed and the patches next to it.
+- **A stroke on a Micro level showing only when released** (#184, thanks @HG4Science): on a level that isn't streamed
+  (Micro 3 on a 2.6M base, for one), each frame shaded fewer patches than its dabs changed, and the surface behind the
+  brush kept its old shading until you let go. On computers at the High or Extreme hardware tier every frame now
+  shades what it changed, so the stroke shows as you draw. On the Essential and Standard tiers that cost a fifth to a
+  third of the stroke's frame rate, so there the shading still follows the stroke and catches up when you release,
+  with the smaller per-dab shading above.
+
+## [0.14.1] - 2026-11-25
+
+### Added
+- **Tool > Cloth**: the Cloth brush's settings (mode, fabric, gravity, reach, steps, soft body, collisions) and Drape
+  (fabric, units per metre, pins, Simulate) in one section with a line on what each part does. Brush > Cloth and Tool
+  > Drape get a **Cloth settings...** link to it; the controls are the same ones, so all three agree. In the Classic
+  layout it is a newer row: on with **Show newer menu rows**. Requested by Hameron. **Wind for Drape** (Tool > Drape
+  and Tool > Cloth): a wind speed in m/s, where it blows toward (a heading, or **From view**), its lift and **Gusts**;
+  the wind pushes on the cloth's face and skims along its edge, and all of it can change while the simulation runs. In
+  gusts the cloth ripples on until Keep. The cloth_drape command takes wind, heading, lift and gusts. Requested by
+  members.
+- **One-click update on macOS** (update banner > **Update**): the Mac app downloads the release's disk image from
+  SculptForge's GitHub releases to `~/Library/Caches/SculptForge/updates`, checks the download arrived intact (its
+  checksum must match the release's checksum list), copies the app out of it beside the current one, runs macOS's code
+  signature check (`codesign --verify --deep --strict`), and swaps the bundles in one step on **Restart now** (or at
+  quit with **Later**). The old bundle is kept as `SculptForge.app.old` until the new version has started once, and
+  put back when it doesn't start. No administrator password is ever asked for. Homebrew installs keep their `brew
+  upgrade` line. `SF_UPDATE_DRY_RUN=1` runs every check and replaces nothing. The in-app swap is offered on a Mac only
+  once the update feed says so (`"self_update": {"macos": true}` in latest.json; anything else keeps the Download
+  link): it is switched on for everyone after the first swap has been tested on a real Mac against a public release.
+- **My Panel**: single controls (Edit > My Panel; requested by Hameron and ebarranco on Discord). Hold Alt and drag a
+  slider, checkbox, choice or readout from any palette into My Panel, Classic or Streamlined setup: it is the
+  palette's own control, live, so a change in My Panel is a change everywhere. Alt+drag to reorder, drag out or
+  right-click to remove, saved with the layout. A control its palette shows only sometimes (the Levels line of a Part
+  without levels) shows as its dim name until it is back. While Alt is held a slider is picked up, not changed. The
+  triangle count (Tool) and the Levels line (Tool > Geometry) can be pointed at with Ctrl for help, and dragged, like
+  any control. The floating My Panel (its key) is now as tall as what it holds, up to 70 % of the view, instead of a
+  fixed tall window.
+- **Navigation bindings** (Edit > Preferences > Navigation): one place for the camera's bindings, for left-handed and
+  tablet users who navigate from the hand on the keyboard. **Hold to orbit**, **Hold to pan** and **Hold to zoom** are
+  actions with no key by default: give one a key (there, in Hotkeys, or Ctrl+Alt+click) and, while it is held, a drag
+  anywhere on the canvas with any mouse button or the pen's tip is that camera move and never a stroke; the drag goes
+  on to the button's release. Each move can also take a drag gesture of its own (Left, Middle or Right with Ctrl,
+  Shift or Alt), checked before the key style's gestures; the left button needs a modifier. The panel lists the view
+  keys (Frame, Reset view, the orbit, pan and zoom step keys) and the pen's side buttons, where **Zoom view** joins
+  Rotate view and Pan view (Preferences > Tablet has it too). A hold key another action also has, two moves with the
+  same gesture, or a gesture the key style already uses show a warning naming the other meaning; **Navigation
+  defaults** puts all of it back. While a hold key is down a label (HOLD TO ORBIT, PAN or ZOOM) shows in the status
+  bar where Camera locked does, and the warning lines and gesture names are translated. Everything saves itself; every
+  key style's defaults are unchanged. Requested by Fenix and other members on Discord.
+- **Primitive settings** (Tool > Parts): a Part from **Append** (Sphere, Cube, Plane, Cylinder, Cone, Torus, Capsule,
+  the new **Pipe**, Icosphere, Quad Sphere) keeps its settings editable below the Parts list for as long as it is
+  still the generated mesh: Segments (cells or subdivisions for cubes, planes and spheres), Rings, Cap rings (0 = open
+  ends), Quad caps (an all-quad cap with no pole), Radius, a second radius (a cone's top, a torus's tube, a pipe's
+  inside), Height and Axis (Y, X or Z), plus Low-poly and Dense presets. Each change rebuilds the Part as one undo
+  step. Sculpting, remeshing or editing faces turns it into an ordinary mesh; undo brings the settings back, and
+  moving the whole Part with the Gizmo keeps them. Saved in projects. Appended primitives are unchanged by default;
+  the **Low-poly (Polygon mode)** switch at the top of the Append menu (a saved preference) gives 12-segment, 1-ring
+  cages with quad caps instead, the clean quads polygon modelling starts from. Commands: `part_append` takes
+  `low_poly=`, `segments=`, `rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`; `part_primitive`
+  changes them later. In the Classic layout the Primitive group shows with **Preferences > Interface > Show newer menu
+  rows** (Classic keeps its old rows unless asked). Requested by members.
+- **Solidify** (Tool > Parts > Extract, beside Make Shell): gives a flat, single-sided Part thickness in place: a copy
+  of the surface pushed along the normals becomes the back, a rim of quads joins the two along every open edge, and
+  the result is one closed mesh. Thickness is a fraction of the Part's size (negative grows in front; Centred puts
+  half each way). Face groups, UVs and paint stay on both sides; the rim gets a new face group. Pairs with Extract's
+  Thickness 0: extract the flat surface first, give it thickness later. Command: `solidify thickness= both=`. In the
+  Classic layout the rows show with **Preferences > Interface > Show newer menu rows**. Requested by members.
+- **Keep Face Groups** (Tool > Remesh, beside Keep Masked; off by default): Voxel Remesh carries the Part's face
+  groups onto the new surface. Each new polygon takes the group of the original surface nearest its centre, stray
+  polygons along a border take their neighbours' group, so borders stay hard lines (stepped at the voxel size). Quick
+  Remesh and Remesh after each stroke follow the checkbox; command `remesh keep_groups=true`. Requested by a Founding
+  Member.
+- **Refresh the topology under the brush**: with Quick Remesh on, hold <kbd>N</kbd> (the Quick Remesh drag key) and
+  drag on the model to remesh only the stretched triangles under the brush at the Part's detail (dynamic topology's
+  edge length when it is on, else the Part's own typical edge), as you drag, with no dialog. Edges are split and the
+  new points relaxed along the surface; nothing is moved and nothing finer is coarsened. Masks, hidden faces, face
+  group borders and symmetry are respected as in dynamic topology. One undo step per drag. On the background
+  <kbd>N</kbd> remeshes the whole Part as before. Requested by members (a Founding Member and Rand_gogh).
+- **Lights** (Material > Light > Lights, `lights` command): up to four directional lights on top of the material's
+  light or the PBR environment. Add a **Key** (warm, from the upper left; it casts the view's shadows), a **Fill**
+  (cool and soft, from the right) or a **Rim** (from behind, along the silhouette), then drag each one's direction on
+  its own pad (past the edge of the ball sends a light round the back), pick its colour and intensity, and tick which
+  one casts the shadows (Shadows & AO). In the PBR view they light the material channels with their roughness and
+  metallic; in the Lit Sphere and studio views they add to the material. None by default, so the view draws as before
+  until you add one; saved in the project. Requested by members.
+- **Shadow strength** (Material > Viewport Shading and Preferences > Display, under Shadows & AO): how dark the cast
+  shadows get, 1 being what they were, towards 2 they deepen to black; `view_shadows shadow_strength=`. Saved with the
+  preferences. Requested by a member.
+- **Shelves**: any control, any shelf (requested by members). Hold Alt and drag a checkbox, slider, choice, readout or
+  button from any palette onto the top, left, right or bottom shelf, Customize Shelves off or on, Classic or
+  Streamlined setup: a line shows where it lands, and it is the palette's own control, live, so a change on the shelf
+  is a change everywhere. While Alt is held a slider is picked up, not changed. On a side shelf a control takes the
+  column's width (a long label ends in "..."; drag the left shelf's inner edge wider); on the top or bottom shelf it
+  is as wide as it is in its palette, centred in the row. Ctrl+Alt in Customize Shelves moves it along or between
+  shelves and off them, as for every item; right-click > Remove from shelf; saved with the layout. A control its
+  palette shows only sometimes is hidden on the shelf until it is back (shown dim in Customize Shelves so it can be
+  removed). The same drag puts it into My Panel, and an entry dragged out of My Panel onto a shelf moves there.
+- **UI scale below 100%** (**Edit > Preferences > Interface > UI scale**): the setting is a slider from **70%** to
+  **300%** in 5% steps (double-click it to type a value), applied the moment you let it go, with an **Automatic** tick
+  that follows the monitor. Text and icons are built again at the chosen size, so they stay sharp (no shrunk bitmaps),
+  and below 100% buttons and sliders keep a little more room around their text than the text loses, so they stay easy
+  to hit with a mouse or a pen. The size is remembered per monitor: a laptop screen and a 4K monitor each keep their
+  own. Requested for a Retina display whose system scaling made the interface too large.
+- **Floor grid at Y=0** (View > Display and Tool > Viewport Look, next to Floor grid; requested by members): the floor
+  grid stays at world height zero instead of following the lowest point of the visible Parts, a fixed reference while
+  you move Parts up and down or work on a base. Off by default (the grid follows the model, as before); saved in the
+  preferences. In the Classic layout the row shows with Edit > Preferences > Interface > Show newer menu rows (the
+  command palette reaches it either way; once on, the row stays).
+- **Centre view on the pointer** (#209, requested by members): Alt+middle click on the canvas (press and let go
+  without dragging) slides the point under the pointer to the middle of the view, keeping the zoom and the angle; the
+  view then orbits about that point. Over the background it centres on that spot. Works in every key style (an
+  Alt+middle drag still pans, or orbits with Blender keys). The action can take a key in Preferences > Hotkeys and
+  then works wherever the pointer is over the view.
+- **Lights** (Material > Light > Lights): the added lights together add one light's worth of exposure. With one light
+  nothing changes (it is exactly what its Intensity says); with more, their colours are scaled so their intensities
+  sum to the strongest light's own intensity (at least 1), so Key + Fill + Rim at their starting values look balanced
+  instead of washing the model out. A deliberately bright single light stays bright. Requested by members.
+
+### Changed
+- **Show SculptForge on Discord** (Preferences > Integrations, off by default): the status shows SculptForge, its
+  icon, the elapsed time and one of three fixed words, Sculpting, Painting (the Paint brush in hand) or Idle (nothing
+  done for five minutes). The "Show the monthly challenge" and "Show the file name" options are gone: nothing typed
+  and nothing from the scene is sent any more, and the preferences spell out what is shared. If you had one of them
+  on, Preferences > Integrations tells you once; your on/off choice is kept.
+- **Material > Light**: dragging past the edge of the light's ball now takes the light round the back of the model
+  (shown as a ring), where it only used to stop at the edge.
+- **Duplicate** numbers the copies (Discord ask): `Head` gives `Head.01`, then `Head.02`; duplicating a copy counts on
+  from the same name (`Head.03`), the lowest free number first. Before: `Head copy`, `Head copy copy`.
+- Nothing a user sees: the UI test for the view after Undo while a stroke is still finishing no longer fails now and
+  then on slow machines. It asked whether the view was within half of the undone stroke's difference from the saved
+  view, but a stroke running shades the whole model a little differently; it now asks whether the view is nearer the
+  saved view than the undone stroke's (`mark_view other`, `view_nearer_mark` in the UI test harness); with the undone
+  stroke still showing it reads about -0.11 and the test fails.
+- Release tooling: the guide check (What's New tagline, links, images) runs before the version bump instead of an hour
+  into the stage, and T0 stops a branch that changes the brush gallery's files until the public gallery repository has
+  the same change.
+- **Trim**: Intensity and pen pressure now scale all the way down: Intensity 1 or a light pen stroke is a light touch.
+  With a mouse, or at full pressure, Intensity 50 and above is unchanged.
+
+### Fixed
+- **Android**: on graphics chips with a small buffer limit (some Mali phones and tablets), a model with more than
+  about 65,000 triangles no longer disappears, with or without a texture.
+- **Clay** along the lip of a deep slot or a squeezed band built vertical ribs after a few passes: a wall that leans
+  away from the brush plane was pulled toward the dab, so the brush weighed it more with every dab (a runaway at the
+  edge of its reach). The brush now weighs such a vertex by where the stroke found it. Ordinary Clay strokes are
+  unchanged.
+- **Contact facing** with Trim: in a narrow gap the brush could start measuring from the wall across it once the
+  stroke's own cut had lowered the surface under the cursor, and cut that wall.
+- **Dynamic + Smooth leaves a hair-thin filament** (#238, reported by @nino3thd): a strand whose cross-section had
+  shrunk to a hair kept its long edges, which Dynamic never collapses, and smoothing a straight line of vertices moves
+  nothing, so it stood out of the surface after any number of Smooth strokes (16 strokes: 650 sliver triangles still
+  out). Smooth strokes with Dynamic on now merge away a vertex whose every triangle is a needle (height under 5% of
+  the Detail's edge length), a strand at a time from its end; a solid form, a Part with even triangles, and Smooth
+  without Dynamic are untouched.
+- **Intensity** typed in the **U** and **I** pop-ups with a decimal comma (0,5, as Spanish and many European users
+  type it) was read as 0; the comma is now a decimal point, like the point. A second separator is ignored.
+- **MCP `checkpoint_restore`**: a checkpoint made at the very start of the history, after the undo memory budget had
+  dropped the oldest steps, still reported success and left the scene on whatever the trimmed history started from.
+  The history now remembers where it was trimmed, so such a checkpoint is refused up front, while a checkpoint exactly
+  at the trimmed edge still restores. The scene check behind it now also covers selection sets, paint layers, UV seams
+  and pins, quad pairs, Part folders, reference images and splats, so a restore that would end somewhere else says
+  "could not be restored exactly" and changes nothing. Opening a saved history now gives its steps new numbers and
+  counts as a new history, so checkpoints made before it are refused instead of pointing into it. Reported and
+  reproduced by SurrealByDesign.
+- **AI tools (live mode)**: the tool list a paired AI tool gets no longer offers `batch` and the `checkpoint_*`
+  tools, which only work in the headless server and answered "Unknown tool" when called; the list now matches what a
+  live session can call. Reported by SurrealByDesign.
+- **Android**: on graphics chips with a small buffer limit (some Mali phones and tablets), a Micro level on a mesh of
+  more than about 33,000 triangles now draws and takes strokes.
+- **Stencil** (Sculpt > Alpha): strokes outside the Stencil's image did nothing, which read as a broken brush. Now
+  they work as if there were no Stencil, and the image weighs only where it covers the model. New option **Outside the
+  image: Sculpt | Block** (Sculpt is the default, in Classic too); Block keeps the old behaviour. Past the image's
+  edge the Stencil fades out over a short distance, so a stroke across a dark border leaves no wall. Tiled images are
+  unchanged. Reported by a member.
+- **Intensity** typed in the **U** and **I** pop-ups: 1 now means 1%, not 100% (full strength). A number is a
+  percentage (1, 30, 100); a number below 1 with a decimal point is still a fraction (0.5 is 50%, 0.05 is 5%).
+- **Voxel Remesh: creases came out stair-stepped** (#240). A crease about 1.5-3 voxels wide (wrinkles, eyelid and lip
+  lines, hard edges) came out serrated, or faded in patches along its length, because the surface was rebuilt from
+  samples a voxel apart. Voxel Remesh now moves the points along such a crease back onto the sculpt's own surface. On
+  a test sphere with creases 1.6 voxels wide at the default Resolution (200), the crease's depth varies 40% less along
+  its length, its sides are tilted half as far off (normal error 44 to 24 degrees) and its cross-section sits 41%
+  closer to the original; a cube's edges come out sharper. Smooth surfaces and fine bumps come out exactly as before,
+  there are no new self-intersections, and the remesh takes about 1% longer. Creases finer than that can't be held by
+  a remesh at that Resolution: when a remesh loses a good share of them, the status line says which Resolution keeps
+  them and about how many triangles it makes, first on the line (only when it fits the free memory, once per Part and
+  Resolution in a session, and not once you have raised the Resolution above the default); in the title bar, a status
+  message too long to show whole now shows it all on hover. Creases no remesh at that Resolution can hold (a closed
+  slit such as the lips, or a crease under a voxel wide) are left as before. Reported by @nino3thd.
+- Parts lying close together (a garment, Shell, Drape result or Duplicate 0.2-2% off the body) showed patches of each
+  other at rest, worst on thin curved forms: each Part's surface was drawn pushed back by its own slope (for the
+  wireframe's lines), more than the gap between them. Only the wireframe view still does that.
+
+### Security
+- **Show SculptForge on Discord** tries the Discord app again no sooner than 30 s after a failed or lost connection
+  (was 2 s), and switching it off ends its thread as well as clearing the status. Only fixed strings leave the app.
+
+## [0.14.0] - 2026-11-24
+
+### Added
+- **Guide: Polygon mode**: a chapter for Tool > Polygon (selecting points, edges and faces, moving the selection,
+  Extrude, Inset, Bevel, Edge loops, Span, block out then sculpt).
+- **Generate 3D > Result**: one clear choice for what the picked candidate becomes. **Sculpting base: moderate
+  density, clean quads** (the default) remeshes the pick at once (Voxel Remesh, then Quad Remesh, about 32768 quads
+  with one subdivision level) and keeps the model as generated hidden as the Reference for Project Detail;
+  **Reference: high fidelity** keeps the pick exactly as generated. The remesh knobs (Then Quad Remesh, Resolution,
+  Keep a high-detail copy) moved under **Advanced**; **Use as sculpting base** remains to do it again after Undo or
+  for a pick made as a reference. Existing services only; nothing new is sent anywhere.
+- **AI provenance tag**: a Part made by Generate 3D (or `image_to_3d` / `text_to_3d`) records the public provider
+  (Hugging Face, fal.ai, Meshy, Hyper3D, Tripo, ComfyUI, your generator command), the model when it is a built-in
+  choice, the local date, the SculptForge version and the pass (generated, sculpting base, reference); never a host,
+  URL, path, workflow or key name. It shows in the Parts list tooltip and `scene_overview`, follows Duplicate, Split
+  and linked copies, is saved in projects (`ai_provenance`, an optional per-Part key older versions ignore) and kept
+  on export where the format has a place for it: glTF node `extras.sculptforge_ai`, USD prim `customData`
+  (`sculptforge_ai`), an OBJ comment under the object line. FBX, PLY and STL have no place for it. Nothing in the tag
+  leaves your computer on its own.
+- **Standalone curves, part 2** (Tool > Tube): **Draw > Points** adds a point per click to the curve or tube being
+  built (Enter, Next line or Draw Tube off ends the line; `tube_add_point`). **Line: Smooth / Straight** switches a
+  curve or tube between a smooth curve through its points and a polyline with sharp corners, keeping the points
+  (`tube_set straight=true`; Resample, Tube from curve and Repeat along curve follow it). **Shift+click** selects
+  several points (Delete Point removes them all; `tube_delete_point indices=`). The **Transform gizmo** (W / E / R)
+  moves, turns and scales the selected points, or the whole curve, re-sweeping the tube live, one undo step per drag
+  (before, it moved the mesh and the points could no longer be edited). **Snap points to surface** puts the selected
+  points on the nearest other Part (`tube_snap_points`), and with Snap to surfaces on a curve's dragged point lands on
+  the model under it. Requested by Hameron and GABO.
+- **Orientation widget** (Draw > Camera > Corner gizmo > Orientation): the world axes through a ball of dark glass in
+  the corner of the canvas, a dot at each of the six ends (X red, Y green, Z blue; no letters), the dot under the
+  pointer lit in the accent and its side named under the disc. Click a dot to look from that side (orthographic, as
+  the numpad views; the dot facing you again shows the opposite side) with a short eased move (none with Preferences >
+  Interface > Reduce motion); drag it to orbit; double-click to frame the model. The SculptForge layout shows it by
+  default, the Classic layout keeps the X / Y / Z axes; **Corner gizmo** picks either or hides the corner, and
+  **Position** puts it at the top left (as before) or the top right. Saved in the preferences. Requested by members.
+- **Polygon mode** (Tool > Polygon): the foundation for polygon modelling. Turn a Part into a cage (plain meshes up to
+  2 million triangles; Parts with subdivision or Micro levels are told what to do first), pick Points, Edges or Faces
+  and select them on the model (click, Shift adds, Ctrl removes, drag a box; double-click an edge for its loop, a face
+  for its face group; Grow, Shrink, All, None, Invert, Loop, Ring, By Group), see the selection drawn over the model
+  (the Part shows its wireframe and flat faces while the mode is on, its own shading comes back after), move it with
+  the Transform gizmo (W / E / R) as one undo step, and run operations on it from the panel, each one undo step:
+  Delete and Flip ship with the mode, the modelling operations (Extrude, Inset, Bevel, Edge loop, Span) plug into the
+  same registry. **Extrude**: the selected faces move out along their normals (in, with a negative Distance) and get
+  quad side walls in a face group of their own, as one connected region or face by face (Individual) with a groove
+  between neighbours; Even thickness moves every face the full distance where the selection bends, Keep shape moves a
+  region along one direction, Inset narrows the cap first; in Edges, selected open border edges extrude into a strip
+  that extends the surface (or stands on it). The slider shows a live preview. **Span** joins two edge loops or two
+  face selections with new faces: two open borders get a band of quads (Segments adds rings across, Twist turns the
+  pairing, Reverse for a piece wound inside out), faces on two sides are removed and their openings joined (a tunnel
+  through a block, a handle between two shells), and one whole border loop is closed across its width. Borders of
+  different lengths pair by distance along each, with the odd triangles spread evenly; the band is a face group of its
+  own and stays selected afterwards. **Edge loop**: new loops of edges across the ring of quads through the selected
+  edge (or every ring the selected edges are on), Loops per ring evenly spaced, Position across the quads with a live
+  preview; the loop runs round the model or stops at a border, a triangle (split in two) or a quad it already crossed,
+  keeps face groups, UVs, seams, creases, paint and mask, and the new loops stay selected. **Bevel**: selected edges
+  (or the edges of selected faces) become a strip of 1 to 12 faces across, shaped by a profile (flat chamfer, round,
+  square-ish or concave); edges meeting at a vertex join in a mitre or a rounded corner (a box corner becomes a sphere
+  piece), a bevel ending at a face cuts that face's corner round, and two bevels running through a vertex join into
+  one strip. Selected points are cut off instead, flat or as a rounded cap. The width is a share of the Part's size
+  and is held back so no two cuts meet (Limit width). Faces keep their groups, UVs, mask and paint; the bevel faces
+  get a face group of their own. Open and non-manifold edges are left alone and counted. **Inset**: shrinks the
+  selected faces inward by a Thickness and moves them in or out by a Depth (the Thickness as a share of the most the
+  selected faces can take, so a short drag is a clear inset on a Part of any density and the end of the slider is as
+  deep as it goes; the Depth as a fraction of the Part's size; a slider drag previews the result), the selection as
+  one shape or Each face by itself. The rim of quads between the old border and the new one keeps the faces' groups
+  (or joins one new Rim group), UVs stay continuous, creases and UV seams stay on the old edge, and the thickness is
+  held a fifth short of the point where the inner faces would meet, so an inset is never a fan of slivers. Commands:
+  `poly_mode`, `poly_select`, `poly_op`, and `transform selection=true` (`edge_loop` and `edge_select op=ring` do the
+  same from Edges mode for scripts). Nothing changes for sculpting: the mode is off until you turn it on. Members' top
+  wish (#225 and the ideas threads).
+- **Split view** (View > Split view, Shift+V; #171, requested by members): a second live view of the same scene beside
+  or below the first. Each view has its own camera: Free turns like any view, Front / Right / Top hold that side
+  (orthographic; pan and zoom still work). The view under the pointer is the one you sculpt, orbit and frame in; the
+  other updates with every stroke. Drag the divider to share the canvas; the chip at a view's top right switches its
+  direction, swaps the views or goes back to one view. While a stroke runs or the view moves, the other view draws at
+  a lower resolution (half on the Essential tier) and comes back sharp when you stop. Off by default; saved with the
+  preferences.
+- **Remove Hidden** is an action: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> in the SculptForge key style
+  (Preferences > Hotkeys changes it; the Classic, Maya and Blender styles keep their keys as they were), in the
+  command palette, and as a Quick Menu button.
+- **Quick Menu** (right click on the canvas, or <kbd>Space</kbd>): a third row with Quick Remesh, Quad Remesh and
+  Remove Hidden, in the SculptForge layout (the Classic layout's menu is as it was).
+
+### Changed
+- UI test harness (tests/ui, the monkey): the monkey's way out frames the model (the Frame action) before the sculpt
+  check, so a sequence that mirrors, rotates or views the model off the canvas fails only for a latch, never for the
+  camera (ui_monkey seed 9 went red on every branch that added a checked toggle).
+- **Quick Remesh is on by default in the SculptForge layout**: <kbd>Shift</kbd>+<kbd>R</kbd>, and <kbd>N</kbd> held
+  while clicking or dragging on the background, remesh the active Part at the Voxel Remesh resolution in the
+  background without first ticking Tool > Remesh > Quick Remesh (the checkbox switches it). The Classic layout keeps
+  it off until you tick that box. Reported by a Founding Member: remeshing mid-sculpt took too many clicks, and a slow
+  remesh was cancelled instead.
+
+### Fixed
+- **MCP `checkpoint_restore`**: restoring a checkpoint whose steps were no longer in the undo history (dropped by the
+  undo memory budget, or replaced by a newer edit) returned an error but had already undone your current changes on
+  the way. The restore is now checked before any step is taken, and a restore that still ends off the checkpoint puts
+  the scene, the undo and redo steps and the active Part back as they were. The error reads "checkpoint no longer in
+  undo history" and says the scene was not changed. Reported by a member.
+- **Typing in a field**: while a text field has the keyboard (a slider's typed number, the command palette's search,
+  any text box), no shortcut runs. Ctrl+A selects the field's text instead of Mask All (one undo step), Ctrl+Z, Ctrl+Y
+  and plain letters stay in the field. It could happen when the key came right after the click that opened the field.
+
+## [0.13.14] - 2026-11-24
+
+### Added
+- **Scatter** (Tool > Scatter, the `scatter` command): copies of a built-in shape or another Part over the active Part
+  or only its masked area. Count, random size range, random turn and tilt, follow the surface or stay upright, lie
+  flat, height, seed. **Keep apart** relaxes the copies over the surface until none overlap or touch (Tight fit: their
+  boxes; off: a round space each), with a **Spacing** gap; copies with no room are left out and the status line says
+  how many. One joined Part (a face group per copy) or separate Parts; one undo step; changing a setting redoes the
+  last scatter in place.
+- "Brush cursor: a note appears under the cursor when Shift (or the Smooth brush) would seem to do nothing: \"Smooth
+  face group borders only\" when that Brush option is on for a mesh without face groups, and \"Shift smooths the
+  colour; Sculpt mode smooths the shape\" when Shift is held in Paint mode."
+- "The cursor on a very dense Micro level (the base mesh much coarser than the detail) tests only the part of each
+  triangle's detail grid the ray can reach: about 17% less pick time on the billion-triangle scene (picking was over
+  half of the main thread there); the surface found is the same, point for point."
+
+### Changed
+- **Stencil** (Sculpt > Alpha): a stroke that begins where the image is dark or off the model shows "Stencil on: only
+  its light parts (X removes it)", naming the X that removes it (Alpha > Stencil). Strokes stayed held back with no
+  sign why, which read as sculpting that had stopped.
+- **Paint > Material** (texture painting): the section now appears as soon as paint goes into a texture and lists
+  every material channel, the ones the texture does not have yet in grey. Ticking a greyed channel adds it to the
+  texture (the same undoable step as Material Channels in Tool > Texture Image) and makes the brush paint it; a
+  material swatch adds Roughness and Metallic in one click. Texture Image keeps the same ticks and stays the place to
+  turn a channel off. Requested by a member.
+- UI test harness (tests/ui, the monkey): unlatch closes the Community brushes and AI Brush windows, the monkey's way
+  out closes the floating windows (close_floating), and expect_sculpts reads the window over the stroke where the
+  stroke starts, so a slow runner can't flip the verdict either way (ui_monkey was red on the Actions runner only).
+
+### Fixed
+- **Android: the model vanished after Texture Image > New Texture on some Mali tablets.** The first textured draw is
+  now checked for a GL error: on one, the Part draws without its texture (status bar and Texture Image panel say so)
+  instead of not at all. The UV samplers of the textured shader always have a texture bound, and the log names the
+  call behind each GL error (start-up, mesh upload, texture upload, textured draw) and the driver's own message (debug
+  output, ES builds), so **Help > Copy log to clipboard** shows what failed.
+- "**Fill layer sliders jumping back**: letting go of a Mask effect slider (Noise Size and Contrast, Fill Value,
+  Levels, Blur, the generators) or a Fill layer's Roughness, Metallic or Height slider put the old value back, so the
+  effect never changed. The dragged value now stays, and Undo and Redo move between the old and new values. The same
+  fix covers the Opacity slider in a layer channel's right-click menu."
+- "**Extract > Make Shell**: with Edge Smooth above 0 the outline of a shell made from masked areas follows a smooth
+  line again. Before, the rim came out raised, ridged and jagged (spiky even with Edge Smooth turned up), most of all
+  around thin necks and tips of the mask."
+- "**Trim** on a thin Part (a shell, a wing, a cloth-thin sheet): the wall behind the one you trim stayed in the
+  brush's reach, so the plane ran through the middle of the wall and stroke after stroke sank the near side through
+  the far one, leaving holes. Over a thin sheet, Trim now takes its plane from the side facing you, leaves what faces
+  away (the inner face of a shell, an underside) alone, and stops a fraction of the brush size (2%) short of the wall
+  below, so a thin wall is thinned, never torn (front faces only on or off). On a solid form, a head with its nostrils
+  and lips, Trim is unchanged."
+- "**Trim** on the tapering edge of a thin wing or sheet (the brush bigger than the sheet is thick there): the skin
+  sank through the underside and left a sawtooth of spikes along the rim, with Front faces only on or off. Each point
+  now stops short of the wall straight down its own path, so the sheet is thinned, never torn through. On the wing in
+  the test session the largest point moved differently from before is 0.03 on a 2.8-long wing."
+
+### Known issues
+- Sculpting with Dynamic on a painted Part can still erase its texture; workaround: turn Dynamic off
+  on painted Parts or save first. Fixed in 0.14.2.
+
+## [0.13.13] - 2026-11-23
+
+### Added
+- "**Contact facing** (Sculpt > Brush, beside Connected only and View falloff; off at first): the falloff is measured
+  along the surface, so what a brush reaches only round a fold stays put, and surface turned away from the one under
+  the cursor fades past half of the **Facing angle** (180 at first). A stroke along the edge of a narrow slot no
+  longer moves the opposite wall (Standard, Clay, Smooth, Inflate: none of it, where it moved 82 to 100% as far as the
+  side under the cursor), while the rim follows smoothly; smooth forms move exactly as without it, and so do shallow
+  folds facing the way the surface under the cursor does (Clay over an eye or the lips smooths over them as before).
+  On plain meshes and Micro levels (the surface distance on the base mesh). Move and Grab still reach everything.
+  Saved with the preferences and the project; in Classic it shows with Show newer menu rows. Reported on Discord."
+
+### Changed
+- "**Tendril**: the brush is called Tendril everywhere inside the program too (code, tests, scripts). Brush settings,
+  shelves, radial menus, scripts and projects saved by older versions under its old name still load. The Forge Deck
+  guide pictures show the Tendril tile."
+- `SF_FRAME_LOG=100` (start SculptForge with it set) now also logs, for a streamed Micro level, where a slow frame's
+  Micro work went and how many tiles still wait for shading, to help find rare freezes.
+
+### Fixed
+- Windows: Preferences > Performance no longer promises bigger Focus Detail caches; Focus Detail streams on Linux and
+  macOS for now.
+- **Texture painting on Android GPUs with small texture buffers** (Mali, 65536 texels): a Part over about 21,800
+  triangles got no UVs on the GPU, so a new texture showed nothing and strokes left no paint, and the mesh was re-sent
+  to the GPU every frame. The UVs now go in a 2D texture past the limit, nothing is re-sent, a mesh past even that
+  says "this graphics chip can't show the texture" in the status bar and the Texture Image panel, and the log names
+  the GL call behind any error.
+- "**Brush thumbnails and alphas after picking a brush that carries its own alpha**: after you clicked a library or
+  pack brush with its own alpha (Hard Cut, Flat Plane, Engrave...), each plain brush you clicked next for the first
+  time (Clay, Clay Block, Sharp Crease, Inflate, Pinch...) took that alpha along, so its thumbnail turned into a
+  scrambled alpha preview and it really stroked with the alpha. A brush's own alpha now stays with it; a brush starts
+  plain. Brush-pack and library brushes (Clay Strip, Flat Plane, Hard Cut...) also keep the same thumbnail before and
+  after you pick them. If a brush still shows an alpha you did not pick, **Brush > Reset Brush to Default** puts the
+  shipped settings back."
+- Carving brushes that pull the surface toward the stroke (Engrave, Crease Line, Panel Groove and the others in the
+  Brush Lab packs) left a ruffled, sawtooth wall when one stroke went up and down the same line a few times (a
+  member's report): every pass pulled the walls closer until the triangles crossed. A vertex now slides toward the
+  stroke only so far in one stroke (about 0.15 of the brush radius, easing off from there), so more passes deepen the
+  groove without squeezing it. A line or two looks as before.
+- The title strip's readout ("Verts ... Part ... Layer ...") drew a Part or layer name in Chinese, Japanese or Korean
+  as a grey smudge at 12 px (the small face); with such text the readout now uses the regular face. Latin names are
+  unchanged, pixel for pixel.
+- **Focus Detail**: a scene opened from a `.sfdetail` file, or reopened from its project, drew its fine shading detail
+  (pores) only after the next stroke or edit when nothing else kept the viewport drawing; the viewport now keeps
+  drawing until the detail's shading is in. The detail itself was never lost: the project's `.sfdetail` copy holds
+  every tile (tested byte for byte).
+- **Focus Detail**: the script command `open` takes a `.sfdetail` file (it said "No faces found"), and File > Open
+  lists `.sfdetail` among the files it shows.
+- **Save As** into a folder that doesn't exist yet makes the folder (a project with a streamed detail file failed with
+  "Can't write ... .sfdetail.part"); a folder that can't be made says so.
+- **Undo, Redo and Move on a dense Micro level show patches of stale shading** (#184, thanks @HG4Science): since
+  0.13.10 their shading caught up over several frames, the way a long Clay stroke's does, so undone strokes and moved
+  areas kept their old shading for up to a few seconds. Undo, Redo and Move now show the new shading on the next
+  frame, on Windows and macOS levels as well as streamed ones; only a Clay-type stroke's own shading still catches up
+  within the per-frame budget.
+- "**Move** ignored **Front faces only** (a member's report): with View falloff on, a Move drag on a one-piece head
+  also pulled the back of it, and Connected only could not help there. Move now takes only the surface facing the
+  camera when Front faces only is on, on plain meshes and Micro levels alike (its pull eases off toward the silhouette
+  and toward any surface facing away, such as an ear's back, so the surface there bends instead of tearing); with it
+  off nothing changes. The guide's View falloff row says which to use."
+- Texture painting: Shift with the Paint brush (smooth) only softened Base Color, so a stroke painted with Roughness,
+  Metallic, Normal or Height ticked kept hard, streaky edges that Shift could not blend. It now smooths every channel
+  the brush paints (Paint > Material), on layers by their coverage; a Normal is turned into the neighbouring UV
+  island's tangent frame before it is blended and renormalised after.
+- **Freezes at the start and end of strokes on a dense streamed Micro level** (#184, thanks @HG4Science): letting go
+  of a stroke held the window for up to a second or more while its undo step was packed, the first Draw stroke on a
+  new Micro level froze for one to two seconds while every tile's shading was redone, and with Tool > Geometry open
+  every stroke re-counted Merge by Distance over the whole base mesh. The undo step is now packed in the background
+  (Undo right after still restores it exactly), the shading catches up tile by tile within the frame's budget, and
+  Merge by Distance counts again only when the base mesh changes.
+- After a long stroke on a streamed Micro level, the edited detail leaving memory no longer stalls the next frames for
+  seconds on lower-spec computers: it goes a little each frame (#184).
+- Big brushes on a high Micro level lag less: each dab no longer reads and writes the whole of every triangle it
+  touches, only the part under the brush (#184).
+- No pause in the middle of a long stroke on a streamed Micro level when the stroke grows the level's height range:
+  the work is spread over two frames (#184).
+
+### Security
+- Plugin sandbox runtime updated: wasmtime 50.0.2 to 51.0.0 (#235), which includes the fix for an upstream Windows
+  filesystem-sandbox escape in its WASI layer. SculptForge links no WASI and gives plugins no files, network or host
+  functions, so plugins could not reach it; plugin limits (memory, fuel, time) are unchanged.
+
+## [0.13.12] - 2026-11-22
+
+### Added
+- "**Clearer All-mode gizmo** (Transform > All): a ring within 15 degrees of edge-on (the front, side and top views)
+  is drawn faint and can't be picked, so a press on the bar takes the arrow or ball there; between 15 and 35 degrees
+  only the rim of the ring, past the arrow heads, picks; an arrow within 12 degrees of the view direction fades (a
+  hollow marker) and can't be picked. Rotate about an edge-on axis with the Rotate tool or turn the view a little.
+  Classic and Streamlined alike. Idea by Fenix on Discord."
+
+### Changed
+- "**Guide, Geometry**: the Remesh after each stroke text calls the brush by its own name, Tendril."
+- Release tooling: a missing standard `#include` that only the Ubuntu 22.04 packages build catches (they have no
+  precompiled headers) now fails the branch test run and CI first.
+- A UI-test check pins the Classic layout's defaults (menu rows, shelves, tray panels, colour cells, Interface
+  preferences), so a change that moves one fails the tests until it is made on purpose.
+- **Membership wording**: the Support help text, the Quick Tour, Preferences > Updates, the guide and the README say
+  members get "early builds, like SculptForge for Android today", no longer betas (member betas are paused). **Edit >
+  Preferences > Updates**: the update channel reads **Preview (early builds)** (was Preview (betas)), and its help
+  says plainly that it gets the same releases as Stable for now; your choice is kept. The Spanish, Chinese and
+  Japanese texts follow.
+- **Membership card**: the "Updated" moment and the yearly card say members get "early builds, like SculptForge for
+  Android today" and "early builds", no longer betas (member betas are paused).
+- File > Render with... (preview), Preferences > Scripts and Preferences > Render bridge (added after 0.13.0) are
+  hidden in the Classic layout until Preferences > Interface > Show newer menu rows is on, or until you set the
+  feature up (Python scripts enabled, a render helper chosen). They stay on in the SculptForge layout. The commands
+  and the command search are unchanged.
+- The Tool > Geometry Level slider applies a plain click at once, as before 0.13.7 (it waited about 0.35 s for a
+  possible double-click). A double-click still types a number: its first click has already switched, Esc leaves that
+  level.
+- Release tooling: the beta-path self-test runs on machines with a machine-wide push guard.
+- **Remesh after each stroke** (Tool > Remesh) tells you, once per Part and reason, when a stretching stroke is
+  skipped because the Part has subdivision levels, sculpt layers or a painted texture (a remesh would remove or redo
+  them), and names the key (Shift+R) that remeshes it anyway.
+
+### Fixed
+- **Palette Knife folded the surface where two strokes overlapped** (Fixes #198): a long knife stroke dragged its
+  vertices along with the clay, so the band along each side of the stroke was sheared into thin slivers (about four
+  times over on a stroke a brush and a half long), and the next stroke across them turned them over into dark creases.
+  The knife now carries the shape and leaves the vertices spread as they were: each dab flattens first, then drags,
+  and after the drag every vertex goes back to where the dab found it, on the dragged surface (where a very big brush
+  presses the surface flat against the way back, that dab moves the vertices with the clay as before). Six overlapping
+  strokes with X symmetry on a 1.3M-triangle sphere fold 0 triangles (2,343 folded and 860 turned inside out before)
+  and leave no slivers (up to 37,000 before); five stacked strokes with brushes up to most of the sphere's front (Size
+  200) fold none either, with far fewer slivers (8,000 against 278,000 at the largest); the dragging-brush close-up
+  session goes from 607 folded triangles to 0. Where a stroke runs near the mirror plane the two halves' drags now
+  blend instead of adding up (they used to drag the clay between them twice as far), and the halves match to about
+  half an edge (about 39 edges apart before). A drag alone carries the surface where it did before (within a tenth of
+  an edge); with its flattening the knife's ridges stand a little higher than before (5.8 against 4.4 edges on the
+  test strokes), as the old vertices bunched ahead of the tip had pulled its plane down. Palette Knife strokes cost
+  more to compute so they never fold: about 1.7 times as much, and at normal sizes its frames stay under about 14 ms
+  on the floor tier (8 to 9 ms before; at Size 200 about 90 ms against 75 ms); other brushes are unchanged. Vertex
+  paint under the knife now stays where it is instead of being smeared along. Tendril is tracked in #204.
+- **Forge Spheres**: a click that only selects a sphere in Move or Scale mode no longer adds an empty undo step, so
+  Ctrl+Z after a few clicks takes back the last real edit instead of nothing.
+- **Gizmo slow on dense Parts**: grabbing and dragging a Gizmo handle on a 5M triangle Part took 20-90 ms per frame
+  (balls, which scale along one axis, worst), against about 1 ms now. Every drag frame no longer walks the whole mesh
+  for its bounds, an axis scale is drawn by one matrix like a move, a turn or an even scale (its shading corrected,
+  the surface after the release is exactly what it was), and the press does its setup in parallel.
+- Nudge and Layer with **View falloff** (Brush palette) also moved the far side of the model, which showed after
+  orbiting (a member's report): like Standard, Inflate, Crease and Pinch (0.13.11), they leave what lies more than 3
+  brush radii behind the cursor along the view, fading in from 1.5. A thin part (an ear, a horn) is still reached
+  through. Move and Grab are unchanged.
+- Texture painting: Alt/Option-erase on the Base now also resets metallic, roughness and the other material channels,
+  so no metal stays under the white. A plain colour picked after a material swatch (Gold, Bare metal...) is plain
+  paint again instead of metal, and the metal swatches' tooltip says metal looks dark in a dark environment.
+- **Tendril** with Dynamic on pulled flat, folded sheets out of a coarse Part (reported by Tpqz_ on Discord): the
+  pinch that tapers the horn closed it to a thread thinner than the triangles Dynamic adds, which then folded. The
+  horn now tapers but never below about two triangle edges across, so it stays round (min/max width of its
+  cross-sections 0.9 on average and never under 0.6, at most 2 folded triangles; before as low as 0.08 and 250-460
+  folded). With **View falloff** on, Tendril also leaves the surface deeper than about 1.5 brush radii behind the tip
+  alone, as the other brushes do (#229), so a pull no longer drags front and back together into a sheet. Keys and
+  settings are unchanged.
+
+## [0.13.11] - 2026-11-21
+
+### Added
+- **Forge Spheres**: hold **Shift** while moving a sphere to swing it around its parent with the link keeping its
+  length; **Snap to Surface** (Tool > Forge Spheres) puts a moved sphere's centre on the surface of the sphere under
+  the pointer; **Move Branch** (Tool > Forge Spheres) carries everything growing from a moved sphere along, keeping
+  its shape.
+- **Membership card, yearly first**: the Member plan on the membership card now opens on $48 / year ("$4 a month,
+  billed yearly") and its button opens the yearly checkout; "or $5 a month" below it opens the monthly one. Same in
+  the Classic and Streamlined setups.
+
+### Changed
+- Release tooling: every release now updates the winget package (installer link, checksum, release date) for the
+  Windows Package Manager; the manifests live in `packaging/winget/`.
+- **Forge Spheres**: moving a sphere follows the pointer smoothly on any armature size (the pointer's moves are taken
+  once a frame and only the moved spheres and their links are redrawn, instead of the whole armature on every move); a
+  moved sphere keeps its depth in the view; Draw's resize band is a thin rim (none on spheres drawn small), so most of
+  a sphere moves it. Reported in a public review.
+- **Bake** (Tool > Bake, `bake`): when more than 0.5% of the texels found no surface because the search distance was
+  too short, the panel, the status line and the command's output say how much of the map missed and which Front / Rear
+  reach the high-poly for those texels, and **Bake Again with Suggested Distance** bakes again with them. The panel
+  shows the distance Auto measured, and the guide's Baking chapter names the trap.
+- Release tooling: the ci-status and winget self-tests no longer flake when a pipe closes early.
+- The Python wheel builds stop at about twice their normal time instead of two hours, and their tests print where a
+  test hangs.
+- **Membership card**: the Member card's first perk now reads "Early builds, like SculptForge for Android today".
+- Release tooling: the release-script self-tests run on Linux only.
+- Help > Benchmark: stroke phases also report `lag_on_model_ms` / `lag_on_model_px` (the lag over frames whose newest
+  dab reached the surface) and `dabs_off_model`; the stroke path is fitted to the model on screen (at most 2% of it
+  off the model, at the same pointer speed), and each dab's lag is matched to its own lap of the path. Small-brush lag
+  is now measured on the surface; earlier results read low where the path left the model (#184).
+- The benchmark results list shows only on-model lag, and none for results from builds without the off-model count
+  (#184).
+
+### Fixed
+- With **View falloff** on (Brush palette), Standard, Inflate, Crease, Pinch, Sharp Crease and Brush Lab recipes that
+  build along the surface also dented the far side of the model, which showed after orbiting round it. These brushes
+  now leave what lies far behind the surface under the cursor (more than three brush widths, fading out smoothly), so
+  the far side stays; Move and the grab brushes still carry everything inside the brush circle, through the model,
+  which is what View falloff is for; its tooltip says so in every language (Fixes #229).
+- **Inflate and deflate (Sub or Alt) on coarse, long-quad meshes** (a thin Tube): the check for a packed grid took a
+  tube's end cap ring and its long quads for one, so a brush wider than the tube moved the whole area along one normal
+  (bulbs when inflating, barely any thinning when deflating); it now needs a real packed cluster (at least 32 vertices
+  well under the surface's own edge length).
+- Sculpting a Part that sits inside another (an eyeball inside a head): a press that lands on the Part around it only
+  turned the view, with no word why, so the pen seemed unable to sculpt. The status line now names the Part in front
+  (Alt+Q selects it; Solo or X-Ray shows the active one). Frame Part also says when the camera is inside another Part,
+  whose inner wall then fills the view.
+- **View skipped while rotating or panning with the pen's side buttons** (#216): on a compositor that turns the pen's
+  side buttons into right / middle clicks (KDE on Wayland), the view moved only when the compositor's pointer
+  reported, so it waited and then jumped. A side-button drag begun while the pen is sending samples now follows the
+  pen alone for its whole length.
+- **Voxel Remesh and other memory checks on a Mac under Rosetta**: the free memory was counted in 4 KiB pages instead
+  of the host's 16 KiB, so it read four times too low and a modest Voxel Remesh was refused as "needs swap". The
+  Python package's macOS test no longer waits for ever when a remesh is refused.
+- Holding Shift with the Paint brush (Sculpt off) on a Part that paints into a texture smoothed the shape and dented
+  it. Shift now only ever smooths colour with the Paint brush, on every Part; on a texture Part it blends the texels
+  under the brush toward the texels around them (about a mesh triangle's width, so a stroke smears as far as it does
+  on vertex colours, and across UV seams as if the surface were one piece), with Smooth's Intensity, mask, symmetry,
+  falloff and the active layer, one undo step per stroke. With a sculpt brush (Paint off) Shift still smooths the
+  shape. Reported by a member.
+- The stroke popup's Sub / Smooth / Mask / Select tiles showed the default style's keys (Alt, Shift, Ctrl, Ctrl+Shift)
+  in every input style; they now show the keys of the style set in Preferences > Input (Fixes #233). Reported by
+  @Velisariy.
+- **File > Save Visible Parts As...** no longer drops the scene's view and material settings (PBR or Lit Sphere
+  shading, environment, exposure, the Lit Sphere in use, colour tinting, camera and saved views); the copy opened with
+  the ones from the last full save, so shiny and metal materials looked plain.
+
+## [0.13.10] - 2026-11-20
+
+### Added
+- **Creature Skin** brush pack and alphas (gh#228): Elephant Hide, Hide Folds, Dinosaur Hide, Snake Scales, Overlap
+  Scales, Pebble Scales, Scute Plates, Pores Fine, Pores Clustered, Pores Stretched, Nose Pores Open, Nose Pores
+  Dense, Nose Pores Furrowed, Skin Crosshatch, Skin Fine Lines and Skin Micro Grain. Each alpha is 2048 x 2048, made
+  in code by SculptForge the first time a brush uses it (no image files), and repeats without a seam (Alpha > Tile).
+  The brushes are tuned for micro levels: scales and plates step whole rows per dab, pores and grain turn each dab.
+  Requested by @RodTDai.
+- Alpha images: **OpenEXR** (half or float, any compression) and **16-bit PNG** load at full precision, with no 8-bit
+  step, up to 2048 pixels a side (was 512); an EXR outside 0 to 1 is stretched to its own range. The Alphas folder and
+  alpha pools take .exr too.
+- **Sculpt layers survive a round trip.** Blender shape keys sent with the add-on arrive as sculpt layers (name, value
+  and order kept, offsets placed by the object's transform) and return as shape keys; glTF morph targets, FBX blend
+  shapes and USD blend shapes already opened as layers, and a SculptForge export now opens with the same layers, in
+  the same order, with the same weights and offsets within 1e-5 (tested for each format, the 52 ARKit names included).
+- **MCP progress and cancel** (stdio server): a call with `_meta.progressToken` gets `notifications/progress` (at most
+  10 a second) from remesh, subdivide, decimate, export_lods, image_to_3d and text_to_3d, and from each command of a
+  batch; `notifications/cancelled` stops the request in flight at its next cancel point, leaving the scene as before
+  (no undo step; a cancelled batch rolls back whole), and the server keeps reading while a call runs, so `ping` is
+  answered meanwhile. micro_divide and subdiv_divide have no cancel point and say so in their descriptions.
+- **Smooth colour** (Paint brush, hold Shift): blends the vertex colours under the brush toward the average of their
+  neighbours, with Smooth's own Intensity. Mask, symmetry, falloff, the active paint layer and one undo step per
+  stroke work as for painting. The shape is never touched. With a sculpt brush (Rgb on), Shift still smooths the
+  shape; a Part that paints into a texture keeps the shape smooth for now. Requested by fxrtst and others in the
+  community.
+- Alpha images from OpenEXR: a height map below zero with transparent pixels keeps them at no effect (the range is
+  taken over the pixels that show); a file larger than 16384 pixels a side is refused from its header, before its
+  pixels are read; a downscaled image keeps its last column and row.
+- "**Frame last stroke** (no key by default: bind one in Preferences > Hotkeys): moves in on where you last sculpted
+  and keeps the view's angle."
+
+### Changed
+- "Predictive strokes hand the last stroke's position to the main thread with the finished batch (Frame last stroke
+  and the orbit about the last stroke); no visible change."
+- Release tooling: the update feed's "N changes in this release were members' requests" number is now written
+  automatically from the release's `member_request` notes (no manual step).
+- **High-resolution Voxel Remesh with little free memory** (#182, thanks @TheLycanFenrir): a remesh that needs more
+  than the free memory used to refuse. Now (at any Resolution, one memory estimate and one dialog), when it fits in
+  RAM plus the most swap the system can grow to (90% of that), a dialog says "This needs about X GB; Y GB is free. It
+  may use swap and be slow." with Proceed anyway or Cancel (Cancel is the default; nothing is remembered, it asks
+  every time). Proceed saves the recovery copy first, then remeshes with the usual progress and Cancel. The dialog
+  shows the limit it used. The swap figure is the maximum, not today's size: Linux the swap size; Windows the page
+  file maximum you set (system managed: the volume's free space, at most 3x RAM, so a page file that grows 52 -> 84 GB
+  counts as 84); macOS the startup volume's free space less 10 GB. One that is past RAM plus swap is still refused,
+  now with the numbers and the highest Resolution that fits. Running out of memory midway is caught: the Part stays as
+  it was and a message says so.
+
+### Fixed
+- **Layer names and vertex order in USD and glTF.** A USD export renamed layers with spaces or other characters
+  ("Smile 2" came back as "Smile_2"), and a glTF export with UV seams opened with its vertices renumbered; both now
+  come back as they were.
+- With **View falloff** on (the Brush palette), Clay, Clay Block, Flatten, Trim and the Brush Lab's plane brushes tore
+  long shards into a model: one stroke on a new Sphere left two bands of spikes. The brush reaches through the model
+  as a cylinder, and these brushes took their plane from all of it, the front and the far side together, then pulled
+  the far side through to that plane. The plane now comes from the surface under the cursor, and they leave what lies
+  a brush radius or more behind it, so a stroke over a thin part (an ear, a horn) still sculpts both of its faces and
+  the far side of a head or a sphere stays put. A brush that ever computes an invalid value (not a number) now skips
+  that dab and says so in the log, instead of moving the mesh (Fixes #229, reported by @Velisariy).
+- **Cloth brush**: with X symmetry both sides now move the same (Fixes #200)
+- **Member builds**: the "Open the invitations page" button opened a repository invitations page that shows "page not
+  found" for a member who is invited to the SculptForge organization on GitHub. It now opens the organization
+  invitation page, where the invitation is accepted.
+- **Live mode** (`sculptforge-cli --mcp --attach`): `tools/list` offers the full tool set from the first call, before
+  the connection is approved, because some clients (ChatGPT Work mode) keep the first list and ignore the list-changed
+  notice. A tool called before `live_connect` is approved answers "Not connected to SculptForge yet: call live_connect
+  (SculptForge must be open)"; after Approve the same tool works with no refresh. Reported by @maxyui77.
+- "**Orbit around the pointer**: a rotation started on the background while the middle of the view was on empty space
+  (a small model panned aside) turned about that empty middle and swung the model away. It now turns about the last
+  stroke if that is in view, else the middle of the model as it shows. Over the model, and with the preference off,
+  nothing changes."
+- **Brush ring frozen during a pen side-button drag** (#216, thanks @Calavera00): on a compositor that turns the pen's
+  side buttons into right / middle clicks (KDE on Wayland), the ring stayed where the button was pressed, and the view
+  did not turn, while the cursor went on, until the button was let go. A drag that a mouse button began now goes by
+  the pointer only while the pointer keeps moving; if it goes quiet the pen carries the drag on, so the ring and the
+  view follow the pen.
+- **Paint brush smoothing instead of colouring**: with Smooth picked (S, or its shelf tile) and then Paint (top shelf
+  Paint on, Sculpt off, or P), strokes blended the colour (or smoothed the shape) and never laid any, until another
+  brush was picked. Paint now colours whatever brush came before it; holding Shift still blends the colour.
+- **Timelapse of a Micro level** (member report): a project saved with its history lost the strokes made on a Micro
+  level (the saved history kept the steps without their detail, or was refused whole when it held only such steps), so
+  the timelapse of the reopened project missed them or could not be made. They are saved with it now (history file
+  version 2; older files still open). A step that moves the base mesh and writes Micro detail together is also seeked
+  exactly (the fast path skipped the detail). Adding or removing a Micro level still cuts the saved history there, as
+  a topology change does.
+- **Long Clay strokes on a Micro level 4 mesh lag and stall** (#184, thanks @HG4Science): the shading of the tiles
+  under the brush was recomputed in full every frame, the same tiles again and again. It now runs within a per-frame
+  time budget, each changed tile queued once, and finishes within a few seconds after the stroke (up to about 8 s on a
+  2.5M base at Micro level 4; the same result as before, checked against a full re-shade).
+
+## [0.13.9] - 2026-11-19
+
+### Added
+- **805 million triangle benchmark you can repeat**: `sculptforge --benchmark core-800m` runs the standard strokes and
+  an orbit on the 805 million micro triangle head (core-100m, core-200m, core-400m and any core-<N>m work the same).
+  Before it writes the scene file (0.6 GB, once) or opens anything it checks free memory (about 8 GB: 6.4 GB and a
+  margin) and free disk (about 0.9 GB); with less it prints one line saying what it needs and what is free and exits,
+  instead of running out of memory. The /benchmarks page lists the three measured runs (orbit 208 to 211 frames a
+  second, 240 px stroke lag 63 to 64 ms at p99, on the entry-level budget) with the command, the memory and the disk
+  it needs.
+- **`SCULPTFORGE_SCRIPT_PATH`** (Python scripts): folders of `.py` files (top level only) listed under File > Script
+  after the Scripts folder's own (which wins a shared name), marked with their folder, like `SCULPTFORGE_BRUSH_PATH`
+  for brushes; a studio profile can set it with `scriptPaths`. They run only when clicked and can never be set to run
+  at start-up; a policy that says Python is never allowed hides them. Requested by a community member.
+- **`sf.ui.main_window_handle()`** (Python scripts): the main window's native handle as an int (window handle on
+  Windows, `NSWindow` pointer on macOS, X11 window id on X11; `None` on Wayland and without a window), so a script's
+  own PySide dialog can be made a transient child of SculptForge (taskbar grouping, stays on top, modality).
+  Read-only; it adds no new capability. Requested by a community member.
+- **Render with... (preview)** (File menu, off until set up in Edit > Preferences > Render bridge): renders the
+  visible Parts from the current view (camera, lens shift and orthographic views, an optional studio light of key,
+  fill, rim and a sky dome) through OpenUSD's `usdrecord` from your own USD install, so every Hydra render delegate it
+  finds can be picked. PNG or EXR, any size or the view's shape; the still shows in the Render window, is kept in the
+  Renders folder (Pictures > SculptForge Renders) and opens in the image editor you choose (any program, else the
+  system's default). The renderer runs as its own program: Stop ends it, a failed render shows the renderer's own
+  message, and the view stays usable meanwhile. The helper runs only after you confirm it, and asks again if its file
+  changes; it gets your environment without SculptForge's settings or API keys. The `render_bridge` command and
+  `sculptforge-cli --render-helper PATH` render headless; a studio policy can turn it off (`"render": {"bridge":
+  "never"}`). Requested by Oslen on Discord and Hameron on Discord.
+
+### Fixed
+- Crisp Flatten no longer leaves teeth, spiky shards and folded triangles where a cut crosses a ridge or a steep wall,
+  or where a stroke runs along the mirror plane with Symmetry on (stacked strokes and big brushes on a dense mesh were
+  the worst). Where the two mirrored copies of a stroke overlap, each point is now cut once, by its own side's plane,
+  and nothing slides across the mirror; a steep wall or an undercut comes down flat onto the cut instead of being held
+  partway up.
+- **Live mode** (`sculptforge-cli --mcp --attach`): a successful `live_connect` was reported to the AI tool as an
+  error, so some clients (Codex) kept listing only `live_connect`. The reply now reflects the connection after it is
+  made, and the tool-list-changed notice is sent after that reply. Reported by a community member.
+- **Hide and Isolate face group on micro detail**: H (hide the face group under the cursor), Shift+H (isolate it) and
+  Tool > Visibility now hide the micro detail of those triangles too (before, a model with a micro level kept drawing
+  everything, so nothing seemed to happen). Show All and Ctrl+Z bring it back.
+- **Ctrl+W and Mask by ... on micro detail**: Ctrl+W (Group from Mask) and Tool > Masking > Mask by Cavity, Peaks,
+  Colour, Facing, Face Group and Border now work on a micro level's own mask, the one its brushes and the viewport use
+  (before, they read or wrote only the base mesh's mask, so nothing happened on a micro level). Cavity, Peaks and
+  Facing follow the micro surface itself, down to its pores and ridges. Ctrl+W puts a base triangle in the new group
+  when most of its micro detail is masked, then clears the mask. Each op is one undo step.
+- **Face groups vanished after Add Micro**: with Show Face Groups on, a model with a micro level now shows its face
+  group colours, including groups made with Ctrl+W on the micro level (before, every group drew in one colour).
+- **Move on micro detail, slow drags**: a Move dragged over a micro level in many small steps (a pen moving slowly,
+  most of all a second Move next to a mask) could leave contour rings and a stepped band across the falloff, because
+  each small step was rounded on its own. The surface now comes out the same however many steps the drag takes.
+- Move on a Micro level with a mask nearby moves the surface underneath smoothly again, mouse and pen alike: it folded
+  the surface into leaf-like lumps and left crumpled speckle wherever the mesh's own forms were smaller than the drag.
+  The mask still holds exactly.
+- **Colour cells too small** (left shelf): the main and second colour are 30 px tall, the recent colours are at least
+  20 px and wrap to the column's width. Drag the column's inner edge to widen it (up to 168 px, double-click for the
+  default); the colour field grows with it and the width is kept in the layout. Classic and SculptForge layouts, every
+  look and UI scale. Requested by a member.
+- **Quad Remesh** no longer stops at 52% on a dense sculpt with surface grain (pores, scan noise, a rough brush
+  texture), and **Cancel** now stops it at once at any point, leaving the Part as it was. The grain's sharp little
+  edges were taken for hard edges and its bumps for sharp tips, so the layout grew hundreds of thousands of poles and
+  never finished; Cancel was only seen between steps. Grain is now told apart from real hard edges and tips, the bar
+  keeps moving through the long steps: on our test PC, 2.4 million triangle grainy sculpts at 50000 quads now finish
+  in 30 seconds to about 2 minutes (#226, reported by @maratcgartist). Fixes #226.
+- **Make sculptable**: the scan surface follows the splat density between voxels, so gentle curves no longer show
+  voxel terraces (contour rings) at any Detail; floaters, filled holes and closed gaps behave as before.
+- **Timelapse export and `--record`** (ffmpeg): every failure now ends in a status message and one log line naming the
+  cause (ffmpeg not found and how to install it; ffmpeg's exit code and last words; the file or folder that can't be
+  written; no frames). On Windows the encoder is started directly, no `cmd.exe` console window that stays black and
+  empty, and a stuck ffmpeg is stopped after a minute instead of hanging the export. ffmpeg is also found where
+  Homebrew (macOS), winget, Chocolatey and Scoop (Windows) put it, which a desktop-launched app's PATH misses. The
+  video is written beside the target and put in place at the end, so a failed export no longer leaves a half file or
+  loses the previous one.
+- The Gizmo and the Move brush were very slow on dense meshes (millions of triangles without a micro level, e.g. a
+  Voxel Remesh at a high resolution): every pointer sample moved the whole region, so a slow frame took more samples
+  and the next was slower. A Gizmo drag of a whole Part (no mask, nothing hidden) is now drawn by the graphics card
+  and the vertices move once when you let go; masked Gizmo drags and the Move brush move the vertices once a frame,
+  leaving the same surface as before. Big Move drags on meshes of a million vertices or more use Live Move
+  (Preferences > Performance) automatically. Floor-tier laptop, 7M triangles: Gizmo move 0.2 to 121 fps, Move brush
+  240 px 1.1 to 206 fps (the surface 12 ms behind the pen instead of 4 s). The move is applied when you lift the pen,
+  so a big drag on such a mesh ends with a short pause (about 0.1-0.5 s at 3-14M triangles).
+- **Micro level 4 slow after strokes on big bases** (#184): after strokes on a base of about 2.5M triangles or more at
+  micro level 4, every frame went through each base triangle again and loaded only a small batch of full detail, so
+  even a view held still stayed at a few frames a second. Unchanged frames now skip that pass, as much of the wanted
+  detail loads as fits the frame's time budget, and a full detail budget stops loading instead of trying again each
+  frame. On a 2.5M base at micro level 4 the view held still after Clay strokes is smooth again within a couple of
+  seconds.
+
+## [0.13.8] - 2026-11-18
+
+### Added
+- Micro close-ups: in smooth shading the viewport can draw up to two levels finer than the stored micro grid when the
+  camera is close (three on Extreme tier hardware), the surface between stored points following the model's curvature,
+  with no new data in memory or on disk and within the usual triangle budget; flat shading shows the stored grid as
+  before, and picks and brushes are unchanged. Head-on it softens the stored creases by at most 10 of 255 levels, with
+  no seam; measured on the floor tier's billion-triangle Focus Detail scene (x3): 240 px stroke p99 156 -> 116 ms,
+  orbit 62.7 -> 72.0 fps, memory unchanged (2.2 GB). SF_TIER_MICRO_DRAW_ABOVE sets the extra levels (0 = as before).
+  Credit: Aymen G on Discord (idea).
+- **Python package: methods for the common steps**: `sf.Document.open(path)`, `doc.save(path)` by file name (project,
+  OBJ, GLB/glTF, USD, FBX, PLY, STL), `doc.stroke(brush, points)` with the path as a NumPy array, `remesh`,
+  `decimate`, `subdivide`, subdivision levels (`divide()`, `subdivision_levels`, `subdivision_level`),
+  `clear_mask`/`invert_mask`, `add_part`/`rename_part`/`remove_part`, `sf.command(name)`. Each runs the same command
+  as the command line, with the same result; type hints throughout.
+- **SculptForge Scripting Exception 1.0** (LICENSE-EXCEPTION.md): programs, scripts, add-ons and tools that use
+  SculptForge only through its Python API, command line, MCP server or plug-in SDK may be under any licence;
+  SculptForge itself stays GPL-3.0-or-later.
+- **The Python package** (coming to PyPI as `sculptforge`; CPython 3.12-3.14 on Windows x64, macOS universal2 and
+  Linux x86_64/aarch64): every command, the mesh, masks, face groups, paint, Parts, layers and selection sets as NumPy
+  arrays, type hints, `sculptforge.CommandError`. Saves and exports write to a temporary file and replace the target
+  in one step, so a failed or interrupted export never leaves a half-written file. Engine only: no window, no network,
+  no port. Guide: The Python package; examples in examples/python.
+- **Python wheels on the release page**: every release carries the `sculptforge` wheels (CPython 3.12-3.14, Windows
+  x64, macOS universal2, Linux x86_64/aarch64), checked against their recorded checksums and build attestations and
+  listed in the signed SHA256SUMS.txt; `pip install <wheel link>`.
+- **Python scripts add to the interface** (`sf.ui`, Edit > Preferences > Scripts): actions (command palette, shelves,
+  My Panel, keys) and panels of labels, buttons, sliders and check boxes under File > Script, drawn by SculptForge's
+  own controls. **Run at start-up** (off, per script, only for files in the Scripts folder): the script's bytes are
+  read once, hashed and run from memory; if they differ from the version you trusted, nothing runs, the status bar
+  says why, and **Trust this version** brings it back. A studio policy of `"python": {"scripts": "never"}` also stops
+  start-up runs. A timer on the main thread (`sf.ui.timer`) keeps other toolkits' windows, such as PySide, alive
+  beside the app. Requested by Tpqz_ on Discord and chris_gardner on Discord.
+- Gaussian splats show their view-dependent colour (spherical harmonics, degree 1-3, the 3D Gaussian Splatting layout)
+  in the viewport, evaluated for the direction each splat is seen from (not on the Essential hardware tier, where
+  splats keep their plain colour).
+- What's New after an update covers every version since the one last used ("New since 0.13.5"): up to 8 feature cards,
+  newest version first, then "and N more improvements" (opens the What's New chapter). A fresh install and Help >
+  What's New still show the newest version.
+
+### Changed
+- The `sculptforge` Python module is now a package (`sculptforge/` with the compiled `_core` and type stubs), also in
+  the VFX Reference Platform builds; `import sculptforge` is unchanged.
+- Turning splats (Flip, Turn 90) and saving them as PLY or .splat, or exporting a turned splat object from Blender
+  with Apply Object Transform, now turns their view-dependent colour with them instead of dropping it to the plain
+  colour.
+- **User Guide window** has the Learn pop-up treatment: a teal edge and top strip and the graduation cap icon in the
+  title, and a page and contents a step off the app's panels, readable in every look (Preferences > Interface > Look >
+  Pop-up colours: Plain keeps the old look).
+- Keep Strokes Editable (experimental) now has its checkbox in Preferences > Performance; a tester reports Move
+  results can snap back with it on, and we're checking (reported by ebarranco).
+- Studio memberships: the first support response now comes within 12 hours (was 2 business days), in the support card
+  and the Studios guide page.
+- **Preferences > Tablet > Troubleshooting details** also lists the touch devices (a tablet's touch surface included),
+  whether palm rejection is on, and how many wheel, finger-touch and pinch events reached the view.
+
+### Fixed
+- On a mesh of millions of triangles, the view switched to its lighter preview of the mesh from the moment the pen
+  went down until the stroke's first dabs showed, so fine creases near the brush could fade out and pop back as a
+  stroke began. With the view still, a stroke now keeps the full detail from its first frame; the lighter preview is
+  only for turning the view. This is the likely cause of the strokes seen appearing beside the brush in #184 (reported
+  by @HG4Science); we'll confirm with them on this version.
+- With a graphics tablet, the S / U / O pop-up stood still while the pen moved above the tablet (it looked frozen) and
+  only changed once the tip came down; a hovering pen now sets the value live like the mouse, and a tap keeps it
+  without sculpting (#184, reported by @HG4Science).
+- First start: the "Tuned for your machine" box answers its first tap or click. The membership card no longer opens on
+  top of it (it waits, one box at a time: welcome, tier box, then the membership card), and no membership card, appeal
+  or small card shows to a member or in the members-only Android build (for now). Reported by ebarranco.
+- **Tool > Masking > Adjust on micro detail**: Invert, Blur, Sharpen, Grow, Shrink, Clear and All now change the micro
+  level's own mask, the one its brushes and the viewport use (before, they changed only the base mesh's mask, so
+  nothing happened on a micro level, with or without Keep Strokes Editable). Ctrl+click Blur and Ctrl+click Invert on
+  the background work there too; each is one undo step. Reported by noved_.
+- **Micro levels on OpenGL over D3D12** (Windows on ARM laptops, WSL): a few strokes on a micro level no longer make
+  the graphics driver drop the GPU ("Removing Device"). On that layer the strokes' updates now go to the GPU as
+  copies.
+- **Smooth and Smooth Peaks on a Micro level with a big brush** left a regular lattice of fine creases along the micro
+  triangles (most visible after a big Flatten). The brush now smooths every point of the level, as a small brush and a
+  plain mesh do. A big Smooth on a Micro level now works at the level's own fine scale, like a plain mesh: it also
+  smooths fine detail under the brush, which it used to leave as it was, while big forms smooth as on a plain mesh.
+  Fixes #220.
+- Windows: SculptForge closed with no message on opening or importing a file whose name has characters outside the
+  system code page (gh#223, reported by @maxyui77). The window title, the status line, Open, Import and drag and drop,
+  project open and save, the Sculpt Timeline sidecar and pack create/install now read and write names as UTF-8
+  (core/Utf8Path.h). A command that fails with an error now says why in the status line instead of closing the app.
+- **View jumps with the pen's side buttons** (#216, thanks @Calavera00): letting go of a side button that turned the
+  view left that orbit's start state behind, so the next turn began from the view as the last one began (or about its
+  old pivot) and the view shifted and zoomed while the brush ring stayed where it was. Both buttons, any action. A
+  turn a mouse button began (KDE turns the pen's buttons into a right and a middle click) also follows the pointer
+  once it moves it, instead of the pen's own samples driving it a second time.
+
+## [0.13.7] - 2026-11-17
+
+### Added
+- **Alpha on the brush thumbnail** (#208): a brush's thumbnail in the shelf slots, the brush picker, the Library and
+  the Ctrl-held tile shows the brush's alpha pressed into the clay ball in its stroke type (Dots and Lazy Mouse an S
+  across the ball, Drag Stamp one stamp, Drag Dot one dab, Spray a scatter), with its Angle and Tile. Brushes that
+  differ only by alpha tell apart at a glance. It follows the brush's settings and the alpha file (an edited image
+  makes a new thumbnail), is made once and cached, and right-click > **Regenerate thumbnail** (shelf slot, picker,
+  Library) makes it again. Thanks @nagdav853.
+- "**Circle shape for Mask, Select and Cut** (#213, thanks @dCo3lh0): **Circle Mask** (Tool > Masking), **Select
+  Circle** (Tool > Visibility) and **Cut Circle** (Tool > Cut) sit beside the rectangle and lasso in Tool, the Ctrl
+  and Ctrl+Shift brush pickers and the stroke popup. Drag from the centre; the cursor sets the width and the height,
+  so it can be an ellipse. Shift while dragging keeps it a perfect circle (Select and Cut already hold Shift: let go
+  of it). Alt at the press draws Cut Circle from a corner; **Draw from corner** and **Keep round** in each panel set
+  both for every drag. Symmetry, Mask Strength, Front faces only, the Cut modes and Alt (unmask, hide inside) work as
+  for the lasso."
+- **Portable data folder** (requested by Lex): a `portable.txt` file (or a `data` folder) next to the program makes
+  SculptForge keep all its data in `<program folder>/data`, created on the first run; without it nothing changes. The
+  Windows portable .zip ships with `portable.txt`; on Linux (AppImage) and macOS an empty `portable.txt` next to the
+  AppImage or the .app does the same. The first run of a portable copy on a computer that has SculptForge settings
+  offers **Import my settings and brushes** (a copy; the installed copy is never written to). On a read-only stick the
+  status line says so once and the computer's own folder is used for that session. One-click updates of the portable
+  zip carry the `data` folder along; the install script's copy stays per-user.
+- **Python scripting in the app** (Edit > Preferences > Scripts, off by default): the console's Python mode and `.py`
+  script files (the Scripts folder, listed under File > Script, and Run script file) run Python with the same
+  `sculptforge` module as pipelines, against the open scene: `sf.document()`, `sf.run("command", ...)`, Parts, the
+  mesh and selection data, brushes. Each line or script is one undo step; errors stop the script, never the app.
+  Python is loaded only the first time a script runs, so it costs nothing at start-up or per frame. Nothing you open
+  can start a script, AI tools and macros can't run Python, and a studio policy can lock it off (`"python":
+  {"scripts": "never"}`). Requested by Tpqz_ on Discord and chris_gardner on Discord.
+- The Python module's mesh arrays work without NumPy: they are lists of rows when NumPy isn't installed.
+- **Exact values on every slider**: a double-click (Ctrl+click as before, a pen's double-tap too) on any slider or
+  drag number opens a typed field: Enter applies, Esc cancels and keeps the value from before the first click, Tab
+  goes on to the next field. The Level slider waits out the double-click before it switches, so a double-click
+  switches once, with the typed number. Before, only Ctrl+click typed on sliders and a double-click only on drag
+  numbers such as Part size. Requested by a member.
+- **Hold Space to reposition a selection** (#214, thanks to fxrtst on GitHub): while you drag out a Mask, Select or
+  Cut rectangle, line or lasso, holding Space slides the whole shape with the cursor instead of resizing it; let go
+  and the drag sizes it again. Works in the Classic and Streamlined layouts, with a mouse or a pen.
+
+### Changed
+- The app's Python is a trimmed CPython 3.13: no test suite, Tk/IDLE/turtle, ensurepip, venv, help() topic pages
+  (`pydoc_data`) or the interactive REPL editor (`_pyrepl`; the console has its own). Add packages to the Scripts
+  folder's site-packages.
+- The Scoop manifest keeps the portable .zip's `bin\data` folder (settings, brushes, library, layouts) across `scoop
+  update`, now that the portable .zip carries its data beside the program (#170).
+
+### Fixed
+- Right-click menus and drop-down lists stayed open when you left-clicked elsewhere in the panel they came from; a
+  click or pen tap outside now closes them, and one over the model starts no stroke (#210, reported by @Velisariy).
+- **My Panel** (reported by Hameron on Discord): holding Alt and dragging a button or a section onto My Panel only
+  worked when it was opened with its key. Opened from the Edit menu, the press closed the drop-down before the drop;
+  in a window of its own, the main window's drag never reached it. Both take the drop now (an own window adds at the
+  end of the panel).
+- Two-finger twist on a touch screen or trackpad rolled the view against the fingers and ignored the rotation lock
+  (Turntable, X axis, Z axis); it now follows the fingers and does nothing under a lock. New **Invert twist** option
+  (Preferences > Input, off by default), reported by ebarranco.
+
+## [0.13.6] - 2026-11-17
+
+### Added
+- **Benchmark scene pack** (`sculptforge --benchmark-pack DIR --out FILE`): the scenes in a downloadable pack
+  (`bench/pack`, our own Creature Head divided to 5.8, 23 and 92 million triangles, the first of them the entry-level
+  "floor" test) get the standard strokes, and one JSON result records the hardware (CPU, GPU, driver, RAM, OS,
+  hardware tier), the SculptForge version, the pack's hash and, per scene and stroke, frame time p50/p95/p99, frames a
+  second, stroke lag and the slowest frame. Scenes the computer has no memory for are left out and said so. The
+  benchmarks page lists community results, sortable by hardware, sent in through a "Benchmark pack result" issue.
+- **Windows installer**: a "Check for updates once a day" page (default on; silent installs keep it on). Its choice is
+  applied to Edit > Preferences > Updates the first start after each install, and the installer's privacy line names
+  what the check sends.
+- Scoop manifest for the portable Windows .zip (`packaging/scoop/sculptforge.json`, checkver and autoupdate from the
+  GitHub releases), kept at the newest release by the release script like winget, Homebrew and the AUR;
+  `sculptforge-cli` is on the PATH and SculptForge gets a Start menu shortcut. Fixes #170 (thanks @NemoStein).
+
+### Changed
+- **Windows files** (the command-line tool and the installer, as the app already did): Properties > Details shows the
+  product name SculptForge and the release's version, which Windows code signing through SignPath Foundation requires.
+- **Append > Insert on the model** works on a mesh with subdivision levels (it used to stop with "Dynamic topology
+  needs a mesh without subdivision levels"). The inserted piece (with its mirrored copies) is added as a new Part next
+  to the active one, so no level is frozen or changed; the status line says so, and one Undo takes the Part away.
+  Merge Parts joins it to the mesh after Freeze Levels, if you want it in one mesh (requested by a member).
+
+### Fixed
+- **Predictive strokes** (Preferences > Performance, experimental): on a dense mesh the stroke preview's head no
+  longer jumps off the stroke when the pen's samples arrive in a burst. Pen and mouse samples are now timed when they
+  happened, not when they were handled, and samples under 2 ms apart count as one instant. On the floor tier with a
+  240 px brush on a 28M-triangle mesh, the preview now trails the pen by about 35 ms at p99 instead of about 230 ms.
+  Thanks @Calavera00 (#216).
+- **Heavy meshes:** a shortcut or menu command (Undo, Save...) or a new click right after a stroke no longer freezes
+  the window while the stroke's last dabs are placed. It waits for them, and the status bar shows what is queued
+  ("Finishing stroke: undo queued"). Esc cancels the queued commands. They run in order, once each, as soon as the
+  stroke is done. The new click starts its stroke on the finished surface. Quitting and autosave still wait for the
+  stroke.
+
 ## [0.13.5] - 2026-11-16
 
 ### Added
@@ -535,7 +1932,7 @@ All notable changes to SculptForge are listed here. The format follows
 - **Braid** strands are now flat ribbons that pass over and under each other instead of three round strands like a
   rope. A saved braid keeps its stored mesh until the tube is edited, then it is rebuilt in the new look. Requested by
   Artizmo on Discord.
-- The membership links in the app (Become a member, the yearly Member checkout, Founding Studio) carry a source tag,
+- The membership links in the app (Become a member, the yearly Member checkout, Studio) carry a source tag,
   `client_reference_id=app-card`, so a checkout started in the app is attributed to it. Nothing else is sent; no
   tracking, no new preferences.
 
@@ -768,7 +2165,7 @@ All notable changes to SculptForge are listed here. The format follows
   it and a drag on its rim resizes it (the cursor and a tag beside it say which); each drag is one undo step. Move and
   Scale work as before, and Drag places child (or Ctrl+drag) still grows and places a new sphere in one drag. Thanks
   @tristratos (#167)
-- **Founding Studio** is now for the first 5 studios (was 10): a flat $150 a month, locked, on the Help > Support
+- **Founding Studio** is now for the first 5 studios (was 10): a personal quote, on the Help > Support
   card, the user guide's Studio membership and docs/studios.md.
 - **Keyboard and mouse** guide: Option is Alt on macOS, and how to make Option Alt and Cmd Ctrl when the Windows
   version runs under CrossOver or Wine on a Mac (their Mac driver sends Cmd as Alt by default; thanks @fenixpoints).
@@ -1284,9 +2681,8 @@ All notable changes to SculptForge are listed here. The format follows
   table, the Flatpak section and the press kit's platform list say so.
 - Site: our email address is no longer in any public page; the Studios page's "Start a Studio membership" and "email
   us" links build it when clicked (Discord without JavaScript), and the guide points to the SculptForge Discord.
-- Studio membership is now a flat $300 a month for the whole studio, any number of artists (no per-artist charge);
-  Founding Studio is a flat $150 a month for the first 10 studios. The Studios and Membership pages get a direct
-  "Studio: $300 / month" checkout button.
+- Studio membership is now a personal quote for the whole studio, any number of artists (no per-artist charge);
+  Founding Studio is for the first 10 studios. The Studios and Membership pages get a direct Studio button.
 
 ### Fixed
 - Text people type (Part, folder, layer and brush-set names, file names, Library items, pasted text) with a character
@@ -1435,7 +2831,7 @@ All notable changes to SculptForge are listed here. The format follows
   Retina screens; it was a font glyph that sat off centre (#150, thanks @tristratos).
 - SpaceMouse beside a pen (Discord, @fenixpoints, the first report from a real SpaceMouse): while the cap is pushed,
   the pointer motion and wheel a SpaceMouse driver sends for programs it doesn't know (3DxWare's defaults) no longer
-  move the cursor off the pen or zoom toward it; with Hold during strokes off, a Move, Snake Hook or KelvinGrab drag
+  move the cursor off the pen or zoom toward it; with Hold during strokes off, a Move, Tendril or KelvinGrab drag
   no longer pulls the grabbed part across the view when the view turns under a still pen; gizmo, selection and stamp
   drags hold the view whatever the setting. Guide: Navigation > SpaceMouse troubleshooting.
 
@@ -1812,15 +3208,14 @@ All notable changes to SculptForge are listed here. The format follows
   during a job. **Become a member**, **Not now** (a week) and **I'm already a member**, which signs in with GitHub
   like member builds: a member never sees it again (and gets member builds); no sign-in hides it for three months.
   Signed-in members never see it. The 10-hour reminder and the old "Maybe later" are gone.
-- Memberships: Member ($5 / month or $48 / year) and Studio ($150 / month, up to 10 artists) replace Supporter,
+- Memberships: Member ($5 / month or $48 / year) and Studio (a personal quote, up to 10 artists) replace Supporter,
   Insider, Studio and the one-time payment, on the website, in the support card, the Quick tour, the welcome note, the
   update banner ("Members get betas early") and the guide.
 - Betas are a member perk: `X.Y.Z-beta.N` is published in the private members' repository and posted in
 - **Release packages on staging**: the merge batch builds the release packages on the `staging` branch beside CI, and
   main reuses them. A release batch carries the version bump, so the release promotes packages that were already built
   and tested for the exact tagged commit: tag to published takes about 5 minutes instead of about 25.
-- **Studio membership**: $300 a month for up to 10 artists (+$25 per extra artist; Founding Studio $150 for the first
-  10 studios), now with the studio's own isolated build, a pinned version with security fixes, an offline signed
+- **Studio membership**: a personal quote for up to 10 artists (Founding Studio for the first 10 studios), now with the studio's own isolated build, a pinned version with security fixes, an offline signed
   installer and up to 3 custom items a month.
 - **Testing flow** (docs/testing-flow.md): each change is tested once per tier instead of four times. T0 is
   `tools/test/impacted.py`, the tests a change can break, from the build graph. T1 is the whole suite once per merge

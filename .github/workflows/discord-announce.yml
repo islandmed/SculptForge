@@ -5,6 +5,7 @@
 # - A release: "## SculptForge X.Y.Z", the headline (the feed's first highlight) in bold, the other highlights, and masked
 #   [Download] · [What's new] links, with the release card (website/media/release-X.Y.Z.jpg, committed to the site by the
 #   launch kit) as the embed image. The job waits up to CARD_WAIT_MINUTES for the card to be live and posts without it after.
+#   While website/media/TEXT_ONLY.md exists the post is text only: no wait, no request to the card URL, no embed.
 #   The Release workflow publishes with GITHUB_TOKEN, and GitHub sends no `release` event for that, so its
 #   successful run (workflow_run) triggers the post; `release: published` covers a release published by hand.
 # - A beta (a vX.Y.Z-beta.N or -rc.N pre-release): "## SculptForge X.Y.Z Beta N is out for testing", the highlights of
@@ -12,7 +13,7 @@
 #   release.sh step "site" writes the highlights to website/latest.json on main after the release is out, so the
 #   job waits (up to FEED_WAIT_MINUTES) for the feed to name this version, then posts without highlights if it never does.
 # - Run workflow: posts .github/announcements/<file> (at most 2000 characters), with an optional embed image: a
-#   path under website/ that is already live on sculptforge.app.
+#   path under website/ that is already live on sculptforge.app (refused while website/media/TEXT_ONLY.md exists).
 name: Discord announcement
 
 on:
@@ -24,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       file:
-        description: "Markdown file in .github/announcements/ (e.g. membership-v2.md)"
+        description: "Markdown file in .github/announcements/ (e.g. wayland.md)"
         required: true
         type: string
       image:
@@ -34,6 +35,7 @@ on:
 
 permissions:
   contents: read
+  actions: read  # the discord-posted-<tag> markers (a rerun after a post does nothing)
 
 concurrency:
   group: discord-announce
@@ -45,14 +47,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.repository.default_branch }}
           sparse-checkout: |
             .github/announcements/
             website/latest.json
+            website/media/TEXT_ONLY.md
           sparse-checkout-cone-mode: false
       - name: Post to Discord
+        id: post
         env:
           WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
           EVENT: ${{ github.event_name }}
@@ -117,6 +121,25 @@ jobs:
               except Exception:
                   return None
 
+          MARKER = "website/media/TEXT_ONLY.md"
+
+          def text_only():
+              """Owner rule 11-24: release posts carry no generated card or image until new art is approved. The marker file
+              is the switch; delete it to allow embeds again."""
+              return pathlib.Path(MARKER).is_file()
+
+          def release_card(version, wait_minutes):
+              """The release card's live URL for a stable release (waiting up to wait_minutes for the site to serve it), or
+              None. Under the marker: None at once, without a request to the card URL."""
+              if text_only():
+                  print(f"text only ({MARKER}): no card"); return None
+              wait = time.time() + 60 * wait_minutes
+              while not (card := card_url(version)) and time.time() < wait:
+                  time.sleep(30)
+              if not card:
+                  print(f"::warning::{SITE}/media/release-{version}.jpg never went live; posting without the card")
+              return card
+
           if event == "workflow_dispatch":
               base = pathlib.Path(".github/announcements").resolve()
               name = env("FILE", "").strip().removeprefix(".github/announcements/")
@@ -125,6 +148,9 @@ jobs:
                   sys.exit(f"file: want a .md file inside .github/announcements/, got {name!r}")
               text = path.read_text(encoding="utf-8").strip()
               image = env("IMAGE", "").strip()
+              if image and text_only():
+                  sys.exit(f"image: {image!r} was asked for, but {MARKER} exists: release posts are text only until new art "
+                           "is approved. Run again without the image, or delete the marker to allow embeds.")
               if image:
                   if (not re.fullmatch(r"website/[A-Za-z0-9._/-]+\.(png|jpe?g|gif|webp)", image)
                           or ".." in image.split("/")):
@@ -144,6 +170,11 @@ jobs:
                   if not started or not new:
                       print("This Release run published no new release; nothing to post."); sys.exit(0)
                   tag, url, pre = new[0]["tag_name"], new[0]["html_url"], new[0]["prerelease"]
+              # 11-16: 0.13.5 went out twice (a rerun after a post). A tag whose post already succeeded leaves a
+              # discord-posted-<tag> artifact; finding one, the run exits 0 and posts nothing.
+              marks = api(f"/repos/{env('REPO')}/actions/artifacts?name=discord-posted-{tag}&per_page=5")
+              if any(not a.get("expired") for a in marks.get("artifacts", [])):
+                  print(f"{tag}: already posted (a discord-posted-{tag} marker exists); nothing to post."); sys.exit(0)
               m = re.fullmatch(r"v(\d+\.\d+\.\d+)(?:-(beta|rc)\.(\d+))?", tag)
               if not m or pre != bool(m[2]):
                   print(f"{tag} is not vX.Y.Z, or a pre-release that is not vX.Y.Z-beta.N/-rc.N; nothing to post."); sys.exit(0)
@@ -171,15 +202,9 @@ jobs:
                   if len(text) <= 2000 or not highlights:
                       break
                   highlights.pop()
-              card = None
               if not pre:  # the release card leads the post; the launch kit commits it to the site shortly after the release
-                  wait = time.time() + 60 * float(env("CARD_WAIT_MINUTES", "20"))
-                  while not (card := card_url(version)) and time.time() < wait:
-                      time.sleep(30)
-                  if card:
+                  if card := release_card(version, float(env("CARD_WAIT_MINUTES", "20"))):
                       payload["embeds"] = [{"image": {"url": card}}]
-                  else:
-                      print(f"::warning::{SITE}/media/release-{version}.jpg never went live; posting without the card")
               if not payload.get("embeds"):
                   payload["flags"] = 4  # no link previews: the post itself is the summary (flag 4 would hide the card too)
               what = tag
@@ -192,4 +217,15 @@ jobs:
                                        headers={"Content-Type": "application/json", "User-Agent": UA})
           with urllib.request.urlopen(req, timeout=30) as r:
               print(what, len(text), r.status)
+          if event != "workflow_dispatch":  # a release post: leave its marker (the next step uploads it)
+              pathlib.Path("discord-posted.txt").write_text(f"{what}\n")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  out.write(f"posted={what}\n")
           EOF
+      - name: Mark the release as posted
+        if: steps.post.outputs.posted != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: discord-posted-${{ steps.post.outputs.posted }}
+          path: discord-posted.txt
+          retention-days: 90

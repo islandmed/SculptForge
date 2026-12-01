@@ -7,6 +7,7 @@
 #include "core/Units.h"
 #include "io/TextureExport.h"
 #include "io/Zip.h"
+#include "core/Utf8Path.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -33,7 +34,7 @@ namespace {
 std::filesystem::path fsPath(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
 
 std::string lowerExtension(const std::string& path) {
-    std::string ext = fsPath(path).extension().string();
+    std::string ext = pathToUtf8(fsPath(path).extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return ext;
 }
@@ -217,17 +218,25 @@ void writeTransform(Writer& w, const glm::mat4& m, bool always = false) {
 }
 
 void writeMesh(Writer& w, const Mesh& mesh, const std::string& root, const std::string& prim, const std::string& material,
-               const MorphAnimation* animation, const glm::mat4& transform = glm::mat4(1.0f)) {
+               const MorphAnimation* animation, const glm::mat4& transform = glm::mat4(1.0f), const AiProvenance* ai = nullptr) {
     const bool skinned = !mesh.layers.empty();
     const std::string meshPath = skinned ? "/" + root + "/" + prim + "/Mesh" : "/" + root + "/" + prim;
-    // Unique, valid names for the blend shapes.
-    std::vector<std::string> shapeNames;
-    std::set<std::string> used;
+    // Unique, valid prim names for the blend shapes, and the layer names as the shape tokens (a token may hold any text,
+    // so "Brow Up #2" or a non-ASCII name comes back from an import unchanged; quotes, backslashes and controls become "_").
+    std::vector<std::string> shapeNames, tokenNames;
+    std::set<std::string> used, usedTokens;
     for (const auto& l : mesh.layers) {
         std::string n = usdIdentifier(l.name), unique = n;
         for (int k = 2; used.count(unique); ++k) unique = n + "_" + std::to_string(k);
         used.insert(unique);
         shapeNames.push_back(unique);
+        std::string t = l.name.empty() ? unique : l.name;
+        for (char& c : t)
+            if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20) c = '_';
+        std::string uniqueToken = t;
+        for (int k = 2; usedTokens.count(uniqueToken); ++k) uniqueToken = t + "_" + std::to_string(k);
+        usedTokens.insert(uniqueToken);
+        tokenNames.push_back(uniqueToken);
     }
 
     Mesh base;
@@ -241,6 +250,22 @@ void writeMesh(Writer& w, const Mesh& mesh, const std::string& root, const std::
         writeTransform(w, transform);
     }
     w.line("def Mesh \"" + (skinned ? std::string("Mesh") : prim) + "\" (");
+    if (ai && !ai->empty()) { // the AI provenance tag (core/AiProvenance.h) as prim customData, where USD keeps such notes
+        auto str = [](std::string s) { // (a plain string literal: quotes, backslashes and controls become "_", as tokens do)
+            for (char& c : s)
+                if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20) c = '_';
+            return "\"" + s + "\""; // (not quoted(): ADL on std::string would pick std::quoted here)
+        };
+        w.line("    customData = {");
+        w.line("        dictionary sculptforge_ai = {");
+        w.line("            string provider = " + str(ai->provider));
+        w.line("            string model = " + str(ai->model));
+        w.line("            string date = " + str(ai->date));
+        w.line("            string app = " + str(ai->app));
+        w.line("            string role = " + str(ai->role));
+        w.line("        }");
+        w.line("    }");
+    }
     w.line(skinned ? "    prepend apiSchemas = [\"SkelBindingAPI\", \"MaterialBindingAPI\"]"
                    : "    prepend apiSchemas = [\"MaterialBindingAPI\"]");
     w.line(")");
@@ -320,7 +345,7 @@ void writeMesh(Writer& w, const Mesh& mesh, const std::string& root, const std::
            (creased.empty() ? "none" : mesh.hasQuads() ? "catmullClark" : "loop") + "\"");
     writeSelectionSets(w, mesh, triFace, faces.size());
     if (skinned) {
-        w.array("uniform token[] skel:blendShapes", shapeNames, [&](const std::string& n) { w.s += quoted(n); });
+        w.array("uniform token[] skel:blendShapes", tokenNames, [&](const std::string& n) { w.s += quoted(n); });
         w.array("rel skel:blendShapeTargets", shapeNames, [&](const std::string& n) { w.s += "<" + meshPath + "/" + n + ">"; });
         w.line("rel skel:skeleton = </" + root + "/" + prim + "/Skel>");
         for (size_t k = 0; k < mesh.layers.size(); ++k) {
@@ -353,7 +378,7 @@ void writeMesh(Writer& w, const Mesh& mesh, const std::string& root, const std::
         w.line("rel skel:animationSource = </" + root + "/" + prim + "/Skel/Weights>");
         w.s += '\n';
         w.open("def SkelAnimation \"Weights\"");
-        w.array("uniform token[] blendShapes", shapeNames, [&](const std::string& n) { w.s += quoted(n); });
+        w.array("uniform token[] blendShapes", tokenNames, [&](const std::string& n) { w.s += quoted(n); });
         w.array("float[] blendShapeWeights", mesh.layers, [&](const SculptLayer& l) { w.num(l.weight); });
         if (animation && !animation->empty()) {
             // Keys for the shapes the animation names (the rest at their current weight), at time codes in frames.
@@ -578,7 +603,7 @@ std::string buildUsda(const std::vector<MeshObjectRef>& meshes, const std::vecto
                 texturedMesh.push_back(i);
                 material = "/" + root + "/Materials/" + textured.back().first;
             }
-            writeMesh(w, *m.mesh, root, prim, material, animation, m.transform);
+            writeMesh(w, *m.mesh, root, prim, material, animation, m.transform, m.ai.empty() ? nullptr : &m.ai);
             w.s += '\n';
         }
         w.open("def Scope \"Materials\"");

@@ -100,7 +100,8 @@ std::string App::drawSizeStatus() const {
 }
 
 void App::drawSizeSlider(const char* id, const char* helpPath, const char* help) {
-    ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel().c_str(), ImGuiSliderFlags_Logarithmic);
+    ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel().c_str(),
+                    ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp); // (a typed number stays in 0.5-800)
     if (ImGui::IsItemActivated()) { // where the ring shows: the surface point last under the cursor, if still in view
         const CanvasRect c = canvasRect();
         ImVec2 at;
@@ -115,6 +116,13 @@ void App::drawSizeSlider(const char* id, const char* helpPath, const char* help)
     ui::HelpText("Size", "S", help, helpPath);
 }
 
+void App::drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha) {
+    const float rr = radius * focalRingFraction(focalShift_);
+    const float line = std::max(1.5f, 1.5f * uiScale_); // (a 10 px ring's inner ring is 5 px: no thinner than this, and a halo so it reads on any model)
+    dl->AddCircle(c, rr, IM_COL32(0, 0, 0, int(150 * alpha)), 48, line + 2.0f * uiScale_);
+    dl->AddCircle(c, rr, IM_COL32(255, 255, 255, int(235 * alpha)), 48, line);
+}
+
 void App::drawSizeSliderRing() {
     const bool held = sizeSliderHeld_;
     sizeSliderHeld_ = false; // (set again by the slider while it drags, each frame)
@@ -127,7 +135,7 @@ void App::drawSizeSliderRing() {
     dl->PushClipRect(ImVec2(c.x, c.y), ImVec2(c.x + c.w, c.y + c.h), true);
     const float a = sizeSliderRingAlpha_;
     dl->AddCircle(sizeSliderRingAt_, radiusPx_, IM_COL32(255, 190, 120, int(220 * a)), 64, 1.5f * uiScale_);
-    dl->AddCircle(sizeSliderRingAt_, radiusPx_ * focalRingFraction(focalShift_), IM_COL32(255, 255, 255, int(90 * a)), 48, 1.0f);
+    drawFalloffPreviewRing(dl, sizeSliderRingAt_, radiusPx_, a);
     dl->PopClipRect();
 }
 

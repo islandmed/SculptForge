@@ -52,6 +52,29 @@ add the strings `LeftOptionIsAlt` and `RightOptionIsAlt` set to `y` (Option beco
 `RightCommandIsCtrl` set to `y` (Cmd becomes Ctrl). Restart SculptForge. The setting belongs to the bottle, so a new
 bottle needs it again.
 
+### Controller buttons
+
+Any button of a game controller, or of a SpaceMouse, can run any action, the way a key does. Plug the controller in
+and open **Edit > Preferences > Hotkeys**: a small controller button appears at the right of each action's key. Click
+it, then press the button you want. <kbd>Esc</kbd> cancels and <kbd>Backspace</kbd> frees the action's buttons. A
+button that ran something else moves to the new action (the status bar says what it ran before). The controller
+button is lit when the action has one, and its tip names it. **Edit > Preferences > Input > Controller** lists every
+bound button, with the controller's name, the last button you pressed and a cross to free one.
+
+- The action runs when the button goes down. A pie menu (see [Radial menus](sculpting.md#radial-menus)), the **Quick
+  Menu** and the **Stroke popup** follow the button as they follow their key: hold it, point with the pen or mouse and
+  let go to pick, or tap it and click; tap it again to close. That works in
+  [Clean view](interface.md#fullscreen-hiding-panels-and-the-camera-notch) too, so you can summon a brush picker from the controller with nothing else on screen.
+- The face buttons, bumpers, the d-pad, Start, Back, the stick clicks and the paddles can be bound, and each trigger
+  counts as a button once you pull it past half way. Buttons only: the sticks do nothing here, and nothing rumbles.
+- Controllers plug in and out while SculptForge runs. Unplug one while a pie menu is held on its button and the menu lets go.
+- A button does nothing while you type in a text field. **Use controller buttons** in **Edit > Preferences > Input > Controller**
+  turns them all off.
+- A SpaceMouse button bound here wins over the same button's setting in **Edit > Preferences > Input > SpaceMouse**, which
+  keeps its short list for the buttons you leave alone.
+- Nothing changes if you have no controller: the controller button in Hotkeys shows only while one is plugged in (or the
+  action already has a button).
+
 ## Keyboard shortcuts
 
 The table lists the default shortcut of every action in the SculptForge style, grouped by palette. It is
@@ -101,7 +124,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 
 | Action | Keys | What it does |
 |---|---|---|
-| My Panel | <kbd>F4</kbd> | Your own panel, floating at the cursor: the buttons and sections you dragged into it (hold Alt and drag from any palette). Press the key again, or Esc, to close it. It is also a palette (Edit > My Panel) for a tray, and can be moved to a window of its own. |
+| My Panel | <kbd>F4</kbd> | Your own panel, floating at the cursor: the buttons, controls and sections you dragged into it (hold Alt and drag from any palette). Press the key again, or Esc, to close it. It is also a palette (Edit > My Panel) for a tray, and can be moved to a window of its own. |
 | Redo | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo the last undone action. |
 | Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last action. |
 
@@ -148,8 +171,8 @@ generated from SculptForge's action registry, the same source as the Controls wi
 
 | Action | Keys | What it does |
 |---|---|---|
-| Export Interface... | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Save the layout, shortcuts and interface preferences to a file you can share. |
-| Import Interface... | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Load a layout and shortcuts file someone shared (or you saved with Export Interface). |
+| Export layout file... | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Save the layout, shortcuts and interface preferences to a file you can share. |
+| Import layout file... | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Load a layout and shortcuts file someone shared (or you saved with Export layout file). |
 | Radial menu 1: Brushes | <kbd>T</kbd> | Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences > Input > Radial Menus. |
 | Radial menu 2: Masking | <kbd>Y</kbd> | Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences > Input > Radial Menus. |
 | Radial menu 3: Strokes | <kbd>J</kbd> | Hold the key, flick toward an item and let go to run it; or tap the key and click one. Edit it in Preferences > Input > Radial Menus. |
@@ -159,6 +182,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 
 | Action | Keys | What it does |
 |---|---|---|
+| Clean view | <kbd>Shift</kbd>+<kbd>F11</kbd> | Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back). |
 | Fullscreen | <kbd>F11</kbd> | Fill the screen with SculptForge (again: back to a window). |
 | Mask | <kbd>Ctrl</kbd>+<kbd>H</kbd> | Show or hide the mask (masked areas drawn darker). Hiding it keeps the mask: masked areas stay protected from brushes until you clear it. |
 | Unlit | <kbd>Alt</kbd>+<kbd>L</kbd> | Unlit view (on): the base colour alone, with no lighting, Lit Sphere or PBR shading, so painted colour reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still draw. Saved with the project. |
@@ -184,14 +208,15 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Add Level | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Non-destructive: add a subdivision level: four times the polygons, and the lower levels are kept, so you can step down to shape big forms and back up to the detail. Quads stay quads (Catmull-Clark). Smooth off divides without smoothing. |
 | Clear Mask | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | Unmask everything (also: Ctrl+drag on the background, away from the model). |
 | Duplicate Part | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's right-click menu). |
-| Group from Mask | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Turn the masked part into a new face group and clear the mask. With nothing masked, everything visible becomes one group. |
+| Group from Mask | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Turn the masked part into a new face group and clear the mask. With nothing masked, everything visible becomes one group (its own group when part of the mesh is hidden). |
 | Higher Level | <kbd>D</kbd> | Step one subdivision level up (more polygons, for detail). Edits made below carry the detail along. |
 | Invert Mask | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Mask what is unmasked and unmask what is masked (also: Ctrl+click the background). |
 | Lower Level | <kbd>Shift</kbd>+<kbd>D</kbd> | Step one subdivision level down (fewer polygons, for big forms). The detail of the higher levels is kept. |
 | Mask All | <kbd>Ctrl</kbd>+<kbd>A</kbd> | Mask the whole visible Part. |
 | Preview | <kbd>A</kbd> | Show the skin Make Mesh would build instead of the spheres. Turn it off to edit the spheres again. |
-| Quick Remesh | <kbd>Shift</kbd>+<kbd>R</kbd> | With Tool > Remesh > Quick Remesh on: remesh the active Part at the Voxel Remesh resolution, in the background. |
-| Quick Remesh (hold and drag) | <kbd>N</kbd> | With Tool > Remesh > Quick Remesh on: hold this key and click or drag on the background (not on the model) to remesh the active Part. |
+| Quick Remesh | <kbd>Shift</kbd>+<kbd>R</kbd> | Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it). |
+| Quick Remesh (hold and drag) | <kbd>N</kbd> | Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it). |
+| Remove Hidden | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Permanently delete the hidden part of the mesh (one undo step). What stays keeps its mask, paint, face groups, UVs and sculpt layers. |
 | Sculpt the Part under the cursor | <kbd>Alt</kbd>+<kbd>Q</kbd> | Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). The same key as Blender's; Preferences > Hotkeys changes it. |
 
 ### Transform
@@ -239,6 +264,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 |---|---|---|
 | Free | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Rotation drags turn the view about the screen's axes and can roll it over the top (the default). Saved with the preferences. |
 | Lock camera | <kbd>Shift</kbd>+<kbd>L</kbd> | Lock the camera for left-drags: a drag that starts on the background sculpts once it reaches the model instead of turning the view (Preferences > Input > Start strokes off the model, #62). The status bar shows CAMERA LOCKED while it is on. Right-drag or Alt+drag still move the view. Shift+L turns it on and off. |
+| Split view | <kbd>Shift</kbd>+<kbd>V</kbd> | A second live view of the scene beside this one (View > Split view: beside or below, and each view's direction). The view under the pointer is the one you sculpt and turn in; the other follows every stroke. Again: one view. |
 | Turbo | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> | Everything this computer can safely give to sculpting speed, in one click: antialiasing off and a lighter view while you sculpt and orbit (full quality the moment you stop), and the top budgets of the tier this machine carries. It never goes past what the memory holds. Off puts everything back as you set it. Remembered on this computer. |
 | X | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> | Rotation drags turn the view about the world X axis only (red): from the front, an up or down drag tips the model towards you or away. Shift still snaps to a side view; the axis gizmo shows the lock. Saved with the preferences. |
 | Y (turntable) | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Y</kbd> | Rotation drags turn the view like a turntable: the model stays upright and turns about its vertical (Y) axis. Saved with the preferences. |
@@ -247,6 +273,9 @@ generated from SculptForge's action registry, the same source as the Controls wi
 <!-- END GENERATED: shortcuts -->
 
 ## Mouse and pen gestures
+
+Hold keys and drag gestures of your own for orbit, pan and zoom are set in **Edit > Preferences > Navigation**
+(see [Navigation bindings](navigation.md#navigation-bindings)); the table below shows the defaults.
 
 | Action | Gesture |
 |---|---|
@@ -264,11 +293,11 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Blur / sharpen the mask | <kbd>Ctrl</kbd>+click / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click the model |
 | Invert the mask | <kbd>Ctrl</kbd>+click the background |
 | Clear the mask | <kbd>Ctrl</kbd>+drag on the background with something masked (with **Mask Pen**), or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> |
-| Mask inside a lasso or rectangle | <kbd>Ctrl</kbd>+drag with **Lasso Mask** or **Rectangle Mask** picked in **Tool > Masking** (add <kbd>Alt</kbd>: unmask) |
+| Mask inside a lasso, rectangle or circle | <kbd>Ctrl</kbd>+drag with **Lasso Mask**, **Rectangle Mask** or **Circle Mask** picked in **Tool > Masking** (add <kbd>Alt</kbd>: unmask) |
 | Isolate a face group | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click it (again: invert the visibility; with something hidden already: hide it) |
 | Hide a face group | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+click it |
 | Show everything | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click the background |
-| Hide outside a rectangle or lasso | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag (add <kbd>Alt</kbd>: hide inside); **Select Rectangle** or **Select Lasso** in **Tool > Visibility** |
+| Hide outside a rectangle, lasso or circle | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag (add <kbd>Alt</kbd>: hide inside); **Select Rectangle**, **Select Lasso** or **Select Circle** in **Tool > Visibility** |
 | Select a Part | <kbd>Alt</kbd>+click it in the view (<kbd>Shift</kbd>+<kbd>Alt</kbd>+click, or a triple-click on another Part: select and frame it) |
 | Sculpt the Part under the cursor | <kbd>Alt</kbd>+<kbd>Q</kbd> (every input style; the view stays put) |
 | Move, scale or rotate with the Gizmo | <kbd>W</kbd>, <kbd>E</kbd> or <kbd>R</kbd>, then drag a handle; hold <kbd>Shift</kbd> to snap (15 degrees, the grid, 10%) |
@@ -428,7 +457,7 @@ Sculpt keymaps, the keys of every action it has an equivalent for: the views, th
 strength, the mask, hiding, subdivision levels, undo and redo. Mouse buttons and keys for things SculptForge doesn't
 have are left alone; the status bar says how many keys it took.
 
-The file is read as text and never run. The keys save themselves; **Reset Layout and Shortcuts** goes back to the
+The file is read as text and never run. The keys save themselves; **Reset layout and shortcuts** goes back to the
 defaults.
 
 ## Classic sculpting keys that work differently

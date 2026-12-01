@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/DriverEnv.h"
 #include "core/FrameGovernor.h"
 #include "core/HardwareProfile.h"
 #include "core/ThreadPool.h"
@@ -295,6 +296,35 @@ TEST(hw_profile_threads_override_past_16) {
     CHECK(ThreadPool::sharedSizeFor(32, 4, 96) == 32);
 }
 
+// #184: the thread count in the saved profile is not trusted: this machine's own count caps a Threads override.
+TEST(hw_profile_threads_cap_is_live) {
+    const HardwareInfo h = machine("NVIDIA Corporation", "NVIDIA GeForce RTX 4090/PCIe/SSE2", 24564, 65536, 16); // saved while limited to 16
+    ProfileOverrides o;
+    o.threads = 32;
+    const std::string path = tempPath("sf_hw_threads_live.json");
+    std::string error;
+    CHECK(saveHardwareProfile(path, mapProfile(h, measured(15000.0, 25.0, 0.2, 40.0), o), error));
+    HardwareProfile back;
+    CHECK(loadHardwareProfile(path, back));
+    CHECK(back.hardware.cpuThreads == detectLogicalThreads());
+    CHECK(back.settings.threads == std::min(32, detectLogicalThreads()));
+#if defined(_WIN32)
+    _putenv_s("SF_CPU_THREADS", "32");
+#else
+    setenv("SF_CPU_THREADS", "32", 1);
+#endif
+    CHECK(detectLogicalThreads() == 32);
+    CHECK(loadHardwareProfile(path, back) && back.hardware.cpuThreads == 32 && back.settings.threads == 32);
+#if defined(_WIN32)
+    _putenv_s("SF_CPU_THREADS", "");
+#else
+    unsetenv("SF_CPU_THREADS");
+#endif
+    CHECK(detectLogicalThreads() >= 1);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 TEST(hw_profile_overrides) {
     const HardwareInfo h = machine("NVIDIA Corporation", "NVIDIA GeForce RTX 4090", 24564, 131072);
     ProfileOverrides o;
@@ -327,7 +357,7 @@ TEST(hw_profile_cache_invalidation) {
     HardwareProfile missing;
     CHECK(!loadHardwareProfile(path, missing));
 
-    const HardwareInfo h = machine("AMD", "AMD Radeon RX 7800 XT (radeonsi, navi32)", 16384, 32768);
+    const HardwareInfo h = machine("AMD", "AMD Radeon RX 7800 XT (radeonsi, navi32)", 16384, 32768, detectLogicalThreads()); // (a load reads the live count)
     ProfileOverrides o;
     o.maxTextureSize = 4096;
     o.governor = false;
@@ -449,6 +479,24 @@ TEST(hw_calibration_json_schema) {
         CHECK(!validateCalibrationJson(bad, error));
     }
     CHECK(!validateCalibrationJson(Json(1.0), error));
+}
+
+// Mesa over D3D12 on WSL: its driver thread off before OpenGL starts, unless the user chose (core/DriverEnv.h).
+TEST(hw_driver_env_d3d12_thread) {
+    using namespace driverenv;
+    CHECK(decide(Host{}, nullptr).empty()); // Mac, native Linux, Windows (Windows on ARM too, for now): nothing
+    CHECK(decide(Host{true}, nullptr) == "GALLIUM_THREAD=0");
+    CHECK(decide(Host{true}, "1").empty()); // GALLIUM_THREAD=1: the thread back on
+    CHECK(decide(Host{true}, "0").empty());
+    CHECK(decide(Host{true}, "").empty()); // set but empty is still the user's
+    // The hardware profile names it only where it was set: other profiles' JSON is unchanged.
+    HardwareInfo h = machine("Microsoft Corporation", "D3D12 (NVIDIA GeForce RTX 3060)", 12288, 32768);
+    CHECK(!calibrationJson(mapProfile(h, measured(2500.0)))["hardware"].has("driver_env"));
+    h.driverEnv = "GALLIUM_THREAD=0 (for Mesa over D3D12)";
+    const Json j = calibrationJson(mapProfile(h, measured(2500.0)));
+    CHECK(j["hardware"]["driver_env"].asString() == h.driverEnv);
+    std::string error;
+    CHECK(validateCalibrationJson(j, error));
 }
 
 TEST(hw_profile_commands) {
@@ -710,6 +758,13 @@ TEST(hw_stroke_shade_budget) {
     CHECK(strokeShadeBudget(1u << 20, 10.0, 20.0, 300) == 500000);         // 10 ms at 20 ns a point
     CHECK(strokeShadeBudget(1u << 20, 10.0, 2.0, 300) == (1u << 20));      // fast enough: the points still cap it
     CHECK(strokeShadeBudget(0, 10.0, 20.0, 300) == 500000);                // no points limit
+    // The coarse shading a stroke's frame carries is bounded however many tiles it changed (#184: Clay at micro level 4).
+    CHECK(coarseShadeBatch(1000000, 10.0, 100000.0) == 100);               // 10 ms at 0.1 ms a tile
+    CHECK(coarseShadeBatch(10000000, 10.0, 100000.0) == 100);              // ten times the tiles: the same frame
+    CHECK(coarseShadeBatch(50, 10.0, 100000.0) == 50);                     // less waiting than fits: all of it
+    CHECK(coarseShadeBatch(1000000, 10.0, 1e9) == 8);                      // a queue always moves
+    CHECK(coarseShadeBatch(1000000, 10.0, 0.0) == 64);                     // cost not measured yet
+    CHECK(coarseShadeBatch(1000000, 0.0, 100000.0) == 1000000);            // off
     CHECK(strokeShadeBudget(1u << 20, 10.0, 1e9, 300) == 300);             // at least one patch and its ring
 }
 

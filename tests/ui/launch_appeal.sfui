@@ -1,0 +1,131 @@
+# The launch appeal (Support.h kLaunchAppeal, PanelLaunchAppeal.cpp): once per launch for anyone who isn't a member, after
+# the first-run boxes. One click closes it (the x, Maybe later, Esc) in the frame of the click; members, tests/CI and a
+# second time in the same launch never get it. UI tests never open a browser (support_requests counts the asks).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+# A UI test, CI or offscreen start: never.
+expect_value launch_appeal_open == 0
+launch_appeal start test_mode
+wait 0.2
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+
+# A start on a screen: it opens on a calm frame, with variant a (starts mod 3).
+launch_appeal start starts=3
+wait_idle
+wait 0.3
+expect_value launch_appeal_open == 1
+expect_value launch_appeal_variant == 0
+expect_text Help keep SculptForge going
+expect_text A small independent team builds it in the open. Members keep it going.
+expect_text Early builds
+expect_text Monthly feature vote
+expect_text Requests built first
+expect_text $5 a month or $48 a year
+expect_text Can't pay right now? Sharing helps too.
+expect "Become a member##launch_appeal.become"
+expect "Visit the shop##launch_appeal.shop"
+expect "Maybe later##launch_appeal.later"
+expect "Close##launch_appeal.close"
+expect "Share on X##launch_appeal.x"
+expect "Share on Bluesky##launch_appeal.bluesky"
+expect "I'm already a member##launch_appeal.member"
+expect "Terms & refunds##launch_appeal.terms"
+# Copy share link: the link on the clipboard, the label reads "Link copied", the panel stays.
+clipboard nothing yet
+click "Copy share link##launch_appeal.copy"
+wait 0.1
+expect_clipboard https://sculptforge.app/?utm_source=app-share
+expect_text Link copied
+expect_value launch_appeal_open == 1
+wait 2.2
+expect_text Can't pay right now? Sharing helps too.
+# Maybe later: closed in the click's frame; nothing opened.
+click "Maybe later##launch_appeal.later"
+expect_value launch_appeal_open == 0
+expect_value support_requests == 0
+# A second open in the same launch: no.
+launch_appeal start
+wait 0.3
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+
+# The next launch, variant b: the x closes it.
+launch_appeal new_launch start starts=4
+wait 0.3
+expect_value launch_appeal_open == 1
+expect_value launch_appeal_variant == 1
+expect_text Free for everyone, funded by the people who use it.
+click "Close##launch_appeal.close"
+expect_value launch_appeal_open == 0
+
+# The next, variant c: Esc closes it.
+launch_appeal new_launch start starts=5
+wait 0.3
+expect_value launch_appeal_open == 1
+expect_value launch_appeal_variant == 2
+expect_text Every release is free. Members make the next one possible.
+key escape
+expect_value launch_appeal_open == 0
+
+# Become a member: the tagged membership page (the status bar in tests), closed. Visit the shop the same, the next launch.
+launch_appeal new_launch start starts=3
+wait 0.3
+click "Become a member##launch_appeal.become"
+expect_value launch_appeal_open == 0
+expect_value support_requests == 1
+expect_status https://sculptforge.app/support.html?utm_source=app&utm_medium=in-app&utm_campaign=app-launch-a
+launch_appeal new_launch start starts=4
+wait 0.3
+click "Visit the shop##launch_appeal.shop"
+expect_value launch_appeal_open == 0
+expect_value support_requests == 2
+expect_status https://sculptforge-shop.fourthwall.com/?utm_source=app&utm_medium=in-app&utm_campaign=app-launch-b
+# Share on X: the fixed intent link; the panel stays (closed with Esc).
+launch_appeal new_launch start
+wait 0.3
+click "Share on X##launch_appeal.x"
+expect_status https://x.com/intent/tweet?text=SculptForge%3A%20free
+expect_value launch_appeal_open == 1
+key escape
+expect_value launch_appeal_open == 0
+
+# Within half an hour of a crash: recovery first, no appeal.
+launch_appeal new_launch start crash_recent
+wait 0.3
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+
+# I'm already a member without a sign-in (GitHub: no access): no appeal for 3 days, then it comes back.
+launch_appeal new_launch start starts=3 days=0
+wait 0.3
+click "I'm already a member##launch_appeal.member"
+expect_value launch_appeal_open == 0
+wait 0.3
+member_sign_in fail
+wait 0.4
+expect_status no membership cards for 3 days
+launch_appeal new_launch start days=2
+wait 0.3
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+launch_appeal new_launch start days=4
+wait 0.3
+expect_value launch_appeal_open == 1
+key escape
+expect_value launch_appeal_open == 0
+
+# I'm already a member: the member builds' sign-in; signed in, no appeal at the next launch.
+launch_appeal new_launch start starts=3
+wait 0.3
+click "I'm already a member##launch_appeal.member"
+expect_value launch_appeal_open == 0
+wait 0.3
+member_sign_in ok
+wait 0.4
+launch_appeal new_launch start
+wait 0.3
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+# (Member builds on starts their update check on a thread: let it end before the app exits, or exit races curl.)
+wait_idle

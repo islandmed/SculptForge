@@ -104,6 +104,17 @@ CommandResult runOriginMove(Document& doc, const Args& a, bool floorOnly) {
 CommandResult runCenterOnOrigin(Document& doc, const Args& a) { return runOriginMove(doc, a, false); }
 CommandResult runDropToFloor(Document& doc, const Args& a) { return runOriginMove(doc, a, true); }
 
+// Local symmetry's axes back to the world's (Mesh::localAxes): one undo step on the active Part.
+CommandResult runResetLocalAxes(Document& doc, const Args&) {
+    if (doc.mesh.localAxes == glm::mat3(1.0f)) return {true, "The local axes already follow the world axes"};
+    UndoRecord r;
+    r.label = "Reset local axes";
+    r.axes = std::make_unique<glm::mat3>(doc.mesh.localAxes); // (undo swaps it back)
+    doc.mesh.localAxes = glm::mat3(1.0f);
+    doc.undo.push(std::move(r));
+    return {true, "Local axes reset to the world axes"};
+}
+
 CommandResult runTransform(Document& doc, const Args& a) {
     std::string err;
     glm::vec3 translate(0.0f), rotate(0.0f), scale(1.0f), orient(0.0f);
@@ -117,6 +128,7 @@ CommandResult runTransform(Document& doc, const Args& a) {
     const bool all = argBool(a, "all", false);
     const uint32_t folder = argBool(a, "folder", false) ? doc.activePartInfo().folder : 0; // #96
     Symmetry sym{false, false, false};
+    sym.local = argBool(a, "local", false);
     for (char c : lower(argString(a, "symmetry"))) {
         if (c == 'x') sym.x = true;
         else if (c == 'y') sym.y = true;
@@ -124,7 +136,15 @@ CommandResult runTransform(Document& doc, const Args& a) {
         else if (c != ',' && c != ' ') return {false, "Bad symmetry (expected axes such as x or xz)"};
     }
 
-    const std::vector<int> targets = transformTargets(doc, all, folder, useMask);
+    // selection: Polygon mode's selected points / edges / faces of the active Part (core/PolyMode.h) move, nothing else.
+    std::vector<float> selected;
+    const bool selection = argBool(a, "selection", false);
+    if (selection) {
+        doc.polySelection.sync(doc.mesh, doc.edgeSelection.topo);
+        selected = doc.polySelection.weights(doc.mesh);
+        if (selected.empty()) return {false, "Nothing selected: pick points, edges or faces in Polygon mode first (Tool > Polygon)"};
+    }
+    const std::vector<int> targets = selection ? std::vector<int>{doc.activePart} : transformTargets(doc, all, folder, useMask);
 
     MeshTransform t;
     t.translate = translate;
@@ -137,7 +157,7 @@ CommandResult runTransform(Document& doc, const Args& a) {
         for (int i : targets) {
             const Mesh& m = doc.partMesh(i);
             if (m.vertexCount() == 0) continue;
-            const AABB b = transformBounds(m, transformWeights(m, useMask, falloff));
+            const AABB b = transformBounds(m, selection ? selected : transformWeights(m, useMask, falloff));
             const glm::mat4& place = doc.parts[size_t(i)].transform; // (where a linked copy is)
             for (int c = 0; c < 8 && b.valid(); ++c)
                 box.expand(glm::vec3(place * glm::vec4(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y,
@@ -154,9 +174,10 @@ CommandResult runTransform(Document& doc, const Args& a) {
         return {false, "Active layer weight is 0 - raise it to transform into the layer"};
 
     size_t moved = 0;
-    for (int i : targets) moved += transformPart(doc, i, t, useMask, falloff, sym, "Transform");
+    for (int i : targets) moved += transformPart(doc, i, t, useMask, falloff, sym, "Transform", selection ? &selected : nullptr);
     if (moved == 0)
-        return {false, useMask && doc.mesh.hasMask() ? "Nothing moved: everything is masked (masked=0 ignores the mask)"
+        return {false, selection ? "Nothing moved: the selected points are hidden"
+                     : useMask && doc.mesh.hasMask() ? "Nothing moved: everything is masked (masked=0 ignores the mask)"
                                                     : "Nothing moved: the Part is empty or hidden"};
     // "Moved 2,562 vertices": the verb says what changed (the pivot is in the command's own arguments).
     const bool moves = t.translate != glm::vec3(0.0f), turns = t.rotate != glm::quat(1, 0, 0, 0),
@@ -182,6 +203,11 @@ void registerTransformCommands(CommandRegistry& reg) {
              {{"all", T::Bool, "Drop every visible Part together. Default false.", false},
               {"folder", T::Bool, "Drop the visible Parts in the active Part's folder together. Default false.", false}},
              runDropToFloor});
+    reg.add({"reset_local_axes",
+             "Local symmetry follows the active Part's turn (a whole-Part rotation turns its axes); this sets those axes "
+             "back to the world's X, Y and Z. One undo step.",
+             {},
+             runResetLocalAxes});
     reg.add({"transform",
              "Move, rotate and scale the active Part, or only its unmasked part (the Gizmo as a command): "
              "p' = pivot + translate + R * S * (p - pivot). Masked vertices stay, partly masked ones move partly; "
@@ -194,6 +220,7 @@ void registerTransformCommands(CommandRegistry& reg) {
               {"pivot", T::String,
                "Where to rotate and scale about: center (default: centre of what moves), origin, or x,y,z.", false},
               {"orient", T::String, "Axes for rotate and scale: world (default), or x,y,z Euler degrees.", false},
+              {"selection", T::Bool, "Move only Polygon mode's selected points / edges / faces of the active Part (poly_select).", false},
               {"masked", T::Bool, "Leave masked vertices where they are (default true; false moves everything).",
                false},
               {"falloff", T::Number,
@@ -202,7 +229,12 @@ void registerTransformCommands(CommandRegistry& reg) {
                false},
               {"symmetry", T::String,
                "Mirror a masked transform across these planes through the origin, e.g. x: the unmasked part on the "
-               "other side of the plane takes the mirrored transform (both arms pose together).",
+               "other side of the plane takes the mirrored transform (both arms pose together; with the pivot on the "
+               "plane, the side translate goes toward, else the + side, leads).",
+               false},
+              {"local", T::Bool,
+               "With symmetry: the mirror planes go through each Part's centre, turned with the Part's own axes, "
+               "instead of the world's (default false).",
                false},
               {"all", T::Bool, "Transform every visible Part. Default false.", false},
               {"folder", T::Bool, "Transform the visible Parts in the active Part's folder together. Default false.",

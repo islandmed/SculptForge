@@ -3,6 +3,7 @@
 #include "core/TierConfig.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <mutex>
 
@@ -23,9 +24,23 @@ size_t strokeShadeBudget(size_t points, double ms, double nsPerPoint, size_t min
     return points ? std::min(points, timed) : timed;
 }
 
+size_t coarseShadeBatch(size_t pending, double ms, double nsPerTile) {
+    if (!(ms > 0.0)) return pending;
+    return std::min(pending, nsPerTile > 0.0 ? std::max<size_t>(8, size_t(ms * 1e6 / nsPerTile)) : size_t(64));
+}
+
 size_t microShadeBudget(const TierConfig& tier, bool stroking, bool viewMoving, double nsPerPoint, size_t minPoints) {
-    const size_t points = size_t(tier.shadeBudgetPoints) / (stroking && tier.draftBrushMode ? 4 : 1);
+    // SF_SHADE_BUDGET_POINTS (tests: a backlog that outlasts the frames after the last input; read each call, a UI script's env)
+    const char* e = std::getenv("SF_SHADE_BUDGET_POINTS");
+    const size_t base = e && std::atoll(e) > 0 ? size_t(std::atoll(e)) : size_t(tier.shadeBudgetPoints);
+    const size_t points = base / (stroking && tier.draftBrushMode ? 4 : 1);
     return stroking || viewMoving ? strokeShadeBudget(points, tier.strokeShadeMs, nsPerPoint, minPoints) : points;
+}
+
+bool strokeShadeKeepsPace(const TierConfig& tier) {
+    const char* e = std::getenv("SF_STROKE_KEEP_PACE");
+    if (e && (e[0] == '0' || e[0] == '1') && !e[1]) return e[0] == '1';
+    return tier.strokeShadeKeepPace;
 }
 
 int targetHzForDisplay(int hz) {
@@ -78,6 +93,7 @@ TierConfig tierConfigFor(const HardwareProfile& p, PowerSource power, int displa
     c.memoryStepDown = std::clamp(memoryStepDown, 0, int(p.hwTier));
     c.hwTier = HwTier(int(p.hwTier) - c.memoryStepDown);
     c.budgets = budgetsForTier(c.hwTier);
+    c.strokeShadeKeepPace = c.hwTier >= HwTier::High;
     // Focus Detail's GPU pool on a small graphics card: 256 MB under a 1.5 GB video memory budget.
     if (c.hwTier == HwTier::Floor && s.vramBudgetMB && s.vramBudgetMB < 1536) c.budgets.focusGpuPoolMB = 256;
     c.budgets.maxTextureSize = s.maxTextureSize;
@@ -97,6 +113,7 @@ Json tierConfigJson(const TierConfig& c) {
     j.set("active_triangle_budget", double(c.activeTriangleBudget));
     j.set("shade_budget_points", double(c.shadeBudgetPoints));
     j.set("stroke_shade_ms", c.strokeShadeMs);
+    j.set("stroke_shade_keep_pace", c.strokeShadeKeepPace);
     j.set("out_of_core_points", double(c.outOfCorePoints));
     j.set("upload_budget_mb_per_frame", double(c.uploadBudgetMBPerFrame));
     j.set("draft_brush_mode", c.draftBrushMode);
@@ -115,7 +132,13 @@ Json tierConfigJson(const TierConfig& c) {
 
 namespace {
 std::mutex g_mutex;
-TierConfig g_config;
+// The config before any hardware profile is applied (tests, the CLI): the defaults with the SF_TIER_* overrides, so an
+// override reaches a run that never builds a profile (11-17: SF_TIER_MICRO_DRAW_ABOVE=0 was ignored by --ui-test).
+TierConfig g_config = [] {
+    TierConfig c;
+    applyTierBudgetEnv(c.budgets);
+    return c;
+}();
 std::atomic<uint64_t> g_revision{0};
 } // namespace
 

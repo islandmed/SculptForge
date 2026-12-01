@@ -12,7 +12,7 @@ namespace sf {
 
 GhostKind ghostKindForBrush(int brushType) {
     // core/Sculpt.h BrushType order: Standard, Clay, Smooth, Move, Inflate, Crease, Flatten, Pinch, Sharp Crease,
-    // Clay Block, SnakeHook, Trim, Layer, Nudge, Vdm.
+    // Clay Block, Tendril, Trim, Layer, Nudge, Vdm.
     switch (brushType) {
     case 0: return GhostKind::Standard;
     case 1: return GhostKind::Clay;
@@ -97,7 +97,7 @@ glm::vec3 ghostMove(const GhostStroke& g, glm::vec3 x, const glm::vec3& n) {
             break;
         case GhostKind::Trim: {
             const float h = glm::dot(x - (d.areaCenter - an * (sign * r * 0.02f * s)), an);
-            if (sign * h > 0.0f) x -= an * (h * std::min(1.0f, std::sqrt(f) * (0.5f + s)));
+            if (sign * h > 0.0f) x -= an * (h * std::min(1.0f, std::sqrt(f) * trimGain(s)));
             break;
         }
         case GhostKind::Move: break; // (below: measured from the start position, not the moved one)

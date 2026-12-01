@@ -20,12 +20,12 @@
 #                     RELEASE=X.Y.Z ~/Work/.sf/merge-batch.sh uses it before its own staging run)
 #   scripts/release.sh X.Y.Z-beta.N --yes  a beta (also -rc.N): a members-only pre-release in the private repository
 #                     sculptforge/sculptforge-insiders, announced in #members (see "Betas" below and docs/releasing.md)
-#   HIGHLIGHTS=file   the update feed's 3-5 highlight lines, one per line (default: the version's highlight: lines in
+#   HIGHLIGHTS=file   the update feed's 3-5 highlight lines (1-5 for a point release X.Y.Z, Z>0), one per line (default: the version's highlight: lines in
 #                     What's New and the note fragments, tools/release/assemble_notes.py X.Y.Z --highlights)
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
 #   version's ```features block, its tagline and pictures; CARD is no longer used)
 #
-# Steps: bump check ci tag release site aur brew omarchy replies social status (--stage: bump stage)
+# Steps: bump check ci tag release site aur brew scoop winget omarchy replies social status (--stage: bump stage)
 # bump sets every version file and rebuilds the guide (--stage: committed in the batch; --rebuild: pushed to main;
 # promoting: only checks main already has it); check then verifies everything the later steps need, so a release
 # either stops in seconds before the tag or runs through to the end.
@@ -36,7 +36,7 @@
 # SCULPTFORGE_PRERELEASE "beta.N" (the app says "X.Y.Z Beta N"; CHANGELOG, CITATION, metainfo and the home page stay
 # at the stable release). release.yml publishes the beta in the private repository $INSIDERS_REPO (members are
 # invited by hand) and posts it in #members; nothing public: no GitHub pre-release here, no update feed entry, no
-# site, AUR, Homebrew, Omarchy, winget or issue replies. The stable release later is plain scripts/release.sh X.Y.Z,
+# site, AUR, Homebrew, Scoop, Omarchy, winget or issue replies. The stable release later is plain scripts/release.sh X.Y.Z,
 # which clears the prerelease.
 # Needs: gh logged in as islandmed (gh auth status), git, curl, python3, sha256sum (or shasum); run it from a clean
 # checkout of main. Pushes to main and the tag are made here, so only the release coordinator runs it, after
@@ -51,8 +51,11 @@ AUTHOR_EMAIL=232726012+islandmed@users.noreply.github.com # never a personal add
 # The AUR push (step aur) is on once this file exists on the releasing machine (packaging/arch/SUBMIT.md makes it).
 AUR_FLAG=${AUR_FLAG:-$HOME/Work/.sf/aur-publish}
 AUR_REPO=ssh://aur@aur.archlinux.org/sculptforge.git
+# Scoop (step scoop): packaging/scoop/sculptforge.json is the manifest; our own bucket gets a copy once this repository exists
+# (ScoopInstaller/Extras, once it accepts the manifest, updates itself from checkver/autoupdate).
+SCOOP_BUCKET=islandmed/scoop-sculptforge
 OMARCHY_PR=1800
-STEPS=(bump check ci tag release site aur brew omarchy replies social status)
+STEPS=(bump check ci tag release site aur brew scoop winget omarchy replies social status)
 
 red() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
 say() { printf '\033[1m== %s\033[0m\n' "$*"; }
@@ -135,10 +138,43 @@ if [ $MODE != stage ] && [ -z "$STAGED" ]; then
     trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$PROMOTE_LOCK" 2>/dev/null)" = $$ ] && rm -f "$PROMOTE_LOCK"' EXIT
 elif [ $MODE = stage ]; then
     echo "$$ $(cut -d' ' -f22 /proc/$$/stat 2>/dev/null || echo 0) $V" > "$STAGING_LOCK"
-    trap 'rm -rf "$work"; [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"' EXIT
+    trap 'stage_exit $?' EXIT
 else
     trap 'rm -rf "$work"' EXIT
 fi
+
+# hold-main (~/Work/.sf/hold-main): the one file sitepush.sh and queue-merge.sh check before they move main. --stage sets it at
+# its start and keeps it past the stage (main is the staged commit until the promote tags it: a site push between the two
+# restarted the 0.14.1 stage 13:29 -> 14:16); the promote that finishes (--yes, run to its last step) lifts it. A hold someone else
+# set by hand (no "who: release.sh" line) is never replaced or lifted here. SF_HOLD_MAIN overrides the path (tests).
+HOLD_MAIN=${SF_HOLD_MAIN:-$HOME/Work/.sf/hold-main}
+hold_is_release() { grep -q '^who: release.sh' "$HOLD_MAIN" 2>/dev/null; }
+hold_main_set() {
+    if [ -e "$HOLD_MAIN" ] && ! hold_is_release; then
+        echo "   hold-main: already set by hand ($(head -1 "$HOLD_MAIN" 2>/dev/null)); left as it is, lift it yourself after the promote" >&2
+        return 0
+    fi
+    mkdir -p "$(dirname "$HOLD_MAIN")"
+    printf 'who: release.sh --stage %s (pid %s, %s@%s)\nwhy: SculptForge %s is staged or staging: main must not move until it is promoted and verified\nsince: %s\nlift: scripts/release.sh %s --yes lifts it when the promote is done; abandoned stage: rm %s\n' \
+        "$V" "$$" "$(id -un)" "$(hostname -s 2>/dev/null || echo host)" "$V" "$(date '+%F %H:%M')" "$V" "$HOLD_MAIN" > "$HOLD_MAIN.$$" &&
+        mv "$HOLD_MAIN.$$" "$HOLD_MAIN"
+}
+# Lifted only when it is this release's own hold (a stage of another version, or a hand-set hold, stays).
+hold_main_lift() {
+    hold_is_release && grep -q "^who: release.sh --stage $V " "$HOLD_MAIN" || return 0
+    rm -f "$HOLD_MAIN" && ok "hold-main lifted: main is free again (site pushes and the queue may move it)"
+}
+# The stage's EXIT trap: frees its lock; a stage that did not finish leaves hold-main in place and says how to lift it.
+stage_exit() {
+    local rc=$1
+    rm -rf "$work"
+    [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"
+    if [ "$rc" != 0 ] && hold_is_release; then
+        printf '\033[1;31m%s\033[0m\n' "hold-main stays set (main must not move under an unfinished stage of $V): fix it and run the stage again; to give up on $V: rm $HOLD_MAIN" >&2
+    fi
+    return 0
+}
+[ $MODE != stage ] || hold_main_set
 
 # --- helpers that steps share -------------------------------------------------------------------------------------
 
@@ -323,7 +359,7 @@ bumped() {
 }
 # staged_run SHA [--wait]: the id of the Packages run that this release may promote (tools/release/staged_run.py:
 # a push to staging or main by islandmed for SHA or a commit with the same build-input key (tools/release/build_key.py),
-# successful, at most SF_STAGED_MAX_DAYS (7) days old, artifacts present). Its exit status: 0 found, 3 there is no
+# successful (or only its Python wheels jobs did not succeed), at most SF_STAGED_MAX_DAYS (7) days old, artifacts present). Its exit status: 0 found, 3 there is no
 # such run, 1 none may be promoted (why in $work/staged.err).
 staged_run() {
     python3 tools/release/staged_run.py --repo "$REPO" --sha "$1" --actors "$AUTHOR_NAME" --max-days "${SF_STAGED_MAX_DAYS:-7}" \
@@ -349,9 +385,10 @@ feed_done() { grep -qF "\"version\": \"$V\"" website/latest.json; }
 notes_names_check() {
     local f=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$BASE.json out
     [ -n "$PRE" ] && return 0
-    out=$(python3 tools/release/notes_names.py "$BASE" --launch "$f" ${HIGHLIGHTS:+--highlights "$HIGHLIGHTS"} 2>&1) ||
+    local close=${SF_CLOSE_ON_RELEASE:-$HOME/Work/.sf/issues/close-on-release.tsv}
+    out=$(python3 tools/release/notes_names.py "$BASE" --launch "$f" ${HIGHLIGHTS:+--highlights "$HIGHLIGHTS"} --close "$close" 2>&1) ||
         die "what the release says up front names what it doesn't carry:
-$(sed 's/^/     /' <<<"$out")" "fix the line (the CMO's $f via launch.py headline, README.md's New in line, or HIGHLIGHTS), then $(resume "${STEP:-check}")"
+$(sed 's/^/     /' <<<"$out")" "fix the line (the CMO's $f via launch.py headline, README.md's New in line, or HIGHLIGHTS), or the note / close-on-release row for an issue, then $(resume "${STEP:-check}")"
 }
 
 headline_check() {
@@ -378,14 +415,16 @@ headline_check() {
     return 0
 }
 prerelease_is() { grep -qx "set(SCULPTFORGE_PRERELEASE \"$1\")" CMakeLists.txt; }
-# HIGHLIGHTS names a file of 3-5 non-empty lines.
+# HIGHLIGHTS names a file of 3-5 non-empty lines; a point release (X.Y.Z, Z>0) may have 1-2 (retro 0.14.4: a one-fix extra
+# train had to be padded to 3).
+highlights_min() { [ "${BASE##*.}" = 0 ] && echo 3 || echo 1; }
 highlights_ok() {
     local n
     [ -n "${HIGHLIGHTS:-}" ] && [ -f "$HIGHLIGHTS" ] || return 1
     n=$(grep -c '[^[:space:]]' "$HIGHLIGHTS" || true)
-    [ "$n" -ge 3 ] && [ "$n" -le 5 ]
+    [ "$n" -ge "$(highlights_min)" ] && [ "$n" -le 5 ]
 }
-highlights_fix="write 3-5 one-line highlights (what users get) to a file and run again with HIGHLIGHTS=that-file"
+highlights_fix="write $(highlights_min)-5 one-line highlights (what users get) to a file and run again with HIGHLIGHTS=that-file"
 # The words people write for What's New: the guide section and (after step bump wrote it) the UI test's pin to it.
 words_ok() {
     python3 tools/check_marks_media.py >/dev/null 2>&1 || die "an image or video shows a mark: $(python3 tools/check_marks_media.py 2>/dev/null | grep -v '^check_marks_media:' | head -3)" "swap in a clean capture from current main (python3 tools/check_marks_media.py lists them), commit, push main"
@@ -398,6 +437,14 @@ words_ok() {
     [ -z "$ph" ] || die "unfilled placeholders: $ph" "put the measured numbers in (or drop those lines), commit, push main"
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
+}
+# The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's
+# guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
+guide_ok() {
+    local out
+    out=$(python3 tools/guide/build_site.py --check --out "$work/guide-check" 2>&1) ||
+        die "the guide check fails (CI's guide_site test would): $(grep -v '^wrote ' <<<"$out" | head -5)" "fix docs/guide (what-new tagline: the headline and up to 2 short items, no 'X: verb' colon chains), commit, push main"
+    rm -rf "$work/guide-check"
 }
 # UI scale / DPI (#87): the Windows manifest still asks for per-monitor DPI v2 (a grep: nothing is built), and the "dpi"
 # UI tests (100-200 %, a display-scale event) pass. Those run in ci.yml's suite (Linux and Windows), and step ci does not
@@ -443,6 +490,7 @@ preflight() {
     auth=$(gh auth status 2>&1 || true)
     grep -q "account $AUTHOR_NAME" <<<"$auth" || die "gh is not logged in as $AUTHOR_NAME" "gh auth login (or gh auth switch -u $AUTHOR_NAME)"
     words_ok "$mode"
+    [ "$mode" != bump ] || guide_ok
     local gallery rc=0
     gallery=$(python3 tools/brush-gallery/check_published.py 2>/dev/null) || rc=$?
     [ $rc -ne 2 ] || die "$(head -1 <<<"$gallery")" "check the network and gh auth status, then run again"
@@ -499,7 +547,7 @@ preflight() {
             python3 tools/release/assemble_notes.py "$BASE" --highlights >"$HIGHLIGHTS"
             highlights_ok || HIGHLIGHTS=
         fi
-        highlights_ok || die "HIGHLIGHTS must name a file with 3-5 highlight lines for the update feed (now: '${HIGHLIGHTS:-unset}')" "$highlights_fix"
+        highlights_ok || die "HIGHLIGHTS must name a file with $(highlights_min)-5 highlight lines for the update feed (now: '${HIGHLIGHTS:-unset}')" "$highlights_fix"
         # Every credit in them is copied from a note of the batch (a credit typed from memory names the wrong person).
         out=$(python3 tools/release/check_credits.py --highlights "$HIGHLIGHTS" --version "$BASE" 2>&1) ||
             die "$out" "write each credit exactly as that branch's changes/ note does (or fix the note), run again"
@@ -526,6 +574,15 @@ preflight() {
     [ -x tools/publish/setup-channels.sh ] || die "tools/publish/setup-channels.sh is missing or not executable" "git checkout origin/main -- tools/publish/setup-channels.sh"
     gh_file islandmed/homebrew-tap Casks/sculptforge.rb | grep '^ *version "' >/dev/null ||
         die "can't read Casks/sculptforge.rb in islandmed/homebrew-tap" "check gh auth status and that the tap exists (YES=1 tools/publish/setup-channels.sh brew sets it up)"
+    # scoop
+    python3 - <<'PY' || die "packaging/scoop/sculptforge.json is not a valid manifest (version, 64bit url + 64-hex hash + extract_dir, bin, shortcuts, checkver, autoupdate)" "restore it from origin/main, commit"
+import json, re
+m = json.load(open("packaging/scoop/sculptforge.json", encoding="utf-8"))
+a = m["architecture"]["64bit"]
+assert re.fullmatch(r"[0-9a-f]{64}", a["hash"]) and a["url"].endswith("windows-x86_64.zip") and a["extract_dir"]
+assert m["persist"] == "bin\\data", "the portable .zip keeps its data in bin\\data (portable.txt): Scoop must persist it across updates"
+assert m["version"] in a["url"] and m["bin"] and m["shortcuts"] and m["checkver"] and m["autoupdate"]["architecture"]["64bit"]["hash"]["url"]
+PY
     # omarchy
     pr=$(gh pr view "$OMARCHY_PR" -R omacom/omarchy-pkgs --json state,headRepositoryOwner,headRefName \
         -q '.state + " " + .headRepositoryOwner.login + " " + .headRefName' 2>/dev/null || true)
@@ -562,8 +619,18 @@ step_bump() {
         mkdir -p "$(dirname "$(testers_file)")"
         python3 tools/release/assemble_notes.py "$BASE" --testers >"$(testers_file)"
     fi
+    # Members' requests among the fragments, counted before they go: the feed step writes it to latest.json
+    # (support.member_requests_this_release). Added to what an earlier bump (a beta's) kept; no fragments, no change.
+    local mr=""
+    if ls changes/*.md 2>/dev/null | grep -v '/README.md$' >/dev/null; then
+        mr=$(python3 tools/release/assemble_notes.py "$BASE" --member-requests) || die "$mr" "fix that fragment in changes/, commit, push main"
+    fi
     # Note fragments (changes/<branch>.md) into CHANGELOG [Unreleased] and What's New X.Y.Z; the fragments go.
     out=$(python3 tools/release/assemble_notes.py "$BASE" --apply 2>&1) || die "$out" "fix that fragment in changes/, commit, push main"
+    if [ -n "$mr" ]; then
+        mkdir -p "$(dirname "$(member_requests_file)")"
+        echo $(( mr + $(cat "$(member_requests_file)" 2>/dev/null || echo 0) )) >"$(member_requests_file)"
+    fi
     grep -q 'written' <<<"$out" && echo "$out" | sed 's/^/   notes: /'
     # The What's New UI test checks the guide's newest three sections: pinned here to this version's.
     out=$(python3 tools/release/pin_whats_new_test.py "$BASE" 2>&1) || die "$out" "fix docs/guide/whats-new.md (its newest section must be '## Version $BASE'), commit, push main"
@@ -680,17 +747,46 @@ stage_flaky_summary() {
 }
 # --stage: the batch with the bump on top goes through staging (CI there, STAGE_WITH here); main fast-forwards to it
 # and packages.yml builds the packages of X.Y.Z on the push to staging, which the release then promotes.
-# signing_state RUN: prints "Windows: signed (SignPath, <subject>)" or "Windows: unsigned (SIGNING off)", the notice the Windows job of
-# packages.yml leaves (check-run annotation "Windows signing"). Fails when the repository variable SIGNING is signpath and the packages
-# are not signed (verify_staged.py --require-signed refuses them at promotion too).
+# signing_line RUN: the notice the Windows job of packages.yml leaves (check-run annotation "Windows signing"): "Windows: signed
+# (SignPath, <subject>)", "Windows: partly signed (...)", "Windows: unsigned (<why>)" or "Windows: test-signed (...)"; empty if none.
+signing_line() {
+    local jid
+    jid=$(gh run view "$1" -R "$REPO" --json jobs -q '.jobs[] | select(.name | contains("Windows x64")) | .databaseId' 2>/dev/null | head -1)
+    [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "Windows signing") | .message' 2>/dev/null | head -1
+}
+# signing_state RUN: prints that line. Fails only on the test certificate (never in a release; verify_staged.py refuses it too).
+# With SIGNING=signpath an unsigned or partly signed run still ships (SignPath approval not given within SIGNPATH_TIMEOUT, never a
+# stuck train): a warning here, and step status puts it in the release checklist.
 signing_state() {
-    local jid line="" want
-    jid=$(gh run view "$1" -R "$REPO" --json jobs -q '.jobs[] | select(.name | startswith("Windows x64")) | .databaseId' 2>/dev/null | head -1)
-    [ -z "$jid" ] || line=$(gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "Windows signing") | .message' 2>/dev/null | head -1)
+    local line want
+    line=$(signing_line "$1" || true)
     want=$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)
     ok "${line:-Windows: signing state unknown (no note in the Windows job: its packages were reused from an earlier run?)}"
     case "$line" in "Windows: test-signed"*) return 1 ;; esac # SignPath's self-signed test certificate never goes into a release
-    [ "$want" != signpath ] || case "$line" in "Windows: signed"*) ;; *) return 1 ;; esac
+    [ "$want" != signpath ] || case "$line" in "Windows: signed"*) ;; *)
+        printf '   warning: %s\n' "$V's Windows packages are not fully signed (above): they ship as they are; the release checklist (step status) says so" ;; esac
+}
+# signpath_watch RUN: with SIGNING=signpath, while RUN (Packages on staging, or Release from a tag with --rebuild) runs, wakes input
+# once per SignPath request its Windows job starts (the binaries, then the installer): the release policy waits for the
+# maintainer's approval in SignPath (as hello@) up to SIGNPATH_TIMEOUT (default 30 min), then that part ships unsigned. One API
+# read every 90 s, only while RUN is in progress; started in the background next to gh_watch and stopped after it.
+signpath_watch() {
+    local run=$1 org mins seen="" step until
+    [ "$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)" = signpath ] || return 0
+    org=$(gh variable get SIGNPATH_ORGANIZATION_ID -R "$REPO" 2>/dev/null || true)
+    mins=$(( $(gh variable get SIGNPATH_TIMEOUT -R "$REPO" 2>/dev/null || echo 1800) / 60 ))
+    while :; do
+        step=$(gh run view "$run" -R "$REPO" --json status,jobs -q 'if .status == "completed" then "DONE" else
+            (.jobs[] | select(.name | contains("Windows x64")) | .steps[]? | select(.status == "in_progress" and (.name | startswith("Signing - SignPath signs"))) | .name) end' 2>/dev/null | head -1) || step=""
+        [ "$step" = DONE ] && return 0
+        if [ -n "$step" ] && ! grep -qxF "$step" <<<"$seen"; then
+            seen+="$step"$'\n'
+            until=$(date -d "+$mins min" +%H:%M 2>/dev/null || date -v+"${mins}"M +%H:%M 2>/dev/null || echo "in $mins min")
+            herdr agent prompt input "SignPath approval needed for SculptForge $V (${step#Signing - SignPath signs }): approve the request waiting in https://app.signpath.io/Web/$org/SigningRequests as hello@ by $until, else that part of $V's Windows build ships unsigned (run https://github.com/$REPO/actions/runs/$run)" >/dev/null 2>&1 || true
+            echo "   SignPath: ${step#Signing - SignPath signs } waits for approval (until $until); input was woken" >&2
+        fi
+        sleep 90
+    done
 }
 step_stage() {
     local sha c with=${STAGE_WITH-}
@@ -719,7 +815,10 @@ step_stage() {
     export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
     SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${with:+--with "$with"} "$sha" || mq_rc=$?
-    for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do flaky_note "$t" "PC suite, ctest --rerun-failed"; done
+    local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
+    for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
+        why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
+        flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
     ok "main is the staged ${sha:0:8} ($V); packages.yml is building its packages on the staging push"
@@ -737,7 +836,10 @@ step_stage() {
         return 0
     fi
     echo "   waiting for Packages run $id on staging (every platform's package) ..." >&2
+    local sw
+    signpath_watch "$id" & sw=$!
     gh_watch "$id" >/dev/null 2>&1 || true
+    kill "$sw" 2>/dev/null || true
     if [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)" != success ]; then
         infra_retry "$id" || true # a setup-step flake: rerun once (logged); a second failure is reported below with job and step
     fi
@@ -747,8 +849,9 @@ step_stage() {
             "fix it on top of ${sha:0:8} (main is already there), then $(resume stage)"
     fi
     ok "Packages run $id built every package for ${sha:0:8}"
-    signing_state "$id" || die "the Windows packages of run $id are not release-signed (SIGNING=signpath wants \"Windows: signed\"; a test-signed run never ships)" "see the Windows job's summary (https://github.com/$REPO/actions/runs/$id); fix the signing setup, then $(resume stage)"
+    signing_state "$id" || die "the Windows packages of run $id carry SignPath's TEST certificate (never in a release)" "see the Windows job's summary (https://github.com/$REPO/actions/runs/$id); fix the signing setup, then $(resume stage)"
     echo "   next, on main: ${HIGHLIGHTS_GIVEN:+HIGHLIGHTS=$HIGHLIGHTS_GIVEN }scripts/release.sh $V --yes (promotes that run's packages)"
+    echo "   hold-main stays set until that promote has finished (site pushes and the queue wait)"
 }
 
 step_check() {
@@ -875,10 +978,13 @@ step_release() {
         done
         [ -n "$id" ] || die "no Release run for $T after 5 minutes" "gh workflow run release.yml -R $REPO --ref $T -f tag=$T"
         echo "   waiting for Release run $id (https://github.com/$REPO/actions/runs/$id) ..."
+        local sw=""
+        [ $MODE != rebuild ] || { signpath_watch "$id" & sw=$!; } # --rebuild: the packages (and their signing) are built in this run
         gh_watch "$id" >/dev/null 2>&1 ||
             { infra_retry "$id" && [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)" = success ]; } ||
             die "Release run $id failed: $(run_failed_where "$id") (https://github.com/$REPO/actions/runs/$id)" \
                 "read the failed job; a runner hiccup: gh run rerun $id --failed -R $REPO; a real bug: fix on main, delete the tag (git push origin :$T; git tag -d $T) and release $V again from step check"
+        [ -z "$sw" ] || kill "$sw" 2>/dev/null || true
     fi
     release_ready
     local n
@@ -889,65 +995,107 @@ step_release() {
     release_apk
 }
 
-# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the CI runner's debug key so they install) go onto the
-# PRIVATE Insiders release, from the android.yml run of the tagged commit. Never the public release: a beta's own release on
-# $INSIDERS_REPO, or for a stable release a members-only release $T made there (Android stays members-only, owner 11-13). Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
-# beta ships without APKs (scripts/release.sh $V --from release adds them later). SHA256SUMS.txt (signed) is left alone;
-# the APKs' sums are SHA256SUMS-android.txt.
+# release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the permanent Android key by android.yml's job android-release-sign,
+# which waits for the owner's approval of the android-release deployment: scripts/android-verify.sh checks every APK against the pin in
+# scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing) go onto the
+# release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
+# $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
+# release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
+# release ships without APKs (scripts/release.sh $V --from release adds them later). A red Android run gets one rerun of its failed
+# jobs (infra_retry: Maven Central answers shared CI IPs with 429 now and then, 0.14.1 and 0.14.2). Every case that ships without APKs
+# is LOUD: red, marked in $work/apk-missing, repeated by step_status, and the script exits 1 after its last step (the rest of the
+# train still runs: the release itself is fine). The last thing it does is count: each target release must list both APKs and
+# SHA256SUMS-android.txt, else the same loud stop. SHA256SUMS.txt (signed) is left alone; the APKs' sums are SHA256SUMS-android.txt.
+apk_missing() {
+    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release))"
+    printf '%s\n' "$*" >> "$work/apk-missing"
+}
+# apk_lacks REPO: the Android assets release $T on REPO still lacks, one per line (nothing = complete: both APKs and the sums).
+apk_lacks() {
+    local names
+    names=$(gh release view "$T" -R "$1" --json assets -q '.assets[].name' 2>/dev/null || true)
+    grep -qE '^SculptForge-.*-android-arm64-v8a.*\.apk$' <<<"$names" || echo "the arm64-v8a APK"
+    grep -qE '^SculptForge-.*-android-x86_64.*\.apk$' <<<"$names" || echo "the x86_64 APK"
+    grep -qx 'SHA256SUMS-android.txt' <<<"$names" || echo "SHA256SUMS-android.txt"
+}
 release_apk() {
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
-    local sha id c dir="$work/apk" abi f n=0 sums
-    if [ -z "$PRE" ]; then # stable: Android stays members-only, on its own $INSIDERS_REPO release (owner 11-13)
+    local sha id c dir="$work/apk" abi f n=0 sums r lack targets=() todo=()
+    rm -f "$work/apk-missing"
+    if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing) and the public one
         if ! gh release view "$T" -R "$INSIDERS_REPO" >/dev/null 2>&1; then
             gh release create "$T" -R "$INSIDERS_REPO" --title "SculptForge $V for Android (members)" \
                 --notes "SculptForge $V for Android, for members: the arm64-v8a APK for phones and tablets, x86_64 for emulators. Please report problems in #members." >/dev/null 2>&1 ||
-                { printf '   WARNING: could not create %s on %s: %s ships without Android APKs; %s\n' "$T" "$INSIDERS_REPO" "$V" "$(resume release)"; return 0; }
+                { apk_missing "could not create $T on $INSIDERS_REPO: $V ships without Android APKs there"; }
         fi
-        gh release view "$T" -R "$INSIDERS_REPO" --json assets -q '.assets[].name' > "$work/assets-android" 2>/dev/null || : > "$work/assets-android"
-        if grep -qE '^SculptForge-.*-android-.*\.apk$' "$work/assets-android"; then ok "the Android APKs are already on $INSIDERS_REPO $T"; return 0; fi
-    elif grep -qE '^SculptForge-.*-android-.*\.apk$' "$work/assets"; then ok "the Android APKs are already on $T"; return 0; fi
-    sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { printf '   WARNING: no APKs on %s: %s is not a commit here\n' "$T" "$T"; return 0; }
-    id=$(gh run list -R "$REPO" -w android.yml -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+        targets=("$INSIDERS_REPO" "$RELEASE_REPO")
+    else
+        targets=("$RELEASE_REPO")
+    fi
+    for r in "${targets[@]}"; do [ -z "$(apk_lacks "$r")" ] || todo+=("$r"); done
+    if [ "${#todo[@]}" -eq 0 ]; then ok "the Android APKs are already on ${targets[*]} $T"; return 0; fi
+    sha=$(git rev-parse "$T^{commit}" 2>/dev/null) || { apk_missing "no APKs on $T: $T is not a commit here"; return 0; }
+    id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
     if [ -z "$id" ]; then # (0.13.1: a re-stage made a commit no Android run had built; the members' release came out empty)
         echo "   no Android run for ${sha:0:8}: starting android.yml on $T ..."
         gh workflow run android.yml -R "$REPO" --ref "$T" >/dev/null 2>&1 || true
         for _ in $(seq 1 ${SF_APK_POLLS:-30}); do
-            id=$(gh run list -R "$REPO" -w android.yml -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+            id=$(gh run list -R "$REPO" -w android.yml -b "$T" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
             [ -n "$id" ] && break
             sleep "${SF_APK_POLL_S:-10}"
         done
         if [ -z "$id" ]; then
-            printf '   WARNING: no Android run for %s even after starting one: the release ships without APKs; gh workflow run android.yml -R %s --ref %s, then %s\n' \
-                "${sha:0:8}" "$REPO" "$T" "$(resume release)"
+            apk_missing "no Android run for ${sha:0:8} even after starting one: the release ships without APKs; gh workflow run android.yml -R $REPO --ref $T"
             return 0
         fi
     fi
-    if [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" != completed ]; then
-        echo "   waiting for the Android run $id ..."
-        gh_watch "$id" >/dev/null 2>&1 || true
-    fi
+    # (the signing job waits for the owner's click on the android-release deployment: never hold the release on it)
+    for _ in $(seq 1 ${SF_APK_RUN_POLLS:-40}); do
+        [ "$(gh run view "$id" -R "$REPO" --json status -q .status 2>/dev/null)" = completed ] && break
+        if [ "$(gh run view "$id" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Sign the release APKs" and .status == "waiting")] | length' 2>/dev/null || echo 0)" != 0 ]; then
+            apk_missing "the android-release deployment of run $id waits for the owner's approval (https://github.com/$REPO/actions/runs/$id): approve it, then the release adds the APKs"
+            return 0
+        fi
+        sleep "${SF_APK_RUN_S:-30}"
+    done
     c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    if [ "$c" != success ] && [ "$c" != cancelled ] && declare -F infra_retry >/dev/null; then # (a dependency download refused: one rerun, like every other CI run here)
+        echo "   the Android run $id is \"${c:-unknown}\": rerunning its failed jobs once ..."
+        infra_retry "$id" || true
+        c=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    fi
     if [ "$c" != success ]; then
-        printf '   WARNING: the Android run %s is "%s": the beta ships without APKs (https://github.com/%s/actions/runs/%s)\n' "$id" "${c:-unknown}" "$REPO" "$id"
+        apk_missing "the Android run $id is \"${c:-unknown}\" after its rerun: the release ships without APKs (https://github.com/$REPO/actions/runs/$id)"
         return 0
     fi
     mkdir -p "$dir"
-    for abi in arm64-v8a x86_64; do
-        gh run download "$id" -R "$REPO" -n "sculptforge-android-test-$abi" -D "$dir/$abi" >/dev/null 2>&1 ||
-            printf '   WARNING: no %s APK from run %s (an artifact expires after 14 days)\n' "$abi" "$id"
-    done
+    gh run download "$id" -R "$REPO" -n sculptforge-android-release -D "$dir/release" >/dev/null 2>&1 ||
+        apk_missing "no signed APKs from run $id (an artifact expires after 14 days)"
     local files=()
     while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.apk' | sort)
-    [ "${#files[@]}" -gt 0 ] || { printf '   WARNING: no APK files from run %s: the beta ships without them\n' "$id"; return 0; }
+    [ "${#files[@]}" -gt 0 ] || { apk_missing "no APK files from run $id: the release ships without them"; return 0; }
+    if ! "${SF_ANDROID_VERIFY:-$PWD/scripts/android-verify.sh}" "${files[@]}"; then
+        apk_missing "REFUSED: the Android APKs of run $id are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded; look at the run before anything else"
+        return 0
+    fi
     sums="$dir/SHA256SUMS-android.txt"
     : > "$sums"
     for f in "${files[@]}"; do printf '%s  %s\n' "$(sha256 "$f")" "$(basename "$f")" >> "$sums"; n=$((n + 1)); done
-    if gh release upload "$T" -R "$INSIDERS_REPO" --clobber "${files[@]}" "$sums" >/dev/null 2>&1; then
-        ok "$n Android APK(s) from run $id on $INSIDERS_REPO $T (private; SHA256SUMS-android.txt)"
+    for r in "${todo[@]}"; do
+        if gh release upload "$T" -R "$r" --clobber "${files[@]}" "$sums" >/dev/null 2>&1; then
+            ok "$n Android APK(s) from run $id on $r $T (SHA256SUMS-android.txt)"
+        else
+            apk_missing "the APK upload to $r $T failed: that release ships without them"
+        fi
+    done
+    # The count: every target release lists both APKs and the sums (an upload that "worked" but left a release short is caught here).
+    for r in "${targets[@]}"; do
+        lack=$(apk_lacks "$r" | paste -sd, - | sed 's/,/, /g')
+        [ -z "$lack" ] || apk_missing "release $T on $r is missing $lack"
+    done
+    if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T (arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
-    else
-        printf '   WARNING: the APK upload to %s %s failed: the beta ships without them; %s\n' "$INSIDERS_REPO" "$T" "$(resume release)"
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up (members first, free for everyone: https://github.com/$RELEASE_REPO/releases/tag/$T; arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }
@@ -1049,18 +1197,29 @@ step_site() {
         highlights_ok || die "the update feed needs this release's highlights" "$highlights_fix --from site"
         card_ok || die "website/index.html has no 'new in $V' card and announcement bar" "$card_fix"
         python3 -I scripts/ai3d-health.py --write >/dev/null 2>&1 || true # (the free Spaces' health note rides the feed: no block = all up)
-        python3 - "$V" "$HIGHLIGHTS" <<'PY'
-import json, sys
-v, notes = sys.argv[1], sys.argv[2]
+        python3 - "$V" "$HIGHLIGHTS" "$(member_requests_file)" "$(highlights_min)" <<'PY'
+import json, os, sys
+v, notes, mr_file, lo = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 lines = [l.strip() for l in open(notes, encoding="utf-8") if l.strip()]
-if not 3 <= len(lines) <= 5:
-    sys.exit(f"{notes}: want 3-5 highlight lines, found {len(lines)}")
+if not lo <= len(lines) <= 5:
+    sys.exit(f"{notes}: want {lo}-5 highlight lines, found {len(lines)}")
 with open("website/latest.json", encoding="utf-8") as f:
     feed = json.load(f)
 feed["version"], feed["highlights"] = v, lines
 def key(s):  # 0.11.0-beta.1 < 0.11.0, as src/core/UpdateCheck.cpp orders them
     n, _, pre = s.partition("-")
     return [int(x) for x in n.split(".")], (0, pre) if pre else (1, "")
+# The membership card's "N changes in this release were members' requests": this release's count, never the last one's.
+mr = int(open(mr_file).read().strip() or 0) if os.path.exists(mr_file) else 0
+support = feed.get("support", {})
+if mr > 0:
+    support["member_requests_this_release"] = mr
+else:
+    support.pop("member_requests_this_release", None)
+if support:
+    feed["support"] = support
+else:
+    feed.pop("support", None)
 pv = feed.get("channels", {}).get("preview", {}).get("version", "")
 if pv and key(pv) <= key(v):  # stable passed the beta: Preview is offered stable (the app checks this too)
     del feed["channels"]["preview"]
@@ -1159,6 +1318,180 @@ step_brew() {
     ok "Homebrew cask at $V ($sum)"
 }
 
+step_scoop() {
+    release_ready
+    on_main
+    local zip="SculptForge-$V-windows-x86_64.zip" sum m=packaging/scoop/sculptforge.json
+    sum=$(asset_sha "$zip")
+    if python3 - "$V" "$sum" "$m" <<'PY'
+import json, sys
+v, s, p = sys.argv[1:]
+m = json.load(open(p, encoding="utf-8"))
+sys.exit(0 if m["version"] == v and m["architecture"]["64bit"]["hash"] == s else 1)
+PY
+    then
+        ok "$m already at $V"
+    else
+        python3 - "$V" "$sum" "$m" <<'PY'
+import json, sys
+v, s, p = sys.argv[1:]
+m = json.load(open(p, encoding="utf-8"))
+a = m["architecture"]["64bit"]
+m["version"] = v
+a["url"] = f"https://github.com/islandmed/SculptForge/releases/download/v{v}/SculptForge-{v}-windows-x86_64.zip"
+a["hash"] = s
+a["extract_dir"] = f"SculptForge-{v}-windows-x86_64"
+open(p, "w", encoding="utf-8").write(json.dumps(m, indent=4) + "\n")
+PY
+        git add "$m"
+        commit -m "Scoop manifest at $V"
+        push_main
+        ok "$m at $V ($sum)"
+    fi
+    scoop_push "$m"
+}
+
+# scoop_push MANIFEST: the manifest to our own bucket when it exists (off until the repository is created).
+scoop_push() {
+    if ! gh repo view "$SCOOP_BUCKET" >/dev/null 2>&1; then
+        echo "   Scoop bucket off ($SCOOP_BUCKET absent; ScoopInstaller/Extras updates itself once it accepts the manifest)"
+        return
+    fi
+    if gh_file "$SCOOP_BUCKET" bucket/sculptforge.json | grep -qF "\"version\": \"$V\""; then
+        ok "Scoop bucket already at $V"; return
+    fi
+    rm -rf "$work/scoop"
+    gitp clone -q --depth 1 "https://github.com/$SCOOP_BUCKET.git" "$work/scoop" ||
+        die "can't clone $SCOOP_BUCKET" "check gh auth status, run again"
+    mkdir -p "$work/scoop/bucket" && cp "$1" "$work/scoop/bucket/sculptforge.json"
+    (cd "$work/scoop" && git checkout -q -B main && git add bucket/sculptforge.json && commit -m "sculptforge $V" && gitp push -q origin HEAD:main) ||
+        die "pushing sculptforge $V to $SCOOP_BUCKET failed" "check gh auth status, run again"
+    ok "Scoop bucket at $V"
+}
+
+# winget begin
+# Step winget: the three manifests of packaging/winget at X.Y.Z (tools/release/winget_manifest.py), then to microsoft/winget-pkgs
+# through our fork (a sparse blobless clone under $WINGET_DIR, a normal git push so the global push guard runs; never the
+# contents API). While $WINGET_PR is open, its branch gets one commit that replaces the version directory and the PR is
+# retitled; once it merged, every release is a PR of its own (branch sculptforge-X.Y.Z from upstream master). It never fails
+# the release: an error prints "winget: why" + the manual command, and step status lists it. SF_WINGET_DRY=1 renders into
+# $WINGET_DIR/dry/X.Y.Z, diffs against packaging/winget and changes nothing anywhere.
+WINGET_PR=464465
+WINGET_PKGS=microsoft/winget-pkgs
+WINGET_DIR=${SF_WINGET_DIR:-$HOME/Work/.sf/winget}
+WINGET_PATH=manifests/s/SculptForge/SculptForge
+WINGET_FORK_URL=${WINGET_FORK_URL:-https://github.com/$AUTHOR_NAME/winget-pkgs.git}
+WINGET_UPSTREAM_URL=${WINGET_UPSTREAM_URL:-https://github.com/$WINGET_PKGS.git}
+WINGET_WHY=
+step_winget() {
+    local rc=0 state_file="$WINGET_DIR/status-$V.txt"
+    mkdir -p "$WINGET_DIR"
+    winget_run || rc=$?
+    if [ $rc -ne 0 ]; then
+        echo "winget: $WINGET_WHY"
+        echo "   by hand: $(resume winget | sed 's/ --from winget/ --only winget/')"
+        [ -n "${SF_WINGET_DRY:-}" ] || echo "winget: NOT updated for $V: $WINGET_WHY" > "$state_file"
+    fi
+    return 0
+}
+winget_run() {
+    local sha date out="$work/winget" dry=${SF_WINGET_DRY:-}
+    sha=$(gh release download "$T" -R "$REPO" -p SHA256SUMS.txt -D "$work" --clobber >/dev/null 2>&1 &&
+        awk -v f="SculptForge-$V-windows-x86_64.exe" '$2 == f || $2 == "*"f { print $1 }' "$work/SHA256SUMS.txt") || sha=
+    [[ "$sha" =~ ^[0-9a-fA-F]{64}$ ]] || { WINGET_WHY="SculptForge-$V-windows-x86_64.exe has no checksum in the SHA256SUMS.txt of $T"; return 1; }
+    date=$(gh release view "$T" -R "$REPO" --json publishedAt -q .publishedAt 2>/dev/null | cut -c1-10) || date=
+    [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { WINGET_WHY="can't read the publish date of release $T"; return 1; }
+    [ -z "$dry" ] || out="$WINGET_DIR/dry/$V"
+    rm -rf "$out"
+    python3 -I tools/release/winget_manifest.py render "$V" --sha "$sha" --date "$date" --out "$out" ||
+        { WINGET_WHY="tools/release/winget_manifest.py couldn't render packaging/winget"; return 1; }
+    if [ -n "$dry" ]; then
+        echo "   winget dry run: manifests for $V in $out (diff against packaging/winget):"
+        diff -ru packaging/winget "$out" || true
+        winget_pr_state && echo "   winget dry run: $WINGET_STATE_TEXT (nothing pushed)"
+        return 0
+    fi
+    # the repository's copy first (check_marks.py scans it; the next release renders from it), like Scoop's
+    if diff -rq packaging/winget "$out" >/dev/null; then
+        ok "packaging/winget already at $V"
+    else
+        [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && [ -z "$(git status --porcelain --untracked-files=no)" ] ||
+            { WINGET_WHY="this checkout is not a clean main (packaging/winget stays at its old version)"; return 1; }
+        cp "$out"/*.yaml packaging/winget/ && git add packaging/winget && commit -m "winget manifests at $V" &&
+            gitp push -q origin HEAD:main || { WINGET_WHY="committing or pushing packaging/winget to main failed"; return 1; }
+        ok "packaging/winget at $V ($sha)"
+    fi
+    winget_pr_state || return 1
+    case $WINGET_STATE in
+        OPEN) winget_replace "$out" || return 1 ;;
+        MERGED) winget_new_pr "$out" || return 1 ;;
+        *) WINGET_WHY="microsoft/winget-pkgs#$WINGET_PR is $WINGET_STATE (closed without merging?): the owner decides"; return 1 ;;
+    esac
+    echo "winget: $WINGET_STATE_TEXT" > "$WINGET_DIR/status-$V.txt"
+    ok "$WINGET_STATE_TEXT"
+}
+# winget_pr_state: WINGET_STATE (OPEN, MERGED, CLOSED), WINGET_BRANCH and WINGET_TITLE of the first PR, one gh call.
+winget_pr_state() {
+    local line
+    line=$(gh pr view "$WINGET_PR" -R "$WINGET_PKGS" --json state,headRefName,title -q '[.state, .headRefName, .title] | @tsv' 2>/dev/null) || line=
+    IFS=$'\t' read -r WINGET_STATE WINGET_BRANCH WINGET_TITLE <<<"$line" || true
+    [ -n "$WINGET_STATE" ] || { WINGET_WHY="can't read microsoft/winget-pkgs#$WINGET_PR"; return 1; }
+    WINGET_STATE_TEXT="winget-pkgs#$WINGET_PR: $WINGET_STATE"
+}
+# winget_clone: the sparse blobless clone of the fork in $WINGET_DIR/fork (only manifests/s/SculptForge is checked out).
+winget_clone() {
+    local d="$WINGET_DIR/fork"
+    if [ ! -d "$d/.git" ]; then
+        rm -rf "$d"
+        gitp clone -q --filter=blob:none --no-checkout "$WINGET_FORK_URL" "$d" 2>/dev/null &&
+            git -C "$d" sparse-checkout set manifests/s/SculptForge || { WINGET_WHY="can't clone $WINGET_FORK_URL"; return 1; }
+    fi
+}
+# winget_replace DIR: the open PR's branch gets one commit "Replace A with X.Y.Z"; the PR is retitled for X.Y.Z.
+winget_replace() {
+    local d="$WINGET_DIR/fork" want="New package: SculptForge.SculptForge version $V" old
+    winget_clone || return 1
+    gitp -C "$d" fetch -q --depth 1 origin "$WINGET_BRANCH" && git -C "$d" checkout -q -f -B "$WINGET_BRANCH" FETCH_HEAD ||
+        { WINGET_WHY="can't fetch $WINGET_BRANCH from the fork"; return 1; }
+    old=$(cd "$d/$WINGET_PATH" 2>/dev/null && ls | paste -sd, -) || old=
+    if [ "$old" = "$V" ] && diff -rq "$1" "$d/$WINGET_PATH/$V" >/dev/null; then
+        ok "fork branch $WINGET_BRANCH already carries $V"
+    else
+        (cd "$d" && git rm -rq --ignore-unmatch "$WINGET_PATH" && mkdir -p "$WINGET_PATH/$V" && cp "$1"/*.yaml "$WINGET_PATH/$V/" &&
+            git add "$WINGET_PATH" && commit -m "Replace ${old:-the old version} with $V" && gitp push -q origin "HEAD:refs/heads/$WINGET_BRANCH") ||
+            { WINGET_WHY="committing or pushing $WINGET_BRANCH to the fork failed (the global push guard refuses? read its message)"; return 1; }
+    fi
+    if [ "$WINGET_TITLE" != "$want" ]; then
+        gh pr edit "$WINGET_PR" -R "$WINGET_PKGS" --title "$want" >/dev/null 2>&1 ||
+            { WINGET_WHY="pushed $V but couldn't retitle #$WINGET_PR"; return 1; }
+    fi
+    WINGET_STATE_TEXT="winget-pkgs#$WINGET_PR: OPEN, at $V (waits on the moderators)"
+}
+# winget_new_pr DIR: the first PR merged: this release is a PR of its own (skipped when winget-pkgs has X.Y.Z or a PR for it).
+winget_new_pr() {
+    local d="$WINGET_DIR/fork" b="sculptforge-$V" title="SculptForge.SculptForge version $V" n url
+    if gh api "repos/$WINGET_PKGS/contents/$WINGET_PATH/$V" >/dev/null 2>&1; then
+        WINGET_STATE_TEXT="winget-pkgs has $V"; return 0
+    fi
+    n=$(gh pr list -R "$WINGET_PKGS" --author "$AUTHOR_NAME" --state all --search "$title in:title" --json number,title \
+        -q ".[] | select(.title == \"$title\") | .number" 2>/dev/null | head -1) || n=
+    if [ -n "$n" ]; then WINGET_STATE_TEXT="winget-pkgs#$n is the PR for $V"; return 0; fi
+    winget_clone || return 1
+    git -C "$d" remote get-url upstream >/dev/null 2>&1 || git -C "$d" remote add upstream "$WINGET_UPSTREAM_URL"
+    gitp -C "$d" fetch -q --depth 1 --filter=blob:none upstream master && git -C "$d" checkout -q -f -B "$b" FETCH_HEAD ||
+        { WINGET_WHY="can't fetch master of $WINGET_PKGS"; return 1; }
+    if ! git -C "$d" ls-remote --exit-code origin "refs/heads/$b" >/dev/null 2>&1; then
+        (cd "$d" && mkdir -p "$WINGET_PATH/$V" && cp "$1"/*.yaml "$WINGET_PATH/$V/" && git add "$WINGET_PATH" &&
+            commit -m "New version: $title" && gitp push -q origin "HEAD:refs/heads/$b") ||
+            { WINGET_WHY="committing or pushing $b to the fork failed"; return 1; }
+    fi
+    url=$(gh pr create -R "$WINGET_PKGS" --head "$AUTHOR_NAME:$b" --base master --title "$title" \
+        --body "Adds SculptForge.SculptForge $V (nullsoft installer, x64, machine scope). The installer checksum is the one in the release's SHA256SUMS.txt." 2>/dev/null) ||
+        { WINGET_WHY="pushed $b to the fork but couldn't open the PR"; return 1; }
+    WINGET_STATE_TEXT="winget-pkgs PR opened for $V: $url"
+}
+# winget end
+
 step_omarchy() {
     release_ready
     local state branch owner path=pkgbuilds/omasculpt/PKGBUILD sum pr
@@ -1208,9 +1541,33 @@ step_social() {
 }
 
 # A beta's #testers checklist (step bump writes it, step status names it): one place both checkouts see.
+# The count of member-request fragments the bump saw, outside the checkout like the testers checklist (the bump runs in the
+# batch checkout, the feed step in the main one); keyed by the stable version so a beta's count carries to its release.
+member_requests_file() { echo "${SF_TESTERS_DIR:-$HOME/Work/.sf/state/release-testers}/release-member-requests-${V%%-*}.txt"; }
 testers_file() { echo "${SF_TESTERS_DIR:-$HOME/Work/.sf/state/release-testers}/release-testers-$V.md"; }
 
+# release_signing_note: the release checklist's Windows line, from the run whose packages $T shipped (staging's Packages run, or
+# the Release run with --rebuild). Not fully signed under SIGNING=signpath (an approval not given in time) = an UNSIGNED line to act on.
+release_signing_note() {
+    local run line
+    if [ $MODE = rebuild ]; then
+        run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+    else
+        run=$(staged_run "$(git rev-parse HEAD)" 2>/dev/null || true)
+    fi
+    line=$( [ -z "$run" ] || signing_line "$run" || true)
+    case "$line" in
+        "") echo "   Windows:  signing state unknown (see the Windows job of the run that built $V)" ;;
+        "Windows: signed"*|*"SIGNING off"*) echo "   Windows:  ${line#Windows: }" ;;
+        *) echo "   Windows:  NOT FULLY SIGNED this release: ${line#Windows: }"
+           echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\"); the next release signs again" ;;
+    esac
+}
 step_status() {
+    if [ -s "$work/apk-missing" ]; then
+        red "   ANDROID APKs MISSING on $INSIDERS_REPO $T: $(tr '\n' ';' < "$work/apk-missing")"
+        red "             fix: $(resume release)"
+    fi
     if [ -n "$PRE" ]; then
         echo "   Beta:     https://github.com/$INSIDERS_REPO/releases/tag/$T (members only; nothing public)"
         echo "   Discord:  release.yml posted it in #members (DISCORD_MEMBERS_WEBHOOK)"
@@ -1224,11 +1581,20 @@ step_status() {
         echo "   Stable:   when testers are happy: HIGHLIGHTS=f scripts/release.sh $BASE --yes (clears the prerelease)"
         return
     fi
-    local winget
-    winget=$(gh pr view 464465 -R microsoft/winget-pkgs --json state -q .state 2>/dev/null || echo unknown)
-    echo "   winget-pkgs#464465: $winget (update it once it merges; waits on the CLA)"
+    # step winget wrote its outcome (the PR's state, or why it didn't update); without it, the PR's live state
+    if [ -f "$WINGET_DIR/status-$V.txt" ]; then
+        echo "   $(cat "$WINGET_DIR/status-$V.txt")"
+    else
+        winget_pr_state >/dev/null 2>&1 || WINGET_STATE_TEXT="winget-pkgs#$WINGET_PR: unknown"
+        echo "   winget: step didn't run for $V ($WINGET_STATE_TEXT); run: $(resume winget | sed 's/ --from winget/ --only winget/')"
+    fi
     echo "   Release:  https://github.com/$REPO/releases/tag/$T"
+    release_signing_note
     echo "   Replies:  sfmonitor posts release-replies-$V.md (after reading it). Then update the handoff note."
+    # (cadence.md 11-17: the comms start the moment the release is verified, with no relay; never fails the release)
+    local todo="release-${V//./}-todo.md" msg="v$V live: run release-${V//./}-todo.md now (reply drafts: $PWD/release-replies-$V.md)"
+    herdr agent prompt sfmonitor "$msg" >/dev/null 2>&1 && echo "   sfmonitor: prompted ($todo)" ||
+        echo "   WARNING: couldn't prompt sfmonitor; run: herdr agent prompt sfmonitor \"$msg\""
 }
 
 started=
@@ -1241,3 +1607,7 @@ for s in "${STEPS[@]}"; do
 done
 [ -n "$started$ONLY" ] || { echo "unknown step $FROM; steps: ${STEPS[*]}"; exit 2; }
 say "SculptForge $V: done"
+# The promote ran through its last step (the release is published and checked): main is free again.
+[ -n "$ONLY" ] || [ $MODE = stage ] || [ -n "$STAGED" ] || [ -n "$PRE" ] || hold_main_lift
+# The release is out, but a release without its Android APKs is not done: the exit code says so (the promote's caller sees it).
+[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release)"; exit 1; }

@@ -35,14 +35,18 @@ what was painted in it; **Undo** brings it back.
 ## Turn channels on
 
 1. Give the Part a texture ([Texture painting](texture-painting.md)).
-2. Open **Tool > Texture Image**. Under **Material Channels**, tick the channels you want (for a typical game asset:
-   Roughness, Metallic and Normal; add Height to paint relief, Ambient Occlusion to paint dirt into crevices).
-3. **Channel memory** below the ticks shows what the painted tiles use; the same number, for every Part, is in
-   **Edit > Preferences > Performance** under Memory.
+2. Stay in the **Paint** menu: the **Material** section under the colour swatches lists every channel, the ones the
+   texture does not have yet in grey. Tick a channel to add it and paint it (for a typical game asset: Roughness,
+   Metallic and Normal; add Height to paint relief, Ambient Occlusion to paint dirt into crevices). A material swatch
+   (Gold, Bare metal...) adds Roughness and Metallic in one click.
+3. **Tool > Texture Image > Material Channels** lists the same channels, ticked when the texture has them; it is where
+   a channel is turned off again (that discards its paint; **Undo** brings it back). **Channel memory** below the
+   ticks shows what the painted tiles use; the same number, for every Part, is in **Edit > Preferences > Performance** under Memory.
 
 ## Paint a material
 
-Open the **Paint** menu. With a material texture, a **Material** section appears under the swatches:
+Open the **Paint** menu. As soon as the Part paints into a texture (**New Texture**), a **Material** section appears
+under the swatches:
 
 ![Paint > Material: material swatches, and per channel a tick, value swatches and a slider; Material Channels in Tool > Texture Image](images/pbr-brush-material.jpg)
 
@@ -55,8 +59,11 @@ Open the **Paint** menu. With a material texture, a **Material** section appears
 
 Untick Base Color to paint only roughness (a wet patch, a polished edge) without touching the colour. Every
 stroke is one undo step for all the channels it painted. The brush's falloff, alpha, pen pressure, symmetry and
-mask apply to every channel alike; erasing (<kbd>Alt</kbd>) paints Base back to each channel's default and makes
-layers transparent.
+mask apply to every channel alike; erasing (<kbd>Alt</kbd>, <kbd>Option</kbd> on a Mac) paints Base back to white and every channel back to its
+default, whichever channels the brush paints, and makes layers transparent. A material swatch (Gold, Bare metal...)
+sets the brush's metallic and roughness; picking a plain colour afterwards gives them back, so red after Gold is
+red paint, not red metal (click Metallic's 100% square or a swatch again for a red metal). Metal reflects its surroundings, so
+in the PBR view it looks dark in a dark environment.
 
 **C over the model picks the whole material**: the colour and every channel under the cursor become the brush
 material, and the brush then paints all of the texture's channels.
@@ -88,12 +95,42 @@ the light, emissive glows.
 - **Environment**: **Studio** (made by SculptForge), **Photo Studio**, **Small Studio** and **Outdoor Sky** (free
   CC0 photographs from Poly Haven). HDR images (`.hdr`, `.exr`) in the folders listed in the
   `SCULPTFORGE_HDRI_PATH` environment variable are added to the list.
+- **Add HDRI...** (the last row of the Environment list) picks a `.hdr` or `.exr` file of your own. It is listed by
+  its name from then on, in every session, and used at once. The file stays where it is: SculptForge keeps its path,
+  not a copy, so if you move or delete it, its entry greys out (marked "missing") until you put it back; a project that uses it opens with Studio's light meanwhile.
+  **Remove from list** takes an added HDRI out of the list again and never touches the file. Images up to
+  8192 x 4096 are read; for a bigger one, use a smaller copy (the view uses at most 256 pixels across).
+  SculptForge reads `.hdr` files and **uncompressed** `.exr` files. An `.exr` saved with ZIP, PIZ or another
+  compression is listed greyed out ("can't be used") with the reason, and Add HDRI... refuses it with the
+  same reason: save it again with compression off, or as `.hdr`.
 - **Exposure** in stops, **Rotation** of the environment, and the **Tone map**: ACES (filmic contrast), AgX
   (softer, keeps bright colours from going flat), Reinhard or None.
+- **Environment: Fixed in the world / Follows the view** chooses what the environment, and the background if
+  you show it, is fixed to. *Fixed in the world* (the default) keeps it where it is while you orbit, so the
+  highlights stay on the same side of the model and the background moves on screen. *Follows the view* keeps
+  the background and the highlights still on screen while the model turns, as the Lit Sphere view does. The
+  lights you add (Key, Fill, Rim) always follow the view, whichever you choose. **Rotation** works in both.
+  The setting is saved with the project.
 - **Show environment** puts the environment behind the model, with a **Blur**.
 - **Roughness** and **Metallic** apply to Parts without a material texture (their colour comes from vertex paint
   or the base colour), so you can judge a sculpt as metal or clay too.
 - **Cavity** darkens the sculpt's creases a little so fine detail reads under even light; 0 is plain PBR.
+- **Shadows & AO**: cast shadows and ambient occlusion from the drawn view, with **Shadow strength** (1 is the
+  light's own share of the darkness, towards 2 the shadows go black), **Shadow softness**, **AO strength** and
+  **AO softness** ([Performance](performance.md) has the Auto rule by hardware tier).
+
+### Lights of your own
+
+**Render > Materials > Light > Lights** adds up to four directional lights on top of the environment (and of the
+material's light in the Lit Sphere and studio views): a **Key** (warm, from the upper left in front), a **Fill**
+(cool and soft, from the right) or a **Rim** (from behind and above, along the silhouette). Each has its own ball
+to drag the direction on (past the edge sends the light round the back, where it shows as a ring; double-click
+puts it back where its role starts), a colour, an intensity and a **Shadows** tick: the ticked light is the one the
+cast shadows come from. Together the lights add one light's worth of exposure: a fill shares it with the key rather
+than piling on, so four lights at their starting intensities look balanced, not washed out; the brightest light's
+intensity is the total they share. In the PBR view they light the material channels with their roughness and metallic;
+the lights turn with the view, like the material's light. None are there until you add one, and they are saved with
+the project (`lights add=key`, `lights light=1 color=ff8040 intensity=1.5`, `lights remove=all`).
 
 ![The environment behind the model: Outdoor Sky with the AgX tone map](images/pbr-environment.jpg)
 

@@ -111,6 +111,7 @@ struct TubeShape {
     int strands = 3;     // Rope/Braid: how many strands (1..8; a rope of one strand is a spring)
     float spread = 0.5f; // Rope/Braid: strand spacing (0.5: touching); Sleeve: wall thickness (half of it, as a fraction of the radius)
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
+    bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
 };
 
@@ -258,6 +259,11 @@ public:
     // and shape, immutable and shared by copies of the mesh (undo steps swap the whole list). They belong to the
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
+
+    // The Part's own axes (columns, orthonormal; identity until the whole Part is turned): Local symmetry mirrors
+    // across the planes of these axes through the Part's centre (Symmetry::frame). Whole-Part rotations update it
+    // (TransformSession); undo steps swap it (UndoRecord::axes). In memory only: a project loads it as identity.
+    glm::mat3 localAxes{1.0f};
 
     size_t vertexCount() const { return positions.size(); }
     size_t triangleCount() const { return triangles.size(); }
@@ -408,7 +414,8 @@ glm::vec3 linearToSrgb(const glm::vec3& c);
 
 // Gives every vertex of `dst` the mask and colour of the nearest vertex of
 // `src` (only the attributes `src` has). For rebuilt surfaces such as voxel
-// remesh or re-imported scans; needs no topology.
-void transferVertexAttributes(const Mesh& src, Mesh& dst);
+// remesh or re-imported scans; needs no topology. `withColors` false leaves the
+// colour to the caller (Voxel Remesh interpolates it, transferSmoothColors).
+void transferVertexAttributes(const Mesh& src, Mesh& dst, bool withColors = true);
 
 } // namespace sf

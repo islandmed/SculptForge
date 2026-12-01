@@ -84,6 +84,8 @@ inline float popupLift = 0.05f; // how far a role pop-up's surface (and its butt
 inline bool rolePopups = true;
 inline const ImVec4& edge(Role r) { return roleEdge[int(r)]; }
 inline const ImVec4& ink(Role r) { return roleInk[int(r)]; }
+// `c`, moved towards `toward` only as far as it takes to reach `ratio` (WCAG contrast) on `bg`.
+ImVec4 readableOn(const ImVec4& c, const ImVec4& bg, const ImVec4& toward, float ratio);
 const char* roleIcon(Role r); // Lucide: lightbulb, graduation cap, sparkles, triangle alert, octagon alert
 
 inline ImU32 u32(const ImVec4& c, float alpha = 1.0f) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
@@ -103,8 +105,14 @@ struct LookStyle {
     bool upperHeaders = false; // palette headers in capitals
     int outlines = 1;         // tiled looks' panel borders: 0 off, 1 subtle (the default), 2 on (LookSettings)
     float outlineOpacity = 1.0f; // Outline opacity (LookSettings), 0-1; the hover rings follow both
+    bool monochrome = false;  // Forge Terminal's Monochrome colours: no hue anywhere in the viewport cues either (brush ring, tags)
 };
 inline LookStyle look;
+
+// Monochrome has no hue: a hard-coded orange in the chrome (an underline, an "on" fill, a highlight) becomes the accent,
+// white there, and keeps its alpha. Every other look returns it as it is.
+inline ImU32 ink(ImU32 c) { return look.monochrome ? (u32(accent) & 0x00ffffffu) | (c & 0xff000000u) : c; }
+inline ImVec4 ink(const ImVec4& c) { return look.monochrome ? ImVec4(accent.x, accent.y, accent.z, c.w) : c; }
 
 // The fonts a look may switch to (App fills them in at start-up); nullptr = keep the default.
 struct LookFonts {

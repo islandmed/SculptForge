@@ -22,6 +22,7 @@
 #include "core/Multires.h"
 #include "core/VertexPaint.h"
 #include "core/Texture.h"
+#include "core/Utf8Path.h"
 
 #include <IconsLucide.h>
 #include <imgui_internal.h>
@@ -40,6 +41,17 @@
 namespace sf {
 
 namespace {
+
+// Text with a Chinese, Japanese or Korean character (kana, ideographs, Hangul, full-width forms): the dense scripts.
+bool hasWideText(const char* text) {
+    for (const char* p = text; *p;) {
+        unsigned int c = 0;
+        p += ImTextCharFromUtf8(&c, p, nullptr);
+        if ((c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF))
+            return true;
+    }
+    return false;
+}
 
 constexpr ImGuiWindowFlags kShellFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                          ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
@@ -178,7 +190,7 @@ void drawBrushIcon(ImDrawList* dl, ImVec2 c, float r, int type) {
         break;
     }
     case BrushType::Move:
-    case BrushType::SnakeHook:
+    case BrushType::Tendril:
     case BrushType::Nudge: {
         const ImVec2 a(c.x - r * 0.45f, c.y + r * 0.35f), b(c.x + r * 0.45f, c.y - r * 0.35f);
         dl->AddLine(a, b, hi, w);
@@ -380,7 +392,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     ui::TileLiftScope lift; // the tile lifts on hover; the layout stays
     lift.lift = ui::BeginTileLift(p0, p1);
     dl->AddRectFilled(p0, p1, theme::u32(hovered ? theme::buttonHover : theme::tile, hovered ? 0.55f : 0.0f), theme::rounding(4.0f * s));
-    ImTextureID tex = type >= 0 ? app.thumbnails().brush(type) : ImTextureID(0);
+    ImTextureID tex = type >= 0 ? app.brushThumbnail(type) : ImTextureID(0);
     if (a.id == "draw.paint") { // the Paint brush's own preview (Pickers.cpp)
         BrushItem paint;
         paint.kind = BrushItem::Kind::Paint;
@@ -489,6 +501,7 @@ void App::registerShellActions() {
             paintMode_ = false;
             const std::string guides = leaveGuides(); // leaves the QRemesh Guides brush
             edgesMode_ = false;  // and Edges mode
+            if (polyMode_) setPolyMode(false); // and Polygon mode (PanelPolygon.cpp)
             maskBrush_.on = false;
             // and Draw Tube / Append > Insert, the same brush picked again too; the status says what was left
             if (leaveDrawModesStatus().empty() && !guides.empty()) status_ = "Left " + guides + ": brushes sculpt again";
@@ -512,17 +525,22 @@ void App::registerShellActions() {
          "Front faces only: brushes leave the far side of thin parts alone.");
     flag("draw.connected_only", "Connected only", nullptr, "Brush", "", &uiPrefs_.connectedOnly,
          "Brushes only reach the surface joined to the point under the cursor, within the brush size: the other leg, "
-         "the next finger or a lip across a gap stay as they are (Blender's Connected Only). Saved with the "
+         "the next finger or a lip across a gap stay as they are. Saved with the "
          "preferences and the project.");
     flag("draw.view_falloff", "View falloff", nullptr, "Brush", "", &uiPrefs_.viewFalloff,
-         "The brush falloff is measured on screen: everything inside the brush circle is reached, through the model "
-         "and out the back, as a cylinder along the view (Blender's Projected from View). Turn on Connected only too "
-         "to keep it to one piece.");
+         "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
+         "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "
+         "radii behind the surface under the cursor. Turn on Connected only too to keep it to one piece.");
+    flag("draw.contact_facing", "Contact facing", nullptr, "Brush", "", &uiPrefs_.contactFacing,
+         "The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall "
+         "of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing "
+         "angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. "
+         "Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.");
     add({"draw.dynamic", "Dynamic", nullptr,
          "Dynamic topology: brushes add triangles where they need detail and remove them "
          "where they don't, so you can pull out horns or fingers without stretching. Detail sets how small the "
          "triangles get; zoom in or shrink the brush for finer ones. Needs a mesh without subdivision levels; quads "
-         "under the brush become triangles and UVs are dropped (Undo brings them back).",
+         "under the brush become triangles; UVs and the painted texture are kept.",
          "Draw", "", "dyntopo", [this] { setDynamic(!doc_.sculptor.dyntopo.enabled); },
          [this] { return doc_.sculptor.dyntopo.enabled; }, nullptr});
     add({"draw.dynamic_freeze", "Freeze Levels + Dynamic", nullptr,
@@ -534,7 +552,14 @@ void App::registerShellActions() {
     auto shape = [this](std::string id, std::string label, std::string palette, SelectShape* target, SelectShape value,
                         std::string description) {
         actions_.add({std::move(id), std::move(label), nullptr, std::move(description), std::move(palette), "", "",
-                      [target, value] { *target = value; }, [target, value] { return *target == value; }, nullptr});
+                      [this, target, value] {
+                          // Its button again while the stroke popup latched this very shape: off (users press what they turned on)
+                          const StrokeLatch latch = strokeLatch();
+                          if (*target == value && latch == (target == &maskShape_ ? StrokeLatch::Mask : StrokeLatch::Select))
+                              setStrokeLatch(StrokeLatch::None);
+                          *target = value;
+                      },
+                      [target, value] { return *target == value; }, nullptr});
     };
     shape("mask.pen", "Mask Pen", "Tool > Masking", &maskShape_, SelectShape::Pen,
           "Ctrl+drag paints the mask with the brush; Ctrl+Alt+drag erases it. Ctrl+drag on the background clears it.");
@@ -542,10 +567,16 @@ void App::registerShellActions() {
           "Ctrl+drag draws a lasso and masks everything inside it; Ctrl+Alt+drag unmasks. The far side is included.");
     shape("mask.rect", "Rectangle Mask", "Tool > Masking", &maskShape_, SelectShape::Rect,
           "Ctrl+drag draws a rectangle and masks everything inside it; Ctrl+Alt+drag unmasks. The far side is included.");
+    shape("mask.circle", "Circle Mask", "Tool > Masking", &maskShape_, SelectShape::Circle,
+          "Ctrl+drag a circle from its centre and masks everything inside it; Ctrl+Alt+drag unmasks. Shift while dragging "
+          "keeps it round; drag from a corner with the option in Tool > Masking. The far side is included.");
     shape("select.rect", "Select Rectangle", "Tool > Visibility", &hideShape_, SelectShape::Rect,
           "Ctrl+Shift+drag a rectangle to keep what's inside and hide the rest; add Alt to hide the inside.");
     shape("select.lasso", "Select Lasso", "Tool > Visibility", &hideShape_, SelectShape::Lasso,
           "Ctrl+Shift+drag a lasso to keep what's inside and hide the rest; add Alt to hide the inside.");
+    shape("select.circle", "Select Circle", "Tool > Visibility", &hideShape_, SelectShape::Circle,
+          "Ctrl+Shift+drag a circle from its centre to keep what's inside and hide the rest; add Alt to hide the inside. "
+          "Let go of Shift while dragging to keep it round.");
     // Cut (PanelCut.cpp, core/Cut.h): the same Ctrl+Shift drag, cutting instead of hiding.
     shape("cut.line", "Cut Line", "Tool > Cut", &hideShape_, SelectShape::CutLine,
           "Ctrl+Shift+drag a line: the shaded side is cut (Alt: the other side). Away removes it through the whole "
@@ -556,6 +587,10 @@ void App::registerShellActions() {
     shape("cut.rect", "Cut Rectangle", "Tool > Cut", &hideShape_, SelectShape::CutRect,
           "Ctrl+Shift+drag a rectangle: Away cuts a hole through the Part, In a pocket Depth deep, Add a block, Clip "
           "presses what lies outside it onto its edges.");
+    shape("cut.circle", "Cut Circle", "Tool > Cut", &hideShape_, SelectShape::CutCircle,
+          "Ctrl+Shift+drag a circle from its centre (Alt at the press: from a corner): Away cuts a round hole through the "
+          "Part, In a pocket Depth deep, Add a round boss, Clip presses what lies outside it onto its rim. Let go of Shift "
+          "while dragging to keep it round.");
     shape("cut.polyline", "Cut Polyline", "Tool > Cut", &hideShape_, SelectShape::CutPolyline,
           "Ctrl+Shift+click points: click the first point to cut the polygon, double-click or Enter to cut along an "
           "open bent line (Alt: the other side), Esc to drop it.");
@@ -581,6 +616,11 @@ void App::registerShellActions() {
          "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
          "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
+    add({"transform.reset_local_axes", "Reset local axes", nullptr,
+         "Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its "
+         "axes back to the world's X, Y and Z. One undo step.",
+         "Transform", "", "reset_local_axes", [this] { runCommand("reset_local_axes", {}); }, nullptr,
+         [this] { return doc_.mesh.localAxes != glm::mat3(1.0f); }});
     for (int axis = 0; axis < 3; ++axis) { // the axis radial copies turn around
         Action a;
         a.id = std::string("transform.radial_axis_") + char('x' + axis);
@@ -618,9 +658,15 @@ void App::registerShellActions() {
     add({"view.floor_grid", "Floor grid", ICON_LC_GRID_2X2,
          "A faint grid on the floor the model stands on (its lowest point, Y up), fading into the distance: a "
          "reference for perspective and lining up Parts; the red and blue lines are the X and Z axes. It moves when "
-         "a stroke or a move ends. Off by default; saved automatically.",
+         "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
          "Render", "", "", [this] { uiPrefs_.floorGrid = renderSettings_.floorGrid = !renderSettings_.floorGrid; },
          [this] { return renderSettings_.floorGrid; }, nullptr});
+    add({"view.floor_grid_fixed", "Floor grid at Y=0", ICON_LC_GRID_2X2,
+         "Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
+         "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "
+         "model); saved automatically.",
+         "Render", "", "", [this] { uiPrefs_.floorGridFixed = !uiPrefs_.floorGridFixed; },
+         [this] { return uiPrefs_.floorGridFixed; }, nullptr});
     // The right shelf's view toggles (foirgairwolf on Discord): each flips a setting that lives elsewhere.
     add({"view.turntable", "Turntable", ICON_LC_ORBIT,
          "Rotation drags turn the view like a turntable, the model upright (on), or freely about the screen's axes "
@@ -691,8 +737,24 @@ void App::registerShellActions() {
     flag("view.mesh", "Show Mesh", ICON_LC_BOX, "Render", "", &renderSettings_.showMesh, "Draw the sculpt.");
     add({"view.fullscreen", "Fullscreen", ICON_LC_MAXIMIZE, "Fill the screen with SculptForge (again: back to a window).",
          "Render", "F11", "",
-         [this] { SDL_SetWindowFullscreen(window_, !(SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN)); },
+         [this] {
+             if (cleanView_) { // F11 in Clean view leaves both: a window without its menu bar would be a trap
+                 cleanViewWasFullscreen_ = false;
+                 setCleanView(false);
+                 return;
+             }
+             SDL_SetWindowFullscreen(window_, !(SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN));
+         },
          [this] { return (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0; }, nullptr});
+    add({"view.clean", "Clean view", ICON_LC_SCAN, "Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).",
+         "Render", "Shift+F11", "", [this] { setCleanView(!cleanView_); }, [this] { return cleanView_; },
+         [] {
+#ifdef __ANDROID__
+             return false; // (the touch layout stays as it is)
+#else
+             return true;
+#endif
+         }});
     add({"view.splats", "Splats", ICON_LC_SPARKLE, "Show the Gaussian splat capture.", "Render", "", "",
          [this] { renderSettings_.showSplats = !renderSettings_.showSplats; },
          [this] { return renderSettings_.showSplats; }, [this] { return !doc_.splats.empty(); }});
@@ -742,22 +804,23 @@ void App::registerShellActions() {
     // Quick Remesh (#121): Shift+R, and N held while clicking or dragging on the background (quickRemeshDragDown).
     // Neither key is taken in any input style (Input.cpp applyInputStyle).
     add({"geometry.quick_remesh", "Quick Remesh", nullptr,
-         "With Tool > Remesh > Quick Remesh on: remesh the active Part at the Voxel Remesh resolution, in the background.",
+         "Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
          "Tool > Remesh", "Shift+R", "",
          [this] {
-             if (uiPrefs_.quickRemesh) quickRemesh(RemeshTrigger::Quick);
+             if (quickRemeshOn() || quickMenu_.open) quickRemesh(RemeshTrigger::Quick); // (the Quick Menu's button always works)
              else status_ = "Quick Remesh is off: turn it on in Tool > Remesh";
          },
          nullptr, nullptr});
     add({"geometry.quick_remesh_drag", "Quick Remesh (hold and drag)", nullptr,
-         "With Tool > Remesh > Quick Remesh on: hold this key and click or drag on the background (not on the model) to "
-         "remesh the active Part.",
+         "Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh "
+         "only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in "
+         "Classic; Tool > Remesh > Quick Remesh switches it).",
          "Tool > Remesh", "N", "",
          [this] {
              const std::string key = actions_.shortcutText("geometry.quick_remesh_drag");
-             status_ = !uiPrefs_.quickRemesh ? "Quick Remesh is off: turn it on in Tool > Remesh"
-                       : key.empty()         ? "Quick Remesh: give this a key in Preferences > Hotkeys, then hold it and drag on the background"
-                                             : "Quick Remesh: hold " + key + " and click or drag on the background";
+             status_ = !quickRemeshOn() ? "Quick Remesh is off: turn it on in Tool > Remesh"
+                       : key.empty()         ? "Quick Remesh: give this a key in Preferences > Hotkeys, then hold it and drag on the background (the model: refresh the topology under the brush)"
+                                             : "Quick Remesh: hold " + key + " and click or drag on the background; on the model it refreshes the stretched topology under the brush";
          },
          nullptr, nullptr});
     add({"geometry.to_splats", "Sculpt to Splats", nullptr, "Turn the sculpt into Gaussian splats.", "Splats", "",
@@ -831,7 +894,8 @@ void App::registerShellActions() {
                     {"outline_opacity", ParamSpec::Type::Number, "How strong those borders are, 0-100 (default 100).", false},
                     {"popup_colors", ParamSpec::Type::String, "Pop-up colours: role (the default) or plain.", false},
                     {"layout", ParamSpec::Type::String, "sculptforge or classic (default: the look's, else unchanged).", false},
-                    {"card", ParamSpec::Type::Bool, "Show the one-time \"SculptForge has a new look\" card (for tests).", false}},
+                    {"card", ParamSpec::Type::Bool, "Show the one-time \"SculptForge has a new look\" card (for tests).", false},
+                    {"newer_rows", ParamSpec::Type::Bool, "Show the menu rows added after 0.13.0 (default: by layout).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        theme::LookSettings& l = uiPrefs_.look;
                        int layoutKind = uiPrefs_.shellLayout;
@@ -867,6 +931,7 @@ void App::registerShellActions() {
                            if (k != "sculptforge" && k != "classic") return {false, "layout must be sculptforge or classic"};
                            layoutKind = k == "sculptforge" ? 1 : 0;
                        }
+                       if (a.contains("newer_rows")) uiPrefs_.newerMenuRows = argBool(a, "newer_rows", false) ? 1 : 0;
                        setShellLayout(layoutKind);
                        lookDirty_ = true;
                        if (a.contains("card")) newLookCard_ = argBool(a, "card", false);
@@ -1002,7 +1067,9 @@ ShellGeometry App::shellGeometry() const {
     return computeShell(layout_, float(w), float(h), uiScale_, topInset(), shellMetrics());
 }
 
-CanvasRect App::canvasRect() const {
+CanvasRect App::canvasRect() const { return uiPrefs_.splitView ? splitPaneRect(splitActive_) : wholeCanvasRect(); }
+
+CanvasRect App::wholeCanvasRect() const {
     int w = 0, h = 0;
     SDL_GetWindowSize(window_, &w, &h);
     if (hideUi_) return {0.0f, 0.0f, float(std::max(w, 1)), float(std::max(h, 1))};
@@ -1023,10 +1090,11 @@ glm::vec4 App::freeCanvasArea() const {
     const CanvasRect c = canvasRect();
     if (hideUi_ || c.w < 1.0f || c.h < 1.0f) return glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
     float top = c.y, bottom = c.y + c.h;
-    if (libraryBrowser_.open()) { // as drawTimeline places the strip beside it
-        const float lib = std::min(LibraryBrowser::height(layout_, uiScale_), c.h);
-        if (layout_.libraryBottom) bottom -= lib;
-        else top += lib;
+    if (libraryBrowser_.open()) { // as drawTimeline places the strip beside it (along the whole canvas's edge: with the
+        const CanvasRect whole = wholeCanvasRect(); // view split, it covers only the pane on that edge)
+        const float lib = std::min(LibraryBrowser::height(layout_, uiScale_), whole.h);
+        if (layout_.libraryBottom) bottom = std::min(bottom, whole.y + whole.h - lib);
+        else top = std::max(top, whole.y + lib);
     }
     if (timelineStripY_ >= 0.0f) { // the strip (or its tab) as last drawn
         if (uiPrefs_.timelineTop) top = std::max(top, timelineStripY_ + timelineStripH_);
@@ -1053,13 +1121,14 @@ void App::partRay(float x, float y, glm::vec3& origin, glm::vec3& dir) const {
     partCamera().screenRay(x - c.x, y - c.y, c.w, c.h, origin, dir);
 }
 
-Renderer::Viewport App::canvasViewport(int fbWidth, int fbHeight) const {
-    if (hideUi_) return {};
+Renderer::Viewport App::canvasViewport(int fbWidth, int fbHeight) const { return canvasViewportOf(canvasRect(), fbWidth, fbHeight); }
+
+Renderer::Viewport App::canvasViewportOf(const CanvasRect& c, int fbWidth, int fbHeight) const {
+    if (hideUi_ && !uiPrefs_.splitView) return {}; // (the whole window; split panes are inset even then)
     int w = 0, h = 0;
     SDL_GetWindowSize(window_, &w, &h);
     if (w <= 0 || h <= 0) return {};
     const float sx = float(fbWidth) / float(w), sy = float(fbHeight) / float(h);
-    const CanvasRect c = canvasRect();
     Renderer::Viewport v;
     v.x = int(std::lround(c.x * sx));
     v.w = std::max(1, int(std::lround((c.x + c.w) * sx)) - v.x);
@@ -1073,6 +1142,10 @@ Renderer::Viewport App::canvasViewport(int fbWidth, int fbHeight) const {
 void App::updateCameraAspect() {
     const CanvasRect c = canvasRect();
     camera_.aspect = c.w / std::max(c.h, 1.0f);
+    if (uiPrefs_.splitView) {
+        const CanvasRect o = splitPaneRect(1 - splitActive_);
+        otherCamera_.aspect = o.w / std::max(o.h, 1.0f);
+    }
 }
 
 // The one-time "Layout changes save themselves - ..." hint comes from watchLayoutChanges (Config.cpp),
@@ -1212,6 +1285,7 @@ void App::drawShell() {
         statusSince_ = ImGui::GetTime();
         if (!lastCommandOk_) redrawIn(6.05); // the error colour below goes after 6 s, idle or not
     }
+    if (cleanView_) return; // Clean view: only the 3D view (the pop-ups and overlays are drawn by the caller)
     drawLookChrome();
     drawCanvasFrame();
     if (sculptForgeLayout()) drawStatusBar(shell_);
@@ -1278,7 +1352,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     const bool mayaLink = mayaLink_ != nullptr; // the Maya Live link is on: its ember chip turns it off
     const std::string linkLabel = std::string(ICON_LC_RADIO " ") + tr("Live link on") + "##mayalink.chip";
     std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
-                                         : std::filesystem::path(std::u8string(doc_.path.begin(), doc_.path.end())).filename().string();
+                                         : fileNameUtf8(doc_.path);
     if (doc_.dirty()) name += " *";
     auto rightWidth = [&] {
         float w = searchW + buttonW(tr(ICON_LC_MENU " Menus")) + 8.0f * s + 10.0f * s + 2.0f * windowButtonW + 2.0f * s;
@@ -1343,8 +1417,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     // Info readout and the status message, elided to fit: secondary, so in the 12 px font.
     ImGui::SameLine(0.0f, 14.0f * s);
     const float infoX = ImGui::GetCursorPosX();
-    if (fontSmall_) ImGui::PushFont(fontSmall_);
-    ImGui::SetCursorPosY(std::floor((h - ImGui::GetTextLineHeight()) * 0.5f));
+    ImFont* const regularFont = ImGui::GetFont();
     size_t tris = 0, verts = 0;
     for (int i = 0; i < doc_.partCount(); ++i) {
         tris += doc_.partMesh(i).triangleCount();
@@ -1366,6 +1439,12 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         std::strncat(info, "   ", sizeof info - std::strlen(info) - 1);
         std::strncat(info, tr("Unlit"), sizeof info - std::strlen(info) - 1);
     }
+    // A dense character (Chinese, Japanese, Korean: a Part named 頭, or those UIs' labels) is a grey smudge at 12 px: that
+    // readout takes the regular face; Latin keeps the small one, so its line is as it was.
+    ImFont* const infoFont = hasWideText(info) ? regularFont : fontSmall_;
+    if (infoFont) ImGui::PushFont(infoFont);
+    infoFontPx_ = ImGui::GetFontSize();
+    ImGui::SetCursorPosY(std::floor((h - ImGui::GetTextLineHeight()) * 0.5f));
     // The frame rate gets a fixed-width slot, refreshed twice a second: a number that changes width every frame
     // would make everything after it (the status message) jitter.
     if (ImGui::GetTime() - fpsShownAt_ > 0.5 || fpsShown_ < 0.0f) {
@@ -1385,24 +1464,28 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         ImGui::TextDisabled("%s", fps);
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetCursorPosX(slotX + fpsSlot);
-        const std::string msg = layout_.customize ? std::string(tr("Customize: Ctrl+Alt+drag to move or remove items")) : tr(status_);
+        // A navigation hold key down (Preferences > Navigation): its move, in the accent colour, until it is let go.
+        const std::string hold = navHoldLabel();
+        const std::string msg = layout_.customize ? std::string(tr("Customize: Ctrl+Alt+drag to move or remove items"))
+                                : !hold.empty()   ? hold
+                                                  : std::string(tr(status_));
         if (!msg.empty() && avail - infoW > 60.0f * s) {
             // The status message is what just happened, so it stands out from the readout: the regular font, in
             // the bright text colour (still elided to the space the small-font readout leaves).
             ImGui::SameLine(0.0f, 20.0f * s);
-            if (fontSmall_) ImGui::PopFont();
+            if (infoFont) ImGui::PopFont();
             ImGui::SetCursorPosY(std::floor((h - ImGui::GetTextLineHeight()) * 0.5f));
             const bool error = !layout_.customize && !lastCommandOk_ && ImGui::GetTime() - statusSince_ < 6.0;
-            ImGui::PushStyleColor(ImGuiCol_Text, layout_.customize ? theme::accent : error ? theme::danger : theme::textBright);
+            ImGui::PushStyleColor(ImGuiCol_Text, layout_.customize || !hold.empty() ? theme::accent : error ? theme::danger : theme::textBright);
             ImGui::TextUnformatted(elide(ImGui::GetFont(), msg, avail - infoW - 20.0f * s).c_str());
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered() && msg.size() > 40) ImGui::SetTooltip("%s", msg.c_str());
-            if (fontSmall_) ImGui::PushFont(fontSmall_);
+            if (infoFont) ImGui::PushFont(infoFont);
         }
     } else if (avail > 40.0f * s) {
         ImGui::TextDisabled("%s", elide(ImGui::GetFont(), info, avail).c_str());
     }
-    if (fontSmall_) ImGui::PopFont();
+    if (infoFont) ImGui::PopFont();
 
     // QuickSave, the layout presets and Menus are small dark chips with readable labels: buttons, but quieter than
     // the shelves (Menus on is an option: raised grey with an underline). 1 2 3 are segments of one control.
@@ -1555,10 +1638,40 @@ void App::drawPaletteBar(const ShellGeometry& g) {
 // Looks and the SculptForge layout (Preferences > Interface > Look)
 // ---------------------------------------------------------------------------
 
+// Clean view: fullscreen, then the shell draws nothing but the 3D view (shellMetrics, drawShell). Leaving puts the window
+// back as it was; the trays, shelves and menu bar were never changed. Esc leaves too (App::onKey, after every other use of it).
+void App::setCleanView(bool on) {
+    if (on == cleanView_) return;
+    cleanView_ = on;
+    const bool full = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (on) {
+        cleanViewWasFullscreen_ = full;
+        if (!full) SDL_SetWindowFullscreen(window_, true);
+        dropdown_.clear(); // (a menu open under the bar goes with it)
+        openDropdown_ = false;
+        std::string key = "Esc";
+        const std::vector<Chord> chords = parseChords(actions_.shortcutText("view.clean"));
+        if (!chords.empty()) key = chordText(chords.front());
+        std::string hint = tr("Press %s to leave Clean view");
+        if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
+        toastInViewport(hint, 2.0);
+    } else {
+        viewportToast_.clear(); // (the "Press ... to leave" note goes with it)
+        if (!cleanViewWasFullscreen_ && full) SDL_SetWindowFullscreen(window_, false);
+    }
+    updateCameraAspect();
+    redrawIn(0.0);
+}
+
 ShellMetrics App::shellMetrics() const {
     const float gap = theme::look.tiled ? theme::look.gap : 0.0f;
-    if (sculptForgeLayout()) return sculptForgeMetrics(gap);
+    if (sculptForgeLayout()) {
+        ShellMetrics m = sculptForgeMetrics(gap);
+        m.bare = cleanView_;
+        return m;
+    }
     ShellMetrics m;
+    m.bare = cleanView_;
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
     return m;
@@ -1576,6 +1689,7 @@ UiLayout relayout(const UiLayout& from, int layoutKind) {
     l.rightTrayPeek = from.rightTrayPeek;
     l.leftTrayWidth = from.leftTrayWidth;
     l.rightTrayWidth = from.rightTrayWidth;
+    l.leftShelfWidth = from.leftShelfWidth;
     l.openSubpalettes = from.openSubpalettes;
     l.consoleOpen = from.consoleOpen;
     l.consoleHeight = from.consoleHeight;
@@ -1616,7 +1730,18 @@ void App::applyLook() {
     ImGui::GetStyle() = ImGuiStyle();
     ImGui::GetStyle().HoverDelayNormal = hoverDelay;
     theme::applyLook(uiPrefs_.look, &message);
-    ImGui::GetStyle().ScaleAllSizes(uiScale_);
+    {
+        ImGuiStyle& st = ImGui::GetStyle();
+        const ImGuiStyle unscaled = st;
+        st.ScaleAllSizes(uiScale_);
+        if (uiScale_ < 1.0f) { // below 100 %: the room around the text shrinks less than the text (UiScale.h)
+            const float pad = compactPadScale(uiScale_);
+            st.FramePadding = ImVec2(std::round(unscaled.FramePadding.x * pad), std::round(unscaled.FramePadding.y * pad));
+            st.ScrollbarSize = std::round(unscaled.ScrollbarSize * pad);
+            st.GrabMinSize = std::round(unscaled.GrabMinSize * pad);
+            st.TouchExtraPadding = ImVec2(std::round(unscaled.TouchExtraPadding.x * pad), std::round(unscaled.TouchExtraPadding.y * pad));
+        }
+    }
     const bool mono = theme::look.monoLabels || theme::look.monoAll;
     if (fontInterSmall_) {
         fontSmall_ = mono && fontMonoSmall_ ? fontMonoSmall_ : fontInterSmall_;
@@ -1708,6 +1833,19 @@ struct StatusModule {
 };
 
 } // namespace
+
+namespace {
+std::string navHoldLabelText(int move) {
+    switch (move) {
+    case 0: return upper(tr("Hold to orbit"));
+    case 1: return upper(tr("Hold to pan"));
+    case 2: return upper(tr("Hold to zoom"));
+    default: return {};
+    }
+}
+} // namespace
+
+std::string App::navHoldLabel() const { return navHoldLabelText(navHoldMove_); }
 
 void App::drawStatusBar(const ShellGeometry& g) {
     const float s = uiScale_;
@@ -1930,6 +2068,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     // Modules: mode, brush, document, triangles, frame rate.
     std::vector<StatusModule> mods;
+    int lockMod = -1, holdMod = -1; // Camera locked / a navigation hold key's move, when shown
     {
         const char* mode = paintMode_ ? "Paint" : "Sculpt";
         for (const char* t : {"tool.move", "tool.scale", "tool.rotate", "tool.gizmo_all"})
@@ -1939,7 +2078,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         if (doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())) brush = doc_.brushes[size_t(doc_.activeBrush)].name;
         mods.push_back({ICON_LC_BRUSH, "brush", brush});
         std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
-                                             : std::filesystem::path(std::u8string(doc_.path.begin(), doc_.path.end())).filename().string();
+                                             : fileNameUtf8(doc_.path);
         if (doc_.dirty()) name += " *";
         mods.push_back({ICON_LC_FILE, "file", name});
         size_t tris = 0;
@@ -1955,7 +2094,10 @@ void App::drawStatusBar(const ShellGeometry& g) {
         std::snprintf(fps, sizeof fps, "%3.0f", fpsShown_);
         mods.push_back({ICON_LC_ACTIVITY, "fps", fps});
         // View > Lock camera (#62, Shift+L): left-drags on the background start strokes instead of turning the view.
-        if (uiPrefs_.airStrokes) mods.push_back({ICON_LC_LOCK, "camera", upper(tr("Camera locked")), true});
+        if (uiPrefs_.airStrokes) {
+            lockMod = int(mods.size());
+            mods.push_back({ICON_LC_LOCK, "camera", upper(tr("Camera locked")), true});
+        }
     }
     // Memory beside them (sfmonitor, Oslen on Discord): this app's RAM and the system's free RAM, then the graphics
     // card's memory in use where its driver says. Once a second; the tooltip has the detail.
@@ -1971,8 +2113,30 @@ void App::drawStatusBar(const ShellGeometry& g) {
         mods.push_back({ICON_LC_GPU, "gpu", mem.gpuTotalMB > mem.gpuFreeMB ? compactBytes(size_t(mem.gpuTotalMB - mem.gpuFreeMB) << 20)
                                                                           : compactBytes(size_t(mem.gpuFreeMB) << 20) + " " + tr("free")});
     }
+    // A Hold to orbit / pan / zoom key is down (Preferences > Navigation): the move it starts, the same label as above.
+    // With a hold key bound the block keeps its place (the widest label's width, empty while no key is down), so the chips
+    // beside it never shift when a key goes down or up. Only when the bar fits it with every chip shown: otherwise it has no
+    // place at all (no chip moves or drops for it) and the label takes the status text's place while the key is down.
+    bool holdBound = false;
+    for (const char* id : kNavHoldActions) holdBound = holdBound || !actions_.shortcutText(id).empty();
+    if (holdBound) {
+        holdMod = int(mods.size());
+        mods.push_back({ICON_LC_MOVE_3D, "hold", navHoldLabel(), true});
+    }
     ImFont* labelFont = theme::look.id != 0 && fontMonoTiny_ ? fontMonoTiny_ : fontTiny_ ? fontTiny_ : monoSmall;
-    auto moduleW = [&](const StatusModule& m) {
+    auto moduleW = [&](const StatusModule& m) -> float {
+        if (m.label == "hold") { // the reserved slot: as wide as the longest label, whichever is shown
+            float w = 0.0f;
+            for (int i = 0; i < kNavMoves; ++i) {
+                const std::string v = navHoldLabelText(i);
+                switch (style) {
+                case Status::Terminal: w = std::max(w, textW(monoSmall, "[" + v + "]") + 10.0f * s); break;
+                case Status::TitleBlock: w = std::max(w, textW(labelFont, upper(m.label)) + 6.0f * s + textW(monoSmall, v) + 20.0f * s); break;
+                default: w = std::max(w, textW(monoSmall, v) + 20.0f * s); break;
+                }
+            }
+            return w;
+        }
         switch (style) {
         case Status::Terminal:
             return m.mode ? textW(monoSmall, "[" + m.value + "]") + 10.0f * s : textW(monoSmall, m.label + ":" + m.value);
@@ -1985,7 +2149,8 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const float sepW = style == Status::Terminal ? textW(monoSmall, " | ") : style == Status::TitleBlock ? 0.0f : 16.0f * s;
     // Drop the least important modules (from the file name inwards) until they fit beside the menus.
     std::vector<int> shown = {0, 1, 2, 3, 4};
-    if (uiPrefs_.airStrokes) shown.insert(shown.begin() + 1, 5); // Camera locked, beside the mode (never dropped)
+    for (int m : {holdMod, lockMod}) // Camera locked, then the held move, beside the mode (never dropped but in the narrowest bar)
+        if (m >= 0) shown.insert(shown.begin() + 1, m);
     for (int m : {ramMod, gpuMod}) // after the triangles, before the frame rate
         if (m >= 0) shown.insert(std::find(shown.begin(), shown.end(), 4), m);
     auto total = [&] {
@@ -1993,21 +2158,38 @@ void App::drawStatusBar(const ShellGeometry& g) {
         for (size_t k = 0; k < shown.size(); ++k) w += moduleW(mods[size_t(shown[k])]) + (k ? sepW : 0.0f);
         return w;
     };
+    if (holdMod >= 0 && total() > right - menusEnd - 120.0f * s) { // no room for the slot beside every chip
+        shown.erase(std::remove(shown.begin(), shown.end(), holdMod), shown.end());
+        holdMod = -1;
+    }
     for (int drop : {gpuMod, 2, ramMod, 4, 1}) { // (RAM outlasts the file name, and shrinks to the app's own before it goes)
         if (drop >= 0 && drop == ramMod && total() > right - menusEnd - 120.0f * s) mods[size_t(ramMod)].value = compactBytes(mem.appBytes);
         if (total() > right - menusEnd - 120.0f * s) shown.erase(std::remove(shown.begin(), shown.end(), drop), shown.end());
     }
     // A narrow window (#105: 800 logical px at Windows' 200 %): never over the menus; the triangles go, then the mode.
-    for (int drop : {gpuMod, ramMod, 3, 5, 0})
+    for (int drop : {gpuMod, ramMod, 3, lockMod, holdMod, 0})
         if (total() > right - menusEnd) shown.erase(std::remove(shown.begin(), shown.end(), drop), shown.end());
     float mx = right - total();
     const float modulesX = mx;
+    // (UI tests: where the chips start, not counting the memory chips, whose text changes width with the readings)
+    statusModulesX_ = modulesX;
+    statusChips_ = int(shown.size()) - (holdMod >= 0 ? 1 : 0); // (the hold block's slot is not a chip: it is only room)
+    statusMemChips_ = 0;
+    for (size_t k = 0; k < shown.size(); ++k)
+        if (shown[k] == ramMod || shown[k] == gpuMod) {
+            statusModulesX_ += moduleW(mods[size_t(shown[k])]) + sepW;
+            ++statusMemChips_;
+        }
     std::vector<std::tuple<int, float, float>> memSpans; // (module, x0, x1): the memory modules' tooltip
 
     for (size_t k = 0; k < shown.size(); ++k) {
         const StatusModule& m = mods[size_t(shown[k])];
         const float w = moduleW(m);
-        ImGui::LogText("%s", m.value.c_str()); // (UI tests read the bar)
+        if (!m.value.empty()) ImGui::LogText("%s", m.value.c_str()); // (UI tests read the bar)
+        if (shown[k] == holdMod && m.value.empty()) { // the reserved slot, no key down: nothing drawn, the space kept
+            mx += w + (k ? sepW : 0.0f);
+            continue;
+        }
         if (k) {
             if (style == Status::Terminal) textAt(monoSmall, mx, theme::textDim, " | ");
             mx += sepW;
@@ -2067,12 +2249,21 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     // The status message between the menus and the modules: what just happened.
     {
-        const std::string msg = layout_.customize ? std::string(tr("Customize: Ctrl+Alt+drag to move or remove items")) : tr(status_);
+        // (a hold key down with no slot in this bar: its move stands in for the text until it is let go)
+        const std::string hold = holdMod < 0 && holdBound ? navHoldLabel() : std::string();
+        const std::string msg = layout_.customize ? std::string(tr("Customize: Ctrl+Alt+drag to move or remove items"))
+                                : !hold.empty()   ? hold
+                                                  : std::string(tr(status_));
         const float avail = modulesX - menusEnd - 16.0f * s;
         if (!msg.empty() && avail > 60.0f * s) {
             const bool error = !layout_.customize && !lastCommandOk_ && ImGui::GetTime() - statusSince_ < 6.0;
             const std::string text = (style == Status::Terminal ? "> " : "") + msg;
-            textAt(monoSmall, menusEnd, error ? theme::danger : theme::textDim, elide(monoSmall, text, avail));
+            const std::string shown = elide(monoSmall, text, avail);
+            if (!hold.empty()) ImGui::LogText("%s", hold.c_str()); // (UI tests read the bar)
+            textAt(monoSmall, menusEnd, !hold.empty() ? theme::accent : error ? theme::danger : theme::textDim, shown);
+            // Cut short: the whole message on hover (as the status bar's), e.g. a remesh's notes at the end.
+            if (shown != text && ImGui::IsMouseHoveringRect(ImVec2(menusEnd, o.y), ImVec2(menusEnd + avail, o.y + h)))
+                ImGui::SetTooltip("%s", msg.c_str());
         }
     }
 
@@ -2204,6 +2395,13 @@ void App::drawStatusBar(const ShellGeometry& g) {
     ImGui::End();
 }
 
+// My Panel open as a drop-down while an Alt-press starts a drag from somewhere else (the drag that fills it): the press
+// would close it (ImGui focuses the window pressed), so it is opened again, and the drop has its target. Only with Alt.
+static bool keepMyPanelDropdown(const std::string& dropdown) {
+    return dropdown == "mypanel" && ui::AltHeld() && !ui::CtrlHeld() && ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+           !ImGui::IsPopupOpen("##palettedropdown");
+}
+
 // A task menu's drop-down: its sections (palettes) down the left, the chosen one beside them, under its header (whose
 // tray icon still pins it to a tray). dropdown_ is the chosen palette, so ui.palette.* and F3 open it in its menu.
 void App::drawTaskMenu() {
@@ -2212,6 +2410,8 @@ void App::drawTaskMenu() {
         openDropdown_ = false;
     }
     if (dropdown_.empty()) return;
+    const bool reopen = keepMyPanelDropdown(dropdown_); // (without taking the focus: that would end the drag's source item)
+    if (reopen) ImGui::OpenPopup("##palettedropdown");
     const int menuIndex = taskMenuOf(dropdown_);
     const PaletteDef* def = findPalette(dropdown_);
     if (menuIndex < 0 || !def) {
@@ -2241,7 +2441,7 @@ void App::drawTaskMenu() {
     ImGui::SetNextWindowPos(ImVec2(std::clamp(x, 4.0f * s, vp->Size.x - w - sb - 4.0f * s), y));
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w + sb, vp->Size.y - y - 8.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-    const bool open = ImGui::BeginPopup("##palettedropdown");
+    const bool open = ImGui::BeginPopup("##palettedropdown", reopen ? ImGuiWindowFlags_NoFocusOnAppearing : 0);
     ImGui::PopStyleVar();
     if (!open) {
         dropdown_.clear();
@@ -2434,41 +2634,80 @@ void App::drawPaletteBody(const std::string& id) {
     const PaletteDef* def = findPalette(id);
     if (!def) return;
     ImGui::PushID(def->id);
+    ui::PinPalette(def->id); // its controls are My Panel entries (Ui.h)
+    if (pinAuditOpenAll_) ImGui::PushClipRect(ImVec2(-1e5f, -1e5f), ImVec2(1e5f, 1e5f), false); // (audit_pins: nothing is scrolled out of sight)
+    const bool readOnly = ui::BeginPaletteItems();
     (this->*(def->draw))();
+    ui::EndPaletteItems(readOnly);
+    if (pinAuditOpenAll_) ImGui::PopClipRect();
+    ui::PinPalette("");
     ImGui::PopID();
 }
 
-void App::closePopupsOnPressOutside(const SDL_Event& e) {
-    if (e.type != SDL_EVENT_MOUSE_BUTTON_DOWN) return;
+bool App::closePopupsOnPressOutside(const SDL_Event& e) {
+    if (e.type != SDL_EVENT_MOUSE_BUTTON_DOWN) return false;
     ImGuiContext* g = ImGui::GetCurrentContext();
-    if (!g || g->OpenPopupStack.Size == 0) return;
+    if (!g || g->OpenPopupStack.Size == 0) return false;
     const float x = e.button.x, y = e.button.y;
     auto inside = [&](float rx, float ry, float rw, float rh) { return x >= rx && x < rx + rw && y >= ry && y < ry + rh; };
     const ImGuiWindow* hovered = g->HoveredWindow ? g->HoveredWindow->RootWindow : nullptr;
     for (const ImGuiPopupData& p : g->OpenPopupStack) {
         if (!p.Window) continue;
-        if (p.Window->Flags & ImGuiWindowFlags_Modal) return; // (a modal dialog keeps its clicks: Esc or its buttons)
+        if (p.Window->Flags & ImGuiWindowFlags_Modal) return false; // (a modal dialog keeps its clicks: Esc or its buttons)
         // Its own press: over it as ImGui sees it (an auto-sized popup grows a frame after its content), or in its rect.
         if (hovered == p.Window->RootWindow || inside(p.Window->Pos.x, p.Window->Pos.y, p.Window->Size.x, p.Window->Size.y))
-            return;
-        // A press in the window that opened it (a combo's own button, which closes it): ImGui's, as before.
-        if (hovered && p.Window->ParentWindow && hovered == p.Window->ParentWindow->RootWindow) return;
+            return false;
+        // A press in the window that opened it: ImGui's first (a combo's own button closes it, an item acts). A menu
+        // still open when that frame ends was not closed by it (ImGui keeps one when the press lands on an item, #210):
+        // closeParentPressPopup closes it then.
+        if (hovered && p.Window->ParentWindow && hovered == p.Window->ParentWindow->RootWindow) {
+            parentPress_ = {p.PopupId, p.OpenFrameCount};
+            return false;
+        }
     }
-    if (!dropdown_.empty()) {
+    const bool palette = !dropdown_.empty();
+    if (palette) {
         const ImVec4 r = sculptForgeLayout() ? menuRect_ : dropdownRect_;
-        if (r.z > 0.0f && inside(r.x, r.y, r.z, r.w)) return;
+        if (r.z > 0.0f && inside(r.x, r.y, r.z, r.w)) return false;
         for (const CanvasRect& bar : {shell_.paletteBar, shell_.title})
-            if (inside(bar.x, bar.y, bar.w, bar.h)) return; // (the menu names switch to another menu or close this one)
+            if (inside(bar.x, bar.y, bar.w, bar.h)) return false; // (the menu names switch to another menu or close this one)
     }
     ImGui::ClosePopupToLevel(0, false);
     ImGui::FocusWindow(nullptr); // (a focused popup, even closed, blocks hovering the rest for a frame: the press)
     // On the bare canvas the press starts a stroke: ImGui still wants the mouse from the frame the popup was open.
-    if (!g->HoveredWindow || (g->HoveredWindow->RootWindow && (g->HoveredWindow->RootWindow->Flags & ImGuiWindowFlags_Popup)))
-        ImGui::GetIO().WantCaptureMouse = false;
+    // (Not for a context menu or combo list: that press only closes it, no accidental stroke, #210. A palette menu's
+    // press still acts, mode matrix.)
+    const bool bare = !g->HoveredWindow || (g->HoveredWindow->RootWindow && (g->HoveredWindow->RootWindow->Flags & ImGuiWindowFlags_Popup));
+    if (bare) ImGui::GetIO().WantCaptureMouse = false;
+    if (dropdown_ == "mypanel" && ui::AltHeld() && !ui::CtrlHeld()) return false; // an Alt-drag into it starts here: it comes back (keepMyPanelDropdown)
+    const bool spent = bare && !palette && e.button.button == SDL_BUTTON_LEFT;
     dropdown_.clear();
     dropdownRect_ = ImVec4();
     menuX_ = 0.0f;
     menuRect_ = ImVec4();
+    return spent;
+}
+
+void App::closeParentPressPopup() {
+    const auto press = std::exchange(parentPress_, {});
+    ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!press.first || !g) return;
+    for (int i = 0; i < g->OpenPopupStack.Size; ++i)
+        if (g->OpenPopupStack[i].PopupId == press.first && g->OpenPopupStack[i].OpenFrameCount == press.second) {
+            ImGui::ClosePopupToLevel(i, false);
+            return;
+        }
+}
+
+bool App::closeTopPopupOnEscape() {
+    ImGuiContext* g = ImGui::GetCurrentContext();
+    // (With a palette drop-down open, its Esc closes it and what it holds together. A modal dialog keeps its Esc.)
+    if (!g || g->OpenPopupStack.Size == 0 || !dropdown_.empty()) return false;
+    if (shortcutConflictOpen() || !capturingShortcut_.empty()) return false; // (the shortcut editor's own Esc, Config.cpp)
+    for (const ImGuiPopupData& p : g->OpenPopupStack)
+        if (p.Window && (p.Window->Flags & ImGuiWindowFlags_Modal)) return false;
+    ImGui::ClosePopupToLevel(g->OpenPopupStack.Size - 1, true);
+    return true;
 }
 
 void App::drawPaletteDropdown() {
@@ -2484,6 +2723,8 @@ void App::drawPaletteDropdown() {
         openDropdown_ = false;
     }
     if (dropdown_.empty()) return;
+    const bool reopen = keepMyPanelDropdown(dropdown_); // (without taking the focus: that would end the drag's source item)
+    if (reopen) ImGui::OpenPopup("##palettedropdown");
     const PaletteDef* def = findPalette(dropdown_);
     if (!def) {
         dropdown_.clear();
@@ -2500,7 +2741,7 @@ void App::drawPaletteDropdown() {
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, vp->Size.y - y - 8.0f * s));
     // Whole-pixel padding: auto-fit truncates sizes, and a fraction of a pixel too little shows a scrollbar.
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(6.0f * s), std::round(6.0f * s)));
-    const bool open = ImGui::BeginPopup("##palettedropdown");
+    const bool open = ImGui::BeginPopup("##palettedropdown", reopen ? ImGuiWindowFlags_NoFocusOnAppearing : 0);
     ImGui::PopStyleVar();
     if (!open) {
         dropdown_.clear();
@@ -2619,6 +2860,44 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImGui::End();
 }
 
+// The left shelf's inner edge: drag to widen or narrow the column (the colour field and its swatches grow with it, a
+// member couldn't manage the colours in the 88 px column), double-click for the default width. Kept in the layout.
+// Called inside the shelf's own window (a window of its own under the shelf never got the mouse): the strip lies in the
+// shelf's padding, where no item is.
+void App::drawLeftShelfGrip(const CanvasRect& shelf) {
+    const float s = uiScale_;
+    const float gripW = std::min(6.0f * s, shelf.w * 0.5f);
+    const ImRect bb(ImVec2(layout_.leftHanded ? shelf.x : shelf.x + shelf.w - gripW, shelf.y),
+                    ImVec2(layout_.leftHanded ? shelf.x + gripW : shelf.x + shelf.w, shelf.y + shelf.h));
+    const ImGuiID id = ImGui::GetID("##leftshelfgrip");
+    if (!ImGui::ItemAdd(bb, id)) return;
+    bool hovered = false, held = false;
+    ImGui::ButtonBehavior(bb, id, &hovered, &held, ImGuiButtonFlags_PressedOnClick);
+    ImGuiIO& io = ImGui::GetIO();
+    if (hovered || held) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    const float logicalW = io.DisplaySize.x / s;
+    if (held && io.MouseDelta.x != 0.0f) {
+        const float now = leftShelfWidth(layout_.leftShelfWidth, logicalW);
+        const float next = leftShelfWidth(now + (layout_.leftHanded ? -io.MouseDelta.x : io.MouseDelta.x) / s, logicalW);
+        const float stored = next <= leftShelfWidth(0.0f, logicalW) ? 0.0f : std::floor(next);
+        if (stored != layout_.leftShelfWidth) {
+            layout_.leftShelfWidth = stored;
+            noteLayoutChanged();
+        }
+    }
+    if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && layout_.leftShelfWidth != 0.0f) {
+        layout_.leftShelfWidth = 0.0f;
+        noteLayoutChanged();
+    }
+    ui::HelpText("Left shelf width", nullptr, "Drag to make the column wider or narrower (the colour field grows with it). Double-click for the default.",
+                 "Shell");
+    if (hovered || held) {
+        const float cx = layout_.leftHanded ? bb.Min.x + 1.0f * s : bb.Max.x - 1.0f * s, cy = (bb.Min.y + bb.Max.y) * 0.5f;
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s),
+                                                  theme::u32(theme::accent, 1.0f), theme::rounding(1.0f * s));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Shelves
 // ---------------------------------------------------------------------------
@@ -2668,7 +2947,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             indices.push_back(i);
             continue;
         }
-        if (!shelfItemShown(item)) continue;
+        if (!shelfItemShown(shelf, item)) continue;
         if (!vertical && !lineStart && prevShown >= 0) {
             const std::string& prev = list[size_t(prevShown)];
             ImGui::SameLine(0.0f, prev == "sep" || item == "sep" ? 0.0f : segmentPair(prev, item) ? 1.0f * s : 4.0f * s);
@@ -2684,6 +2963,22 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         indices.push_back(i);
     }
     ImGui::PopStyleVar();
+    // Controls their palette hides now: looked for again twice a second, after the layout, so nothing on the shelf moves for it.
+    for (int i = 0; i < int(list.size()); ++i) {
+        const std::string& item = list[size_t(i)];
+        if (item.rfind("control:", 0) != 0 || shelfItemShown(shelf, item)) continue;
+        const auto it = pinnedControls_.find(pinnedPlaceKey(shelf, item));
+        if (it == pinnedControls_.end() || ImGui::GetTime() - it->second.measured < 0.5) continue;
+        const MyPanelEntry e = myPanelEntry(item);
+        if (!e.valid()) continue;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImRect rc;
+        bool rm = false;
+        ImGui::PushID(i);
+        drawPinnedControl(item, e, shelf, vertical ? ImGui::GetWindowWidth() - 2.0f * pad.x : 180.0f * s, !vertical, 0.0f, rc, rm);
+        ImGui::PopID();
+        ImGui::SetCursorScreenPos(at);
+    }
     if (shelf == kShelfTop && !rects.empty()) {
         // What follows the Intensity slider on its line, and whether the row fits (with the sliders at their least).
         float tail = 0.0f, right = rects[0].Max.x;
@@ -2759,12 +3054,21 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         if (vertical) ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseWheel * 60.0f * s);
         else ImGui::SetScrollX(ImGui::GetScrollX() - ImGui::GetIO().MouseWheel * 60.0f * s);
     }
+    if (shelf == kShelfLeft) drawLeftShelfGrip(r);
     if (layout_.customize)
         dashedRect(dl, ImVec2(r.x + 2.0f, r.y + 2.0f), ImVec2(r.x + r.w - 2.0f, r.y + r.h - 2.0f), theme::u32(theme::accent, 0.6f),
                    4.0f * s);
-    // Customize: drop items between the shelf's items (an accent line shows where).
+    // Customize: drop items between the shelf's items (an accent line shows where). And at any time, Alt+drag (the My Panel
+    // payload): a button or a control from any palette, or an entry out of My Panel, lands on the shelf the same way.
     const ImGuiPayload* payload = ImGui::GetDragDropPayload();
-    if (payload && payload->IsDataType(ui::kUiItemPayload) && window->Rect().Contains(ImGui::GetIO().MousePos)) {
+    std::string altItem; // the shelf item an Alt-dragged entry becomes (empty: not one a shelf takes)
+    if (payload && payload->IsDataType(ui::kMyPanelPayload)) {
+        ui::MyPanelPayload entry;
+        std::memcpy(&entry, payload->Data, std::min(size_t(payload->DataSize), sizeof entry));
+        entry.entry[sizeof entry.entry - 1] = 0;
+        altItem = shelfItemForEntry(entry.entry);
+    }
+    if (payload && (payload->IsDataType(ui::kUiItemPayload) || !altItem.empty()) && window->Rect().Contains(ImGui::GetIO().MousePos)) {
         const ImVec2 m = ImGui::GetIO().MousePos;
         int insert = int(list.size());
         ImVec2 a, b;
@@ -2785,7 +3089,13 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         }
         if (ImGui::BeginDragDropTargetCustom(window->Rect(), ImGui::GetID("##shelfdrop"))) {
             ImGui::GetForegroundDrawList()->AddLine(a, b, theme::u32(theme::accent), 2.0f * s);
-            if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(ui::kUiItemPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+            if (const ImGuiPayload* p = altItem.empty() ? nullptr : ImGui::AcceptDragDropPayload(ui::kMyPanelPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+                // (an entry dragged out of My Panel is not accepted there: finishMyPanelDrag removes it from the panel, so this is a move)
+                (void)p;
+                items.insert(items.begin() + std::clamp(insert, 0, int(items.size())), altItem);
+                status_ = "Added to the shelf";
+                noteLayoutChanged();
+            } else if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(ui::kUiItemPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
                 ui::UiItemPayload item;
                 std::memcpy(&item, p->Data, std::min(size_t(p->DataSize), sizeof item));
                 item.id[sizeof item.id - 1] = 0;
@@ -2813,8 +3123,12 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
 
 // Contextual shelf items (docs/ui-design.md, "Contextual controls"): shown only when they apply, and always in
 // Customize mode so they can still be moved or removed.
-bool App::shelfItemShown(const std::string& item) const {
+bool App::shelfItemShown(int shelf, const std::string& item) const {
     if (layout_.customize) return true;
+    if (item.rfind("control:", 0) == 0) { // a palette's control: not while its palette hides it (measured by drawPinnedControl;
+        const auto it = pinnedControls_.find(pinnedPlaceKey(shelf, item)); // drawShelf looks for it again after its layout)
+        return it == pinnedControls_.end() || !it->second.missing;
+    }
     if (item == "view.splats") return !doc_.splats.empty(); // only when there's a capture
     if (item == "draw.paint_vertex" || item == "draw.paint_texture") return hasTexture(doc_.mesh); // paint target
     if (item == "draw.new_texture") return !hasTexture(doc_.mesh) && (paintMode_ || paintRgb_ || autoUv_); // start one
@@ -2829,7 +3143,8 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     ImGui::PushID(index);
     // Ctrl+Alt in Customize Shelves grabs a widget (sliders, tiles, the colour picker): it is drawn inert and a button over
     // it takes the press, so the field can't swallow it (Voxel Resolution and the Draw slider wouldn't move).
-    const bool grab = layout_.customize && ui::CtrlHeld() && ui::AltHeld() && item.rfind("widget.", 0) == 0 && !actions_.find(item);
+    const bool grab = layout_.customize && ui::CtrlHeld() && ui::AltHeld() &&
+                      (item.rfind("widget.", 0) == 0 || item.rfind("control:", 0) == 0) && !actions_.find(item);
     if (grab) {
         ImGui::BeginGroup();
         ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
@@ -2949,9 +3264,12 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         else if (item == "widget.tile.material") drawMaterialTile("##tile.material", size);
         else ImGui::Dummy(size);
     } else if (item == "widget.color") {
-        const float w = fitW(std::floor((shell_.narrow ? 60.0f : 76.0f) * s * shelfFit_[shelf]));
+        // The column's whole inside (76 px by default, 60 narrow): it follows a dragged column width (drawLeftShelfGrip).
+        // `fit` shrinks the SV square and the swatch heights only (drawColorWidget): the cells keep their width.
+        const float w = vertical ? std::floor(std::max(1.0f, winW - 2.0f * padX))
+                                 : fitW(std::floor((shell_.narrow ? 60.0f : 76.0f) * s * shelfFit_[shelf]));
         centre(w);
-        drawColorWidget(w);
+        drawColorWidget(w, vertical ? shelfFit_[shelf] : 1.0f);
     } else if (item == "widget.nav.move" || item == "widget.nav.zoom" || item == "widget.nav.rotate") {
         const float navW = fitW(44.0f * s);
         centre(navW);
@@ -3047,7 +3365,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         if (ImGui::IsItemHovered()) dl->AddRectFilled(a, b, theme::u32(theme::buttonHover, 0.55f), theme::rounding(4.0f * s));
         const float capH = (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 2.0f * s;
         const float pic = size.y - capH;
-        ImTextureID tex = found >= 0 ? thumbs_.recipe(doc_.brushes[size_t(found)]) : ImTextureID(0);
+        ImTextureID tex = found >= 0 ? recipeThumbnail(doc_.brushes[size_t(found)]) : ImTextureID(0);
         const ImVec2 c((a.x + b.x) * 0.5f, a.y + pic * 0.5f);
         if (tex) dl->AddImageRounded(tex, ImVec2(c.x - pic * 0.5f, a.y), ImVec2(c.x + pic * 0.5f, a.y + pic), ImVec2(0, 0), ImVec2(1, 1),
                                      IM_COL32_WHITE, theme::rounding(4.0f * s));
@@ -3080,6 +3398,27 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
                      : !doc_.brushes[size_t(found)].description.empty() ? doc_.brushes[size_t(found)].description.c_str()
                                                                        : "One of your custom brushes.",
                      "Bottom shelf");
+    } else if (item.rfind("control:", 0) == 0) { // one control of a palette (Alt-dragged here; PanelMyPanel.cpp drawPinnedControl)
+        const MyPanelEntry e = myPanelEntry(item);
+        ImRect rect;
+        bool remove = false;
+        // A horizontal shelf: laid out at a slider's shelf width, the item only as wide as the control, the row's height at least;
+        // a side shelf: the column's inside width. The palette's frame padding, so the control looks as it does in its palette.
+        const float layoutW = vertical ? winW - 2.0f * padX : 180.0f * s;
+        const float least = shelf == kShelfBottom ? shell::bottomShelfSize(layout_.shelfTiles).tileH * s : shelf == kShelfTop ? rowH : 0.0f;
+        static const char* const kShelfScopes[kShelfCount] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+        Demo::pushScope(kShelfScopes[shelf]); // (UI tests tell the shelf's copy from the palette's: "Top shelf/Backface culling##display")
+        if (!e.valid() || !drawPinnedControl(item, e, shelf, layoutW, !vertical, least, rect, remove))
+            ImGui::Dummy(ImVec2(0, 0)); // a palette this version doesn't have: keep its place in the list
+        Demo::popScope();
+        if (remove) {
+            auto& list = shelf == kShelfTop    ? layout_.topShelf
+                         : shelf == kShelfLeft  ? layout_.leftShelf
+                         : shelf == kShelfRight ? layout_.rightShelf
+                                                : layout_.bottomShelf;
+            if (index < int(list.size()) && list[size_t(index)] == item) list.erase(list.begin() + index);
+            noteLayoutChanged();
+        }
     } else if (const Action* a = actions_.find(item == "brush.paint" ? std::string("draw.paint") : item)) {
         const ui::Look look = shelf != kShelfTop ? ui::Look::Tile
                               : a->icon          ? (topShelfCompact_ ? ui::Look::Icon : ui::Look::IconLabel)
@@ -3126,6 +3465,14 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
                                                 : layout_.bottomShelf;
             if (index < int(list.size()) && list[size_t(index)] == item) list.erase(list.begin() + index);
             noteLayoutChanged();
+        }
+        // The brush's thumbnail shows its alpha and stroke (#208): made again from the alpha file as it is now.
+        const int typeSlot = brushTypeOfAction(item);
+        const bool recipeSlot = item.rfind("brush.recipe.", 0) == 0;
+        const int recipeFound = recipeSlot ? findBrushForSlot(doc_, item.substr(13), std::string()) : -1;
+        if ((typeSlot >= 0 || recipeFound >= 0) && ImGui::MenuItem(tr("Regenerate thumbnail"))) {
+            if (typeSlot >= 0) regenerateBrushThumbnail(typeSlot);
+            else regenerateRecipeThumbnail(doc_.brushes[size_t(recipeFound)]);
         }
         if (shelf == kShelfBottom && ImGui::BeginMenu(tr("Brush set"))) { // also the Brush palette's (#143)
             drawBrushSetMenu();
@@ -3386,8 +3733,10 @@ void App::finishShelfDrag() {
                      : shelfDrag_.shelf == kShelfRight ? layout_.rightShelf
                                                        : layout_.bottomShelf;
         if (shelfDrag_.index >= 0 && shelfDrag_.index < int(list.size())) {
-            status_ = "Removed " + list[size_t(shelfDrag_.index)] + " from the shelf" +
-                      (list[size_t(shelfDrag_.index)].rfind("widget.", 0) == 0 ? " - Preferences > Saving & Layouts puts it back" : "");
+            const std::string& gone = list[size_t(shelfDrag_.index)];
+            const MyPanelEntry e = myPanelEntry(gone); // a control: by its name
+            status_ = "Removed " + (e.control ? e.key() : gone) + " from the shelf" +
+                      (gone.rfind("widget.", 0) == 0 ? " - Preferences > Saving & Layouts puts it back" : "");
             list.erase(list.begin() + shelfDrag_.index);
             noteLayoutChanged();
         }
@@ -3488,7 +3837,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         ImVec2 a, b;
         ui::TileLiftScope lift;
         const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, brushLabel(BrushType(ctrlBrush)), s, a, b);
-        if (ImTextureID tex = thumbs_.brush(ctrlBrush)) {
+        if (ImTextureID tex = brushThumbnail(ctrlBrush)) {
             squareIn(a, b, 2.0f * s);
             ImGui::GetWindowDrawList()->AddImageRounded(tex, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, theme::rounding(4.0f * s));
         }
@@ -3505,7 +3854,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         drawHeldBrushIcon(ImGui::GetWindowDrawList(), a, b, held->icon, heldBrush() == HeldBrush::Select);
         if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
         ui::HelpText("Brush", "B", "Ctrl held: the mask brush (Ctrl+Shift: the selection brush). Click, or press B with Ctrl "
-                     "held, to pick Mask Pen, Lasso Mask or Rectangle Mask (Select Rectangle or Select Lasso).", "Left shelf");
+                     "held, to pick Mask Pen, Lasso Mask, Rectangle Mask or Circle Mask (Select Rectangle, Lasso or Circle).", "Left shelf");
         return;
     }
     const BrushRecipe* recipe = activeRecipe();
@@ -3514,7 +3863,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
     ui::TileLiftScope lift;
     const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, name, s, a, b);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImTextureID tex = paintMode_ || guidesMode_ ? ImTextureID(0) : recipe ? thumbs_.recipe(*recipe) : thumbs_.brush(int(brush_));
+    ImTextureID tex = paintMode_ || guidesMode_ ? ImTextureID(0) : recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
     const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
     const float r = (b.x - a.x) * 0.36f;
     if (tex) {
@@ -3523,7 +3872,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         dl->AddImageRounded(tex, p0, p1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, theme::rounding(4.0f * s));
     } else if (guidesMode_) { // QRemesh Guides (PanelRetopo.cpp)
         dl->AddCircleFilled(c, r, theme::u32(theme::tile), 32);
-        centredText(dl, fontIcons_, a, b, IM_COL32(255, 196, 64, 255), ICON_LC_SPLINE);
+        centredText(dl, fontIcons_, a, b, theme::ink(IM_COL32(255, 196, 64, 255)), ICON_LC_SPLINE);
     } else if (paintMode_) {
         const glm::vec3 pc = linearToSrgb(doc_.paintColor);
         dl->AddCircleFilled(c, r, theme::u32(ImVec4(pc.x, pc.y, pc.z, 1.0f)), 32);
@@ -3579,8 +3928,8 @@ void App::drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type) {
             pts[i] = at(0.16f + 0.62f * u, 0.62f - 0.3f * std::sin(u * 3.0f));
         }
         dl->AddPolyline(pts, 16, col, 0, 2.0f * s);
-        dl->AddLine(pts[15], at(0.86f, 0.24f), IM_COL32(240, 136, 46, 220), 1.0f * s);
-        dl->AddCircleFilled(at(0.86f, 0.24f), 3.0f * s, IM_COL32(240, 136, 46, 255));
+        dl->AddLine(pts[15], at(0.86f, 0.24f), theme::ink(IM_COL32(240, 136, 46, 220)), 1.0f * s); // (Monochrome: white)
+        dl->AddCircleFilled(at(0.86f, 0.24f), 3.0f * s, theme::ink(IM_COL32(240, 136, 46, 255)));
         break;
     }
     default: break;

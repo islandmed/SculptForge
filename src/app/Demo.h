@@ -35,11 +35,13 @@ class App;
 
 class Demo {
 public:
+    using TraceSample = std::array<float, 5>; // view_trace: yaw, pitch (degrees), target x y z (x100)
     explicit Demo(App& app) : app_(app) {}
 
     static std::vector<std::string> names();
     bool load(const std::string& name, std::string& error);
 
+    void reportIdConflicts(); // (Demo.cpp)
     void update(float dt);   // before the UI is built: plays the timeline
     void drawOverlay();      // inside the ImGui frame: captions and cursor
     bool finished() const { return step_ >= steps_.size(); }
@@ -69,6 +71,7 @@ public:
     // The full labels ("Adjust##stencil.adjust") of the items drawn last frame inside SCOPE that are within their window's
     // sides (not pushed past a panel's edge), sorted: what a person can reach there. Vertical scrolling doesn't count.
     static std::vector<std::string> scopeItems(const std::string& scope);
+    static std::vector<std::string> scopeItemsInOrder(const std::string& scope); // the same, in drawing order (dump_ui)
 
     // UI tests (UiTest.cpp). Steps that fail stop the run; failures() lists why.
     bool loadScript(const std::string& path, std::string& error);
@@ -180,6 +183,7 @@ private:
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
+    std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
     std::vector<int> stepLines_;              // the script line each step came from
     std::vector<std::string> scriptLines_;    // the script's lines, for the report
     std::vector<double> lineSeconds_;         // real seconds spent on each line
@@ -187,6 +191,7 @@ private:
     // The longest real time between two frames since it was last read (UI tests: longest_frame_ms; reading resets it).
     std::chrono::steady_clock::time_point lastFrame_{};
     mutable double longestFrameMs_ = 0.0;
+    mutable std::vector<float> frameMs_;  // every frame's real ms since frame_spike was last read (UI tests: frame_spike)
     int stride_ = 1;
     ImVec2 mouse_{960, 540};
     bool buttonDown_ = false;
@@ -258,6 +263,12 @@ private:
     bool huionStream_ = false;
     bool mouseSteps_ = true; // (mouse_steps off: motion events without xrel / yrel)
     bool lateRight_ = false, driverRightHeld_ = false; // (right_late)
+    bool viewTrace_ = false;             // view_trace on: penMove notes the camera
+    std::vector<TraceSample> viewTraceData_;
+    void checkViewTrace(int line, float ratio);
+    int kdeTick_ = 0;   // pen_stream kde_sparse: pen samples since the pointer last reported
+    int kdeStall_ = 0;  // pen_stream kde_stalled: pointer moves still to be sent after a button went down
+    int kdeStream_ = 0; // 1: tablet-protocol button and pointer click (pen_stream kde); 2: the pointer click only (kde_pointer); 3: kde_stalled; 4: kde_sparse   // pen_stream kde: the compositor maps the barrel buttons to a right / middle click and moves its own pointer with the pen (#216)
     int driverRight_ = 0; // pen_stream right_after / right_first: the driver clicks the right mouse button for a pen button, after / before the pen's event
     // pen_rest on: the pen lies still in range and, as a real one does, sends a hair of tilt and sub-pixel motion
     // every frame (phoenix 11-05) until pen_rest off.
@@ -278,6 +289,8 @@ private:
     static constexpr SDL_MouseID kDriverMouse = 7; // the driver's own mouse device
     // `snapshot` saves the active mesh; moved* values compare against it. `remember` keeps values for $NAME.
     std::vector<glm::vec3> basePositions_, baseNormals_;
+    std::vector<uint8_t> baseTexels_; // (snapshot: the texture's texels, for texture_changed)
+    std::vector<int16_t> baseMicro_; // (snapshot: the micro level's grid, for micro_moved)
     std::map<std::string, double> remembered_;
     std::map<std::string, std::vector<std::string>> rememberedItems_; // remember_items NAME SCOPE
     // Simulated SpaceMouse (spacemouse* steps): an SDL virtual joystick with a SpaceMouse Compact's ids.
@@ -285,6 +298,11 @@ private:
     SDL_Joystick* virtualSpaceMouseHandle_ = nullptr;
     bool attachVirtualSpaceMouse();
     void detachVirtualSpaceMouse();
+    // Simulated game controller (gamepad_* steps): an SDL virtual gamepad, found and opened by the app as a real one.
+    SDL_JoystickID virtualPad_ = 0;
+    SDL_Joystick* virtualPadHandle_ = nullptr;
+    bool attachVirtualPad();
+    void detachVirtualPad();
 };
 
 } // namespace sf

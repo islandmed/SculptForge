@@ -32,13 +32,13 @@ namespace sf {
 bool Sculptor::batchable(const Mesh& mesh, BrushType type, const DabParams& p, const Symmetry& sym) const {
     if (!adaptiveDabs || !isPlaneKernelBrush(type) || type == BrushType::Trim || dyntopo.enabled || draft_ || (mesh.micro && !(microBase_ == 1 && microBaseFuse)))
         return false;
-    if ((p.alpha && !p.alpha->empty()) || p.stencil.active() || p.frontFacesOnly || p.connectedOnly || p.viewFalloff) return false;
+    if ((p.alpha && !p.alpha->empty()) || p.stencil.active() || p.frontFacesOnly || p.connectedOnly || p.viewFalloff || p.contactFacing) return false;
     if (mesh.normals.size() != mesh.vertexCount()) return false;
     if (!pending_.empty()) {
         const PendingDab& f = pending_.front();
         if (f.type != type || f.sym.x != sym.x || f.sym.y != sym.y || f.sym.z != sym.z || f.sym.radialOn() != sym.radialOn() ||
             f.sym.radial != sym.radial || f.sym.radialAxis != sym.radialAxis || f.sym.local != sym.local ||
-            f.sym.pivot != sym.pivot)
+            f.sym.pivot != sym.pivot || f.sym.frame != sym.frame)
             return false;
         if (pending_.size() >= 64 || f.p.focal != p.focal) return false;
     }

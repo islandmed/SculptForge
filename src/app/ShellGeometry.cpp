@@ -14,6 +14,14 @@ float trayWidth(float stored, float logicalWindowWidth) {
     return std::clamp(stored, kTrayMinW, kTrayMaxW);
 }
 
+float leftShelfWidth(float stored, float logicalWindowWidth) {
+    const bool narrow = logicalWindowWidth < kNarrowWidth;
+    const float base = narrow ? kLeftShelfNarrowW : kLeftShelfW;
+    if (!(stored > 0.0f)) return base;
+    const float cap = narrow ? std::max(base, logicalWindowWidth * 0.3f) : kLeftShelfMaxW;
+    return std::clamp(stored, base, std::min(cap, kLeftShelfMaxW));
+}
+
 CircledPlus circledPlus(float cx, float cy, float r, float scale) {
     const float s = scale > 0.0f ? scale : 1.0f;
     CircledPlus p;
@@ -71,6 +79,16 @@ ShellMetrics sculptForgeMetrics(float gap) {
 }
 
 ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float topInset, const ShellMetrics& m) {
+    if (m.bare) { // Clean view: the layout itself is untouched, so leaving it brings every bar and tray back
+        ShellGeometry g;
+        g.scale = s;
+        g.shelves = false;
+        g.narrow = (m.windowW > 0.0f ? m.windowW : W) / std::max(s, 0.01f) < kNarrowWidth;
+        const float inset = std::clamp(topInset, 0.0f, H * 0.25f);
+        g.notchBand = {0, 0, W, inset};
+        g.canvas = {0, inset, W, std::max(1.0f, H - inset)};
+        return g;
+    }
     if (m.gap > 0.0f) { // tiles: lay out in a window `gap` smaller, then inset every region by half the gap
         const float half = m.gap * 0.5f * s;
         ShellMetrics inner = m;
@@ -156,7 +174,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     g.console = {left, g.bottomShelf.y - consoleH, span, consoleH};
 
     const float y0 = top + topH, y1 = std::max(y0, g.console.y);
-    const float leftW = shown(l.leftShelf) ? ((g.narrow ? kLeftShelfNarrowW : kLeftShelfW) + m.grow) * s : 0.0f;
+    const float leftW = shown(l.leftShelf) ? (leftShelfWidth(l.leftShelfWidth, logicalW) + m.grow) * s : 0.0f;
     const float rightW = shown(l.rightShelf) ? (kRightShelfW + m.grow) * s : 0.0f;
     g.leftShelf = {left, y0, leftW, y1 - y0};
     g.rightShelf = {right - rightW, y0, rightW, y1 - y0};

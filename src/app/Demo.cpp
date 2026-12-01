@@ -5,12 +5,14 @@
 #include <utility>
 
 #include "app/App.h"
+#include "app/ItemNotes.h"
 #include "app/UiServe.h"
 #include "app/Ui.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -68,8 +70,14 @@ ItemTable& items() {
 } // namespace
 
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData*) {
-    sf::ui::NoteItem(ctx, id, bb.Min, bb.Max); // the hover and focus rings (Ui.cpp)
     ImRect clip = bb;
+    // My Panel and the shelves show one control of a section by drawing the section cropped to it (PanelMyPanel.cpp
+    // drawPinnedControl, "##pinned.control." and "##pinned.measure." children): what the crop hides is not in the interface,
+    // and is no item here.
+    if (ctx && ctx->CurrentWindow && std::strstr(ctx->CurrentWindow->Name, "/##pinned.") && !ctx->CurrentWindow->ClipRect.Overlaps(bb)) {
+        items().rects.erase(id); // (a child window's name is "<parent>/<child>_<id>"; rects outlive the frame: none for it)
+        return;
+    }
     if (ctx && ctx->CurrentWindow) {
         clip = ctx->CurrentWindow->ClipRect;
         // Out of reach: past the screen, or cut off by its window where that window can't scroll to it (#105).
@@ -104,7 +112,6 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* label, ImGuiItemStatusFlags) {
-    sf::ui::NoteItemLabel(id);
     auto it = items().rects.find(id);
     if (!label || it == items().rects.end()) return;
     std::string text(label);
@@ -212,6 +219,15 @@ std::vector<std::string> Demo::scopeItems(const std::string& scope) {
     return {out.begin(), out.end()};
 }
 
+std::vector<std::string> Demo::scopeItemsInOrder(const std::string& scope) {
+    std::vector<std::string> out;
+    for (const auto& item : items().labelled)
+        if (std::find(item.scopes.begin(), item.scopes.end(), scope) != item.scopes.end() &&
+            std::find(out.begin(), out.end(), item.text) == out.end())
+            out.push_back(item.text);
+    return out;
+}
+
 void Demo::noteClippedLabel(const std::string& label) { items().clipped.push_back({label.substr(0, label.find("##")), items().scopes}); }
 
 std::vector<std::string> Demo::clippedLabels(const std::string& scope) {
@@ -264,18 +280,43 @@ bool Demo::load(const std::string& name, std::string& error) {
     return true;
 }
 
+// A UI test fails on an ID that two items of one frame share (the popup ImGui shows a person who hovers one: tpqz.draw, 0.14.5).
+// SF_ID_CONFLICTS_LIST=1 (a developer's sweep): list every one in the log and go on.
+void Demo::reportIdConflicts() {
+    const std::vector<std::string> found = ui::TakeIdConflicts();
+    static const bool listOnly = std::getenv("SF_ID_CONFLICTS_LIST") != nullptr;
+    std::string names;
+    for (const std::string& f : found) {
+        if (!idConflictsSeen_.insert(f).second) continue;
+        std::fprintf(stderr, "id conflict: %s\n", f.c_str());
+        names += (names.empty() ? "" : ", ") + f;
+    }
+    if (!names.empty() && !listOnly)
+        fail(step_ < stepLines_.size() ? stepLines_[step_] : 0,
+             "two items share an ID (add ##suffix to one label, or PushID a scope): " + names);
+}
+
 void Demo::update(float dt) {
     clock_ += dt;
     if (ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab"); w && std::getenv("SF_DEMO_TRACE"))
         SDL_Log("t=%.2f step=%zu brushlab=(%.0f,%.0f) mouse=(%.0f,%.0f) down=%d", clock_, step_, w->Pos.x, w->Pos.y, mouse_.x,
                 mouse_.y, int(buttonDown_));
     stride_ = 1;
+    reportIdConflicts();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
     {
         const auto now = std::chrono::steady_clock::now();
-        if (lastFrame_.time_since_epoch().count() != 0)
-            longestFrameMs_ = std::max(longestFrameMs_, std::chrono::duration<double, std::milli>(now - lastFrame_).count());
+        if (lastFrame_.time_since_epoch().count() != 0) {
+            const double ms = std::chrono::duration<double, std::milli>(now - lastFrame_).count();
+            longestFrameMs_ = std::max(longestFrameMs_, ms);
+            if (frameMs_.size() < 100000) frameMs_.push_back(float(ms));
+        }
+        // SF_UI_FRAME_LOG=1 (with SF_UI_PROFILE=1): one log line per frame, "uiframe LINE MS", for percentile tables.
+        static const bool frameLog = std::getenv("SF_UI_FRAME_LOG") != nullptr;
+        if (frameLog && lastFrame_.time_since_epoch().count() != 0)
+            SDL_Log("uiframe %d %.2f", step_ < stepLines_.size() ? stepLines_[step_] : -1,
+                    std::chrono::duration<double, std::milli>(now - lastFrame_).count());
         lastFrame_ = now;
     }
     if (!stepLines_.empty()) { // SF_UI_PROFILE: the frame just drawn belongs to the step that was running

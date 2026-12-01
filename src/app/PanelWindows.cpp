@@ -9,6 +9,7 @@
 
 #include "app/Demo.h"
 #include "app/I18n.h"
+#include "app/ItemNotes.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
@@ -148,6 +149,7 @@ void App::detachPanel(const std::string& id, bool restoring) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; // updateMouseCursor sets the one system cursor
+    ui::ConfigureDebugPopups(io, ui::StrictDebugPopups());
     ImGui_ImplSDL3_InitForOpenGL(window, glContext_);
     // The main context's OpenGL3 renderer (shader, font texture): borrowed, handed back in dockPanel.
     io.BackendRendererUserData = mainIo.BackendRendererUserData;
@@ -321,6 +323,7 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
     case SDL_EVENT_PEN_MOTION: // SDL's pen-to-mouse is off (#95): the pen is a mouse to the panel's ImGui
         io.AddMouseSourceEvent(ImGuiMouseSource_Pen);
         io.AddMousePosEvent(e.pmotion.x, e.pmotion.y);
+        p->pen.note(e.pmotion.x, e.pmotion.y, p->pen.touching, SDL_GetTicksNS());
         if (io.MouseDown[0]) result = PanelEvent::Main;
         break;
     case SDL_EVENT_PEN_DOWN:
@@ -328,16 +331,21 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
         io.AddMouseSourceEvent(ImGuiMouseSource_Pen);
         io.AddMousePosEvent(e.ptouch.x, e.ptouch.y);
         io.AddMouseButtonEvent(0, e.type == SDL_EVENT_PEN_DOWN);
+        p->pen.note(e.ptouch.x, e.ptouch.y, e.type == SDL_EVENT_PEN_DOWN, SDL_GetTicksNS());
         result = PanelEvent::Main;
+        break;
+    case SDL_EVENT_PEN_PROXIMITY_OUT: // out of range: no press is coming up
+        p->pen.release();
         break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
         // Shortcuts work with a panel focused, unless it's typing into a field; a key's release always goes through.
-        toMain = e.type == SDL_EVENT_KEY_UP || !io.WantTextInput;
+        toMain = e.type == SDL_EVENT_KEY_UP || !ui::TextFieldFocused();
         ImGui_ImplSDL3_ProcessEvent(&e);
         result = PanelEvent::Main;
         break;
     case SDL_EVENT_MOUSE_MOTION:
+        if (e.motion.which != SDL_PEN_MOUSEID) p->pen.release(); // (the mouse is the pointer again)
         ImGui_ImplSDL3_ProcessEvent(&e);
         if (e.motion.state) result = PanelEvent::Main; // a slider dragged: the view may show it (brush size)
         break;
@@ -345,6 +353,8 @@ App::PanelEvent App::panelWindowEvent(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_BUTTON_UP:
     case SDL_EVENT_MOUSE_WHEEL:
     case SDL_EVENT_TEXT_INPUT:
+        if ((e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) && e.button.which != SDL_PEN_MOUSEID)
+            p->pen.release();
         ImGui_ImplSDL3_ProcessEvent(&e);
         result = PanelEvent::Main;
         break;
@@ -408,6 +418,12 @@ void App::drawPanelWindow(PanelWindow& p) {
     ImGui::GetStyle() = style;
     ImGui::GetIO().FontDefault = font;
     ImGui_ImplSDL3_NewFrame();
+    // The backend just read the system cursor, which a pen isn't at: ImGui's mouse stays on the pen (UiLayout.h, PanelPen).
+    if (p.pen.owns(SDL_GetTicksNS())) {
+        ImGuiIO& pio = ImGui::GetIO();
+        pio.AddMouseSourceEvent(ImGuiMouseSource_Pen);
+        pio.AddMousePosEvent(p.pen.x, p.pen.y);
+    }
     ImGui::NewFrame();
     panelHost_ = &p;
     const float s = uiScale_;
@@ -564,10 +580,11 @@ void App::registerPanelActions() {
         },
         [this] { return panelDetached("controls"); });
     add("panel.reset", "Reset panel windows", ICON_LC_PANEL_TOP,
-        "Put every panel that is in a window of its own back in the main window, and forget where those windows were.",
+        "Put every panel that is in a window of its own back in the main window, and forget where those windows were. "
+        "Undo last reset brings the windows back.",
         [this] {
-            resetPanels();
-            status_ = "Every panel is back in the main window";
+            if (panelWindows_.empty() && panelPlacements_.empty()) status_ = "No panel windows to reset";
+            else askLayoutReset(6); // asks first and keeps the windows' places (Config.cpp)
         });
 }
 

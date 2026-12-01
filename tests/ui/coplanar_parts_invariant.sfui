@@ -1,0 +1,58 @@
+# Near-coplanar Parts (a garment, a Shell, Drape or a Duplicate 0.5% off the body) draw without fighting at rest: the view
+# with both Parts is the view with the front one alone (view_others_marks: pixels off by > 25 grey levels). Each Part's fill
+# used to step back by its own triangles' slope (for the wireframe's lines), and a thin rod showed ~2600 marked px at 0.5%.
+run ui_look look=classic layout=classic
+env SF_TRIANGLE_BUDGET 100000000
+
+# A copy 0.5% inside a thin rod, painted dark: none of it shows through the body.
+run new_sphere triangles=2000000
+run transform scale=0.08,0.08,1 pivot=origin
+run part_duplicate
+run transform scale=0.995,0.995,0.995 pivot=origin
+run paint_fill color=0.06,0.06,0.06
+run part_select index=0
+camera 20 80
+
+wait 0.5
+expect_value view_others_marks == 0
+
+# The same copy as a layer 0.5% over the body: none of the body shows through it.
+run part_select index=1
+run transform scale=1.0100503,1.0100503,1.0100503 pivot=origin
+wait 0.5
+expect_value view_others_marks == 0
+
+# A sparser garment (decimated) under the body: its flatter triangles stay behind too. (Decimated from a 500k rod: decimating the
+# 2M one took 9.5 s on the PC; the garment's 60k triangles are the same.)
+run new_sphere triangles=500000
+run transform scale=0.08,0.08,1 pivot=origin
+run part_duplicate
+run paint_fill color=0.06,0.06,0.06
+run decimate triangles=60000
+run transform scale=0.99,0.99,0.99 pivot=origin
+run part_select index=0
+camera 20 80
+wait 0.5
+expect_value view_others_marks == 0
+shot coplanar-parts
+
+# The wireframe on (Shift+F): its lines come toward the eye by half a pixel of the surface's slope (not the fills back), so the
+# same copies (white here, so any leak shows) still don't show through, 0.5% under, and 2% over the rod (the white layer covers it). A few edge pixels of the lines may differ (< 40); the pre-fix
+# fill offset left ~400 here, and 2500 at 1440.
+key shift+f
+run new_sphere triangles=2000000
+run transform scale=0.08,0.08,1 pivot=origin
+run part_duplicate
+run transform scale=0.995,0.995,0.995 pivot=origin
+run paint_fill color=1,1,1
+run part_select index=0
+camera 20 80
+wait 0.5
+expect_value view_others_marks < 40
+run part_select index=1
+run transform scale=1.0204082,1.0204082,1.0204082 pivot=origin
+run part_select index=0
+wait 0.5
+expect_value view_others_marks < 40
+shot coplanar-parts-wire
+key shift+f

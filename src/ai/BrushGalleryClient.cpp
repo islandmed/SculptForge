@@ -46,7 +46,8 @@ bool readFile(const fs::path& path, std::string& out, size_t limit) {
 bool writeFile(const fs::path& path, const std::string& data) {
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
-    const fs::path tmp = path.string() + ".part";
+    fs::path tmp = path;
+    tmp += ".part";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f || !(f << data)) return false;
@@ -62,6 +63,10 @@ GalleryFetch fetch(const std::string& location, size_t limit) {
     if (!local.empty()) {
         r.ok = readFile(utf8Path(local), r.data, limit);
         if (!r.ok) r.error = "Cannot read " + local;
+        return r;
+    }
+    if (testOffline() && !isLocalUrl(location)) { // UI tests: the gallery's stand-in is "offline" (ai/Http.h)
+        r.error = kTestOfflineError;
         return r;
     }
     const HttpResponse resp = httpRequest("GET", location, {"Accept: */*"}, {}, 30);

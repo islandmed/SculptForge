@@ -314,8 +314,7 @@ bool App::hardwareCalibrating() const { return hwProfile_ && hwProfile_->calibra
 void App::drawHardwareProfileOverlay() {
     // The first-run card is for people: benchmarks, takes and demos run without it (a take's stroke would land on it).
     const bool scripted = options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty();
-    // (after the first-run Welcome and the membership card: never on top of their buttons)
-    if (hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !showWelcome_ && !supportCardOpen()) drawTierCard();
+    if (hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !tierCardCovered()) drawTierCard();
     if (!hwProfile_ || !hwProfile_->calibrator) return;
     HwProfileUi& hw = *hwProfile_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -583,6 +582,7 @@ void App::togglePerfTrace() {
                          " (" + hw.glVendor + ", " + gpuKindName(hw.gpuKind) + ", " + std::to_string(hw.vramMB) +
                          " MB) | OpenGL " + hw.glVersion + " | " + hw.cpu + ", " + std::to_string(hw.cpuThreads) +
                          " threads, " + std::to_string(hw.ramMB) + " MB RAM, " + hw.simdBuild + " | " + hw.os;
+    if (!hw.driverEnv.empty()) header += " | " + hw.driverEnv;
     if (hwProfile_)
         header += std::string(" | profile ") + tierName(hwProfile_->profile.tier) + ", " +
                   std::to_string(hwProfile_->tier.targetHz) + " Hz target, display " + std::to_string(hwProfile_->displayHz) + " Hz";

@@ -44,7 +44,7 @@ are on the bottom shelf by default and in the brush picker.
 | **Pinch** | <kbd>8</kbd> | Pulls the surface toward the stroke to tighten edges. | Spreads it apart |
 | **Sharp Crease** | <kbd>9</kbd> | A narrow, deep V-shaped crease with the sides pinched in. | A sharp ridge |
 | **Clay Block** | <kbd>0</kbd> | Square, flat-topped clay strokes for blocking in forms. | Carves flat-bottomed |
-| **Tendril** | | Pulls the surface out into horns and tendrils that taper as you drag. | No change |
+| **Tendril** | | Pulls the surface out into horns and tendrils that taper as you drag. For long pulls, turn on **Dynamic** on the top shelf ([dynamic topology](dynamic-topology.md)) so the surface adds detail as it stretches; the horns then stay round tubes, never thinner than about two triangle edges. | No change |
 | **Trim** | | Trim: shaves away everything above a plane for hard surfaces. | Fills up to the plane |
 | **Layer** | | Raises the surface to one fixed height per stroke; overlapping passes never stack. | Lowers to a fixed depth |
 | **Nudge** | | Slides the surface sideways along the stroke without lifting it. | No change |
@@ -65,7 +65,7 @@ Notes on particular brushes:
   instead of placing dabs, so stroke types (Dots, Spray and so on) don't apply to them.
 - **Layer** sets its height from the brush size and **Intensity**. Pen pressure lowers the height when
   **Pressure > Strength** is on, so you can feather the edge of a layer.
-- **Trim** gives crisp planes on cylinders and edges. Use it with **Front** on when you work on thin shapes.
+- **Trim** gives crisp planes on cylinders and edges. Use it with **Front** on when you work on thin shapes. **Intensity** sets how much of what sticks out above the plane each dab takes: all of it at the brush's middle from 50 up, proportionally less below 50, so Intensity 1 is a light touch. With a pen, a light press is lighter too (Intensity and pressure scale all the way down); to get a heavier cut from a light press, pick the **Soft** preset on Trim's pressure curve in **Brush Lab** or **Edit > Preferences > Tablet**.
 
 ## Custom brushes that ship with SculptForge
 
@@ -232,7 +232,8 @@ are saved with the preferences and the project (custom brushes can turn them on 
 | Option | What it does |
 |---|---|
 | **Connected only** | The brush only moves the surface joined to the point under the cursor, within the brush size. Inflate a finger and the next finger stays as it is; Move one leg and the other doesn't follow, however close they are. |
-| **View falloff** | The falloff is measured on screen, across the view: everything inside the brush circle is reached, through the model and out the back, as a cylinder along the view. Add **Connected only** to keep it to the piece under the cursor. |
+| **Contact facing** | The surface under the cursor decides what moves. The falloff is measured along the surface, so what the brush only reaches round a fold stays put: brush along the edge of a narrow slot and the opposite wall stays where it is, while the rim under the cursor follows smoothly. Surface turned away from the one under the cursor fades as well: **Facing angle** (180 at first) keeps full strength up to half of it and none past it, so at 180 only surface turned back toward the cursor's (the back of a thin part) fades; lower it to also keep walls and floors at right angles. Smooth forms move exactly as without it, and so do shallow folds that face the way the surface under the cursor does, such as the lids round an eye or the lips: Clay over an eye still smooths over it, with no seam. The cut is for folds deeper than about the brush size, and for surface turned across or against the cursor's. On Micro levels the surface distance is measured on the base mesh, so a slot carved into the micro detail only, shallower than the brush, still needs a lower Facing angle. Move and Grab still reach everything. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
+| **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
 
 Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases in from the mask's edge rather
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
@@ -281,7 +282,10 @@ make it **Always** (no key needed, handy with a pen) or **Never**.
 ## The Quick Menu
 
 Press <kbd>Space</kbd> for the Quick Menu under the cursor: the Brush, Stroke, Alpha and Material tiles,
-Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry. Hold
+Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry, and (in the Classic
+and the SculptForge layout alike) a last row with **Quick Remesh**, **Quad Remesh** and **Remove Hidden**, so a remesh
+mid-sculpt is one right click away (see [Quick Remesh](geometry.md#quick-remesh)). The **Quick Remesh** button works even
+where the Quick Remesh keys are off (the Classic default). Hold
 <kbd>Space</kbd> and let go to close it again (it stays while the pointer is on it), or tap <kbd>Space</kbd> to
 keep it open until you click elsewhere or press <kbd>Esc</kbd>. Clicking a tile opens its picker.
 
@@ -323,6 +327,10 @@ Make your own in **Edit > Preferences > Input > Radial Menus** (up to 8 menus of
 - **Export...** saves the menu as a small `.json` file to share; **Import...** loads one. A menu file holds only
   action names, never anything that runs: names this version doesn't know are left out.
 - **Restore default menus** brings back Brushes and Masking.
+
+A game controller's button can open a pie menu too: bind it to **Radial menu 1** (or any menu) in
+**Edit > Preferences > Hotkeys** (see [Controller buttons](shortcuts.md#controller-buttons)). Hold the button, point with
+the pen or mouse, let go. It works in Clean view.
 
 Your menus save themselves.
 
@@ -382,9 +390,10 @@ picks one; click a step to set its amount, its axes (**X Y Z**, any mix) and, wh
 **Soft** eases Bend, Twist, Taper and Shear toward the ends (a bend that curves most in the middle) and rounds
 Flatten's cut. Steps work about the Part's centre, or about the gizmo's pivot when you placed it.
 
-The checkbox beside a step switches it off without losing it; **Repeat** adds the selected step again; **Remove**
-takes it out. **Apply** keeps the result (one undo step) and starts a new stack, **Apply Selected** keeps only the
-selected step, and **Reset** takes the preview back off.
+The buttons stay in one place at the top of the Stack (greyed until there is a step to act on), and the list of steps
+scrolls below them, so they never move as you add steps. The checkbox beside a step switches it off without losing it;
+**Repeat** adds the selected step again; **Remove** takes it out. **Apply** keeps the result (one undo step) and starts
+a new stack, **Apply Selected** keeps only the selected step, and **Reset** takes the preview back off.
 
 The mask holds what it covers and hidden faces stay. For scripts and the AI: `deform_stack ops="bend 45 y soft; twist
 90 y; taper -30 y"`, or one step at a time with `deform_bend amount=45 axes=y soft=true direction=90`.
@@ -429,13 +438,15 @@ the **Stroke** tile on the left shelf. The top row holds the stroke types, then 
 
 | Modifier | What it does | Instead of holding |
 |---|---|---|
-| **Add** / **Sub** | Brushes add to or subtract from the surface (the same switch as Add / Sub on the top shelf). | <kbd>Alt</kbd> |
+| **Add** / **Sub** | Brushes add to or subtract from the surface (the same switch as Add / Sub on the top shelf). | <kbd>Alt</kbd> (<kbd>Ctrl</kbd> in the Blender and Maya styles) |
 | **Smooth** | Strokes smooth. | <kbd>Shift</kbd> |
-| **Mask** | Strokes paint the mask (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> |
+| **Mask** | Strokes paint the mask (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
 | **Select** | Strokes draw the selection (hide) shape. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> |
 
-**Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask** and **Rectangle Mask** turn Mask on with that
-shape, **Cut Line**, **Cut Lasso**, **Cut Rect** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
+The keys are the ones your input style (**Edit > Preferences > Input > Style**) uses; each tile's corner shows them.
+
+**Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask** and **Circle Mask** turn Mask on with that
+shape, **Cut Line**, **Cut Lasso**, **Cut Rect**, **Cut Circle** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
 then masks or cuts with it, no keys held (with a mask shape, <kbd>Ctrl</kbd>+drag unmasks; **Tool > Cut** still sets
 Away, In, Add or Clip).
 
@@ -538,10 +549,39 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 All of them are made by SculptForge itself the first time they're needed (no image files are downloaded or
 shipped). They show in the alpha picker and in the Library's **Alpha** tab (`brush_set_alpha name=cracks`).
 
+### Creature Skin alphas
+
+Sixteen high-resolution alphas (2048 x 2048) for close-up creature and skin detail on [micro levels](micro-levels.md).
+Each repeats without a seam, so **Tile** makes the pattern finer without a visible join. They have their own section
+when the alpha picker is sorted by pack, and each has a ready brush in the **Creature Skin** [brush pack](brush-packs.md).
+
+| Alpha | What it does |
+|---|---|
+| **Elephant Hide** | Thick hide cut by a deep net of creases with finer ones between, for elephants and old skin. |
+| **Hide Folds** | Rings of heavy folds with short cross creases, for trunks, necks and leg joints. |
+| **Dinosaur Hide** | Pebbled hide with bigger feature scales and deep, wandering folds, for dinosaurs and beasts. |
+| **Snake Scales** | Overlapping keeled diamond scales in offset rows (Follow stroke, draw head to tail). |
+| **Overlap Scales** | Rounded overlapping scales with fine growth rings, for fish and dragons (Follow stroke). |
+| **Pebble Scales** | Small domed scales packed together with larger rosettes, for lizards and geckos. |
+| **Scute Plates** | Rows of square keeled plates with pitted tops, for crocodiles and armoured backs. |
+| **Pores Fine** | Dense, tiny pores over fine skin texture, for cheeks and close-ups. |
+| **Pores Clustered** | Pores of two sizes gathered in patches, for natural, uneven skin. |
+| **Pores Stretched** | Pores drawn out sideways with faint stretch lines, for foreheads, necks and tight skin. |
+| **Nose Pores Open** | Large, deep, steep-walled pores with small ones between, for the nose and chin. |
+| **Nose Pores Dense** | Close-packed round pores, for the tip and wings of the nose. |
+| **Nose Pores Furrowed** | Pores joined by fine furrows, for weathered noses and cheeks. |
+| **Skin Crosshatch** | Fine furrows crossing in a diamond net, for the backs of hands and aged skin. |
+| **Skin Fine Lines** | Fine, near-parallel wrinkle lines that break and merge, for eye corners and knuckles. |
+| **Skin Micro Grain** | A soft stipple of tiny bumps, the last pass of skin texture. |
+
+Each is made once, the first time a brush uses it (a fraction of a second), and kept until you quit.
+
 To use your own image:
 
 1. Click **Load image...** in the alpha picker or **Sculpt > Alpha**.
-2. Choose a PNG, JPG, BMP, TGA, PSD or GIF. Colour images are converted to grayscale.
+2. Choose a PNG, OpenEXR, JPG, BMP, TGA, PSD or GIF. Colour images are converted to grayscale. 16-bit PNGs and EXRs
+   (half or full float) keep their full precision, so smooth height maps don't step; an EXR whose values run outside
+   0 to 1 is stretched to its own lowest and highest values. Images are used at up to 2048 pixels a side.
 3. Turn on **Invert loaded image** *before* loading if your image is white where it should have no effect.
 
 Images you keep in the `Alphas` folder of your Library library (Documents/SculptForge/Alphas by default)
@@ -599,7 +639,7 @@ scans of your own planks (scan or photograph boards you own, or use images you h
 
 A **Stencil** is an image laid over the view that you sculpt and paint *through*: wherever it covers the model, a
 stroke takes its detail (the sculpt brushes its brightness, white = full effect, as an alpha; Vertex Paint its
-colours). Off the image nothing happens. It stays put on the screen while the model turns under it, so you place it,
+colours). Off the image a stroke works as if there were no Stencil (**Outside the image**, below). It stays put on the screen while the model turns under it, so you place it,
 stroke over it, turn the model or move the stencil, and stroke again.
 
 ![A Cobblestone stencil over a sphere, turned and placed with Adjust](images/wn-stencil-overlay.jpg)
@@ -620,6 +660,7 @@ stroke over it, turn the model or move the stencil, and stroke again.
 | **Show** | Hidden, the stencil is off and brushes work as if it weren't there. |
 | **Invert** | Uses the image's negative: black works, white leaves the surface alone. |
 | **Tile** | Repeats the image across the whole view, for skin, fabric and other patterns. |
+| **Outside the image** | **Sculpt** (the default): a stroke past the image's edge works as if there were no Stencil (fading in over a short distance, so the edge leaves no wall). **Block**: it does nothing there, so the image's edge is a wall. A tiled image covers the whole view. |
 | **Paint its colours** | Vertex Paint lays the image's own colours; off, its brightness masks the paint colour. |
 | **Hide while navigating** | Fades the stencil while the view turns, moves or zooms, so you see the model under it. |
 | **Opacity** | How strongly the overlay shows. The brushes always take the whole image (use Intensity to go lighter). |
@@ -629,7 +670,7 @@ With symmetry on, the mirrored side gets the stencil mirrored, as the stroke is.
 levels](micro-levels.md) too. Move, the Kelvinlet brushes, vector displacement stamps and the mask brush don't use it.
 
 Texture painting doesn't take it yet (Vertex Paint does). The stencil isn't saved with the project. From a script:
-`stencil_load path=skin.png`, `stencil_set x=0.5 y=0.5 size=0.8 angle=30 tile=true`, `stencil_clear`.
+`stencil_load path=skin.png`, `stencil_set x=0.5 y=0.5 size=0.8 angle=30 tile=true outside=block`, `stencil_clear`.
 
 ## Vector displacement brushes
 
@@ -772,7 +813,8 @@ cloth follows the brush, bunching into folds on the side you push toward; the fo
 instead of stretching it like rubber. Only the surface within a few brush radii of the stroke moves, and masked
 areas hold still like pins, so mask a seam or a cuff to keep it in place.
 
-Set it up in **Sculpt > Brush > Cloth**:
+Set it up in **Sculpt > Brush > Cloth**, or in **Tool > Cloth**, which shows these settings together with
+[Drape](#drape) in one place (**Cloth settings...** under the Cloth brush's settings and under Drape opens it):
 
 - **Mode**: **Drag** (the cloth follows the stroke), **Push** (presses it in along the surface; <kbd>Alt</kbd>
   pulls it out, and the cloth around follows), **Settle** (only gravity: the cloth under the brush sags and drapes
@@ -798,10 +840,18 @@ levels.
 
 **Drape** drops a whole Part as cloth: it falls under gravity onto the other visible Parts and settles there, the
 way a sheet settles over a chair or a shirt over a body. Make the cloth Part (a plane, an extracted shell, a
-garment you sculpted roughly), place it above the body, and with it active open **Tool > Drape**:
+garment you sculpted roughly), place it above the body, and with it active open **Tool > Drape** (or **Tool > Cloth**,
+which also holds the Cloth brush's settings):
 
 - **Fabric**: **Silk** flows into many fine folds, **Cotton** medium ones, **Denim** holds broad folds,
   **Leather** barely folds.
+- **Wind**: how hard the air blows, in metres per second (3 is a breeze, 8 makes flags fly, 15 is hard to walk
+  in). Above 0 you also get where it blows **Toward** (a heading in degrees; **From view** points it from the camera
+  into the scene), its **Lift** up or down from level, and **Gusts**: how much it varies from place to place and
+  moment to moment. Wind pushes on the cloth's face and skims along its edge, so a sheet side-on to it barely moves.
+  You can change all of it while the simulation runs. In gusts the cloth ripples and never quite settles: press
+  **Keep** at the frame you like (it stops by itself after a minute). A steady wind holds a pose, though its folds
+  may keep fluttering, as a flag's do; the simulation then stops at its frame cap and keeps the pose.
 - **Units per metre**: how big the sculpt is in real life. Cloth falls by real size, so a sculpt modelled at real
   size (a SculptForge unit is a metre) uses 1; a body 2 units tall that should be a 1.8 m person uses 1.11.
 - **Pins from mask**: masked areas hold still, like pins: mask a waistband or a collar to hang the cloth from it.
@@ -812,7 +862,17 @@ garment you sculpted roughly), place it above the body, and with it active open 
 **Resume** stop and continue, **Keep** stops and keeps where it got to, **Reset** puts the Part back. Sculpting or
 running a command while it moves keeps where it got to first.
 
-The result is a normal Part: sculpt it, or give it thickness with Extract. From a script: `cloth_drape fabric=denim`.
+The result is a normal Part: sculpt it, or give it thickness with Extract. From a script: `cloth_drape fabric=denim`,
+with wind `cloth_drape fabric=silk wind=6 heading=90 lift=10 gusts=0.5 frames=600`.
+
+## Tool > Cloth
+
+Everything cloth in one place: **Tool > Cloth** shows the [Cloth brush](#cloth-brush)'s settings (mode, fabric,
+gravity, reach, steps, soft body, collisions) and [Drape](#drape) (fabric, wind, units per metre, pins, Simulate)
+one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
+and **Tool > Drape**, not copies: a fabric picked here is the fabric there. **Cloth settings...** under the Cloth
+brush's settings and under Drape opens it. In the Classic layout it is a row added after 0.13.0: turn on
+**Edit > Preferences > Interface > Show newer menu rows** to see it (the SculptForge layout shows it always).
 
 ## Capture an alpha or a VDM from the model
 
@@ -884,7 +944,10 @@ one lands.
 **Local** (next to **R** in **Sculpt > Symmetry & Gizmo > Symmetry**) puts the mirror planes and the radial axis through the
 middle of the active Part (the centre of its bounding box) instead of the world origin. Use it for a Part that
 isn't centred on the origin, such as a button on a jacket or a wheel on a car. The centre follows the Part: it is
-worked out again when you switch Parts or after an edit.
+worked out again when you switch Parts or after an edit. Local also follows the Part's turn: when you rotate the
+whole Part (the Gizmo or `transform`, nothing masked), its mirror planes and radial axis turn with it, so a turned head
+still mirrors onto the right feature. **Reset local axes** (under **Local**) puts the planes back on the world's X, Y and
+Z, as one undo step. The turn is kept while the project is open.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands
@@ -952,8 +1015,8 @@ Move, Smooth, Inflate, Pinch, Flatten, Crease, Trim, Tendril, Layer, Nudge and P
   tile to a new place.
 - **Change a brush's key**: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click its tile, then press the new key.
 
-Shelf changes save themselves. **Edit > Preferences > Saving & Layouts > Save Layout** marks the layout that
-**Revert to Saved Layout** returns to. See [The interface](interface.md) for more on customizing.
+Shelf changes save themselves. **Edit > Preferences > Saving & Layouts > Save my layout** marks the layout that
+**Restore my saved layout** returns to. See [The interface](interface.md) for more on customizing.
 
 ## Sculpt from a script
 

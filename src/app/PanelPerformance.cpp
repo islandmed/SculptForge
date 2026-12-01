@@ -78,6 +78,8 @@ void App::registerPerformanceUiActions() {
         [this] {
             uiPrefs_.fastNavigation = !uiPrefs_.fastNavigation;
             status_ = uiPrefs_.fastNavigation ? "Fast Navigation on" : "Fast Navigation off";
+            if (!uiPrefs_.fastNavigation && turbo_) // (Turbo keeps its own lighter view while the view moves, #184)
+                status_ += ", but Turbo is on: the view stays light while it moves (View > Turbo)";
         },
         [this] { return uiPrefs_.fastNavigation; },
         "While you rotate, pan or zoom a big scene (over the hardware profile's motion proxy threshold, which the "
@@ -111,7 +113,8 @@ void App::registerPerformanceUiActions() {
         [this] { return uiPrefs_.liveMove; },
         "Experimental. The Move brush's drag is drawn by the graphics card from where the surface started, so it "
         "follows the pen at the view's frame rate whatever the mesh size; the move itself is applied once, exactly, "
-        "when you lift the pen. Not with masks, hidden parts, sculpt layers, micro levels, Connected Only or View "
+        "when you lift the pen. Big drags on meshes of a million vertices or more always move this way; this turns it "
+        "on for every mesh and size. Not with masks, hidden parts, sculpt layers, micro levels, Connected Only or View "
         "falloff (Move works as before there).");
     add("perf.background_preview", "Background Preview (Experimental)",
         [this] {
@@ -142,6 +145,17 @@ void App::registerPerformanceUiActions() {
         "Lighter on laptops and on battery: the hardware profile turns it on there by itself (its Draft brushes "
         "setting); this turns it on everywhere. Brushes that follow the surface's direction (Inflate, the plane "
         "brushes) use its direction from the stroke's start, so the result can differ slightly from a full stroke.");
+    add("perf.keep_strokes_editable", "Keep Strokes Editable (Experimental)",
+        [this] {
+            uiPrefs_.keepStrokesEditable = !uiPrefs_.keepStrokesEditable;
+            status_ = uiPrefs_.keepStrokesEditable ? "Keep strokes editable on" : "Keep strokes editable off";
+        },
+        [this] { return uiPrefs_.keepStrokesEditable; },
+        "On a micro level, every stroke keeps the dabs it was made of, so it can be moved, changed or taken out later "
+        "and the strokes over it follow exactly. Each stroke sculpts and undoes exactly as before. Strokes that move "
+        "the base (big Standard, Clay and Inflate brushes, Move on the base) or use the Stencil fix the strokes they "
+        "reach in place; so does a stroke once 20 others sit on it. Off when memory is low. "
+        "Experimental: a tester reports Move results can snap back with it on; we're checking.");
     add("perf.fast_big_brushes", "Fast Big Brushes (Experimental)",
         [this] {
             uiPrefs_.fastBigBrushes = !uiPrefs_.fastBigBrushes;
@@ -246,6 +260,10 @@ void App::drawPerformanceSection() {
     bool fast = uiPrefs_.fastNavigation;
     if (ImGui::Checkbox(tr("Fast Navigation"), &fast)) actions_.find("perf.fast_navigation")->run();
     ui::HelpAction(*this, "perf.fast_navigation");
+    if (turbo_) { // Turbo draws the lighter view on its own: say so, or the checkbox seems to do nothing (#184)
+        dimText(tr("Turbo is on: the view stays light while it moves, whatever this says."));
+        if (ImGui::SmallButton(tr("Turn Turbo off##perf.turbo_off"))) actions_.find("view.turbo")->run();
+    }
     if (perf_.samplesUsed > 0 && perf_.samplesUsed < uiPrefs_.antialiasing && !perf_.fastNow)
         dimText("The GPU had no room for " + std::to_string(uiPrefs_.antialiasing) + "x: using " +
                 (perf_.samplesUsed == 1 ? std::string("none") : std::to_string(perf_.samplesUsed) + "x") + ".");
@@ -256,6 +274,10 @@ void App::drawPerformanceSection() {
     bool draft = uiPrefs_.draftStrokes;
     if (ImGui::Checkbox(tr("Draft Strokes"), &draft)) actions_.find("perf.draft_strokes")->run();
     ui::HelpAction(*this, "perf.draft_strokes");
+    bool keepEditable = uiPrefs_.keepStrokesEditable;
+    if (ImGui::Checkbox(tr("Keep Strokes Editable (Experimental)"), &keepEditable))
+        actions_.find("perf.keep_strokes_editable")->run();
+    ui::HelpAction(*this, "perf.keep_strokes_editable");
     bool liveMove = uiPrefs_.liveMove;
     if (ImGui::Checkbox(tr("Live Move (Experimental)"), &liveMove)) actions_.find("perf.live_move")->run();
     ui::HelpAction(*this, "perf.live_move");

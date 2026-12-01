@@ -5,6 +5,7 @@
 #include "core/LegacyNames.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace sf {
 
@@ -84,6 +85,7 @@ Json toJson(const UiLayout& l) {
     j.set("rightTrayOpen", l.rightTrayOpen);
     j.set("leftTrayWidth", double(l.leftTrayWidth));
     j.set("rightTrayWidth", double(l.rightTrayWidth));
+    if (l.leftShelfWidth > 0.0f) j.set("leftShelfWidth", double(l.leftShelfWidth));
     j.set("leftTray", stringArray(l.leftTray));
     j.set("rightTray", stringArray(l.rightTray));
     j.set("openSubpalettes", stringArray(l.openSubpalettes));
@@ -112,7 +114,17 @@ MyPanelEntry myPanelEntry(const std::string& entry) {
     MyPanelEntry e;
     if (entry.rfind("action:", 0) == 0) e.section = false, e.id = entry.substr(7);
     else if (entry.rfind("section:", 0) == 0) e.section = true, e.id = entry.substr(8);
+    else if (entry.rfind("control:", 0) == 0) { // a scope, a slash, a key: both non-empty
+        const std::string rest = entry.substr(8);
+        const size_t slash = rest.find('/');
+        if (slash != std::string::npos && slash > 0 && slash + 1 < rest.size()) e.control = true, e.id = rest;
+    }
     return e;
+}
+
+std::string myPanelControlEntry(const std::string& scope, const std::string& key) {
+    if (scope.empty() || key.empty() || scope.find('/') != std::string::npos) return {};
+    return "control:" + scope + "/" + key;
 }
 
 bool shelfEmpty(const std::vector<std::string>& items) {
@@ -155,6 +167,8 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     flag("rightTrayOpen", out.rightTrayOpen);
     number("leftTrayWidth", out.leftTrayWidth);
     number("rightTrayWidth", out.rightTrayWidth);
+    number("leftShelfWidth", out.leftShelfWidth);
+    if (!(out.leftShelfWidth >= 0.0f) || !std::isfinite(out.leftShelfWidth)) out.leftShelfWidth = 0.0f;
     readStrings(j["leftTray"], out.leftTray);
     readStrings(j["rightTray"], out.rightTray);
     readStrings(j["openSubpalettes"], out.openSubpalettes);
@@ -267,6 +281,18 @@ bool panelOnDisplays(const PanelPlacement& p, const std::vector<DisplayRect>& di
     return std::any_of(displays.begin(), displays.end(), [&](const DisplayRect& r) {
         return p.x + 100 > r.x && p.x < r.x + r.w - 100 && p.y >= r.y - 10 && p.y < r.y + r.h - 50;
     });
+}
+
+void PanelPen::note(float px, float py, bool touch, uint64_t nowNs) {
+    x = px;
+    y = py;
+    touching = touch;
+    seen = true;
+    lastNs = nowNs;
+}
+
+bool PanelPen::owns(uint64_t nowNs) const {
+    return seen && (touching || nowNs - lastNs < 1000000000ull);
 }
 
 } // namespace sf

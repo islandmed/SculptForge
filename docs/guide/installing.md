@@ -48,16 +48,31 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 ### Android (early)
 
 An early test build for Android 9 or later: tablets, phones and Chromebooks (arm64 and x86_64), with touch and pen.
-It is not in an app store. Members get it today; it is free for everyone on 26 November.
+It is not in an app store, and members get builds first.
 
-1. **Members:** accepting the invitation to the member repository (it comes with [membership](https://sculptforge.app/support.html))
-   lets you open its releases on GitHub. Download the `.apk` for your device from the newest member release
+1. Download the `.apk` for your device from the [latest release](https://github.com/islandmed/SculptForge/releases/latest)
    (`arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD) and check it against
    `SHA256SUMS-android.txt`.
 2. Open it from your browser or file manager and allow installs from that app when Android asks.
-3. If you installed an earlier test APK, uninstall it first: it is signed with a different key, and Android won't
-   update over it. Copy projects out of its Projects folder before you do. This is a test build: a later version,
-   signed with our own key, will need one more uninstall and reinstall.
+3. **One-time note:** from the first release signed with the key below, updates install in place. Coming from an
+   earlier build (signed with a different key), uninstall it once more first (save or export your project before: its
+   Projects folder goes with it).
+
+**Check the signature.** Every release APK is signed with the same certificate. Its SHA-256 fingerprint is
+
+`BF:6A:F8:B2:FB:ED:6A:C2:BB:57:9F:1B:F8:7F:C5:84:32:DC:7F:5D:0D:34:2F:78:BF:CD:36:B6:A4:A5:83:CC`
+
+and you can compare it with the one in the APK on a computer that has the Android SDK build-tools:
+
+```sh
+apksigner verify --print-certs SculptForge-android.apk
+```
+
+The line `V3.0 Signer: certificate SHA-256 digest` must match the fingerprint above, without the colons. If it doesn't, don't
+install the file and tell us on [GitHub](https://github.com/islandmed/SculptForge/issues).
+
+The app checks once a day whether a newer version is out and, if so, shows a banner with a link to this download page;
+it does not install the APK for you. See [Updating](#updating-and-uninstalling) for what the check sends.
 
 It is early: expect rough edges, and report bugs on [GitHub](https://github.com/islandmed/SculptForge/issues) or Discord.
 
@@ -193,6 +208,22 @@ size in **Edit > Preferences > Interface > UI scale** (**Automatic** follows Win
 
 See [Where settings live](troubleshooting.md#where-settings-live) for every file.
 
+### A portable copy (a USB stick)
+
+The portable .zip keeps everything it saves in its own folder, so the unzipped folder carries your workbench from one
+PC to another: settings, brushes and the library, layouts, shelves, hotkeys, My Panel, recent files, the log and
+caches go into `data` next to `sculptforge.exe`. Projects still save wherever you choose.
+
+- It works because of the small file `portable.txt` in the `bin` folder (a `data` folder there counts too). Delete
+  the file and the copy uses the computer's own settings again. The installer never has it.
+- **First run on a computer that already has SculptForge settings:** it asks **Import my settings and brushes** or
+  **Start fresh**. Importing copies; the installed copy's files are not changed, and a portable copy never writes to
+  them. Your AI keys stay in the computer's keychain and are not copied to the stick.
+- **Read-only stick:** SculptForge says so once in the status line and uses the computer's own folder for that session.
+- **Updates** keep the `data` folder.
+- The same works elsewhere: put an empty `portable.txt` next to the AppImage (Linux) or next to `SculptForge.app`
+  (macOS), and the data goes into a `data` folder beside it.
+
 ## Opening SculptForge for the first time
 
 The builds are not code-signed yet, so your operating system may warn you the first time.
@@ -276,21 +307,35 @@ that names the newest version; if yours is older, a banner at the top of the 3D 
 
 Nothing about you or your computer is sent. **Help > Check for updates** asks right away, and
 **Edit > Preferences > Updates** turns the daily check off (and picks the update channel: **Stable**, or **Preview**
-for the betas).
+for early builds).
 
-**One-click update.** The Linux AppImage and the Windows installer and portable zip also get an **Update** button
-on the banner. It downloads the new version in the background (with a progress bar and **Cancel**), checks it, and
+**On Android** it is the same file and the same switch (**Edit > Preferences > Updates**, also on the welcome window
+the first time), and the only network request the Android app makes: no ids, nothing about you or your device. The banner
+has **Download**, which opens this page; you install the new APK yourself.
+
+**One-click update.** The Linux AppImage, the Windows installer and portable zip, and the macOS app also get an
+**Update** button on the banner (on a Mac from the moment the project switches it on for everyone; until then the banner
+offers **Download**). It downloads the new version in the background (with a progress bar and **Cancel**), checks it, and
 then asks: **Restart now** installs it and starts the new version; **Later** installs it when you quit, so the
 next start is the new version. If you have unsaved changes, Restart now asks first, as quitting does.
 
 What the check means: the files come only from SculptForge's own GitHub releases, over a checked secure connection;
 the release's list of checksums must carry the SculptForge release signature (a key built into the app); and the
-download must match its checksum. If any of that fails, nothing is changed and nothing downloaded is run: the banner
-says what went wrong and **Download** still opens the release page.
+download must match its checksum. That protects against a broken or altered download, not against someone who
+controls the project's GitHub releases. If any of that fails, nothing is changed and nothing downloaded is run: the
+banner says what went wrong and **Download** still opens the release page.
 
 The current version is kept beside the new one (the AppImage as `<name>.AppImage.old`, the portable folder as
-`<folder>.old`) until the new version has started once, then removed; if the new version doesn't start, the old one is
-put back. The Windows installer asks for permission to change Program Files, as installing does.
+`<folder>.old`, the Mac app as `SculptForge.app.old`) until the new version has started once, then removed; if the new
+version doesn't start, the old one is put back. The Windows installer asks for permission to change Program Files, as
+installing does.
+
+On a Mac the download is the release's disk image, kept in `~/Library/Caches/SculptForge/updates` until it is installed.
+Before anything is replaced, the app inside it must also pass macOS's own code signature check (`codesign --verify
+--deep --strict`); a developer-signed Mac build (coming later) will also have to come from the same developer as the
+SculptForge you are running. SculptForge never asks for an
+administrator password: if your Applications folder isn't yours to write to, the banner says so and **Download** still
+works. A SculptForge installed with Homebrew is updated with `brew upgrade --cask sculptforge` instead.
 
 **Member builds.** Members get each release early. In **Edit > Preferences > Updates > Member builds**, click
 **Sign in with GitHub**: SculptForge shows a short code; open **github.com/login/device**, sign in with the GitHub

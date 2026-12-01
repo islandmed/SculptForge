@@ -11,6 +11,7 @@
 #include "core/BrushAlpha.h"
 #include "core/BrushLibrary.h"
 #include "core/Decimate.h"
+#include "core/OpControl.h"
 #include "core/KeepMasked.h"
 #include "core/Macro.h"
 #include "core/Pack.h"
@@ -18,14 +19,19 @@
 #include "core/Dyntopo.h"
 #include "core/EnginePresets.h"
 #include "core/ExtractMirror.h"
+#include "core/PrimitiveKit.h"
+#include "core/Solidify.h"
 #include "core/Face.h"
 #include "core/HardwareProfile.h"
 #include "core/ImageTo3D.h"
 #include "core/Masking.h"
 #include "core/Backdrop.h"
 #include "core/CloseHoles.h"
+#include "core/EdgeLoopInsert.h"
 #include "core/Cut.h"
 #include "core/Multires.h"
+#include "core/PolyMode.h"
+#include "core/PolyOps.h"
 #include "core/Micro.h"
 #include "core/FigurePose.h"
 #include "core/UndoBatch.h"
@@ -43,6 +49,7 @@
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
 #include "core/Tube.h"
+#include "core/Scatter.h"
 #include "core/Garment.h"
 #include "core/GarmentDrape.h"
 #include "core/Deform.h"
@@ -65,8 +72,10 @@
 #include "io/PlyIO.h"
 #include "io/StlIO.h"
 #include "io/UsdIO.h"
+#include "core/Utf8Path.h"
 
 #include <algorithm>
+#include <exception>
 #include <cctype>
 #include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
@@ -102,7 +111,7 @@ namespace {
 constexpr size_t kMaxSubdivideTriangles = 50'000'000;
 
 std::string lowerExtension(const std::string& path) {
-    std::string ext = std::filesystem::path(std::u8string(path.begin(), path.end())).extension().string();
+    std::string ext = extensionUtf8(path);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return ext;
 }
@@ -248,7 +257,7 @@ CommandRegistry::CommandRegistry() {
              }
              if (m.triangleCount() > 0) objects.push_back({"", std::move(m)});
              std::erase_if(objects, [](const MeshObject& o) { return o.mesh.triangleCount() == 0; });
-             std::string msg = "Opened " + std::filesystem::path(path).filename().string();  // file name only: status shows in screen recordings
+             std::string msg = "Opened " + fileNameUtf8(path);  // file name only: status shows in screen recordings
              const bool hasMesh = !objects.empty();
              if (hasMesh) {
                  size_t tris = 0, quads = 0, layers = 0;
@@ -282,31 +291,41 @@ CommandRegistry::CommandRegistry() {
     add({"remesh",
          "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even, watertight surface, merging overlapping "
          "parts and fixing broken scans or generated models. Sculpt layers are baked in. A painted texture is "
-         "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false.",
+         "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
          {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
                                   "Above 512 it can make tens of millions of triangles; it stops with a message when "
                                   "it would not fit in the free memory.", false},
           {"keep_texture", T::Bool, "Keep a painted texture: Auto UV the result and project the texture onto it. "
                                     "Default true.", false},
           {"keep_masked", T::Bool, "Keep masked: masked areas keep their triangles exactly; the rest is remeshed and "
-                                   "joined to them watertight. Default false.", false}},
+                                   "joined to them watertight. Default false.", false},
+          {"keep_groups", T::Bool, "Keep Face Groups: each new polygon takes the face group of the original surface nearest "
+                                   "its centre (hard borders). Default false: one face group.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string err;
              const std::vector<uint8_t> keep = argBool(a, "keep_masked", false) ? keepMaskedTriangles(doc.mesh) : std::vector<uint8_t>();
              const bool keeping = std::find(keep.begin(), keep.end(), 1) != keep.end();
              if (keeping && std::find(keep.begin(), keep.end(), 0) == keep.end())
                  return {false, "Remesh: everything is masked, so nothing would change"};
-             Mesh m = voxelRemesh(doc.mesh, std::clamp(int(argNumber(a, "resolution", 200)), kVoxelResolutionMin, kVoxelResolutionMax), &err);
+             VoxelRemeshNotes notes;
+             Mesh m = voxelRemesh(doc.mesh, std::clamp(int(argNumber(a, "resolution", kVoxelResolutionDefault)), kVoxelResolutionMin, kVoxelResolutionMax), &err,
+                                  [](float f) { // (progress and cancel for an MCP call, core/OpControl.h)
+                                      opProgress(0.9f * f, "Remeshing");
+                                      return !opCancelled();
+                                  }, false, argBool(a, "keep_groups", false), &notes);
              if (m.triangleCount() == 0) return {false, err};
+             if (opCancelled()) return {false, "Remesh cancelled; the scene is unchanged"};
              std::string keepNote;
              if (keeping) {
                  Mesh stitched;
                  if (!stitchKeptTriangles(doc.mesh, keep, m, stitched, err, &keepNote)) return {false, "Remesh (Keep masked): " + err};
                  m = std::move(stitched);
              }
-             const std::string texture = carryTextureNote(doc.mesh, m, argBool(a, "keep_texture", true));
+             opProgress(0.95f, "Carrying the texture");
+             if (opCancelled()) return {false, "Remesh cancelled; the scene is unchanged"};
+             const std::string texture = carryTextureNote(doc.mesh, m, argBool(a, "keep_texture", true)) + vertexPaintNote(doc.mesh, m);
              doc.replaceMeshUndoable(std::move(m), "Remesh", true);
-             return {true, "Remeshed to " + std::to_string(doc.mesh.triangleCount()) + " triangles" + texture +
+             return {true, voxelRemeshNote(notes) + "Remeshed to " + std::to_string(doc.mesh.triangleCount()) + " triangles" + texture +
                            (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};
          }});
 
@@ -401,7 +420,7 @@ CommandRegistry::CommandRegistry() {
 
     add({"subdivide",
          "Smoothly subdivide the mesh (Loop subdivision). Each level multiplies the triangle count by 4. Unlike "
-         "Divide (subdiv_divide), it keeps no lower levels to step back to.",
+         "Divide (subdiv_divide), it keeps no lower levels to step back to. Can be cancelled between levels.",
          {{"levels", T::Number, "Number of subdivision levels to apply (1-4). Default 1.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              int levels = std::clamp(int(argNumber(a, "levels", 1)), 1, 4);
@@ -409,8 +428,12 @@ CommandRegistry::CommandRegistry() {
              for (int i = 0; i < levels; ++i) projected *= 4;
              if (projected > kMaxSubdivideTriangles)
                  return {false, "Subdividing would exceed " + std::to_string(kMaxSubdivideTriangles) + " triangles"};
-             Mesh m = loopSubdivide(doc.mesh);
-             for (int i = 1; i < levels; ++i) m = loopSubdivide(m);
+             Mesh m = loopSubdivide(doc.mesh); // (a cancel point after each level: one level itself can't stop)
+             for (int i = 1; i <= levels; ++i) {
+                 opProgress(float(i) / float(levels), "Subdivided level " + std::to_string(i) + " of " + std::to_string(levels));
+                 if (opCancelled()) return {false, "Subdivide cancelled; the scene is unchanged"};
+                 if (i < levels) m = loopSubdivide(m);
+             }
              doc.replaceMeshUndoable(std::move(m), "Subdivide");
              return {true, "Subdivided to " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
          }});
@@ -463,7 +486,7 @@ CommandRegistry::CommandRegistry() {
          }});
 
     add({"decimate",
-         "Reduce triangle count while preserving shape (quadric edge collapse). Sculpt layers are kept.",
+         "Reduce triangle count while preserving shape (quadric edge collapse). Sculpt layers are kept. Reports progress and can be cancelled (the scene stays as it was).",
          {{"ratio", T::Number, "Fraction of triangles to keep (0.01-1). Default 0.5.", false},
           {"triangles", T::Number, "Exact target triangle count (overrides ratio).", false},
           {"keep_masked", T::Bool, "Keep masked: masked vertices aren't moved or removed, so masked areas keep their "
@@ -473,7 +496,9 @@ CommandRegistry::CommandRegistry() {
                                  ? size_t(std::max(4.0, argNumber(a, "triangles", 4)))
                                  : size_t(double(doc.mesh.triangleCount()) *
                                           std::clamp(argNumber(a, "ratio", 0.5), 0.01, 1.0));
-             doc.replaceMeshUndoable(decimate(doc.mesh, target, argBool(a, "keep_masked", false)), "Decimate", true);
+             Mesh m = decimate(doc.mesh, target, argBool(a, "keep_masked", false));
+             if (opCancelled()) return {false, "Decimate cancelled; the scene is unchanged"};
+             doc.replaceMeshUndoable(std::move(m), "Decimate", true);
              return {true, "Decimated to " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
          }});
 
@@ -575,7 +600,7 @@ CommandRegistry::CommandRegistry() {
 
     add({"export_lods",
          "Generate a LOD chain of every visible Part and export each level as <name>_LOD<n>.glb next to `path`. "
-         "Blend shapes are kept on every LOD.",
+         "Blend shapes are kept on every LOD. Reports progress and can be cancelled before it writes the files or between them.",
          {{"path", T::String, "Base output path, e.g. /assets/rock.glb.", true},
           {"levels", T::Number, "Number of LODs including LOD0 (1-8). Default 4.", false},
           {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false}},
@@ -588,8 +613,11 @@ CommandRegistry::CommandRegistry() {
              if (objects.empty()) return {false, "Nothing visible to export"};
              // Every visible Part is decimated on its own; LOD n of each goes into <name>_LOD<n>.glb.
              std::vector<std::vector<Mesh>> lods;
-             for (const auto& o : objects) {
+             for (size_t k = 0; k < objects.size(); ++k) {
+                 const auto& o = objects[k];
+                 OpProgressWindow window(0.8f * float(k) / float(objects.size()), 0.8f / float(objects.size()));
                  lods.push_back(generateLods(*o.mesh, levels, ratio));
+                 if (opCancelled()) return {false, "Export LODs cancelled; nothing was written"};
                  // Decimation keeps the UVs, so every level can carry the Part's texture.
                  for (auto& l : lods.back()) l.texture = o.mesh->texture;
              }
@@ -598,6 +626,9 @@ CommandRegistry::CommandRegistry() {
              std::ostringstream msg;
              msg << "Exported";
              for (size_t i = 0; i < lods[0].size(); ++i) {
+                 // A cancel point before each file: the ones already written stay (they are complete files).
+                 opProgress(0.8f + 0.2f * float(i) / float(lods[0].size()), "Writing LOD" + std::to_string(i));
+                 if (opCancelled()) return {false, "Export LODs cancelled after " + std::to_string(i) + " of " + std::to_string(lods[0].size()) + " files"};
                  std::string fileName = stem + "_LOD" + std::to_string(i) + ".glb";
                  auto out = (base.parent_path() / std::u8string(fileName.begin(), fileName.end())).u8string();
                  std::string outPath(out.begin(), out.end());
@@ -717,6 +748,7 @@ CommandRegistry::CommandRegistry() {
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
+    registerScatterCommands(*this);          // scatter (Scatter.cpp)
     registerAgentTools(*this);               // blockout, measure, scene_overview (core/AgentTools.cpp)
     registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
     registerDrapeCommands(*this);        // cloth_drape (Drape.cpp)
@@ -919,8 +951,11 @@ CommandRegistry::CommandRegistry() {
     registerMaskingCommands(*this);
     registerCutCommands(*this); // cut (core/Cut.h)
     registerCloseHolesCommands(*this); // close_holes (core/CloseHoles.h)
+    registerEdgeLoopCommands(*this);   // edge_loop (core/EdgeLoopInsert.h)
     registerBackdropCommands(*this);   // remove_flat_background (core/Backdrop.h)
     registerFaceGroupCommands(*this);
+    registerPolySelectCommands(*this); // poly_mode, poly_select (core/PolyMode.h)
+    registerPolyOpCommands(*this);     // poly_op (core/PolyOps.h)
     registerSelectionSetCommands(*this); // selection_set_* (core/SelectionSets.h)
     registerPartCommands(*this);
     registerBooleanCommands(*this); // part_boolean, boolean_parts, make_boolean_mesh (core/PartBoolean.h)
@@ -931,6 +966,8 @@ CommandRegistry::CommandRegistry() {
     registerTransformCommands(*this); // transform (core/MeshTransform.h)
     registerFigurePoseCommands(*this); // figure_pose_* (core/FigurePose.h)
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
+    registerSolidifyCommands(*this); // solidify (core/Solidify.h)
+    registerPrimitiveCommands(*this); // part_primitive (core/PrimitiveKit.h)
     registerMeshCheckCommands(*this);     // weld_points, mesh_check, mesh_fix (core/MeshCheck.h)
     registerPerformanceCommands(*this); // perf_info, set_multithreading (core/Benchmark.cpp)
     registerHardwareProfileCommands(*this); // performance_profile, calibrate, set_performance_override (core/HardwareProfile.cpp)
@@ -1010,9 +1047,20 @@ CommandResult CommandRegistry::execute(Document& doc, const std::string& name, c
     // exporting never writes it.
     if (doc.extractPreview.id && name.rfind("extract", 0) != 0)
         doc.dropExtractPreview(!(name.rfind("save", 0) == 0 || name.rfind("export", 0) == 0));
-    CommandResult r = cmd->run(doc, args);
+    // A command that throws (a file name the system can't convert, a full disk, no memory) fails with the reason,
+    // never closes the app without a word (gh#223).
+    auto run = [&](const Args& a) -> CommandResult {
+        try {
+            return cmd->run(doc, a);
+        } catch (const std::exception& e) {
+            return {false, name + " failed: " + e.what()};
+        } catch (...) {
+            return {false, name + " failed"};
+        }
+    };
+    CommandResult r = run(args);
     if (!r.ok && anyOldValue(args)) // a name value an older version used: try today's; keep the first answer if it fails too
-        if (CommandResult again = cmd->run(doc, modernizedArgs(args, true)); again.ok) r = std::move(again);
+        if (CommandResult again = run(modernizedArgs(args, true)); again.ok) r = std::move(again);
     if (const std::string notice = doc.takeNotice(); !notice.empty() && r.ok) r.message += ". " + notice;
     return r;
 }

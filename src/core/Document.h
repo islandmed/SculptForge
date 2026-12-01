@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/AiProvenance.h"
 #include "core/BVH.h"
 #include "core/BrushAlpha.h"
 #include "core/BrushRecipe.h"
 #include "core/EdgeSelect.h"
 #include "core/Json.h"
 #include "core/Mesh.h"
+#include "core/PolyMode.h"
+#include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
 #include "core/Sculpt.h"
@@ -50,6 +53,7 @@ struct PartData {
     bool bvhDirty = false;
     uint64_t cleanRevision = 0;
     std::vector<QRemeshGuide> qremeshGuides; // QRemesh Guides (core/QRemeshGuides.h)
+    PrimitiveState primitive; // the settings of a Part from Append, while its mesh is still the generated one (core/PrimitiveKit.h)
     uint32_t key = 0;
 };
 
@@ -71,6 +75,7 @@ struct Part {
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
+    AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
     Part(Part&&) = default;
@@ -169,6 +174,8 @@ struct Document {
     UvSelection uvSelection;
     // Edges selected on the active Part's base level (core/EdgeSelect.h, Geometry > Edges); dropped like uvSelection.
     EdgeSelection edgeSelection;
+    // Polygon mode's points / edges / faces on the active Part (core/PolyMode.h, Tool > Polygon); dropped like the others.
+    PolySelection polySelection;
 
     void syncBvh() {
         if (bvhDirty) bvh.build(mesh);
@@ -270,10 +277,18 @@ struct Document {
 
     // A name not used by any Part yet ("Eye", "Eye 2", ...).
     std::string uniquePartName(const std::string& wanted) const;
+    // The name for a copy of the Part called `source`: numbered, "Head" -> "Head.01", "Head.02", ... (the lowest number
+    // not in use; a source that is itself numbered, "Head.01", counts from its base, so copies of copies never stack;
+    // a wider number, "Cube.001", keeps its width).
+    std::string duplicatePartName(const std::string& source) const;
     // Bounds of every visible Part (in the scene: transforms applied).
     AABB visibleBounds() const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
+    // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
+    // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
+    // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).
+    std::string buriedPartNote(uint32_t* otherId = nullptr) const;
 
     // Replaces the whole scene with one Part holding `m` and clears the edit history (`built`: as addPart).
     void setMesh(Mesh m, std::string name = "Sculpt", BVH* built = nullptr);
@@ -283,6 +298,10 @@ struct Document {
     // `mesh` (not edited since: Forge Spheres drags put the old mesh back under the dragged one's tree). The step then
     // keeps that tree and undo / redo swap trees instead of building one (seconds at 10M triangles).
     void replaceMeshUndoable(Mesh m, std::string label, bool keepTree = false);
+    // The same, given a tree already fitted to `m` (a drag that refitted it as it went): no rebuild, so letting go of a
+    // drag on a big mesh doesn't stall a frame.
+    void replaceMeshUndoable(Mesh m, std::string label, BVH tree);
+    void replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree); // (both above)
 
     // A note for the status line from the last operation, e.g. that subdivision levels were removed.
     // CommandRegistry::execute adds it to the command's message; other callers take it with takeNotice().

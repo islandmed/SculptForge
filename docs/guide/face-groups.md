@@ -38,9 +38,9 @@ groups. So you can isolate one part and regroup just that part.
 |---|---|---|
 | **By normals** | A new group wherever the surface turns more than the angle next to it (1 to 90 degrees, default 30). Each flat side of a box becomes its own group. | `facegroup_auto_by_normals` |
 | **By pieces** | One group per disconnected piece, such as separate eyes or buttons in one mesh. | `facegroup_by_connectivity` |
-| **From mask** | Masked triangles move into a new group. | `facegroup_from_mask` |
+| **From mask** | Masked triangles move into a new group. A quad goes in or out as a whole (by the average mask of its four corners), so the border never cuts a quad along its diagonal; the mesh itself is never changed. | `facegroup_from_mask` |
 | **Group by UVs** | One group per UV island: triangles that touch without a UV seam between them share a group. Needs UVs (**Tool > Texture Image > Auto UV** or an imported model's). | `facegroup_uv` |
-| **Merge visible** | Everything visible becomes one group. | `facegroup_merge_visible` |
+| **Merge visible** | Everything visible becomes one group. With part of the mesh hidden, the visible part gets a group of its own and the hidden faces keep theirs. | `facegroup_merge_visible` |
 | **Clear groups** | Remove all face groups; the whole Part becomes one group again. | `facegroup_clear` |
 
 Each button is one undo step.
@@ -67,13 +67,13 @@ macOS):
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd> + click a face group | Hide that group. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + click the background | Show everything. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag a rectangle on the background, around nothing | Reverse the visibility. |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag | Keep what's inside the rectangle (or lasso), hide the rest. The shape is drawn green. |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd> + drag | Hide what's inside the rectangle (or lasso). The shape is drawn red. |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag | Keep what's inside the rectangle (lasso or circle), hide the rest. The shape is drawn green. |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd> + drag | Hide what's inside the rectangle (lasso or circle). The shape is drawn red. |
 
-Whether a drag draws a rectangle or a lasso is set by **Select Rectangle** and **Select Lasso** at the top of
+Whether a drag draws a rectangle, a lasso or a circle is set by **Select Rectangle**, **Select Lasso** and **Select Circle** at the top of
 **Tool > Visibility** (Select Rectangle by default), or, with <kbd>Ctrl</kbd>+<kbd>Shift</kbd> held: the
 left shelf then shows the selection brush, and clicking the brush tile (or pressing <kbd>B</kbd>) or the stroke tile
-picks **Select Rectangle** or **Select Lasso**. With **Select Lasso**, the drag traces a free-hand outline that
+picks **Select Rectangle**, **Select Lasso** or **Select Circle**. With **Select Circle**, the press is the centre and the cursor sets the width and height (let go of <kbd>Shift</kbd> mid-drag for a perfect circle; **Draw from corner** and **Keep round** are under the buttons). With **Select Lasso**, the drag traces a free-hand outline that
 closes back to where you started; drag around a part as if you were drawing round it with a pen. The drag can
 start on the model or on the background.
 
@@ -95,10 +95,10 @@ Open **Tool > Visibility**:
 
 | Control | What it does | Command |
 |---|---|---|
-| **Select Rectangle** / **Select Lasso** | The shape <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag draws: a rectangle or a free-hand lasso. | `hide_rect` / `hide_lasso` |
+| **Select Rectangle** / **Select Lasso** / **Select Circle** | The shape <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag draws: a rectangle, a free-hand lasso or a circle (sent as a lasso). | `hide_rect` / `hide_lasso` |
 | **Show all** | Show every hidden part again. Available when something is hidden. | `show_all` |
 | **Invert visible** | Hide what is visible and show what is hidden. | `invert_visibility` |
-| **Remove Hidden** | Permanently remove the hidden triangles from the mesh. Undoable. | `delete_hidden` |
+| **Remove Hidden** | Permanently remove the hidden triangles from the mesh. Undoable. Also <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> (SculptForge key style) and a button in the right-click [Quick Menu](sculpting.md#the-quick-menu). | `delete_hidden` |
 | **Delete masked** | Remove the masked triangles (their corners' average mask above 50%). Undoable. Available when something is masked. | `delete_masked` |
 
 **Remove Hidden** and **Delete masked** keep every attribute of what remains (mask, vertex paint, face groups, UVs and sculpt layers).

@@ -12,11 +12,14 @@
 #include "app/Demo.h"
 #include "app/Theme.h"
 #include "app/I18n.h"
+#include "app/Palettes.h"
 #include "app/Ui.h"
 #include <IconsLucide.h>
 #include "core/FigurePose.h"
 #include "core/Multires.h"
+#include "core/PrimitiveKit.h"
 #include "render/GL.h"
+#include "core/Utf8Path.h"
 
 #include <IconsLucide.h>
 #include <cctype>
@@ -421,10 +424,16 @@ void App::drawPartsContents() {
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
                     char linked[96] = "";
                     if (links > 1) std::snprintf(linked, sizeof linked, tr("\nLinked: %d Parts share this mesh"), links);
+                    std::string more = linked;
+                    if (!s.ai.empty()) { // the AI provenance tag (core/AiProvenance.h): model, host, date, pass
+                        char ai[256];
+                        std::snprintf(ai, sizeof ai, tr("AI: %s"), ui::AiProvenanceText(s.ai).c_str());
+                        more += std::string("\n") + ai;
+                    }
                     ImGui::SetTooltip(tr("%s\n%zu vertices, %zu triangles%s%s%s\nClick to select, double-click to rename"),
                                       s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
                                       subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
-                                      subdivLevelText(doc_.partMesh(i)).c_str(), linked);
+                                      subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
                 }
                 if (links > 1) { // a link and the count at the name's end (#94): these Parts share one mesh
                     const std::string badge = std::string(ICON_LC_LINK) + " " + std::to_string(links);
@@ -628,19 +637,30 @@ void App::drawPartsContents() {
     const float third = (ImGui::GetContentRegionAvail().x - 2 * style.ItemSpacing.x) / 3.0f;
     if (ImGui::Button(tr("Append"), ImVec2(third, 0))) ImGui::OpenPopup("##append");
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("Add a new Part beside the model"));
+    ui::PinControl("Append");
     if (ImGui::BeginPopup("##append")) {
-        if (ImGui::MenuItem(tr("Sphere"))) runCommand("part_append", {{"type", std::string("sphere")}});
-        if (ImGui::MenuItem(tr("Cube"))) runCommand("part_append", {{"type", std::string("cube")}});
-        if (ImGui::MenuItem(tr("Plane"))) runCommand("part_append", {{"type", std::string("plane")}});
-        for (const char* t : {"cylinder", "cone", "torus", "capsule", "icosphere", "quadsphere"}) { // #31
-            std::string label = t;
-            label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
-            if (label == "Quadsphere") label = "Quad Sphere";
-            if (ImGui::MenuItem(label.c_str())) runCommand("part_append", {{"type", std::string(t)}});
+        // Low-poly (core/PrimitiveKit.h): the cage Polygon mode starts from, instead of the dense sculpting mesh. A saved
+        // choice; either way the primitive's settings stay editable in this panel until the Part is sculpted.
+        ui::Checkbox(tr("Low-poly (Polygon mode)"), &uiPrefs_.appendLowPoly);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("New primitives come as a low-poly cage (12 segments, 1 ring, a 1-cell cube) for Polygon mode; "
+                                       "off: the dense sculpting mesh. The settings stay editable below the list until you sculpt."));
+        ImGui::Separator();
+        const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}};
+        auto append = [&](const char* type) {
+            Args args = lowPoly;
+            args["type"] = std::string(type);
+            runCommand("part_append", args);
+        };
+        if (ImGui::MenuItem(tr("Sphere"))) append("sphere");
+        if (ImGui::MenuItem(tr("Cube"))) append("cube");
+        if (ImGui::MenuItem(tr("Plane"))) append("plane");
+        for (const char* t : {"cylinder", "cone", "torus", "capsule", "pipe", "icosphere", "quadsphere"}) { // #31
+            if (ImGui::MenuItem(tr(primitiveLabel(t)))) append(t);
         }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr("Insert on the model"))) { // #34: drag on the surface to place it
-            for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "quadsphere"}) {
+            for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
                 std::string label = t;
                 label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
                 if (label == "Quadsphere") label = "Quad Sphere";
@@ -701,10 +721,12 @@ void App::drawPartsContents() {
     ImGui::SameLine();
     if (ImGui::Button(tr("Duplicate"), ImVec2(third, 0))) runCommand("part_duplicate");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Copy the active Part (%s)"), actions_.shortcutText("part.duplicate").c_str());
+    ui::PinControl("Duplicate");
     ImGui::SameLine();
     ImGui::BeginDisabled(count < 2);
     if (ImGui::Button(tr("Delete..."), ImVec2(third, 0)))
         confirm("Delete Part?", "Delete \"" + activeName + "\"? This can't be undone.", "Delete", "part_delete");
+    ui::PinControl("Delete...");
     ImGui::EndDisabled();
     // Linked Duplicates (#94): copies sharing one mesh, each placed on its own.
     {
@@ -713,6 +735,7 @@ void App::drawPartsContents() {
         ImGui::SameLine();
         ui::ActionButton(*this, "part.make_unique", ImVec2(half, 0), ui::Look::IconLabel);
     }
+    drawPrimitiveSection();
 
     const float arrowW = ImGui::GetFrameHeight();
     ImGui::BeginDisabled(active <= 0);
@@ -746,6 +769,7 @@ void App::drawPartsContents() {
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr(solo ? "Show the other Parts again" : "Show only the active Part"));
+    ui::PinControl("Solo");
     ImGui::SameLine();
     const bool xray = renderSettings_.xray;
     if (xray) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
@@ -753,10 +777,13 @@ void App::drawPartsContents() {
     if (xray) ImGui::PopStyleColor();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", xray ? tr("Draw the other Parts solid again") : tr("See through the other Parts to the active one"));
+    ui::PinControl("X-Ray");
     ImGui::SameLine();
     ImGui::BeginDisabled(visibleCount == count);
     if (ImGui::Button(tr("Unhide all"), ImVec2(-1, 0))) runCommand("part_show_all");
+    ui::PinControl("Unhide all");
     ImGui::EndDisabled();
+    drawSeeThroughSlider("##seethrough_parts");
 
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
     ImGui::BeginDisabled(active >= count - 1);
@@ -768,6 +795,7 @@ void App::drawPartsContents() {
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("Merge the active Part with the one below it"));
+    ui::PinControl("Merge down...");
     ImGui::SameLine();
     ImGui::BeginDisabled(visibleCount < 2);
     if (ImGui::Button(tr("Merge visible..."), ImVec2(half, 0)))
@@ -775,6 +803,7 @@ void App::drawPartsContents() {
                 "Merge the " + std::to_string(visibleCount) + " visible Parts into one? This can't be undone,\n"
                 "but Split groups separates them again.",
                 "Merge", "part_merge_visible");
+                ui::PinControl("Merge visible...");
     ImGui::EndDisabled();
 
     // Figure Pose (core/FigurePose.h): pose every visible Part through one light Pose Mesh.
@@ -787,6 +816,7 @@ void App::drawPartsContents() {
     } else {
         ImGui::BeginDisabled(visibleCount < 1);
         if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0))) runCommand("figure_pose_begin");
+        ui::PinControl("Pose all Parts");
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Pose the visible Parts together on one light Pose Mesh with the Gizmo and masks, "
@@ -807,12 +837,14 @@ void App::drawPartsContents() {
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("One Part per face group"));
+    ui::PinControl("Split groups");
     ImGui::SameLine();
     ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0);
     if (ImGui::Button(tr("Split parts"), ImVec2(half, 0))) runCommand("part_split_parts");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("One Part per disconnected piece"));
+    ui::PinControl("Split parts");
     // Split off what is hidden, masked or not masked into a new Part below (one undo step each): "Split" and three
     // short buttons, so the row fits the narrowest tray; Keep original below them copies instead.
     {
@@ -828,6 +860,7 @@ void App::drawPartsContents() {
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr(tip));
+                ui::PinControl(label);
         };
         splitButton("Hidden##part_split", "part_split_hidden", doc_.mesh.hasHidden(),
                     "Split hidden: the hidden triangles become a new Part");
@@ -840,11 +873,105 @@ void App::drawPartsContents() {
         ImGui::Checkbox(tr("Keep original##part_split"), &splitKeepOriginal_);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Split copies the triangles into the new Part and leaves this Part as it is"));
+        ui::PinControl("Keep original");
     }
     drawBooleanSection();
     if (fontSmall_) ImGui::PushFont(fontSmall_);
     ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
     if (fontSmall_) ImGui::PopFont();
+}
+
+// Primitive settings (core/PrimitiveKit.h): shown while the active Part is still exactly the primitive Append made.
+// A slider applies when let go (one undo step each); the presets switch every setting at once. Rows added after 0.13.0:
+// in the Classic layout only with Preferences > Interface > Show newer menu rows (Classic keeps its old rows unless asked).
+void App::drawPrimitiveSection() {
+    if (!newerMenuRows() || !primitiveFresh(doc_, doc_.activePart)) return;
+    const PrimitiveSpec& spec = doc_.activePartInfo().data->primitive.spec();
+    const uint64_t key = (uint64_t(doc_.activePartInfo().id) << 40) ^ doc_.undo.revision();
+    if (key != primEditKey_) {
+        primEditKey_ = key;
+        primEdit_ = spec;
+    }
+    const PrimitiveControls c = primitiveControls(spec.type);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    tray::GroupLabel(*this, "Primitive");
+    ui::HelpText("Primitive", nullptr,
+                 "This Part is still the primitive Append made: change its segments, rings, caps, radius or height here and "
+                 "it is built again (one undo step each). Sculpting, remeshing or editing its faces turns it into an "
+                 "ordinary mesh and the settings go; undo brings them back. Moving it whole with the Gizmo keeps them.",
+                 "Tool > Parts");
+    auto apply = [&] {
+        runCommand("part_primitive", {{"segments", double(primEdit_.segments)}, {"rings", double(primEdit_.rings)},
+                                      {"caps", double(primEdit_.caps)}, {"quad_caps", primEdit_.quadCaps},
+                                      {"radius", double(primEdit_.radius)}, {"radius2", double(primEdit_.radius2)},
+                                      {"height", double(primEdit_.height)}});
+    };
+    // The type, then the two presets: the Polygon-mode cage, or the dense sculpting mesh Append makes by default.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr(primitiveLabel(spec.type)));
+    const float presetW = std::max(ui::ButtonWidth(tr("Low-poly")), ui::ButtonWidth(tr("Dense")));
+    ui::SameLineAt(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 2.0f * presetW - style.ItemSpacing.x);
+    if (ImGui::Button(tr("Low-poly"), ImVec2(presetW, 0))) runCommand("part_primitive", {{"preset", std::string("lowpoly")}});
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("The low-poly cage for Polygon mode"));
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Dense"), ImVec2(presetW, 0))) runCommand("part_primitive", {{"preset", std::string("dense")}});
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("The dense mesh for sculpting"));
+
+    const bool sphere = spec.type == "sphere" || spec.type == "icosphere";
+    const bool cells = spec.type == "cube" || spec.type == "plane" || spec.type == "quadsphere";
+    ImGui::SetNextItemWidth(-1);
+    tray::SliderInt("##prim_segments", &primEdit_.segments, sphere ? 0 : cells ? 1 : 3, sphere ? 6 : cells ? 256 : 128, tr(c.segmentsLabel));
+    if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    if (c.rings) {
+        ImGui::SetNextItemWidth(c.caps ? half : -1.0f);
+        tray::SliderInt("##prim_rings", &primEdit_.rings, spec.type == "torus" ? 3 : 1, 64, tr("Rings %d"));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.caps) {
+        if (c.rings) ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        tray::SliderInt("##prim_caps", &primEdit_.caps, 0, 8, tr("Cap rings %d"));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("0: open ends; 1: a fan; more: rings of quads, then a fan"));
+        if (ui::Checkbox(tr("Quad caps"), &primEdit_.quadCaps)) apply();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Caps as an all-quad grid with no pole (segments become a multiple of 4)"));
+    }
+    if (c.radius) {
+        ImGui::SetNextItemWidth(c.radius2 ? half : -1.0f);
+        ui::SliderInside("##prim_radius", &primEdit_.radius, 0.02f, 1.0f, tr("Radius %.2f"));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.radius2) {
+        if (c.radius) ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ui::SliderInside("##prim_radius2", &primEdit_.radius2, 0.0f, 1.0f, tr(c.radius2Label));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.height) {
+        ImGui::SetNextItemWidth(-1);
+        ui::SliderInside("##prim_height", &primEdit_.height, 0.02f, 1.0f, tr("Height %.2f"));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.axis) { // the shape's axis: up, or along X / Z (a wheel, an eye)
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", tr("Axis"));
+        ImGui::SameLine();
+        const float axisW = (ImGui::GetContentRegionAvail().x - 2.0f * style.ItemSpacing.x) / 3.0f;
+        for (int k = 0; k < 3; ++k) {
+            if (k) ImGui::SameLine();
+            const bool on = primEdit_.axis == k;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+            const char* label = k == 0 ? "X##prim_axis" : k == 1 ? "Y##prim_axis" : "Z##prim_axis";
+            if (ImGui::Button(label, ImVec2(axisW, 0)) && !on) {
+                primEdit_.axis = k;
+                runCommand("part_primitive", {{"axis", std::string(k == 0 ? "x" : k == 1 ? "y" : "z")}});
+            }
+            if (on) ImGui::PopStyleColor();
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("The shape's axis: up (Y), or along X or Z"));
+    }
 }
 
 Args App::booleanArgs() const {
@@ -862,6 +989,7 @@ void App::drawBooleanSection() {
     ImGui::BeginDisabled(taking < 2);
     if (ImGui::Button(tr("Make Boolean Mesh"), ImVec2(ImGui::GetContentRegionAvail().x - optW - style.ItemSpacing.x, 0)))
         runCommand("make_boolean_mesh", booleanArgs());
+        ui::PinControl("Make Boolean Mesh");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) {
         if (taking < 2)
@@ -890,6 +1018,7 @@ void App::drawBooleanSection() {
     ImGui::Checkbox(tr("Preview##boolean"), &booleanPreview_);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("Show the result in the view in place of the Parts with a Boolean"));
+    ui::PinControl("Boolean preview");
     ImGui::SameLine();
     if (fontSmall_) ImGui::PushFont(fontSmall_);
     ImGui::AlignTextToFramePadding();
@@ -1079,15 +1208,15 @@ void App::selectInsertSetItem(int index) {
 void App::drawInsertSetPicker() {
     if (!insertSetActive()) return;
     const float s = uiScale_, tile = 72.0f * s;
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = wholeCanvasRect();
     // Bottom left of the canvas: clear of the timeline strip and the view figure at the top.
     ImGui::SetNextWindowPos(ImVec2(c.x + 12.0f * s, c.y + c.h - 12.0f * s), ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(tile * 2.5f, 0), ImVec2(tile * 5.6f, c.h * 0.7f));
     bool open = true;
     const std::string title = std::string(tr("Insert set")) + "###insertset";
     if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing)) {
-        const auto set = std::filesystem::path(std::u8string(insertSet_.path.begin(), insertSet_.path.end())).lexically_normal();
-        std::string name = (set.has_filename() ? set.filename() : set.parent_path().filename()).string();
+        const auto set = pathFromUtf8(insertSet_.path).lexically_normal();
+        std::string name = pathToUtf8(set.has_filename() ? set.filename() : set.parent_path().filename());
         const BuiltinInsertSet* builtin = nullptr;
         for (const BuiltinInsertSet& b : builtinInsertSets())
             if (insertSet_.path == std::string(kBuiltinInsertSetPrefix) + b.id) builtin = &b;
@@ -1140,6 +1269,23 @@ void App::drawPartPopups() {
     ImGui::SameLine();
     if (ImGui::Button(tr("Cancel"), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
+}
+
+// X-Ray's strength: how much the see-through Parts let through, 0% (solid) to 100% (a faint ghost); the default 70% is
+// the look X-Ray always had. Display only (RenderSettings::xrayOpacity): nothing in the material, the mesh or an export
+// reads it. Shown while X-Ray is on (the panels keep their layout otherwise); a reference image behind the model
+// stays visible while sculpting.
+void App::drawSeeThroughSlider(const char* id) {
+    if (!renderSettings_.xray) return;
+    float percent = std::round((1.0f - renderSettings_.xrayOpacity) * 100.0f);
+    ImGui::SetNextItemWidth(-1);
+    if (ui::SliderInside(id, &percent, 0.0f, 100.0f, "See-through %.0f%%"))
+        renderSettings_.xrayOpacity = std::clamp(1.0f - percent / 100.0f, kXrayMinOpacity, 1.0f);
+    ui::HelpText("See-through", nullptr,
+                 "How much X-Ray lets through, 0 (solid) to 100 (a faint ghost); 70 is the usual X-Ray look. Only changes the "
+                 "view, never the Part or an export, and sculpting works on the visible front surface as always. Saved with "
+                 "the project; Ctrl+click to type.",
+                 "Tool > Parts");
 }
 
 } // namespace sf

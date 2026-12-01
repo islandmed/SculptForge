@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Membership</title>
   <meta name="description" content="SculptForge membership: $5 a month or $48 a year for a vote on what we build, your requests first, #members and your name in the credits. Studio: a personalized quote for the whole studio, any number of artists, with its own isolated build. Every release stays free for everyone.">
   <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
@@ -19,7 +19,7 @@
   <link rel="canonical" href="https://sculptforge.app/support.html">
   <meta name="twitter:card" content="summary_large_image">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=45">
   <style>
     /* The first screen: a calm stage (words, a warm glow, a faint grid) with the memberships rising onto it.
        It follows the system's light or dark setting like the rest of the page. */
@@ -125,6 +125,26 @@
     .billing button[aria-pressed="true"] { background: #f6994d; color: #1a0d04; }
     .billing .save { font-weight: 500; opacity: 0.8; margin-left: 6px; }
     @keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+    /* Help keep it going (11-28): copy left, the lion right, the Member card above the fold. */
+    .stage { min-height: 0; padding: 40px 0 150px; }
+    .stage-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 40px; align-items: center; }
+    .stage-copy { margin: 0; text-align: left; max-width: none; }
+    .stage h1 { font-size: clamp(2.3rem, 4.4vw, 3.5rem); }
+    .stage h1 .accent { display: inline; }
+    .stage .lede { margin: 0 0 22px; max-width: 30em; }
+    .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+    .chips li { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-size: 0.95rem;
+                background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); color: #f0f0f4; }
+    .chips svg { width: 18px; height: 18px; fill: none; stroke: #ff9a45; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .stage-hero { margin: 0; position: relative; justify-self: center; width: min(100%, 380px); }
+    .stage-hero img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 18px;
+                      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55); }
+    .stage-hero figcaption { position: absolute; left: 14px; right: 14px; bottom: 10px; margin: 0; font-size: 0.7rem; line-height: 1.3; color: #c4c4cc; text-shadow: 0 1px 3px #000; }
+    .tiers-wrap .promise { margin: 26px auto 0; display: flex; justify-content: center; text-align: left; }
+    @media (max-width: 900px) {
+      .stage-grid { grid-template-columns: 1fr; gap: 26px; }
+      .stage-hero { width: min(100%, 320px); justify-self: start; }
+    }
     @keyframes breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
     @media (max-width: 900px) {
@@ -166,6 +186,8 @@
       .stage h1 { color: #16161a; }
       .stage .eyebrow { color: #b8561a; }
       .stage .lede { color: #4d4d56; }
+      .chips li { background: rgba(255, 255, 255, 0.85); border-color: #e2dfda; color: #1c1c21; }
+      .chips svg { stroke: #b8561a; }
       .promise { color: #3d3229; background: #fff4ea; border-color: rgba(200, 98, 31, 0.3); }
       .stage .thanks { color: #3d3229; }
       .support-page code { background: #ebe8e3; }
@@ -180,7 +202,7 @@
       .support-page .footer { background: var(--bg-alt); }
     }
   </style>
-  <script src="motion.js?v=15" defer></script>
+  <script src="motion.js?v=16" defer></script>
   <script src="testimonials.js?v=2" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   </head>
@@ -188,7 +210,7 @@
   <div class="scroll-progress" aria-hidden="true"></div>
   <header class="nav">
     <div class="wrap nav-inner">
-      <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
+      <a class="brand" href="index.html"><picture><source media="(prefers-color-scheme: light)" srcset="img/logo-wordmark-light.svg"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"></picture><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
       <nav aria-label="Main">
         <a href="index.html#features">Features</a>
         <a href="index.html#demos">Demos</a>
@@ -196,6 +218,7 @@
         <a href="guide/index.html">Guide</a>
         <a href="studios.html">For studios</a>
         <a href="why.html">About</a>
+        <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
         <a class="nav-support" href="support.html">Support</a>
@@ -238,15 +261,25 @@ Credit: the name for the credits</pre>
 
     <section class="stage" aria-labelledby="support-title">
       <div class="stage-art" aria-hidden="true"></div>
-      <div class="wrap">
+      <div class="wrap stage-grid">
         <div class="stage-copy">
           <p class="eyebrow">SculptForge Membership</p>
-          <h1 id="support-title">Membership: <span class="accent">more for the artists who use it.</span></h1>
-          <p class="lede">SculptForge itself stays free, with no ads, no accounts and no telemetry, and nothing in the
-            app is ever paywalled. Members get the next version first, a say in what gets built, their requests
-            built first, and their name in the credits.</p>
-          <p class="promise">Every release stays free for everyone; bug-fix and security releases go out to everyone the same day.</p>
+          <h1 id="support-title">Help keep SculptForge <span class="accent">going.</span></h1>
+          <p class="lede">SculptForge stays free for everyone. Members get early builds, a say in what we build next, and their requests built first.</p>
+          <ul class="chips">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>Early builds</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7z"/><path d="M22 19H2"/></svg>Monthly feature vote</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>Requests built first</li>
+          </ul>
         </div>
+        <figure class="stage-hero">
+          <picture>
+            <source type="image/avif" srcset="media/support-lion-640.avif 640w, media/support-lion-960.avif 960w, media/support-lion-1280.avif 1280w" sizes="(min-width: 900px) 420px, 320px">
+            <source type="image/webp" srcset="media/support-lion-640.webp 640w, media/support-lion-960.webp 960w, media/support-lion-1280.webp 1280w" sizes="(min-width: 900px) 420px, 320px">
+            <img src="media/support-lion-960.jpg" srcset="media/support-lion-640.jpg 640w, media/support-lion-960.jpg 960w, media/support-lion-1280.jpg 1280w" sizes="(min-width: 900px) 420px, 320px" width="1280" height="1600" alt="A lion head sculpted and rendered in SculptForge" fetchpriority="high">
+          </picture>
+          <figcaption>Lion head: Poly Haven scan by Tina (CC0), sculpted and rendered in SculptForge</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -254,8 +287,8 @@ Credit: the name for the credits</pre>
       <div class="wrap">
         <div class="billing" id="billing" hidden>
           <div role="group" aria-label="Billing">
-            <button type="button" data-billing="month" aria-pressed="true">Monthly</button>
             <button type="button" data-billing="year" aria-pressed="false">Yearly<span class="save">save 20%</span></button>
+            <button type="button" data-billing="month" aria-pressed="true">Monthly</button>
           </div>
         </div>
         <div class="tiers">
@@ -264,8 +297,7 @@ Credit: the name for the credits</pre>
             <p class="price"><span data-price class="now">$5</span><span data-per>/ month</span></p>
             <p class="per-year" data-alt hidden>or $48 a year</p>
             <ul class="perks">
-              <li><strong>Betas and early builds</strong>: the next version before everyone else (from SculptForge
-                2027, each release about two weeks early)</li>
+              <li><strong>Early builds</strong>: the next version before everyone else (from SculptForge 2027, each release about two weeks early)</li>
               <li>The <strong>monthly feature vote</strong>: pick what we build next</li>
               <li><strong>Member Requests</strong>: one guaranteed request a month, built first and credited to you
                 (<a href="#requests">how requests work</a>)</li>
@@ -276,7 +308,7 @@ Credit: the name for the credits</pre>
             <p class="founding" data-founding><strong>Founding Member:</strong> the first 100 members keep the Founder
               role on Discord for good, their name in the credits and their price locked for as long as they stay.
               <span data-founding-left hidden></span></p>
-            <p class="founding-thanks">Thank you to our first Founding Members: <a href="supporters.html#founding">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo and ebarranco</a>.</p>
+            <p class="founding-thanks">Thank you to our first Founding Members: <a href="supporters.html#founding">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, ebarranco, Fenix, Rand_gogh, TETSUYA, Arvind Sond and 2 more</a>.</p>
             <p class="cta"><a class="btn" data-member-link href="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" data-yearly="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" rel="noopener">Become a member</a></p>
           </article>
           <article class="tier" style="--i: 1">
@@ -288,7 +320,7 @@ Credit: the name for the credits</pre>
               <li><strong>Your own private repository</strong>: a branch with your features and fixes, rebased onto every release</li>
               <li><strong>Isolated</strong>: a private release channel, no outside connections by default</li>
               <li><strong>Pinned version</strong> with security fixes; an offline signed installer for IT</li>
-              <li><strong>First response within 2 business days</strong>, up to 3 custom items a month, a private Discord space for your team</li>
+              <li><strong>First response within 12 hours</strong>, up to 3 custom items a month, a private Discord space for your team</li>
             </ul>
             <p class="cta"><a class="btn" data-mail="Studio quote" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Get a quote</a></p>
             <p class="per-year"><a href="studios.html#membership">What a studio gets</a></p>
@@ -299,8 +331,8 @@ Credit: the name for the credits</pre>
           <p class="voices-title" id="voices-title">What artists say</p>
           <div class="voices-list voices-many" data-testimonials="2">
           <figure class="voice">
-            <blockquote><p>I am an environment artist creating high and low poly assets for several projects including the game Wayward Realms. After fighting several other apps and spending too much money SculptForge fits like a hand-made glove. While there is much to love about this software I am glad I found something that actually makes sense.</p></blockquote>
-            <figcaption><span class="voice-name">Richard Throgmorton (MakIt3D)</span><span class="voice-role">environment artist</span></figcaption>
+            <blockquote><p>With SculptForge I am immediately at home with the basic UI. It was actually fun to use rather than a chore to learn it.</p></blockquote>
+            <figcaption><span class="voice-name">Richard (MakIt3D)</span><span class="voice-role">environment artist</span></figcaption>
           </figure>
           <figure class="voice">
             <blockquote><p>After years of struggling with expensive software subscriptions, finding SculptForge felt like a breath of fresh air. It is evolving fast, with new improvements arriving regularly, and I genuinely believe it has a bright future. What excites me most is how it is made: artists steering and agents building is a monumental change in how software gets developed. My advice as a Senior Lead Character &amp; Creature Artist and mentor: don't chase millions of polygons. Plan your models, build your forms intelligently, and add detail when needed. I strongly recommend every artist give it a try.</p></blockquote>
@@ -308,7 +340,7 @@ Credit: the name for the credits</pre>
           </figure>
           </div>
         </aside>
-        <p class="fine support-fine">Betas and early builds come from a private GitHub repository: send us your GitHub username (at checkout, by
+        <p class="fine support-fine">Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by
           email reply or in #members) and you'll get an invite. Join the <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a>
           and tell us your membership for #members. <a href="studios.html">For studios</a>.</p>
         <p class="fine support-fine">Studio builds are GPL-3.0 like every SculptForge build: the source is yours to share,
@@ -318,6 +350,7 @@ Credit: the name for the credits</pre>
           card details. Memberships are subscriptions to SculptForge benefits; cancel anytime in the
           <a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">customer portal</a>.
           <a href="terms.html#refunds">Membership terms and refunds</a>.</p>
+        <p class="promise">SculptForge stays free, with no ads, no accounts and no telemetry, and nothing in the app is ever paywalled. Every release stays free for everyone; bug-fix and security releases go out to everyone the same day.</p>
       </div>
     </section>
 
@@ -370,12 +403,13 @@ Credit: the name for the credits</pre>
   <footer class="footer">
     <div class="wrap footer-grid">
       <div>
-        <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
+        <a class="brand" href="index.html"><picture><source media="(prefers-color-scheme: light)" srcset="img/logo-wordmark-light.svg"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"></picture><img class="brand-cube" src="img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
         <p class="fine">Copyright © 2026 The SculptForge contributors. SculptForge is licensed under the
           <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 or later</a>.</p>
       </div>
       <div class="links">
         <a href="performance/">Performance</a>
+        <a href="labs/index.html">Labs</a>
         <a href="guide/index.html">User Guide</a>
         <a href="brushes.html">Community brushes</a>
         <a href="benchmarks/">Benchmarks: 15M and 33M</a>
@@ -385,6 +419,7 @@ Credit: the name for the credits</pre>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=footer" rel="noopener">Shop</a>
         <a href="supporters.html">Members</a>
         <a href="terms.html">Terms</a>
+        <a href="privacy.html">Privacy</a>
         <a href="jobs.html">Jobs</a>
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
@@ -424,6 +459,7 @@ Credit: the name for the credits</pre>
         per.textContent = year ? '/ year' : '/ month';
         alt.textContent = year ? '$4 a month, billed yearly' : 'or $48 a year';
       }));
+      billing.querySelector('[data-billing="year"]').click(); // Yearly first and picked (owner 11-17); Monthly beside it
     })();
     // Founding Member places left, from members-live.json (onboarding writes it minutes after a payment; else the
     // release's founding.json): the note goes once all 100 are taken.

@@ -56,6 +56,7 @@ struct ShellGeometry {
 // Logical sizes at scale 1 (docs/ui-design.md §2.1).
 namespace shell {
 constexpr float kTitleH = 24, kPaletteBarH = 22, kTopShelfH = 64, kLeftShelfW = 88, kLeftShelfNarrowW = 72;
+constexpr float kLeftShelfMaxW = 168; // the widest a dragged left shelf gets
 constexpr float kRightShelfW = 52, kDividerW = 8, kTrayMinW = 240, kTrayMaxW = 480;
 constexpr float kConsoleMinH = 100, kConsoleMaxH = 400, kNarrowWidth = 1280, kWideWidth = 1920;
 // A tray on a window narrower than kNarrowWidth is at most 40 % of it and never narrower than this (a phone held upright
@@ -72,6 +73,10 @@ constexpr BottomShelfSize bottomShelfSize(int tiles) {
 }
 } // namespace shell
 
+// The left shelf's width in logical px: the stored one (UiLayout::leftShelfWidth, 0 = default) between the default for the
+// window (88, 72 on a narrow one) and kLeftShelfMaxW, and on a narrow window at most 30 % of it.
+float leftShelfWidth(float stored, float logicalWindowWidth);
+
 // Effective tray width in logical px: the stored width, except that the standard 300 grows to 320 on
 // windows 1920 logical px wide or more.
 float trayWidth(float stored, float logicalWindowWidth);
@@ -84,6 +89,7 @@ struct ShellMetrics {
     float gap = 0.0f; // tiles: every region is inset so `gap` px of wallpaper shows between them and at the edges
                       // (bars and shelves grow by the gap first, so what's inside keeps its size); the dividers
                       // become the gaps beside the trays
+    bool bare = false; // Clean view: no bars, shelves, trays or console, the canvas fills the window below the notch
     float grow = 0.0f; // (internal) added to the bars' and shelves' sizes
     float windowW = 0.0f; // (internal) the whole window's width when laying out inside the gaps: narrow and the
                           // tray width follow the window, not the gap-inset span (#107)

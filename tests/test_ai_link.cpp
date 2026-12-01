@@ -8,14 +8,20 @@
 #include "TestHarness.h"
 
 #include "cli/McpAttach.h"
+#include "cli/McpBatch.h"
+#include "cli/McpServer.h"
+#include "cli/McpTools.h"
 #include "core/Commands.h"
+#include "core/Json.h"
 #include "link/AiLink.h"
 #include "link/AiLinkSession.h"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <random>
+#include <set>
 #include <sstream>
 #include <thread>
 #ifndef _WIN32
@@ -302,6 +308,7 @@ TEST(ai_link_attach_end_to_end) {
     else unsetenv("XDG_RUNTIME_DIR");
     AiLinkListener listener;
     CHECK(listener.open(endpoint, err));
+    CommandRegistry registry;
     std::thread app([&] {
         AiLinkConn conn;
         if (!listener.accept(conn, 5000)) return;
@@ -309,7 +316,7 @@ TEST(ai_link_attach_end_to_end) {
         std::string line;
         while (conn.readLine(line, 5000) == 1) {
             const auto st = s.handle(line, 0.0);
-            if (st.kind == Kind::ListTools) conn.writeLine(AiLinkSession::listReply(st.call.id, Json::array()));
+            if (st.kind == Kind::ListTools) conn.writeLine(AiLinkSession::listReply(st.call.id, mcpAppToolList(registry))); // (as the window answers)
             else if (st.kind == Kind::Execute) conn.writeLine(AiLinkSession::resultReply(st.call.id, true, "ran " + st.call.name));
             else if (!st.reply.empty()) conn.writeLine(st.reply);
             if (st.kind == Kind::Close) break;
@@ -317,25 +324,85 @@ TEST(ai_link_attach_end_to_end) {
     });
     std::stringstream in, out;
     in << R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"Tester"}}})" << "\n"
+       << R"({"jsonrpc":"2.0","id":9,"method":"tools/list"})" << "\n"      // before pairing: the whole set
        << call(2, "mesh_info") << "\n"                                   // not connected yet
        << call(3, "live_connect", R"({"code":"000000"})") << "\n"         // wrong code
        << call(4, "live_connect", R"({"code":"314159"})") << "\n"         // right code
        << call(5, "mesh_info") << "\n"
+       << R"({"jsonrpc":"2.0","id":10,"method":"tools/list"})" << "\n" // paired: the window's list
+       << call(8, "live_connect") << "\n"                                // already connected
        << call(6, "live_disconnect") << "\n"
        << call(7, "mesh_info") << "\n";
-    runMcpAttach(in, out, endpoint);
+    runMcpAttach(in, out, endpoint, &registry);
     app.join();
     const std::string o = out.str();
-    CHECK(o.find("Not connected to SculptForge: call live_connect first") != std::string::npos);
+    { // Each live_connect reply's isError matches what it says, and list_changed comes after the reply that caused it.
+        std::map<int, Json> replies;
+        int listChangedAt = -1, n = 0;
+        std::istringstream lines(o);
+        for (std::string l; std::getline(lines, l); ++n) {
+            Json j;
+            std::string perr;
+            CHECK(Json::parse(l, j, perr));
+            if (j["method"].asString() == "notifications/tools/list_changed" && listChangedAt < 0) listChangedAt = n;
+            else if (j.has("id")) replies[int(j["id"].asNumber())] = j;
+        }
+        { // Clients that never refresh their tool list: the first tools/list, before any pairing, already has everything.
+            std::set<std::string> names;
+            for (const Json& t : replies[9]["result"]["tools"].items()) names.insert(t["name"].asString());
+            for (const char* want : {"live_connect", "live_disconnect", "mesh_info", "blockout", "viewport_image", "view_set",
+                                     "view_turntable", "view_closeup", "stroke_screen"})
+                CHECK(names.count(want) == 1);
+            CHECK(names.count("pack_install") == 0); // what the app never offers an AI tool stays out
+            CHECK(names.size() > 20);
+        }
+        { // Live lists, before and after pairing: what a live session can call (part_list), not the headless-only history tools.
+            for (int id : {9, 10}) {
+                std::set<std::string> names;
+                for (const Json& t : replies[id]["result"]["tools"].items()) names.insert(t["name"].asString());
+                CHECK(names.count("part_list") == 1);
+                for (const char* gone : {"batch", "checkpoint_save", "checkpoint_list", "checkpoint_restore"})
+                    CHECK(names.count(gone) == 0);
+                for (const std::string& n : names) // (PanelAiLink.cpp's dispatcher: a registry command or a window tool)
+                    CHECK(n == "live_connect" || n == "live_disconnect" || registry.find(n) || mcpIsLiveTool(n));
+            }
+        }
+        CHECK(replies[2]["result"]["isError"].asBool(false)); // a tool before pairing: the plain line, not a silent pairing
+        CHECK(replies[2]["result"]["content"][0]["text"].asString() ==
+              "Not connected to SculptForge yet: call live_connect (SculptForge must be open)");
+        CHECK(replies[3]["result"]["isError"].asBool(false)); // wrong code: refused
+        CHECK(!replies[4]["result"]["isError"].asBool(true)); // right code: connected
+        CHECK(replies[4]["result"]["content"][0]["text"].asString().find("Connected to SculptForge") == 0);
+        CHECK(!replies[8]["result"]["isError"].asBool(true)); // already connected: not an error
+        CHECK(listChangedAt >= 0);
+        int connectReplyAt = -1;
+        std::istringstream again(o);
+        n = 0;
+        for (std::string l; std::getline(again, l); ++n)
+            if (l.find("\"id\":4") != std::string::npos) connectReplyAt = n;
+        CHECK(connectReplyAt >= 0 && listChangedAt > connectReplyAt);
+    }
+    CHECK(o.find("Not connected to SculptForge yet: call live_connect") != std::string::npos);
     CHECK(o.find("wrong code") != std::string::npos);
     CHECK(o.find("Connected to SculptForge") != std::string::npos);
     CHECK(o.find("ran mesh_info") != std::string::npos);
     CHECK(o.find("notifications/tools/list_changed") != std::string::npos);
-    CHECK(o.rfind("Not connected to SculptForge") > o.find("ran mesh_info")); // after Disconnect, refused again
+    CHECK(o.rfind("Not connected to SculptForge yet") > o.find("ran mesh_info")); // after Disconnect, refused again
+    CHECK(o.find("Already connected to SculptForge") != std::string::npos);
     listener.close();
     std::filesystem::remove(std::filesystem::path(endpoint).parent_path());
 }
 #endif
+
+TEST(mcp_headless_list_keeps_history_tools) {
+    // Only the live list drops them (mcp_attach above): the headless server still offers batch and checkpoints.
+    CommandRegistry registry;
+    std::set<std::string> names;
+    const Json list = mcpToolList(registry);
+    for (const Json& t : list.items()) names.insert(t["name"].asString());
+    for (const char* want : {"batch", "checkpoint_save", "checkpoint_list", "checkpoint_restore", "part_list"}) CHECK(names.count(want) == 1);
+    for (const std::string& n : names) CHECK(isHistoryTool(n) == (n == "batch" || n.rfind("checkpoint_", 0) == 0));
+}
 
 TEST(agent_tools_blockout_measure_overview) {
     CommandRegistry reg;

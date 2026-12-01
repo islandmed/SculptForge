@@ -90,14 +90,14 @@ See [Subdivision levels](subdivision-levels.md).
 Hold <kbd>Ctrl</kbd> and paint to mask, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> to unmask. **Tool > Masking** inverts, blurs
 and grows the mask, and builds one **By cavity**, **By face group** or along the border.
 
-Press <kbd>G</kbd> for the stroke popup: its **Shapes** row picks **Mask Pen**, **Lasso Mask** or **Rectangle Mask**
+Press <kbd>G</kbd> for the stroke popup: its **Shapes** row picks **Mask Pen**, **Lasso Mask**, **Rectangle Mask** or **Circle Mask**
 for the next <kbd>Ctrl</kbd> stroke. See [Masking](masking.md).
 
 ## Cut, Clip and Fill Holes
 
 ![Tool > Cut with its shapes and modes](images/quick-tour/07-cut.jpg)
 
-Pick a shape in **Tool > Cut** and draw it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>: a line, lasso, rectangle or polyline
+Pick a shape in **Tool > Cut** and draw it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>: a line, lasso, rectangle, circle or polyline
 goes straight through the whole Part, and a closed Part stays closed. Cut it away, cut in, add, or **Clip**: press
 everything outside the shape flat onto its outline.
 
@@ -126,7 +126,7 @@ the top shelf paints into a texture instead (Auto UV runs first), with paint lay
 ## SculptForge stays free
 
 Everything in this tour is free, and stays free. If SculptForge helps your work, a membership keeps it moving: members
-get betas and early builds, vote on what we build next and ask for the brushes and alphas they want.
+get early builds (the next version before everyone else; from SculptForge 2027, each release about two weeks early), vote on what we build next and ask for the brushes and alphas they want.
 
 See [sculptforge.app/support.html](https://sculptforge.app/support.html). **Maybe later** on the tour's last slide
 closes it, and it doesn't come back by itself.

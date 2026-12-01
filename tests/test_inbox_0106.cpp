@@ -158,16 +158,18 @@ TEST(nightly_inbox0106_keep_masked_voxel_on_a_real_model) {
 }
 
 TEST(inbox0106_keep_masked_tidies_awkward_masks) {
-    // A mask whose edge touches itself (stripes meeting at corners) and two masked spots so close that one cut
-    // opened round both: tidied (the corner triangles remeshed, the gap kept) and joined, saying so.
+    // A mask whose edge touches itself (stripes meeting at corners): tidied (the corner triangles remeshed) and
+    // joined, saying so. Two masked spots close together: once one cut opened round both (the gap was kept); since
+    // gh#244 the cut follows each spot's own edge, so they join as they are (the gap remeshed).
     struct Case {
         const char* name;
         std::function<bool(const glm::vec3&)> masked;
+        bool tidied;
     } cases[] = {
-        {"stripes", [](const glm::vec3& p) { return std::sin(p.x * 25.0f) > 0.0f && p.z > 0.0f; }},
+        {"stripes", [](const glm::vec3& p) { return std::sin(p.x * 25.0f) > 0.0f && p.z > 0.0f; }, true},
         {"close spots", [](const glm::vec3& p) {
              return glm::distance(p, glm::vec3(0.0f, 0.2f, 1.0f)) < 0.18f || glm::distance(p, glm::vec3(0.0f, -0.2f, 1.0f)) < 0.18f;
-         }},
+         }, false},
     };
     for (const Case& c : cases) {
         Document doc;
@@ -182,12 +184,12 @@ TEST(inbox0106_keep_masked_tidies_awkward_masks) {
         const bool ok = stitchKeptTriangles(doc.mesh, keep, remeshed, out, err, &note);
         std::printf("  %s: %s\n", c.name, ok ? note.c_str() : err.c_str());
         CHECK(ok);
-        CHECK(!note.empty());
+        CHECK(note.empty() != c.tidied);
         const TopologyReport t = topologyReport(out);
         CHECK(t.boundaryEdges == 0 && t.manifold());
         // Through the command, the note is in the message.
         CommandResult r = reg.execute(doc, "remesh", {{"resolution", 128.0}, {"keep_masked", true}, {"keep_texture", false}});
-        CHECK(r.ok && r.message.find("Keep masked:") != std::string::npos);
+        CHECK(r.ok && (r.message.find("Keep masked:") != std::string::npos) == c.tidied);
     }
 }
 

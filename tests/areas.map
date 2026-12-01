@@ -28,6 +28,7 @@ ui_e2e_cloth_*              cloth
 ui_e2e_extract_*            mesh
 ui_e2e_curves_*             mesh
 ui_e2e_voxel_*              mesh
+ui_e2e_dynamic_*            mesh
 ui_e2e_parts_*              mesh
 ui_e2e_export_*             io
 ui_e2e_prefs_*              io
@@ -46,6 +47,9 @@ ui_phone_link               ai
 ui_discord_presence         ai
 ui_self_update              ai
 ui_update_check             ai
+ui_network_offline*         ai
+http_network_guard          ai
+ui_quit_during_request      ai
 ui_splat_train              ai
 ui_maya_*                   io
 ui_blender_*                io
@@ -70,6 +74,9 @@ ui_job_keeps_part           mesh
 ui_forge*                   mesh
 ui_geometry_groups*         mesh
 ui_edge_select*             mesh
+ui_polygon_mode*            mesh
+ui_polygon_extrude*         mesh
+ui_polygon_span*            mesh
 ui_levels_rebuild           mesh
 ui_layers_levels            mesh
 ui_multires                 mesh
@@ -91,6 +98,7 @@ ui_deformation_ops*         mesh
 ui_deform_panel*            mesh
 ui_auto_uv_worker           mesh
 ui_radial_symmetry          mesh
+ui_split_view*              render
 ui_view_*                   render
 ui_viewport_cursor          render
 ui_backface_culling         render
@@ -103,14 +111,19 @@ ui_space_camera             render
 ui_navigation               render
 ui_orbit_lock               render
 ui_timelapse_flicker        render
+ui_timelapse_failure        io
+ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
 ui_hover_pop                render
+ui_hover_rings_hook_off*    render
 ui_surface_cursor           sculpt
 ui_air_strokes              sculpt
 ui_along_normal             sculpt
 ui_alpha_*                  sculpt
 ui_alternate_smooth         sculpt
+ui_shift_smooth_*           sculpt
+ui_smooth_option_tags       sculpt
 ui_big_mesh_tip             sculpt
 ui_brush_*                  sculpt
 ui_builtin_presets          sculpt
@@ -141,6 +154,7 @@ ui_performance              sculpt
 ui_precision*               sculpt
 ui_sculpt_basics            sculpt
 ui_size_*                   sculpt
+ui_controller_buttons       sculpt
 ui_spacemouse*              sculpt
 ui_stencil                  sculpt
 ui_stroke_*                 sculpt
@@ -153,6 +167,7 @@ ui_vdm*                     sculpt
 ui_units                    sculpt
 perf_*                      sculpt
 bench_take_sphere           sculpt
+bench_pack_*                sculpt
 ui_idle_*                   sculpt
 ui_calibrate_json           sculpt
 ui_monkey*                  ui
@@ -173,6 +188,7 @@ upstream_watch              ai
 member_requests             site
 insider_drops               site
 crash_log                   ui
+portable_data               io
 native_dialogs*             ui
 icons*                      ui
 raw_literal_size            ui
@@ -193,6 +209,7 @@ mcp*                        site
 reply_drafts*               site
 sbom                        site
 stale_tree                  site
+test_hook_guard*            site
 apt_retry                   site
 *                           site
 
@@ -205,12 +222,14 @@ test_gizmo_all              ui
 test_shell_layout           ui
 test_shell_quote            ui
 test_ui_scale               ui
+test_hooks_off              ui
 test_radial_menu            ui
 test_mac_menu               ui
 test_support                ui
 test_library                ui
 test_connect_ai             ai
 test_mcp_structured         ai
+test_mcp_progress           ai
 test_ai_*                   ai
 test_comfyui                ai
 test_hyper3d                ai
@@ -219,8 +238,11 @@ test_rodin_fal              ai
 test_phone_link             ai
 test_discord_presence       ai
 test_process_signals        ai
+test_video_encoder          ai
 test_update_check           ai
 test_self_update            ai
+test_member_key             ai
+test_http_quit              ai
 test_splat_train            ai
 test_studio_*               ai
 test_i18n                   site
@@ -231,11 +253,15 @@ test_blender_bridge         io
 test_bridge                 io
 test_maya_*                 io
 test_project                io
+test_portable_data          io
 test_malformed_files        io
+test_stb_patch              io
 test_texture_io             io
 test_packs                  io
+test_unicode_paths          io
 test_plugins                io
 test_part_io                io
+test_layers_roundtrip       io
 test_map_export             io
 test_bake                   io
 test_camera                 render
@@ -246,11 +272,17 @@ test_render_clusters        render
 test_video_drivers          render
 test_space_camera           render
 test_close_holes            mesh
+test_poly_span              mesh
+test_poly_bevel             mesh
+test_poly_inset             mesh
 test_cut                    mesh
 test_decimate_valence       mesh
+test_edge_loop_insert       mesh
+test_poly_edge_loop         mesh
 test_divide_valence         mesh
 test_dyntopo                mesh
 test_edge_*                 mesh
+test_poly_*                 mesh
 test_extract_mirror         mesh
 test_face*                  mesh
 test_figure_pose            mesh
@@ -262,9 +294,12 @@ test_mesh_check             mesh
 test_mesh_maps              mesh
 test_mesh_preview           mesh
 test_ink                    sculpt
+test_carve_pinch            sculpt
 test_micro                  mesh
 test_micro_history          sculpt
 test_micro_mask_grab        mesh
+test_move_front_faces       mesh
+test_micro_move_folds       mesh
 test_multires*              mesh
 test_part*                  mesh
 test_primitives_insert      mesh
@@ -278,7 +313,9 @@ test_selection_sets         mesh
 test_starter_meshes         mesh
 test_transform              mesh
 test_tube                   mesh
+test_voxel_crease           mesh
 test_uv_editor              mesh
+test_uv_transfer            mesh
 test_deform_panel           mesh
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.
@@ -329,6 +366,7 @@ src/app/StrokePopup*               sculpt
 src/app/Precision*                 sculpt
 src/app/Tablet*                    sculpt
 src/app/SpaceMouse*                sculpt
+src/app/Controller*                sculpt
 src/app/Touch*                     sculpt
 src/app/Wintab*                    sculpt
 src/app/Bench*                     sculpt
@@ -367,6 +405,7 @@ src/core/DiscordPresence*          ai
 src/core/MemberBuilds*             ai
 src/core/Keychain*                 ai
 src/core/Ed25519*                  ai
+src/core/MemberKey*                ai
 src/core/Sha256*                   ai
 src/core/Guide*                    site
 src/core/WhatsNew*                 site
@@ -392,6 +431,8 @@ src/core/Arrangement*              mesh
 src/core/MeshBoolean*              mesh
 src/core/PartBoolean*              mesh
 src/core/CloseHoles*               mesh
+src/core/PolySpan*                 mesh
+src/core/PolyBevel*                mesh
 src/core/Tube*                     mesh
 src/core/Parts*                    mesh
 src/core/Multires*                 mesh
@@ -402,6 +443,9 @@ src/core/ForgeSpheres*             mesh
 src/core/FigurePose*               mesh
 src/core/ExtractMirror*            mesh
 src/core/EdgeSelect*               mesh
+src/core/Poly*                     mesh
+src/app/PanelPolygon*              mesh
+src/core/EdgeLoopInsert*           mesh
 src/core/Primitives*               mesh
 src/core/Sculptable*               mesh
 src/core/SelectionSets*            mesh

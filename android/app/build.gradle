@@ -1,5 +1,6 @@
 // The native libraries (libmain.so, libSDL3.so) and SDL's Java side come from scripts/android-build.sh, which passes
-// where it put them: -PsfJniLibs=<dir with arm64-v8a/...> -PsfSdlJava=<SDL's android-project java folder>.
+// where it put them: -PsfJniLibs=<dir with arm64-v8a/...> -PsfSdlJava=<SDL's android-project java folder>
+// -PsfAssets=<dir with LICENSE and THIRD_PARTY_NOTICES.md>.
 plugins {
     id 'com.android.application'
 }
@@ -22,6 +23,7 @@ android {
             if (project.hasProperty('sfSdlJava')) java.srcDirs += project.property('sfSdlJava')
             if (project.hasProperty('sfJniLibs')) jniLibs.srcDirs = [project.property('sfJniLibs')]
             if (project.hasProperty('sfRes')) res.srcDirs += project.property('sfRes')
+            if (project.hasProperty('sfAssets')) assets.srcDirs += project.property('sfAssets') // LICENSE, THIRD_PARTY_NOTICES.md
         }
     }
     buildTypes {
@@ -29,7 +31,7 @@ android {
             minifyEnabled false // (SDL's Java side is called from native code by name)
             // Tester builds (M1) carry the build machine's debug key, so they install as they are; a new key on
             // each CI runner means a tester uninstalls before installing a newer one. Release builds (-PsfUnsigned)
-            // stay unsigned for scripts/android-sign.sh and our release key.
+            // stay unsigned: android.yml signs a `v*` tag build with our release key (job android-release-sign).
             signingConfig project.hasProperty('sfUnsigned') ? null : signingConfigs.debug
         }
     }

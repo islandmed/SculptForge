@@ -3,7 +3,8 @@
 # window whose UI is scaled 1.5x (ui_size_popup_scaled), like Windows at 150%.
 run new_sphere subdivisions=4
 
-# Opens at the cursor: the knob (the current size) is under it.
+# Opens at the cursor (with a big ring; a small one has the bar just below it: size_popup_small_ring.sfui)
+brush_size 200: the knob (the current size) is under it.
 mouse_move 0.5 0.5
 remember cursor_x cx
 remember cursor_y cy

@@ -10,6 +10,7 @@
 #include <cctype>
 #include <filesystem>
 #include <memory>
+#include <new>
 
 namespace sf {
 
@@ -84,6 +85,7 @@ void Document::selectPart(int i) {
     }
     uvSelection.clear();
     edgeSelection.clear();
+    polySelection.clear();
     // Check the active Part back in, then check `i` out. Swapping keeps each
     // mesh's GPU dirty state, so the renderer doesn't re-upload anything.
     auto swapIn = [this](PartData& s) {
@@ -224,6 +226,25 @@ std::string Document::uniquePartName(const std::string& wanted) const {
     }
 }
 
+std::string Document::duplicatePartName(const std::string& source) const {
+    // The base: the source without a ".NN" number of its own (two or more digits after a dot, as the copies get).
+    std::string base = source;
+    size_t digits = 2; // the copies' width: two, or the source's own when it has more ("Cube.001" -> "Cube.002")
+    const size_t dot = base.rfind('.');
+    if (dot != std::string::npos && dot + 3 <= base.size() &&
+        std::all_of(base.begin() + long(dot) + 1, base.end(), [](unsigned char ch) { return std::isdigit(ch) != 0; })) {
+        digits = std::max(digits, base.size() - dot - 1);
+        base.erase(dot);
+    }
+    if (base.empty()) base = "Part";
+    for (int n = 1;; ++n) {
+        std::string number = std::to_string(n);
+        if (number.size() < digits) number.insert(0, digits - number.size(), '0');
+        const std::string candidate = base + "." + number;
+        if (findPart(candidate) < 0) return candidate;
+    }
+}
+
 uint32_t Document::addPartFolder(const std::string& name) {
     PartFolder f;
     f.id = nextFolderId_++;
@@ -290,6 +311,30 @@ AABB Document::partBounds(int i) const {
     return b;
 }
 
+std::string Document::buriedPartNote(uint32_t* otherId) const {
+    if (!activePartInfo().visible) return {};
+    const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
+    const AABB a = partBounds(activePart);
+    if (!a.valid()) return {};
+    auto count = [](size_t n) {
+        return n >= 1'000'000 ? std::to_string(n / 100'000 / 10) + "." + std::to_string(n / 100'000 % 10) + "M"
+                              : std::to_string(n / 1000) + "k";
+    };
+    for (int i = 0; i < partCount(); ++i) {
+        if (i == activePart || !parts[size_t(i)].visible) continue;
+        const size_t theirs = partMesh(i).triangleCount();
+        if (theirs < mine * 20) continue;
+        const AABB b = partBounds(i);
+        if (!b.valid()) continue;
+        const glm::vec3 slack = glm::vec3(0.05f * glm::length(b.extent()));
+        if (!glm::all(glm::greaterThanEqual(a.min, b.min - slack)) || !glm::all(glm::lessThanEqual(a.max, b.max + slack))) continue;
+        if (otherId) *otherId = parts[size_t(i)].id;
+        return "You're sculpting '" + activePartInfo().name + "' (" + count(mine) + ") inside '" + parts[size_t(i)].name + "' (" +
+               count(theirs) + "): the strokes poke through it. Pick the other Part, or hide this one.";
+    }
+    return {};
+}
+
 AABB Document::visibleBounds() const {
     AABB b;
     for (int i = 0; i < partCount(); ++i)
@@ -328,6 +373,7 @@ int Document::linkedDuplicate(int i, const glm::vec3& offset) {
     parts[size_t(at)].visible = parts[size_t(at - 1)].visible;
     parts[size_t(at)].shading = parts[size_t(at - 1)].shading;
     parts[size_t(at)].boolean = parts[size_t(at - 1)].boolean;
+    parts[size_t(at)].ai = parts[size_t(at - 1)].ai;
     selectPart(at);
     // One step in the shared history: undo takes the copy away again (applyPartStep).
     UndoRecord r;
@@ -442,7 +488,16 @@ std::string Document::assetName() const {
 }
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree) {
+    replaceMeshUndoable(std::move(m), std::move(label), keepTree, nullptr);
+}
+
+void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
+    replaceMeshUndoable(std::move(m), std::move(label), false, &tree);
+}
+
+void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
+    if (m.localAxes == glm::mat3(1.0f)) m.localAxes = mesh.localAxes; // and its turn (a remesh keeps Local symmetry's axes)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.
@@ -458,7 +513,14 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree) {
     bvh = BVH();
     mesh = std::move(m);
     mesh.topologyDirty = true;
-    bvh.build(mesh);
+    try {
+        if (tree && tree->nodeCount()) bvh = std::move(*tree);
+        else bvh.build(mesh);
+    } catch (const std::bad_alloc&) { // out of memory landing a big mesh: the Part goes back as it was, then the caller reports
+        mesh = std::move(*r.mesh);
+        bvhDirty = true;
+        throw;
+    }
     bvhDirty = false;
     undo.push(std::move(r));
     modified = true;

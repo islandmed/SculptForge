@@ -849,17 +849,18 @@ void PhoneLink::uploadArModel() {
     {
         std::lock_guard lock(mutex_);
         if (arBlobUrl_.empty() || arGlb_.empty() || arVersion_ == arBlobVersion_ || Clock::now() > arBlobUntil_) return;
+        if (ai::testOffline() && !ai::isLocalUrl(arBlobUrl_)) return; // (UI tests: never a relay off this machine)
         url = arBlobUrl_;
         key = arBlobKey_;
         glb = arGlb_;
         version = arBlobVersion_ = arVersion_;
     }
-    std::thread([url, key, glb = std::move(glb), version] {
+    arUploads_.start([url, key, glb = std::move(glb), version] {
         std::string packed, bytes, error;
         if (!aesGcmEncrypt(key, glb, packed, error) || !base64UrlDecode(packed, bytes)) return;
         // The relay keeps the newest version; an older upload finishing late is ignored there.
         ai::httpRequest("POST", url + "?v=" + std::to_string(version), {"Content-Type: application/octet-stream"}, bytes, 120);
-    }).detach();
+    });
 }
 
 void PhoneLink::setArError(std::string error) {
@@ -1152,7 +1153,7 @@ bool PhoneLink::createFaceLink(std::string& faceUrl, std::string& error, bool ar
         }
     }
     for (const std::string& relay : relays) faceUrl += "&r=" + percentEncode(relay + topic); // the page tries them in order
-    if (!relays.empty()) {
+    if (!reachableRelays().empty()) {
         const int64_t since = int64_t(std::chrono::duration_cast<std::chrono::seconds>(
                                           std::chrono::system_clock::now().time_since_epoch()).count()) - 5;
         relayStop_ = false;
@@ -1166,7 +1167,8 @@ bool PhoneLink::createFaceLink(std::string& faceUrl, std::string& error, bool ar
             if (const size_t at = relay.rfind("/relay/"); at != std::string::npos && at + 7 == relay.size()) {
                 const std::string base = relay.substr(0, at);
                 faceUrl += "&b=" + percentEncode(base + "/blob/" + topic);
-                deckRelayThread_ = std::thread([this, base, topic, key] { deckRelayLoop(base, topic, key); });
+                if (!ai::testOffline() || ai::isLocalUrl(base)) // (UI tests: never a relay off this machine)
+                    deckRelayThread_ = std::thread([this, base, topic, key] { deckRelayLoop(base, topic, key); });
                 break;
             }
     }
@@ -1232,6 +1234,15 @@ HttpResponse PhoneLink::directAnswer(const HttpRequest& request) {
     return HttpResponse::html(page);
 }
 
+// The relays this computer talks to: UI tests (ai::testOffline) never reach one off this machine; the phone page's
+// address still names them all (relayUrls).
+std::vector<std::string> PhoneLink::reachableRelays() const {
+    std::vector<std::string> urls = relayUrls();
+    if (ai::testOffline())
+        urls.erase(std::remove_if(urls.begin(), urls.end(), [](const std::string& u) { return !ai::isLocalUrl(u); }), urls.end());
+    return urls;
+}
+
 std::vector<std::string> PhoneLink::relayUrls() const {
     std::vector<std::string> urls;
     if (options_.relayUrl == "off") return urls;
@@ -1247,7 +1258,7 @@ std::vector<std::string> PhoneLink::relayUrls() const {
 
 void PhoneLink::relayLoop(std::string topic, std::string key, int64_t sinceUnix) {
     const auto started = Clock::now();
-    const std::vector<std::string> relays = relayUrls();
+    const std::vector<std::string> relays = reachableRelays();
     std::string seen;
     while (!relayStop_ && Clock::now() - started < std::chrono::minutes(5)) {
         // Every relay in turn: the page posts to the first one that takes it (an unreachable one fails fast).

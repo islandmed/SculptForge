@@ -9,21 +9,35 @@ unpacked first) and the strings in SculptForge's own formats; images, video and 
 discord.py (the coordinator's posts) uses marks_in() from here, so the two can't disagree.
 
   check_marks.py            check the repository (ctest: marks; CI job "Trademarks")
+  check_marks.py --cache F  also remember the files found clean in F (by git blob id): the next run reads only what changed
   check_marks.py --count    print matches per pattern and per top-level folder
   check_marks.py --self-test
 """
+import hashlib
 import io
+import json
+import os
 import re
 import subprocess
 import sys
 import zipfile
 import zlib
+from bisect import bisect_right
 from collections import Counter
+from itertools import accumulate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TRADEMARKS = "docs/legal/trademarks.md"
 SKIP_PREFIXES = ("third_party/",)  # vendored code, as its authors wrote it
+# Files that may spell a borrowed brush name (the borrowed block of docs/legal/trademarks.md) because Blender's own API
+# does: its brush identifier in the add-on's key table, the keymap reader and the keymap export that test it. The trademark
+# patterns apply to them as everywhere.
+BORROWED_ALLOWED = (
+    "addons/blender/sculptforge_bridge/classic_keys.py",
+    "src/app/BlenderKeymap.cpp",
+    "tests/data/blender_keymap_export.py",
+)
 SEPARATOR = r"(?:[ \t]+|[-_.])"  # what a space in a pattern stands for
 # Binary files of SculptForge's own formats, read as their printable strings (zip archives are read whatever the name).
 OWN_BINARY = (".sfproj", ".sfbrush", ".sfmaterial", ".sfpack", ".sfmacro", ".bridge", ".z", ".bin", ".json")
@@ -31,7 +45,7 @@ MIN_STRING = 4  # shortest printable run read from a binary file
 SKIPPED = 77  # exit code when git can't list the files (ctest SKIP_RETURN_CODE: reported as skipped, not passed)
 
 
-def load_marks(text=None):
+def load_marks(text=None, borrowed=True):
     """The patterns between <!-- marks:begin --> and <!-- marks:end --> (and labels:begin / labels:end, and the
     whole-labels block: words refused only as an entire UI string or bold guide term) in docs/legal/trademarks.md."""
     if text is None:
@@ -43,6 +57,9 @@ def load_marks(text=None):
             lines = [line.strip() for line in block.splitlines() if line.strip()]
             # A mark's space also stands for - _ . or several spaces; a label's stays a space (ids like draw_size).
             marks += [m.replace(" ", SEPARATOR) for m in lines] if name == "marks" else lines
+    if borrowed and "<!-- borrowed:begin -->" in text:  # brush names borrowed from other apps (Blender interop allowed)
+        block = text.split("<!-- borrowed:begin -->", 1)[1].split("<!-- borrowed:end -->", 1)[0]
+        marks += [m.strip().replace(" ", SEPARATOR) for m in block.splitlines() if m.strip()]
     if "<!-- whole-labels:begin -->" in text:  # competitor palette words refused only as a whole label, case as written
         block = text.split("<!-- whole-labels:begin -->", 1)[1].split("<!-- whole-labels:end -->", 1)[0]
         words = "|".join(line.strip() for line in block.splitlines() if line.strip())
@@ -119,12 +136,55 @@ def texts_in(name, data, depth=0):
     return []
 
 
-def read_texts(path):
+def read_data(path):
     try:
-        data = (ROOT / path).read_bytes()
+        return (ROOT / path).read_bytes()
     except OSError:
-        return []  # deleted in the working tree
-    return texts_in(path, data)
+        return None  # deleted in the working tree
+
+
+def read_texts(path):
+    data = read_data(path)
+    return [] if data is None else texts_in(path, data)
+
+
+def blob_sha(data):
+    """The git blob id of `data`: what `git ls-files -s` lists for an unchanged file, and what an edited one gets."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+class Verdicts:
+    """Files already read and found clean for these marks, by blob id, kept in a JSON file (ctest: the build folder).
+    The key is a hash of the marks and of this script, so a new mark or a changed check starts empty. Only clean blobs
+    are kept: a file with a mark is read again and reported every run."""
+
+    def __init__(self, path, key):
+        self.path, self.key, self.clean = path, key, set()
+        try:
+            saved = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+            if saved.get("key") == key:
+                self.clean = set(saved.get("clean", []))
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def save(self, seen):
+        """Keep the blobs of this tree only, so the file doesn't grow with every edit."""
+        if not self.path or seen == self.clean:
+            return
+        try:
+            tmp = f"{self.path}.{os.getpid()}.tmp"
+            Path(tmp).write_text(json.dumps({"key": self.key, "clean": sorted(seen)}), encoding="utf-8")
+            os.replace(tmp, self.path)  # atomic: parallel ctest runs never read half a file
+        except OSError:
+            pass  # a cache that can't be written is only a slower run
+
+
+def verdicts_key():
+    """What a verdict depends on: the marks file and this script."""
+    h = hashlib.sha256()
+    for p in (ROOT / TRADEMARKS, Path(__file__)):
+        h.update(p.read_bytes())
+    return h.hexdigest()
 
 
 # Words joined by hyphens, underscores or dots, read squashed as well ("a-b_c" as "abc").
@@ -139,10 +199,122 @@ def has_mark(line, mark_re):
 LITERAL_BREAK = re.compile(r'"[ \t]*\r?\n[ \t]*"')
 
 
+# The marks are looked for in two steps. Their patterns are case-insensitive with word boundaries, which Python's regex
+# engine runs at about 1 MB/s over this repository. So a looser pattern first finds the lines worth reading: the same
+# patterns without word boundaries and look-aheads, on the lower-cased text (every real match is also a loose one).
+# Then the real patterns read just those lines, which gives what reading every line gives.
+_LOOSE = {}
+
+
+def split_top(pattern):
+    """The alternatives of a pattern, split at its top-level |."""
+    out, depth, cur, i, in_class = [], 0, "", 0, False
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\":
+            cur += pattern[i:i + 2]
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch in "()":
+            depth += 1 if ch == "(" else -1
+        elif ch == "|" and depth == 0:
+            out.append(cur)
+            cur, i = "", i + 1
+            continue
+        cur += ch
+        i += 1
+    return out + [cur]
+
+
+def expand(alt):
+    """An alternative as the list of alternatives with no group at their start: (?:ab) is ab, (?:a|b)c is ac and bc."""
+    if alt.startswith("(?:"):
+        depth, end = 0, None
+        for k, ch in enumerate(alt):
+            if alt[k - 1:k] != "\\" and ch in "()":
+                depth += 1 if ch == "(" else -1
+                if depth == 0:
+                    end = k
+                    break
+        if end is not None and alt[end + 1:end + 2] not in ("?", "*", "+", "{"):  # (not a repeated group)
+            inner, rest = alt[3:end], alt[end + 1:]
+            if not rest:
+                return [y for x in split_top(inner) for y in expand(x)]
+            if not re.search(r"[()\[\\]", inner):
+                return [y for x in inner.split("|") for y in expand(x + rest)]
+    return [alt]
+
+
+def by_first_char(pattern):
+    """The same pattern with its alternatives grouped by the character they begin with, a(?:bc|d)|e(?:f): Python then
+    skips at once the places in a text that no alternative can start at, and runs about ten times faster. The pattern
+    itself when an alternative doesn't begin with a plain character."""
+    groups = {}
+    for alt in (y for x in split_top(pattern) for y in expand(x)):
+        if len(alt) > 1 and alt[0] not in "\\([.^$*+?{|" and alt[1] not in "?*{":
+            groups.setdefault(alt[0], []).append(alt[1:])
+        elif alt[:1] == "\\" and len(alt) > 2 and alt[1] in ".*" and alt[2] not in "?*{":
+            groups.setdefault(alt[:2], []).append(alt[2:])
+        else:
+            return pattern
+    return "|".join((k if k[0] == "\\" else re.escape(k)) + "(?:" + "|".join(v) + ")" for k, v in groups.items())
+
+
+def loose_re(mark_re):
+    """The looser pattern that finds lines to read (None when mark_re has a construct this doesn't know how to loosen)."""
+    if mark_re.pattern not in _LOOSE:
+        loose = mark_re.pattern.replace("(?-i:", "(?:").replace("\\b", "")
+        loose = re.sub(r"\(\?![^()]*\)", "", loose).lower()  # (after \b is gone, lower() can't turn an escape into another)
+        known = not re.search(r"\(\?[^:]|\\[^t*.\-\[\]\\\"&/<>#]|\$|(?<!\[)\^", loose)
+        _LOOSE[mark_re.pattern] = (re.compile(by_first_char(loose)) if known and loose.isascii()
+                                   and mark_re.flags & re.IGNORECASE else None)
+    return _LOOSE[mark_re.pattern]
+
+
+# What lower-casing gets wrong against re.IGNORECASE (dotless i, long s, dotted capital I read as ASCII letters), and
+# line breaks that str.splitlines() makes but "\n" doesn't (the loose pattern's line numbers would be off): such a text
+# is read line by line.
+NOT_FAST = re.compile("[\u0130\u0131\u017f\x0b\x0c\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)")
+# A hyphen, underscore or dot between two letters or digits: what a joined word (JOINED) loses when squashed.
+JOINERS = re.compile(r"(?<=[A-Za-z0-9])[-_.](?=[A-Za-z0-9])")
+
+
+def hit_lines(low, loose):
+    """The (0-based) numbers of the lines of the lower-cased text `low` where the loose pattern matches."""
+    rows, prev, row = set(), 0, 0
+    for m in loose.finditer(low):
+        row += low.count("\n", prev, m.start())
+        prev = m.start()
+        rows.add(row)
+    return rows
+
+
+def flat_starts(flat, mark_re, rows):
+    """Where the real patterns match in `flat`, as offsets: in its lines `rows` (all of it when rows is None)."""
+    if rows is None:
+        return [m.start() for m in mark_re.finditer(flat)]
+    pieces = flat.split("\n")
+    begins = list(accumulate((len(p) + 1 for p in pieces), initial=0))
+    return [begins[k] + m.start() for k in sorted(rows) for m in mark_re.finditer(pieces[k])]
+
+
 def problems_in(text, mark_re):
     """(line, snippet) for every line with a mark, and for a mark split across adjacent string literals."""
+    loose = loose_re(mark_re)
+    rows = flat_rows = None  # the lines to read, in the text and in the text with its string literals run together
+    if loose is not None and not NOT_FAST.search(text):
+        low = text.lower()
+        rows = hit_lines(low, loose) | hit_lines(JOINERS.sub("", low), loose)
+        flat_rows = hit_lines(LITERAL_BREAK.sub("", low), loose) if LITERAL_BREAK.search(low) else set()
+        if not rows and not flat_rows:
+            return []
     lines = text.splitlines()
-    found = [(n, line.strip()) for n, line in enumerate(lines, 1) if has_mark(line, mark_re)]
+    numbers = range(1, len(lines) + 1) if rows is None else sorted(r + 1 for r in rows if r < len(lines))
+    found = [(n, lines[n - 1].strip()) for n in numbers if has_mark(lines[n - 1], mark_re)]
     joined, starts, pos = [], [], 0  # the text with the breaks taken out, and where each piece began
     for m in LITERAL_BREAK.finditer(text):
         joined.append(text[pos:m.start()])
@@ -156,9 +328,9 @@ def problems_in(text, mark_re):
     offsets = [0]
     for piece in joined[:-1]:
         offsets.append(offsets[-1] + len(piece))
-    for m in mark_re.finditer(flat):
-        k = max(i for i, o in enumerate(offsets) if o <= m.start())
-        n = text.count("\n", 0, starts[k] + m.start() - offsets[k]) + 1
+    for start in flat_starts(flat, mark_re, flat_rows):
+        k = bisect_right(offsets, start) - 1
+        n = text.count("\n", 0, starts[k] + start - offsets[k]) + 1
         if n not in seen:
             seen.add(n)
             found.append((n, lines[n - 1].strip()))
@@ -170,16 +342,33 @@ def marks_in(text, mark_re=None):
     return problems_in(text, mark_re or load_marks())
 
 
-def scan(mark_re):
+def scan(mark_re, cache_path=None):
     errors = []
+    interop_re = load_marks(borrowed=False)
+    verdicts = Verdicts(cache_path, verdicts_key())
+    seen = set()  # the clean files of this tree
     for path in tracked_files():
         if path == TRADEMARKS:
             continue
-        if has_mark(path, mark_re):
+        borrowed = path in BORROWED_ALLOWED
+        file_re = interop_re if borrowed else mark_re
+        if has_mark(path, file_re):
             errors.append(f"{path}: the file name has a mark")
-        for where, text in read_texts(path):
-            for n, snippet in problems_in(text, mark_re):
-                errors.append(f"{where}:{n}: {snippet[:160]}")
+        data = read_data(path)
+        if data is None:
+            continue
+        # What is read from a file depends on its contents, on whether its name marks it as one of our binary formats,
+        # and on which marks apply to it.
+        key = f"{blob_sha(data)}:{path.lower().endswith(OWN_BINARY)}:{borrowed}"
+        if key in verdicts.clean:
+            seen.add(key)
+            continue
+        found = [f"{where}:{n}: {snippet[:160]}" for where, text in texts_in(path, data)
+                 for n, snippet in problems_in(text, file_re)]
+        errors += found
+        if not found:
+            seen.add(key)
+    verdicts.save(seen)
     return errors
 
 
@@ -247,10 +436,41 @@ def self_test():
         assert not mark_re.search(f"{w.lower()} the mesh, {w} it, \"{w} more\", {w.lower()}_count"), w
     assert not mark_re.search("Make Symmetric, Rebuild Lower Levels, Remove Below, Add Level, Fill Holes, smt_, sdiv_levels, "
                               "close_holes, subdiv_delete_lower, Level 2 / 4, Target Quads, Keep Hard Edges, geometry.smt")
+    # a borrowed brush name (split here because this file is scanned too): refused, in every spelling, except in Blender interop files
+    for a, b in (("snake", "hook"), ("Snake", " Hook"), ("SNAKE", "_HOOK"), ("snake", "-hook")):
+        assert mark_re.search(a + b), a + b
+        assert not load_marks(borrowed=False).search(a + b), a + b
+    assert not mark_re.search("Tendril, hooked, snakes, a hook for the snake")
     assert problems_in("a\n" + words[0][0] + " b\nc", mark_re) == [(2, words[0][0] + " b")]
     assert problems_in('x\n  "press Store "\n  "Config keeps it"', mark_re) == [(2, '"press Store "')]
     assert load_marks("x <!-- marks:begin -->\n  ab?c\n<!-- marks:end -->").search("AC")
+    # The loose first pass reads the lines every-line reading would (CRLF, joined words, split literals, other cases).
+    px, ps, cf, dv = "pi" + "xo-logic", "press St" + "ore ", "Con" + "fig", "Div" + "ide"  # (split: this file is scanned too)
+    samples = [f'a\r\nx = "{ps}"\r\n  "{cf}"\r\nb {px} c\r\nplain\r\n', "x\nSCU" + "LPT_ris\nGoz\ngozo\n",
+               f'tr("Di" \n"vide");\nx = "{dv}##t";\n_goz-x\n', "Pi" + "xo\u0131ogic\nok\x0b" + px + "\n", "clean\n" * 3]
+    loose = loose_re(mark_re)
+    assert loose is not None and loose.search("cla" + "y buildup") and not loose.search("go zone")
+    for t in samples:
+        _LOOSE[mark_re.pattern] = None  # every line, as before
+        every_line = problems_in(t, mark_re)
+        _LOOSE.pop(mark_re.pattern)
+        assert problems_in(t, mark_re) == every_line, t
+    assert problems_in(samples[0], mark_re) == [(2, f'x = "{ps}"'), (3, f'"{cf}"'), (4, f"b {px} c")]
+    # Files found clean are remembered by blob id and read again when they change.
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        v = Verdicts(f"{d}/c.json", "k1")
+        v.save({"a", "b"})
+        assert Verdicts(f"{d}/c.json", "k1").clean == {"a", "b"} and Verdicts(f"{d}/c.json", "k2").clean == set()
+        assert blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"  # git hash-object
     print("check_marks self-test ok")
+
+
+def cache_path(argv):
+    """--cache FILE (or SF_MARKS_CACHE): where the clean files are remembered between runs; none means no cache."""
+    if "--cache" in argv:
+        return argv[argv.index("--cache") + 1]
+    return os.environ.get("SF_MARKS_CACHE") or None
 
 
 def main(argv):
@@ -266,7 +486,7 @@ def main(argv):
     if "--count" in argv:
         count(mark_re)
         return 0
-    errors = scan(mark_re)
+    errors = scan(mark_re, cache_path(argv))
     for e in errors:
         print(e)
     if errors:

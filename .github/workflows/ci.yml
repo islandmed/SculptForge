@@ -55,7 +55,7 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       full: ${{ steps.diff.outputs.full }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
         with: { fetch-depth: 20 } # the pushed range, for the paperwork check below
       - id: diff
@@ -136,7 +136,7 @@ jobs:
     name: Trademarks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 tools/check_marks.py --self-test && python3 tools/check_marks.py
       - run: python3 tools/check_public_email.py --self-test && python3 tools/check_public_email.py
       # On screen too: images and video frames, read from tools/marks_media_cache.json; a file the cache doesn't have
@@ -172,14 +172,14 @@ jobs:
       SF_TEST_BUDGET: 150 # seconds per test (tools/test/run.py); software OpenGL is several times slower than the PC's GPU
       SF_DEPS_CACHE: .deps # downloads: cmake/Fetch.cmake, tools/ci/fetch.sh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
           restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: py
         with:
           python-version: '3.13'
@@ -200,28 +200,28 @@ jobs:
         run: |
           tools/ci/fetch.sh https://github.com/ccache/ccache/releases/download/v4.14.2/ccache-4.14.2-windows-x86_64.zip 6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84
           tools/ci/fetch.sh https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z 351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695
-      - name: ccache (Windows; unpacked, standing in for cl.exe)
+      - name: ccache (Windows; unpacked, the compiler launcher of the clang-cl build)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $zip = '.deps\6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84-ccache-4.14.2-windows-x86_64.zip'
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          $dir = "$env:RUNNER_TEMP\ccache-4.14.2-windows-x86_64"
-          "$dir" >> $env:GITHUB_PATH
-          # MSBuild runs "cl.exe" from CLToolPath (see Configure): ccache under that name, in a folder of its own, which
-          # runs the real cl.exe from the PATH MSBuild sets up.
-          $cl = "$env:RUNNER_TEMP\ccache-as-cl"
-          New-Item -ItemType Directory $cl | Out-Null
-          Copy-Item "$dir\ccache.exe" "$cl\cl.exe"
-          "SF_CCACHE_CL=$($cl -replace '\\', '/')" >> $env:GITHUB_ENV
+          "$env:RUNNER_TEMP\ccache-4.14.2-windows-x86_64" >> $env:GITHUB_PATH
+      - name: Compiler (Windows; clang-cl, the version Packages builds and measures with)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = & "C:\Program Files\LLVM\bin\clang-cl.exe" --version | Select-Object -First 1
+          Write-Host $v
+          if ($v -notmatch 'clang version 20\.1\.8') { throw "expected clang-cl 20.1.8 (as in packages.yml), got: $v" }
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
           restore-keys: ccache-ci-${{ matrix.key }}.
-      - name: NumPy for the Python API test
-        run: python -m pip install numpy
+      - name: NumPy and pytest for the Python API tests
+        run: python -m pip install numpy pytest
       # The configured build folder (CMake's cache with every compiler and library check, the fetched dependency
       # sources, the generated project), right after configure and before any compiling: a hit skips the minute or
       # more of checks (93 s on Windows). Exact key only: the runner image (compiler), Python and every CMake file, so
@@ -232,36 +232,45 @@ jobs:
         run: echo "id=${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: Configure cache (restore)
         id: cmake-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: build
-          key: cmake-ci-${{ matrix.key }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
+          key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
       - name: Configure
         if: runner.os != 'Windows'
         run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}/bin/python3"
-      - name: Configure (Visual Studio generator, as the release builds; ccache as cl.exe, one compiler per file)
+      - name: Configure (Windows; clang-cl with the MSVC STL and linker, Ninja Multi-Config, as the release builds)
         if: runner.os == 'Windows'
-        run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
-          -DCMAKE_VS_GLOBALS="CLToolExe=cl.exe;CLToolPath=${{ env.SF_CCACHE_CL }};TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
-          -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}/python.exe"
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}\python.exe"
       - name: Configure cache (save; a miss, not from pull requests; one shard saves)
         if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: build
           key: ${{ steps.cmake-cache.outputs.cache-primary-key }}
       - name: Build
+        if: runner.os != 'Windows'
         run: |
           ccache -z
           cmake --build build --config Release --parallel 4
           ccache -s -v
+      - name: Build (Windows; the compiler's environment from vcvars64)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          ccache -z
+          cmake --build build --config Release --parallel 4 || exit /b 1
+          ccache -s -v
       - name: Compiler cache (save; not from pull requests; one shard saves)
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
@@ -293,7 +302,7 @@ jobs:
         shell: bash
       - name: UI test screenshots
         if: always() && runner.os != 'macOS'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-shots-${{ matrix.key }}-${{ matrix.shard }}
           path: build/ui-shots
@@ -320,21 +329,21 @@ jobs:
       CCACHE_DEPEND: 'true'
       SF_DEPS_CACHE: .deps
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
           restore-keys: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - run: |
           sudo ./packaging/linux/install-build-deps.sh
           sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-ci-blender-${{ matrix.bpy }}.${{ github.sha }}
@@ -350,7 +359,7 @@ jobs:
           ccache -s -v
       - name: Compiler cache (save; not from pull requests)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-ci-blender-${{ matrix.bpy }}.${{ github.sha }}
@@ -368,7 +377,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}
-    container: ${{ matrix.image }}
+    container:
+      image: ${{ matrix.image }}
+      # 11-17: rockylinux:9 was republished without PATH in its config; a step's GITHUB_PATH then left PATH without /usr/bin ("sh" not found).
+      env: { PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" }
     strategy:
       fail-fast: false
       matrix:
@@ -377,10 +389,10 @@ jobs:
           - { cy: CY2027, image: 'rockylinux:9', glibc: '2.34' }
     steps:
       - run: dnf -y install git tar gzip zstd # zstd: actions/cache compresses with it (gzip is several times slower)
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./packaging/linux/install-build-deps.sh
       - name: Downloads (cmake/Fetch.cmake's archives and pinned tools, kept by hash by tools/ci/fetch.sh)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
@@ -397,7 +409,7 @@ jobs:
           echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
           echo "CCACHE_DEPEND=true" >> "$GITHUB_ENV"
       - name: Compiler cache (restore)
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}
@@ -411,7 +423,7 @@ jobs:
           f=$(tools/ci/fetch.sh "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-$(uname -m)-unknown-linux-gnu-install_only_stripped.tar.gz" $sum)
           tar xzf "$f" -C /opt # /opt/python
           /opt/python/bin/python3.13 -m venv /opt/py313
-          /opt/py313/bin/python -m pip install --retries 8 --timeout 60 numpy
+          /opt/py313/bin/python -m pip install --retries 8 --timeout 60 numpy pytest
           echo "PYTHON313=/opt/py313/bin/python" >> "$GITHUB_ENV"
       - name: Build with GCC 14
         run: |
@@ -425,7 +437,7 @@ jobs:
           ccache -s -v
       - name: Compiler cache (save; not from pull requests)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.cy }}.${{ github.sha }}
@@ -433,7 +445,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -LE 'ui|nightly' -j 4
       - name: Check binary compatibility (glibc <= ${{ matrix.glibc }})
         run: |
-          for f in build/sculptforge build/sculptforge-cli build/sculptforge*.so; do
+          for f in build/sculptforge build/sculptforge-cli build/python-package/sculptforge/_core*.so; do
             max=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
             echo "$f needs $max"
             [ "$(printf '%s\n' "GLIBC_${{ matrix.glibc }}" "$max" | sort -V | tail -1)" = "GLIBC_${{ matrix.glibc }}" ]
@@ -441,18 +453,21 @@ jobs:
 
   # The oldest Linux headers the packages build against (the .deb/AppImage job runs on Ubuntu 22.04: wayland 1.20,
   # older than 24.04's 1.22 and EL8/9's 1.21), on every code change, not just full runs: SDL 3.4.18 named a
-  # wayland 1.24 enum and broke the 24.04 builds unseen (11-07). Builds only the fetched SDL, a few minutes.
+  # wayland 1.24 enum and broke the 24.04 builds unseen (11-07). Builds only the fetched SDL, a few minutes. Also every
+  # src/ and tests/ .cpp, syntax-checked without the precompiled headers (tools/ci/iwyu_lite.py): 22.04's ccache is older
+  # than 4.8, so the packages build there without the PCH, and a missing standard #include (0.13.11: std::memcmp in
+  # tests/test_texture.cpp) compiled everywhere else and failed only at the stage.
   oldest-linux:
-    name: Oldest Linux headers (Ubuntu 22.04, SDL)
+    name: Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ vars.SF_RUNNER_LINUX_OLD || 'ubuntu-22.04' }}
     env:
       SF_DEPS_CACHE: .deps
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Downloads (cmake/Fetch.cmake's archives, kept by hash)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .deps
           key: deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/Fetch.cmake', '.github/workflows/ci.yml') }}
@@ -461,10 +476,12 @@ jobs:
       - name: Configure and build SDL3 (Wayland and X11 on, as the packages)
         run: |
           pkg-config --modversion wayland-client
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_TESTS=OFF \
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
             -DSCULPTFORGE_MOLD=OFF -DSDL_WAYLAND=ON -DSDL_X11=ON
           cmake --build build --target SDL3-static -j4
           find build -name SDL_waylandevents.c.o | grep -q . # Wayland really built, not quietly left out
+      - name: Every source without the precompiled headers (the packages' compiler and standard library)
+        run: python3 tools/ci/iwyu_lite.py --build build -j 4 --all
 
   # The checks branch protection requires, by name. Each passes when the build and test jobs passed or were skipped
   # (a website-only change); a failure anywhere fails them all, and the run shows which job failed.

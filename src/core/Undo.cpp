@@ -5,6 +5,7 @@
 #include "core/MemoryGuard.h"
 
 #include "core/MeshTransform.h"
+#include "core/MicroHistory.h"
 #include "core/SelectionSets.h"
 
 #include <algorithm>
@@ -18,7 +19,7 @@ size_t UndoRecord::approxBytes() const {
                    facegroups.bytes() + (paint ? paint->bytes() : 0) +
                    (textureTiles ? textureTiles->bytes() : 0) + (texture ? texture->bytes() : 0) +
                    (subdiv ? subdiv->bytes() : 0) + (topology ? topology->bytes() : 0) +
-                   (micro ? micro->bytes() : 0) + uvs.bytes() + (sets ? sets->bytes() : 0) + (uv ? uv->bytes() : 0) +
+                   (micro ? micro->bytes() : 0) + (ink ? ink->bytes() : 0) + uvs.bytes() + (sets ? sets->bytes() : 0) + (uv ? uv->bytes() : 0) +
                    creases.bytes() + (transformOp ? transformOp->bytes() : 0);
     for (const auto& l : layerOffsets) bytes += l.bytes();
     if (mesh)
@@ -161,6 +162,7 @@ void UndoStack::push(UndoRecord record) {
     if (record.empty()) return;
     record.seq = nextUndoSeq();
     record.batch = gBatch.load();
+    microRevisions_ += record.microOnly();
     undo_.push_back(std::move(record));
     if (listener) listener->undoPushed(undo_.back(), redo_);
     redo_.clear();
@@ -174,8 +176,13 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
         applySubdivUndo(*r.subdiv, mesh, bvh);
         return;
     }
+    if (r.ink) { // (replays strokes on the micro level: the base doesn't move)
+        r.ink->swapWith(mesh, bvh);
+        return;
+    }
     if (r.micro) r.micro->swapWith(mesh); // (the base doesn't move: no BVH work)
     if (r.sets) std::swap(mesh.selectionSets, r.sets->list);
+    if (r.axes) std::swap(*r.axes, mesh.localAxes);
     if (r.mesh) {
         std::swap(*r.mesh, mesh);
         mesh.topologyDirty = true;
@@ -305,6 +312,7 @@ bool UndoStack::undo(Mesh& mesh, BVH& bvh) {
     redo_.push_back(std::move(r));
     if (listener) listener->undoApplied(redo_.back(), mesh, true);
     ++revision_;
+    microRevisions_ += redo_.back().microOnly();
     return true;
 }
 
@@ -317,6 +325,7 @@ bool UndoStack::redo(Mesh& mesh, BVH& bvh) {
     undo_.push_back(std::move(r));
     if (listener) listener->undoApplied(undo_.back(), mesh, false);
     ++revision_;
+    microRevisions_ += undo_.back().microOnly();
     return true;
 }
 
@@ -324,6 +333,7 @@ void UndoStack::clear() {
     ++gClearEpoch;
     undo_.clear();
     redo_.clear();
+    retainedBase_ = 0;
     if (listener) listener->undoCleared();
 }
 
@@ -349,6 +359,7 @@ void UndoStack::enforceBudget() {
     const size_t before = droppedPending_;
     while (undo_.size() > 1 && total > limit) {
         total -= undo_.front().budgetBytes();
+        retainedBase_ = undo_.front().seq;
         undo_.pop_front();
         ++droppedPending_;
         ++droppedTotal_;

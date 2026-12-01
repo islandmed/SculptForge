@@ -9,6 +9,7 @@
 #include "app/SearchAliases.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
+#include "core/DataDir.h"
 #include "core/ListSort.h"
 #include "core/LitSphere.h"
 #include "core/Primitives.h"
@@ -44,7 +45,7 @@ constexpr float kLabel = 22.0f;  // label under it
 constexpr float kGap = 8.0f;     // between tiles
 constexpr float kHeader = 26.0f; // tab row
 constexpr float kBottom = 10.0f; // below the tiles: the scrollbar's room
-constexpr ImU32 kAccent = IM_COL32(240, 136, 46, 255);
+ImU32 kAccent() { return theme::ink(IM_COL32(240, 136, 46, 255)); } // (white in Monochrome)
 constexpr ImU32 kStripBg = IM_COL32(20, 20, 22, 250); // #141416 at 98%
 constexpr ImU32 kHeaderLine = IM_COL32(46, 46, 50, 255);
 
@@ -442,9 +443,9 @@ ImTextureID LibraryBrowser::thumbnail(App& app, const AssetEntry& e) {
     case AssetKind::Primitive:
         return t.primitive(e.index);
     case AssetKind::BrushType:
-        return t.brush(e.index);
+        return app.brushThumbnail(e.index);
     case AssetKind::Recipe:
-        return e.index >= 0 && e.index < int(app.doc_.brushes.size()) ? t.recipe(app.doc_.brushes[size_t(e.index)])
+        return e.index >= 0 && e.index < int(app.doc_.brushes.size()) ? app.recipeThumbnail(app.doc_.brushes[size_t(e.index)])
                                                                       : ImTextureID(0);
     case AssetKind::Alpha:
         return t.alpha(builtinAlpha(e.index));
@@ -583,6 +584,11 @@ void LibraryBrowser::contextMenu(App& app, const AssetEntry& e) {
         if (e.kind == AssetKind::AlphaFile && ImGui::MenuItem(tr("Add to alpha pool")))
             app.runCommand("brush_alpha_pool", {{"path", e.path}});
     }
+    if (e.kind == AssetKind::BrushType && e.index != kPaintBrush && ImGui::MenuItem(tr("Regenerate thumbnail")))
+        app.regenerateBrushThumbnail(e.index);
+    if (e.kind == AssetKind::Recipe && e.index >= 0 && e.index < int(app.doc_.brushes.size()) &&
+        ImGui::MenuItem(tr("Regenerate thumbnail")))
+        app.regenerateRecipeThumbnail(app.doc_.brushes[size_t(e.index)]);
     if (!e.path.empty() && e.kind != AssetKind::Up) {
         ImGui::Separator();
         if (ImGui::MenuItem(tr("Show in file manager"))) {
@@ -708,7 +714,7 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         ImGui::PopStyleColor(4);
         if (on) {
             const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-            dl->AddRectFilled(ImVec2(a.x + 4, b.y - 2), ImVec2(b.x - 4, b.y), kAccent, theme::rounding(1.0f));
+            dl->AddRectFilled(ImVec2(a.x + 4, b.y - 2), ImVec2(b.x - 4, b.y), kAccent(), theme::rounding(1.0f));
         }
         static const char* const tips[] = {
             "Your projects (.sfproj) and recently opened projects.",
@@ -803,8 +809,15 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         const bool on = app.layout_.libraryRows == r;
         char label[16];
         std::snprintf(label, sizeof label, "%d##lbrows", r);
-        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(kAccent));
+        const bool darkInk = on && theme::look.monochrome; // (a white fill takes dark text)
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(kAccent()));
+        if (darkInk) { // (hovered or pressed it stays a light fill, so the dark text still reads)
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accentHover);
+        }
         if (ImGui::Button(label, ImVec2(ImGui::GetFrameHeight(), 0))) app.layout_.libraryRows = r;
+        if (darkInk) ImGui::PopStyleColor(3);
         if (on) ImGui::PopStyleColor();
         ui::HelpText("Rows", nullptr, "How many rows of thumbnails the Library shows (1-4).", "Library");
         ImGui::SameLine(0, 2);
@@ -1031,7 +1044,7 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         if (h.x + h.w < scrollX - tile || h.x > scrollX + viewW + tile) continue;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float x0 = base.x + h.x, y0 = base.y + 4.0f * scale;
-        dl->AddLine(ImVec2(x0 + 1.0f, y0), ImVec2(x0 + 1.0f, y0 + float(rows) * rowH - 8.0f * scale), kAccent, 2.0f * scale);
+        dl->AddLine(ImVec2(x0 + 1.0f, y0), ImVec2(x0 + 1.0f, y0 + float(rows) * rowH - 8.0f * scale), kAccent(), 2.0f * scale);
         const ImVec2 t(x0 + 7.0f * scale, y0);
         dl->PushClipRect(t, ImVec2(x0 + h.w, y0 + float(rows) * rowH), true);
         dl->AddText(t, ImGui::GetColorU32(ImGuiCol_Text), h.text.c_str());
@@ -1105,7 +1118,7 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         const ImVec2 a(io.MousePos.x - s * 0.5f, io.MousePos.y - s * 0.5f), b(a.x + s, a.y + s);
         fg->AddRectFilled(a, b, IM_COL32(42, 42, 46, 220), theme::rounding(4.0f));
         if (tex) fg->AddImageRounded(tex, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 220), theme::rounding(4.0f));
-        fg->AddRect(a, b, kAccent, theme::rounding(4.0f), 0, 1.5f);
+        fg->AddRect(a, b, kAccent(), theme::rounding(4.0f), 0, 1.5f);
     }
     if (pressing_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if (tileDrag_ && canvas.contains(io.MousePos.x, io.MousePos.y) && !ImGui::GetCurrentContext()->HoveredWindow)
@@ -1150,7 +1163,7 @@ void LibraryBrowser::drawResizeHandle(App& app, ImVec2 pos, ImVec2 size) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
             const float w = 36.0f * scale, cx = pos.x + size.x * 0.5f;
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(cx - w * 0.5f, edge - 1.5f * scale), ImVec2(cx + w * 0.5f, edge + 1.5f * scale),
-                                                      active ? kAccent : IM_COL32(120, 120, 128, 255), 2.0f * scale);
+                                                      active ? kAccent() : IM_COL32(120, 120, 128, 255), 2.0f * scale);
         }
         ui::HelpText("Library size", nullptr, "Drag to make the Library's thumbnails bigger or smaller.", "Library");
     }
@@ -1215,7 +1228,7 @@ void App::initLibraryBrowser() {
         std::error_code ec;
         fs::remove_all(fsPath(library_.user), ec);
     } else if (!recording) {
-        const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+        const char* docs = dataLocation().portable ? nullptr : SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS); // (a portable copy's library is data/library)
         library_.user = !uiPrefs_.libraryFolder.empty() ? uiPrefs_.libraryFolder // Preferences > Library
                                                         : defaultUserLibrary(docs ? docs : "", prefDir_);
     }
@@ -1331,7 +1344,7 @@ void App::registerLibraryActions() {
 
 void App::drawLibraryBrowserUi() {
     thumbs_.pump(renderer_);
-    libraryBrowser_.draw(*this, canvasRect());
+    if (!cleanView_) libraryBrowser_.draw(*this, canvasRect()); // (Clean view hides the panel; its pop-ups below stay)
     drawPickers(*this);
 }
 

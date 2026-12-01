@@ -38,6 +38,8 @@ from collections import Counter, defaultdict
 NIGHTLY_AREAS = [
     ("src/core/Voxel*", "sculptforge_tests_nightly_voxel"), ("src/core/MemoryGuard*", "sculptforge_tests_nightly_voxel"),
     ("src/core/*Remesh*", "sculptforge_tests_nightly_voxel"),
+    ("src/core/Dyntopo*", "sculptforge_tests_nightly_dyntopo"), ("src/core/Uv*", "sculptforge_tests_nightly_dyntopo"),
+    ("src/core/AutoUv*", "sculptforge_tests_nightly_dyntopo"),
 ]
 HAND_MAP = [
     ("CMakeLists.txt", "."), ("cmake/*", "."),
@@ -62,6 +64,11 @@ HAND_MAP = [
     ("services/link-worker/*", "link_worker ui_phone_link"),
     ("tools/brush-gallery/*", "brush_gallery_index ui_brush_gallery"),
     ("tools/marks_*.txt", "marks"),
+    # Space is read in App.cpp's key handler (the camera #43, the QuickMenu, the selection slide #214) and by these scripts: a change
+    # to that handler or to the selection drag must run every test that presses Space (#210 and #214 both slipped past without them).
+    ("src/app/App.cpp", "ui_space_camera ui_classic_feel ui_right_click_drag ui_right_click_menu ui_paint_intensity ui_selection_space"),
+    ("src/app/Selection.cpp", "ui_selection_space ui_space_camera ui_mask_lasso ui_cut_tool"),
+    ("src/app/SpaceCamera.h", "ui_space_camera ui_classic_feel ui_right_click_drag ui_right_click_menu ui_paint_intensity ui_selection_space"),
     ("src/app/*.cpp", "i18n_coverage"), ("src/*", "native_dialogs else_if_chains"),
     ("scripts/check_else_if_chains.py", "else_if_chains else_if_chains_self_test"), ("tools/i18n/*", "i18n_coverage"),
     ("tools/test/*", "test_impact test_affected test_areas"),
@@ -72,7 +79,7 @@ HAND_MAP = [
 # Public text is checked for third-party marks on every change: cheap, and the one check nobody may skip. stale_tree
 # (a branch on an old base reverting main's work, ~10 s) too: 11-11 qa-lean replay, 5 of its reds only ran because a
 # CMake edit made the run full.
-ALWAYS = ["marks", "stale_tree"]
+ALWAYS = ["marks", "stale_tree", "test_hook_guard", "test_hook_guard_self_test", "betas_paused", "betas_paused_self_test"]
 # The app's own sanity set, whenever the app program changed.
 SMOKE = ["ui_shell_layout", "ui_sculpt_basics", "ui_idle_redraw", "ui_release_smoke", "ui_render_matrix", "ui_render_matrix_es30",
          "ui_mode_matrix_0of4", "ui_mode_matrix_1of4", "ui_mode_matrix_2of4", "ui_mode_matrix_3of4", "ui_monkey"]  # (every mode can be left; seeded user-action fuzz: UiTestModes.cpp)
@@ -458,7 +465,8 @@ def self_test():
                  T("ui_shell_layout", app), T("marks", "python3", root + "/tools/check_marks.py"),
                  T("guide_site", "python3", root + "/tools/guide/build_site.py", "--check"),
                  T("release_notes_fragments", "python3", "x.py"),
-                 T("sculptforge_tests_nightly_voxel", os.path.join(b, "sculptforge_tests"), "--nightly", "voxel", labels=["nightly_area"])]
+                 T("sculptforge_tests_nightly_voxel", os.path.join(b, "sculptforge_tests"), "--nightly", "voxel", labels=["nightly_area"]),
+                 T("sculptforge_tests_nightly_dyntopo", os.path.join(b, "sculptforge_tests"), "--nightly", "dyntopo", labels=["nightly_area"])]
         r = lambda *f: impacted(root, b, list(f), graph=g, tests=tests, history=False)
         assert r("src/core/Mesh.h") == "^(marks|sculptforge_tests_0of2|sculptforge_tests_1of2|ui_shell_layout)$", r("src/core/Mesh.h")
         assert r("src/app/PanelMicro.cpp") == "^(marks|ui_micro_levels|ui_shell_layout)$", r("src/app/PanelMicro.cpp")
@@ -473,6 +481,7 @@ def self_test():
         assert r("tools/guide/lib.py") == "^(guide_site|marks)$", r("tools/guide/lib.py")
         # a nightly test only through its area: a Voxel change runs the real-model voxel nightlies, a Mesh change does not
         assert "sculptforge_tests_nightly_voxel" in r0("src/core/Voxel.cpp"), r0("src/core/Voxel.cpp")
+        assert "sculptforge_tests_nightly_dyntopo" in r0("src/core/Dyntopo.cpp"), r0("src/core/Dyntopo.cpp")
         assert "nightly" not in r("src/core/Mesh.h"), r("src/core/Mesh.h")
         assert r("changes/x.md") == "^(marks|release_notes_fragments)$"  # (stale_tree: not in this fake build)
         assert r("CMakeLists.txt") == "."

@@ -7,11 +7,15 @@
   <url><loc>https://sculptforge.app/ai.html</loc></url>
   <url><loc>https://sculptforge.app/support.html</loc></url>
   <url><loc>https://sculptforge.app/terms.html</loc></url>
+  <url><loc>https://sculptforge.app/privacy.html</loc></url>
   <url><loc>https://sculptforge.app/jobs.html</loc></url>
   <url><loc>https://sculptforge.app/queue.html</loc></url>
   <url><loc>https://sculptforge.app/vote.html</loc></url>
   <url><loc>https://sculptforge.app/supporters.html</loc></url>
   <url><loc>https://sculptforge.app/why.html</loc></url>
+  <url><loc>https://sculptforge.app/how-its-built.html</loc></url>
+  <url><loc>https://sculptforge.app/labs/</loc></url>
+  <url><loc>https://sculptforge.app/labs/quantum.html</loc></url>
   <url><loc>https://sculptforge.app/code-signing.html</loc></url>
   <url><loc>https://sculptforge.app/performance/</loc></url>
   <url><loc>https://sculptforge.app/llms.txt</loc></url>
@@ -35,6 +39,7 @@
   <url><loc>https://sculptforge.app/guide/garments.html</loc></url>
   <url><loc>https://sculptforge.app/guide/forge-spheres.html</loc></url>
   <url><loc>https://sculptforge.app/guide/tube.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/scatter.html</loc></url>
   <url><loc>https://sculptforge.app/guide/vertex-paint.html</loc></url>
   <url><loc>https://sculptforge.app/guide/texture-painting.html</loc></url>
   <url><loc>https://sculptforge.app/guide/uv-editor.html</loc></url>
@@ -44,6 +49,7 @@
   <url><loc>https://sculptforge.app/guide/facial-shapes.html</loc></url>
   <url><loc>https://sculptforge.app/guide/subdivision-levels.html</loc></url>
   <url><loc>https://sculptforge.app/guide/edges.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/polygon-mode.html</loc></url>
   <url><loc>https://sculptforge.app/guide/micro-levels.html</loc></url>
   <url><loc>https://sculptforge.app/guide/dynamic-topology.html</loc></url>
   <url><loc>https://sculptforge.app/guide/timeline.html</loc></url>
@@ -58,11 +64,14 @@
   <url><loc>https://sculptforge.app/guide/phone-capture.html</loc></url>
   <url><loc>https://sculptforge.app/guide/baking.html</loc></url>
   <url><loc>https://sculptforge.app/guide/exporting.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/render-bridge.html</loc></url>
   <url><loc>https://sculptforge.app/guide/export-presets.html</loc></url>
   <url><loc>https://sculptforge.app/guide/blender.html</loc></url>
   <url><loc>https://sculptforge.app/guide/maya.html</loc></url>
   <url><loc>https://sculptforge.app/guide/projects.html</loc></url>
   <url><loc>https://sculptforge.app/guide/scripting.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/python.html</loc></url>
+  <url><loc>https://sculptforge.app/guide/python-package.html</loc></url>
   <url><loc>https://sculptforge.app/guide/packs-and-macros.html</loc></url>
   <url><loc>https://sculptforge.app/guide/studios.html</loc></url>
   <url><loc>https://sculptforge.app/guide/security.html</loc></url>

@@ -9,7 +9,10 @@
     (contents: write) or isn't limited to betas,
   - any workflow's job reads INSIDERS_REPO_TOKEN outside a GitHub Environment (environment secrets are invisible
     there anyway, so such a job is a sign someone put the token back at repository level),
-  - any workflow uses pull_request_target, or release.yml turns on shell tracing (set -x) that would log values,
+  - any workflow uses pull_request_target; a workflow pull requests run (forks too) reads a secret or asks for write;
+    a workflow_run job uses the triggering run's branch/commit without the head_repository guard; any `uses:` isn't
+    pinned to a full commit SHA (the repository also requires that, Settings > Actions),
+  - release.yml turns on shell tracing (set -x) that would log values,
   - build once, promote (docs/releasing.md): a job reads UPDATE_SIGNING_KEY outside the environments `release` and
     `member-release`; release.yml's publish isn't in `release`; locate doesn't pick the packages with
     tools/release/staged_run.py; a publisher doesn't need job verify or re-check the checksums
@@ -25,6 +28,11 @@
     reads a secret, has an unpinned `uses:` or shell tracing, saves a cache in a step not limited to main (t0/ runs
     only restore), or can end red (its job must be continue-on-error: the verdict is the summary, a red T0 emails nobody).
   - another workflow that runs on branch pushes would also run for t0/** refs (branches-ignore them).
+  - Android release signing (android.yml): ANDROID_KEYSTORE_B64 / ANDROID_KEY_PASSWORD are read only by the job
+    android-release-sign, which runs in `environment: android-release`, only on `refs/tags/v*` (an `if:` as well), can't
+    write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
+    checks the certificate with scripts/android-verify.sh; android.yml has no pull_request trigger, and a job on every
+    non-tag run asserts the signing job was skipped.
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
@@ -37,6 +45,10 @@ MEMBER_ENV = "member-release"
 SIGNING = "secrets.UPDATE_SIGNING_KEY"
 SIGNPATH = "secrets.SIGNPATH_API_TOKEN"
 SIGNING_ENVS = {"release", MEMBER_ENV}
+ANDROID_SECRET = re.compile(r"secrets\.ANDROID_(KEYSTORE_B64|KEY_PASSWORD)\b")
+ANDROID_ENV = "android-release"
+ANDROID_JOB = "android-release-sign"
+SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
 
@@ -91,7 +103,9 @@ def paths(body, key):
 
 def check_signing(pk):
     """packages.yml reads exactly one secret: the SignPath token, in job windows, in steps that run only when
-    SIGN == 'true' (repository variable SIGNING=signpath, on main, staging or a tag), never on pull_request or t0/**."""
+    SIGN == 'true' (repository variable SIGNING=signpath, on staging or a tag), never on pull_request or t0/**. A signing
+    request may fail without failing the job (continue-on-error on the action step, release policy only: the unsigned
+    build ships, never a stuck release); a signature that came back must still verify."""
     errs = []
     names = set(re.findall(r"secrets\.(\w+)", pk))
     if names - {"SIGNPATH_API_TOKEN"}:
@@ -110,9 +124,11 @@ def check_signing(pk):
             errs.append(f"packages.yml: job {job} uses SIGNPATH_API_TOKEN / the signing action (only job windows may)")
             continue
         sign = [l for l in lines if re.match(r"^      SIGN:", l)]
-        if len(sign) != 1 or "vars.SIGNING == 'signpath'" not in sign[0] or "refs/heads/main" not in sign[0] \
-                or "refs/heads/staging" not in sign[0] or "pull_request" in sign[0] or "t0/" in sign[0]:
-            errs.append("packages.yml: job windows needs env SIGN limited to vars.SIGNING == 'signpath' on main, staging and tags")
+        if len(sign) != 1 or "vars.SIGNING == 'signpath'" not in sign[0] or "refs/heads/main" in sign[0] \
+                or "refs/heads/staging" not in sign[0] or "startsWith(github.ref, 'refs/tags/v')" not in sign[0] \
+                or "pull_request" in sign[0] or "t0/" in sign[0]:
+            errs.append("packages.yml: job windows needs env SIGN limited to vars.SIGNING == 'signpath' on staging and tags (not main: "
+                        "no approval for a run that is never released)")
         # SignPath's test policy (self-signed certificate: worse than unsigned for users) is only for a maintainer's dispatch
         for l in lines:
             if re.search(r"test-signing|SIGNPATH_TEST_POLICY_SLUG|sign_test", l) and not l.lstrip().startswith("#") \
@@ -130,8 +146,9 @@ def check_signing(pk):
             toks = [l.strip() for l in st.splitlines() if SIGNPATH in l]
             if len(toks) != 1 or not re.fullmatch(r"api-token:\s*\$\{\{\s*secrets\.SIGNPATH_API_TOKEN\s*\}\}", toks[0]):
                 errs.append("packages.yml: SIGNPATH_API_TOKEN must only be the api-token: input of a signing step")
-            if not re.search(r"^\s+(- )?if:\s*env\.SIGN == 'true'\s*$", st, re.M):
-                errs.append("packages.yml: a step with SIGNPATH_API_TOKEN isn't limited by `if: env.SIGN == 'true'`")
+            if not re.search(r"^\s+(- )?if:\s*env\.SIGN == 'true'(\s*&&\s*steps\.[\w-]+\.outcome == 'success')?\s*$", st, re.M):
+                errs.append("packages.yml: a step with SIGNPATH_API_TOKEN isn't limited by `if: env.SIGN == 'true'` "
+                            "(optionally `&& steps.<id>.outcome == 'success'`, nothing wider)")
             if not re.search(r"uses:\s*signpath/github-action-submit-signing-request@[0-9a-f]{40}\b", st):
                 errs.append("packages.yml: SIGNPATH_API_TOKEN goes only to signpath/github-action-submit-signing-request, pinned by SHA")
             if re.search(r"(^|[\s;])set\s+-[a-wyz]*x|ACTIONS_STEP_DEBUG|\becho\b.*TOKEN", st):
@@ -142,10 +159,67 @@ def check_signing(pk):
             errs.append("packages.yml: every SignPath signing step must be followed by tools/ci/verify_signed.ps1 (a failed signature fails the job)")
         if "title=Windows signing" not in body or "GITHUB_STEP_SUMMARY" not in body:
             errs.append("packages.yml: job windows has no 'Windows: signed/unsigned' summary and notice (scripts/release.sh --stage prints it)")
-        if re.search(r"continue-on-error:\s*true", body):
-            errs.append("packages.yml: job windows must not continue-on-error (a failed signing must fail the job)")
+        # continue-on-error only on a SignPath request, only for the release policy (the test dry run must fail loudly)
+        for st in re.split(r"\n(?=      - )", body):
+            coe = re.findall(r"^\s+continue-on-error:\s*(.*?)\s*(#.*)?$", st, re.M)
+            if not coe:
+                continue
+            if st.startswith("      - ") and "signpath/github-action-submit-signing-request@" in st \
+                    and coe == [("${{ env.SIGN_TEST != 'true' }}", coe[0][1])]:
+                continue
+            errs.append("packages.yml: job windows may continue-on-error only on a SignPath request step, as "
+                        "${{ env.SIGN_TEST != 'true' }} (a signature that came back and doesn't verify must fail the job)")
         if re.search(r"name:\s*windows\w", body):
             errs.append("packages.yml: an artifact named windows* is taken for a package (job sums, release.yml)")
+    return errs
+
+
+def check_android(files):
+    """The permanent Android release key (docs/releasing.md): see the module docstring."""
+    errs = []
+    for name, text in files.items():
+        if name != "android.yml" and re.search(r"\bANDROID_(KEYSTORE_B64|KEY_PASSWORD)\b", text):
+            errs.append(f"{name}: reads the Android release key (only android.yml's {ANDROID_JOB} may)")
+    text = files.get("android.yml")
+    if text is None:
+        return errs
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    if re.search(r"^\s+pull_request(_target)?\s*:", on, re.M):
+        errs.append("android.yml: runs on pull requests (the signing secrets live in this workflow)")
+    if re.search(r"^\s*permissions:\s*write-all\b|^\s+(contents|id-token|actions|packages):\s*write\b", text, re.M):
+        errs.append("android.yml: can write")
+    for job, lines in jobs(text).items():
+        body = "\n".join(lines)
+        if job != ANDROID_JOB:
+            if ANDROID_SECRET.search(body):
+                errs.append(f"android.yml: job {job} reads the Android release key (only {ANDROID_JOB} may)")
+            continue
+        if environment(lines) != ANDROID_ENV:
+            errs.append(f"android.yml: {job} is not in `environment: {ANDROID_ENV}` (the owner's approval, tags v* only)")
+        if not any(re.match(r"^    if:", l) and "refs/tags/v" in l for l in lines):
+            errs.append(f"android.yml: {job} has no job-level `if:` limiting it to refs/tags/v* (the environment rule is not the only lock)")
+        if not ANDROID_SECRET.search(body):
+            errs.append(f"android.yml: {job} does not read the Android release key")
+        if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", body):
+            errs.append(f"android.yml: {job} turns on shell tracing (it would log the password)")
+        if re.search(r"(--ks-pass|--key-pass)[ =]+(?!env:)|-(store|key)pass\b", body):
+            errs.append(f"android.yml: {job} gives apksigner a password that is not `env:` (a command line shows in the process list)")
+        if re.search(r"(echo|printf|cat)\b[^\n]*\$\{?ANDROID_KEY_PASSWORD", body):
+            errs.append(f"android.yml: {job} prints the key password")
+        if re.search(r":\s*write\b", body):
+            errs.append(f"android.yml: {job} can write")
+        cleanup = [b for b in re.split(r"\n(?=\s*- )", body) if re.search(r"^\s*(-\s+)?if:\s*always\(\)", b, re.M) and "rm -f" in b]
+        if not cleanup:
+            errs.append(f"android.yml: {job} has no `if: always()` step deleting the keystore")
+        if "android-verify.sh" not in body:
+            errs.append(f"android.yml: {job} does not check the certificate against the pin (scripts/android-verify.sh)")
+        if "umask 077" not in body:
+            errs.append(f"android.yml: {job} decodes the keystore without umask 077")
+    if ANDROID_JOB not in jobs(text):
+        errs.append(f"android.yml: no job {ANDROID_JOB}")
+    if not any(f"needs.{ANDROID_JOB}.result" in "\n".join(l) and "skipped" in "\n".join(l) for l in jobs(text).values()):
+        errs.append(f"android.yml: no job asserting {ANDROID_JOB} is skipped on runs that are not a release tag")
     return errs
 
 
@@ -155,6 +229,21 @@ def check(files):
     for name, text in files.items():
         if re.search(r"^\s*pull_request_target\s*:", text, re.M) or re.search(r"\bpull_request_target\b", text.split("jobs:")[0]):
             errs.append(f"{name}: pull_request_target (runs outside code with this repository's secrets)")
+        on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+        on = on.group(0) if on else text.split("\njobs:")[0]
+        if re.search(r"^\s+pull_request\s*:", on, re.M):  # forks run these: outside code, so nothing to steal or write
+            for n, line in enumerate(text.splitlines(), 1):
+                if re.search(r"secrets\.(?!GITHUB_TOKEN\b)\w+", line):
+                    errs.append(f"{name}:{n}: reads a secret in a workflow pull requests (forks too) run")
+                if re.match(r"^\s*[\w-]+:\s*write\b", line) or re.match(r"^\s*permissions:\s*write-all\b", line):
+                    errs.append(f"{name}:{n}: write permission in a workflow pull requests (forks too) run")
+        if re.search(r"^\s+workflow_run\s*:", on, re.M) and "github.event.workflow_run.head_" in text \
+                and "github.event.workflow_run.head_repository.full_name == github.repository" not in text:
+            errs.append(f"{name}: uses a triggering run's branch/commit without checking it came from this repository (a fork's)")
+        for n, line in enumerate(text.splitlines(), 1):
+            m = re.match(r"^\s*(?:-\s+)?uses:\s*([^.\s]\S*(?:\s+#.*)?)\s*$", line)
+            if m and not m.group(1).startswith("docker://") and not PINNED.match(m.group(1)):
+                errs.append(f"{name}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA")
         for job, lines in jobs(text).items():
             if any(TOKEN in l for l in lines) and not environment(lines):
                 errs.append(f"{name}: job {job} reads INSIDERS_REPO_TOKEN outside a GitHub Environment")
@@ -167,6 +256,7 @@ def check(files):
                 errs.append(f"{name}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA (the signing action sees the token)")
         if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
+    errs += check_android(files)
     pk = files.get("packages.yml")
     if pk is not None:
         errs += check_signing(pk)
@@ -176,9 +266,9 @@ def check(files):
             errs.append("packages.yml: no job reuse running tools/release/staged_run.py --before-run")
         for job, lines in jobs(pk).items():
             body = "\n".join(lines)
-            if job != "sums" and "upload-artifact" in body and not ATTEST.search(body):
+            if job not in SUMS_JOBS and "upload-artifact" in body and not ATTEST.search(body):
                 errs.append(f"packages.yml: job {job} uploads packages without a pinned actions/attest-build-provenance step")
-            elif job != "sums" and "upload-artifact" in body and paths(body, "path") != paths(body, "subject-path"):
+            elif job not in SUMS_JOBS and "upload-artifact" in body and paths(body, "path") != paths(body, "subject-path"):
                 errs.append(f"packages.yml: job {job} attests {sorted(paths(body, 'subject-path'))} but uploads {sorted(paths(body, 'path'))}"
                             " (verify refuses an unattested file)")
     it = files.get("integrations.yml")
@@ -215,8 +305,14 @@ def check(files):
         if re.search(r":\s*write\b", t0) or not re.search(r"^permissions:\s*\n\s+contents:\s*read\s*$", t0, re.M):
             errs.append("t0.yml: permissions must be contents: read only")
         for step in re.split(r"\n(?=      - )", t0):
-            if re.search(r"actions/cache(/save)?@", step) and "if: github.ref == 'refs/heads/main'" not in step:
-                errs.append("t0.yml: saves a cache in a step not limited to main (if: github.ref == 'refs/heads/main')")
+            if re.search(r"actions/cache(/save)?@", step):
+                cond = re.search(r"^\s+(?:- )?if:\s*(.*)$", step, re.M)
+                cond = cond.group(1) if cond else ""
+                # main, or a t0/release/** run (a release batch's T0 repeats all day; its cache is read only by that ref)
+                if not (cond == "github.ref == 'refs/heads/main'" or
+                        ("startsWith(github.ref, 'refs/heads/t0/release/')" in cond and "||" not in cond)):
+                    errs.append("t0.yml: saves a cache in a step not limited to main or t0/release/** "
+                                "(if: github.ref == 'refs/heads/main', or a condition with startsWith(github.ref, 'refs/heads/t0/release/') and no ||)")
         for job, lines in jobs(t0).items():
             if not any(re.match(r"^    continue-on-error:\s*true\b", l) for l in lines):
                 errs.append(f"t0.yml: job {job} isn't continue-on-error: true (a red T0 must not fail the run)")
@@ -247,10 +343,17 @@ def check(files):
         errs.append("release.yml: no job verify running tools/release/verify_staged.py")
     if environment(rj.get("publish", [])) != "release":
         errs.append("release.yml: job publish isn't in `environment: release` (the only holder of UPDATE_SIGNING_KEY)")
-    for job in ("publish", "publish-members"):
+    for job in ("publish", "publish-members") + (("pypi",) if "pypi" in rj else ()):
         body = "\n".join(rj.get(job, []))
         if not re.search(r"needs:.*\bverify\b", body) or "verify_staged.py" not in body:
-            errs.append(f"release.yml: job {job} must need verify and re-check the checksums (verify_staged.py --sums-only)")
+            errs.append(f"release.yml: job {job} must need verify and re-check the checksums (verify_staged.py)")
+    # The wheels never hold the app (packages.yml jobs wheels/wheel-sums): verify's check of them may fail alone.
+    vbody = "\n".join(rj.get("verify", []))
+    wstep = re.search(r"\n      - id: wheels\n(.*?)(?=\n      - |\Z)", vbody, re.S)
+    if wstep and "continue-on-error: true" not in wstep.group(1):
+        errs.append("release.yml: job verify's step wheels must be continue-on-error (the wheels never hold the app release)")
+    if "pypi" in rj and (re.search(r"secrets\.", "\n".join(rj["pypi"])) or environment(rj["pypi"]) != "pypi"):
+        errs.append("release.yml: job pypi must be in `environment: pypi` and read no secret (Trusted Publishing only)")
     for job, lines in rj.items():
         got = [x.strip() for x in lines if SIGNPATH in x]
         if got and (got != ["SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}"] and not all(
@@ -322,7 +425,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: |
             build/*.deb
@@ -334,7 +437,7 @@ jobs:
             build/*.mcpb
   sums:
     steps:
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 """
 
 
@@ -345,7 +448,7 @@ SIGNED = PACKAGES.replace("  sums:", f"""  windows:
     permissions:
       id-token: write
     env:
-      SIGN: ${{{{ vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')) }}}}
+      SIGN: ${{{{ vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')) }}}}
     steps:
       - {SIGN_IF}
         id: in
@@ -362,7 +465,7 @@ SIGNED = PACKAGES.replace("  sums:", f"""  windows:
       - {SIGN_IF}
         run: ./tools/ci/verify_signed.ps1 -Path build/x.exe
       - run: Write-Host "::notice title=Windows signing::$line" >> $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: |
@@ -424,6 +527,58 @@ jobs:
 """
 
 
+PYPI = """  pypi:
+    needs: [locate, build, verify, publish]
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - run: python3 tools/release/verify_staged.py dist sums/SHA256SUMS.wheels.txt
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+"""
+
+
+ANDROID = """on:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  android-release-sign:
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: android-release
+    steps:
+      - name: Sign
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          apksigner sign --ks-pass env:ANDROID_KEY_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD x
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-release.p12"
+      - run: scripts/android-verify.sh signed/*.apk
+  release-sign-skipped:
+    needs: [apk, android-release-sign]
+    if: always() && !startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULT: ${{ needs.android-release-sign.result }}
+        run: '[ "$RESULT" = skipped ]'
+"""
+
+
 def self_test():
     cases = {
         "good": ({"release.yml": GOOD}, 0),
@@ -470,6 +625,29 @@ def self_test():
         "integrations dispatch": ({"release.yml": GOOD, "integrations.yml": INTEGRATIONS.replace(
             "jobs:", "  workflow_dispatch:\njobs:", 1)}, 1),
         "integrations set -x": ({"release.yml": GOOD, "integrations.yml": INTEGRATIONS.replace("run: gh release", "run: set -x; gh release")}, 1),
+        "android good": ({"release.yml": GOOD, "android.yml": ANDROID}, 0),
+        "android no environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("    environment: android-release\n", "")}, 1),
+        "android other environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("environment: android-release", "environment: release")}, 1),
+        "android no tag if": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'\n", "")}, 1),
+        "android on pull requests": ({"release.yml": GOOD, "android.yml": ANDROID.replace("on:\n  push:", "on:\n  pull_request:\n  push:")}, 1),
+        "android on pull_request_target": ({"release.yml": GOOD, "android.yml": ANDROID.replace("on:\n  push:", "on:\n  pull_request_target:\n  push:")}, 1),
+        "android key in another job": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "  apk:\n    runs-on: ubuntu-24.04\n", "  apk:\n    runs-on: ubuntu-24.04\n    env:\n      K: ${{ secrets.ANDROID_KEY_PASSWORD }}\n")}, 1),
+        "android key in another workflow": ({"release.yml": GOOD, "android.yml": ANDROID,
+                                             "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.ANDROID_KEY_PASSWORD }}\n"}, 1),
+        "android password on the command line": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "--ks-pass env:ANDROID_KEY_PASSWORD", "--ks-pass pass:$ANDROID_KEY_PASSWORD")}, 1),
+        "android set -x": ({"release.yml": GOOD, "android.yml": ANDROID.replace("          umask 077\n", "          set -euxo pipefail\n          umask 077\n")}, 1),
+        "android prints the password": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "          umask 077\n", "          umask 077\n          echo $ANDROID_KEY_PASSWORD\n")}, 1),
+        "android keystore kept": ({"release.yml": GOOD, "android.yml": ANDROID.replace("        if: always()\n", "")}, 1),
+        "android no certificate check": ({"release.yml": GOOD, "android.yml": ANDROID.replace("scripts/android-verify.sh", "ls")}, 1),
+        "android no umask": ({"release.yml": GOOD, "android.yml": ANDROID.replace("          umask 077\n", "")}, 1),
+        "android job can write": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "    environment: android-release\n", "    environment: android-release\n    permissions:\n      contents: write\n")}, 1),
+        "android no skipped assertion": ({"release.yml": GOOD, "android.yml": ANDROID.replace("= skipped", "= x")}, 1),
+        "android unpinned": ({"release.yml": GOOD, "android.yml": ANDROID.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")}, 1),
         "t0 good": ({"release.yml": GOOD, "t0.yml": T0}, 0),
         "t0 on all branches": ({"release.yml": GOOD, "t0.yml": T0.replace("[main, 't0/**']", "['**']")}, 1),
         "t0 dispatch": ({"release.yml": GOOD, "t0.yml": T0.replace("permissions:", "  workflow_dispatch:\npermissions:")}, 1),
@@ -478,6 +656,9 @@ def self_test():
         "t0 unpinned": ({"release.yml": GOOD, "t0.yml": T0.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")}, 1),
         "t0 cache save": ({"release.yml": GOOD, "t0.yml": T0.replace("cache/restore@", "cache/save@")}, 1),
         "t0 cache save any ref": ({"release.yml": GOOD, "t0.yml": T0.replace("      - if: github.ref == 'refs/heads/main'\n        uses", "      - uses")}, 1),
+        "t0 release cache save": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/t0/release/') }}\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 0),
+        "t0 cache save main or any": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: github.ref == 'refs/heads/main' || true\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 1),
+        "t0 cache save release or any": ({"release.yml": GOOD, "t0.yml": T0 + "      - if: startsWith(github.ref, 'refs/heads/t0/release/') || github.ref != 'x'\n        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0\n"}, 1),
         "t0 can go red": ({"release.yml": GOOD, "t0.yml": T0.replace("    continue-on-error: true\n", "")}, 1),
         "t0 set -x": ({"release.yml": GOOD, "t0.yml": T0.replace("run: bash", "run: set -x; bash")}, 1),
         "t0 other on all branches": ({"release.yml": GOOD, "t0.yml": T0, "a.yml": "on:\n  push:\n    paths: [x]\njobs:\n  a:\n"}, 1),
@@ -508,6 +689,20 @@ def self_test():
         "signing without the variable": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("vars.SIGNING == 'signpath' && ", "")}, 1),
         "signing on pull requests": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
             "    branches: [main, staging]\n", "    branches: [main, staging]\n  pull_request:\n")}, 1),
+        "signing on main": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
+            "(github.ref == 'refs/heads/staging'", "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'")}, 1),
+        "signing request may time out": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
+            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n".format(SIGN_IF=SIGN_IF),
+            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n        id: sb\n        continue-on-error: ${{{{ env.SIGN_TEST != 'true' }}}} # x\n".format(SIGN_IF=SIGN_IF))
+            .replace("      - {SIGN_IF}\n        run: ./tools".format(SIGN_IF=SIGN_IF), "      - {SIGN_IF} && steps.sb.outcome == 'success'\n        run: ./tools".format(SIGN_IF=SIGN_IF))}, 0),
+        "signing test request may time out": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
+            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n".format(SIGN_IF=SIGN_IF),
+            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n        continue-on-error: true\n".format(SIGN_IF=SIGN_IF))}, 1),
+        "signing verify may fail": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
+            "      - {SIGN_IF}\n        run: ./tools".format(SIGN_IF=SIGN_IF), "      - {SIGN_IF}\n        continue-on-error: ${{{{ env.SIGN_TEST != 'true' }}}}\n        run: ./tools".format(SIGN_IF=SIGN_IF))}, 1),
+        "signing gate widened": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
+            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n".format(SIGN_IF=SIGN_IF),
+            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF} || github.event_name == 'push'\n".format(SIGN_IF=SIGN_IF))}, 1),
         "signing in another job": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("  windows:\n", "  winx:\n")}, 1),
         "signing job can go red-less": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
             "  windows:\n", "  windows:\n    continue-on-error: true\n")}, 1),
@@ -515,6 +710,25 @@ def self_test():
             "signing-binaries-unsigned", "windows-unsigned")}, 1),
         "signing intermediate attested nowhere": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
             "signing-binaries-unsigned", "binaries-unsigned")}, 1),
+        "wheels check may fail alone": ({"release.yml": GOOD.replace(
+            "      - run: python3 tools/release/verify_staged.py dist sums\n",
+            "      - run: python3 tools/release/verify_staged.py dist sums\n      - id: wheels\n        continue-on-error: true\n"
+            "        run: python3 tools/release/verify_staged.py wheels s\n", 1)}, 0),
+        "wheels check holds the app": ({"release.yml": GOOD.replace(
+            "      - run: python3 tools/release/verify_staged.py dist sums\n",
+            "      - run: python3 tools/release/verify_staged.py dist sums\n      - id: wheels\n"
+            "        run: python3 tools/release/verify_staged.py wheels s\n", 1)}, 1),
+        "pypi good": ({"release.yml": GOOD + PYPI}, 0),
+        "pypi without verify": ({"release.yml": GOOD + PYPI.replace("verify_staged.py", "x.py")}, 1),
+        "pypi with a token": ({"release.yml": GOOD + PYPI.replace("packages-dir: dist", "password: ${{ secrets.PYPI_TOKEN }}")}, 1),
+        "pypi outside its environment": ({"release.yml": GOOD + PYPI.replace("    environment: pypi\n", "")}, 1),
+        "pr reads a secret": ({"release.yml": GOOD, "x.yml": "on:\n  pull_request:\njobs:\n  a:\n    env:\n      T: ${{ secrets.X }}\n"}, 1),
+        "pr can write": ({"release.yml": GOOD, "x.yml": "on:\n  pull_request:\njobs:\n  a:\n    permissions:\n      contents: write\n"}, 1),
+        "pr read-only ok": ({"release.yml": GOOD, "x.yml": "on:\n  pull_request:\npermissions:\n  contents: read\njobs:\n  a:\n    env:\n      T: ${{ secrets.GITHUB_TOKEN }}\n"}, 0),
+        "push may write": ({"release.yml": GOOD, "x.yml": "on:\n  push:\njobs:\n  a:\n    permissions:\n      contents: write\n"}, 0),
+        "workflow_run unguarded": ({"release.yml": GOOD, "x.yml": "on:\n  workflow_run:\n    workflows: [CI]\njobs:\n  a:\n    env:\n      B: ${{ github.event.workflow_run.head_branch }}\n"}, 1),
+        "workflow_run guarded": ({"release.yml": GOOD, "x.yml": "on:\n  workflow_run:\n    workflows: [CI]\njobs:\n  a:\n    if: github.event.workflow_run.head_repository.full_name == github.repository\n    env:\n      B: ${{ github.event.workflow_run.head_branch }}\n"}, 0),
+        "action unpinned": ({"release.yml": GOOD, "x.yml": "on:\n  push:\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"}, 1),
         "env reader ok": ({"release.yml": GOOD, "x.yml": f"jobs:\n  a:\n    environment: other-env\n    env:\n      T: ${{{{ {TOKEN} }}}}\n"}, 0),
     }
     bad = [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]

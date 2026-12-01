@@ -16,6 +16,8 @@
 #include "core/QRemesh.h"
 #include "core/SurfaceQuery.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -24,10 +26,14 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <vector>
 
 using namespace sf;
 
 namespace {
+
+constexpr double kHornsVsSphere = 40.0; // (qremesh2_invariant_pulled_horns_stay_fast: 13.8x with the cap, 142x without, 11-29)
 
 float diag(const Mesh& m) { return glm::length(m.bounds().extent()); }
 
@@ -184,6 +190,159 @@ TEST(qremesh2_thin_horn_stays_clean) {
     CHECK(r.st.quality.measured && r.st.quality.hausdorff < 2.0f);
     CHECK(r.st.quality.poles < 600);
     CHECK(ms < 30000.0); // "takes an eternity" guard only: CI machines differ
+}
+
+// Long thin horns pulled out of a ~20k-triangle sphere with Move (a member, 0.14.5: "stalls at 70%", minutes on a
+// small model): the sharp-tip passes and Size Variation grew the proxy to 13x the even one (266k triangles) and the grid
+// map solve to minutes. The proxy's growth is capped (QRemesh2.cpp kGrowth), so the horns take a small multiple of a
+// plain sphere's time; the bar never goes back (a retry takes the rest of it, it doesn't start over).
+namespace {
+Mesh pulledHorns() {
+    Mesh m = makeQuadSphere(40, 2.0f); // 19200 triangles
+    const glm::vec3 dirs[5] = {{1, 0.1f, 0}, {0.9f, 0.4f, 0.2f}, {0.8f, -0.5f, 0.1f}, {0.9f, 0.1f, -0.5f}, {0.6f, 0.7f, -0.3f}};
+    std::vector<glm::vec3> start = m.positions;
+    for (glm::vec3 d : dirs) {
+        d = glm::normalize(d);
+        for (size_t v = 0; v < start.size(); ++v) {
+            const float dist = glm::length(glm::normalize(start[v]) - d);
+            if (dist < 0.05f) m.positions[v] += d * (10.0f * 0.5f * (1.0f + std::cos(3.14159265f * dist / 0.05f)));
+        }
+    }
+    m.recomputeAllNormals();
+    return m;
+}
+} // namespace
+
+TEST(qremesh2_invariant_pulled_horns_stay_fast) {
+    using Clock = std::chrono::steady_clock;
+    const Mesh horns = pulledHorns(), sphere = makeQuadSphere(40, 2.0f);
+    QRemeshOptions o;
+    o.targetQuads = 5000;
+    std::string err;
+    Mesh out;
+    CHECK(qremesh(sphere, o, out, err)); // warm-up (cold caches, thread start)
+    auto t0 = Clock::now();
+    CHECK(qremesh(sphere, o, out, err));
+    const double plain = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::vector<float> bar;
+    QRemeshStats st;
+    t0 = Clock::now();
+    const bool ok = qremesh(horns, o, out, err, [&](float f) { return bar.push_back(f), true; }, &st);
+    const double horned = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("  pulled horns: %zu quads in %.2f s, plain sphere %.2f s (%.1fx), %d attempts\n", st.quads, horned, plain,
+                horned / plain, st.attempts);
+    CHECK(ok);
+    CHECK(topologyReport(out).manifold());
+    CHECK(st.quads > 0.8 * 5000.0 && st.quads < 1.2 * 5000.0);
+    CHECK(horned < kHornsVsSphere * plain); // a ratio, not a time: CI machines differ
+    CHECK(std::is_sorted(bar.begin(), bar.end())); // the bar never goes back
+}
+
+// The cap only acts on a proxy that would grow past it: ordinary models come out exactly as without it.
+TEST(qremesh2_invariant_growth_cap_leaves_ordinary_models_alone) {
+    for (const Mesh& m : {makeQuadSphere(40, 2.0f), creature()}) {
+        QRemeshOptions o;
+        o.targetQuads = 3000;
+        std::string err;
+        Mesh capped, uncapped;
+        CHECK(qremesh(m, o, capped, err));
+#if defined(_WIN32)
+        _putenv_s("SF_QR2_GROWCAP", "1e9");
+        CHECK(qremesh(m, o, uncapped, err));
+        _putenv_s("SF_QR2_GROWCAP", "");
+#else
+        setenv("SF_QR2_GROWCAP", "1e9", 1);
+        CHECK(qremesh(m, o, uncapped, err));
+        unsetenv("SF_QR2_GROWCAP");
+#endif
+        CHECK(capped.positions == uncapped.positions && capped.triangles == uncapped.triangles);
+    }
+}
+
+// gh#226 (Quad Remesh held at 52% and Cancel did nothing): Cancel from another thread, as the app's button does, at
+// points spread over a whole run (each phase: proxy build, cross field, grid map, extraction, relax) returns within a
+// second and writes nothing; the run after it is the same as an uncancelled one. Two sizes keep it inside the 20 s
+// test budget (the first draft ran 25 s on the PC): the ~82k-triangle sculpt takes every press point with and without
+// Symmetry, and the ~330k one (the dense path, parallel pre-decimation) three points.
+namespace {
+// Presses Cancel at each fraction of a warm uncancelled run's time (the first run is the warm-up and the reference for
+// the same-result check); returns the worst Cancel-to-return latency in seconds.
+double cancelSweep(const Mesh& m, const QRemeshOptions& o, const std::vector<double>& points) {
+    using Clock = std::chrono::steady_clock;
+    Mesh whole, again;
+    std::string err;
+    CHECK(qremesh(m, o, whole, err)); // warm-up: the first run pays cold caches and thread start, so it is no timing
+    const auto t0 = Clock::now();
+    CHECK(qremesh(m, o, again, err));
+    const double total = std::chrono::duration<double>(Clock::now() - t0).count();
+    CHECK(again.positions == whole.positions && again.triangles == whole.triangles);
+    double worst = 0.0;
+    for (double at : points) {
+        std::atomic<bool> cancel{false};
+        Clock::time_point asked{};
+        Mesh out;
+        std::thread button([&] {
+            std::this_thread::sleep_for(std::chrono::duration<double>(at * total));
+            asked = Clock::now();
+            cancel = true;
+        });
+        const bool ok = qremesh(m, o, out, err, [&](float) { return !cancel.load(); });
+        const auto back = Clock::now();
+        button.join();
+        if (ok) continue; // finished before the press (a faster run than the timed one)
+        const double latency = std::chrono::duration<double>(back - asked).count();
+        worst = std::max(worst, latency);
+        std::printf("  %u tris, symmetry %d, cancel at %.0f%% of %.2f s: back in %.0f ms\n", m.triangleCount(),
+                    o.symmetryAxis, 100.0 * at, total, 1000.0 * latency);
+        CHECK(err.find("cancelled") != std::string::npos);
+        CHECK(out.triangleCount() == 0); // nothing written
+        CHECK(latency < timeLimit(1.0));
+    }
+    std::printf("  %u tris, symmetry %d: worst Cancel latency %.0f ms\n", m.triangleCount(), o.symmetryAxis, 1000.0 * worst);
+    return worst;
+}
+} // namespace
+
+TEST(qremesh2_cancel_answers_within_a_second) {
+    const Mesh small = sculptedSphere(0);
+    for (int symmetry : {-1, 0}) { // Symmetry on adds the mirror-plane search and the cut before the pieces
+        QRemeshOptions o;
+        o.targetQuads = 3000;
+        o.symmetryAxis = symmetry;
+        cancelSweep(small, o, {0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92});
+    }
+    QRemeshOptions o;
+    o.targetQuads = 3000;
+    cancelSweep(sculptedSphere(1), o, {0.05, 0.25, 0.6}); // dense path: decimation first
+}
+
+// gh#226: a dense sculpt with grain (pores, scan noise) along its normals. The grain's sharp edges join into a net
+// that is no hard edge, its points are no sharp tips, and a field with a singularity every few quads goes to the
+// legacy method instead of the grid map: it finishes in seconds near the target (on the member's 2.4M triangles the
+// grain gave 1.4M "hard edges", 690k singularities and a grid map that never finished). The target is 1500 quads: at
+// 5000 the run took 15 s alone on the PC (20 s under load, over the budget); the mesh and the grain are the same
+// (835 singularities, 9.5 s). Whether the field falls back to legacy depends on the singularities per target quad, so
+// the test asserts the result (near the target, in time), not the path.
+TEST(qremesh2_grainy_sculpt_is_not_hard_edges) {
+    using Clock = std::chrono::steady_clock;
+    Mesh m = sculptedSphere(1);
+    m.recomputeAllNormals();
+    const float d = diag(m);
+    uint32_t state = 12345u;
+    for (size_t v = 0; v < m.positions.size(); ++v) {
+        state = state * 1664525u + 1013904223u;
+        m.positions[v] += m.normals[v] * (0.002f * d * (2.0f * float(state >> 8) / float(1u << 24) - 1.0f));
+    }
+    m.recomputeAllNormals();
+    const auto t0 = Clock::now();
+    const Run r = run(m, 1500, QRemeshMethod::V2);
+    const double s = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("  grainy %u triangles: %.2f s, %zu quads, %zu singularities, %zu legacy pieces\n", m.triangleCount(),
+                s, r.out.triangleCount() / 2, r.st.singularities, r.st.fallbackPieces);
+    CHECK(r.ok);
+    const double quads = double(r.out.triangleCount()) / 2.0;
+    CHECK(quads > 0.75 * 1500.0 && quads < 1.25 * 1500.0);
+    CHECK(s < timeLimit(20.0));
 }
 
 TEST(qremesh2_is_deterministic) {

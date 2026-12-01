@@ -63,10 +63,10 @@ constexpr TourSlide kSlides[] = {
     {"Masking", "images/quick-tour/06-masking.jpg",
      "Hold Ctrl and paint to mask, Ctrl+Alt to unmask. Tool > Masking inverts, blurs and grows the mask, and builds "
      "one By cavity, By face group or along the border. Press G for the stroke popup: its Shapes row picks Mask Pen, "
-     "Lasso Mask or Rectangle Mask for the next Ctrl stroke.",
+     "Lasso Mask, Rectangle Mask or Circle Mask for the next Ctrl stroke.",
      "tool.masking", "ui.palette.tool"},
     {"Cut, Clip and Fill Holes", "images/quick-tour/07-cut.jpg",
-     "Pick a shape in Tool > Cut and draw it with Ctrl+Shift: a line, lasso, rectangle or polyline goes straight "
+     "Pick a shape in Tool > Cut and draw it with Ctrl+Shift: a line, lasso, rectangle, circle or polyline goes straight "
      "through the whole Part, and a closed Part stays closed. Cut it away, cut in, add, or Clip: press everything "
      "outside the shape flat onto its outline. Fill Holes (Tool > Geometry) caps every open boundary.",
      "tool.cut", "ui.palette.tool"},
@@ -83,7 +83,7 @@ constexpr TourSlide kSlides[] = {
      "tool.bake", "ui.palette.tool"},
     {"SculptForge stays free", "images/wn-first-sculpt.jpg",
      "Everything in this tour is free, and stays free. If SculptForge helps your work, a membership keeps it moving: "
-     "members get betas and early builds, vote on what we build next and ask for the brushes and alphas they want.",
+     "members get early builds, like SculptForge for Android today, vote on what we build next and ask for the brushes and alphas they want.",
      nullptr, nullptr},
 };
 // (the iPad: without the last slide, the memberships; Support.h kInAppMembership)
@@ -137,7 +137,7 @@ void App::quickTourShowMe(int slide) {
 
 void App::drawQuickTour() {
     const float s = uiScale_;
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = wholeCanvasRect();
     if (quickTourOffer_ && !quickTourOpen_ && !showWelcome_) {
         // Once, when the Classic sculpting keys are picked: a quiet note along the bottom, no focus taken.
         ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));

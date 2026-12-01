@@ -210,9 +210,10 @@ under a virtual display such as Xvfb (`xvfb-run sculptforge ...`).
 
 ## Python
 
-SculptForge has a Python module, `sculptforge`, with the same commands plus NumPy access to the mesh. It is
-included in the VFX Reference Platform builds and the Rez package (see [For studios](studios.md)); when
-building from source, configure CMake with `-DSCULPTFORGE_BUILD_PYTHON=ON`.
+SculptForge has a Python module, `sculptforge`, with the same commands plus NumPy access to the mesh. Install the wheel
+from the release page (see [The Python package](python-package.md); PyPI coming); it is also included in the VFX
+Reference Platform builds and the Rez package (see [For studios](studios.md)), and when building from source,
+configure CMake with `-DSCULPTFORGE_BUILD_PYTHON=ON`.
 
 ```python
 import sculptforge as sf
@@ -247,6 +248,9 @@ print([c["name"] for c in sf.commands()])            # every command with its pa
 
 Failures raise `sculptforge.CommandError`. Long operations release the GIL, so you can run them on worker
 threads.
+
+The same module runs inside the app, against the open scene, from the console and from script files: see
+[Python scripting](python.md).
 
 ## AI agents (MCP)
 

@@ -47,7 +47,7 @@ const FoundingMembers& foundingMembers() {
 }
 
 void App::openSupportPage(const char* source) {
-    if (!kInAppMembership) return; // (the iPad: Support.h; every button that calls this is hidden there too)
+    if (!kExternalPaymentLinks) return; // (a store build: no membership page; Support.h)
     ++supportPageRequests_;
     const std::string url = supportPageUrl(source);
     if (!interactive()) { // UI tests, renders and demos never start a browser
@@ -272,7 +272,9 @@ void App::drawLanguageBar(const CanvasRect& c) {
         // (English on purpose, whatever the language: someone who can't read the line above can read this one)
         const std::string english = std::string("SculptForge is in ") + languageName(languageBarFor_) +
                                     ". Preferences > Interface > Language changes it.";
-        ImGui::TextDisabled("%s", english.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", english.c_str()); // (wraps: a long language name used to run off the bar and lose its period)
+        ImGui::PopStyleColor();
     }
     ImGui::End();
     if (!open) languageBar_ = false;
@@ -320,6 +322,7 @@ void App::drawSupportUi() {
     const CanvasRect c = canvasRect();
     // The small membership card (PanelSupportCard.cpp): the sculpting moment, and the card once the frame is calm.
     // (Here, not in tickProject: this runs every frame, UI tests included.)
+    tickSupportCardQueue();
     tickMemberCard(ImGui::GetIO().DeltaTime);
     drawMemberCard();
     drawAppealCard();
@@ -483,10 +486,17 @@ void App::drawSupportUi() {
             if (ImGui::SmallButton(tr("Details##welcome.ai"))) // the full wording: ai::kPrivacyLine, also in Help > About
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(ai::kPrivacyLine));
+#if SF_UPDATE_CHECK && defined(__ANDROID__)
+            // The Android app's one network request, said on the first start (the desktop app says it in Preferences > Updates).
+            ImGui::Spacing();
+            if (ImGui::Checkbox(tr("Check for updates"), &checkUpdates_)) saveProjectPrefs();
+            ImGui::TextDisabled("%s", tr("Once a day it fetches a small file from sculptforge.app that names the newest version. "
+                                         "Nothing about you or your device is sent. Also in Preferences > Updates."));
+#endif
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::TextDisabled("%s", tr("Free for everyone. Members get betas and a vote on what's next."));
+            ImGui::TextDisabled("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
             if (sheet) {
                 welcomeBodyH_ = ImGui::GetCursorPosY();
                 ImGuiWindow* body = ImGui::GetCurrentWindow();

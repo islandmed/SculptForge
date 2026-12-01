@@ -101,6 +101,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     }
     const glm::vec3 view = stroke.view / viewLen;
     doc.syncBvh();
+    BrushAlpha::finishCreature(doc.brushAlpha, true); // (a Creature Skin alpha still being made: wait for it)
 
     const AABB box = mesh.bounds();
     const float diag = std::max(glm::length(box.extent()), 1e-4f);
@@ -111,7 +112,9 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     // Screen axes of the projection: jitter scatters in them, alphas point "up" along `up`.
     const glm::vec3 helper = std::abs(view.y) > 0.9f ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
     const glm::vec3 right = glm::normalize(glm::cross(view, helper));
-    const glm::vec3 up = glm::cross(right, view);
+    const glm::vec3 screenUp = glm::cross(right, view);
+    const glm::vec3 up = stroke.alphaAngle == 0.0f ? screenUp
+                                                   : screenUp * std::cos(stroke.alphaAngle) - right * std::sin(stroke.alphaAngle);
 
     const std::string label = recipe ? recipe->name : brushLabel(type);
     if (!doc.sculptor.beginStroke(mesh, label, doc.activeLayer)) {
@@ -138,6 +141,8 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
     base.pressure = std::clamp(stroke.pressure, 0.0f, 1.0f);
     base.invert = stroke.invert;
     base.frontFacesOnly = recipe && recipe->frontFacesOnly;
+    base.contactFacing = stroke.contactFacing;
+    base.facingAngle = stroke.facingAngle;
     base.alpha = &doc.brushAlpha;
     base.alphaUp = up;
     base.vdm = doc.brushVdm.get();
@@ -153,9 +158,9 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
             for (size_t i = 1; i < samples.size(); ++i) doc.sculptor.grab(mesh, doc.bvh, samples[i] - samples[i - 1]);
             dabs = int(samples.size());
         }
-    } else if ((type == BrushType::SnakeHook || type == BrushType::KelvinGrab || type == BrushType::KelvinSnake) && !recipe) {
+    } else if ((type == BrushType::Tendril || type == BrushType::KelvinGrab || type == BrushType::KelvinSnake) && !recipe) {
         // Tendril, Elastic grab and Elastic Tendril: the grabbed point follows the path (in the view plane, as the
-        // cursor drags it in App::snakeHookTo; a ray would hit the surface behind a pulled shape, or miss past the
+        // cursor drags it in App::tendrilTo; a ray would hit the surface behind a pulled shape, or miss past the
         // silhouette), in small steps.
         RayHit hit;
         if (project(samples.front(), hit)) {
@@ -201,13 +206,14 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
         size_t at = 0;
         for (glm::vec3 s : samples) {
             const size_t index = at++;
-            if (recipe && recipe->jitter > 0.0f) s += (right * rnd() + up * rnd()) * (recipe->jitter * radius);
+            if (recipe && recipe->jitter > 0.0f) s += (right * rnd() + screenUp * rnd()) * (recipe->jitter * radius);
             RayHit hit;
             if (!project(s, hit)) continue;
             DabParams p = base;
             if (stroke.pressureEnd >= 0.0f && samples.size() > 1)
                 p.pressure = std::clamp(glm::mix(stroke.pressure, stroke.pressureEnd, float(index) / float(samples.size() - 1)), 0.0f, 1.0f);
             p.center = hit.position;
+            if (stroke.contactFacing && glm::length(hit.normal) > 0.0f) p.pickNormal = glm::normalize(hit.normal); // (as the app's pick)
             p.strokeDelta = haveLast ? hit.position - last : glm::vec3(0.0f);
             last = hit.position;
             haveLast = true;

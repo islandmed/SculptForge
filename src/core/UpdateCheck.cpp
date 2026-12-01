@@ -106,6 +106,14 @@ bool parseUpdateFeed(const std::string& json, UpdateInfo& out, std::string& erro
         if (readRelease(j["channels"]["preview"], preview) && compareVersions(preview.version, info.version) > 0)
             info = std::move(preview); // never older than stable: once stable passes the beta, it is offered
     }
+    // The macOS hold, read fail-closed: a strict parse (a duplicate key anywhere in the feed is an error there, so no
+    // second "macos" can win), then a JSON true at the top level and nowhere else; the banner itself still works off `j`.
+    {
+        Json strict;
+        std::string strictError;
+        info.macSelfUpdate = Json::parseStrict(json, strict, strictError) && strict.isObject() && strict["self_update"].isObject() &&
+                             strict["self_update"]["macos"].isBool() && strict["self_update"]["macos"].asBool();
+    }
     const Json& challenge = j["challenge"];
     if (challenge.isObject() && challenge["id"].isString()) {
         const std::string& id = challenge["id"].asString();
@@ -181,6 +189,23 @@ ShownVersion shownVersion(const std::string& version, const std::string& prerele
     ShownVersion v{version, prerelease};
     if (!devCommit.empty()) v.tag += (v.tag.empty() ? "dev " : " dev ") + devCommit.substr(0, 7);
     return v;
+}
+
+InstallerChoice parseInstallerChoice(const std::string& json) {
+    InstallerChoice c;
+    Json j;
+    std::string err;
+    if (!Json::parse(json, j, err) || !j.isObject() || !j["check_updates"].isBool()) return c;
+    c.present = true;
+    c.checkUpdates = j["check_updates"].asBool(true);
+    return c;
+}
+
+bool applyInstallerChoice(const InstallerChoice& choice, int64_t stamp, int64_t& appliedStamp, bool& checkUpdates) {
+    if (!choice.present || stamp <= 0 || stamp == appliedStamp) return false;
+    appliedStamp = stamp;
+    checkUpdates = choice.checkUpdates;
+    return true;
 }
 
 } // namespace sf

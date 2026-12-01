@@ -42,7 +42,7 @@ NAV_SHOP = "https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_med
 
 # (label, path under the site root, extra attributes)
 NAV_MENU = [("Features", "index.html#features"), ("Demos", "index.html#demos"), ("Brushes", "brushes.html"),
-        ("Guide", "guide/index.html"), ("For studios", "studios.html"), ("About", "why.html"), ("Shop", NAV_SHOP)]
+        ("Guide", "guide/index.html"), ("For studios", "studios.html"), ("About", "why.html"), ("Labs", "labs/index.html"), ("Shop", NAV_SHOP)]
 
 NAV_SOCIALS = [("Discord", "discord", "https://discord.gg/gWrYkEmQhH"),
            ("GitHub", "github", "https://github.com/islandmed/SculptForge"),
@@ -1006,7 +1006,7 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{html.escape(title)}</title>
   <meta name="description" content="{desc}">
   <meta name="theme-color" content="#111114">
@@ -1021,8 +1021,8 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
   <meta property="og:image" content="{SITE}img/social-preview.png?v=5">
   <meta property="og:url" content="{url}">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=40">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=45">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   <script src="search-index.js?v={len(chapters)}" defer></script>
 </head>
@@ -1065,6 +1065,7 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
       </div>
       <div class="links">
         <a href="../performance/">Performance</a>
+        <a href="../labs/index.html">Labs</a>
         <a href="index.html">User guide</a>
         <a href="../supporters.html">Members</a>
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
@@ -1114,8 +1115,11 @@ def check(index: Page, chapters) -> list:
     wn = pages.get(WHATS_NEW)
     if isinstance(wn, WhatsNewPage):
         problems += wn.problems
-        if wn.versions and re.search(r"\w: ", wn.versions[0]["tagline"]):
-            problems.append(f"{WHATS_NEW}: Version {wn.versions[0]['version']}: the tagline is the headline and up to 2 short "
+        # The newest section in the file, also one not released yet: release.sh runs this check before the bump, when
+        # the version being staged is still newer than CMakeLists.txt's and so not in wn.versions.
+        newest = re.search(r"^## Version (\S+)\n.*?^tagline: ([^\n]+)", wn.chars, re.M | re.S)
+        if newest and re.search(r"\w: ", newest.group(2)):
+            problems.append(f"{WHATS_NEW}: Version {newest.group(1)}: the tagline is the headline and up to 2 short "
                             "items, sentence case, no 'X: verb' colon chains (the site bar, README and feed show it)")
         for v in wn.versions:
             if not v["date"]:
@@ -1279,14 +1283,14 @@ def supporters_html() -> str:
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Members</title>
   <meta name="description" content="The members who keep SculptForge free and open source for everyone.">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png?v=7">
   <link rel="canonical" href="{SITE}supporters.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=45">
   <style>
     .supporters {{ columns: 3 14em; column-gap: 32px; padding: 0; list-style: none; }}
     .supporters li {{ break-inside: avoid; padding: 4px 0; }}
@@ -1314,9 +1318,11 @@ def supporters_html() -> str:
     <div class="wrap footer-grid">
       <div class="links">
         <a href="performance/">Performance</a>
+        <a href="labs/index.html">Labs</a>
         <a href="index.html">Home</a>
         <a href="support.html">Membership</a>
         <a href="terms.html">Terms</a>
+        <a href="privacy.html">Privacy</a>
         <a href="jobs.html">Jobs</a>
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
 {footer_social("")}
@@ -1408,8 +1414,8 @@ def main() -> int:
         if wn:
             write_home(wn, False)
         urls = [SITE, SITE + "brushes.html", SITE + "press.html",
-                SITE + "studios.html", SITE + "ai.html", SITE + "support.html", SITE + "terms.html", SITE + "jobs.html", SITE + "queue.html", SITE + "vote.html",
-                SITE + "supporters.html", SITE + "why.html", SITE + "code-signing.html",
+                SITE + "studios.html", SITE + "ai.html", SITE + "support.html", SITE + "terms.html", SITE + "privacy.html", SITE + "jobs.html", SITE + "queue.html", SITE + "vote.html",
+                SITE + "supporters.html", SITE + "why.html", SITE + "how-its-built.html", SITE + "labs/", SITE + "labs/quantum.html", SITE + "code-signing.html",
                 SITE + "performance/", SITE + "llms.txt"] + [f"{SITE}guide/{p.name[:-3]}.html" for p in pages]
         (ROOT / "website" / "sitemap.xml").write_text(
             '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

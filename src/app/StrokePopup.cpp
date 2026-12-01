@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cstdio>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -30,16 +31,15 @@ constexpr double kStrokePopupTapSeconds = 0.25; // let go sooner without pointin
 struct ModifierLook {
     const char* label;
     const char* glyph;
-    const char* keys; // what it saves holding (the Classic sculpting keys; the latches stand for them in every style)
     const char* help;
 };
 constexpr ModifierLook kModifiers[] = {
-    {"Add", ICON_LC_CIRCLE_PLUS, "", "Brushes add to the surface."},
-    {"Sub", ICON_LC_CIRCLE_MINUS, "Alt", "Brushes subtract from the surface."},
-    {"Smooth", ICON_LC_WAVES, "Shift", "Strokes smooth, as with Shift held, until you pick Smooth again or another brush."},
-    {"Mask", ICON_LC_VENETIAN_MASK, "Ctrl", "Strokes paint the mask, as with Ctrl held, until you pick Mask again or another brush."},
-    {"Select", ICON_LC_LASSO_SELECT, "Ctrl+Shift",
-     "Strokes draw the selection (hide) shape, as with Ctrl+Shift held, until you pick Select again or another brush."},
+    {"Add", ICON_LC_CIRCLE_PLUS, "Brushes add to the surface."},
+    {"Sub", ICON_LC_CIRCLE_MINUS, "Brushes subtract from the surface."},
+    {"Smooth", ICON_LC_WAVES, "Strokes smooth, as with its key held, until you pick Smooth again or another brush."},
+    {"Mask", ICON_LC_VENETIAN_MASK, "Strokes paint the mask, as with its key held, until you pick Mask again or another brush."},
+    {"Select", ICON_LC_LASSO_SELECT,
+     "Strokes draw the selection (hide) shape, as with its keys held, until you pick Select again or another brush."},
 };
 static_assert(std::size(kModifiers) == size_t(kStrokePopupModifiers));
 // The shapes (Discord 11-03): what they latch is in the corner, the shape under the icon.
@@ -53,9 +53,11 @@ constexpr ShapeLook kShapes[] = {
     {"Pen", ICON_LC_PEN_TOOL, "Mask", "Strokes paint the mask (Ctrl erases it), no key held, until you pick it again or another brush."},
     {"Lasso", ICON_LC_LASSO, "Mask", "A drag draws a lasso and masks inside it (Ctrl unmasks), no key held, until you pick it again."},
     {"Rect", ICON_LC_SQUARE_DASHED, "Mask", "A drag draws a rectangle and masks inside it (Ctrl unmasks), no key held, until you pick it again."},
+    {"Circle", ICON_LC_CIRCLE_DASHED, "Mask", "A drag draws a circle from its centre and masks inside it (Ctrl unmasks), no key held, until you pick it again."},
     {"Line", ICON_LC_SLASH, "Cut", "A drag draws a Cut line (Alt: the other side), no key held, until you pick it again. Tool > Cut sets the mode."},
     {"Lasso", ICON_LC_SCISSORS, "Cut", "A drag draws a Cut lasso, no key held, until you pick it again. Tool > Cut sets the mode."},
     {"Rect", ICON_LC_SQUARE_DASHED, "Cut", "A drag draws a Cut rectangle, no key held, until you pick it again. Tool > Cut sets the mode."},
+    {"Circle", ICON_LC_CIRCLE_DASHED, "Cut", "A drag draws a Cut circle from its centre (Alt at the press: from a corner), no key held, until you pick it again. Tool > Cut sets the mode."},
     {"Polyline", ICON_LC_WAYPOINTS, "Cut", "Clicks place a Cut polyline's points (the first point closes it, Enter ends it), no key held."},
 };
 static_assert(std::size(kShapes) == size_t(kStrokePopupShapes));
@@ -88,11 +90,32 @@ void App::registerStrokePopupActions() {
     actions_.add(std::move(a)); // (its key depends on the input style: applyInputStyle in Input.cpp)
 }
 
+// The keys a modifier tile saves holding: the active input style's own (core/StrokePopup.h), not the Classic ones.
+std::string App::strokeModifierKeysText(StrokeModifier m) const {
+    // Blender with Emulate 3 Button Mouse: Alt is the middle button and masks nothing; the Mask brush's key does.
+    if (m == StrokeModifier::Mask && blenderStyle() && uiPrefs_.emulate3Button) return actions_.shortcutText("mask.brush");
+    return strokeModifierKeys(uiPrefs_.inputStyle, m);
+}
+
 StrokeLatch App::strokeLatch() const {
     const StrokeLatchState& l = strokeLatch_;
     if (l.latch == StrokeLatch::None) return StrokeLatch::None;
     const bool sameBrush = brush_ == l.brush && doc_.activeBrush == l.custom && paintMode_ == l.paint && !guidesMode_;
-    return sameBrush ? l.latch : StrokeLatch::None;
+    return sameBrush && latchToolOk() ? l.latch : StrokeLatch::None;
+}
+
+// A latch is for sculpting strokes: choosing the Gizmo (any mode) or another tool that takes the drags ends it, for good
+// (drawStrokePopup clears it), so a drag on a handle or a point never turns into a cut, a selection or a mask.
+bool App::latchToolOk() const {
+    return !gizmoActive() && !polyMode_ && !edgesMode_ && !tubeDraw_ && insertType_.empty() && !facePlacing_ &&
+           !gradient_.armed && !capture_.armed && !stencil_.adjust && !forgesphereActive();
+}
+
+// The popup's Smooth / Mask / Select / shape tiles are sculpting strokes: the Gizmo and the tools that take the drags give way.
+void App::leaveToolsForLatch() {
+    if (gizmoActive()) setGizmoMode(GizmoMode::Off);
+    if (polyMode_) setPolyMode(false);
+    leaveDrawModes();
 }
 
 void App::setStrokeLatch(StrokeLatch latch) {
@@ -102,6 +125,15 @@ void App::setStrokeLatch(StrokeLatch latch) {
                   : std::string(strokeLatchName(latch)) + " on: strokes " +
                         (latch == StrokeLatch::Smooth ? "smooth" : latch == StrokeLatch::Mask ? "mask" : "select") +
                         " until you pick " + strokeLatchName(latch) + " again or another brush";
+    settleHideLatch();
+}
+
+void App::settleHideLatch() {
+    if (!hideLatch_.active || strokeLatch() == StrokeLatch::Select) return;
+    hideLatch_.active = false;
+    if (hideShape_ != hideLatch_.latched) return; // a shape picked on the panel meanwhile stays
+    hideShape_ = hideLatch_.before;
+    cutPolyline_.clear(); // (points of a Cut Polyline the latch was placing)
 }
 
 App::SelectShape App::selectShapeOf(StrokeShape shape) {
@@ -109,9 +141,11 @@ App::SelectShape App::selectShapeOf(StrokeShape shape) {
     case StrokeShape::MaskPen: return SelectShape::Pen;
     case StrokeShape::MaskLasso: return SelectShape::Lasso;
     case StrokeShape::MaskRect: return SelectShape::Rect;
+    case StrokeShape::MaskCircle: return SelectShape::Circle;
     case StrokeShape::CutLine: return SelectShape::CutLine;
     case StrokeShape::CutLasso: return SelectShape::CutLasso;
     case StrokeShape::CutRect: return SelectShape::CutRect;
+    case StrokeShape::CutCircle: return SelectShape::CutCircle;
     default: return SelectShape::CutPolyline;
     }
 }
@@ -157,9 +191,14 @@ void App::pickStrokePopupItem(int item, bool close) {
         return;
     }
     if (strokePopupIsShape(item)) { // the shape, latched: a plain drag masks or cuts with it (Discord 11-03)
+        leaveToolsForLatch();
         const StrokeShape shape = strokePopupShape(item);
         const bool off = strokeShapeOn(shape);
         const StrokeLatch latch = strokeShapeLatch(shape);
+        if (latch == StrokeLatch::Select) {
+            if (!hideLatch_.active) hideLatch_ = {true, hideShape_, hideShape_};
+            hideLatch_.latched = selectShapeOf(shape);
+        }
         (latch == StrokeLatch::Mask ? maskShape_ : hideShape_) = selectShapeOf(shape);
         setStrokeLatch(off ? StrokeLatch::None : latch);
         const ShapeLook& look = kShapes[int(shape)];
@@ -168,6 +207,7 @@ void App::pickStrokePopupItem(int item, bool close) {
                       (latch == StrokeLatch::Mask ? "mask" : "cut") + " on: " +
                       (latch == StrokeLatch::Mask ? "drags mask without Ctrl (Ctrl unmasks)" : "drags cut without Ctrl+Shift") +
                       " until you pick it again or another brush";
+        if (!latchToolOk()) status_ = "Leave the Forge Spheres or Stencil tool first: a latched shape is for sculpting strokes";
         if (close) closeStrokePopup();
         return;
     }
@@ -177,6 +217,7 @@ void App::pickStrokePopupItem(int item, bool close) {
         status_ = invertToggle_ ? "Sub: brushes subtract (Alt adds for one stroke)"
                                 : "Add: brushes add (Alt subtracts for one stroke)";
     } else {
+        leaveToolsForLatch();
         setStrokeLatch(toggledStrokeLatch(strokeLatch(), strokeModifierLatch(m)));
     }
     if (close) closeStrokePopup();
@@ -244,23 +285,33 @@ void App::drawStrokePopup() {
     const StrokeLatch latch = strokeLatch();
     // Another brush picked ends the latch for good: going back to the first brush doesn't bring it back.
     if (latch == StrokeLatch::None) strokeLatch_.latch = StrokeLatch::None;
+    settleHideLatch();
     if (!strokePopup_.open) {
+        if (latch == StrokeLatch::None) return;
         // A latched modifier shows beside the brush cursor: strokes do something other than sculpt.
         const ImGuiIO& io = ImGui::GetIO();
-        if (latch != StrokeLatch::None && !io.WantCaptureMouse && canvasRect().contains(mouseX_, mouseY_) &&
-            radial_.menu < 0 && !quickMenu_.open) {
-            ImFont* font = fontSmall_ ? fontSmall_ : ImGui::GetFont();
-            std::string label = strokeLatchName(latch); // with the shape it draws: "Lasso Mask", "Cut Line"
-            for (int i = 0; i < kStrokePopupShapes; ++i)
-                if (StrokeShape(i) != StrokeShape::MaskPen && strokeShapeOn(StrokeShape(i)))
-                    label = std::string(kShapes[i].kind) + " " + kShapes[i].label;
-            const char* text = label.c_str();
+        std::string label = strokeLatchName(latch); // with the shape it draws: "Lasso Mask", "Cut Line"
+        for (int i = 0; i < kStrokePopupShapes; ++i)
+            if (StrokeShape(i) != StrokeShape::MaskPen && strokeShapeOn(StrokeShape(i)))
+                label = std::string(kShapes[i].kind) + " " + kShapes[i].label;
+        ImFont* font = fontSmall_ ? fontSmall_ : ImGui::GetFont();
+        auto pill = [&](const char* text, ImVec2 a) {
             const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text);
-            const ImVec2 a(mouseX_ + 14.0f * s, mouseY_ + 14.0f * s);
             const ImVec2 b(a.x + ts.x + 12.0f * s, a.y + ts.y + 6.0f * s);
             fg->AddRectFilled(a, b, theme::u32(theme::panelBg, 0.92f), (b.y - a.y) * 0.5f);
             fg->AddRect(a, b, theme::u32(theme::accent), (b.y - a.y) * 0.5f, 0, 1.0f * s);
             fg->AddText(font, font->FontSize, ImVec2(a.x + 6.0f * s, a.y + 3.0f * s), theme::u32(theme::textBright), text);
+            return ts.x + 12.0f * s;
+        };
+        if (!io.WantCaptureMouse && canvasRect().contains(mouseX_, mouseY_) && radial_.menu < 0 && !quickMenu_.open)
+            pill(label.c_str(), ImVec2(mouseX_ + 14.0f * s, mouseY_ + 14.0f * s));
+        // Always in the corner of the canvas too, with the way out (users could not find it: Discord 11-26).
+        if (radial_.menu < 0 && !quickMenu_.open) {
+            char text[160];
+            std::snprintf(text, sizeof text, tr("%s on  \xc2\xb7  Esc turns it off"), label.c_str());
+            const CanvasRect c = canvasRect();
+            const ImVec2 ts = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text);
+            pill(text, ImVec2(c.x + (c.w - ts.x - 12.0f * s) * 0.5f, c.y + 44.0f * s)); // below the history strip
         }
         return;
     }
@@ -317,7 +368,8 @@ void App::drawStrokePopup() {
         } else {
             const char* glyph = shape ? kShapes[int(strokePopupShape(item))].glyph : kModifiers[int(mod)].glyph;
             // The keys a modifier stands for, or what a shape does (Mask, Cut), in the corner.
-            const char* corner = shape ? kShapes[int(strokePopupShape(item))].kind : kModifiers[int(mod)].keys;
+            const std::string keys = shape ? std::string() : strokeModifierKeysText(mod);
+            const char* corner = shape ? kShapes[int(strokePopupShape(item))].kind : keys.c_str();
             const float fs = g.tile * 0.42f;
             const ImVec2 gs = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, glyph);
             fg->AddText(ImGui::GetFont(), fs, ImVec2(a.x + (g.tile - gs.x) * 0.5f, a.y + (g.tile - gs.y) * 0.5f + 2.0f * s),

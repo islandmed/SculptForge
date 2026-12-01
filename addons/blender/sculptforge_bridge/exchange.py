@@ -262,6 +262,176 @@ except ImportError:  # imported alone (tests/blender/test_exchange.py), not as t
     from bridge_protocol import EXT, HEADER, MAGIC, NAME_PREFIX
 
 
+def barycentric(p, a, b, c):
+    """Barycentric weights (n, 3) of the points `p` in the triangles a, b, c (each (n, 3)); `p` need not lie in
+    the plane (it is projected). Degenerate triangles give (1, 0, 0)."""
+    v0, v1, v2 = b - a, c - a, p - a
+    d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
+    d20, d21 = (v2 * v0).sum(1), (v2 * v1).sum(1)
+    den = d00 * d11 - d01 * d01
+    ok = np.abs(den) > 1e-30
+    safe = np.where(ok, den, 1.0)
+    v = np.where(ok, (d11 * d20 - d01 * d21) / safe, 0.0)
+    w = np.where(ok, (d00 * d21 - d01 * d20) / safe, 0.0)
+    return np.stack([1.0 - v - w, v, w], axis=1)
+
+
+def components(n, a, b):
+    """Connected components of the graph on `n` nodes with edges a[i] - b[i]: one label (0 .. k - 1) per node."""
+    label = np.arange(n)
+    while len(a):
+        la, lb = label[a], label[b]
+        if (la == lb).all():
+            break
+        low = np.minimum(la, lb)
+        np.minimum.at(label, la, low)
+        np.minimum.at(label, lb, low)
+        while True:  # (pointer jumping: every label becomes its root's)
+            up = label[label]
+            if (up == label).all():
+                break
+            label = up
+    return np.unique(label, return_inverse=True)[1].ravel() if n else label
+
+
+def next_loop(starts, totals):
+    """The loop after each loop in its polygon (the last one wraps to the polygon's first)."""
+    nxt = np.arange(1, int(totals.sum()) + 1)
+    nxt[starts + totals - 1] = starts
+    return nxt
+
+
+def edge_pairs(loop_edge):
+    """(l1, l2): the two loops on each edge that has exactly two (the faces on either side), one pair per edge."""
+    order = np.argsort(loop_edge, kind="stable")
+    sorted_edge = loop_edge[order]
+    first = np.flatnonzero(np.r_[True, sorted_edge[1:] != sorted_edge[:-1]])
+    two = first[np.diff(np.r_[first, len(order)]) == 2]
+    return order[two], order[two + 1]
+
+
+def uv_continuous(l1, l2, loop_vert, nxt, uv, eps):
+    """For the loop pairs of `edge_pairs`: True where both ends of the shared edge have the same UV (within `eps`)
+    in both faces, i.e. the edge is not a UV border."""
+    same = loop_vert[l1] == loop_vert[l2]  # (a mirrored neighbour runs the edge the same way: its start is ours)
+    start2 = np.where(same[:, None], uv[l2], uv[nxt[l2]])
+    end2 = np.where(same[:, None], uv[nxt[l2]], uv[l2])
+    return np.maximum(np.abs(uv[l1] - start2).max(axis=1), np.abs(uv[nxt[l1]] - end2).max(axis=1)) <= eps
+
+
+def weld_uvs(vertex, group, uv, tol):
+    """Corners of one vertex and `group` (UV island) whose UVs lie within `tol` of each other take their mean, so the
+    closest-point noise of neighbouring faces does not leave a hairline gap at every vertex; corners further apart (the
+    two sides of a seam inside one island) stay apart. Clusters are stars around their first corner (a few rounds)."""
+    if len(uv) == 0 or tol <= 0.0:
+        return uv
+    key = vertex.astype(np.int64) * (int(group.max()) + 1) + group.astype(np.int64)
+    _, inv = np.unique(key, return_inverse=True)
+    inv = inv.ravel()
+    cluster = np.full(len(uv), -1, dtype=np.int64)
+    uv64 = uv.astype(np.float64)
+    made = 0
+    for _ in range(8):  # (a vertex has a few sheets at most; what is left after the rounds keeps its own UV)
+        todo = np.flatnonzero(cluster < 0)
+        if not len(todo):
+            break
+        lead_of_group = np.full(int(inv.max()) + 1, -1, dtype=np.int64)
+        lead_of_group[inv[todo[::-1]]] = todo[::-1]  # the first unassigned corner of each group
+        lead = lead_of_group[inv[todo]]
+        near = np.abs(uv64[todo] - uv64[lead]).max(axis=1) <= tol
+        members, leads = todo[near], lead[near]
+        ids = np.full(len(uv), -1, dtype=np.int64)
+        ids[np.unique(leads)] = np.arange(made, made + len(np.unique(leads)))
+        cluster[members] = ids[leads]
+        made += len(np.unique(leads))
+    solo = cluster < 0
+    cluster[solo] = made + np.arange(int(solo.sum()))
+    n = int(cluster.max()) + 1
+    count = np.maximum(np.bincount(cluster, minlength=n), 1)
+    mean = np.stack([np.bincount(cluster, uv64[:, 0], n), np.bincount(cluster, uv64[:, 1], n)], axis=1) / count[:, None]
+    return mean[cluster].astype(np.float32)
+
+
+def carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers):
+    """The pieces an old mesh's UV maps cut its surface into: ({name: label per polygon}, label per polygon of the
+    pieces its seam edges (`seam`, per edge) cut it into, the polygons that touch a seam). The last two are None
+    without seams. `layers` maps names to the UV of each corner. Polygons are in one piece of a map when the UVs
+    of its islands run on over the edge between them."""
+    nf = len(starts)
+    face_of = np.repeat(np.arange(nf), totals)
+    nxt = next_loop(starts, totals)
+    l1, l2 = edge_pairs(loop_edge)
+    labels = {}
+    for name, uv in layers.items():
+        joined = uv_continuous(l1, l2, loop_vert, nxt, uv, 1e-5)
+        labels[name] = components(nf, face_of[l1[joined]], face_of[l2[joined]])
+    cut, near = None, None
+    if seam.any():
+        apart = ~seam[loop_edge[l1]]
+        cut = components(nf, face_of[l1[apart]], face_of[l2[apart]])
+        on_seam = np.zeros(int(loop_vert.max()) + 1, dtype=bool)
+        on_seam[loop_vert[seam[loop_edge]]] = True
+        on_seam[loop_vert[nxt[seam[loop_edge]]]] = True
+        near = np.zeros(nf, dtype=bool)
+        near[face_of[on_seam[loop_vert]]] = True
+    return labels, cut, near
+
+
+CARRY_INSET = 0.02  # a new corner looks up the old surface this far (of the way to its face's centre) inside its face, to pick its side of a seam
+
+
+def carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, nearest):
+    """UV maps and seams for a rebuilt mesh (positions `co`, corners `loop_vert`, polygons `starts` / `totals`, the
+    edge of each corner `loop_edge`, `ne` edges) from `carry_source`'s `src`. `nearest(tris, points)` gives, for
+    each point, the closest old triangle among `tris` (None = all) and the closest point on it.
+
+    Every new face takes its island of each UV map from the old face under its centre, and every corner the UVs of
+    the closest point of that island alone, so a face next to a seam never reads the island across it. A new edge is
+    a seam when the faces on its two sides lie in different pieces of the old surface (cut by its seams), or, next
+    to an old seam, when the UVs (of `sent_uv`, the active map SculptForge sent, else the first carried map) split there.
+    Returns ({name: UVs per corner}, per-edge seam flags or None)."""
+    nf, nl = len(starts), len(loop_vert)
+    face_of = np.repeat(np.arange(nf), totals)
+    centre = np.zeros((nf, 3))
+    np.add.at(centre, face_of, co[loop_vert])
+    centre /= np.maximum(totals, 1)[:, None]
+    corner = co[loop_vert]
+    query = corner + CARRY_INSET * (centre[face_of] - corner)
+    anchor_tri, _ = nearest(None, centre)
+    anchor_poly = src["tri_poly"][anchor_tri]
+    nxt = next_loop(starts, totals)
+    old = src["co"]
+    maps, reference, scale = {}, sent_uv, 0.0
+    for name, uv in src["layers"].items():
+        piece = src["labels"][name]
+        loop_piece = piece[anchor_poly][face_of]
+        tri_piece = piece[src["tri_poly"]]
+        got = np.zeros((nl, 2), dtype=np.float32)
+        for island in np.unique(loop_piece):
+            sel = np.flatnonzero(loop_piece == island)
+            hit_tri, hit = nearest(np.flatnonzero(tri_piece == island), query[sel])
+            tv, tl = src["tri_verts"][hit_tri], src["tri_loops"][hit_tri]
+            w = barycentric(hit, old[tv[:, 0]], old[tv[:, 1]], old[tv[:, 2]])
+            got[sel] = uv[tl[:, 0]] * w[:, :1] + uv[tl[:, 1]] * w[:, 1:2] + uv[tl[:, 2]] * w[:, 2:3]
+        edge_uv = np.linalg.norm(got[nxt] - got, axis=1)
+        typical = float(np.median(edge_uv)) if nl else 0.0
+        maps[name] = weld_uvs(loop_vert, loop_piece, got, 0.2 * typical)
+        if reference is None:
+            reference, scale = maps[name], typical
+    seam = None
+    if src["seam_labels"] is not None:
+        l1, l2 = edge_pairs(loop_edge)
+        gap = src["seam_labels"][anchor_poly][face_of[l1]] != src["seam_labels"][anchor_poly][face_of[l2]]
+        if reference is not None:
+            # A UV border that is no seam of the old mesh (islands nobody marked) is not made one: only where an old seam is.
+            eps = 1e-5 if sent_uv is not None else 0.4 * scale
+            at_seam = src["seam_near"][anchor_poly][face_of[l1]] | src["seam_near"][anchor_poly][face_of[l2]]
+            gap |= ~uv_continuous(l1, l2, loop_vert, nxt, reference, eps) & at_seam
+        seam = np.zeros(ne, dtype=bool)
+        seam[loop_edge[l1][gap]] = True
+    return maps, seam
+
+
 def bridge_name(name):
     """Bridge file object names: ASCII letters, digits, '_' and '-' (GoB's escaping); the manifest keeps the real name."""
     out = ""
@@ -416,6 +586,20 @@ def read_shapes(path):
             raise ValueError("The shapes file has bad vertex indices: %s" % path)
         shapes.append((name, float(weight), idx, off))
     return nv, shapes
+
+
+def write_shapes(path, nv, shapes):
+    """The same file read_shapes reads, for Blender -> SculptForge: `shapes` is a list of (name, weight, indices,
+    offsets) with offsets (N, 3) in Blender's axes, in the object's own space (like its Bridge file: SculptForge
+    applies the object's matrix_world to them as it does to the positions). Written for a shape key (its offsets
+    from the Basis); SculptForge turns each into a sculpt layer."""
+    out = [b"SFSHAPES", struct.pack("<III", 1, nv, len(shapes))]
+    for name, weight, idx, off in shapes:
+        raw = name.encode("utf-8")
+        idx = np.asarray(idx, dtype="<u4")
+        off = np.asarray(off, dtype="<f4").reshape(-1, 3)
+        out += [struct.pack("<I", len(raw)), raw, struct.pack("<fI", float(weight), len(idx)), idx.tobytes(), off.tobytes()]
+    _write_atomically(path, b"".join(out))
 
 
 # --------------------------------------------------------------------------------------------------
