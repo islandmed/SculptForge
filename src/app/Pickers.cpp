@@ -426,6 +426,8 @@ std::string BrushItem::id() const {
         return "file:" + path;
     case Kind::Guides:
         return "qremesh_guides";
+    case Kind::FaceGroup:
+        return "facegroup";
     }
     return {};
 }
@@ -442,6 +444,8 @@ std::string brushActionId(const BrushItem& item) {
         return "brush.file." + item.path;
     case BrushItem::Kind::Guides:
         return "brush.qremesh_guides";
+    case BrushItem::Kind::FaceGroup:
+        return "brush.facegroup";
     }
     return {};
 }
@@ -522,6 +526,13 @@ std::vector<BrushItem> PickerUi::brushItems(App& app, bool libraryFiles) {
     paint.name = "Paint";
     paint.description = brushTypeDescription(kPaintBrush);
     items.push_back(std::move(paint));
+    BrushItem faceGroup;
+    faceGroup.kind = BrushItem::Kind::FaceGroup;
+    faceGroup.name = "Face Group";
+    faceGroup.description = "Face group brush: a stroke gives the triangles under the brush a face group (a new group each stroke, or "
+                            "the one you picked with Shift+click). Respects the mask, hidden parts and symmetry. Alt+drag takes the "
+                            "group you press on back to its neighbour.";
+    items.push_back(std::move(faceGroup));
     BrushItem guides;
     guides.kind = BrushItem::Kind::Guides;
     guides.name = "Quad Remesh Guides";
@@ -585,15 +596,17 @@ std::vector<BrushItem> PickerUi::brushItems(App& app, bool libraryFiles) {
 bool PickerUi::isActive(const App& app, const BrushItem& item) {
     switch (item.kind) {
     case BrushItem::Kind::Type:
-        return !app.paintMode_ && !app.guidesMode_ && app.doc_.activeBrush < 0 && int(app.brush_) == item.index;
+        return !app.paintMode_ && !app.guidesMode_ && !app.faceGroupMode_ && app.doc_.activeBrush < 0 && int(app.brush_) == item.index;
     case BrushItem::Kind::Paint:
-        return app.paintMode_ && !app.guidesMode_;
+        return app.paintMode_ && !app.guidesMode_ && !app.faceGroupMode_;
     case BrushItem::Kind::Recipe:
-        return !app.paintMode_ && !app.guidesMode_ && app.doc_.activeBrush == item.index;
+        return !app.paintMode_ && !app.guidesMode_ && !app.faceGroupMode_ && app.doc_.activeBrush == item.index;
     case BrushItem::Kind::File:
         return false;
     case BrushItem::Kind::Guides:
         return app.guidesMode_;
+    case BrushItem::Kind::FaceGroup:
+        return app.faceGroupMode_;
     }
     return false;
 }
@@ -602,6 +615,7 @@ void PickerUi::select(App& app, const BrushItem& item) {
     const std::string guides = item.kind != BrushItem::Kind::Guides ? app.leaveGuides() : std::string();
     std::string left = app.leaveDrawModes(); // Draw Tube and Append > Insert end, the same brush again too
     if (!guides.empty()) left += left.empty() ? guides : " and " + guides;
+    if (item.kind != BrushItem::Kind::FaceGroup) app.leaveFaceGroup(); // (another brush: sculpting again says enough)
     app.edgesMode_ = false; // picking any brush leaves Edges mode (PanelEdges.cpp)
     switch (item.kind) {
     case BrushItem::Kind::Type:
@@ -628,6 +642,9 @@ void PickerUi::select(App& app, const BrushItem& item) {
     case BrushItem::Kind::Guides:
         app.setGuidesMode(true);
         break;
+    case BrushItem::Kind::FaceGroup:
+        app.setFaceGroupMode(true);
+        break;
     }
     if (!left.empty()) app.status_ = "Left " + left + ". " + app.status_;
 }
@@ -644,6 +661,7 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
                    : ImTextureID(0);
     case BrushItem::Kind::File:
     case BrushItem::Kind::Guides:
+    case BrushItem::Kind::FaceGroup:
         return ImTextureID(0);
     }
     return ImTextureID(0);
@@ -766,15 +784,17 @@ void drawBrushGrid(App& app, GridMode mode) {
             if (idx == i) badge[0] = char(std::toupper(static_cast<unsigned char>(c)));
         const std::string id = b.name + "##" + section + std::to_string(i);
         const ImTextureID tex = PickerUi::thumbnail(app, b);
-        const char* glyph = b.kind == BrushItem::Kind::Paint    ? ICON_LC_PAINTBRUSH
-                            : b.kind == BrushItem::Kind::Guides ? ICON_LC_SPLINE
-                                                                : ICON_LC_BRUSH;
+        const char* glyph = b.kind == BrushItem::Kind::Paint       ? ICON_LC_PAINTBRUSH
+                            : b.kind == BrushItem::Kind::Guides    ? ICON_LC_SPLINE
+                            : b.kind == BrushItem::Kind::FaceGroup ? ICON_LC_SHAPES
+                                                                   : ICON_LC_BRUSH;
         const bool picked = AssetTile(id.c_str(), tex, glyph, b.name, tile, PickerUi::isActive(app, b),
                                       badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
         std::string footer = b.kind == BrushItem::Kind::Recipe
                                  ? brushOriginText(app.doc_.brushes[size_t(b.index)])
                              : b.kind == BrushItem::Kind::File   ? "Library file - pick to load it"
                              : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
+                             : b.kind == BrushItem::Kind::FaceGroup ? "Tool > Face Groups"
                                                                  : "Built-in brush";
         if (b.kind == BrushItem::Kind::Recipe && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             BrushAlpha::prefetch(app.doc_.brushes[size_t(b.index)].alpha); // (a Creature Skin alpha, made by the click)
@@ -853,7 +873,8 @@ void drawBrushGrid(App& app, GridMode mode) {
     std::vector<Section> sections = {
         {"Built-in",
          [](const BrushItem& b) {
-             return b.kind == BrushItem::Kind::Type || b.kind == BrushItem::Kind::Paint || b.kind == BrushItem::Kind::Guides;
+             return b.kind == BrushItem::Kind::Type || b.kind == BrushItem::Kind::Paint || b.kind == BrushItem::Kind::Guides ||
+                    b.kind == BrushItem::Kind::FaceGroup;
          }},
         {"Custom", [](const BrushItem& b) { return b.kind == BrushItem::Kind::Recipe && b.pack.empty(); }},
     };
@@ -1409,6 +1430,8 @@ void drawPickers(App& app) {
         BrushItem active;
         if (app.guidesMode_)
             active.kind = BrushItem::Kind::Guides;
+        else if (app.faceGroupMode_)
+            active.kind = BrushItem::Kind::FaceGroup;
         else if (app.paintMode_)
             active.kind = BrushItem::Kind::Paint;
         else if (app.doc_.activeBrush >= 0 && app.doc_.activeBrush < int(app.doc_.brushes.size())) {

@@ -85,6 +85,16 @@ void App::registerPerformanceUiActions() {
         "While you rotate, pan or zoom a big scene (over the hardware profile's motion proxy threshold, which the "
         "frame governor adjusts; 10 million triangles without a profile), draw a lighter version without "
         "antialiasing, so the view keeps up; it is full detail again as soon as the view stops.");
+    add("perf.glass_refraction", "Glass Refraction",
+        [this] {
+            uiPrefs_.glassRefraction = !uiPrefs_.glassRefraction;
+            applyPerformancePrefs();
+            status_ = uiPrefs_.glassRefraction ? "Glass Refraction on" : "Glass Refraction off: the scene behind glass is seen straight";
+        },
+        [this] { return uiPrefs_.glassRefraction; },
+        "Glass, water and diamond Parts (Material > This Part) show the scene behind them bent by their index and blurred "
+        "when frosted: one copy of the frame per frame while a glass Part is on screen. Off, they are seen straight through, "
+        "as a pane, and cost less on slow GPUs. Scenes without glass are unaffected either way.");
     add("perf.multithreading", "Multithreading",
         [this] {
             uiPrefs_.multithreading = ThreadPool::shared().serial();
@@ -192,7 +202,10 @@ void App::openPerformancePrefs() {
     if (const Action* a = actions_.find("ui.palette.preferences"); a && a->run) a->run();
 }
 
-void App::applyPerformancePrefs() { ThreadPool::shared().setSerial(!uiPrefs_.multithreading); }
+void App::applyPerformancePrefs() {
+    ThreadPool::shared().setSerial(!uiPrefs_.multithreading);
+    renderSettings_.glassRefraction = uiPrefs_.glassRefraction; // (the view's setting: here, at load and on the toggle, not only in the window's frame)
+}
 
 int App::viewSamples() {
     const int aa = uiPrefs_.antialiasing;
@@ -268,6 +281,9 @@ void App::drawPerformanceSection() {
         dimText("The GPU had no room for " + std::to_string(uiPrefs_.antialiasing) + "x: using " +
                 (perf_.samplesUsed == 1 ? std::string("none") : std::to_string(perf_.samplesUsed) + "x") + ".");
 
+    bool refraction = uiPrefs_.glassRefraction;
+    if (ImGui::Checkbox(tr("Glass Refraction"), &refraction)) actions_.find("perf.glass_refraction")->run();
+    ui::HelpAction(*this, "perf.glass_refraction");
     bool predictive = uiPrefs_.predictiveStrokes;
     if (ImGui::Checkbox(tr("Predictive Strokes"), &predictive)) actions_.find("perf.predictive_strokes")->run();
     ui::HelpAction(*this, "perf.predictive_strokes");

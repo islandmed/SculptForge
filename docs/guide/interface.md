@@ -29,7 +29,9 @@ interface and keep your changes. The pictures show the default look and layout.
 | Bottom shelf | Below the canvas | Your quick brushes |
 
 Press <kbd>Tab</kbd> to hide the shelves and trays for a bigger canvas, and again to bring them back. The
-menu bar stays, so every function is still one click away.
+menu bar stays, so every function is still one click away. With the cursor over a shelf, <kbd>Tab</kbd> hides
+only that shelf (the trays and the other shelves stay); press it again, anywhere, to bring back what it hid.
+Which shelves are hidden is saved with your layout.
 
 The **Classic layout** has a title strip and a bar of 16 alphabetical palettes instead of the menu bar, and
 a two-row top shelf; the rest is the same. See [The title strip](#the-title-strip-classic-layout) and
@@ -819,7 +821,7 @@ The choice saves itself for the next session, and each project keeps the backgro
   a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. A job that runs in the background (Quad Remesh, Quick Remesh, Auto UV, a bake) shows its status line in a note at the top of the 3D view (Quad Remesh its percentage), then its result. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
-- <kbd>Tab</kbd> hides the shelves and trays.
+- <kbd>Tab</kbd> hides the shelves and trays; over one shelf, only that shelf.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

@@ -182,7 +182,7 @@ void UndoStack::apply(UndoRecord& r, Mesh& mesh, BVH& bvh) {
     }
     if (r.micro) r.micro->swapWith(mesh); // (the base doesn't move: no BVH work)
     if (r.sets) std::swap(mesh.selectionSets, r.sets->list);
-    if (r.axes) std::swap(*r.axes, mesh.localAxes);
+    if (r.frame) std::swap(*r.frame, mesh.frame);
     if (r.mesh) {
         std::swap(*r.mesh, mesh);
         mesh.topologyDirty = true;

@@ -80,3 +80,20 @@ run part_material material=scene
 expect_value part_material == -2
 expect_value dirty == 1
 shot reopened
+
+# A glass Part with a Lit Sphere of its own (Lit Sphere view): the Part's sphere shades the glass's own surface and is what
+# it reflects, so a different material gives a different glass; the glass is still drawn as glass. (In the PBR view the
+# environment does that and a Lit Sphere never applies.)
+run viewport_shading mode=lit_sphere
+run part_select index=0
+run part_glass preset=glass
+run part_material material=Skin
+wait_idle 30
+expect_value glass_drawn == 1
+expect_value part_glass == 1
+mark_view
+run part_material material=Chrome
+wait_idle 30
+expect_value glass_drawn == 1
+expect_value view_vs_mark > 1
+shot glass-own-material
