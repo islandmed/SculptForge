@@ -52,15 +52,16 @@ struct AutoMask {
 // stroke itself did: a crease Cavity let through deepens, reads deeper and takes more on the next dab, and a rim View
 // angle let through turns toward the view; both run away into spikes. begin() at every stroke.
 struct AutoMaskStroke {
-    std::vector<uint32_t> stamp;
-    std::vector<glm::vec3> normal;
-    std::vector<float> cavity; // (read where cavityStamp holds epoch)
-    std::vector<uint32_t> cavityStamp;
-    uint32_t epoch = 1;
-    // The Cavity reading's scratch: the vertices it blurs this dab (the new ones first, then the margin round them), each
-    // one's place among them (valid where bandStamp holds bandEpoch), and the blur's values.
-    std::vector<uint32_t> band, bandStamp, bandSlot;
-    uint32_t bandEpoch = 0;
+    // Taken where a kind that needs it is on (4 bytes a vertex each, kept between strokes; only the entries a stroke took
+    // are reset at begin()): the normal packed in 4 bytes (~0: not taken), the Cavity reading (NaN: not taken).
+    std::vector<uint32_t> normal;
+    std::vector<float> cavity;
+    std::vector<uint32_t> touchedNormal, touchedCavity;
+    // Scratch: which of a dab's vertices were taken new; the Cavity blur's vertices (the new ones first, then the margin
+    // round them), their vertex -> place table, each one's neighbours in it, and the blur's values.
+    std::vector<uint8_t> fresh;
+    std::vector<uint32_t> band, adjStart, adj;
+    std::vector<uint64_t> bandTable;
     std::vector<float> value, next;
     void begin();
 };
