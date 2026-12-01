@@ -577,10 +577,13 @@ void App::drawForgeSphereOverlay() {
     // Drag places child: faint spheres along the link being placed, the sizes the limb will have between its joints.
     if (dragging && zsDrag_.place && zsDrag_.added > 0 && size_t(zsDrag_.added) < doc_.mesh.forgespheres.size()) {
         const std::vector<ForgeSphere>& all = doc_.mesh.forgespheres;
-        for (const ForgeSphere& b : forgesphereInBetween(all[size_t(zsDrag_.sphere)], all[size_t(zsDrag_.added)], kForgeSphereInBetween)) {
-            ImVec2 m;
-            const float wpp = worldPerPixel(b.center);
-            if (partProject(b.center, m) && wpp > 0.0f) dl->AddCircle(m, b.radius / wpp, IM_COL32(120, 200, 255, 110), 40, 1.5f * s);
+        for (size_t k = size_t(zsDrag_.added); k < all.size(); ++k) { // the new sphere and its mirror copies
+            if (all[k].parent < 0 || size_t(all[k].parent) >= all.size()) continue;
+            for (const ForgeSphere& b : forgesphereInBetween(all[size_t(all[k].parent)], all[k], kForgeSphereInBetween)) {
+                ImVec2 m;
+                const float wpp = worldPerPixel(b.center);
+                if (partProject(b.center, m) && wpp > 0.0f) dl->AddCircle(m, b.radius / wpp, IM_COL32(120, 200, 255, 110), 40, 1.5f * s);
+            }
         }
     }
     dl->PopClipRect();

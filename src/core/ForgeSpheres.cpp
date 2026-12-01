@@ -384,14 +384,17 @@ int forgesphereMirror(const std::vector<ForgeSphere>& s, int i, const vec3& m) {
 bool forgesphereAdd(std::vector<ForgeSphere>& s, int parent, const vec3& at, float radius, Symmetry sym, int* added) {
     if (!validIndex(s, parent) || !(radius > 0.0f) || !std::isfinite(at.x + at.y + at.z)) return false;
     // Near a mirror plane the copy would overlap the sphere: snap onto the plane as one sphere instead, when the
-    // parent has no separate twin across it (a sphere off the plane keeps its own mirrored child).
+    // parent has no separate twin across it (a sphere off the plane keeps its own mirrored child). "Near" is within
+    // the new sphere's radius, but never more than half the parent's: a big child placed well off the plane (Child
+    // size 1.0 at x = 0.9 parent radii) is the pair it was put as.
+    const float snapWithin = std::min(radius, 0.5f * s[size_t(parent)].radius);
     vec3 center = at;
     const bool axes[3] = {sym.x, sym.y, sym.z};
     for (int a = 0; a < 3; ++a) {
         vec3 m(1.0f);
         m[a] = -1.0f;
         const int p = forgesphereMirror(s, parent, m);
-        if (axes[a] && std::abs(center[a]) < radius && (p < 0 || p == parent)) center[a] = 0.0f;
+        if (axes[a] && std::abs(center[a]) < snapWithin && (p < 0 || p == parent)) center[a] = 0.0f;
     }
     // Mirror parents come from the armature as it was, before the new spheres join it.
     std::vector<std::pair<int, vec3>> copies;

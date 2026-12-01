@@ -551,3 +551,22 @@ TEST(forgespheres_in_between_preview) {
     }
     CHECK(forgesphereInBetween(a, b, 0).empty());
 }
+
+// Child size (#167): with Symmetry X a big child placed well off the plane stays the mirrored pair it was put as; only
+// a sphere within half its parent's radius of the plane (and within its own) snaps onto it, as before.
+TEST(forgespheres_big_child_keeps_its_pair) {
+    const Symmetry x{true, false, false};
+    for (const float size : {0.5f, 0.95f, 1.0f, 1.5f}) {
+        std::vector<ForgeSphere> s{{vec3(0.0f), 1.0f, -1}};
+        CHECK(forgesphereAdd(s, 0, vec3(0.91f, 0.0f, 0.4f), forgesphereChildRadius(1.0f, size), x));
+        CHECK(s.size() == 3);
+        CHECK(s.size() == 3 && std::abs(s[1].center.x - 0.91f) < 1e-6f && std::abs(s[2].center.x + 0.91f) < 1e-6f);
+    }
+    std::vector<ForgeSphere> s{{vec3(0.0f), 1.0f, -1}};
+    CHECK(forgesphereAdd(s, 0, vec3(0.3f, 0.0f, 0.4f), forgesphereChildRadius(1.0f, 1.0f), x)); // within half the parent
+    CHECK(s.size() == 2 && s[1].center.x == 0.0f);
+    CHECK(forgesphereAdd(s, 0, vec3(0.4f, 0.0f, 0.4f), forgesphereChildRadius(1.0f, 0.25f), x)); // a radius off: a pair
+    CHECK(s.size() == 4);
+    CHECK(forgesphereAdd(s, 0, vec3(0.2f, 0.0f, 0.4f), forgesphereChildRadius(1.0f, 0.25f), x)); // within its own: snaps
+    CHECK(s.size() == 5 && s[4].center.x == 0.0f);
+}
