@@ -302,6 +302,7 @@ test_micro                  mesh
 test_micro_history          sculpt
 test_micro_mask_grab        mesh
 test_move_front_faces       mesh
+test_visible_surface       sculpt
 test_micro_move_folds       mesh
 test_multires*              mesh
 test_part*                  mesh
