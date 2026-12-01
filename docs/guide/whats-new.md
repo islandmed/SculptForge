@@ -5,6 +5,19 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.2
+
+```features
+date: 2026-12-01
+tagline: New scenes start with the classic sphere again.
+highlight: New scenes start with the classic sphere again (Quad Sphere under Parts > Append)
+title: The classic sphere is back
+line: New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.
+action: guide:parts.md
+```
+
+- **New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.** Quad Remesh with X symmetry on 0.15.1's quad start sphere left poles and stretched quads along the mirror seam. Reported by Fenix.
+
 ## Version 0.15.1
 
 ```features

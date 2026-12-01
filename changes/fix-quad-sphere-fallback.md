@@ -1,6 +1,6 @@
 ---
-whats_new: **New Sphere is the triangle sphere again**: 0.15.1's quad start sphere made Quad Remesh with X symmetry (the default) leave a chain of poles and stretched quads along the mirror seam, so new scenes start with the triangle sphere as before. The quad sphere stays under **Parts > Append > Quad Sphere**.
-changed: **Start sphere** (#212): `new_sphere` makes the triangle icosphere again (as before 0.15.1); `new_sphere quad=true` makes the quad sphere, which **Parts > Append > Quad Sphere** also adds. Quad Remesh with X symmetry on the quad sphere left a chain of poles and stretched quads along the X = 0 seam (reported on 0.15.1).
+whats_new: **New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.** Quad Remesh with X symmetry on 0.15.1's quad start sphere left poles and stretched quads along the mirror seam. Reported by Fenix.
+changed: **Start sphere** (#212): `new_sphere` makes the classic icosphere again (as before 0.15.1); `new_sphere quad=true` makes the quad sphere, which **Parts > Append > Quad Sphere** also adds. Quad Remesh with X symmetry on the quad sphere left a chain of poles and stretched quads along the X = 0 seam (reported on 0.15.1).
 testers:
   - Any OS: File > New Sphere, then Quad Remesh with X symmetry on: an even all-quad result, no slit along the middle.
 ---
