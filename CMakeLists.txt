@@ -152,6 +152,7 @@ add_library(sculptforge_core STATIC
   src/core/Masking.cpp
   src/core/Cut.cpp
   src/core/MeshBoolean.cpp
+  src/core/PartBlend.cpp
   src/core/PartBoolean.cpp
   src/core/CloseHoles.cpp
   src/core/PolySpan.cpp
@@ -1575,6 +1576,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(visible_surface_only_1440 visible_surface_only --size 1440x900) # Brush > Visible surface only: the row in both setups, on and off
     sculptforge_ui_test(visible_surface_only_2880 visible_surface_only --size 2880x1800)
+    sculptforge_ui_test(blend_across_parts_1440 blend_across_parts --size 1440x900) # Brush > Blend across Parts: the row, a fillet, a merge
+    sculptforge_ui_test(blend_across_parts_2880 blend_across_parts --size 2880x1800)
     sculptforge_ui_test(gizmo_pick_clarity_1440 gizmo_pick_clarity --size 1440x900)
     sculptforge_ui_test(gizmo_pick_clarity_2880 gizmo_pick_clarity --size 2880x1800)
     sculptforge_ui_test(gizmo_symmetry_sides_1440 gizmo_symmetry_sides --size 1440x900) # X symmetry, pivot on the plane: per side

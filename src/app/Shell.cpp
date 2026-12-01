@@ -546,6 +546,11 @@ void App::registerShellActions() {
          "A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth "
          "behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside "
          "the brush. Saved with the preferences, the project and brush files.");
+    flag("draw.blend_parts", "Blend across Parts", nullptr, "Brush", "", &uiPrefs_.blendParts,
+         "Smooth and Dynamic strokes blend the Part you sculpt into the shown Parts it overlaps. With Dynamic on, a stroke "
+         "that starts where another Part crosses this one first merges the two into one Part (the originals are kept, hidden; "
+         "Undo brings them back), so the seam remeshes and smooths away. With Dynamic off, Smooth rounds this Part into the "
+         "other along the seam and keeps them apart. Off at first. Saved with the preferences and the project.");
     flag("draw.contact_facing", "Contact facing", nullptr, "Brush", "", &uiPrefs_.contactFacing,
          "The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall "
          "of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing "

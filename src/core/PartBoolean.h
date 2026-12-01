@@ -45,6 +45,12 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
 // undo step). Returns the status line.
 CommandResult makeBooleanMesh(Document& doc, const BooleanSceneOptions& options);
 
+// Blend across Parts with Dynamic on (core/PartBlend.h): the exact Union of the active Part and those of `others` that
+// cross it, as a new Part named after the active one, made active, the sources hidden (one undo step: "Blend Parts").
+// Refused, with nothing changed, when the active Part has micro detail, layers, hidden faces or a mask (the Union
+// keeps none of them), or none of `others` crosses it; one of `others` with any of them is left out.
+CommandResult blendPartsIntoActive(Document& doc, const std::vector<int>& others);
+
 // part_boolean, boolean_parts, make_boolean_mesh.
 void registerBooleanCommands(CommandRegistry& registry);
 

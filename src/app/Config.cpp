@@ -163,6 +163,7 @@ Json toJson(const UiPrefs& p) {
     j.set("viewFalloff", p.viewFalloff);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
+    j.set("blendParts", p.blendParts);
     j.set("facingAngle", double(p.facingAngle));
     j.set("dyntopoSmoothRemesh", double(p.dyntopoSmoothRemesh));
     j.set("airStrokes", p.airStrokes);
@@ -314,6 +315,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
+    p.blendParts = j["blendParts"].asBool(p.blendParts);
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
     p.dyntopoSmoothRemesh = std::clamp(float(j["dyntopoSmoothRemesh"].asNumber(p.dyntopoSmoothRemesh)), 0.0f, 1.0f);
     p.airStrokes = j["airStrokes"].asBool(p.airStrokes);

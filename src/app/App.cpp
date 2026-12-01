@@ -3177,7 +3177,35 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
     return alongNormalAnchor_ + alongNormalDir_ * s;
 }
 
-void App::beginStroke(float x, float y, const RayHit& hit) {
+void App::blendPartsAtStroke(float x, float y, RayHit& hit) {
+    doc_.sculptor.partBlend = nullptr;
+    if (!uiPrefs_.blendParts || !strokeSculpt_ || doc_.partCount() < 2 || doc_.mesh.micro) return;
+    if (!doc_.sculptor.dyntopo.enabled) {
+        if (strokeBrush_ == BrushType::Smooth) doc_.sculptor.partBlend = partBlendCache_ = partBlendField(doc_, partBlendCache_);
+        return;
+    }
+    // (the brushes Dynamic remeshes under; not with subdivision levels)
+    const BrushType b = strokeBrush_;
+    if (b == BrushType::Move || b == BrushType::Morph || b == BrushType::Cloth || b == BrushType::Tendril || isKelvinletBrush(b) ||
+        !dyntopoBlocker(doc_.mesh).empty())
+        return;
+    const glm::mat4& place = doc_.activePartInfo().transform;
+    const glm::vec3 center = glm::vec3(place * glm::vec4(hit.position, 1.0f));
+    const float scale = std::max({glm::length(glm::vec3(place[0])), glm::length(glm::vec3(place[1])), glm::length(glm::vec3(place[2]))});
+    const float radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()) * scale;
+    const std::vector<int> touched = partsTouching(doc_, center, radius);
+    if (touched.empty()) return;
+    const CommandResult r = blendPartsIntoActive(doc_, touched);
+    status_ = r.message;
+    if (!r.ok) return;
+    clearLods();
+    doc_.syncBvh();
+    RayHit again;
+    if (pick(x, y, again)) hit = again; // (the same surface, now the merged Part's)
+}
+
+void App::beginStroke(float x, float y, const RayHit& pressHit) {
+    RayHit hit = pressHit; // (Blend across Parts may merge the Part first: the stroke then starts on the merged one)
     if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
         status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
         drag_ = Drag::Orbit;
@@ -3208,6 +3236,7 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         const std::string note = doc_.buriedPartNote(&denseId);
         if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
     }
+    blendPartsAtStroke(x, y, hit);
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).
     discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
@@ -3738,6 +3767,7 @@ void App::endStroke() {
     kelvinFinish(); // the rest of a Kelvinlet move (PanelKelvinlet.cpp)
     // (a command can end a Ctrl+click before its release: finishStrokeNow clears the mask click too)
     finishStrokeNow(); // AsyncStroke.cpp
+    doc_.sculptor.partBlend = nullptr; // (Blend across Parts: set again by the next stroke's start)
 }
 
 // ---------------------------------------------------------------------------

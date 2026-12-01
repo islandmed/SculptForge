@@ -40,19 +40,15 @@ BooleanOperand operandOf(const Document& doc, int i, PartBoolean mode, bool ligh
 
 std::string countText(size_t n) { return std::to_string(n) + (n == 1 ? " triangle" : " triangles"); }
 
-// The new Part from `operands` (Parts `sources`), as Make Boolean Mesh and boolean_parts make it.
-CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands, const std::vector<int>& sources,
-                             const BooleanSceneOptions& options, const char* label) {
-    const size_t count = operands.size();
-    Mesh out;
-    std::string error;
-    BooleanInfo info;
-    if (!combineOperands(std::move(operands), options, out, error, &info)) return {false, error};
+// The Boolean's result `out` of `count` Parts (`sources`) as a new Part named `name`, below the last source, made active,
+// the sources hidden: one undo step in its history (undo takes it away and shows the sources again).
+CommandResult addResultPart(Document& doc, Mesh out, size_t count, const std::vector<int>& sources, const char* label,
+                            const std::string& name, const BooleanInfo& info) {
     const int last = *std::max_element(sources.begin(), sources.end());
     const uint32_t returnTo = doc.activePartInfo().id;
     const uint32_t folder = doc.parts[size_t(last)].folder;
     const size_t triangles = out.triangleCount();
-    const int at = doc.addPart(std::move(out), doc.uniquePartName("Boolean"), false, last + 1);
+    const int at = doc.addPart(std::move(out), doc.uniquePartName(name), false, last + 1);
     doc.parts[size_t(at)].folder = folder;
     auto step = std::make_shared<PartStep>();
     step->id = doc.parts[size_t(at)].id;
@@ -73,6 +69,17 @@ CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands
                       countText(triangles);
     msg += info.voxel ? " (voxel: " + info.exactError + ")" : " (exact)";
     return {true, msg};
+}
+
+// The new Part from `operands` (Parts `sources`), as Make Boolean Mesh and boolean_parts make it.
+CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands, const std::vector<int>& sources,
+                             const BooleanSceneOptions& options, const char* label) {
+    const size_t count = operands.size();
+    Mesh out;
+    std::string error;
+    BooleanInfo info;
+    if (!combineOperands(std::move(operands), options, out, error, &info)) return {false, error};
+    return addResultPart(doc, std::move(out), count, sources, label, "Boolean", info);
 }
 
 bool optionsFrom(const Args& a, BooleanSceneOptions& o, std::string& error) {
@@ -170,6 +177,51 @@ CommandResult makeBooleanMesh(Document& doc, const BooleanSceneOptions& options)
     const std::vector<int> sources = booleanPartIndices(doc);
     if (sources.size() < 2) return {false, "Boolean: give at least two shown Parts a Boolean (Add, Subtract or Intersect)"};
     return addBooleanPart(doc, booleanOperands(doc), sources, options, "Make Boolean Mesh");
+}
+
+CommandResult blendPartsIntoActive(Document& doc, const std::vector<int>& others) {
+    const std::string name = doc.activePartInfo().name;
+    // (the Union keeps none of these: refuse rather than drop them unasked)
+    const char* why = doc.mesh.micro                ? "has micro detail"
+                      : !doc.mesh.layers.empty()    ? "has sculpt layers"
+                      : doc.mesh.hasHidden()        ? "has hidden faces"
+                      : doc.mesh.hasMask()          ? "has a mask"
+                                                    : nullptr;
+    if (why) return {false, "Blend across Parts: " + name + " " + why + ", so it isn't merged"};
+    BooleanSceneOptions options;
+    options.voxelFallback = false; // (a remesh of the whole Part at a stroke's start would be a surprise)
+    const BooleanOperand self = operandOf(doc, doc.activePart, PartBoolean::Add, false);
+    std::vector<int> crossing;
+    std::vector<BooleanOperand> operands{self};
+    Mesh out;
+    BooleanInfo info;
+    std::string error;
+    for (int i : others) {
+        const Mesh& m = doc.partMesh(i);
+        if (i == doc.activePart || doc.checkedOut(i) || m.micro || !m.layers.empty() || m.hasHidden() || m.hasMask() ||
+            !m.triangleCount())
+            continue; // (nor one whose mask, layers, hidden faces or micro detail the Union would drop)
+        BooleanOperand other = operandOf(doc, i, PartBoolean::Add, false);
+        Mesh pair;
+        BooleanInfo pairInfo;
+        std::string pairError;
+        if (!combineOperands({self, other}, options, pair, pairError, &pairInfo)) {
+            if (error.empty()) error = pairError;
+            continue;
+        }
+        if (pairInfo.cutTriangles == 0) continue; // (touched, but apart or one inside the other: nothing to blend)
+        crossing.push_back(i);
+        operands.push_back(std::move(other));
+        out = std::move(pair);
+        info = pairInfo;
+    }
+    if (crossing.empty())
+        return {false, "Blend across Parts: " + (error.empty() ? "no Part under the brush crosses " + name : error)};
+    const size_t count = operands.size();
+    if (count > 2 && !combineOperands(std::move(operands), options, out, error, &info)) return {false, "Blend across Parts: " + error};
+    std::vector<int> sources{doc.activePart};
+    sources.insert(sources.end(), crossing.begin(), crossing.end());
+    return addResultPart(doc, std::move(out), count, sources, "Blend Parts", name, info);
 }
 
 void registerBooleanCommands(CommandRegistry& reg) {

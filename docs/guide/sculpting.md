@@ -240,6 +240,24 @@ Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases 
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
 
+### Blend across Parts
+
+**Sculpt > Brush > Blend across Parts** (off at first) lets a Part you appended melt into the one it overlaps: add a
+sphere where an ear goes, then smooth over the join until it reads as one form.
+
+- **With Dynamic on**, a stroke that starts where another shown Part crosses the active one first merges the two into
+  one Part, named after the active one. Dynamic then remeshes across the join, so Smooth (or any brush Dynamic works
+  with) closes the seam. The originals stay in the Parts list, hidden; one Undo after the stroke takes the merge back
+  and shows them again. Parts that only touch, or one inside the other, are not merged, and neither is a Part with a
+  mask, layers, hidden faces or micro detail, which the merge would lose (the status line says why).
+- **With Dynamic off**, Smooth keeps the Parts apart and rounds the active Part into the other along the seam: the
+  crease becomes a curved fillet about half the brush size wide that meets the other Part's surface at a much gentler
+  angle. Within one stroke, going over it again settles on the same fillet; each new stroke rounds it a little further.
+  Only the active Part moves, so sculpt from the Part you want to grow into the other.
+
+In the Classic layout the switch shows with **Show newer menu rows**, or once it is on. It is saved with the
+preferences and the project.
+
 ### Accumulate
 
 **Sculpt > Brush > Accumulate** is each brush's own switch for what a stroke does where it crosses itself or turns

@@ -427,6 +427,10 @@ void App::drawPalette_Brush() {
         ui::HelpAction(*this, "draw.visible_surface");
     }
     if (facingRow && uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
+    if (newerMenuRows() || uiPrefs_.blendParts) { // (a row after 0.15.1: Classic keeps its old rows unless asked)
+        ui::Checkbox("Blend across Parts##draw.blend_parts", &uiPrefs_.blendParts);
+        ui::HelpAction(*this, "draw.blend_parts");
+    }
     if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
         ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
         ui::HelpAction(*this, "draw.accumulate");
