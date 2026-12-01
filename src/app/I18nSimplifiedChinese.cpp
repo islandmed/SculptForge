@@ -5383,6 +5383,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "在视图中任意位置拖动，像 3D 笔一样在空中画出粘土管子：在模型上或模型外都可以。笔压越轻管子越细，对称 X 会画出镜像副本。Alt+拖动仍然移动视图。"},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "每一笔都合并进当前部件，边长均匀并接近该部件自身的边长，适合动态拓扑。"},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "每一笔都从当前部件中挖除：管体位于表面处会切出与半径等深的凹槽，贯穿处则切出通道。绘制时视图会预览切割效果；一次撤销步骤。需要没有细分级别的部件（结果为普通网格）。"},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "每一笔生成一个 Tube 部件，它的点在 Bake 之前都可以编辑。"},
     {"Flat ends (for new tubes, and the active Tube Part).", "平面端部（用于新管子和当前的 Tube 部件）。"},

@@ -5381,6 +5381,8 @@ constexpr Entry kTraditionalChinese[] = {
      "在視圖中任意位置拖曳，像 3D 筆一樣在空中畫出黏土管子：在模型上或模型外都可以。筆壓越輕管子越細，對稱 X 會畫出鏡像副本。Alt+拖曳仍然移動視圖。"},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "每一筆都合併進作用中的部件，邊長均勻並接近該部件本身的邊長，適合動態拓樸。"},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "每一筆都從作用中的部件中挖除：管體位於表面處會切出與半徑等深的凹槽，貫穿處則切出通道。繪製時視圖會預覽切割效果；一次復原步驟。需要沒有細分層級的部件（結果為一般網格）。"},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "每一筆產生一個 Tube 部件，它的點在 Bake 之前都可以編輯。"},
     {"Flat ends (for new tubes, and the active Tube Part).", "平面端部（用於新管子和作用中的 Tube 部件）。"},

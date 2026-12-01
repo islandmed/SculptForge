@@ -1106,6 +1106,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
   set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_TUBE_SUBTRACT_BENCH=1: Tube Subtract on 100k, 1M and 5M triangle spheres (tests/test_tube.cpp).
+  add_test(NAME tube_subtract_bench COMMAND sculptforge_tests --nightly nightly_tube_subtract_bench)
+  set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_DECIMATE_AB=1: decimate() with and without its valence cap (tests/test_decimate_valence.cpp).
   add_test(NAME decimate_valence_ab COMMAND sculptforge_tests --nightly nightly_decimate_valence_cap)
   set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
@@ -1856,6 +1859,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)
+    # Tube Subtract: a stroke carved out of the Part with the Boolean, one undo step, closed result (tests/ui/tube_subtract.sfui).
+    sculptforge_ui_test(tube_subtract_1440 tube_subtract --size 1440x900)
+    sculptforge_ui_test(tube_subtract_2880 tube_subtract --size 2880x1800)
     # #215: dragging and resizing points of a long tube (full mesh over 60,000 triangles), undo, drag again (tests/ui/tube_long_drag.sfui).
     sculptforge_ui_test(tube_long_drag_1440 tube_long_drag --size 1440x900)
     sculptforge_ui_test(tube_long_drag_2880 tube_long_drag --size 2880x1800)

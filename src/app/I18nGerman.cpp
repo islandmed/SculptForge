@@ -6533,6 +6533,11 @@ constexpr Entry kGerman[] = {
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "Jeder Strich fließt in das aktive Teil ein, mit gleichmäßigen Kantenlängen nahe denen des Teils "
      "selbst, bereit für dynamische Topologie."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "Jeder Strich wird aus dem aktiven Teil herausgearbeitet: Wo die Röhre auf der Oberfläche liegt, "
+     "schneidet sie eine Rille so tief wie ihr Radius, und wo sie hindurchgeht, einen Kanal. Die Ansicht "
+     "zeigt während des Zeichnens eine Vorschau des Schnitts; ein Rückgängig-Schritt. Erfordert ein Teil "
+     "ohne Unterteilungsstufen (das Ergebnis ist ein einfaches Mesh)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "Jeder Strich erzeugt ein Röhrenteil, dessen Punkte bis zum Bake bearbeitbar bleiben."},
     {"Flat ends (for new tubes, and the active Tube Part).",

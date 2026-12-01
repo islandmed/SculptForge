@@ -3352,6 +3352,11 @@ constexpr Entry kItalian[] = {
     {"Delete the selected point (the one last dragged, in orange). Alt+click a point does the same.", "Elimina il punto selezionato (l'ultimo trascinato, in arancione). Alt+clic su un punto fa lo stesso."},
     {"Drag anywhere in the view to draw a clay tube in the air, like a 3D pen: on the model or off it. Pen pressure makes it thinner, Symmetry X draws the mirror copy. Alt+drag still moves the view.", "Trascina in qualsiasi punto della vista per disegnare un tubo di argilla nell'aria, come con una penna 3D: sul modello o fuori da esso. La pressione della penna lo rende più sottile, Simmetria X disegna la copia speculare. Alt+trascina sposta comunque la vista."},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.", "Ogni tratto si unisce alla Parte attiva, con lunghezze degli spigoli uniformi e simili a quelle della Parte, pronto per la topologia dinamica."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "Ogni tratto viene scavato nella Parte attiva: dove il tubo poggia sulla superficie incide un solco "
+     "profondo quanto il suo raggio, e dove la attraversa, un canale. La vista mostra l'anteprima del "
+     "taglio mentre disegni; un passaggio di annullamento. Richiede una Parte senza livelli di "
+     "suddivisione (il risultato è una mesh semplice)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.", "Ogni tratto crea una Parte Tube i cui punti rimangono modificabili fino a Bake."},
     {"Flat ends (for new tubes, and the active Tube Part).", "Estremità piatte (per i nuovi tubi e la Parte Tube attiva)."},
     {"How much a light touch of the pen thins the tube. 0: the same thickness all along.", "Quanto un tocco leggero della penna assottiglia il tubo. 0: stesso spessore per tutta la lunghezza."},

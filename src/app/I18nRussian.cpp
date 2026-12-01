@@ -6384,6 +6384,11 @@ constexpr Entry kRussian[] = {
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "Каждый мазок добавляется в активную Часть с равной длиной ребер, близкой к ребрам этой Части, "
      "подготавливая сетку к динамической топологии."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "Каждый мазок вырезается из активной Части: там, где трубка лежит на поверхности, она прорезает "
+     "канавку глубиной в свой радиус, а там, где проходит насквозь, - канал. Вид показывает предпросмотр "
+     "выреза во время рисования; один шаг отмены. Требуется Часть без уровней подразделения (результат - "
+     "обычная сетка)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "Каждый мазок создает Часть Tube, точки которой можно редактировать до выполнения «Запечь»."},
     {"Flat ends (for new tubes, and the active Tube Part).",
