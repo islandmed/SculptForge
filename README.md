@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.1:</strong> arrays, a Morph panel, fly navigation, Tube grooves and your own interface colours, plus many fixes asked for by the community (<a href="https://sculptforge.app/guide/linked-duplicates.md#arrays">how it works</a>)
+  <strong>New in 0.15.2:</strong> new scenes start with the classic sphere again (<a href="https://sculptforge.app/guide/parts.md">how it works</a>)
 </p>
 
 <p align="center">

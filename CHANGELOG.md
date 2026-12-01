@@ -6,6 +6,13 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-01
+
+### Changed
+- **Start sphere** (#212): `new_sphere` makes the classic icosphere again (as before 0.15.1); `new_sphere quad=true`
+  makes the quad sphere, which **Parts > Append > Quad Sphere** also adds. Quad Remesh with X symmetry on the quad
+  sphere left a chain of poles and stretched quads along the X = 0 seam (reported on 0.15.1).
+
 ## [0.15.1] - 2026-12-01
 
 ### Added
