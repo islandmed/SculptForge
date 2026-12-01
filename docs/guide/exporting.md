@@ -14,7 +14,8 @@ application through the Bridge. To keep everything (Parts, layers, mask, vertex 
 
 ## Export formats at a glance
 
-Exports write every **visible** Part. Hidden Parts are left out. Exporting doesn't rename the document
+Exports write every **visible** Part. Hidden Parts are left out (to write just one Part, see
+[Export one Part](#export-one-part)). Exporting doesn't rename the document
 or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the project.
 
 | Format | Where in the app | Keeps | Use it for |
@@ -90,6 +91,14 @@ A part keeps the size it was opened with through every export:
 1. Show the Parts you want to export and hide the others (the eye icon in **Tool > Parts**).
 2. Choose the export in the **File** palette and pick a file name.
 3. The status line confirms the export ("Exported ...").
+
+### Export one Part
+
+Tick **File > Import / Export > Active Part only** (Classic shows it with Show newer menu rows) and the OBJ, STL, GLB, LOD chain, USD, FBX, FBX for Unreal and
+Send to Unreal exports write just the active Part (the one selected in **Tool > Parts**), even if it is hidden, instead
+of every visible Part. The choice is remembered, and **Export size** shows the active Part's size while it is on.
+**Solo** and export work together as before. From a script, add `only_active=true` to any `export_*` command, `save_obj`
+or `export_ply`: `export_fbx path=sword.fbx only_active=true`.
 
 A Part with [subdivision levels](subdivision-levels.md) is exported at the level you are on. To write the base
 cage (or any other level) without stepping to it, use `subdiv_export path=base.obj level=1`.

@@ -889,6 +889,9 @@ constexpr Entry kKorean[] = {
     {"OBJ/PLY in", "OBJ/PLY 단위"},
     {"Part size", "파트 크기"},
     {"Export size", "내보내기 크기"},
+    {"Active Part only", "활성 파트만"},
+    {"Exports write only the active Part (even if it is hidden), not every visible Part.",
+     "내보내기는 보이는 모든 파트가 아니라 활성 파트만 (숨겨져 있어도) 저장합니다."},
     {"The unit sizes show in: the brush size, the Part size in Tool and the export size in File. SculptForge works in metres; this only changes how sizes read.", "단위 크기가 표시되는 위치: 브러시 크기, 도구의 파트 크기, 파일의 내보내기 크기입니다. SculptForge는 미터 단위로 작동하며, 이는 크기를 읽는 방식만 변경합니다."},
     {"OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so a part keeps its size. STL is always millimetres.", "OBJ 및 PLY 파일에는 단위가 없습니다. 해당 수치는 이 단위(대부분의 3D 프린팅 파일은 mm, Blender 및 게임 도구는 m)로 읽히며, OBJ 또는 PLY를 "
      "내보낼 때는 열었을 때의 단위로 다시 기록되므로 파트 크기가 유지됩니다. STL은 항상 밀리미터입니다."},

@@ -3962,16 +3962,17 @@ void App::processPendingFiles() {
         switch (f.action) {
         case FileAction::OpenObj: openPath(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
-        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}}); break;
-        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}}); break;
+        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
+        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportLods:
-            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)}});
+            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)},
+                                       {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         case FileAction::SaveBrush: runCommand("brush_save", {{"path", f.path}}); break;
         case FileAction::LoadBrush: installBrushFile(f.path); break;
-        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}}); break;
+        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::SaveSplats: runCommand("splat_save", {{"path", f.path}}); break;
-        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}}); break; // one model per Part, no LODs
+        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break; // one model per Part, no LODs
         case FileAction::ExportUnreal: {
             auto p = std::filesystem::path(std::u8string(f.path.begin(), f.path.end()));
             auto folder = p.parent_path().u8string();
@@ -3980,7 +3981,8 @@ void App::processPendingFiles() {
                                          {"name", std::string(stem.begin(), stem.end())},
                                          {"height_cm", double(unrealHeightCm_)},
                                          {"lods", double(lodLevels_)},
-                                         {"ratio", double(lodRatio_)}});
+                                         {"ratio", double(lodRatio_)},
+                                         {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         }
         case FileAction::SaveProject: saveProjectTo(f.path); break;
@@ -4449,6 +4451,7 @@ void App::sendToUnreal() {
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;
     o.ratio = lodRatio_;
+    o.activeOnly = uiPrefs_.exportActivePartOnly;
     o.folder = (std::filesystem::temp_directory_path() / "sculptforge_unreal").string();
     UnrealExportResult r;
     std::string err;

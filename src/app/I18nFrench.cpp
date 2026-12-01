@@ -941,6 +941,9 @@ constexpr Entry kFrench[] = {
     {"OBJ/PLY in", "OBJ/PLY en"},
     {"Part size", "Taille de la pièce"},
     {"Export size", "Taille d'exportation"},
+    {"Active Part only", "Pièce active seulement"},
+    {"Exports write only the active Part (even if it is hidden), not every visible Part.",
+     "Les exportations n'écrivent que la Pièce active (même masquée), pas toutes les Pièces visibles."},
     {"The unit sizes show in: the brush size, the Part size in Tool and the export size in File. SculptForge works in metres; this only changes how sizes read.", "Les tailles d'unités s'affichent dans: la taille du pinceau, la taille de la Pièce dans Outil "
      "et la taille d'exportation dans Fichier. SculptForge fonctionne en mètres; cela modifie "
      "uniquement la lecture des tailles."},
