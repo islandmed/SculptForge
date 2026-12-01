@@ -11,6 +11,7 @@
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
 #include "app/OrientationWidget.h"
+#include "app/ScreencastKeys.h"
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
@@ -227,7 +228,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -2509,6 +2510,12 @@ private:
     PrimitiveSpec primEdit_;
     uint64_t primEditKey_ = ~uint64_t(0);
     void drawPrimitiveSection();
+    // Array (core/PartArray.h): the sliders edit this copy of the active Part's array. While one is held the Part shows
+    // it as it moves (arrayLive_, outside undo); let go, part_array records it as one step from arrayBefore_.
+    ArraySpec arrayEdit_, arrayBefore_;
+    bool arrayLive_ = false;
+    void drawArraySection(); // the Parts panel's Array rows (PanelParts.cpp)
+    Args arrayArgs(const ArraySpec& s) const; // as part_array's arguments
     // Community brushes window (PanelBrushGallery.cpp): browse, search and install shared brushes.
     void drawBrushGallery(); // also finishes background downloads while the window is closed
     void refreshBrushGallery();
@@ -3441,6 +3448,11 @@ private:
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
     void drawViewportToast();
+    // Draw > Camera > Screencast keys (ScreencastKeys.cpp): every input event goes through screencastEvent (before the UI sees
+    // it), drawScreencastKeys stacks what is pressed in the canvas corner.
+    void screencastEvent(const SDL_Event& e);
+    void drawScreencastKeys();
+    ScreencastKeys screencast_;
     std::string viewportToast_;
     double viewportToastUntil_ = 0.0;
     bool cleanViewJob_ = false; // a job ran in Clean view last frame (drawViewportToast)
