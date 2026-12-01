@@ -54,6 +54,14 @@ bool LocalSurface::closest(const glm::vec3& p, float maxDistance, glm::vec3& out
     return true;
 }
 
+bool LocalSurface::along(const glm::vec3& p, const glm::vec3& dir, float reach, glm::vec3& out) const {
+    if (bvh_.empty()) return false;
+    SurfaceHit hit;
+    if (!bvh_.raycast(p + dir * reach, -dir, 2.0f * reach, hit)) return false;
+    out = hit.position;
+    return true;
+}
+
 std::shared_ptr<const SelectionSet> relaxShapeSet(const Mesh& mesh) {
     const SelectionSetList* list = mesh.selectionSets.get();
     const int i = list ? list->find(kRelaxShapeName) : -1;

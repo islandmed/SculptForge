@@ -278,12 +278,7 @@ Sharp sharpVertices(Mesh m) {
     for (const glm::uvec3& f : m.triangles) {
         const glm::vec3 a = m.positions[f.x], b = m.positions[f.y], c = m.positions[f.z];
         const glm::vec3 centre = (a + b + c) / 3.0f;
-        if (inRegion(centre) && glm::dot(glm::cross(b - a, c - a), centre) < 0.0f) {
-            if (++s.flipped <= 5) // (diagnostic)
-                std::printf("  turned over: centre (%.3f %.3f %.3f), heights %.4f %.4f %.4f, edges %.4f %.4f %.4f, normal dot radial %.3f\n", double(centre.x), double(centre.y), double(centre.z),
-                            double(glm::length(a) - 1), double(glm::length(b) - 1), double(glm::length(c) - 1), double(glm::distance(a, b)), double(glm::distance(b, c)),
-                            double(glm::distance(c, a)), double(glm::dot(glm::normalize(glm::cross(b - a, c - a)), glm::normalize(centre))));
-        }
+        if (inRegion(centre) && glm::dot(glm::cross(b - a, c - a), centre) < 0.0f) ++s.flipped;
     }
     for (uint32_t v = 0; v < m.vertexCount(); ++v) {
         if (!inRegion(m.positions[v])) continue;

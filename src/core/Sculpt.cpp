@@ -1925,7 +1925,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // Slide toward the middle of the neighbours along the surface (the step with its normal part removed), then back onto the
             // surface the stroke found, or the stored shape's: the spacing evens out and the shape stays. The slide is capped at
             // the brush's strength; the snap is whole against the stroke's own surface (where it only undoes the slide's curvature),
-            // and as strong as the brush against a stored shape, so the stroke draws the vertices onto it as it passes.
+            // and gradual against a stored shape, so the stroke draws the vertices onto it as it passes.
             auto ring = mesh.polygonNeighbors(v);
             if (ring.empty() || nrm[v] == glm::vec3(0.0f)) break;
             glm::vec3 avg(0.0f), ringNormal(0.0f);
@@ -1936,29 +1936,21 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             const float k = std::min(1.0f, s * f);
             const glm::vec3 slide = projectOnPlane(avg - x, nrm[v]) * (k * relaxFreedom(minDot)); // (not off a crease)
             glm::vec3 on;
-            const float reach = relaxToStored_ ? 1e18f : 2.0f * r;
-            // (Against a stored shape the nearest point of a groove's far wall is a jump: each vertex finds its own, neighbours land on
-            // different walls and the surface shreds. Only the stored triangles that face the way the vertex does count, and the pull
-            // is a fifth of an edge at most per dab: the surface goes back gradually, together.)
-            // (the direction is the dab's own, one for every vertex of it: pulled along each vertex's normal the flanks of a bump
-            // crowd together at the groove under it and fold, and a vertex left standing has a garbage normal of its own. The ring normal
-            // stands in where the dab has none.)
-            const float rl = glm::length(ringNormal);
-            const glm::vec3 dir = glm::length(areaNormal) > 1e-12f ? glm::normalize(areaNormal) : rl > 1e-12f ? ringNormal / rl : glm::normalize(nrm[v]);
-            const FacingFilter facing{dir, 0.3f};
-            // (a vertex no stored triangle faces, a bump's steep flank, still goes back: left behind it would stand as a needle)
-            if (!relaxSurface_.closest(x + slide, reach, on, relaxToStored_ ? &facing : nullptr) &&
-                !(relaxToStored_ && relaxSurface_.closest(x + slide, reach, on))) {
-                break; // (no surface within reach: no move)
-            }
             if (relaxToStored_) {
-                // (the height only: the slide is the sideways part, and a sideways pull toward the nearest point is what lets neighbours
-                // cross each other and fold)
+                // The stored shape: the height only, along the dab's one direction (the slide is the sideways part). The direction is the
+                // dab's own, not each vertex's normal: pulled along their own normals the flanks of a bump crowd together at the groove
+                // under it, and a vertex left standing has a garbage normal. By a ray, not the nearest point, which on a steep wall is
+                // sideways as well: its vertical share lands the vertex below the wall and turns the triangles above it over. A third of an
+                // edge at most a dab, so the surface goes back gradually, all together.
+                const float rl = glm::length(ringNormal);
+                const glm::vec3 dir = glm::length(areaNormal) > 1e-12f ? glm::normalize(areaNormal) : rl > 1e-12f ? ringNormal / rl : glm::normalize(nrm[v]);
+                if (!relaxSurface_.along(x + slide, dir, r, on)) break; // (no stored surface within the brush's reach: no pull)
                 glm::vec3 pull = dir * glm::dot(on - (x + slide), dir);
-                const float len = glm::length(pull), cap = 0.2f * edge;
+                const float len = glm::length(pull), cap = 0.3f * edge;
                 if (len > cap && len > 0.0f) pull *= cap / len;
                 d = slide + pull * k;
             } else {
+                if (!relaxSurface_.closest(x + slide, 2.0f * r, on)) break; // (no surface within reach: no move)
                 d = on - x;
             }
             break;

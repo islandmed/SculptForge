@@ -36,6 +36,9 @@ public:
     // The closest point of the surface within `maxDistance` of `p`; false when none.
     // `facing` (optional): only triangles that face the way it says count (the far wall of a groove does not).
     bool closest(const glm::vec3& p, float maxDistance, glm::vec3& out, const FacingFilter* facing = nullptr) const;
+    // Where the line through `p` along `dir` meets the surface within `reach` either way: the height a vertex is off it. (Not the
+    // closest point: on a steep wall that is sideways as well, and a vertex pulled by its vertical share alone lands below the wall.)
+    bool along(const glm::vec3& p, const glm::vec3& dir, float reach, glm::vec3& out) const;
     bool empty() const { return bvh_.empty(); }
     size_t triangles() const { return count_; }
 

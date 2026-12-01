@@ -270,20 +270,19 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
                             if (reference.closestPoint(P[j], 1e18f, hit)) Q[j] = P[j] + (hit.position - P[j]) * k[j]; // (a partly masked vertex goes back partly, as it moved)
                             continue;
                         }
-                        // Against a stored shape: only the stored triangles facing the way the vertex does, and half an edge at most a pass
-                        // (the nearest point of a groove's far wall is a jump that shreds the surface; the brush does the same).
+                        // Against a stored shape: the height only, along the neighbours' normal (a needle's own is garbage), by a ray, not the nearest
+                        // point (on a steep wall that is sideways as well, and a vertex pulled by its vertical share lands below the wall), a third
+                        // of an edge at most a pass: the surface goes back gradually, together.
                         const IndexRing ring = m.polygonNeighbors(uint32_t(j));
                         vec3 dir(0.0f);
-                        for (uint32_t n : ring) dir += N[n]; // (the neighbours' normal: a needle's own is garbage)
+                        float edge = 0.0f;
+                        for (uint32_t n : ring) dir += N[n], edge += glm::distance(P[n], P[j]);
+                        edge /= float(std::max<size_t>(ring.size(), 1));
                         const float dl = glm::length(dir);
                         dir = dl > 1e-12f ? dir / dl : N[j];
-                        const FacingFilter facing{dir, 0.3f};
-                        if (!reference.closestPoint(P[j], 1e18f, hit, &facing) && !reference.closestPoint(P[j], 1e18f, hit)) continue; // (none facing: the nearest, not a needle left behind)
-                        vec3 pull = dir * glm::dot(hit.position - P[j], dir); // (the height only: the slide is the sideways part)
-                        float edge = 0.0f;
-                        for (uint32_t n : ring) edge += glm::distance(P[n], P[j]);
-                        edge /= float(std::max<size_t>(ring.size(), 1));
-                        const float len = glm::length(pull), cap = 0.5f * edge;
+                        if (!reference.raycast(P[j] + dir * (8.0f * edge), -dir, 16.0f * edge, hit)) continue;
+                        vec3 pull = dir * glm::dot(hit.position - P[j], dir);
+                        const float len = glm::length(pull), cap = 0.3f * edge;
                         if (len > cap && len > 0.0f) pull *= cap / len;
                         Q[j] = P[j] + pull * (lambda * k[j]);
                     }
