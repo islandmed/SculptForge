@@ -11,7 +11,7 @@ image's Python 3.9, and branch T0 runs a newer one: 0.15.0 stage failed on `str 
 the def runs, not a syntax error, so compiling the file for 3.9 does not see it either). This reads each file's syntax tree
 (stdlib only, about a second for the whole repo) and refuses, with file:line and why:
   1. syntax newer than 3.9 (ast.parse feature_version 3.9: match, except*, ...);
-  2. `X | Y` in an annotation Python evaluates (a def's arguments and return, a class or module level `x: T = v`) in a file
+  2. `X | Y` in an isinstance / issubclass type argument; `X | Y` in an annotation Python evaluates (a def's arguments and return, a class or module level `x: T = v`) in a file
      without `from __future__ import annotations`; and `X | None` / `None | X` anywhere (a union written as a value);
   3. a few library names newer than 3.9: a short DENYLIST of known traps, not a compatibility proof (a name it does not list passes) (tomllib, itertools.pairwise, zip(strict=), dataclass(slots=/kw_only=), StrEnum,
      typing.Self / TypeAlias / ParamSpec / ..., datetime.UTC, int.bit_count).
@@ -136,6 +136,8 @@ def check_source(src, name):
         elif isinstance(n, ast.Call):
             f = n.func
             fn = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+            if fn in ("isinstance", "issubclass") and len(n.args) > 1 and any(is_union(m) for m in ast.walk(n.args[1])):
+                bad.append((n.lineno, "%s(x, A | B) is Python 3.10+: pass a tuple (A, B)" % fn))
             for k in n.keywords:
                 v = NEW_KWARGS.get((fn, k.arg))
                 if v:
@@ -191,6 +193,8 @@ def self_test():
         ("def f():\n    def g(a: int | None = None): pass\n", 1),  # a nested def's annotations run when f is called  # a local annotation is never evaluated
         ("import typing\nx: typing.Optional[int] = None\ndef g(a: list[int] | None = None): pass\n", 1),
         ("isinstance(x, int | None)\n", 1),
+        ("isinstance(x, int | str)\n", 1),
+        ("isinstance(x, (int, str))\nprint(1 | 2)\n", 0),
         ("match x:\n    case 1: pass\n", 1),
         ("import tomllib\n", 1),
         ("from typing import Self\n", 1),
