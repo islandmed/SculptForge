@@ -7519,6 +7519,20 @@ constexpr Entry kRussian[] = {
      "Пропускание"},
     {"Transmission %.2f",
      "Пропускание %.2f"},
+    {"Choose OBJ...",
+     "Выбрать OBJ..."},
+    {"Use active Part",
+     "Использовать активную Часть"},
+    {"View Figure: a skull, made in SculptForge.",
+     "View Figure: череп, созданный в SculptForge."},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "View Figure: выбрать файл .obj для показа в углу (упрощён до нескольких тысяч треугольников)."},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "View Figure: показать уменьшенную копию активной Части в углу (упрощена, сама Часть не изменяется)."},
+    {"View Figure: the shaded head (the default).",
+     "View Figure: голова с затенением (по умолчанию)."},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "View Figure: ваша собственная модель, выбранная последней через «Использовать активную Часть» или «Выбрать OBJ» (активная Часть, если модель ещё не выбрана)."},
 };
 
 } // namespace

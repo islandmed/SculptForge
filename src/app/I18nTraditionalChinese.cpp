@@ -6307,6 +6307,20 @@ constexpr Entry kTraditionalChinese[] = {
      "以最少點數構建的平滑曲線：僅保留能維持在當前線條半徑一半以內的最少點數。包含多個點的折線（來自邊或逐點點擊產生）將轉為便於編輯的平滑曲線。使用復原即可還原點。"},
     {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
      "顯示或隱藏 Micro 細節：關閉時繪製其下的表面，在大型層級上更快。Micro 層級隱藏時，無法在其上落筆；層級本身會保留。"},
+    {"Choose OBJ...",
+     "選擇 OBJ..."},
+    {"Use active Part",
+     "使用作用中部件"},
+    {"View Figure: a skull, made in SculptForge.",
+     "視圖人偶：在 SculptForge 中製作的頭骨。"},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "視圖人偶：選擇一個 .obj 檔案顯示於角落（減面為少量三角形）。"},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "視圖人偶：在角落顯示作用中部件的縮小副本（已減面，不會更動原部件）。"},
+    {"View Figure: the shaded head (the default).",
+     "視圖人偶：著色頭像（預設）。"},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "視圖人偶：你自己的模型，即上次透過「使用作用中部件」或「選擇 OBJ」所選的模型（尚未選擇時為作用中部件）。"},
 };
 
 } // namespace

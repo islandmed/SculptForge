@@ -7523,6 +7523,20 @@ constexpr Entry kJapanese[] = {
      "必要最小限のポイント数によるスムーズなカーブ：現在のラインから半径の半分以内に収まる最小限のポイントを保持します。多くのポイントで構成されたポリライン（エッジ由来、またはクリックして配置したもの）が編集しやすい滑らかなカーブに変換されます。元に戻すでポイントを復元できます。"},
     {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
      "マイクロディテールの表示/非表示：オフにすると下のサーフェスを描画し、大きなレベルでは高速になります。非表示の間はマイクロレベル上のストロークは待機し、レベル自体は保持されます。"},
+    {"Choose OBJ...",
+     "OBJを選択..."},
+    {"Use active Part",
+     "アクティブなパーツを使用"},
+    {"View Figure: a skull, made in SculptForge.",
+     "ビューフィギュア: SculptForgeで作成した頭蓋骨。"},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "ビューフィギュア: 角に表示する.objファイルを選択（数千個の三角形にデシメート）。"},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "ビューフィギュア: アクティブなパーツの小さなコピーを角に表示（デシメート済み、パーツ自体は変更されません）。"},
+    {"View Figure: the shaded head (the default).",
+     "ビューフィギュア: シェーディングされた頭部（デフォルト）。"},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "ビューフィギュア: 独自のモデル。「アクティブなパーツを使用」または「OBJを選択」で最後に選んだもの（未選択時はアクティブなパーツ）。"},
 };
 
 } // namespace

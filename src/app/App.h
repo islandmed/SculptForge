@@ -33,6 +33,7 @@
 #include "core/BrushSets.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
+#include "core/ViewFigure.h"
 #include "core/CommandParse.h"
 #include "core/Image.h"
 #include "link/AiLinkSession.h"
@@ -227,7 +228,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -3095,6 +3096,16 @@ private:
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
     void drawViewFigure();
+    // The figure's shape (core/ViewFigure.h): the head, the skull or the user's model, built when first drawn. The model
+    // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
+    const Mesh& viewFigureMesh();
+    void setViewFigure(ViewFigureKind kind);
+    void setViewFigureFromMesh(const Mesh& source); // fits `source` as the model figure and switches to it
+    bool viewFigureModelSaved() const;
+    std::string viewFigureFile() const;
+    void chooseViewFigureFile(); // Choose OBJ...: a file dialog (FileAction::ViewFigure)
+    Mesh viewFigureMesh_;
+    int viewFigureBuilt_ = -1;   // the kind viewFigureMesh_ holds, -1 = none yet
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).
     bool orientationWidgetOn() const; // the corner shows the widget (not the axes): the preference, else by layout

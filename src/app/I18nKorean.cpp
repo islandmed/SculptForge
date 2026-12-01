@@ -6662,6 +6662,20 @@ constexpr Entry kKorean[] = {
      "투과"},
     {"Transmission %.2f",
      "투과 %.2f"},
+    {"Choose OBJ...",
+     "OBJ 선택..."},
+    {"Use active Part",
+     "활성 파트 사용"},
+    {"View Figure: a skull, made in SculptForge.",
+     "뷰 피규어: SculptForge에서 만든 두개골."},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "뷰 피규어: 구석에 표시할 .obj 파일 선택(삼각형 수천 개로 단순화)."},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "뷰 피규어: 구석에 활성 파트의 작은 사본 표시(단순화됨, 파트 자체는 변경되지 않음)."},
+    {"View Figure: the shaded head (the default).",
+     "뷰 피규어: 음영 처리된 머리(기본값)."},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "뷰 피규어: 사용자 모델로, '활성 파트 사용' 또는 'OBJ 선택'으로 마지막에 고른 모델(아직 선택하지 않은 경우 활성 파트)."},
 };
 
 } // namespace

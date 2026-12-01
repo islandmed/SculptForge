@@ -1979,6 +1979,15 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
+    // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
+    if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
+    if (name == "view_figure_reach") {
+        float reach = 0.0f;
+        for (const glm::vec3& p : app_.viewFigureMesh().positions) reach = std::max(reach, glm::length(p));
+        return double(reach);
+    }
     // Draw > Camera > Corner gizmo (CornerGizmo.cpp): the widget shows (the preference, else by layout); what the corner
     // shows (0 hidden, 1 the axes, 2 the orientation widget); which corner and where the disc is; the dot under the
     // pointer; an eased camera turn running.

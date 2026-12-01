@@ -7646,6 +7646,20 @@ constexpr Entry kGerman[] = {
      "Transmission"},
     {"Transmission %.2f",
      "Transmission %.2f"},
+    {"Choose OBJ...",
+     "OBJ wählen..."},
+    {"Use active Part",
+     "Aktives Teil verwenden"},
+    {"View Figure: a skull, made in SculptForge.",
+     "Ansichtsfigur: ein Schädel, erstellt in SculptForge."},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "Ansichtsfigur: eine .obj-Datei für die Anzeige in der Ecke wählen (auf wenige tausend Dreiecke dezimiert)."},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "Ansichtsfigur: eine kleine Kopie des aktiven Teils in der Ecke anzeigen (dezimiert, das Teil selbst bleibt unverändert)."},
+    {"View Figure: the shaded head (the default).",
+     "Ansichtsfigur: der schattierte Kopf (Standard)."},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "Ansichtsfigur: Ihr eigenes Modell, das zuletzt mit Aktives Teil verwenden oder OBJ wählen gewählt wurde (das aktive Teil, solange noch keines gewählt wurde)."},
 };
 
 } // namespace

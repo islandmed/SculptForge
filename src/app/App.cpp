@@ -63,6 +63,7 @@
 #include "core/BrushLibrary.h"
 #include "core/Benchmark.h"
 #include "core/Decimate.h"
+#include "io/ObjIO.h"
 #include "core/ImageTo3D.h"
 #include "core/Project.h"
 #include "core/Script.h"
@@ -3791,7 +3792,7 @@ void App::queueFile(FileAction action, std::string path) {
     aiLinkPicked(path); // the user chose it: a connected AI tool may use it without asking (PanelAiLink.cpp)
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
-        action != FileAction::InsertSet &&
+        action != FileAction::InsertSet && action != FileAction::ViewFigure &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -3974,6 +3975,13 @@ void App::processPendingFiles() {
                       ": drag on the model to place it. Esc or a brush stops.";
             break;
         case FileAction::InsertSet: chooseInsertSet(f.path); break; // Insert on the model > Set (PanelParts.cpp)
+        case FileAction::ViewFigure: { // Draw > Camera > View Figure > Choose OBJ...
+            Mesh picked;
+            std::string error;
+            if (loadObj(f.path, picked, error)) setViewFigureFromMesh(picked);
+            else status_ = "View Figure: " + (error.empty() ? std::string("that file could not be read") : error);
+            break;
+        }
         case FileAction::Count: break;
         }
     }
@@ -5627,12 +5635,69 @@ void App::drawAxisGizmo() {
     if (lockAxis >= 0) drawNavLockBadge(dl, c, discR, lockAxis, light);
 }
 
+std::string App::viewFigureFile() const { return configDir_.empty() ? std::string() : configDir_ + "view_figure.obj"; }
+
+bool App::viewFigureModelSaved() const {
+    const std::string f = viewFigureFile();
+    std::error_code ec;
+    return !f.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(f.begin(), f.end())), ec);
+}
+
+const Mesh& App::viewFigureMesh() {
+    // Built once per choice. A model that can't be read any more (its file was deleted) falls back to the head.
+    const int kind = uiPrefs_.viewFigureKind;
+    if (viewFigureBuilt_ != kind) {
+        Mesh m;
+        if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
+        else if (kind == int(ViewFigureKind::Model)) {
+            std::string error;
+            Mesh loaded;
+            if (loadObj(viewFigureFile(), loaded, error)) m = makeViewFigureFromMesh(loaded);
+        }
+        if (m.triangles.empty()) {
+            m = makeBenchHead(3000);
+        }
+        viewFigureMesh_ = std::move(m);
+        viewFigureBuilt_ = kind;
+    }
+    return viewFigureMesh_;
+}
+
+void App::setViewFigure(ViewFigureKind kind) {
+    uiPrefs_.viewFigureKind = int(kind);
+    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+}
+
+void App::setViewFigureFromMesh(const Mesh& source) {
+    // Fit it, keep the small copy in the user folder (the prefs name only the kind), then switch to it.
+    Mesh fit = makeViewFigureFromMesh(source);
+    if (fit.triangles.empty()) {
+        status_ = "View Figure: that model has no triangles to show";
+        return;
+    }
+    std::string error;
+    const std::string file = viewFigureFile();
+    if (file.empty() || !saveObj(file, fit, error)) {
+        status_ = "View Figure: the model could not be kept (" + (error.empty() ? std::string("no user folder") : error) + ")";
+        return;
+    }
+    viewFigureMesh_ = std::move(fit);
+    uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
+    viewFigureBuilt_ = uiPrefs_.viewFigureKind;
+    uiPrefs_.showViewFigure = true;
+}
+
+void App::chooseViewFigureFile() {
+    static const SDL_DialogFileFilter kObjFilters[] = {{"OBJ models", "obj"}, {"All files", "*"}};
+    sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::ViewFigure)], window_, kObjFilters, 2, nullptr, false);
+}
+
 void App::drawViewFigure() {
-    // A low-resolution copy of the benchmark's procedural head (our own formula, core/Benchmark.cpp), turned with
-    // the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
+    // A low-resolution figure (the benchmark's procedural head, our own formula, core/Benchmark.cpp, or the skull or
+    // the user's model: viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
     // click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
-    static const Mesh head = makeBenchHead(3000);
     static std::vector<std::pair<float, uint32_t>> order;
+    const Mesh& head = viewFigureMesh();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();

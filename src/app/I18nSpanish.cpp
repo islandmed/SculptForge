@@ -6799,6 +6799,20 @@ constexpr Entry kSpanish[] = {
      "Una curva suave con tan pocos puntos como necesita: conserva los mínimos puntos que se mantienen a medio radio de la línea actual. Una polilínea de muchos puntos (desde aristas o colocada punto por punto) se convierte en una curva suave fácil de editar. Deshacer recupera los puntos."},
     {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
      "Muestra u oculta el detalle micro: apagado dibuja la superficie que hay debajo, más rápido en un nivel grande. Los trazos sobre un nivel micro esperan mientras está oculto; el nivel se conserva."},
+    {"Choose OBJ...",
+     "Elegir OBJ..."},
+    {"Use active Part",
+     "Usar Pieza activa"},
+    {"View Figure: a skull, made in SculptForge.",
+     "Figura de vista: un cráneo, hecho en SculptForge."},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "Figura de vista: elige un archivo .obj para mostrar en la esquina (diezmado a unos miles de triángulos)."},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "Figura de vista: muestra una pequeña copia de la Pieza activa en la esquina (diezmada, la Pieza en sí no se modifica)."},
+    {"View Figure: the shaded head (the default).",
+     "Figura de vista: la cabeza sombreada (predeterminada)."},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "Figura de vista: tu propio modelo, el último que elegiste con Usar Pieza activa o Elegir OBJ (la Pieza activa si aún no has elegido ninguno)."},
 };
 
 } // namespace

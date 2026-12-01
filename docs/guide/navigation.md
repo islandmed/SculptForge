@@ -65,7 +65,10 @@ the preferences.
 UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**, off until you turn it on)
 adds a small shaded head in the corner that turns with the camera, so you can tell front from back at a glance.
 Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
-axes.
+axes. Under it, **Head**, **Skull** and **Model** choose what the figure is: the head (the default), a skull built into
+SculptForge, or a model of your own. **Use active Part** makes a small copy of the active Part the figure, and **Choose
+OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
+is not changed, and the choice is kept in the preferences.
 
 Navigation starts only on the canvas. A drag that begins on a shelf, a tray or a palette never moves the
 camera.

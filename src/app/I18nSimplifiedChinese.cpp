@@ -6309,6 +6309,20 @@ constexpr Entry kSimplifiedChinese[] = {
      "生成尽量少点的平滑曲线：仅保留与当前线条偏离在半个半径以内的最少点数。由多个点构成的折线（来自边或逐点点击创建）将转变为易于编辑的平滑曲线。撤销可恢复原有控制点。"},
     {"Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.",
      "显示或隐藏 Micro 细节：关闭时绘制其下的表面，在大型层级上更快。Micro 层级隐藏时，无法在其上落笔；层级本身会保留。"},
+    {"Choose OBJ...",
+     "选择 OBJ..."},
+    {"Use active Part",
+     "使用活动部件"},
+    {"View Figure: a skull, made in SculptForge.",
+     "视图人偶：在 SculptForge 中制作的头骨。"},
+    {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+     "视图人偶：选择一个 .obj 文件显示在角落（减面为少量三角形）。"},
+    {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+     "视图人偶：在角落显示活动部件的缩小副本（已减面，不会改动原部件）。"},
+    {"View Figure: the shaded head (the default).",
+     "视图人偶：着色头像（默认）。"},
+    {"View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when you have not picked one yet).",
+     "视图人偶：你自己的模型，即上次通过“使用活动部件”或“选择 OBJ”所选的模型（尚未选择时为活动部件）。"},
 };
 
 } // namespace
