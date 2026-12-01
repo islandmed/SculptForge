@@ -98,6 +98,7 @@ The recipe adds its Fill layers on top of your layers, turning on the material c
 </li>
 </ol>
 <p>Every layer of the recipe stays editable, and <strong>Undo</strong> removes the whole recipe in one step.</p>
+<p>Four more recipes set the Part&#x27;s own look instead of Fill layers, so they need no texture: <strong>Clear Glass</strong>, <strong>Water</strong>, <strong>Diamond</strong> and <strong>Frosted Glass</strong> (<a href="parts.html#glass-water-and-diamond">Glass, water and diamond</a>). They are also in <span class="path"><span>Render</span><i>&#8250;</i><span>Materials</span><i>&#8250;</i><span>This Part</span><i>&#8250;</i><span>Glass recipe</span></span>. Undo takes the look back in one step.</p>
 <h2 id="make-a-fill-layer">Make a Fill layer<a class="anchor" href="#make-a-fill-layer" aria-label="Link to this section">#</a></h2>
 <p><strong>+ Fill Layer</strong> adds a Fill layer in the current colour, covering everything. With it active, the panel shows:</p>
 <ul>
@@ -124,6 +125,7 @@ The recipe adds its Fill layers on top of your layers, turning on the material c
 <p>To bake maps as image files for other programs, use <span class="path"><span>Tool</span><i>&#8250;</i><span>Bake</span></span> (<a href="baking.html">Baking</a>): it also bakes from a Part&#x27;s top subdivision level onto its lowest, and to UDIM tiles.</p>
 <h2 id="save-your-own-recipe">Save your own recipe<a class="anchor" href="#save-your-own-recipe" aria-label="Link to this section">#</a></h2>
 <p>A recipe is a small text file (<code>.sfmaterial</code>) listing the Fill layers, their materials and masks. Save the active Part&#x27;s Fill layers with <code>material_recipe action=save name=&quot;My Rust&quot; path=my_rust.sfmaterial</code> and lay it on another Part with <code>material_recipe path=my_rust.sfmaterial</code>. The built-in recipes are files of the same kind in the source code&#x27;s <code>assets/materials</code> folder.</p>
+<p>A glass Part saves its look too: the file is then version 2 of the format, with a <code>material</code> object (<code>transmission</code>, <code>ior</code>, <code>tint</code>, <code>thickness_scale</code>, <code>roughness</code>) beside the layers, or alone when the Part has no texture. Version 1 files (Fill layers only) are unchanged, and older versions of SculptForge say a version 2 file is from a newer SculptForge rather than guessing at it.</p>
 <h2 id="projects">Projects<a class="anchor" href="#projects" aria-label="Link to this section">#</a></h2>
 <p>Fill layers are saved with the project (format 7): their settings and painted masks, and their last result, so older versions open the project with the layers showing as ordinary paint layers. Mesh Maps are not saved; they are baked again when a Fill layer needs them.</p>
 <h2 id="commands">Commands<a class="anchor" href="#commands" aria-label="Link to this section">#</a></h2>
