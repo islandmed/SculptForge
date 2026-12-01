@@ -97,7 +97,7 @@ bool releaseKey(uint8_t key[32]) { return update::parseHexKey(update::kUpdatePub
 // Whether this app carries a developer's team identifier (a Developer ID build). Today's Mac builds are ad-hoc signed:
 // false, and the banner's help never claims "the same developer" (cto 11-24: honest wording). Read once.
 bool runningAppHasTeam() {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
     static const bool has = [] {
         std::string id, team;
         return update::runningCodeIdentity(id, team) && !team.empty();
@@ -335,7 +335,7 @@ bool App::installSelfUpdate(bool relaunch, std::string& error) {
             if (!update::installAppImage(install, *selfUpdate_, selfUpdateVersion_, appFullVersion(), updateNotePath(), error))
                 return false;
         } else {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
             update::MacTools tools;
             tools.run = runTool;
             tools.signature = update::macBundleSignature;

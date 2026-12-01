@@ -8,6 +8,8 @@
 // A fake ffmpeg (tests/tools/fake_ffmpeg.cpp) plays each failure; the real one, when installed, the odd sizes.
 #include "TestHarness.h"
 
+#ifndef SF_IOS // (the iPad starts no other programs: no ffmpeg, no fake one)
+
 #include "ai/VideoEncoder.h"
 
 #include <chrono>
@@ -309,3 +311,5 @@ TEST(video_encoder_tail_of_file_keeps_the_last_lines) {
     std::error_code ec;
     fs::remove(path, ec);
 }
+
+#endif // SF_IOS
