@@ -1101,10 +1101,6 @@ void App::drawPalette_Tool() {
         tray::Section section;
         drawSelectionSetsSection();
     }
-    if (subpalette("tool.morph", "Morph")) {
-        tray::Section section;
-        drawMorphSection();
-    }
     if (subpalette("tool.paint_layers", "Paint Layers")) {
         tray::Section section;
         Demo::pushScope("Paint Layers");
@@ -1156,6 +1152,11 @@ void App::drawPalette_Tool() {
         ImGui::ColorEdit3(tr("Material colour"), &renderSettings_.baseColor.x, ImGuiColorEditFlags_NoInputs);
         ui::HelpText("Material colour", nullptr, "Colour of the Studio material (the clay colour).", "Tool > Viewport Look");
         drawShadingControls();
+    }
+    // After Viewport Look so a section that grew the palette never pushes the older ones out of view (the detached Tool window).
+    if (subpalette("tool.morph", "Morph")) {
+        tray::Section section;
+        drawMorphSection();
     }
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (or while a Scatter is still live). Last,
     // so the rows above sit in the same place in both looks.
