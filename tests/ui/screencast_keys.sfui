@@ -1,0 +1,41 @@
+# Draw > Camera > Screencast keys: off by default (no key or button is taken in); on, a key combo and the mouse buttons
+# show in a stack at the bottom right of the canvas; nothing typed into a text field is ever shown (privacy).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+expect_value screencast_keys == 0
+key f
+key ctrl+z
+expect_value screencast_presses == 0
+expect_value screencast_entries == 0
+
+click "Draw##palette.draw"
+expect "Screencast keys##draw.screencast_keys"
+click "Screencast keys##draw.screencast_keys"
+expect_value screencast_keys == 1
+key escape
+remember screencast_presses before
+
+# A combo shows while it is held (and a modifier alone shows nothing).
+key_down ctrl+shift+z
+key_down f
+expect_value screencast_presses == $before+2
+expect_value screencast_entries >= 2
+shot keys_held
+key_up f
+key_up ctrl+shift+z
+
+# A text field has the keyboard: its keys never show; the buttons that opened it did.
+click "Draw##palette.draw"
+double_click "##focallength"
+expect_value typing == 1
+remember screencast_presses typed_from
+key f
+key x
+key ctrl+z
+key enter
+expect_value typing == 0
+expect_value screencast_presses == $typed_from
+
+# Out of the field a key shows again.
+key f
+expect_value screencast_presses == $typed_from+1
