@@ -1020,6 +1020,15 @@ void App::drawInputSection() {
                  "Roll the view against your fingers when you twist two fingers on a touch screen or trackpad. Off: the "
                  "view rolls with them. A rotation lock (Turntable, X or Z axis) ignores the twist.",
                  "Preferences > Input");
+    {
+        bool fingersNav = touchFingersNavigate(); // (Auto shows what it is: on once a pen has been used here)
+        if (ui::Checkbox("Fingers navigate, pen sculpts##input.touch_finger_nav", &fingersNav)) uiPrefs_.touchFingerNav = fingersNav ? 1 : 0;
+        ui::HelpText("Fingers navigate, pen sculpts", nullptr,
+                     "On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a "
+                     "two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It "
+                     "starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).",
+                     "Preferences > Input");
+    }
     ImGui::TextDisabled("%s", tr("Touch gestures (over the 3D view)"));
     ui::Checkbox("Two-finger tap undoes##input.touch_tap_undo", &uiPrefs_.touchTapUndo);
     ui::HelpText("Two-finger tap undoes", nullptr,

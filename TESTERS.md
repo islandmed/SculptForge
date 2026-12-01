@@ -66,3 +66,11 @@ Any Android phone or tablet, after the release that carries them (also a Windows
 - Drag **three fingers up and down**: the brush Size changes (the readout shows it) and the view does not move. **Left and right**: the Intensity. Does a slightly crooked drag change only one of them?
 - Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
 - If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
+
+# Testers: Fingers navigate, pen sculpts (Windows or Linux touch screen with a pen)
+After the release that carries it. Bring the pen near the screen once, then:
+- Drag **one finger** over the model: the view turns and nothing is sculpted. Draw with the **pen**: it sculpts.
+- **Two fingers** pan, pinch and twist; a quick **two-finger tap** undoes the last stroke.
+- Rest your palm on the screen while drawing: the view must never move or undo.
+- **Edit > Preferences > Input > Fingers navigate, pen sculpts**: switch it off, a finger sculpts again; restart, the choice is kept.
+- If something sculpts when it should turn the view (or the reverse), tell us the device and **Help > Copy log to clipboard**.

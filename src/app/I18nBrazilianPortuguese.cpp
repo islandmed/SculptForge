@@ -1538,6 +1538,8 @@ constexpr Entry kPortuguese[] = {
     {"Alt+right drag zooms. Sideways (the default, as Maya's own dolly): drag right to zoom in, left to zoom out. Up and down: drag up to zoom in, as the SculptForge style.", "Alt+arrastar com o botão direito aplica zoom. Lateral (o padrão, como o dolly do Maya): arraste para a direita para aproximar, para a esquerda para afastar. Para cima e para baixo: arraste para cima para aproximar, como no estilo do SculptForge."},
     {"Invert zoom", "Inverter zoom"},
     {"Turn zoom drags around (the mouse wheel stays as it is).", "Inverta o arrasto do zoom (a roda do mouse continua como está)."},
+    {"Fingers navigate, pen sculpts", "Dedos navegam, caneta esculpe"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "Em uma tela sensível ao toque com caneta: um dedo gira a visualização, dois dedos a deslocam, pinçam e rotacionam, um toque com dois dedos desfaz e os dedos apoiados ao lado da caneta são ignorados. Apenas a caneta esculpe. Começa ativada depois que uma caneta for usada neste computador (no Android, um dedo esculpe até você ativá-la)."},
     {"Touch gestures (over the 3D view)", "Gestos de toque (sobre a visualização 3D)"},
     {"Two-finger tap undoes", "Toque com dois dedos desfaz"},
     {"Three-finger tap redoes", "Toque com três dedos refaz"},

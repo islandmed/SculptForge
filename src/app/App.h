@@ -4096,6 +4096,8 @@ private:
     size_t touchUndoDepth_ = 0;        // undo steps when this touch's first finger landed (a dab it made before the tap)
     double touchTime(const SDL_Event& e) const; // the event's own time (UI tests set it), else the clock
     bool touchTapGesturesOn() const;   // any tap gesture is on: the view holds still until a touch can't be a tap
+    bool touchFingersNavigate() const;   // fingers orbit and navigate, the pen sculpts (Preferences > Input)
+    bool touchOrbitPress_ = false;       // this press is a finger's: onMouseDown orbits instead of sculpting
     bool touchBrushDragOn() const { return uiPrefs_.touchDragSize || uiPrefs_.touchDragIntensity; }
     void touchRunTap(int fingers);
     void touchBrushUpdate();

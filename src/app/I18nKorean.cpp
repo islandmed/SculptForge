@@ -2100,6 +2100,8 @@ constexpr Entry kKorean[] = {
     {"Invert zoom", "줌 반전"},
     {"Turn zoom drags around (the mouse wheel stays as it is).",
      "줌 드래그 방향을 반전합니다(마우스 휠은 그대로 유지됨)."},
+    {"Fingers navigate, pen sculpts", "손가락으로 탐색, 펜으로 조각"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "펜이 있는 터치스크린에서 한 손가락으로 뷰를 돌리고, 두 손가락으로 이동·확대/축소·회전하며, 두 손가락 탭으로 실행 취소하고, 펜 옆에 올려둔 손가락은 무시됩니다. 펜으로만 조각합니다. 이 컴퓨터에서 펜을 한 번 사용하면 켜진 상태로 시작합니다(Android에서는 켤 때까지 손가락으로 조각합니다)."},
     {"Touch gestures (over the 3D view)", "터치 제스처 (3D 뷰 위)"},
     {"Two-finger tap undoes", "두 손가락 탭으로 실행 취소"},
     {"Three-finger tap redoes", "세 손가락 탭으로 다시 실행"},

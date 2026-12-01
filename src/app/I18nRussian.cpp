@@ -2331,6 +2331,8 @@ constexpr Entry kRussian[] = {
     {"Invert zoom", "Инвертировать зумирование"},
     {"Turn zoom drags around (the mouse wheel stays as it is).",
      "Инвертировать направление перетаскивания при зумировании (колесо мыши остается без изменений)."},
+    {"Fingers navigate, pen sculpts", "Навигация пальцами, лепка пером"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "На сенсорном экране с пером: один палец вращает вид, два пальца сдвигают, масштабируют и поворачивают его, касание двумя пальцами отменяет действие, а пальцы, опирающиеся рядом с пером, игнорируются. Лепит только перо. Включается по умолчанию, как только на этом компьютере использовалось перо (на Android палец лепит, пока вы не включите этот параметр)."},
     {"Touch gestures (over the 3D view)", "Сенсорные жесты (над 3D-видом)"},
     {"Two-finger tap undoes", "Касание двумя пальцами отменяет"},
     {"Three-finger tap redoes", "Касание тремя пальцами возвращает"},

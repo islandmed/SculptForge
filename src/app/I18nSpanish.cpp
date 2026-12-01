@@ -2165,6 +2165,8 @@ constexpr Entry kSpanish[] = {
     {"Invert zoom", "Invertir zoom"},
     {"Turn zoom drags around (the mouse wheel stays as it is).",
      "Invierte los arrastres de zoom (la rueda del ratón no cambia)."},
+    {"Fingers navigate, pen sculpts", "Los dedos navegan, el lápiz esculpe"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "En una pantalla táctil con lápiz: un dedo gira la vista, dos dedos la desplazan, la pellizcan y la rotan, un toque con dos dedos deshace y los dedos apoyados junto al lápiz se ignoran. Solo el lápiz esculpe. Se activa al inicio una vez usado un lápiz en este equipo (en Android, un dedo esculpe hasta que la actives)."},
     {"Touch gestures (over the 3D view)", "Gestos táctiles (sobre la vista 3D)"},
     {"Two-finger tap undoes", "Tocar con dos dedos deshace"},
     {"Three-finger tap redoes", "Tocar con tres dedos rehace"},

@@ -2790,6 +2790,8 @@ constexpr Entry kJapanese[] = {
      "ズーム反転"},
     {"Turn zoom drags around (the mouse wheel stays as it is).",
      "ズームドラッグの方向を反転します (マウスホイールの動作は維持されます)。"},
+    {"Fingers navigate, pen sculpts", "指で視点操作、ペンでスカルプト"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "ペン対応タッチスクリーンでは、1本指で視点を回転、2本指でパン・ピンチ・ひねり、2本指タップで元に戻し、ペンの横に置いた指は無視されます。スカルプトはペンのみで行えます。このコンピューターで一度ペンを使うと初期状態でオンになります（Androidではオンにするまで指でスカルプトします）。"},
     {"Touch gestures (over the 3D view)", "タッチジェスチャー (3Dビュー上)"},
     {"Two-finger tap undoes", "2本指タップで元に戻す"},
     {"Three-finger tap redoes", "3本指タップでやり直す"},
