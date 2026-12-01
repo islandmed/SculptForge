@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.0:</strong> glass, water and diamond Parts, a Face group brush, Paint blend modes, 18 new primitives and many requests from the community (<a href="https://sculptforge.app/guide/pbr-painting.md">how it works</a>)
+  <strong>New in 0.15.1:</strong> arrays, a Morph panel, fly navigation, Tube grooves and your own interface colours, plus many fixes asked for by the community (<a href="https://sculptforge.app/guide/linked-duplicates.md#arrays">how it works</a>)
 </p>
 
 <p align="center">
