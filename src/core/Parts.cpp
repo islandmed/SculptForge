@@ -393,11 +393,17 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     const bool visible = doc.parts[size_t(index)].visible;
     const uint32_t folder = doc.parts[size_t(index)].folder;
     const glm::mat4 place = doc.parts[size_t(index)].transform;
+    const Shading shading = doc.parts[size_t(index)].shading;
+    const PartGlass glass = doc.parts[size_t(index)].glass; // (a piece of a glass Part is glass)
+    const AiProvenance ai = doc.parts[size_t(index)].ai;
     for (size_t k = 0; k < pieces.size(); ++k) {
         const int at = doc.addPart(std::move(pieces[k]), base + " " + std::to_string(k + 1), false, index + 1 + int(k));
         doc.parts[size_t(at)].visible = visible;
         doc.parts[size_t(at)].folder = folder;
         doc.parts[size_t(at)].transform = place;
+        doc.parts[size_t(at)].shading = shading;
+        doc.parts[size_t(at)].glass = glass;
+        doc.parts[size_t(at)].ai = ai;
     }
     doc.selectPart(index + 1);
     doc.removePart(index);
