@@ -673,6 +673,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_glb");
     menuAction(*this, "file.export_lods");
     menuAction(*this, "file.export_usd");
+    menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
     menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
