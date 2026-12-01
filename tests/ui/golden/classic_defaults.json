@@ -235,6 +235,7 @@
     "maskPenFrontFaces": true,
     "viewFalloff": false,
     "contactFacing": false,
+    "visibleOnly": false,
     "facingAngle": 180,
     "dyntopoSmoothRemesh": 1,
     "airStrokes": false,

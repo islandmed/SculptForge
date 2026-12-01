@@ -103,6 +103,10 @@ struct DabParams {
     // on screen, so the brush reaches through the model along the view as a cylinder.
     bool connectedOnly = false;
     bool viewFalloff = false;
+    // Visible surface only: a vertex moves only if nothing in the model lies between it and the viewer along the view (a ray
+    // from the vertex towards the camera, keepVisibleSurface), so a stroke across an eye or the mouth does not reach the
+    // hidden surface inside the opening. Front faces only cannot: the inside of an eye socket faces the viewer too.
+    bool visibleOnly = false;
     // Contact facing: the surface under the cursor decides what moves. The falloff is measured along the surface (the
     // Connected only flood's edge paths, Sculptor::keepFacing), so what the brush reaches only round a fold (the far wall
     // of a narrow slot) stays put while the rim under the cursor follows smoothly; and each vertex's weight fades with the
@@ -197,6 +201,11 @@ PieceStamps markClosedPieces(const Mesh& mesh, std::span<const uint32_t> all, Co
 void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, const glm::vec3& viewDir, float radius,
                  bool connectedOnly, bool viewFalloff, std::vector<uint32_t>& out, ConnectedScratch& scratch,
                  bool footprint = false);
+// Visible surface only (DabParams::visibleOnly): drops from `verts` every vertex another part of the mesh covers along the view: a
+// ray from the vertex a hair (a few percent of `radius`) towards the camera meets a triangle. What faces well away from the view
+// goes without a ray. (The BVH is the one the last dab refit; hidden triangles don't cover.) One ray per candidate, in parallel:
+// only with the option on.
+void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const glm::vec3& viewDir, float radius, std::vector<uint32_t>& verts);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
 // falloff-weighted average normal of the visible surface within `radius` of `center`, unit length (zero when
 // there is no surface there).

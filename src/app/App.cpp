@@ -3531,6 +3531,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.connectedOnly = st.connectedOnly;
     p.viewFalloff = st.viewFalloff;
     p.contactFacing = st.contactFacing;
+    p.visibleOnly = st.visibleOnly;
     p.facingAngle = st.facingAngle;
     p.stampFootprint = stamp || benchStampFootprint_;
     p.focal = st.focal;

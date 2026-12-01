@@ -2536,6 +2536,9 @@ constexpr Entry kFrench[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "Un bord de pointe net et dur ainsi qu'une traction de plan complète, pour les plans de surfaces "
      "dures."},
     {"View falloff", "Atténuation de vue"},
+    {"Visible surface only", "Surface visible seulement"},
+    {"A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside the brush. Saved with the preferences, the project and brush files.",
+     "Un pinceau ne déplace que la surface que vous voyez : ce que le modèle cache dans la vue (l'intérieur d'un oeil, la bouche derrière les lèvres, la paroi lointaine d'un pli profond) reste tel quel. Désactivé (par défaut) : les pinceaux atteignent tout ce qui est dans le pinceau. Enregistré avec les préférences, le projet et les fichiers de pinceau."},
     {"Contact facing", "Orientation au contact"},
     {"Facing angle %.0f", "Angle d'orientation %.0f"},
     {"The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing angle (180 at first) also fades surface turned away from it: full strength up to half of it, none past it. Smooth forms move as without it. Move and Grab still reach everything. Saved with the preferences and the project.",

@@ -594,6 +594,7 @@ void App::storeProjectSettings() {
     brush.set("connected_only", uiPrefs_.connectedOnly);
     brush.set("view_falloff", uiPrefs_.viewFalloff);
     brush.set("contact_facing", uiPrefs_.contactFacing);
+    brush.set("visible_surface_only", uiPrefs_.visibleOnly);
     brush.set("facing_angle", double(uiPrefs_.facingAngle));
     brush.set("pressure_strength", pressureStrength_);
     brush.set("pressure_size", pressureSize_);
@@ -800,6 +801,7 @@ void App::applyProjectSettings() {
         readBool(b, "connected_only", uiPrefs_.connectedOnly);
         readBool(b, "view_falloff", uiPrefs_.viewFalloff);
         readBool(b, "contact_facing", uiPrefs_.contactFacing);
+        readBool(b, "visible_surface_only", uiPrefs_.visibleOnly);
         readFloat(b, "facing_angle", uiPrefs_.facingAngle);
         uiPrefs_.facingAngle = std::clamp(uiPrefs_.facingAngle, 30.0f, 180.0f);
         readBool(b, "pressure_strength", pressureStrength_);

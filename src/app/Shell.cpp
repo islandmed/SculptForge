@@ -541,6 +541,10 @@ void App::registerShellActions() {
          "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
          "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "
          "radii behind the surface under the cursor. Turn on Connected only too to keep it to one piece.");
+    flag("draw.visible_surface", "Visible surface only", nullptr, "Brush", "", &uiPrefs_.visibleOnly,
+         "A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth "
+         "behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside "
+         "the brush. Saved with the preferences, the project and brush files.");
     flag("draw.contact_facing", "Contact facing", nullptr, "Brush", "", &uiPrefs_.contactFacing,
          "The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall "
          "of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing "

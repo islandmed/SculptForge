@@ -555,6 +555,7 @@ App::DabSettings App::dabSettings() const {
     st.connectedOnly = uiPrefs_.connectedOnly;
     st.viewFalloff = uiPrefs_.viewFalloff;
     st.contactFacing = uiPrefs_.contactFacing;
+    st.visibleOnly = uiPrefs_.visibleOnly;
     st.facingAngle = uiPrefs_.facingAngle;
     st.mask = strokeMask_;
     st.faceGroup = strokeFaceGroup_;
