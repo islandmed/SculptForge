@@ -33,6 +33,11 @@ out=build-ios-install
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 missing=()
 
+# Xcode installed but xcode-select still on the command line tools (it needs sudo to switch): use the app directly.
+if ! xcodebuild -version >/dev/null 2>&1 && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+
 # --- Xcode ---
 if ! xcodebuild -version >/dev/null 2>&1; then
   missing+=("Xcode is not installed (App Store > Xcode), or not selected: sudo xcode-select -s /Applications/Xcode.app")
