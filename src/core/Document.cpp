@@ -159,10 +159,11 @@ int Document::partIndex(uint32_t id) const {
 }
 
 bool Document::applyPartStep(PartStep& step) {
-    if (step.isTransform) {
+    if (step.isTransform || step.isArray) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
-        std::swap(parts[size_t(i)].transform, step.transform);
+        if (step.isTransform) std::swap(parts[size_t(i)].transform, step.transform);
+        else std::swap(parts[size_t(i)].array, step.array);
         modified = true;
         return true;
     }
@@ -402,8 +403,18 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
 
 AABB Document::visibleBounds() const {
     AABB b;
-    for (int i = 0; i < partCount(); ++i)
-        if (parts[size_t(i)].visible && partMesh(i).vertexCount()) b.expand(partBounds(i));
+    for (int i = 0; i < partCount(); ++i) {
+        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount()) continue;
+        b.expand(partBounds(i));
+        // Its array's copies are shown too (core/PartArray.h).
+        if (const std::vector<glm::mat4> copies = partArrayCopies(*this, i); !copies.empty()) {
+            const AABB local = partMesh(i).bounds();
+            for (const glm::mat4& t : copies)
+                for (int c = 0; c < 8; ++c)
+                    b.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
+                                                     c & 4 ? local.max.z : local.min.z, 1.0f)));
+        }
+    }
     return b;
 }
 
@@ -488,6 +499,22 @@ void Document::setPartTransform(int i, const glm::mat4& transform, const std::st
     r.part->isTransform = true;
     r.part->transform = parts[size_t(i)].transform;
     parts[size_t(i)].transform = transform;
+    partUndo(i).push(std::move(r));
+    modified = true;
+}
+
+void Document::setPartArray(int i, ArraySpec array, const std::string& label) {
+    if (i < 0 || i >= partCount()) return;
+    clampArraySpec(array);
+    if (array.rule == ArrayRule::None) array = ArraySpec(); // (no rule: nothing else of it is kept)
+    if (parts[size_t(i)].array == array) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isArray = true;
+    r.part->array = parts[size_t(i)].array;
+    parts[size_t(i)].array = array;
     partUndo(i).push(std::move(r));
     modified = true;
 }

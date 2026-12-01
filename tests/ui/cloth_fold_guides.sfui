@@ -1,0 +1,95 @@
+# Fold guides (Tool > Cloth > Fold guides): the Fold Guides brush draws curves on the Part that the Cloth brush and Drape fold
+# along; they are their own kind beside the Quad Remesh guides (Delete Last / Clear take only theirs), Strength and Width are
+# shared with Drape, and picking any brush leaves the mode. Classic with Show newer menu rows, then the SculptForge layout.
+run ui_look look=classic layout=classic newer_rows=true
+run new_sphere subdivisions=6
+wait_idle 30
+click "Tool##palette.tool"
+click "Cloth##tool.cloth"
+expect "Fold Guides##brush.fold_guides"
+expect "Delete Last##cloth.fold_guides_delete_last"
+expect "Clear##cloth.fold_guides_clear"
+expect "##foldstrength"
+expect "##foldwidth"
+expect_value fold_guides == 0
+expect_text "no curves"
+
+# Ctrl-hover help.
+hold ctrl
+hover "Fold Guides##brush.fold_guides"
+expect_help "pull folds"
+hover "##foldstrength"
+expect_help "folds along the curves"
+hover "##foldwidth"
+expect_help "How far from a curve"
+hold none
+
+# Draw a curve and a loop; they are Fold guides, not Quad Remesh guides (Quad Remesh's own count stays at the same total).
+click "Fold Guides##brush.fold_guides"
+expect_value guides_mode == 1
+expect_status "Fold Guides"
+key x                                   # (X symmetry starts on; off here, so each curve is one)
+expect_value symmetry_x == 0
+drag_path 0.35 0.45 0.45 0.5 0.55 0.52 0.65 0.5 0.75 0.45
+expect_value fold_guides == 1
+expect_status "Fold guide added"
+drag_path 0.790 0.380 0.785 0.414 0.769 0.445 0.745 0.469 0.714 0.485 0.680 0.490 0.646 0.485 0.615 0.469 0.591 0.445 0.575 0.414 0.570 0.380 0.575 0.346 0.591 0.315 0.615 0.291 0.646 0.275 0.680 0.270 0.714 0.275 0.745 0.291 0.769 0.315 0.785 0.346 0.790 0.380
+expect_value fold_guides == 2
+expect_value qremesh_guide_loops == 1
+expect_text "2 curves (1 loops)"
+wait_idle 10
+shot fold_guides_drawn
+
+# Delete Last takes the loop; the curve stays. Alt+click deletes a curve.
+click "Delete Last##cloth.fold_guides_delete_last"
+expect_value fold_guides == 1
+hold alt
+click_part Sphere 0.55 0.52
+hold none
+expect_value fold_guides == 0
+expect_status "deleted"
+drag_path 0.35 0.45 0.45 0.5 0.55 0.52 0.65 0.5 0.75 0.45
+expect_value fold_guides == 1
+
+# Strength and Width: the same numbers Drape uses.
+drag_item "##foldstrength" -40 0
+wait_value fold_strength < 0.5 5
+drag_item "##foldwidth" 30 0
+wait_value fold_width > 0.04 5
+
+# Picking a brush leaves the mode; the curves stay.
+click "Clay##brush.clay"
+expect_value guides_mode == 0
+expect_value fold_guides == 1
+click "Clear##cloth.fold_guides_clear"
+expect_value fold_guides == 0
+expect_text "no curves"
+
+# The SculptForge layout shows the same section.
+run ui_look look=forge layout=sculptforge
+wait_idle 30
+expect "Fold Guides##brush.fold_guides"       # (the Tool tray is still open on Cloth)
+click "Fold Guides##brush.fold_guides"
+expect_value guides_mode == 1
+drag_path 0.35 0.45 0.45 0.5 0.55 0.52 0.65 0.5 0.75 0.45
+expect_value fold_guides >= 1
+shot fold_guides_forge
+click "Fold Guides##brush.fold_guides"
+expect_value guides_mode == 0
+
+# A Cloth stroke across a plane with a guide through it: the cloth folds, and the guide is the same Part's curve (no new
+# state to set up: the stroke reads it).
+run new_plane resolution=100
+run fold_guide points="-0.5,0,-0.6 0.5,0,0.6"
+expect_value fold_guides == 1
+wait_idle 30
+camera 15 -50
+click "Cloth##brush.cloth"
+expect_value symmetry_x == 0
+snapshot
+stroke 0.34 0.55 0.52 0.55
+expect_value moved > 300
+wait_idle 30
+shot fold_guides_stroke
+key ctrl+z
+expect_value moved == 0

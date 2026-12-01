@@ -371,7 +371,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
         const ImU32 fg = theme::u32(on ? (mode ? theme::textOnAccent : theme::textBright) : hovered || !a.checked ? theme::text : theme::textOff, alpha);
         if (!leftShelf && size.y < kCaptionTileH * s) { // shrunk to fit a short window: the icon alone
             centredText(dl, app.fontIcons_, p0, p1, fg, a.icon ? a.icon : "?");
-            if (hovered && !ImGui::GetIO().KeyCtrl) ui::DelayedTooltip(label.c_str());
+            if (hovered) ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true); // (icon alone: the name, and its key)
             return clicked;
         }
         centredText(dl, app.fontIcons_, p0, ImVec2(p1.x, p1.y - capH + 2.0f * s), fg, a.icon ? a.icon : "?");
@@ -383,7 +383,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
             centredText(dl, caption, ImVec2(p0.x, p1.y - capH), ImVec2(p1.x, p1.y - 1.0f * s), fg,
                         elide(caption ? caption : ImGui::GetFont(), shown, size.x - 2.0f * s).c_str());
         else if (!fitCaption(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, label) && hovered)
-            ui::DelayedTooltip(label.c_str());
+            ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true);
         return clicked;
     }
     // Tile: a square picture (brush thumbnail or icon) with the name under it.
@@ -433,7 +433,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     if (leftShelf) {
         if (!fitCaption(dl, caption, ImVec2(p0.x, p1.y - capH), p1, theme::u32(on ? theme::accent : theme::text, alpha), label) &&
             hovered)
-            ui::DelayedTooltip(label.c_str());
+            ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true);
     } else {
         centredText(dl, caption, ImVec2(p0.x, p1.y - capH), p1, theme::u32(on ? theme::accent : theme::text, alpha),
                     elide(caption ? caption : ImGui::GetFont(), label, size.x).c_str());
@@ -1500,7 +1500,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::headerHover);
         if (ImGui::Button((name + "##docname").c_str(), ImVec2(0, buttonH))) saveProjectAs(false);
         ImGui::PopStyleColor(2);
-        ui::HelpText("Project", "Ctrl+S", "Click to save the project. * means it has unsaved changes.", "Title");
+        ui::HelpTextKey(*this, "Project", "file.save", "Click to save the project. * means it has unsaved changes.", "Title");
         barSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
     }
 
@@ -1630,7 +1630,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         if (clicked) {
             if (const Action* a = actions_.find("ui.command_palette"); a && a->run) a->run();
         }
-        ui::HelpText("Search", "F3", "Find any command, brush or material by name and run it.", "Title");
+        ui::HelpTextKey(*this, "Search", "ui.command_palette", "Find any command, brush or material by name and run it.", "Title");
     }
     // Window controls: minimise, and close (asks to save changes first).
     ImGui::SameLine(0.0f, 10.0f * s);
@@ -1739,12 +1739,16 @@ void App::setCleanView(bool on) {
         if (!full) SDL_SetWindowFullscreen(window_, true);
         dropdown_.clear(); // (a menu open under the bar goes with it)
         openDropdown_ = false;
+#ifdef __ANDROID__
+        toastInViewport(tr("Tap with four fingers to leave Clean view"), 2.5); // (no Esc key on a touch screen)
+#else
         std::string key = "Esc";
         const std::vector<Chord> chords = parseChords(actions_.shortcutText("view.clean"));
         if (!chords.empty()) key = chordText(chords.front());
         std::string hint = tr("Press %s to leave Clean view");
         if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
         toastInViewport(hint, 2.0);
+#endif
     } else {
         viewportToast_.clear(); // (the "Press ... to leave" note goes with it)
         if (!cleanViewWasFullscreen_ && full) SDL_SetWindowFullscreen(window_, false);
@@ -2461,7 +2465,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         if (clicked) {
             if (const Action* a = actions_.find("ui.command_palette"); a && a->run) a->run();
         }
-        ui::HelpText("Search", "F3", "Find any command, palette, brush or material by name and run it.", "Title");
+        ui::HelpTextKey(*this, "Search", "ui.command_palette", "Find any command, palette, brush or material by name and run it.", "Title");
     }
 
     // Window controls: minimise, and close (asks to save changes first).
@@ -3869,7 +3873,7 @@ bool App::canvasNavButton(const char* id, const char* icon, const char* englishL
     const ImU32 fg = theme::u32(active ? theme::textOnAccent : theme::text);
     if (size.y < kCaptionTileH * s) { // a right shelf shrunk to fit: the icon alone, the name in the tooltip
         centredText(dl, fontIcons_, a, b, fg, icon);
-        if (hovered && !ImGui::GetIO().KeyCtrl) ui::DelayedTooltip(label);
+        if (hovered) ui::ShortcutTooltip(label, actions().shortcutText(id), true);
     } else {
         centredText(dl, fontIcons_, a, ImVec2(b.x, b.y - capH + 2.0f * s), fg, icon);
         centredText(dl, fontTiny_, ImVec2(a.x, b.y - capH), ImVec2(b.x, b.y - 1.0f * s), fg, label);
@@ -3936,7 +3940,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
             ImGui::GetWindowDrawList()->AddImageRounded(tex, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, theme::rounding(4.0f * s));
         }
         if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-        ui::HelpText("Brush", "B", "Ctrl held: the Ctrl brush (Ctrl+click a brush on the bottom shelf sets it). Click to pick "
+        ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "Ctrl held: the Ctrl brush (Ctrl+click a brush on the bottom shelf sets it). Click to pick "
                      "a mask brush instead, and Ctrl masks again.", "Left shelf");
         return;
     }
@@ -3947,12 +3951,12 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, held->brush, s, a, b);
         drawHeldBrushIcon(ImGui::GetWindowDrawList(), a, b, held->icon, heldBrush() == HeldBrush::Select);
         if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-        ui::HelpText("Brush", "B", "Ctrl held: the mask brush (Ctrl+Shift: the selection brush). Click, or press B with Ctrl "
+        ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "Ctrl held: the mask brush (Ctrl+Shift: the selection brush). Click, or press B with Ctrl "
                      "held, to pick Mask Pen, Lasso Mask, Rectangle Mask or Circle Mask (Select Rectangle, Lasso or Circle).", "Left shelf");
         return;
     }
     const BrushRecipe* recipe = activeRecipe();
-    const std::string name = guidesMode_ ? "Quad Remesh Guides" : faceGroupMode_ ? "Face Group" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
+    const std::string name = guidesMode_ ? guidesFold_ ? "Fold Guides" : "Quad Remesh Guides" : faceGroupMode_ ? "Face Group" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
     ImVec2 a, b;
     ui::TileLiftScope lift;
     const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, name, s, a, b);
@@ -3981,7 +3985,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
                                 theme::u32(theme::accent), ICON_LC_SPARKLE);
     }
     if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-    ui::HelpText("Brush", "B", "The active brush. Click for the brush picker; the bottom shelf holds favourites.", "Left shelf");
+    ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "The active brush. Click for the brush picker; the bottom shelf holds favourites.", "Left shelf");
 }
 
 void App::drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type) {
@@ -4128,7 +4132,7 @@ void App::drawMaterialTile(const char* id, ImVec2 size) {
         }
     }
     if (clicked) openPicker(Picker::Material, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-    ui::HelpText("Material", "M", "How the model is shaded in the view. Click for the material picker.", "Left shelf");
+    ui::HelpTextKey(*this, "Material", "ui.picker.material", "How the model is shaded in the view. Click for the material picker.", "Left shelf");
 }
 
 // drawColorWidget (the left tray's colour field) is in Pickers.cpp.

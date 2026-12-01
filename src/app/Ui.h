@@ -61,6 +61,9 @@ void SameLineAt(float cursorPosX);
 // Ctrl-hover help for the last item.
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path = nullptr);
 void HelpAction(App& app, const char* actionId);
+// HelpText for a control that has no button of its own (a slider, a title-bar field) but a key of its own: the key is the
+// action's chord now, so a rebind or the Classic sculpting keys show in its Ctrl-help and its plain tooltip.
+void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path = nullptr);
 // classic slider with its label drawn inside the frame ("Size 60"), a quiet fill and a thin neutral bar
 // along the bottom (the accent only while dragging).
 bool SliderInside(const char* id, float* v, float lo, float hi, const char* format, ImGuiSliderFlags flags = 0);
@@ -203,6 +206,15 @@ float KeycapsWidth(const std::string& chord);
 float KeycapsAt(ImDrawList* drawList, ImVec2 pos, const std::string& chord); // no layout; returns the width
 // A plain tooltip after the hover delay (icon-only buttons, clipped labels); suppressed while Ctrl is held.
 void DelayedTooltip(const char* text);
+// The tooltip of a control with a key: "Size (S)", the label as shown (already in the interface language) and the chord as the
+// user's setup binds it (ActionRegistry::shortcutText: rebinds and the Classic sculpting keys included; the key text is not
+// translated), after the hover delay, for the item drawn just before. No binding: no parentheses, and no tooltip at all unless
+// `showUnbound` (an icon-only button or a clipped label still names itself). HelpText and HelpAction call this, so every control
+// with a help entry has it; shelves that draw their own buttons call it with the action's chord. Once per item per frame
+// (DelayedTooltip counts too), and not while Ctrl is held (the Ctrl-help box shows the same key as keycaps).
+void ShortcutTooltip(const std::string& label, const std::string& chord, bool showUnbound = false);
+// For UI tests: what the last frame's ShortcutTooltip / DelayedTooltip showed ("" if none).
+const std::string& TooltipShown();
 bool CtrlHeld();
 bool AltHeld();
 

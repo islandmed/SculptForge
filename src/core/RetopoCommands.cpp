@@ -151,7 +151,7 @@ void registerRetopoCommands(CommandRegistry& reg) {
                  }
                  o.smoothIterations = int(std::clamp(argNumber(a, "smooth", 6), 0.0, 30.0));
                  o.seed = uint32_t(std::max(0.0, argNumber(a, "seed", 1)));
-                 if (argBool(a, "guides", true)) o.guides = doc.qremeshGuides;
+                 if (argBool(a, "guides", true)) o.guides = remeshGuides(doc.qremeshGuides);
                  o.guideStrength = float(std::clamp(argNumber(a, "curves_strength", 50.0), 0.0, 100.0) / 100.0);
                  Mesh out;
                  std::string err, keepNote;

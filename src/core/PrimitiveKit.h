@@ -33,7 +33,7 @@ struct PartData;
 class CommandRegistry;
 
 struct PrimitiveSpec {
-    // sphere (an icosphere, as File > New Sphere), icosphere, quadsphere, cube, plane, cylinder, cone, torus,
+    // sphere (a small icosphere), icosphere, quadsphere, cube, plane, cylinder, cone, torus,
     // capsule, pipe (a hollow cylinder with a wall); the pack: roundedbox, taperedbox, roundedcylinder, dome, bowl,
     // egg, prism, star, gear, thread, coil, knot, link, arch, stairs, ibeam, angle, channel.
     std::string type = "cylinder";

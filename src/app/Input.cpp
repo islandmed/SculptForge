@@ -371,6 +371,13 @@ void App::registerViewActions() {
         a.icon = ICON_LC_BOX;
         actions_.add(std::move(a));
     }
+    // Fly navigation (FlyNav.cpp): a toggle that is also Hold to fly (a key held longer than a tap ends the flight on its release).
+    add("view.fly", "Fly", "Ctrl+Shift+F",
+        "Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and "
+        "Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the "
+        "key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys "
+        "are free outside a flight.",
+        [this] { setFly(!flying_); }, [this] { return flying_; });
     add("view.orbit_left", "Orbit left", "Numpad 4", "Turn the view 15 degrees to the left around the model.",
         [this] { viewOrbitStep(-15.0f, 0.0f); });
     add("view.orbit_right", "Orbit right", "Numpad 6", "Turn the view 15 degrees to the right around the model.",
@@ -921,7 +928,7 @@ std::vector<std::string> App::navWarningLines() const {
 // defaults, and the pen's side buttons as Preferences > Tablet's defaults.
 void App::resetNavigationBindings() {
     for (const char* id : kNavHoldActions) actions_.resetShortcut(id);
-    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.orbit_left", "view.orbit_right",
+    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.fly", "view.orbit_left", "view.orbit_right",
                            "view.orbit_up", "view.orbit_down", "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                            "view.zoom_in", "view.zoom_out"})
         if (actions_.find(id)) actions_.resetShortcut(id);
@@ -1137,7 +1144,7 @@ void App::drawZIntensitySlider(const char* id) {
     float shown = value * 100.0f;
     if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
-    ui::HelpText(name.c_str(), "U",
+    ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
                           "set it. Ctrl+click to type."
                  : name != "Intensity"
@@ -1271,6 +1278,8 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
+        // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
+        drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
         ImGui::EndGroup();
         ImGui::SameLine(0.0f, 8.0f * s);
         ImGui::BeginGroup();
@@ -1280,7 +1289,7 @@ void App::drawQuickMenu() {
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
         if (ui::SliderInside("##qm_focal", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-        ui::HelpText("Falloff", "O", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
+        ui::HelpTextKey(*this, "Falloff", "ui.focal_popup", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
         const bool smooth = activeBrush() == BrushType::Smooth;
         float& zValue = heldIntensity(); // (Smooth's or the Shift / Ctrl brush's own while its key is held)
         const std::string zName = heldIntensityName() + " %.0f";
@@ -1288,7 +1297,7 @@ void App::drawQuickMenu() {
         ImGui::SetNextItemWidth(sw);
         if (ui::SliderInside("##qm_z", &z, 1.0f, 100.0f, zName.c_str()))
             zValue = z / 100.0f;
-        ui::HelpText("Intensity", "U",
+        ui::HelpTextKey(*this, "Intensity", "ui.strength_popup",
                      paintMode_ && !smooth ? "How strongly painting colours the surface." : "How strongly the brush changes the surface.",
                      "Quick Menu");
         if (paintMode_) { // Intensity above is the Colour intensity (#164): the same slider twice would only confuse
@@ -1297,7 +1306,7 @@ void App::drawQuickMenu() {
             float rgb = rgbIntensity_ * 100.0f;
             ImGui::SetNextItemWidth(sw);
             if (ui::SliderInside("##qm_rgb", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-            ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface.", "Quick Menu");
+            ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface.", "Quick Menu");
         }
         ImGui::EndGroup();
         ui::Segmented(*this, {"draw.raise", "draw.lower"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);

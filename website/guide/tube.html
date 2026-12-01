@@ -98,7 +98,7 @@ Drag anywhere in the view: on the model, off it, or from one into the other. A t
 <p><strong>Taper start</strong> and <strong>Taper end</strong> narrow the tube to a point over that much of its length (0: none, 1: all of it): horns, claws, spikes, tails.</p>
 <p>These set new tubes and the selected Tube Part, so you can change the shape after drawing. A slider shows the change on the tube as you drag it, and letting go is one undo step.</p>
 <h2 id="profiles-and-modifiers">Profiles and modifiers<a class="anchor" href="#profiles-and-modifiers" aria-label="Link to this section">#</a></h2>
-<p>Beside <strong>Circle</strong>, <strong>Square</strong>, <strong>Triangle</strong> and <strong>Ribbon</strong>, three profiles build more than an outline:</p>
+<p>Beside <strong>Circle</strong>, <strong>Square</strong>, <strong>Triangle</strong> and <strong>Ribbon</strong>, four profiles build more than a plain outline:</p>
 <ul>
 <li>
 <strong>Rope</strong>: three round strands wound round the curve (rope, cable, twine).
@@ -109,7 +109,11 @@ Drag anywhere in the view: on the model, off it, or from one into the other. A t
 <li>
 <strong>Sleeve</strong>: a hollow tube with open ends (sleeves, pipes, bracelets, hoses).
 </li>
+<li>
+<strong>Star</strong>: a star-shaped cross-section (fluted columns, spikes, trim). <strong>Star points</strong> sets how many, 3 to 12 (5 to begin with); one point faces the way a square&#x27;s flat side does, and the star turns with the curve like every profile.
+</li>
 </ul>
+<p><strong>Corner</strong> (with Square) rounds the square&#x27;s corners: 0 keeps them sharp, 1 makes the section a circle. Ribbon&#x27;s <strong>Thickness</strong> sets how flat it is, down to a thin strap.</p>
 <p>For any profile but Circle, <strong>Twist</strong> turns the cross-section a set number of degrees from the start to the end, and <strong>Spin</strong> turns it steadily, so many degrees per tube radius of length (a screw thread). <strong>Spread</strong> sets a rope&#x27;s strands (0.5: touching) and a braid&#x27;s weave (0: the strands packed together, touching, a tight rope; 1: wide apart with long turns), and for a sleeve how thick the wall is. <strong>Strands</strong> sets how many strands a rope or braid has, 1 to 8 (3 for a rope, 2 for a braid to begin with).</p>
 <p>A braid&#x27;s round strands twist over and under each other, so more strands make a thicker cord. A rope of one strand is a <strong>spring</strong>: <strong>Spread</strong> opens the coils, and <strong>Spin</strong> changes how tightly it winds. <strong>Taper</strong> narrows strands and walls with the tube.</p>
 <p>Each one is a live slider on the selected Tube Part and one undo step.</p>

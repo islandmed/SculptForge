@@ -231,6 +231,11 @@ void App::dragRectTo(float x, float y, bool commit) {
     lastDabAngle_ = a;
     p.alphaUp = q * glm::vec3(-std::sin(a), std::cos(a), 0.0f); // (screenUpVector)
     p.vdm = doc_.brushVdm.get();
+    if (strokeMask_) { // a Mask stamp: the alpha shapes it, the Mask Strength sets how much
+        p.strength = maskStrength_;
+        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, symmetry_);
+        return;
+    }
     if (strokePaint_) paintAt(p); // restoreStroke reverted the previous stamp's colours too
     if (!strokeSculpt_) return;
     const BrushRecipe* recipe = strokeRecipe();
