@@ -5,6 +5,7 @@
 // Holes row's Fix changed nothing): several pieces with many small open boundaries, some pinched to each other at a point, some along
 // non-manifold edges, cracks left by T-junctions and seams where the points were doubled.
 #include "TestHarness.h"
+#include "GeomInvariants.h"
 
 #include "core/Commands.h"
 #include "core/MeshCheck.h"
@@ -268,4 +269,43 @@ TEST(qremesh_fill_holes_first_is_watertight) {
     CHECK(r.message.find("Fill Holes First: Closed") != std::string::npos);
     CHECK(count(closed.mesh, MeshIssue::Holes) == 0);
     CHECK(count(closed.mesh, MeshIssue::NonManifold) == 0);
+}
+
+TEST(import_holes_invariant_fix_leaves_the_surface_and_caps_round) {
+    // The promise on a dense curved mesh: Holes > Fix touches nothing but the holes. The Part's points stay exactly where they were
+    // (no vertex moves), the caps continue the sphere (no spike, no fold, no inward face), the volume stays, nothing non-finite.
+    const Mesh sphere = makeIcosphere(6);
+    std::mt19937 rng(11);
+    std::vector<glm::uvec3> kept;
+    for (const glm::uvec3& t : sphere.triangles) {
+        const glm::vec3 c = (sphere.positions[t.x] + sphere.positions[t.y] + sphere.positions[t.z]) / 3.0f;
+        const bool big = c.z > 0.93f || (c.x < -0.95f && c.y > 0.0f);
+        if (big || rng() % 400 == 0) continue; // two bigger holes and about 200 single triangles
+        kept.push_back(t);
+    }
+    Mesh open = sphere;
+    open.triangles = kept;
+    open.rebuildTopology();
+    const size_t holes = count(open, MeshIssue::Holes);
+    CHECK(holes > 50);
+    const std::vector<glm::vec3> before = open.positions;
+    Mesh out;
+    HoleFixStats stats;
+    CHECK(fixHoles(open, out, stats));
+    CHECK(stats.left == 0);
+    CHECK(checkMesh(out).total() - count(out, MeshIssue::Isolated) == 0); // (the holes' old inside points are unused, as they were)
+    CHECK(geom::maxMove(before, out) == 0.0f);
+    CHECK(geom::nonFinite(out) == 0);
+    CHECK(geom::inwardFaces(out) == 0);
+    CHECK(geom::foldedFaces(before, out) == 0);
+    float worst = 0.0f; // the caps' points lie within 3% of the radius: no spike, no dent
+    for (size_t v = before.size(); v < out.vertexCount(); ++v) worst = std::max(worst, std::abs(glm::length(out.positions[v]) - 1.0f));
+    CHECK(worst < 0.03f);
+    auto volume = [](const Mesh& m) {
+        double v = 0.0;
+        for (const glm::uvec3& t : m.triangles)
+            v += glm::dot(glm::dvec3(m.positions[t.x]), glm::cross(glm::dvec3(m.positions[t.y]), glm::dvec3(m.positions[t.z])));
+        return v / 6.0;
+    };
+    CHECK(std::abs(geom::volumeChange(volume(sphere), volume(out))) < 0.005);
 }
