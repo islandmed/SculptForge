@@ -298,7 +298,7 @@ make it **Always** (no key needed, handy with a pen) or **Never**.
 ## The Quick Menu
 
 Press <kbd>Space</kbd> for the Quick Menu under the cursor: the Brush, Stroke, Alpha and Material tiles,
-Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry, and (in the Classic
+Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint and Rgb, and (in the Classic
 and the SculptForge layout alike) a last row with **Quick Remesh**, **Quad Remesh** and **Remove Hidden**, so a remesh
 mid-sculpt is one right click away (see [Quick Remesh](geometry.md#quick-remesh)). The **Quick Remesh** button works even
 where the Quick Remesh keys are off (the Classic default). Hold
@@ -310,6 +310,8 @@ Under the tiles a row of three view switches: **X-Ray** (see through the other P
 flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
 **Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
 The **See-through** slider under them is X-Ray's amount, the same one as in [Parts](parts.md); it is grey while X-Ray is off.
+Below it the symmetry switches **X**, **Y**, **Z** and **R** (radial): the same switches as the toolbar's, so turning
+X symmetry off for a stroke is one right click and one click, and the keys shown in their tooltips are the same.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or

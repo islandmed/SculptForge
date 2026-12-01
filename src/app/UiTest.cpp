@@ -180,7 +180,7 @@
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
-//                            and selection_w / selection_h (from there to the cursor), symmetry_x,
+//                            and selection_w / selection_h (from there to the cursor), symmetry_x / symmetry_y / symmetry_z,
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
 //                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
@@ -1973,6 +1973,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "selection_w") return app_.selectPath_.empty() ? 0.0 : double(app_.mouseX_ - app_.selectPath_.front().x); // to the cursor
     if (name == "selection_h") return app_.selectPath_.empty() ? 0.0 : double(app_.mouseY_ - app_.selectPath_.front().y);
     if (name == "symmetry_x") return app_.symmetry_.x ? 1.0 : 0.0;
+    if (name == "symmetry_y") return app_.symmetry_.y ? 1.0 : 0.0;
+    if (name == "symmetry_z") return app_.symmetry_.z ? 1.0 : 0.0;
     // Radial and local symmetry (#63): the count while radial is on (0 off), its axis (0 X, 1 Y, 2 Z), local (1 on),
     // the copies every stroke makes, the brush cursors drawn last frame, the local centre.
     if (name == "symmetry_radial") return app_.symmetry_.radialOn() ? double(app_.symmetry_.radial) : 0.0;
