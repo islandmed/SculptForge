@@ -249,6 +249,14 @@ The `.deb` and `.rpm` packages add SculptForge to your desktop's application men
 made executable first (`chmod +x SculptForge-*.AppImage`, or tick "Allow executing file as program" in your
 file manager's properties).
 
+**"Third-party app, only install if you trust the developer."** Your software center (GNOME Software, KDE
+Discover, App Center) shows this for any app that doesn't come from Flathub or your distribution's own
+repositories. SculptForge isn't there yet, so it appears for the FlatPark repository, a downloaded `.flatpak`, and
+a `.deb` or `.rpm` opened by double-click; every independent app gets the same notice. It is safe to continue
+when the file came from our [release page](https://github.com/islandmed/SculptForge/releases/latest) or FlatPark.
+To check a download, put `SHA256SUMS.txt` from the same release next to it and run
+`sha256sum -c SHA256SUMS.txt --ignore-missing`; it should print `OK`. FlatPark pins our release file by its SHA-256.
+
 ### Wayland and X11
 
 Every Linux package (.deb, .rpm, AppImage, Flatpak, tar.gz) opens as a native Wayland window on a Wayland

@@ -102,6 +102,7 @@ add_library(sculptforge_core STATIC
   src/core/SelectionSets.cpp
   src/core/ScreenSelect.cpp
   src/core/Parts.cpp
+  src/core/PartArray.cpp
   src/core/PartGlass.cpp
   src/core/Units.cpp
   src/core/Garment.cpp
@@ -1570,6 +1571,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(keep_strokes_editable_checkbox_tablet keep_strokes_editable_checkbox --size 1024x768)
     sculptforge_ui_test(primitives_kit_1440 primitives_kit --size 1440x900) # Parts > Append primitive settings, Solidify
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
+    sculptforge_ui_test(part_array_1440 part_array --size 1440x900) # Parts > Array: radial, linear, grid; Apply, Merge
+    sculptforge_ui_test(part_array_2880 part_array --size 2880x1800)
+    sculptforge_ui_test(glass_array_1440 glass_array --size 1440x900) # an arrayed glass Part: every copy draws as glass
+    sculptforge_ui_test(glass_array_2880 glass_array --size 2880x1800)
     sculptforge_ui_test(primitives_pack_1440 primitives_pack --size 1440x900) # the shape pack: each kind, its icon, its settings
     sculptforge_ui_test(primitives_pack_2880 primitives_pack --size 2880x1800)
     sculptforge_ui_test(append_at_origin_1440 append_at_origin --size 1440x900) # Parts > Append > Place at origin

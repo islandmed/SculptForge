@@ -41,6 +41,7 @@
 #include "core/FaceGroups.h"
 #include "core/SelectionSets.h"
 #include "core/PartBoolean.h"
+#include "core/PartArray.h"
 #include "core/Parts.h"
 #include "core/Units.h"
 #include "core/VertexPaint.h"
@@ -906,8 +907,8 @@ CommandRegistry::CommandRegistry() {
          {{"count", T::Number, "Number of splats (1000-5000000). Default 250000.", false},
           {"shading", T::Bool, "Bake soft lighting and cavity darkening into the colour. Default true.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
-             Mesh merged; // no copy for a single Part
-             const Mesh& visible = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+             Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+             const Mesh& visible = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc));
              if (visible.triangleCount() == 0) return {false, "The mesh is empty"};
              MeshToSplatsOptions o;
              o.count = size_t(std::clamp(argNumber(a, "count", 250000), 1000.0, 5000000.0));
@@ -958,6 +959,7 @@ CommandRegistry::CommandRegistry() {
     registerPolyOpCommands(*this);     // poly_op (core/PolyOps.h)
     registerSelectionSetCommands(*this); // selection_set_* (core/SelectionSets.h)
     registerPartCommands(*this);
+    registerPartArrayCommands(*this);
     registerBooleanCommands(*this); // part_boolean, boolean_parts, make_boolean_mesh (core/PartBoolean.h)
     registerSubdivCommands(*this); // subdiv_* (core/MultiresCommands.cpp)
     registerMicroCommands(*this);  // micro_* (core/MicroCommands.cpp)
