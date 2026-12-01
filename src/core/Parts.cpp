@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Parts.h"
+#include "core/PartArray.h"
 
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
@@ -264,18 +265,23 @@ PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, floa
 }
 
 Mesh mergedVisibleMesh(const Document& doc) {
-    if (doc.partCount() == 1) return placedMesh(doc.mesh, doc.parts[0].transform);
+    if (doc.partCount() == 1 && !doc.parts[0].array.active()) return placedMesh(doc.mesh, doc.parts[0].transform);
+    noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::deque<Mesh> placed;
     std::vector<const Mesh*> meshes;
     for (int i = 0; i < doc.partCount(); ++i)
-        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount())
+        if ((doc.partCount() == 1 || doc.parts[size_t(i)].visible) && doc.partMesh(i).triangleCount()) {
             meshes.push_back(&partPlacedMesh(doc, i, placed.emplace_back()));
+            // Its array's copies (core/PartArray.h) are written as the geometry they show.
+            for (const glm::mat4& m : partArrayCopies(doc, i)) meshes.push_back(&placed.emplace_back(placedMesh(doc.partMesh(i), m)));
+        }
     if (meshes.empty()) return Mesh();
     if (meshes.size() == 1) return *meshes.front();
     return mergeMeshes(meshes);
 }
 
 std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances) {
+    noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::vector<MeshObjectRef> out;
     std::vector<const PartData*> data; // by object, for instanceOf
     auto add = [&](int i, const std::string& name) {
@@ -294,13 +300,36 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
         data.push_back(p.data.get());
         out.push_back(std::move(o));
     };
+    // A Part's array (core/PartArray.h): each copy is an object after it, "<name> 2", "<name> 3"... (an instance of
+    // the Part's mesh when `instances`, else a placed copy).
+    auto addCopies = [&](int i, const std::string& name) {
+        const std::vector<glm::mat4> copies = partArrayCopies(doc, i);
+        const int source = int(out.size()) - 1;
+        for (size_t k = 0; k < copies.size(); ++k) {
+            MeshObjectRef o{name + " " + std::to_string(k + 2), &doc.partMesh(i)};
+            o.ai = doc.parts[size_t(i)].ai;
+            if (instances) {
+                o.transform = copies[k];
+                o.instanceOf = out[size_t(source)].instanceOf >= 0 ? out[size_t(source)].instanceOf : source;
+            } else {
+                o.owned = std::make_shared<const Mesh>(placedMesh(doc.partMesh(i), copies[k]));
+                o.mesh = o.owned.get();
+            }
+            data.push_back(doc.parts[size_t(i)].data.get());
+            out.push_back(std::move(o));
+        }
+    };
     if (doc.partCount() == 1) {
         if (doc.mesh.triangleCount() == 0) return {};
         add(0, doc.assetName());
+        addCopies(0, doc.assetName());
         return out;
     }
     for (int i = 0; i < doc.partCount(); ++i)
-        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount()) add(i, doc.parts[size_t(i)].name);
+        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount()) {
+            add(i, doc.parts[size_t(i)].name);
+            addCopies(i, doc.parts[size_t(i)].name);
+        }
     return out;
 }
 
@@ -393,11 +422,17 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     const bool visible = doc.parts[size_t(index)].visible;
     const uint32_t folder = doc.parts[size_t(index)].folder;
     const glm::mat4 place = doc.parts[size_t(index)].transform;
+    const Shading shading = doc.parts[size_t(index)].shading;
+    const PartGlass glass = doc.parts[size_t(index)].glass; // (a piece of a glass Part is glass)
+    const AiProvenance ai = doc.parts[size_t(index)].ai;
     for (size_t k = 0; k < pieces.size(); ++k) {
         const int at = doc.addPart(std::move(pieces[k]), base + " " + std::to_string(k + 1), false, index + 1 + int(k));
         doc.parts[size_t(at)].visible = visible;
         doc.parts[size_t(at)].folder = folder;
         doc.parts[size_t(at)].transform = place;
+        doc.parts[size_t(at)].shading = shading;
+        doc.parts[size_t(at)].glass = glass;
+        doc.parts[size_t(at)].ai = ai;
     }
     doc.selectPart(index + 1);
     doc.removePart(index);

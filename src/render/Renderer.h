@@ -334,6 +334,7 @@ public:
     // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
     // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
     bool glassDrawn() const { return glassDrawnLast_; }
+    int glassItemsDrawn() const { return glassItemsLast_; } // (draws of glass last frame: an array's copies count each)
     bool glassThickness() const { return backDepthReady_; }
     // ... and whether it bent the scene behind it (false: the setting is off, SF_GLASS_NO_REFRACTION is set, or the copy
     // of the colour target failed on this driver: the scene behind is then seen straight).
@@ -925,6 +926,7 @@ private:
     int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
     bool backDepthReady_ = false;
     bool glassDrawnLast_ = false;
+    int glassItemsLast_ = 0;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order

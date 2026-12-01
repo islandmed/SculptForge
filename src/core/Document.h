@@ -9,6 +9,7 @@
 #include "core/EdgeSelect.h"
 #include "core/Json.h"
 #include "core/Mesh.h"
+#include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
 #include "core/PrimitiveKit.h"
@@ -90,6 +91,9 @@ struct Part {
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
     PartMaterialSet materialSet; // the material set it wears (core/MaterialSet.h); none by default
+    // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
+    // its linked copies; saved in projects (optional key).
+    ArraySpec array;
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
@@ -120,6 +124,9 @@ struct PartStep {
     glm::mat4 transform{1.0f};
     bool isMaterial = false;
     PartMaterialSet material;
+    // With `isArray` it instead changed Part `id`'s array: `array` holds the other one (swapped like `transform`).
+    bool isArray = false;
+    ArraySpec array;
     // With `isGlass` it instead changed Part `id`'s glass (Document::setPartGlass): `glass` holds the other look.
     bool isGlass = false;
     PartGlass glass;
@@ -252,6 +259,8 @@ struct Document {
     bool makeUnique(int i);
     // Sets Part `i`'s transform as an undoable step in its history (`label`).
     void setPartTransform(int i, const glm::mat4& transform, const std::string& label);
+    // Sets Part `i`'s array (core/PartArray.h) as an undoable step in its history; nothing when it's the same.
+    void setPartArray(int i, ArraySpec array, const std::string& label);
     // Part `i`'s glass look as `glass`, as one undo step (in that Part's history). No step when it is unchanged.
     void setPartGlass(int i, const PartGlass& glass, const std::string& label);
     // Makes Part `i` the one tools and commands edit.
@@ -340,8 +349,13 @@ struct Document {
 
     // A note for the status line from the last operation, e.g. that subdivision levels were removed.
     // CommandRegistry::execute adds it to the command's message; other callers take it with takeNotice().
-    std::string notice;
+    // addNotice works from a const Document (exports read it: an array cut by its triangle limit, core/PartArray.h)
+    // and doesn't repeat a note already there.
+    mutable std::string notice;
     std::string takeNotice() { return std::exchange(notice, {}); }
+    void addNotice(const std::string& note) const {
+        if (notice.find(note) == std::string::npos) notice += (notice.empty() ? "" : "; ") + note;
+    }
 
 private:
     uint64_t cleanRevision_ = 0, cleanSplatsVersion_ = 0;

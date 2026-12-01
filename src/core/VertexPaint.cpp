@@ -604,8 +604,8 @@ void registerPaintCommands(CommandRegistry& registry) {
                   [](Document& doc, const Args& a) -> CommandResult {
                       const std::string path = argString(a, "path");
                       std::string err;
-                      Mesh merged; // no copy for a single Part
-                      const Mesh& mesh = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+                      Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+                      const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc));
                       if (mesh.triangleCount() == 0) return {false, "Nothing visible to export"};
                       if (!savePlyMesh(path, mesh, err, doc.unitlessExportScale("ply"))) return {false, err};
                       return {true, "Exported " + path + (mesh.hasColors() ? " (with vertex paint)" : "")};
