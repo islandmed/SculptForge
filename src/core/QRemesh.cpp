@@ -152,7 +152,7 @@ bool hasTornQuads(const qr::QuadMesh& m) {
             longest = std::max(longest, l);
         }
     std::nth_element(len.begin(), len.begin() + std::ptrdiff_t(len.size() / 2), len.end());
-    return longest > 10.0f * len[len.size() / 2];
+    return longest > 20.0f * len[len.size() / 2];
 }
 
 // Keeps the side of the plane (axis coordinate >= 0), splitting the triangles that cross it.
@@ -2344,7 +2344,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             }
             st.attempts += fr.attempts;
             st.singularities += fr.singularities;
-            // A layout that tore (0.15.1: the quad sphere with X symmetry left quads 30x the usual edge across the seam, and
+            // A layout that tore (0.15.1: the quad sphere with X symmetry left quads 33x the usual edge across the seam, and
             // seam vertices pulled inside) is handed to the legacy method below instead of being kept.
             bool torn = false;
             if (ok && axis >= 0 && !fr.mesh.quads.empty()) { // (symmetric runs only: that is where it tore)

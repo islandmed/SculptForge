@@ -199,3 +199,23 @@ TEST(start_sphere_invariant_plain_quad_remesh_keeps_quad_remesh_2) {
         CHECK(st.triangles == 0);
     }
 }
+
+TEST(start_sphere_invariant_starter_head_keeps_quad_remesh_2_with_x_symmetry) {
+    // The tear check (quads over 20x the usual edge) must not catch the starter head: its Quad Remesh 2 layout has quads
+    // 10.6x the median edge with X symmetry and stays there (a 10x check sent it to the legacy method: ragged eye openings,
+    // a flipped nostril facet, 44 folds; artist-qa 12-01).
+    CommandRegistry reg;
+    Document d;
+    CHECK(reg.execute(d, "new_head").ok);
+    const Mesh source = d.mesh;
+    QRemeshOptions o;
+    o.targetQuads = 5000;
+    o.symmetryAxis = 0;
+    Mesh out;
+    QRemeshStats st;
+    std::string err;
+    CHECK(qremesh(source, o, out, err, {}, &st));
+    std::printf("  starter head, X symmetry, 5000: %zu quads, symmetry used %d, fallback pieces %zu\\n", st.quads, int(st.symmetryUsed),
+                st.fallbackPieces);
+    CHECK(st.fallbackPieces == 0);
+}
