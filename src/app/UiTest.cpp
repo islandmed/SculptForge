@@ -249,7 +249,7 @@
 //                            voxel_keep_groups (Keep Face Groups), refresh_dabs (dabs of the last topology refresh drag), refresh_active,
 //                            guide_strength (Guide Strength), retopo_target (Target Quads), guide_strength_on_shelves / target_quads_on_shelves / level_on_shelves, voxel_resolution, voxel_resolution_on_shelves (shelf slots holding its slider), voxel_triangle_estimate (the line under it), voxel_highres_confirm (1 while
 //                            the above-512 confirmation is open),
-//                            qremesh_guides (guide curves on the active Part), qremesh_guide_loops (closed ones),
+//                            qremesh_guides (guide curves on the active Part), fold_guides (the Fold guides among them), fold_strength / fold_width (Tool > Cloth), qremesh_guide_loops (closed ones),
 //                            guides_mode (1 while the QRemesh Guides brush is picked),
 //                            quads (quad pairs in the active Part), quad_percent (quads among its polygons)
 //                            mask_shape (0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle), hide_shape (1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle), cut_polyline_points, held_tile (the shape the left tray's tiles show while Ctrl / Ctrl+Shift is held: same numbers, -1 none)

@@ -1271,6 +1271,7 @@ private:
     void drawClothSettingsLink(const char* id);
     bool inClothPanel_ = false;
     void prepareClothColliders();
+    void drawFoldGuideSection(); // Tool > Cloth > Fold guides (PanelCloth.cpp)
     bool clothUiValue(const std::string& name, double& out) const; // UI test values (UiTest.cpp)
     std::unique_ptr<ClothColliders> clothColliders_;
     std::vector<uint64_t> clothCollidersKey_;
@@ -1893,7 +1894,7 @@ private:
     void drawQRemeshReport();
     // QRemesh Guides (PanelRetopo.cpp, core/QRemeshGuides.h): the "QRemesh Guides" brush draws curves on the
     // surface for QRemesh to follow. It is a mode beside the brushes: picking any brush (or the Gizmo) leaves it.
-    void setGuidesMode(bool on);
+    void setGuidesMode(bool on, bool fold = false); // fold: the Fold Guides brush (Tool > Cloth), else Quad Remesh Guides
     std::string leaveGuides(); // the Guides brush off, its curve dropped: "Quad Remesh Guides" if it was on, else ""
     void syncGuidesMode();                                    // leaves the mode when another brush was picked
     bool guideMouseDown(float x, float y, SDL_Keymod mod);    // true if it took the click
@@ -1903,6 +1904,7 @@ private:
     void drawQRemeshGuideControls();                          // Geometry > QRemesh > Guides
     int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
     bool guidesMode_ = false;
+    bool guidesFold_ = false; // guidesMode_ draws Fold guides (cloth folds form along them)
     // The Face group brush (PanelFaceGroupBrush.cpp, core/FaceGroups.h faceGroupDab): a stroke gives the triangles under
     // the brush a face group. A mode beside the brushes, as Guides: picking any other brush (or the Gizmo) leaves it.
     void setFaceGroupMode(bool on);

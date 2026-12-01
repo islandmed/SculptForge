@@ -401,6 +401,7 @@ public:
     // which the app sets for the stroke (the other visible Parts; null = none).
     ClothBrushSettings cloth;
     const ClothColliders* clothColliders = nullptr;
+    ClothFolds clothFolds; // the Part's Fold guides for a Cloth stroke (positions in the Part's space; the app sets it per stroke)
     // The last Cloth dab's simulated region (vertices) and its widest edge stretch (the brush's stats).
     size_t clothRegion() const;
 

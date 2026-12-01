@@ -3928,7 +3928,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         return;
     }
     const BrushRecipe* recipe = activeRecipe();
-    const std::string name = guidesMode_ ? "Quad Remesh Guides" : faceGroupMode_ ? "Face Group" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
+    const std::string name = guidesMode_ ? guidesFold_ ? "Fold Guides" : "Quad Remesh Guides" : faceGroupMode_ ? "Face Group" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
     ImVec2 a, b;
     ui::TileLiftScope lift;
     const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, name, s, a, b);

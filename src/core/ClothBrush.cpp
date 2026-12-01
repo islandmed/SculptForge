@@ -311,6 +311,8 @@ void Sculptor::dabCloth(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) 
             setup.pin[i] = std::max(setup.pin[i], 1.0f - vertexInfluence(mesh, v));
         }
         if (setup.triangles.empty()) return;
+        setup.folds = clothFolds;
+        setup.folds.atRest = true; // (the curves were drawn on the surface as it was: the stroke's start)
         double edges = 0.0;
         for (const glm::uvec3& t : setup.triangles)
             edges += glm::length(setup.rest[t.x] - setup.rest[t.y]) + glm::length(setup.rest[t.y] - setup.rest[t.z]) +
