@@ -158,7 +158,7 @@ size_t paintDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabParams&
                 c = glm::vec3(st);
             }
             sculptor.recordColor(mesh, v);
-            paintVertex(mesh, v, c, w, p.invert); // Alt paints Base back to white, erases a layer
+            paintVertex(mesh, v, c, w, p.invert, p.paintBlend); // Alt paints Base back to white, erases a layer
             ++changed;
         }
         sculptor.timings.vertices += verts.size();

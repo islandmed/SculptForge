@@ -144,6 +144,7 @@ void App::startQRemesh() {
     o.keepGroups = retopo_.keepGroups;
     o.detectEdges = retopo_.detectEdges;
     o.useVertexPaint = retopo_.useVertexPaint;
+    o.fuseOverlapping = retopo_.fuseOverlapping;
     o.symmetryAxis = retopo_.symmetry ? symmetryAxis(symmetry_) : -1;
     o.guides = doc_.qremeshGuides;
     o.guideStrength = std::clamp(curvesStrength_, 0.0f, 100.0f) / 100.0f;
@@ -163,6 +164,7 @@ void App::startQRemesh() {
     if (o.keepGroups) job->args["keep_groups"] = true;
     if (!o.detectEdges) job->args["detect_edges"] = false;
     if (o.useVertexPaint) job->args["use_vertexpaint"] = true;
+    if (o.fuseOverlapping) job->args["fuse_overlapping"] = true;
     if (o.symmetryAxis >= 0) job->args["symmetry"] = std::string(1, char('x' + o.symmetryAxis));
     if (job->keepOriginal) job->args["keep_original"] = true;
     if (!keep.empty()) job->args["keep_masked"] = true;
@@ -418,7 +420,15 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     if (!unhideAllows("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button))
         return;
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
-    if (!levelsAllow("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button)) return;
+    // The key and the button's own remesh go on (the levels' undo notice says so); a remesh nobody asked for after a stroke
+    // asks first, and a Cancel is remembered for the Part (its note says why, once, instead of asking after every stroke).
+    std::function<void()> declined;
+    if (trigger == RemeshTrigger::AfterStroke)
+        declined = [this, part = doc_.activePartInfo().id] {
+            if (remeshSkipNoted_.insert({part, 0}).second) toastInViewport(remeshSkippedNote(0));
+        };
+    if (!levelsAllow("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger == RemeshTrigger::Quick, std::move(declined)))
+        return;
     Args args{{"resolution", double(voxelResolution_)}};
     if (voxelKeepMasked_) args["keep_masked"] = true;
     bool allowSwap = false;
@@ -642,12 +652,14 @@ void App::strokeEndedForRemesh(const UndoRecord& stroke) {
     if (!uiPrefs_.remeshAfterStroke || stroke.positions.empty() || stroke.layer >= 0 || stroke.topology || stroke.mesh ||
         stroke.micro || stroke.subdiv)
         return;
-    // Not where a remesh would throw work away unasked: subdivision levels, sculpt layers, a painted texture. A stroke that
-    // would have remeshed says so once per Part and reason, or the checkbox looks broken.
-    const int reason = doc_.mesh.multires ? 0 : !doc_.mesh.layers.empty() ? 1 : (hasTexture(doc_.mesh) && keepTexture_) ? 2 : -1;
+    // Subdivision levels: the remesh asks first (the levels confirm), and a Cancel is remembered for the Part. A painted
+    // texture is carried over (Keep Texture) in the background. Sculpt layers would be baked into the shape with no way to
+    // keep them, so a stroke that would have remeshed such a Part says so once, or the checkbox looks broken.
+    const uint32_t part = doc_.activePartInfo().id;
+    const int reason = !doc_.mesh.layers.empty() ? 1 : doc_.mesh.multires && remeshSkipNoted_.count({part, 0}) ? 0 : -1;
     const StrokeStretch s = strokeStretch(doc_.mesh, stroke.positions.indices, stroke.positions.values);
     if (reason >= 0) {
-        if (stretchWantsRemesh(s) && remeshSkipNoted_.insert({doc_.activePartInfo().id, reason}).second)
+        if (stretchWantsRemesh(s) && remeshSkipNoted_.insert({part, reason}).second)
             toastInViewport(remeshSkippedNote(reason)); // (also the status line, which elides a note this long)
         return;
     }
@@ -659,8 +671,7 @@ void App::strokeEndedForRemesh(const UndoRecord& stroke) {
 std::string App::remeshSkippedNote(int reason) {
     const char* const why[] = {
         tr("Remesh after each stroke: skipped, this Part has subdivision levels (a remesh would remove them). %s"),
-        tr("Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s"),
-        tr("Remesh after each stroke: skipped, this Part has a painted texture (carrying it over takes a while). %s")};
+        tr("Remesh after each stroke: skipped, this Part has sculpt layers (a remesh would remove them). %s")};
     const std::string key = quickRemeshOn() ? actions_.shortcutText("geometry.quick_remesh") : std::string();
     char way[160], line[512];
     if (key.empty()) std::snprintf(way, sizeof way, "%s", tr("Tool > Remesh > Remesh remeshes it anyway."));
@@ -702,9 +713,7 @@ bool App::quickRemeshDragDown(float x, float y) {
 // ---------------------------------------------------------------------------
 
 void App::refreshTopologyDown(float x, float y, const RayHit& hit) {
-    std::string why = dyntopoBlocker(doc_.mesh);
-    // A painted texture lives on the UVs a remesh drops (as Remesh after each stroke passes such a Part over).
-    if (why.empty() && hasTexture(doc_.mesh) && keepTexture_) why = "this Part has a painted texture (a refresh would drop its UVs)";
+    const std::string why = dyntopoBlocker(doc_.mesh); // (a painted texture and sculpt layers are kept: dynamic topology's transfer)
     if (!why.empty()) {
         status_ = "Refresh topology: " + why + ". " + actions_.shortcutText("geometry.quick_remesh_drag") +
                   " on the background remeshes the whole Part";
@@ -792,8 +801,9 @@ void App::drawQuickRemeshContents() {
     ui::HelpText("Remesh after each stroke", nullptr,
                  "After a stroke that stretched the surface (edges pulled to more than 1.6 times their length), the "
                  "active Part is remeshed at the Resolution above in the background. Sculpting never waits: a stroke "
-                 "made meanwhile remeshes again. Each remesh is one undo step. Not on a Part with subdivision levels, "
-                 "sculpt layers or a painted texture.",
+                 "made meanwhile remeshes again. Each remesh is one undo step. A Part with subdivision levels asks "
+                 "first (Freeze Levels and Proceed); a painted texture is carried over (Keep Texture); not on a Part "
+                 "with sculpt layers.",
                  "Tool > Remesh");
 }
 
@@ -958,6 +968,12 @@ void App::drawQRemeshContents() {
     ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x); // the right column, inside the section indent
     ImGui::Checkbox(tr("Keep Masked##qremesh"), &retopo_.keepMasked);
     ui::HelpText("Keep Masked", nullptr, kKeepMaskedHelp, kQRemeshPath);
+    ImGui::Checkbox(tr("Fuse Overlapping Pieces"), &retopo_.fuseOverlapping);
+    ui::HelpText("Fuse Overlapping Pieces", nullptr,
+                 "Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed "
+                 "surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay "
+                 "separate. Off: each piece is remeshed on its own.",
+                 kQRemeshPath);
     if (hasTexture(doc_.mesh)) // only matters for a painted Part
         drawKeepTextureCheckbox("Keep Texture##qremesh", kQRemeshPath);
     drawQRemeshGuideControls();
@@ -979,6 +995,7 @@ void App::drawQRemeshReport() {
     if (q.measured)
         ImGui::TextDisabled(tr("Distance to the sculpt: %.3f%% mean, %.2f%% max"), double(q.meanDistance), double(q.hausdorff));
     if (st.fallbackPieces) ImGui::TextDisabled(tr("%zu piece(s) used the legacy method"), st.fallbackPieces);
+    if (st.fusedPieces) ImGui::TextDisabled(tr("%zu overlapping pieces fused into one surface"), st.fusedPieces);
     ui::HelpText("Quality Report", nullptr,
                  "How clean the new topology is: poles are vertices with other than four edges (fewer is cleaner), "
                  "corners off square measure how far quad corners are from 90 degrees, and the distance is how far the "

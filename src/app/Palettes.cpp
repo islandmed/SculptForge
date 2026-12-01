@@ -414,6 +414,10 @@ void App::drawPalette_Brush() {
         ui::HelpAction(*this, "draw.contact_facing");
         if (uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
     }
+    if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
+        ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
+        ui::HelpAction(*this, "draw.accumulate");
+    }
     ImGui::Checkbox(tr("Smooth keeps volume##smooth_keep_volume"), &smoothKeepVolume_);
     ui::HelpText("Smooth keeps volume", nullptr,
                  "The Smooth brush (and Shift) removes bumps without shrinking the form, instead of the plain smooth "
@@ -468,6 +472,17 @@ void App::drawPalette_Draw() {
         if (ui::SliderInside("##rgbintensity", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
         ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
     }
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##paintblend", (std::string(tr("Blend")) + ": " + brushBlendLabel(paintBlend_)).c_str())) {
+        for (int m = 0; m < kBrushBlendCount; ++m)
+            if (ImGui::Selectable(brushBlendLabel(uint8_t(m)), paintBlend_ == m) && paintBlend_ != m)
+                runCommand("brush_paint_blend", {{"mode", std::string(brushBlendId(uint8_t(m)))}});
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Blend", nullptr,
+                 "How painted colour mixes with the colour already there, with the paint layers' maths (Multiply, Screen, "
+                 "Overlay, ...); Erase paints back to white. Each brush keeps its own.",
+                 "Draw");
     ImGui::SetNextItemWidth(-1);
     float focal = focalShift_ * 100.0f;
     if (ui::SliderInside("##focalshift", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
@@ -573,12 +588,12 @@ void App::drawPalette_Draw() {
 
 void App::drawPalette_Edit() {
     const std::string undoText = doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
-    const std::string redoText = doc_.undo.canRedo() ? std::string(tr("Redo")) + " " + doc_.undo.redoLabel() : std::string(tr("Redo"));
+    const std::string redoText = doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
     ImGui::BeginDisabled(!doc_.undo.canUndo());
     if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), "Ctrl+Z")) runCommand("undo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.undo");
-    ImGui::BeginDisabled(!doc_.undo.canRedo());
+    ImGui::BeginDisabled(!doc_.canRedo());
     if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), "Ctrl+Shift+Z")) runCommand("redo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.redo");
@@ -1153,7 +1168,10 @@ void App::drawPalette_Tool() {
 // Radial symmetry (#63): the toggle with Local, then the count and the axis.
 void App::drawRadialSymmetryControls() {
     segmented(*this, {"transform.symmetry_radial", "transform.symmetry_local"});
-    if (symmetry_.local) actionRow(*this, {"transform.reset_local_axes"});
+    if (symmetry_.local) {
+        actionRow(*this, {"transform.set_local_axes"});
+        actionRow(*this, {"transform.reset_local_axes"});
+    }
     ImGui::BeginDisabled(!symmetry_.radialEnabled);
     ImGui::SetNextItemWidth(-FLT_MIN);
     tray::SliderInt("##radialcount", &symmetry_.radial, 2, Symmetry::kMaxRadial, tr("Radial Copies %d"));

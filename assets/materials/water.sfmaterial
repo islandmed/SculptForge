@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "water",
+  "name": "Water",
+  "description": "Water: see-through with an index of 1.33 and a faint blue-green tint that deepens where it is thick (over two quarter-sizes of the Part). Needs no texture: it sets the Part's own look.",
+  "material": {
+    "transmission": 1.0,
+    "ior": 1.33,
+    "tint": [
+      0.62,
+      0.86,
+      0.92
+    ],
+    "thickness_scale": 2.0,
+    "roughness": 0.0
+  }
+}

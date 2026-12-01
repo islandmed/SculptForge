@@ -1,3 +1,11 @@
+# Testers: strokes on dense meshes, shorter dab queue (Windows or Linux, any PC; a modest laptop is best)
+Small brushes on a heavy mesh should now follow the pen more closely (measured: a quarter to a third less lag) and large brushes should feel as before. We want your hands on it, not our scripts.
+- A dense mesh of about 20-30 million triangles: a scan of your own, or the Stanford "Lucy" statue (graphics.stanford.edu/data/3Dscanrep, about 28M triangles; **File > Open** reads its .ply), or **Sphere** then **Add Level** (Ctrl+D) until the status bar shows 20M or more.
+- Clay at about 25 px: fast flicks, quick circles, slow careful lines, with mouse and pen (light to heavy pressure). Does the stroke stay close under the cursor? Is it one continuous line, never a row of separate dabs?
+- The same with a large brush (240 px or more): it should feel just as before.
+- Then close SculptForge, set the environment variable SF_TIER_STROKE_BACKLOG_MS=50 (the old setting; Windows: System > About > Advanced system settings > Environment Variables > New; Linux: start it from a terminal with `SF_TIER_STROKE_BACKLOG_MS=50 sculptforge`), start it again and repeat the small-brush strokes only. Which felt quicker and closer to the pen: without it (new) or with it (old)? Remove the variable afterwards.
+- Tell us your CPU, graphics card, RAM and operating system, and the mesh size.
+
 # Testers: Windows on ARM (Snapdragon), big meshes: does the driver crash?
 Needs a Windows 11 laptop with a Snapdragon (ARM) CPU; its OpenGL is Microsoft's "OpenGL Compatibility Pack", the same driver layer that crashed on big frames under WSL (fixed there by turning the driver's own thread off). We want to know whether your laptop needs the same.
 - Start SculptForge, **Help > Copy log to clipboard**, and paste us the line "OpenGL ... on ..." (it should say "D3D12 (...)").
@@ -51,10 +59,18 @@ Needs a real desktop with the panel in a window of its own (the automated tests 
 # Testers: Bridge Send and Receive on Windows and macOS (0.14.8)
 A Windows PC and a Mac, each with the other sculpting app installed. Send a model from SculptForge to it (Bridge send): it opens there. Send it back and Receive: it comes back as the same Part. Tell us the OS version and anything that landed in the wrong place.
 
+# Testers: Android touch gestures (taps and the three-finger drag)
+Any Android phone or tablet, after the release that carries them (also a Windows or Linux touch screen: switch the gestures on first under **Edit > Preferences > Input > Touch gestures**).
+- Sculpt a few strokes. Tap the model with **two fingers** together, quickly, without moving them: the last stroke is undone. **Three fingers**: it comes back. **Four fingers**: fullscreen toggles.
+- Pinch, twist and slide with two fingers: the view still moves and nothing is undone. Rest two fingers on the model for a second: nothing happens.
+- Drag **three fingers up and down**: the brush Size changes (the readout shows it) and the view does not move. **Left and right**: the Intensity. Does a slightly crooked drag change only one of them?
+- Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
+- If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
+
 # Testers: iPad (first build on a real iPad, installed from a Mac)
 An iPad from the 5th generation or newer, iPadOS 16+, and an Apple Pencil if you have one. Cable it to the Mac once; the owner or a member installs with `scripts/ios-install.sh` (docs/ipad.md "Your own iPad"). The app lasts 7 days, then the same command renews it.
 - Start it: the bust or a starter mesh should draw within a few seconds (**File > New from Starter Mesh...**). Nothing black, no flicker when you rotate the iPad (it stays landscape).
-- Finger: one finger on the model sculpts, two fingers pan, pinch zooms and a twist rolls the view (the touch table in the guide's Navigation page). Undo with the toolbar's Undo. Does any gesture fight another? Does your palm leave marks when it rests on the glass?
+- Finger: one finger on the model sculpts, two fingers pan, pinch zooms and a twist rolls the view (the touch table in the guide's Navigation page). A quick tap with two fingers undoes the last stroke (Android's touch gestures; the toolbar's Undo works too). Does any gesture fight another? Does your palm leave marks when it rests on the glass?
 - Pencil: sculpt with Clay and Standard, light to hard pressure. Does the stroke thicken or deepen with pressure, follow tilt, and track without lag? On a Pencil with hover (Pencil Pro, or Pencil 2 on an M2 iPad Pro) the brush ring shows before it touches.
 - **File > Save As** a project, close the app from the app switcher, open it again: **File > Open** shows it, and nothing is lost. Open Files > On My iPad > SculptForge: the .sfproj is there; send one to the iPad by AirDrop and open it from the picker.
 - Make a mesh of about 2 million triangles (Add Level until the status line says so), orbit and sculpt: how does it feel, does the app close by itself (note the triangle count)? Say which iPad and how much memory it has.

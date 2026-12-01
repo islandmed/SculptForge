@@ -307,9 +307,10 @@ private:
     bool openUnhideConfirm_ = false;
     // #173: Voxel Remesh, Quad Remesh and Decimate drop the subdivision levels; on a Part with levels they ask first
     // (Freeze Levels and Proceed / Cancel). Same shape as unhideAllows; `skip` for automatic remeshes.
-    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false);
+    bool levelsAllow(const char* operation, std::function<void()> proceed, bool skip = false, std::function<void()> cancelled = nullptr);
     std::string levelsOperation_;
     std::function<void()> levelsProceed_;
+    std::function<void()> levelsCancelled_; // run when the dialog is cancelled (Remesh after each stroke remembers it)
     bool openLevelsConfirm_ = false;
     bool levelsConfirmed_ = false; // Freeze Levels and Proceed was clicked: the next levelsAllow lets it through
     void drawDetailSlider(const char* id);
@@ -369,6 +370,8 @@ private:
     bool surfaceCursorShown_ = false; // the last cursor drawn lay on the surface (UI tests: surface_cursor)
     bool smoothColourTagShown_ = false;  // the last cursor drawn carried the Shift-in-Paint-mode tag (smooth_colour_tag)
     bool smoothBordersTagShown_ = false; // the last cursor drawn carried the "Smooth: face group borders only" tag (UI tests: smooth_borders_tag)
+    int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
+    double frontFacesTagUntil_ = 0.0; // ImGui time: the cursor tag shows until then, fading over its last half second
     bool frontFacesTagShown_ = false; // the last cursor drawn carried the "Front faces only" tag (UI tests: front_faces_tag)
     bool ringShown_ = true;           // the last cursor drawn had its ring (UI tests: cursor_ring)
     void updateTitle();
@@ -491,11 +494,14 @@ private:
         float worldRadius = 0.0f; // World Size: the brush radius in model units (0: Size in pixels)
         PressurePoints pressureCurve; // the brush's own (after the tablet's global curve)
         bool smoothKeepVolume = false; // Smooth keeps the volume (smoothKeepVolume_, or the alternate smooth)
+        bool accumulate = true; // Accumulate (accumulate_): off, a stroke does not pile up over itself
         bool smoothGroupBorders = false; // Smooth moves face group borders only (smoothGroupBorders_, #81)
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
         bool connectedOnly = false, viewFalloff = false, contactFacing = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
         bool mask = false, paint = false, sculpt = true, visible = true;
+        bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
+        uint32_t faceGroupId = 0;
         AlphaOptions alphaOptions; // Follow stroke direction, Angle, Angle jitter, Scale / Position jitter (#76; Tile is the alpha's own)
         BrushType brush = BrushType::Standard;
         StrokeType strokeType = StrokeType::Dots;
@@ -1763,6 +1769,7 @@ private:
     double sculptableTestValue(const std::string& name);     // NaN for names it doesn't know
     std::shared_ptr<struct SculptableUiState> sculptable_;
     // Geometry > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
+    void registerFaceGroupBrushActions(); // the Face group brush, New group each stroke, Pick group (PanelFaceGroupBrush.cpp)
     void registerRetopoUiActions();
     void registerEdgeUiActions(); // Geometry > Edges (PanelEdges.cpp)
     void drawQRemeshContents();
@@ -1877,6 +1884,7 @@ private:
         float adaptive = 0.5f;
         bool keepGroups = false, detectEdges = true, useVertexPaint = false, symmetry = true, keepOriginal = false;
         bool keepMasked = false; // Keep Masked (#43): the masked area stays as it is (core/KeepMasked.h)
+        bool fuseOverlapping = false; // Fuse Overlapping Pieces (QRemeshOptions::fuseOverlapping)
         float projectDist = 0.02f;
         int projectBlur = 0;
         bool projectMean = false, projectGeometry = true, projectVertexPaint = true;
@@ -1898,6 +1906,24 @@ private:
     void drawQRemeshGuideControls();                          // Geometry > QRemesh > Guides
     int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
     bool guidesMode_ = false;
+    // The Face group brush (PanelFaceGroupBrush.cpp, core/FaceGroups.h faceGroupDab): a stroke gives the triangles under
+    // the brush a face group. A mode beside the brushes, as Guides: picking any other brush (or the Gizmo) leaves it.
+    void setFaceGroupMode(bool on);
+    void prepareFaceGroups(); // the mesh's group array and its first full upload, before a stroke needs them
+    std::string leaveFaceGroup(); // the mode off: "Face group brush" if it was on, else ""
+    void syncFaceGroupMode();     // leaves the mode when another brush was picked
+    void beginFaceGroupStroke(float x, float y, const RayHit& hit);
+    void pickFaceGroup(uint32_t group);        // paint with this group from now on (Shift+click, C)
+    void pickFaceGroupUnderCursor();
+    uint32_t faceGroupShown();                 // the group the next stroke paints with (its colour is the brush card's)
+    void drawFaceGroupBrushControls();         // Tool > Face Groups: the brush's swatch, New group, the picked group
+    bool faceGroupMode_ = false;
+    bool faceGroupNewPerStroke_ = true;        // each stroke starts a new group; off: strokes paint with faceGroupCurrent_
+    uint32_t faceGroupCurrent_ = 1;            // the picked group (and the one the last stroke made)
+    bool strokeFaceGroup_ = false;             // the current stroke assigns face groups
+    uint32_t strokeFaceGroupId_ = 0;           // ... to this group (with Alt: the one it takes back)
+    std::array<uint64_t, 4> faceGroupShownKey_{};
+    uint32_t faceGroupShown_ = 1;
     // Edges mode (PanelEdges.cpp, core/EdgeSelect.h): clicks on the model select edges of the base level. Picking a
     // brush or the Gizmo leaves it.
     void setEdgesMode(bool on);
@@ -1924,7 +1950,7 @@ private:
         BrushType brush = BrushType::Standard;
         int recipe = -1;
         bool paint = false;
-    } guidesFrom_, edgesFrom_, polyFrom_;
+    } guidesFrom_, edgesFrom_, polyFrom_, faceGroupFrom_;
     // Polygon mode (PanelPolygon.cpp, core/PolyMode.h, core/PolyOps.h): clicks and box drags on the model select
     // points, edges or faces of the active Part; the Transform gizmo moves the selection; the operations (Tool >
     // Polygon) run on it. Picking a brush or Esc leaves it; the gizmo works inside it.
@@ -1956,6 +1982,19 @@ private:
         std::vector<std::pair<glm::vec3, glm::vec3>> previewEdges;
         bool previewOk = false;
     } polyOverlay_;
+    // From Mask preview (PanelFaceGroups.cpp): while a button that groups from the mask is hovered or focused, the faces it
+    // would take are tinted and outlined (core/FaceGroups.h trianglesFromMask, the rule the command runs).
+    struct FromMaskPreview {
+        int hotFrame = -10;       // the ImGui frame a button last asked for it (it is drawn the frame after)
+        uint64_t key = ~0ull;     // what `tris` was computed for (revision, mask, mesh size)
+        std::vector<uint32_t> tris; // the triangles the command takes (both halves of a quad)
+        size_t faces = 0;         // the polygons among them (a quad counts once)
+        size_t drawn = 0;         // the polygons drawn last frame (facing the camera, capped on a dense mesh)
+    } fromMaskPreview_;
+public:
+    void previewFromMask() { fromMaskPreview_.hotFrame = ImGui::GetFrameCount(); } // a "From Mask" button is hot this frame
+private:
+    void drawFromMaskPreview();
     std::vector<glm::vec3> guidePath_; // the curve being drawn (points on the surface)
     float guidePathLast_[2] = {0.0f, 0.0f};
     float curvesStrength_ = 50.0f;     // Guide Strength 0-100 (QRemeshOptions::guideStrength x 100)
@@ -2532,7 +2571,7 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
-    void frameView(const AABB& box); // camera_.frame into freeCanvasArea()
+    void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
     ShellGeometry shellGeometry() const; // every shell region for the current window (console rect, trays...)
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
@@ -3344,13 +3383,20 @@ private:
     void keyNavStep(const std::string& id);   // notes a press of a pan or zoom key
     int measureKeyNavStep(bool& draw); // --measure-key-nav, once a loop pass: -1 running, else the exit code
     void updateKeyNav(float dt);              // once a frame: the held ones keep moving the view
-    void frameActivePart();
+    void frameActivePart(bool tight = false);
     void noteViewInsideAnotherPart();                // after Frame: the camera sits inside another Part (an eye in its head)
     void notePressOnAnotherPart(float x, float y);   // a press the brush ignored because another Part is under it
     uint64_t pressHintKey_ = 0;                      // ... (active Part id << 32 | the other's) it last said, and when:
     Uint64 pressHintNs_ = 0;                         //     once per pair per half minute, orbiting over Parts is normal
     void frameKeyPress(); // F: the active Part, twice quickly the scene (Classic sculpting keys, several Parts)
     Uint64 lastFrameKeyNs_ = 0;
+    // A second F within 1.5 s with the camera where the first left it frames the same target with half the margin; the
+    // third goes back to the normal one (frameKeyPress).
+    Uint64 lastFrameNs_ = 0;
+    int framePresses_ = 0;
+    glm::vec3 frameSeenTarget_{0.0f};
+    float frameSeenDistance_ = 0.0f;
+    glm::quat frameSeenOrientation_{1.0f, 0.0f, 0.0f, 0.0f};
     void originMove(const char* which); // Gizmo Origin tools (Gizmo.cpp)
     // Focus Detail (prototype, FocusDetailApp.cpp): open a .sfdetail file; once a frame, the camera and brush.
     bool openFocusDetail(const std::string& path); // false: refused (status_ says why)
@@ -3426,12 +3472,14 @@ private:
     // snapped to 45 degree steps on screen. Returns the point to draw towards.
     glm::vec2 constrainStroke(float x, float y);
     float smoothStrength_ = 0.5f; // Smooth's own Intensity (Shift+stroke, or the Smooth brush)
+    bool accumulate_ = true; // Brush > Accumulate (this brush's own, kept in BrushToolSettings; off: DabParams::accumulate)
     bool smoothKeepVolume_ = false; // Brush > Smooth keeps volume: a Taubin smooth instead of the plain one (#40)
     bool smoothGroupBorders_ = false; // Brush > Smooth face group borders only: straightens the borders (#81)
     // the classic alternate smooth (#40): a stroke begun with Shift held that lets go of Shift while still pressing
     // smooths the other way (keeping the volume, or plainly when Smooth keeps volume) for the rest of the stroke.
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
+    uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the
     // brush left and brings back the picked brush's own Size, Intensity, Falloff, Colour intensity, stroke and
@@ -3462,6 +3510,7 @@ private:
     void shippedPenPressure(); // the current brush's own pen pressure, as shipped (or its recipe's)
     void registerPenPressureCommand(); // brush_pen_pressure (#122)
     void syncAlphaTile();     // the brush's Tile onto the current alpha
+    void registerPaintBlendCommand(); // brush_paint_blend
     void registerAlphaOptionsCommand(); // brush_alpha_options (#76) and brush_alpha_pool
     void registerAlphaPoolCommand();    // brush_alpha_pool
     void drawAlphaPool();               // the Alpha palette's Pool row (PanelBrushes.cpp)
@@ -3963,6 +4012,18 @@ private:
     void touchReset();                         // every finger forgotten (focus lost, a resize): no gesture stays stuck
     void touchApply(const TwoFingerStep& step);
     TouchGesture touch_;
+    // Touch gestures (Preferences > Input, uiPrefs_.touchTap*, touchDrag*): taps and the three-finger brush drag.
+    MultiTap touchTap_;
+    BrushDrag touchBrush_;
+    int touchBrushFingers_ = 0;       // fingers when touchBrush_ began (it starts over when the count changes)
+    float touchBrushSize0_ = 0.0f, touchBrushIntensity0_ = 0.0f; // the values when the drag locked
+    int touchTapsRun_[5] = {0, 0, 0, 0, 0}; // multi-finger taps whose action ran, by finger count (UI tests: touch_taps_N)
+    size_t touchUndoDepth_ = 0;        // undo steps when this touch's first finger landed (a dab it made before the tap)
+    double touchTime(const SDL_Event& e) const; // the event's own time (UI tests set it), else the clock
+    bool touchTapGesturesOn() const;   // any tap gesture is on: the view holds still until a touch can't be a tap
+    bool touchBrushDragOn() const { return uiPrefs_.touchDragSize || uiPrefs_.touchDragIntensity; }
+    void touchRunTap(int fingers);
+    void touchBrushUpdate();
     bool touchNavigates_ = false;   // this touch began over the 3D view
     bool touchDirect_ = true;       // a touch screen (false: a trackpad)
     bool touchSwallowMouse_ = false; // a gesture ran: the finger's mouse events stay off the canvas until it lifts

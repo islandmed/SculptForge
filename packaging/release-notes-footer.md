@@ -7,8 +7,8 @@ New here? **[install/](https://github.com/islandmed/SculptForge/tree/main/instal
 which file to pick, or install with one command:
 `curl -fsSL https://raw.githubusercontent.com/islandmed/SculptForge/main/install/install.sh | sh` (macOS / Linux),
 `irm https://raw.githubusercontent.com/islandmed/SculptForge/main/install/install.ps1 | iex` (Windows PowerShell).
-Each file is also attached without its version number (e.g. `SculptForge-macos.dmg`) so links to
-`releases/latest/download/...` always get the newest build.
+Each file is also attached without its version number (e.g. `SculptForge-macos.dmg`) so fixed links to
+`releases/latest/download/...` always get the newest build (the website's buttons name the versioned files).
 
 | Platform | File |
 |---|---|
