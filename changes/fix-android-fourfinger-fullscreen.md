@@ -6,4 +6,4 @@ testers:
   - Android, Preferences > Input > Touch gestures on: tap the model with four fingers at once; the panels hide and a note says how to leave. Tap again: they return.
   - A slow four-finger landing (about a fifth of a second) still counts; a pan or pinch with four fingers does not.
 ---
-Brief: BRIEF.md of fix/android-fourfinger-fullscreen. Desktop touch screens keep real fullscreen.
+Desktop touch screens keep real fullscreen.
