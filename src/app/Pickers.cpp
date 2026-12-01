@@ -599,7 +599,7 @@ bool PickerUi::isActive(const App& app, const BrushItem& item) {
     case BrushItem::Kind::File:
         return false;
     case BrushItem::Kind::Guides:
-        return app.guidesMode_;
+        return app.guidesMode_ && !app.guidesFold_;
     case BrushItem::Kind::FaceGroup:
         return app.faceGroupMode_;
     }
@@ -1352,7 +1352,7 @@ void drawPickers(App& app) {
     // Remember what was picked recently, from anywhere (picker, shelf, keys, scripts).
     {
         BrushItem active;
-        if (app.guidesMode_)
+        if (app.guidesMode_ && !app.guidesFold_)
             active.kind = BrushItem::Kind::Guides;
         else if (app.faceGroupMode_)
             active.kind = BrushItem::Kind::FaceGroup;

@@ -1862,6 +1862,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tool > Cloth (tests/ui/cloth_panel.sfui) at 1440 and 2880 px.
     sculptforge_ui_test(cloth_panel_1440 cloth_panel --size 1440x900)
     sculptforge_ui_test(cloth_panel_2880 cloth_panel --size 2880x1800)
+    # Fold guides (tests/ui/cloth_fold_guides.sfui): the Fold Guides brush, Delete Last / Clear, strength and width, Classic and SculptForge.
+    sculptforge_ui_test(cloth_fold_guides_1440 cloth_fold_guides --size 1440x900)
+    sculptforge_ui_test(cloth_fold_guides_2880 cloth_fold_guides --size 2880x1800)
     # Drape with wind (tests/ui/cloth_drape_wind.sfui): blown downwind, changed while it runs, Keep in gusts.
     sculptforge_ui_test(cloth_drape_wind_1440 cloth_drape_wind --size 1440x900)
     # Edges mode and creases (tests/ui/edge_select.sfui) at 1440 px of UI, 100% and 200% (#108).
