@@ -38,6 +38,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "Preferences > Performance";
+// The memory guard's quiet time after the app starts and after the first run's measuring (seconds).
+constexpr double kGuardSettleSeconds = 20.0;
 
 void dimWrapped(const std::string& text) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
@@ -137,6 +139,13 @@ void App::updateTierMemoryGuard() {
     const double now = double(SDL_GetTicksNS()) * 1e-9;
     if (now < hw.nextMemoryCheck) return;
     hw.nextMemoryCheck = now + 1.0;
+    // The first run measures this computer (Calibrator: big buffers, every thread busy), and a driver gives video memory
+    // back a moment after: a blank scene on a fresh install said "Memory is tight" from its own measuring. The guard
+    // waits for the measuring and a few seconds after it; real pressure afterwards still steps the tier down.
+    if (hw.calibrator || hw.memoryGuard.holdUntil < -1e8) {
+        hw.memoryGuard.hold(now, kGuardSettleSeconds); // (and the first seconds of any start: shaders and buffers are loading)
+        return;
+    }
     const uint64_t freeMB = uint64_t(availableMemoryBytes() >> 20);
     const uint64_t gpuFreeMB = hw.profile.hardware.gpuKind == GpuKind::Discrete ? queryFreeVideoMemoryMB(hw.profile.hardware.vramSource) : 0;
     const HwTier chosen = hw.tier.chosenHwTier;
