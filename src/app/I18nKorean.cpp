@@ -6078,6 +6078,8 @@ constexpr Entry kKorean[] = {
      "이미지를 프로젝트 내에 저장하여 어디서나 열 수 있도록 합니다. 끄면 프로젝트에 파일 경로만 유지됩니다(프로젝트 크기가 줄어들지만, 이미지가 원래 위치에 유지되어야 합니다)."},
     {"Show in renders",
      "렌더에 표시"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "이 셸프를 개별적으로 표시하거나 숨깁니다. 셸프 위에서 Tab을 누르면 숨겨지고, 캔버스 가장자리의 탭으로 다시 불러옵니다."},
     {"Show or hide this reference image.",
      "이 참조 이미지를 표시하거나 숨깁니다."},
     {"Show Reference Images",

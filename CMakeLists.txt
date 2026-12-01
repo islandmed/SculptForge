@@ -1512,6 +1512,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(export_active_part_only_2880 export_active_part_only --size 2880x1800)
     sculptforge_ui_test(tab_one_shelf_1440 tab_one_shelf --size 1440x900) # Tab over a shelf hides that shelf only
     sculptforge_ui_test(tab_one_shelf_2880 tab_one_shelf --size 2880x1800)
+    sculptforge_ui_test(tab_shelf_combo_1440 tab_shelf_combo --size 1440x900) # each shelf hides and shows on its own, any combination
+    sculptforge_ui_test(tab_shelf_combo_2880 tab_shelf_combo --size 2880x1800)
     sculptforge_ui_test(split_view_1440 split_view --size 1440x900) # View > Split view: both panes, the divider, the chips
     sculptforge_ui_test(split_view_2880 split_view --size 2880x1800)
     sculptforge_ui_test(export_fbx_plain_1440 export_fbx_plain --size 1440x900) # File > Export FBX... beside the Unreal export

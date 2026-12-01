@@ -6276,6 +6276,8 @@ constexpr Entry kSpanish[] = {
      "Guarda la imagen dentro del proyecto para que se abra en cualquier sitio. Desactivado, el proyecto solo guarda la ruta del archivo (un proyecto más pequeño; la imagen debe quedarse donde está)."},
     {"Show in renders",
      "Mostrar en renders"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "Muestra u oculta este estante por separado. Tab sobre un estante lo oculta; su pestaña en el borde del lienzo lo devuelve."},
     {"Show or hide this reference image.",
      "Muestra u oculta esta imagen de referencia."},
     {"Show Reference Images",

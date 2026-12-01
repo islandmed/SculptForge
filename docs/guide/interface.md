@@ -30,7 +30,10 @@ interface and keep your changes. The pictures show the default look and layout.
 
 Press <kbd>Tab</kbd> to hide the shelves and trays for a bigger canvas, and again to bring them back. The
 menu bar stays, so every function is still one click away. With the cursor over a shelf, <kbd>Tab</kbd> hides
-only that shelf (the trays and the other shelves stay); press it again, anywhere, to bring back what it hid.
+only that shelf (the trays and the other shelves stay); do the same over a second or third one to close any
+combination. A small tab appears on the canvas edge where each hidden shelf was: click or tap it (or press
+<kbd>Tab</kbd> over it) to bring back just that shelf, no keyboard needed. <kbd>Tab</kbd> over the canvas brings back
+what you hid, or hides everything. **Edit > Preferences > Saving & Layouts** has a **Shelves** checkbox for each shelf too.
 Which shelves are hidden is saved with your layout.
 
 The **Classic layout** has a title strip and a bar of 16 alphabetical palettes instead of the menu bar, and
@@ -831,7 +834,7 @@ The choice saves itself for the next session, and each project keeps the backgro
   a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. A job that runs in the background (Quad Remesh, Quick Remesh, Auto UV, a bake) shows its status line in a note at the top of the 3D view (Quad Remesh its percentage), then its result. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
-- <kbd>Tab</kbd> hides the shelves and trays; over one shelf, only that shelf.
+- <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

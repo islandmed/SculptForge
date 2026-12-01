@@ -7043,6 +7043,8 @@ constexpr Entry kGerman[] = {
      "Projekt nur den Dateipfad (kleineres Projekt; das Bild muss am Speicherort bleiben)."},
     {"Show in renders",
      "In Renders anzeigen"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "Diese Leiste einzeln ein- oder ausblenden. Tab über einer Leiste blendet sie aus; ihr Reiter am Rand der Arbeitsfläche holt sie zurück."},
     {"Show or hide this reference image.",
      "Dieses Referenzbild anzeigen oder ausblenden."},
     {"Show Reference Images",

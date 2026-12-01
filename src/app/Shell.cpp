@@ -892,20 +892,48 @@ void App::registerShellActions() {
     add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
          "Hide or show the shelves and trays around the canvas.", "Preferences", "Tab", "",
          [this] {
-             if (layout_.shelvesHidden) { // what an earlier press hid, shelf by shelf, comes back
+             // Over a shelf: that shelf alone goes, in any combination with the others. Over the tab where one went: that
+             // shelf comes back. Anywhere else: what shelf-by-shelf presses hid comes back, else everything hides (as before).
+             const ImVec2 m = ImGui::GetIO().MousePos;
+             const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
+             int over = -1;
+             bool onHandle = false;
+             if (layout_.shelvesVisible && !layout_.customize)
+                 for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom}) {
+                     const CanvasRect& h = shell_.shelfHandle[k];
+                     if (h.w > 0.0f && h.h > 0.0f && h.contains(m.x, m.y)) over = k, onHandle = true;
+                     else if (!onHandle && shelves[k]->w > 0.0f && shelves[k]->h > 0.0f && shelves[k]->contains(m.x, m.y)) over = k;
+                 }
+             if (over >= 0) {
+                 setShelfHidden(over, !onHandle);
+                 return;
+             }
+             if (layout_.shelvesHidden) {
                  layout_.shelvesHidden = 0;
-             } else if (!layout_.shelvesVisible) {
-                 layout_.shelvesVisible = true;
              } else {
-                 const ImVec2 m = ImGui::GetIO().MousePos;
-                 const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
-                 for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom})
-                     if (shelves[k]->w > 0.0f && shelves[k]->h > 0.0f && shelves[k]->contains(m.x, m.y)) layout_.shelvesHidden = 1 << k;
-                 if (!layout_.shelvesHidden) layout_.shelvesVisible = false;
+                 layout_.shelvesVisible = !layout_.shelvesVisible;
              }
              updateCameraAspect();
          },
          [this] { return layout_.shelvesVisible; }, nullptr});
+    // Each shelf on its own (Preferences > Saving & Layouts, the tabs on the canvas edge): any combination, saved with the layout.
+    {
+        static const char* const kNames[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+        static const char* const kIds[] = {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"};
+        for (int k = 0; k < kShelfCount; ++k)
+            add({kIds[k], kNames[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+                 "Preferences", "", "",
+                 [this, k] {
+                     if (!layout_.shelvesVisible) { // everything was hidden: asking for one shelf brings back that one
+                         layout_.shelvesVisible = true;
+                         layout_.shelvesHidden = 15 & ~(1 << k);
+                         updateCameraAspect();
+                     } else {
+                         setShelfHidden(k, !(layout_.shelvesHidden & (1 << k)));
+                     }
+                 },
+                 [this, k] { return layout_.shelvesVisible && !(layout_.shelvesHidden & (1 << k)); }, nullptr});
+    }
     add({"ui.menus", "Menus", ICON_LC_MENU, "Show or hide the palette bar under the title.", "Preferences", "", "",
          [this] {
              layout_.paletteBarVisible = !layout_.paletteBarVisible;
@@ -2941,6 +2969,48 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     const ImU32 grip = theme::u32(hovered || active ? theme::accent : theme::textDim, hovered || active ? 1.0f : 0.5f);
     dl->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s), grip, theme::rounding(1.0f * s));
     ImGui::End();
+}
+
+void App::setShelfHidden(int shelf, bool hidden) {
+    const int bit = 1 << shelf;
+    layout_.shelvesHidden = hidden ? (layout_.shelvesHidden | bit) : (layout_.shelvesHidden & ~bit);
+    updateCameraAspect();
+}
+
+// A small tab on the canvas edge for each shelf Tab hid: click or tap it to bring that shelf back (pen and touch have no Tab).
+// It sits over the canvas edge only, and only while its shelf is hidden.
+void App::drawShelfHandles() {
+    static const char* const kLabels[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+    static const char* const kIds[] = {"##shelfhandle.top", "##shelfhandle.left", "##shelfhandle.right", "##shelfhandle.bottom"};
+    static const char* const kWindows[] = {"##ShelfHandleTop", "##ShelfHandleLeft", "##ShelfHandleRight", "##ShelfHandleBottom"};
+    const float s = uiScale_;
+    for (int k = 0; k < kShelfCount; ++k) {
+        const CanvasRect& r = shell_.shelfHandle[k];
+        if (r.w <= 0.0f || r.h <= 0.0f) continue;
+        ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+        ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+        const bool open = ImGui::Begin(kWindows[k], nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+        if (open) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip, a tray's edge or a pop-up's backdrop
+            if (ImGui::InvisibleButton(kIds[k], ImVec2(r.w, r.h))) setShelfHidden(k, false);
+            const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const bool horizontal = k == kShelfTop || k == kShelfBottom;
+            const float pill = 5.0f * s, along = horizontal ? r.w : r.h;
+            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y : r.y + r.h - pill)
+                                        : ImVec2(k == kShelfLeft ? r.x : r.x + r.w - pill, r.y);
+            const ImVec2 b(a.x + (horizontal ? along : pill), a.y + (horizontal ? pill : along));
+            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.55f), theme::rounding(2.0f * s));
+        }
+        ImGui::End();
+    }
 }
 
 // The left shelf's inner edge: drag to widen or narrow the column (the colour field and its swatches grow with it, a

@@ -789,6 +789,15 @@ void App::drawPalette_Preferences() {
             ImGui::SameLine();
             ui::ActionButton(*this, ("ui.preset." + std::to_string(i)).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.4f, 0));
         }
+        // Each shelf on its own, any combination (Tab over a shelf hides it; its tab on the canvas edge brings it back).
+        ImGui::TextDisabled("%s", tr("Shelves"));
+        for (const char* id : {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"}) {
+            const Action* a = actions().find(id);
+            if (!a) continue;
+            bool on = a->checked && a->checked();
+            if (ImGui::Checkbox((std::string(tr(a->label.c_str())) + "##" + id).c_str(), &on) && a->run) a->run();
+            ui::HelpAction(*this, id);
+        }
     }
     if (subpalette("preferences.interface", "Interface")) {
         tray::Section section;

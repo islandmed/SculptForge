@@ -3617,6 +3617,8 @@ constexpr Entry kItalian[] = {
     {"Reference images", "Immagini di riferimento"},
     {"Save the image inside the project, so it opens anywhere. Off, the project keeps only the file's path (a smaller project; the image must stay where it is).", "Salva l'immagine all'interno del progetto per aprirla ovunque. Se disattivato, il progetto conserva solo il percorso del file (progetto più leggero; l'immagine deve rimanere dov'è)."},
     {"Show in renders", "Mostra nei render"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "Mostra o nascondi questo ripiano singolarmente. Tab sopra un ripiano lo nasconde; la sua linguetta sul bordo della tela lo riporta."},
     {"Show or hide this reference image.", "Mostra o nascondi questa immagine di riferimento."},
     {"Show Reference Images", "Mostra immagini di riferimento"},
     {"Side reference image", "Immagine di riferimento laterale"},
