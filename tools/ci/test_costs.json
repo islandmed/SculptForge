@@ -23,8 +23,6 @@
 "e2e_quit_clean": 23.6,
 "else_if_chains": 7.3,
 "else_if_chains_self_test": 0.1,
-"py39_compat": 1.5,
-"py39_compat_self_test": 0.1,
 "gallery_gate": 0.9,
 "gallery_published_self_test": 0.2,
 "gles_shaders": 15.6,

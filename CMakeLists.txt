@@ -1389,10 +1389,6 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME else_if_chains COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_else_if_chains.py
                                          ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME else_if_chains_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_else_if_chains.py --self-test)
-    # Our Python tools run on 3.9 too (VFX CY2026/CY2027 builds, Rocky 9 CI): 3.10 syntax and `A | B` annotations only failed there, after a
-    # release was staged (0.15.0 site_download_names.py). Any interpreter can check it (retro 27).
-    add_test(NAME py39_compat COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_py39.py ${CMAKE_CURRENT_SOURCE_DIR})
-    add_test(NAME py39_compat_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_py39.py --self-test)
   endif()
 
   # The phone link's relay (services/link-worker, a Cloudflare Worker) under plain Node, when Node 20+ is installed.

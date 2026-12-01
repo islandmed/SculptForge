@@ -444,6 +444,8 @@ words_ok() {
         else pwords+=$(python3 tools/release/assemble_notes.py "$BASE" --highlights 2>/dev/null || true); fi
         pout=$(printf '%s\n' "$pwords" | python3 -I "$pcf" --text - 2>&1) ||
             die "perfcheck.py --text: What's New / highlights carry a figure no bench row backs: $(head -3 <<<"$pout" | cut -c1-200 | paste -sd'|')" "reword those lines (no figure, or the current bench row's), commit, push main, run again"
+    else
+        printf '\033[1;33m   warning: %s\033[0m\n' "$pcf is missing: the performance figures in What's New and the highlights were NOT checked against the bench row (retro 24)" >&2
     fi
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
