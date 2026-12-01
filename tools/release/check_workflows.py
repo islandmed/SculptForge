@@ -18,6 +18,13 @@
     tools/release/staged_run.py; a publisher doesn't need job verify or re-check the checksums
     (tools/release/verify_staged.py); packages.yml reads any secret, or a job of it uploads packages without a
     pinned actions/attest-build-provenance step.
+  - Windows code signing is a run of its own after the release (windows-sign.yml, docs/releasing.md): SIGNPATH_API_TOKEN is read
+    by that workflow's job `sign` only, only as the api-token of the pinned SignPath action; the workflow runs on
+    workflow_dispatch only; job `sign` can't write and holds no environment, its real runs are limited to the tag it signs
+    with SIGNING=signpath (the test policy to a dispatch with sign_test); every signing request is followed by
+    tools/ci/verify_signed.ps1 and nothing may continue-on-error; the only job that writes the release is `swap`: in
+    `environment: release` (UPDATE_SIGNING_KEY), `contents: write`, after `sign`, never for sign_test or dry_run, tags v* only,
+    and it never sees the SignPath token; no other workflow (release.yml, packages.yml included) reads that token.
   - build once by key: packages.yml filters its pushes by `paths:` (tools/release/build_inputs.txt is the one list of
     build inputs; a filter skipped 0.11.14's staging push), or has no job reuse picking the earlier run with
     tools/release/staged_run.py --before-run (only older runs, so two runs never wait for each other).
@@ -108,76 +115,100 @@ def paths(body, key):
     return out
 
 
-def check_signing(pk):
-    """packages.yml reads exactly one secret: the SignPath token, in job windows, in steps that run only when
-    SIGN == 'true' (repository variable SIGNING=signpath, on staging or a tag), never on pull_request or t0/**. A signing
-    request may fail without failing the job (continue-on-error on the action step, release policy only: the unsigned
-    build ships, never a stuck release); a signature that came back must still verify."""
+def check_signing(files):
+    """The SignPath token and the signing swap: see the module docstring."""
     errs = []
-    names = set(re.findall(r"secrets\.(\w+)", pk))
-    if names - {"SIGNPATH_API_TOKEN"}:
-        errs.append(f"packages.yml: reads {sorted(names - {'SIGNPATH_API_TOKEN'})} (staging builds see no secret but the SignPath token)")
-    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", pk, re.M)
-    on = on.group(0) if on else pk.split("\njobs:")[0]
-    if re.search(r"\b(pull_request|pull_request_target|schedule|issue_comment|workflow_run)\b|t0/", on):
-        errs.append("packages.yml: runs on pull requests, t0/** or other triggers than push to main/staging, dispatch and call "
-                    "(SIGNPATH_API_TOKEN must never be reachable there)")
-    pj = jobs(pk)
-    for job, lines in pj.items():
+    pk = files.get("packages.yml")
+    if pk is not None:
+        names = set(re.findall(r"secrets\.(\w+)", pk))
+        if names:
+            errs.append(f"packages.yml: reads {sorted(names)} (staging builds see no secret; Windows signing is windows-sign.yml)")
+        if re.search(r"signpath/|sign_test|SIGNPATH_", pk):
+            errs.append("packages.yml: names SignPath (signing runs in windows-sign.yml, never in a build that is waited for)")
+    rel = files.get("release.yml")
+    if rel is not None and SIGNPATH in rel:
+        errs.append("release.yml: reads SIGNPATH_API_TOKEN (only windows-sign.yml's job sign may)")
+    for name, text in files.items():
+        if name != "windows-sign.yml" and SIGNPATH in text:
+            errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only windows-sign.yml's job sign may)")
+    ws = files.get("windows-sign.yml")
+    if ws is None:
+        if rel is not None and "windows-sign.yml" in rel:
+            errs.append("release.yml: dispatches windows-sign.yml, which is missing")
+        return errs
+    W = "windows-sign.yml"
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", ws, re.M)
+    on = on.group(0) if on else ws.split("\njobs:")[0]
+    if re.search(r"\b(push|pull_request|pull_request_target|schedule|issue_comment|workflow_run|workflow_call|release)\s*:", on) \
+            or "workflow_dispatch" not in on or "t0/" in on:
+        errs.append(f"{W}: must run on workflow_dispatch only (the SignPath token and the release key must not be reachable otherwise)")
+    other = set(re.findall(r"secrets\.(\w+)", ws)) - {"SIGNPATH_API_TOKEN", "UPDATE_SIGNING_KEY", "GITHUB_TOKEN"}
+    if other:
+        errs.append(f"{W}: reads {sorted(other)}")
+    if not re.search(r"^permissions:\s*\n\s+contents:\s*read\s*$", ws, re.M):
+        errs.append(f"{W}: workflow permissions must be contents: read (a job asks for more itself)")
+    if re.search(r"continue-on-error", ws):
+        errs.append(f"{W}: continue-on-error (a signature that fails to come back or to verify must fail the run; the unsigned release stays)")
+    if re.search(r"(^|[\s;])set\s+-[a-wyz]*x|ACTIONS_STEP_DEBUG|\becho\b.*(TOKEN|SIGNING_KEY)", ws):
+        errs.append(f"{W}: shell tracing or echo near a secret")
+    for n, line in enumerate(ws.splitlines(), 1):
+        m = re.match(r"^\s*(?:-\s+)?uses:\s*(\S.*?)\s*$", line)
+        if m and not m.group(1).startswith("./") and not PINNED.match(m.group(1)):
+            errs.append(f"{W}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA")
+    wj = jobs(ws)
+    for job, lines in wj.items():
         body = "\n".join(lines)
-        if SIGNPATH not in body and "signpath/" not in body:
-            continue
-        if job != "windows":
-            errs.append(f"packages.yml: job {job} uses SIGNPATH_API_TOKEN / the signing action (only job windows may)")
-            continue
-        sign = [l for l in lines if re.match(r"^      SIGN:", l)]
-        if len(sign) != 1 or "vars.SIGNING == 'signpath'" not in sign[0] or "refs/heads/main" in sign[0] \
-                or "refs/heads/staging" not in sign[0] or "startsWith(github.ref, 'refs/tags/v')" not in sign[0] \
-                or "pull_request" in sign[0] or "t0/" in sign[0]:
-            errs.append("packages.yml: job windows needs env SIGN limited to vars.SIGNING == 'signpath' on staging and tags (not main: "
-                        "no approval for a run that is never released)")
-        # SignPath's test policy (self-signed certificate: worse than unsigned for users) is only for a maintainer's dispatch
-        for l in lines:
-            if re.search(r"test-signing|SIGNPATH_TEST_POLICY_SLUG|sign_test", l) and not l.lstrip().startswith("#") \
-                    and re.match(r"^      (SIGN|SIGN_TEST|SIGN_POLICY):", l) \
-                    and "github.event_name == 'workflow_dispatch' && inputs.sign_test == true" not in l:
-                errs.append("packages.yml: the SignPath test policy / sign_test must be limited to github.event_name == 'workflow_dispatch'")
-        if "SIGN_POLICY" in body and not any(re.match(r"^      SIGN_POLICY:", l) for l in lines):
-            errs.append("packages.yml: job windows uses SIGN_POLICY without defining it")
-        steps = re.split(r"\n(?=      - )", body)
-        actions = 0
-        for st in steps:
-            if SIGNPATH not in st:
-                continue
-            actions += 1
-            toks = [l.strip() for l in st.splitlines() if SIGNPATH in l]
-            if len(toks) != 1 or not re.fullmatch(r"api-token:\s*\$\{\{\s*secrets\.SIGNPATH_API_TOKEN\s*\}\}", toks[0]):
-                errs.append("packages.yml: SIGNPATH_API_TOKEN must only be the api-token: input of a signing step")
-            if not re.search(r"^\s+(- )?if:\s*env\.SIGN == 'true'(\s*&&\s*steps\.[\w-]+\.outcome == 'success')?\s*$", st, re.M):
-                errs.append("packages.yml: a step with SIGNPATH_API_TOKEN isn't limited by `if: env.SIGN == 'true'` "
-                            "(optionally `&& steps.<id>.outcome == 'success'`, nothing wider)")
-            if not re.search(r"uses:\s*signpath/github-action-submit-signing-request@[0-9a-f]{40}\b", st):
-                errs.append("packages.yml: SIGNPATH_API_TOKEN goes only to signpath/github-action-submit-signing-request, pinned by SHA")
-            if re.search(r"(^|[\s;])set\s+-[a-wyz]*x|ACTIONS_STEP_DEBUG|\becho\b.*TOKEN", st):
-                errs.append("packages.yml: shell tracing or echo near the SignPath token")
-        if actions == 0:
-            errs.append("packages.yml: job windows names SignPath but no step passes api-token")
-        if body.count("verify_signed.ps1") < actions:
-            errs.append("packages.yml: every SignPath signing step must be followed by tools/ci/verify_signed.ps1 (a failed signature fails the job)")
-        if "title=Windows signing" not in body or "GITHUB_STEP_SUMMARY" not in body:
-            errs.append("packages.yml: job windows has no 'Windows: signed/unsigned' summary and notice (scripts/release.sh --stage prints it)")
-        # continue-on-error only on a SignPath request, only for the release policy (the test dry run must fail loudly)
-        for st in re.split(r"\n(?=      - )", body):
-            coe = re.findall(r"^\s+continue-on-error:\s*(.*?)\s*(#.*)?$", st, re.M)
-            if not coe:
-                continue
-            if st.startswith("      - ") and "signpath/github-action-submit-signing-request@" in st \
-                    and coe == [("${{ env.SIGN_TEST != 'true' }}", coe[0][1])]:
-                continue
-            errs.append("packages.yml: job windows may continue-on-error only on a SignPath request step, as "
-                        "${{ env.SIGN_TEST != 'true' }} (a signature that came back and doesn't verify must fail the job)")
-        if re.search(r"name:\s*windows\w", body):
-            errs.append("packages.yml: an artifact named windows* is taken for a package (job sums, release.yml)")
+        writes = re.search(r"contents:\s*write|:\s*write-all|permissions:\s*write-all", body)
+        if job == "sign":
+            if writes or environment(lines):
+                errs.append(f"{W}: job sign holds the SignPath token, so it can't write or sit in an environment")
+            iff = [l for l in lines if re.match(r"^    if:", l)]
+            if len(iff) != 1 or "inputs.sign_test == true" not in iff[0] or "vars.SIGNING == 'signpath'" not in iff[0] \
+                    or "github.ref == format('refs/tags/{0}', inputs.tag)" not in iff[0]:
+                errs.append(f"{W}: job sign needs `if:` = inputs.sign_test == true || (vars.SIGNING == 'signpath' && github.ref == format('refs/tags/{{0}}', inputs.tag))")
+            for l in lines:
+                if re.search(r"test-signing|SIGNPATH_TEST_POLICY_SLUG", l) and not l.lstrip().startswith("#") \
+                        and "inputs.sign_test == true &&" not in l:
+                    errs.append(f"{W}: the SignPath test policy must be limited to inputs.sign_test == true")
+            steps = re.split(r"\n(?=      - )", body)
+            actions = 0
+            for st in steps:
+                if SIGNPATH not in st:
+                    continue
+                actions += 1
+                toks = [l.strip() for l in st.splitlines() if SIGNPATH in l]
+                if len(toks) != 1 or not re.fullmatch(r"api-token:\s*\$\{\{\s*secrets\.SIGNPATH_API_TOKEN\s*\}\}", toks[0]):
+                    errs.append(f"{W}: SIGNPATH_API_TOKEN must only be the api-token: input of a signing step")
+                if not re.search(r"uses:\s*signpath/github-action-submit-signing-request@[0-9a-f]{40}\b", st):
+                    errs.append(f"{W}: SIGNPATH_API_TOKEN goes only to signpath/github-action-submit-signing-request, pinned by SHA")
+            if actions == 0:
+                errs.append(f"{W}: job sign passes no api-token")
+            if body.count("verify_signed.ps1") < actions:
+                errs.append(f"{W}: every SignPath signing step must be followed by tools/ci/verify_signed.ps1")
+            if "title=Windows signing" not in body or "GITHUB_STEP_SUMMARY" not in body:
+                errs.append(f"{W}: job sign has no 'Windows: signed' summary and notice")
+            if not re.search(r"attest-build-provenance@[0-9a-f]{40}", body):
+                errs.append(f"{W}: job sign doesn't attest the signed files")
+        else:
+            if SIGNPATH in body or "signpath/" in body:
+                errs.append(f"{W}: job {job} uses SIGNPATH_API_TOKEN / the signing action (only job sign may)")
+            if job == "swap":
+                if environment(lines) != "release":
+                    errs.append(f"{W}: job swap isn't in `environment: release` (the only holder of UPDATE_SIGNING_KEY; tags v* only)")
+                if not re.search(r"contents:\s*write", body):
+                    errs.append(f"{W}: job swap can't write the release")
+                if not re.search(r"^    needs:.*\bsign\b", body, re.M):
+                    errs.append(f"{W}: job swap doesn't need job sign")
+                iff = [l for l in lines if re.match(r"^    if:", l)]
+                if len(iff) != 1 or not all(x in iff[0] for x in ("inputs.sign_test != true", "inputs.dry_run != true", "startsWith(github.ref, 'refs/tags/v')")):
+                    errs.append(f"{W}: job swap must be limited to `inputs.sign_test != true && inputs.dry_run != true` on a tag (startsWith(github.ref, 'refs/tags/v'))")
+                if "swap_windows_assets.sh" not in body:
+                    errs.append(f"{W}: job swap doesn't run tools/release/swap_windows_assets.sh (all or nothing)")
+            else:
+                if writes or environment(lines) or SIGNING in body:
+                    errs.append(f"{W}: job {job} can write, sits in an environment or reads UPDATE_SIGNING_KEY (only job swap may)")
+    if "sign" not in wj or "swap" not in wj:
+        errs.append(f"{W}: needs the jobs sign and swap")
     return errs
 
 
@@ -325,13 +356,11 @@ def check(files):
             m = re.match(r"^\s*(?:-\s+)?uses:\s*(signpath/\S.*?)\s*$", line)
             if m and not PINNED.match(m.group(1)):
                 errs.append(f"{name}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA (the signing action sees the token)")
-        if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
-            errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
     errs += check_tag_inputs(files)
+    errs += check_signing(files)
     pk = files.get("packages.yml")
     if pk is not None:
-        errs += check_signing(pk)
         if re.search(r"^\s+paths(-ignore)?:", pk.split("\njobs:")[0], re.M):
             errs.append("packages.yml: a paths: filter (job reuse skips unchanged build inputs: tools/release/build_inputs.txt)")
         if not re.search(r"staged_run\.py\b.*--before-run", "\n".join(jobs(pk).get("reuse", []))):
@@ -438,12 +467,6 @@ def check(files):
         errs.append("release.yml: job verify's step wheels must be continue-on-error (the wheels never hold the app release)")
     if "pypi" in rj and (re.search(r"secrets\.", "\n".join(rj["pypi"])) or environment(rj["pypi"]) != "pypi"):
         errs.append("release.yml: job pypi must be in `environment: pypi` and read no secret (Trusted Publishing only)")
-    for job, lines in rj.items():
-        got = [x.strip() for x in lines if SIGNPATH in x]
-        if got and (got != ["SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}"] and not all(
-                x.startswith("SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}") for x in got)
-                or not any(re.match(r"^    uses:\s*\./\.github/workflows/packages\.yml\s*$", x) for x in lines)):
-            errs.append(f"release.yml: job {job} reads SIGNPATH_API_TOKEN other than to pass it to the packages.yml call")
     holders = {j: l for j, l in rj.items() if any(TOKEN in x for x in l)}
     if not holders:
         errs.append("release.yml: no job publishes to the insiders repository with INSIDERS_REPO_TOKEN")
@@ -525,44 +548,49 @@ jobs:
 """
 
 
-SIGN_IF = "if: env.SIGN == 'true'"
-SP_USES = "signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0"
-# packages.yml with the Windows job as it signs (SIGNING=signpath): the one place the token may be read
-SIGNED = PACKAGES.replace("  sums:", f"""  windows:
+SP_USES = "signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2"
+# windows-sign.yml as it is: the one place the SignPath token may be read, and the one job that writes the release
+WINSIGN = f"""on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+permissions:
+  contents: read
+jobs:
+  sign:
+    if: ${{{{ inputs.sign_test == true || (vars.SIGNING == 'signpath' && github.ref == format('refs/tags/{{0}}', inputs.tag)) }}}}
+    runs-on: windows-2022
     permissions:
+      contents: read
       id-token: write
     env:
-      SIGN: ${{{{ vars.SIGNING == 'signpath' && (github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')) }}}}
+      SIGN_POLICY: ${{{{ inputs.sign_test == true && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}}}
     steps:
-      - {SIGN_IF}
-        id: in
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: signing-binaries-unsigned
-          path: signing/binaries/*
-      - name: Signing - SignPath signs the binaries
-        {SIGN_IF}
+      - name: SignPath signs the binaries
         uses: {SP_USES}
         with:
           api-token: ${{{{ secrets.SIGNPATH_API_TOKEN }}}}
-          github-artifact-id: ${{{{ steps.in.outputs.artifact-id }}}}
-      - {SIGN_IF}
-        run: ./tools/ci/verify_signed.ps1 -Path build/x.exe
+      - run: ./tools/ci/verify_signed.ps1 -Path x.exe
       - run: Write-Host "::notice title=Windows signing::$line" >> $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows
-          path: |
-            build/*.exe
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            build/*.exe
-  sums:""")
-RELEASE_CALL = """  rebuild:
-    uses: ./.github/workflows/packages.yml
-    secrets:
-      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+  plan:
+    needs: sign
+    if: ${{{{ inputs.sign_test == true }}}}
+    permissions:
+      contents: read
+    steps:
+      - run: tools/release/swap_windows_assets.sh --dry-run
+  swap:
+    needs: sign
+    if: ${{{{ inputs.sign_test != true && inputs.dry_run != true && startsWith(github.ref, 'refs/tags/v') }}}}
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - env:
+          UPDATE_SIGNING_KEY: ${{{{ secrets.UPDATE_SIGNING_KEY }}}}
+        run: tools/release/swap_windows_assets.sh --tag "$TAG"
 """
 
 
@@ -803,52 +831,57 @@ def self_test():
         "t0 other on all branches": ({"release.yml": GOOD, "t0.yml": T0, "a.yml": "on:\n  push:\n    paths: [x]\njobs:\n  a:\n"}, 1),
         "t0 other ignores t0": ({"release.yml": GOOD, "t0.yml": T0,
                                  "a.yml": "on:\n  push:\n    branches-ignore: ['t0/**']\n    paths: [x]\njobs:\n  a:\n"}, 0),
-        "signing good": ({"release.yml": GOOD, "packages.yml": SIGNED}, 0),
-        "signing call passes token": ({"release.yml": GOOD + RELEASE_CALL, "packages.yml": SIGNED}, 0),
-        "signing release reads token in a step": ({"release.yml": GOOD + RELEASE_CALL.replace(
-            "    uses: ./.github/workflows/packages.yml\n    secrets:\n      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}\n",
-            "    steps:\n      - env:\n          T: ${{ secrets.SIGNPATH_API_TOKEN }}\n        run: echo\n"), "packages.yml": SIGNED}, 1),
-        "signing other workflow reads token": ({"release.yml": GOOD, "packages.yml": SIGNED,
+        "signing good": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN}, 0),
+        "signing packages reads a secret": ({"release.yml": GOOD, "packages.yml": PACKAGES + "      - env: { T: '${{ secrets.X }}' }\n"}, 1),
+        "signing packages names the token": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN, "packages.yml": PACKAGES + "      - env: { T: '${{ secrets.SIGNPATH_API_TOKEN }}' }\n"}, 1),
+        "signing release passes the token": ({"release.yml": GOOD + "    secrets:\n      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}\n", "windows-sign.yml": WINSIGN}, 1),
+        "signing other workflow reads token": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN,
                                                 "x.yml": "jobs:\n  a:\n    env:\n      T: ${{ secrets.SIGNPATH_API_TOKEN }}\n"}, 1),
-        "signing unpinned": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0", "@v3")}, 1),
-        "signing step not gated": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "name: Signing - SignPath signs the binaries\n        " + SIGN_IF, "name: Signing - SignPath signs the binaries")}, 1),
-        "signing token to env": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "          github-artifact-id:", "          x: ${{ secrets.SIGNPATH_API_TOKEN }}\n          github-artifact-id:")}, 1),
-        "signing token to another action": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
+        "signing token in another job of the workflow": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "    steps:\n      - run: tools/release/swap_windows_assets.sh --dry-run",
+            "    steps:\n      - env: { T: '${{ secrets.SIGNPATH_API_TOKEN }}' }\n        run: tools/release/swap_windows_assets.sh --dry-run")}, 1),
+        "signing token in the swap job": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "      - env:\n          UPDATE_SIGNING_KEY", "      - env:\n          T: ${{ secrets.SIGNPATH_API_TOKEN }}\n          UPDATE_SIGNING_KEY")}, 1),
+        "signing unpinned": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2", "@v3")}, 1),
+        "signing token to env": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "        with:\n          api-token:", "        with:\n          x: ${{ secrets.SIGNPATH_API_TOKEN }}\n          api-token:")}, 1),
+        "signing token to another action": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
             SP_USES, "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1")}, 1),
-        "signing not verified": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("verify_signed.ps1", "x.ps1")}, 1),
-        "signing no summary": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("title=Windows signing", "title=x")}, 1),
-        "signing also on other refs": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "startsWith(github.ref, 'refs/tags/v')", "startsWith(github.ref, 'refs/tags/v') || github.event_name == 'pull_request'")}, 1),
-        "signing test policy on every event": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "      SIGN: ${{", "      SIGN_POLICY: ${{ vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing' }}\n      SIGN: ${{")}, 1),
-        "signing test via dispatch": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "      SIGN: ${{ vars.SIGNING == 'signpath'", "      SIGN_POLICY: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) && 'test-signing' || 'x' }}\n      SIGN: ${{ (github.event_name == 'workflow_dispatch' && inputs.sign_test == true) || vars.SIGNING == 'signpath'")}, 0),
-        "signing without the variable": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("vars.SIGNING == 'signpath' && ", "")}, 1),
-        "signing on pull requests": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "    branches: [main, staging]\n", "    branches: [main, staging]\n  pull_request:\n")}, 1),
-        "signing on main": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "(github.ref == 'refs/heads/staging'", "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'")}, 1),
-        "signing request may time out": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n".format(SIGN_IF=SIGN_IF),
-            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n        id: sb\n        continue-on-error: ${{{{ env.SIGN_TEST != 'true' }}}} # x\n".format(SIGN_IF=SIGN_IF))
-            .replace("      - {SIGN_IF}\n        run: ./tools".format(SIGN_IF=SIGN_IF), "      - {SIGN_IF} && steps.sb.outcome == 'success'\n        run: ./tools".format(SIGN_IF=SIGN_IF))}, 0),
-        "signing test request may time out": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n".format(SIGN_IF=SIGN_IF),
-            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n        continue-on-error: true\n".format(SIGN_IF=SIGN_IF))}, 1),
-        "signing verify may fail": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "      - {SIGN_IF}\n        run: ./tools".format(SIGN_IF=SIGN_IF), "      - {SIGN_IF}\n        continue-on-error: ${{{{ env.SIGN_TEST != 'true' }}}}\n        run: ./tools".format(SIGN_IF=SIGN_IF))}, 1),
-        "signing gate widened": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF}\n".format(SIGN_IF=SIGN_IF),
-            "      - name: Signing - SignPath signs the binaries\n        {SIGN_IF} || github.event_name == 'push'\n".format(SIGN_IF=SIGN_IF))}, 1),
-        "signing in another job": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("  windows:\n", "  winx:\n")}, 1),
-        "signing job can go red-less": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "  windows:\n", "  windows:\n    continue-on-error: true\n")}, 1),
-        "signing intermediate named windows": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "signing-binaries-unsigned", "windows-unsigned")}, 1),
-        "signing intermediate attested nowhere": ({"release.yml": GOOD, "packages.yml": SIGNED.replace(
-            "signing-binaries-unsigned", "binaries-unsigned")}, 1),
+        "signing not verified": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("verify_signed.ps1", "x.ps1")}, 1),
+        "signing no summary": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("title=Windows signing", "title=x")}, 1),
+        "signing not attested": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("actions/attest-build-provenance", "actions/x")}, 1),
+        "signing on push": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n")}, 1),
+        "signing on pull requests": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("  workflow_dispatch:\n", "  pull_request:\n  workflow_dispatch:\n")}, 1),
+        "signing on workflow_run": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("  workflow_dispatch:\n", "  workflow_run:\n  workflow_dispatch:\n")}, 1),
+        "signing job on any ref": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            " && github.ref == format('refs/tags/{0}', inputs.tag)", "")}, 1),
+        "signing job without the variable": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("vars.SIGNING == 'signpath' && ", "")}, 1),
+        "signing test policy on every run": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "inputs.sign_test == true && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG",
+            "vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing'")}, 1),
+        "signing job can write": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "      contents: read\n      id-token: write", "      contents: write\n      id-token: write")}, 1),
+        "signing job in the release environment": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "    runs-on: windows-2022\n", "    runs-on: windows-2022\n    environment: release\n")}, 1),
+        "signing may continue on error": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "      - name: SignPath signs the binaries\n", "      - name: SignPath signs the binaries\n        continue-on-error: true\n")}, 1),
+        "signing swap outside the environment": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("    environment: release\n", "")}, 1),
+        "signing swap runs for the test policy": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("inputs.sign_test != true && ", "")}, 1),
+        "signing swap runs for a dry run": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("inputs.dry_run != true && ", "")}, 1),
+        "signing swap on any ref": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            " && startsWith(github.ref, 'refs/tags/v')", "")}, 1),
+        "signing swap without sign": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "  swap:\n    needs: sign\n", "  swap:\n")}, 1),
+        "signing swap not all or nothing": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "swap_windows_assets.sh --tag", "gh release upload --tag")}, 1),
+        "signing plan can write": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "  plan:\n    needs: sign\n    if: ${{ inputs.sign_test == true }}\n    permissions:\n      contents: read",
+            "  plan:\n    needs: sign\n    if: ${{ inputs.sign_test == true }}\n    permissions:\n      contents: write")}, 1),
+        "signing plan holds the key": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "      - run: tools/release/swap_windows_assets.sh --dry-run",
+            "      - env: { K: '${{ secrets.UPDATE_SIGNING_KEY }}' }\n        run: tools/release/swap_windows_assets.sh --dry-run")}, 1),
+        "signing reads another secret": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN + "      - env: { K: '${{ secrets.INSIDERS_REPO_TOKEN }}' }\n"}, 1),
+        "signing workflow missing": ({"release.yml": GOOD + "        run: gh workflow run windows-sign.yml\n"}, 1),
         "wheels check may fail alone": ({"release.yml": GOOD.replace(
             "      - run: python3 tools/release/verify_staged.py dist sums\n",
             "      - run: python3 tools/release/verify_staged.py dist sums\n      - id: wheels\n        continue-on-error: true\n"

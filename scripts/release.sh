@@ -55,7 +55,7 @@ AUR_REPO=ssh://aur@aur.archlinux.org/sculptforge.git
 # (ScoopInstaller/Extras, once it accepts the manifest, updates itself from checkver/autoupdate).
 SCOOP_BUCKET=islandmed/scoop-sculptforge
 OMARCHY_PR=1800
-STEPS=(bump check ci tag release site aur brew scoop winget omarchy replies social status)
+STEPS=(bump check ci tag release site aur brew scoop winget omarchy replies social winsign status)
 
 red() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
 say() { printf '\033[1m== %s\033[0m\n' "$*"; }
@@ -759,46 +759,70 @@ stage_flaky_summary() {
 }
 # --stage: the batch with the bump on top goes through staging (CI there, STAGE_WITH here); main fast-forwards to it
 # and packages.yml builds the packages of X.Y.Z on the push to staging, which the release then promotes.
-# signing_line RUN: the notice the Windows job of packages.yml leaves (check-run annotation "Windows signing"): "Windows: signed
-# (SignPath, <subject>)", "Windows: partly signed (...)", "Windows: unsigned (<why>)" or "Windows: test-signed (...)"; empty if none.
-signing_line() {
-    local jid
-    jid=$(gh run view "$1" -R "$REPO" --json jobs -q '.jobs[] | select(.name | contains("Windows x64")) | .databaseId' 2>/dev/null | head -1)
-    [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "Windows signing") | .message' 2>/dev/null | head -1
-}
-# signing_state RUN: prints that line. Fails only on the test certificate (never in a release; verify_staged.py refuses it too).
-# With SIGNING=signpath an unsigned or partly signed run still ships (SignPath approval not given within SIGNPATH_TIMEOUT, never a
-# stuck train): a warning here, and step status puts it in the release checklist.
+# Windows code signing is a run of its own after the release (.github/workflows/windows-sign.yml, docs/releasing.md "Windows code
+# signing"): the packages of the train are unsigned, the release publishes them, and nothing here waits for an approval.
+# signing_state RUN: informational, for step stage. (A SignPath TEST certificate in a package is refused by verify_staged.py.)
 signing_state() {
-    local line want
-    line=$(signing_line "$1" || true)
-    want=$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)
-    ok "${line:-Windows: signing state unknown (no note in the Windows job: its packages were reused from an earlier run?)}"
-    case "$line" in "Windows: test-signed"*) return 1 ;; esac # SignPath's self-signed test certificate never goes into a release
-    [ "$want" != signpath ] || case "$line" in "Windows: signed"*) ;; *)
-        printf '   warning: %s\n' "$V's Windows packages are not fully signed (above): they ship as they are; the release checklist (step status) says so" ;; esac
+    if [ "$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)" = signpath ]; then
+        ok "Windows: unsigned packages; signing runs after the release (windows-sign.yml, SignPath approval by hand; the train never waits for it)"
+    else
+        ok "Windows: unsigned (SIGNING off)"
+    fi
 }
-# signpath_watch RUN: with SIGNING=signpath, while RUN (Packages on staging, or Release from a tag with --rebuild) runs, wakes input
-# once per SignPath request its Windows job starts (the binaries, then the installer): the release policy waits for the
-# maintainer's approval in SignPath (as hello@) up to SIGNPATH_TIMEOUT (default 30 min), then that part ships unsigned. One API
-# read every 90 s, only while RUN is in progress; started in the background next to gh_watch and stopped after it.
-signpath_watch() {
-    local run=$1 org mins seen="" step until
-    [ "$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)" = signpath ] || return 0
-    org=$(gh variable get SIGNPATH_ORGANIZATION_ID -R "$REPO" 2>/dev/null || true)
-    mins=$(( $(gh variable get SIGNPATH_TIMEOUT -R "$REPO" 2>/dev/null || echo 1800) / 60 ))
-    while :; do
-        step=$(gh run view "$run" -R "$REPO" --json status,jobs -q 'if .status == "completed" then "DONE" else
-            (.jobs[] | select(.name | contains("Windows x64")) | .steps[]? | select(.status == "in_progress" and (.name | startswith("Signing - SignPath signs"))) | .name) end' 2>/dev/null | head -1) || step=""
-        [ "$step" = DONE ] && return 0
-        if [ -n "$step" ] && ! grep -qxF "$step" <<<"$seen"; then
-            seen+="$step"$'\n'
-            until=$(date -d "+$mins min" +%H:%M 2>/dev/null || date -v+"${mins}"M +%H:%M 2>/dev/null || echo "in $mins min")
-            herdr agent prompt input "SignPath approval needed for SculptForge $V (${step#Signing - SignPath signs }): approve the request waiting in https://app.signpath.io/Web/$org/SigningRequests as hello@ by $until, else that part of $V's Windows build ships unsigned (run https://github.com/$REPO/actions/runs/$run)" >/dev/null 2>&1 || true
-            echo "   SignPath: ${step#Signing - SignPath signs } waits for approval (until $until); input was woken" >&2
-        fi
-        sleep 90
-    done
+# winsign_run: the newest windows-sign.yml run for $T ("id status conclusion"), empty if none.
+winsign_run() {
+    gh run list -R "$REPO" -w windows-sign.yml -b "$T" -L 1 --json databaseId,status,conclusion -q '.[0] | "\(.databaseId) \(.status) \(.conclusion)"' 2>/dev/null || true
+}
+# packages_run_id: the run whose artifacts hold $T's unsigned Windows packages (staging's Packages run, or the Release run of --rebuild).
+packages_run_id() {
+    if [ $MODE = rebuild ]; then
+        gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true
+    else
+        staged_run "$(git rev-parse HEAD)" 2>/dev/null || true
+    fi
+}
+# Step winsign: with SIGNING=signpath, starts the background watcher of $T's windows-sign run (scripts/winsign-watch.sh: wakes input when
+# a SignPath request waits for approval and when the run ends) and, once the run has succeeded, brings what hashes the Windows files
+# up to date: Scoop's manifest and winget's (the release's SHA256SUMS.txt, the feed and the site's download links were remade by
+# the swap itself; docs/releasing.md lists every consumer). Never fails the release: the unsigned files are a complete release.
+step_winsign() {
+    release_ready
+    if [ "$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)" != signpath ]; then
+        ok "Windows signing is off (SIGNING is not signpath): the Windows files stay unsigned"; return
+    fi
+    local run st con
+    run=$(winsign_run)
+    if [ -z "$run" ] || [ "${run%% *}" = null ]; then
+        local pk; pk=$(packages_run_id)
+        [ -n "$pk" ] || { printf '   warning: %s\n' "no run to take $T's unsigned Windows packages from: signing not started (gh workflow run windows-sign.yml -R $REPO --ref $T -f tag=$T -f run_id=<Packages or Release run id>)"; return; }
+        gh workflow run windows-sign.yml -R "$REPO" --ref "$T" -f tag="$T" -f run_id="$pk" >/dev/null 2>&1 ||
+            { printf '   warning: %s\n' "windows-sign.yml did not start for $T"; return; }
+        for _ in $(seq 18); do run=$(winsign_run); [ -n "$run" ] && [ "${run%% *}" != null ] && break; sleep 10; done
+        [ -n "$run" ] || { printf '   warning: %s\n' "no windows-sign run for $T appeared"; return; }
+    fi
+    read -r run st con <<<"$run"
+    case "$st" in
+        completed)
+            if [ "$con" = success ]; then
+                ok "windows-sign run $run succeeded: $T's Windows files are signed; bringing Scoop and winget up to date"
+                # (subshells: a die in one of them must not end this step, and the release is already complete without it)
+                ( step_scoop ) || printf '   warning: %s\n' "Scoop's manifest is not at the signed zip's checksum: $(resume scoop | sed 's/ --from scoop/ --only scoop/')"
+                ( step_winget ) || printf '   warning: %s\n' "winget is not at the signed installer's checksum: $(resume winget | sed 's/ --from winget/ --only winget/')"
+            else
+                printf '   warning: %s\n' "windows-sign run $run ended $con (https://github.com/$REPO/actions/runs/$run): $T's Windows files stay unsigned; rerun: gh run rerun $run -R $REPO --failed"
+            fi ;;
+        *)
+            ok "windows-sign run $run is $st (https://github.com/$REPO/actions/runs/$run): watching it in the background"
+            local pidf="${SF_WINSIGN_STATE:-$HOME/Work/.sf/state}/winsign-watch-$V.pid"
+            mkdir -p "$(dirname "$pidf")"
+            if [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
+                ok "the watcher (pid $(cat "$pidf")) is already running"
+            else
+                setsid nohup "$PWD/scripts/winsign-watch.sh" "$V" "$run" >> "$(dirname "$pidf")/winsign-watch-$V.log" 2>&1 < /dev/null &
+                echo $! > "$pidf"
+                ok "watcher started (pid $!, log $(dirname "$pidf")/winsign-watch-$V.log)"
+            fi ;;
+    esac
 }
 step_stage() {
     local sha c with=${STAGE_WITH-}
@@ -848,10 +872,7 @@ step_stage() {
         return 0
     fi
     echo "   waiting for Packages run $id on staging (every platform's package) ..." >&2
-    local sw
-    signpath_watch "$id" & sw=$!
     gh_watch "$id" >/dev/null 2>&1 || true
-    kill "$sw" 2>/dev/null || true
     if [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)" != success ]; then
         infra_retry "$id" || true # a setup-step flake: rerun once (logged); a second failure is reported below with job and step
     fi
@@ -861,7 +882,7 @@ step_stage() {
             "fix it on top of ${sha:0:8} (main is already there), then $(resume stage)"
     fi
     ok "Packages run $id built every package for ${sha:0:8}"
-    signing_state "$id" || die "the Windows packages of run $id carry SignPath's TEST certificate (never in a release)" "see the Windows job's summary (https://github.com/$REPO/actions/runs/$id); fix the signing setup, then $(resume stage)"
+    signing_state "$id"
     echo "   next, on main: ${HIGHLIGHTS_GIVEN:+HIGHLIGHTS=$HIGHLIGHTS_GIVEN }scripts/release.sh $V --yes (promotes that run's packages)"
     echo "   hold-main stays set until that promote has finished (site pushes and the queue wait)"
 }
@@ -990,13 +1011,10 @@ step_release() {
         done
         [ -n "$id" ] || die "no Release run for $T after 5 minutes" "gh workflow run release.yml -R $REPO --ref $T -f tag=$T"
         echo "   waiting for Release run $id (https://github.com/$REPO/actions/runs/$id) ..."
-        local sw=""
-        [ $MODE != rebuild ] || { signpath_watch "$id" & sw=$!; } # --rebuild: the packages (and their signing) are built in this run
         gh_watch "$id" >/dev/null 2>&1 ||
             { infra_retry "$id" && [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)" = success ]; } ||
             die "Release run $id failed: $(run_failed_where "$id") (https://github.com/$REPO/actions/runs/$id)" \
                 "read the failed job; a runner hiccup: gh run rerun $id --failed -R $REPO; a real bug: fix on main, delete the tag (git push origin :$T; git tag -d $T) and release $V again from step check"
-        [ -z "$sw" ] || kill "$sw" 2>/dev/null || true
     fi
     release_ready
     local n
@@ -1602,7 +1620,7 @@ winget_new_pr() {
     fi
     n=$(gh pr list -R "$WINGET_PKGS" --author "$AUTHOR_NAME" --state all --search "$title in:title" --json number,title \
         -q ".[] | select(.title == \"$title\") | .number" 2>/dev/null | head -1) || n=
-    if [ -n "$n" ]; then WINGET_STATE_TEXT="winget-pkgs#$n is the PR for $V"; return 0; fi
+    if [ -n "$n" ]; then winget_refresh_pr "$n" "$1" "$d"; return $?; fi
     winget_clone || return 1
     git -C "$d" remote get-url upstream >/dev/null 2>&1 || git -C "$d" remote add upstream "$WINGET_UPSTREAM_URL"
     gitp -C "$d" fetch -q --depth 1 --filter=blob:none upstream master && git -C "$d" checkout -q -f -B "$b" FETCH_HEAD ||
@@ -1616,6 +1634,24 @@ winget_new_pr() {
         --body "Adds SculptForge.SculptForge $V (nullsoft installer, x64, machine scope). The installer checksum is the one in the release's SHA256SUMS.txt." 2>/dev/null) ||
         { WINGET_WHY="pushed $b to the fork but couldn't open the PR"; return 1; }
     WINGET_STATE_TEXT="winget-pkgs PR opened for $V: $url"
+}
+# winget_refresh_pr N DIR FORK: the PR already open for V carries the manifests of DIR; when the installer's checksum has changed since
+# (code signing swapped the release's installer, docs/releasing.md) its branch gets one commit with the new files. Nothing else changes
+# (the same files: nothing is pushed). A PR that merged or closed with the old checksum is said loudly: winget would refuse the installer.
+winget_refresh_pr() {
+    local n=$1 src=$2 d=$3 info state branch
+    WINGET_STATE_TEXT="winget-pkgs#$n is the PR for $V"
+    info=$(gh pr view "$n" -R "$WINGET_PKGS" --json state,headRefName -q '[.state, .headRefName] | @tsv' 2>/dev/null) || info=
+    IFS=$'\t' read -r state branch <<<"$info" || true
+    [ "$state" = OPEN ] && [ -n "$branch" ] || { WINGET_STATE_TEXT="winget-pkgs#$n for $V is ${state:-unreadable}"; return 0; }
+    winget_clone || return 1
+    gitp -C "$d" fetch -q --depth 1 origin "$branch" 2>/dev/null && git -C "$d" checkout -q -f -B "$branch" FETCH_HEAD ||
+        { WINGET_WHY="can't fetch $branch from the fork"; return 1; }
+    if [ -d "$d/$WINGET_PATH/$V" ] && diff -rq "$src" "$d/$WINGET_PATH/$V" >/dev/null 2>&1; then return 0; fi
+    (cd "$d" && rm -rf "${WINGET_PATH:?}/$V" && mkdir -p "$WINGET_PATH/$V" && cp "$src"/*.yaml "$WINGET_PATH/$V/" && git add "$WINGET_PATH" &&
+        commit -m "Refresh $V (the installer's checksum after code signing)" && gitp push -q origin "HEAD:refs/heads/$branch") ||
+        { WINGET_WHY="committing or pushing the refreshed $V to $branch failed"; return 1; }
+    WINGET_STATE_TEXT="winget-pkgs#$n: OPEN, at $V with the signed installer's checksum"
 }
 # winget end
 
@@ -1673,21 +1709,23 @@ step_social() {
 member_requests_file() { echo "${SF_TESTERS_DIR:-$HOME/Work/.sf/state/release-testers}/release-member-requests-${V%%-*}.txt"; }
 testers_file() { echo "${SF_TESTERS_DIR:-$HOME/Work/.sf/state/release-testers}/release-testers-$V.md"; }
 
-# release_signing_note: the release checklist's Windows line, from the run whose packages $T shipped (staging's Packages run, or
-# the Release run with --rebuild). Not fully signed under SIGNING=signpath (an approval not given in time) = an UNSIGNED line to act on.
+# release_signing_note: the release checklist's Windows line, from $T's windows-sign run (signing is a run of its own after the release).
+# Not signed is a line to act on only when the run failed; one still waiting for its approval is the input routine's.
 release_signing_note() {
-    local run line
-    if [ $MODE = rebuild ]; then
-        run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
-    else
-        run=$(staged_run "$(git rev-parse HEAD)" 2>/dev/null || true)
+    local run st con
+    if [ "$(gh variable get SIGNING -R "$REPO" 2>/dev/null || true)" != signpath ]; then
+        echo "   Windows:  unsigned (SIGNING off)"; return
     fi
-    line=$( [ -z "$run" ] || signing_line "$run" || true)
-    case "$line" in
-        "") echo "   Windows:  signing state unknown (see the Windows job of the run that built $V)" ;;
-        "Windows: signed"*|*"SIGNING off"*) echo "   Windows:  ${line#Windows: }" ;;
-        *) echo "   Windows:  NOT FULLY SIGNED this release: ${line#Windows: }"
-           echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\"); the next release signs again" ;;
+    run=$(winsign_run)
+    if [ -z "$run" ] || [ "${run%% *}" = null ]; then
+        echo "   Windows:  signing not started (step winsign: $(resume winsign | sed 's/ --from winsign/ --only winsign/'))"; return
+    fi
+    read -r run st con <<<"$run"
+    case "$st:$con" in
+        completed:success) echo "   Windows:  signed (run $run swapped the signed files into the release)" ;;
+        completed:*) echo "   Windows:  NOT SIGNED: windows-sign run $run ended $con (https://github.com/$REPO/actions/runs/$run); the unsigned files are a complete release"
+                     echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\") unless it is rerun in time: gh run rerun $run -R $REPO --failed" ;;
+        *) echo "   Windows:  unsigned for now; signing waits for the approval (run $run, https://github.com/$REPO/actions/runs/$run); the watcher wakes input" ;;
     esac
 }
 step_status() {

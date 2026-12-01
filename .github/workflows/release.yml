@@ -157,8 +157,6 @@ jobs:
     with:
       ref: ${{ needs.locate.outputs.sha }}
       tag: ${{ needs.locate.outputs.tag }}
-    secrets:
-      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }} # the build from the tag signs too (SIGNING=signpath); unused otherwise
 
   # Every package against its run's recorded SHA-256 and its attestation (tools/release/verify_staged.py). Dry runs
   # too; not for promote_run (a dry run's look at any run's packages).
@@ -195,7 +193,7 @@ jobs:
           SHA: ${{ needs.locate.outputs.built-sha || needs.locate.outputs.sha }}
           STAGED: ${{ needs.locate.outputs.staged }}
           REF: ${{ needs.locate.outputs.built-ref }}
-        # Windows: a test-signed package is refused; unsigned ships (a SignPath approval not given in time, docs/releasing.md)
+        # Windows: a test-signed package is refused; the packages here are unsigned (windows-sign.yml signs after the release)
         run: python3 tools/release/verify_staged.py dist sums/SHA256SUMS.staged.txt --repo "$GITHUB_REPOSITORY" --run "$RUN" --sha "$SHA" ${STAGED:+--staged --ref "$REF"}
       # The Python wheels (packages.yml jobs wheels, wheel-sums) go on the release page too, checked the same way. A run
       # without their checksums (a wheel failed: those jobs never hold the app) publishes the app without them.
@@ -467,6 +465,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --ref main
+      # Windows code signing is a run of its own, after this release is out: SignPath's release policy needs a person's
+      # approval for every request, and nothing of this release (the checksums, the update feed, the packages' lockstep) may
+      # wait for it. The dispatch only starts it (on the tag: the swap job's environment takes tags only); it does not
+      # wait, and a dispatch that fails leaves a release that is already complete, as before signing existed.
+      - name: Windows signing (separate run, windows-sign.yml; starts and does not wait)
+        if: ${{ vars.SIGNING == 'signpath' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.locate.outputs.run-id || github.run_id }}
+        run: |
+          gh workflow run windows-sign.yml --ref "$TAG" -f tag="$TAG" -f run_id="$RUN" ||
+            echo "::warning::windows-sign.yml did not start; the release stays unsigned (scripts/release.sh ${TAG#v} --only winsign)"
 
   # The Python package (pip install sculptforge; packages.yml job wheels) from the same tested run: TestPyPI, a clean
   # install from there, then PyPI. Trusted Publishing (OIDC): no token is stored anywhere; pypi.org and test.pypi.org

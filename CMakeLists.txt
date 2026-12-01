@@ -1345,7 +1345,14 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(release_beta_path PROPERTIES TIMEOUT 60)
       add_test(NAME release_winget COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_winget_test.sh)
       set_tests_properties(release_winget PROPERTIES TIMEOUT 120)
+      # Windows signing after the release (windows-sign.yml): the swap of the signed files, SHA256SUMS.txt and its signature, all or
+      # nothing (tools/release/swap_windows_assets.sh), and the watcher that wakes input (scripts/winsign-watch.sh).
+      add_test(NAME release_winsign_swap COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_winsign_swap_test.sh)
+      set_tests_properties(release_winsign_swap PROPERTIES TIMEOUT 120)
+      add_test(NAME release_winsign_watch COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_winsign_watch_test.sh)
+      set_tests_properties(release_winsign_watch PROPERTIES TIMEOUT 60)
     endif()
+    add_test(NAME release_windows_repack COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/windows_repack.py self-test)
     add_test(NAME release_paperwork COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/paperwork_only.py --self-test)
     # Build once, promote: only a maintainer's push run on staging is promotable (staged_run.py), and every package must
     # match its recorded SHA-256 and attestation before publishing (verify_staged.py).

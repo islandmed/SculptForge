@@ -109,8 +109,8 @@ uploads. Any mismatch stops the release.
 
 Signing happens only at promotion: `UPDATE_SIGNING_KEY` is a secret of the environments `release` (job `publish`,
 deployments from tags `v*` only) and `member-release` (betas), never of the repository, so no staging or branch run can
-read it. Step `check` refuses otherwise. packages.yml reads no secret but the SignPath token, in the Windows job's signing
-steps only (tools/release/check_workflows.py; "Windows code signing" below).
+read it. Step `check` refuses otherwise. packages.yml reads no secret at all; the SignPath token is read by windows-sign.yml's job
+`sign` only (tools/release/check_workflows.py; "Windows code signing" below).
 
 Unreleased builds: nothing is released, drafted or put in the feed before the tag. Staging's packages exist only as
 that run's Actions artifacts (14 days). In this public repository signed-in GitHub users can download Actions
@@ -125,39 +125,64 @@ Tokens: only `publish` holds a token that can write.
 
 ## Windows code signing (SignPath Foundation)
 
-Packages are built once and promoted unchanged, so Windows signing happens in packages.yml's Windows job, not at
-promotion (macOS notarization is separate and not done yet). The repository variable **`SIGNING`** switches it on:
-`signpath` signs, anything else (the default) is the unsigned path, unchanged. With it on, on runs for `staging` and
-`v*` tags only (what a release promotes or builds from the tag; main's runs never ask for an approval):
+Signing is **a run of its own after the release** (`.github/workflows/windows-sign.yml`): SignPath's release policy needs a
+person's approval for every request (their recommendation: separate the build from the signing), and a train must never wait
+for a click. The repository variable **`SIGNING`** switches it on: `signpath` signs, anything else (the default) leaves the
+Windows files unsigned. macOS notarization is separate and not done yet.
 
-1. `sculptforge.exe`, `sculptforge-cli.exe` and any DLL in `build/Release` go to SignPath (artifact configuration
-   `SIGNPATH_CONFIG_BINARIES`, default `binaries`) and come back signed, **before** cpack makes the installer and
-   `.zip` (and build_mcpb.py the `.mcpb`), so all three carry signed exes.
-2. The NSIS installer goes (artifact configuration `SIGNPATH_CONFIG_INSTALLER`, default `installer`) and comes back signed.
-3. `tools/ci/verify_signed.ps1` (Get-AuthenticodeSignature = Valid, with a timestamp) checks every returned file, then
-   the exes and our DLLs inside the installer's `.zip` and the `.mcpb` (not the Python and MSVC runtime DLLs). A signature
-   that came back and doesn't verify fails the job.
-4. The job's summary and a notice say `Windows: signed (SignPath, <subject>)`, `Windows: partly signed (...)`,
-   `Windows: unsigned (<why>)` or `Windows: unsigned (SIGNING off)`; `release.sh --stage` prints that line.
+1. **The train is unsigned and never waits.** packages.yml's Windows job builds and tests the installer, `.zip` and `.mcpb`
+   unsigned (notice `Windows: unsigned (signing runs in the windows-sign job)`), attests them and keeps what a later job needs to
+   make them again (artifact `signing-pack`: our exes and DLLs, CPack's NSIS directory; `tools/release/windows_repack.py
+   collect`). packages.yml reads no secret at all. release.yml publishes these files exactly as before; its last step dispatches
+   windows-sign.yml on the tag (`gh workflow run`, does not wait) when `SIGNING=signpath`.
+2. **windows-sign.yml, job `sign`** (holds the SignPath token, can't write, no environment; real runs only on the tag it signs):
+   takes the unsigned packages of the run that built them (input `run_id`), submits `sculptforge.exe`, `sculptforge-cli.exe` and
+   our DLLs (artifact configuration `SIGNPATH_CONFIG_BINARIES`, default `binaries`), then makes the installer and `.zip` again
+   from the signed exes (`windows_repack.py repack`: the NSIS step of CPack, `makensis` on its saved directory; the `.zip` with
+   the signed files in place, `portable.txt` kept) and the `.mcpb` from the signed CLI, runs the same checks as the build
+   (`tools/ci/check_windows_packages.ps1`: name and version, a silent install and uninstall, `portable.txt`), submits the installer
+   (`SIGNPATH_CONFIG_INSTALLER`, default `installer`), and checks every signature (`tools/ci/verify_signed.ps1`: Valid, with a
+   timestamp, in the installer, and the exes and our DLLs inside the `.zip` and `.mcpb`). The Python and MSVC runtime DLLs are
+   never sent. Each request waits up to `SIGNPATH_TIMEOUT` seconds (default **9000 = 2.5 h**; the job stops at 345 minutes). The
+   three signed files get a GitHub artifact attestation and become the artifact `signed-windows`. The job summary and notice say
+   `Windows: signed (SignPath, <subject>)`. A test certificate on a release is refused (`verify_signed.ps1` without `-Test`).
+3. **Job `swap`** (the only job with `contents: write`; `environment: release`, the only holder of `UPDATE_SIGNING_KEY`, tags
+   `v*` only; it never sees the SignPath token) runs `tools/release/swap_windows_assets.sh`: it checks that the release still has
+   the unsigned files its `SHA256SUMS.txt` lists, then uploads the signed files under the same names, with everything that
+   hashes them, and checks the release serves what it just made. If anything fails it puts the unsigned files back (the
+   rollback copies are taken first); a rollback that fails too exits 3 and says so. **The release is never left half swapped.**
+   What changes (the complete list of consumers of the Windows hashes):
 
-**Approvals never block the train.** The release policy needs the maintainer's approval in SignPath for every request
-(two per release: the binaries, then the installer), and we release daily. So:
-- Each request waits at most `SIGNPATH_TIMEOUT` seconds (default 1800, 30 minutes). Not approved in time, denied or
-  failed (SignPath down), the step fails *without* failing the job (`continue-on-error`, release policy only) and the
-  unsigned build ships, exactly as before signing existed: binaries not signed = the whole Windows build unsigned (no
-  installer request then); installer not signed = `partly signed` (signed exes in an unsigned installer, .zip and .mcpb
-  signed). The test policy's dry run still fails loudly.
-- `release.sh --stage` (and `--rebuild`, whose Release run builds and signs) watches its run while it waits (one API read
-  every 90 s, only with `SIGNING=signpath`). When the Windows job starts a request it wakes **input** through herdr
-  (`SignPath approval needed for SculptForge X.Y.Z (the binaries): approve the request waiting in
-  https://app.signpath.io/Web/<org>/SigningRequests as hello@ by HH:MM ...`). input approves it in Chrome, signed in as
-  hello@ (the approver account). SignPath also mails hello@ about it.
-- Not fully signed is a warning, never a stop: `release.sh --stage` prints it, and the release checklist (step `status`)
-  prints `Windows: NOT FULLY SIGNED this release: <why>` with the line to put in the release notes and #announcements.
-  The next release asks again.
-- A test-signed package is always refused: `release.sh --stage` stops, and release.yml's `verify` (`verify_staged.py`)
-  refuses SignPath's test certificate in the installer, .zip or .mcpb. Unsigned passes `verify` (`--require-signed`, by
-  hand only, refuses that too).
+   | consumer | how it follows the swap |
+   |---|---|
+   | the installer, `.zip`, `.mcpb` | replaced (same names) |
+   | their version-less copies (`SculptForge-windows-x86_64-setup.exe`, `-portable.zip`, `SculptForge-windows-x86_64.mcpb`: the fixed download links, install.ps1, the site's buttons) | replaced with the same bytes |
+   | `server.json` (the MCP registry entry carries the `.mcpb`'s SHA-256) | made again from the four bundles (the other three as published) |
+   | `SHA256SUMS.txt`, `SHA256SUMS.txt.sig` (one-click update, install scripts) | the seven Windows lines recomputed, everything else untouched; signed again with the release key |
+   | the update feed (`website/latest.json`), the site's download links, the apt/dnf repositories, the SBOM | carry no Windows hash (names only, or other platforms): nothing to do |
+   | Scoop (`packaging/scoop/sculptforge.json`, the zip's hash) and winget (the installer's hash, `packaging/winget` and the winget-pkgs PR) | `release.sh --only winsign` (run by the watcher once the swap succeeded, or by hand) runs steps `scoop` and `winget` again: Scoop commits the new hash to main; winget replaces the manifests on the open PR's branch (`winget_refresh_pr`), no new PR. A winget PR that merged *before* the swap carries the unsigned installer's hash: open a version-fix PR by hand (the step says so) |
+   | the attestations | the signed files are attested by windows-sign.yml (the packages run's attestations name the unsigned files) |
+
+4. **Denied, not approved in time or failed:** nothing changes. The unsigned files stay on the release (it was complete and valid
+   when published), the run ends red, and the watcher wakes input with one line. Rerun it (`gh run rerun <run> --failed`, or a new
+   dispatch on the tag) when someone is at SignPath, or say in the notes and #announcements that the Windows build of that
+   version is not code-signed; the next release signs again.
+5. **Who approves, and what wakes them.** The maintainer, signed in as hello@ (the approver account) at
+   app.signpath.io > Signing Requests. GitHub Actions can't wake anyone, so `scripts/release.sh X.Y.Z --yes` ends with step
+   `winsign`: it starts `scripts/winsign-watch.sh` in the background (detached, log `~/Work/.sf/state/winsign-watch-X.Y.Z.log`,
+   restart with `scripts/release.sh X.Y.Z --only winsign`), which reads the run every two minutes and wakes **input** through herdr
+   with one line when a request waits (the binaries, then the installer a few minutes after the first is approved), when the
+   run succeeds (after Scoop and winget are brought up to date) and when it ends red. SignPath also mails hello@.
+
+**Dry run and test signing.** Actions > Windows signing > Run workflow (on a branch or the tag) with `tag`, `run_id` (a Packages or
+Release run of that release) and `sign_test` ticked signs with SignPath's TEST policy (self-signed certificate, "Test certificate for
+'SculptForge [OSS]'", looks worse to users than unsigned): the notice says `Windows: test-signed (not for release ...)`,
+`verify_signed.ps1 -Test` accepts the untrusted root and requires the signer, and job `plan` prints the swap plan (every file's old
+and new SHA-256 and the recomputed `SHA256SUMS.txt` lines) instead of swapping. `dry_run` does the same with the release policy
+(a real request, a real approval; still nothing uploaded). The swap script alone: `tools/release/swap_windows_assets.sh --tag
+vX.Y.Z --signed DIR --dry-run`; its all-or-nothing behaviour has a ctest (`release_winsign_swap`, a stand-in gh), the repack one
+too (`release_windows_repack`), and the watcher (`release_winsign_watch`). (GitHub only offers a new workflow for dispatch once
+it is on the default branch, so the first run of this workflow is after it lands.)
 
 SignPath artifact configurations (project SculptForge; both zips are flat, files at the root). SignPath Foundation requires the
 product name and version on every signed file, set and enforced: the exes (and the installer's NSIS version resource,
@@ -202,12 +227,6 @@ Once the Foundation's OSS subscription is active, paste the XML above and set `S
 (No third-party DLL is shipped: SDL and every other dependency are linked into the exes. Upstream binaries must never go
 to SignPath under our subscription.)
 
-**Test signing** (a policy `test-signing` with a self-signed certificate, "Test certificate for 'SculptForge [OSS]'", looks
-worse to users than unsigned): Actions > Packages > Run workflow with *sign_test* ticked, on any branch. Only a maintainer's workflow_dispatch can
-do it (check_workflows.py), the notice says `Windows: test-signed (not for release ...)`, `verify_signed.ps1 -Test` accepts the
-untrusted root and requires the signer, and such a run can never be promoted (not a push to staging or main;
-`release.sh --stage` and `verify_staged.py` refuse the test certificate anyway).
-
 **One-time setup in SignPath (the maintainer; the workflow only submits requests).** In the SculptForge organization:
 0. Install the **SignPath GitHub App** (github.com/apps/signpath) on this repository only. Without it every request fails
    with "Failed to retrieve GitHub App token" (seen in the 11-18 dry run).
@@ -218,15 +237,16 @@ untrusted root and requires the signer, and such a run can never be promoted (no
    *Verify origin* on, the maintainer as approver). Put the release policy's slug in `SIGNPATH_SIGNING_POLICY_SLUG`.
 4. A CI user whose API token is the repository secret `SIGNPATH_API_TOKEN`, allowed to submit to both policies.
 The plumbing around the signatures (verify_signed.ps1, check_pe_metadata.ps1) is exercised without SignPath or a secret by
-Actions > Signing self-test (a throwaway self-signed certificate). Then the dry run: Actions > Packages > Run workflow on a branch with *sign_test* ticked (it must end `Windows: test-signed`);
+Actions > Signing self-test (a throwaway self-signed certificate). Then the dry run: Actions > Windows signing > Run workflow with *sign_test* ticked (it must end `Windows: test-signed`);
 only after that, and the release policy's first approved request, is `SIGNING=signpath` set on the repository.
 
 Variables: `SIGNING`, `SIGNPATH_PARAMS` (`1` with the versioned configurations), `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` (the release policy), optionally
-`SIGNPATH_TEST_POLICY_SLUG`, `SIGNPATH_CONFIG_BINARIES`, `SIGNPATH_CONFIG_INSTALLER`, `SIGNPATH_TIMEOUT`. Secret: `SIGNPATH_API_TOKEN` (repository
-secret, read only by the two signing steps, which run only when `SIGN` is true; the workflow never runs on pull requests or
-`t0/**`; release.yml passes it to the `--rebuild` call of packages.yml). Pinned action, token and gating are enforced by
-check_workflows.py. The intermediate artifacts are named `signing-*` (never `windows*`: job sums and verify take those
-for packages) and kept one day.
+`SIGNPATH_TEST_POLICY_SLUG`, `SIGNPATH_CONFIG_BINARIES`, `SIGNPATH_CONFIG_INSTALLER`, `SIGNPATH_TIMEOUT` (seconds per request, default 9000). Secret:
+`SIGNPATH_API_TOKEN` (repository secret, read only by job `sign` of windows-sign.yml, only as the `api-token` of the pinned SignPath
+action; the workflow runs on `workflow_dispatch` only, never on pull requests or `t0/**`). Pinned action, token, jobs, permissions and the
+swap's gating (never for `sign_test` or `dry_run`, tags only, environment `release`) are enforced by check_workflows.py, with a test
+that a token use anywhere else is refused. The intermediate artifacts are named `signing-*` (never `windows*`: job sums and verify take
+those for packages); `signing-pack` is kept 14 days like the packages, so a signing run started within that window of the build works.
 
 ## The script
 

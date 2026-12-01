@@ -12,8 +12,8 @@
    in run ID; with --staged also from a push to REF (default refs/heads/staging; refs/heads/main when main's run built
    it). SHA is the commit the run built: the tagged one, or one with the same build-input key (tools/release/staged_run.py).
 3. Windows: the installer, and the exes inside the .zip and the .mcpb, never carry SignPath's TEST certificate (a dry
-   run's; always checked). Unsigned is allowed: with SIGNING=signpath a release-policy request not approved in time
-   ships unsigned (docs/releasing.md "Windows code signing"). --require-signed (by hand) also refuses unsigned ones.
+   run's; always checked). Unsigned is allowed: the packages are built unsigned and windows-sign.yml signs them after the
+   release (docs/releasing.md "Windows code signing"). --require-signed (by hand) also refuses unsigned ones.
 """
 import argparse
 import hashlib

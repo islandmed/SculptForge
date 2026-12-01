@@ -44,7 +44,8 @@ st=$GH_STATE
 case "$1 $2" in
   "release download") while [ $# -gt 0 ]; do [ "$1" = -D ] && dir=$2; shift; done; cp "$st/sums" "$dir/SHA256SUMS.txt" ;;
   "release view") echo "2031-02-03T01:41:38Z" ;;
-  "pr view") printf '%s\t%s\t%s\n' "$(cat "$st/prstate")" sculptforge-0.9.2 "$(cat "$st/prtitle")" ;;
+  "pr view") if [ "$3" = 777 ] && [ -f "$st/prstate777" ]; then printf '%s\t%s\n' "$(cat "$st/prstate777")" sculptforge-9.9.10
+             else printf '%s\t%s\t%s\n' "$(cat "$st/prstate")" sculptforge-0.9.2 "$(cat "$st/prtitle")"; fi ;;
   "pr edit") while [ $# -gt 0 ]; do [ "$1" = --title ] && printf '%s' "$2" > "$st/prtitle"; shift; done ;;
   "pr list") cat "$st/prlist" 2>/dev/null || true ;;
   "pr create") echo "https://github.com/microsoft/winget-pkgs/pull/999" ;;
@@ -108,6 +109,18 @@ grep -q 'pull/999' "$S/wg/status-9.9.10.txt" || fail "status: $(cat "$S/wg/statu
 step_winget >/dev/null 2>&1
 ! grep -q 'pr create' "$GH_LOG" || fail "a second PR for 9.9.10"
 grep -q '#777' "$S/wg/status-9.9.10.txt" || fail "status: $(cat "$S/wg/status-9.9.10.txt")"
+# its own PR is open and the installer's checksum changed (code signing swapped the release's installer): the PR's branch gets
+# one refresh commit with the new checksum, and nothing again on the next run
+SHA2=$(printf 'b2%.0s' $(seq 32)); echo OPEN > "$GH_STATE/prstate777"; echo "$SHA2  SculptForge-9.9.10-windows-x86_64.exe" > "$GH_STATE/sums"
+git pull -q origin main 2>/dev/null; n=$(ncommits sculptforge-9.9.10); : > "$GH_LOG"
+step_winget >/dev/null 2>&1 || fail "refresh run"
+[ "$(ncommits sculptforge-9.9.10)" = "$((n + 1))" ] || fail "no refresh commit: $(forkbranch sculptforge-9.9.10)"
+git -C "$S/fork.git" show "sculptforge-9.9.10:$WP/9.9.10/SculptForge.SculptForge.installer.yaml" | grep -q "InstallerSha256: $(upper "$SHA2")" || fail "the refreshed checksum is not on the branch"
+! grep -q 'pr create' "$GH_LOG" || fail "the refresh opened a PR"
+git pull -q origin main 2>/dev/null; n=$(ncommits sculptforge-9.9.10)
+step_winget >/dev/null 2>&1 || fail "second refresh run"
+[ "$(ncommits sculptforge-9.9.10)" = "$n" ] || fail "a second run refreshed again"
+rm "$GH_STATE/prstate777"
 rm "$GH_STATE/prlist"; touch "$GH_STATE/upstream-has"; : > "$GH_LOG"
 step_winget >/dev/null 2>&1
 ! grep -q 'pr create' "$GH_LOG" || fail "a PR for a version winget-pkgs has"

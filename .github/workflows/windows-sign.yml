@@ -1,0 +1,250 @@
+name: Windows signing
+
+# Code signing of a published release's Windows packages, as a run of its own (docs/releasing.md "Windows code signing").
+# SignPath's release policy needs a person's approval for every request, and a train must never wait for one: the Packages
+# run builds the Windows installer, .zip and .mcpb unsigned, the release publishes them as they are, and release.yml's publish
+# job then dispatches this workflow ON THE TAG. It
+#   sign   gets the exes and DLLs signed (one request), makes the installer and .zip again from them (the same NSIS step,
+#          tools/release/windows_repack.py), builds the .mcpb from the signed CLI, gets the installer signed (a second request),
+#          checks every signature and the installer, and attests the three files. Each request waits up to SIGNPATH_TIMEOUT.
+#   swap   puts the signed files on the release, with the version-less copies, server.json, SHA256SUMS.txt and its signature,
+#          together or not at all (tools/release/swap_windows_assets.sh). The only job with contents: write and the only one
+#          in `environment: release` (UPDATE_SIGNING_KEY); it never sees the SignPath token. Tags v* only.
+# Denied, not approved in time or failed: the unsigned files stay (they are a complete release) and scripts/release.sh's watcher
+# (step winsign) wakes input with one line. Nothing else waits for this run: not the checksums, the feed, the site or the packages.
+# sign_test / dry_run: the TEST policy (self-signed certificate) or just a look; the swap is only planned, never made (job plan).
+# Dispatch: Actions > Windows signing > Run workflow on the tag (or on a branch with sign_test), or scripts/release.sh X.Y.Z --only winsign.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose Windows packages are signed, e.g. v1.2.3 (a stable release, already published)
+        type: string
+        required: true
+      run_id:
+        description: Packages or Release run id that built that release's packages (release.yml's publish passes it)
+        type: string
+        required: true
+      sign_test:
+        description: Sign with SignPath's TEST policy (self-signed cert) and only plan the swap; never for a release
+        type: boolean
+        default: false
+      dry_run:
+        description: Sign for real but only plan the swap (nothing is uploaded)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-sign-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  sign:
+    name: Windows x64 (SignPath)
+    # Real signing: only on the tag it signs, with SIGNING=signpath. The test policy: any ref, a maintainer's dispatch.
+    if: ${{ inputs.sign_test == true || (vars.SIGNING == 'signpath' && github.ref == format('refs/tags/{0}', inputs.tag)) }}
+    runs-on: ${{ vars.SF_RUNNER_WIN || 'windows-2022' }}
+    # two requests, each up to SIGNPATH_TIMEOUT (default 9000 s = 2.5 h), plus the repack: inside GitHub's 6 hours
+    timeout-minutes: 345
+    permissions:
+      contents: read
+      actions: read # the packages are artifacts of another run; SignPath's connector reads this run and its uploaded artifacts
+      id-token: write # the attestation of the signed files
+      attestations: write
+    env:
+      SIGN_TEST: ${{ inputs.sign_test == true }}
+      SIGN_POLICY: ${{ inputs.sign_test == true && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+    steps:
+      - name: A stable release tag
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "$env:TAG is not a stable release tag (a beta is not signed here)" }
+          "SF_VERSION=$($env:TAG.Substring(1))" >> $env:GITHUB_ENV
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: unsigned
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signing-pack
+          path: pack
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: The unsigned packages are the ones this release publishes (names and version)
+        shell: pwsh
+        run: |
+          foreach ($n in "SculptForge-$env:SF_VERSION-windows-x86_64.exe", "SculptForge-$env:SF_VERSION-windows-x86_64.zip", "SculptForge-$env:SF_VERSION-windows-x86_64.mcpb") {
+            if (-not (Test-Path "unsigned\$n")) { throw "run ${{ inputs.run_id }} has no $n (not the run that built $env:TAG's packages?)" }
+          }
+          ./tools/ci/check_pe_metadata.ps1 -Version $env:SF_VERSION -Path pack\binaries\sculptforge.exe, pack\binaries\sculptforge-cli.exe, pack\binaries\sculptforge_pyhost.dll
+      - name: Settings present
+        shell: pwsh
+        env:
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ env.SIGN_POLICY }}
+        run: |
+          foreach ($n in 'ORG', 'PROJECT', 'POLICY') {
+            if (-not (Get-Item "env:$n").Value) { throw "the variable for $n (SIGNPATH_ORGANIZATION_ID / SIGNPATH_PROJECT_SLUG / SIGNPATH_SIGNING_POLICY_SLUG; the test policy needs none) is empty" }
+          }
+      - name: Upload the unsigned binaries for SignPath
+        id: binaries-in
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signing-binaries-unsigned
+          path: pack/binaries/*
+          retention-days: 1
+      - name: SignPath signs the binaries
+        id: binaries
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGN_POLICY }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_CONFIG_BINARIES || 'binaries' }}
+          github-artifact-id: ${{ steps.binaries-in.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: ${{ vars.SIGNPATH_TIMEOUT || '9000' }}
+          output-artifact-directory: signed-binaries
+          parameters: "${{ vars.SIGNPATH_PARAMS == '1' && format('version: {0}', toJSON(env.SF_VERSION)) || '' }}" # the artifact configurations declare `version` only with SignPath's OSS plan (docs/releasing.md); the trial has no parameters
+      - name: The signed binaries (every one came back, signed and valid) and the signed CLI starts
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem pack\binaries -File) {
+            if (-not (Test-Path (Join-Path signed-binaries $f.Name))) { throw "SignPath returned no $($f.Name)" }
+          }
+          ./tools/ci/verify_signed.ps1 -Test:($env:SIGN_TEST -eq 'true') -Path (Get-ChildItem pack\binaries -File | ForEach-Object { Join-Path signed-binaries $_.Name })
+          signed-binaries\sculptforge-cli.exe --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "the signed sculptforge-cli.exe does not start" }
+      - name: The installer and .zip again, from the signed exes (the NSIS step of CPack, tools/release/windows_repack.py)
+        shell: pwsh
+        run: |
+          $mk = Get-Command makensis -ErrorAction SilentlyContinue
+          $mk = if ($mk) { $mk.Source } else { "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          python tools/release/windows_repack.py repack --pack pack --signed signed-binaries --zip "unsigned\SculptForge-$env:SF_VERSION-windows-x86_64.zip" --out repacked --makensis $mk
+          if ($LASTEXITCODE -ne 0) { throw "windows_repack failed" }
+      - name: Claude Desktop bundle from the signed CLI
+        shell: pwsh
+        run: |
+          python tools/release/build_mcpb.py --cli signed-binaries\sculptforge-cli.exe --version $env:SF_VERSION --platform win32 --out "repacked\SculptForge-$env:SF_VERSION-windows-x86_64.mcpb"
+          if ($LASTEXITCODE -ne 0) { throw "build_mcpb failed" }
+      - name: The repacked installer and .zip (still unsigned installer) pass what the build's did
+        shell: pwsh
+        run: ./tools/ci/check_windows_packages.ps1 -Dir repacked -Version $env:SF_VERSION
+      - name: Upload the installer for SignPath
+        id: installer-in
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signing-installer-unsigned
+          path: repacked/SculptForge-*-windows-x86_64.exe
+          retention-days: 1
+      - name: SignPath signs the installer
+        id: installer
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGN_POLICY }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_CONFIG_INSTALLER || 'installer' }}
+          github-artifact-id: ${{ steps.installer-in.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: ${{ vars.SIGNPATH_TIMEOUT || '9000' }}
+          output-artifact-directory: signed-installer
+          parameters: "${{ vars.SIGNPATH_PARAMS == '1' && format('version: {0}', toJSON(env.SF_VERSION)) || '' }}" # the artifact configurations declare `version` only with SignPath's OSS plan (docs/releasing.md); the trial has no parameters
+      - name: The signed installer replaces the repacked one, checked (signature, name and version, a silent install)
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem repacked\SculptForge-*-windows-x86_64.exe) {
+            $s = Join-Path signed-installer $f.Name
+            if (-not (Test-Path $s)) { throw "SignPath returned no $($f.Name)" }
+            Copy-Item $s $f.FullName -Force
+          }
+          ./tools/ci/verify_signed.ps1 -Test:($env:SIGN_TEST -eq 'true') -Path (Get-ChildItem repacked\SculptForge-*-windows-x86_64.exe).FullName
+          ./tools/ci/check_windows_packages.ps1 -Dir repacked -Version $env:SF_VERSION
+      - name: The .zip and .mcpb carry the signed exes and DLLs
+        shell: pwsh
+        run: |
+          # every .exe, and the DLLs we built (the ones sent to SignPath); the Python and MSVC runtime DLLs ship as their makers
+          # signed them (or didn't) and never go to SignPath under our subscription
+          $ours = (Get-ChildItem pack\binaries -File).Name
+          foreach ($pkg in 'zip', 'mcpb') {
+            $dir = Join-Path $env:RUNNER_TEMP "check-$pkg"
+            python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" (Get-Item "repacked\SculptForge-*.$pkg").FullName $dir
+            if ($LASTEXITCODE -ne 0) { throw "cannot unpack the .$pkg" }
+            ./tools/ci/verify_signed.ps1 -Test:($env:SIGN_TEST -eq 'true') -Path (Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -eq '.exe' -or $ours -contains $_.Name }).FullName
+          }
+      - name: Windows signing state (job summary and notice; scripts/release.sh and its watcher read it)
+        shell: pwsh
+        run: |
+          $subject = (Get-AuthenticodeSignature (Get-Item repacked\SculptForge-*-windows-x86_64.exe).FullName).SignerCertificate.Subject
+          $line = if ($env:SIGN_TEST -eq 'true') { "Windows: test-signed (not for release; SignPath test policy, $subject)" } else { "Windows: signed (SignPath, $subject)" }
+          $line >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "::notice title=Windows signing::$line"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            repacked/*.exe
+            repacked/*.zip
+            repacked/*.mcpb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-windows # (the three files; job swap puts them on the release)
+          path: |
+            repacked/*.exe
+            repacked/*.zip
+            repacked/*.mcpb
+          retention-days: 14
+
+  # The swap as a plan only (a test-policy run, or dry_run): which files change, their old and new SHA-256 and the lines of
+  # the recomputed SHA256SUMS.txt. Uploads nothing, holds no environment and no key.
+  plan:
+    name: Plan the swap (nothing is uploaded)
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' && (inputs.sign_test == true || inputs.dry_run == true) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-windows
+          path: signed
+      - name: The plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release/swap_windows_assets.sh --tag "$TAG" --signed signed --repo "$GITHUB_REPOSITORY" --dry-run
+
+  # The swap. Unsigned files stay if anything here fails: the script puts back what it uploaded.
+  swap:
+    name: Swap in the signed files
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' && inputs.sign_test != true && inputs.dry_run != true && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    environment: release # UPDATE_SIGNING_KEY lives only here (and in member-release): deployments from tags v* only
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-windows
+          path: signed
+      - name: Signed files replace the unsigned ones, with everything that hashes them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: tools/release/swap_windows_assets.sh --tag "$TAG" --signed signed --repo "$GITHUB_REPOSITORY"
