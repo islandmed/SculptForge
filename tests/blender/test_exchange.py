@@ -786,6 +786,22 @@ def test_uv_survives_quad_remesh(tmp, cli):
     check(not any(len(x) == 1 for x in ends.values()), "the remeshed Part is closed")
 
 
+def test_flatpak_launchers(tmp):
+    """The add-on finds a Flatpak by either id, Flathub's (app.sculptforge) before the FlatPark/.flatpak one."""
+    if not sys.platform.startswith("linux"):
+        return
+    new = os.path.expanduser("~/.local/share/flatpak/exports/bin/app.sculptforge.SculptForge")
+    old = os.path.expanduser("~/.local/share/flatpak/exports/bin/org.sculptforge.SculptForge")
+    real = os.path.exists
+    try:
+        for present, want in (({new, old}, new), ({old}, old), ({new}, new)):
+            os.path.exists = lambda p, present=present: p in present  # (no other SculptForge counts)
+            got = exchange.find_sculptforge(tmp)
+            check(got == want, "launcher %s found with %s present (got %r)" % (os.path.basename(want), sorted(map(os.path.basename, present)), got))
+    finally:
+        os.path.exists = real
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", help="sculptforge-cli, for the round trip through SculptForge")
@@ -795,6 +811,7 @@ def main():
         test_canonical_and_reverse()
         test_bridge_round_trip(tmp)
         test_manifest(tmp)
+        test_flatpak_launchers(tmp)
         test_write_read_shapes(tmp)
         test_splat_files(tmp)
         test_splat_bake()

@@ -625,6 +625,9 @@ def wait_for_heartbeat(root, seconds):
     return sculptforge_running(root)
 
 
+FLATPAK_IDS = ("app.sculptforge.SculptForge", "org.sculptforge.SculptForge")
+
+
 def find_sculptforge(root, override=""):
     """Path of SculptForge: the add-on preference, else where SculptForge said it is (app.json), else PATH
     and the usual install folders. Empty when not found."""
@@ -650,9 +653,10 @@ def find_sculptforge(root, override=""):
         for folder in ("~/Applications", "~/.local/bin", "~/Downloads", "/opt"):
             candidates += sorted(glob.glob(os.path.join(os.path.expanduser(folder), "SculptForge*.AppImage")), reverse=True)
         candidates += ["/usr/bin/sculptforge", "/usr/local/bin/sculptforge", "/opt/sculptforge/bin/sculptforge"]
-        # The Flatpak's launchers, per-user and system-wide.
-        candidates += [os.path.expanduser("~/.local/share/flatpak/exports/bin/org.sculptforge.SculptForge"),
-                       "/var/lib/flatpak/exports/bin/org.sculptforge.SculptForge"]
+        # The Flatpak's launchers, per-user and system-wide: Flathub's id first, then FlatPark's and the .flatpak file's.
+        for flatpak_id in FLATPAK_IDS:
+            candidates += [os.path.expanduser("~/.local/share/flatpak/exports/bin/" + flatpak_id),
+                           "/var/lib/flatpak/exports/bin/" + flatpak_id]
     for c in candidates:
         if c and os.path.exists(c):
             return c

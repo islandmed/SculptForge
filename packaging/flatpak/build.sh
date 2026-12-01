@@ -11,7 +11,10 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=$(mkdir -p "${1:-$root}" && cd "${1:-$root}" && pwd)
-id=org.sculptforge.SculptForge
+# SF_FLATPAK_ID=app.sculptforge.SculptForge builds Flathub's manifest (flathub/) instead; CI does that to check it.
+id=${SF_FLATPAK_ID:-org.sculptforge.SculptForge}
+manifest=$here/$id.yml
+[ "$id" = org.sculptforge.SculptForge ] || manifest=$here/flathub/$id.yml
 flathub=https://dl.flathub.org/repo/flathub.flatpakrepo
 version=$(sed -n 's/^project(SculptForge VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
 arch=$(flatpak --default-arch)
@@ -28,10 +31,10 @@ for wait in 0 15 60 120 x; do
   sleep "$wait"
   flatpak --user remote-add --if-not-exists flathub "$flathub" &&
   flatpak-builder --user --install-deps-from=flathub --download-only --force-clean --disable-rofiles-fuse \
-    --state-dir="$work/state" "$work/app" "$here/$id.yml" && break
+    --state-dir="$work/state" "$work/app" "$manifest" && break
 done
 flatpak-builder --user --install-deps-from=flathub --disable-download --force-clean --disable-rofiles-fuse --default-branch=stable $ccache \
-  --state-dir="$work/state" --repo="$work/repo" "$work/app" "$here/$id.yml"
+  --state-dir="$work/state" --repo="$work/repo" "$work/app" "$manifest"
 bundle="$out/SculptForge-$version-$arch.flatpak"
 flatpak build-bundle --runtime-repo="$flathub" "$work/repo" "$bundle" "$id" stable
 echo "$bundle"

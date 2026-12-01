@@ -1,0 +1,111 @@
+# SculptForge on Flathub (app.sculptforge.SculptForge): the manifest the flathub/app.sculptforge.SculptForge repo carries.
+#
+# Same build as ../org.sculptforge.SculptForge.yml and the same sandbox as the FlatPark package (flatpark/; the bundle
+# and FlatPark keep their own id), with two differences: the source is the tagged release archive instead of this
+# checkout, and the files the build installs are renamed to Flathub's id (verified by
+# sculptforge.app/.well-known/org.flathub.VerifiedApps.txt). Every dependency is pinned by URL and SHA-256, and the
+# build runs offline.
+# On a new release: change the url + sha256 of the first source (the tag's archive), nothing else, unless
+# cmake/Fetch.cmake changed (keep the pins below in step with it, as ../org.sculptforge.SculptForge.yml).
+#
+#   flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-flathub \
+#       packaging/flatpak/flathub/app.sculptforge.SculptForge.yml
+id: app.sculptforge.SculptForge
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: sculptforge
+finish-args:
+  # SculptForge is an SDL3 + OpenGL app: the upstream tarball links only libcurl, libstdc++ and glibc from the
+  # runtime (SDL3 and Dear ImGui are static in the binary).
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # No input devices: pen tablets work through Wayland/X11. A SpaceMouse (read as a joystick from /dev/input) is
+  # opt-in, with the flatpak override given in the metainfo.
+  # Update check, cloud and local (Ollama, ComfyUI) AI services, the phone link, Unreal Live Link.
+  - --share=network
+  # Models reference files beside them (.obj -> .mtl and textures, .gltf -> .bin, .usda -> layers), which a
+  # file-chooser grant does not cover; projects live anywhere in the home folder.
+  - --filesystem=home
+  # The Blender bridge folder, shared with SculptForge's Blender add-on outside the sandbox.
+  - --filesystem=xdg-data/SculptForge/SculptForge/blender:create
+modules:
+  - name: sculptforge
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSCULPTFORGE_USE_SYSTEM_SDL=OFF # SDL 3.4.18, as every Linux package ships (Wayland pen fixes)
+      - -DSCULPTFORGE_BUILD_TESTS=OFF # the tests run in CI and in the release jobs, outside the sandbox
+      - -DSCULPTFORGE_BUILD_PYTHON=OFF
+      - -DSCULPTFORGE_MOLD=OFF # the shipped binary keeps the system linker (docs/build-speed.md)
+      - -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+      - -DFETCHCONTENT_SOURCE_DIR_GLM=/run/build/sculptforge/_deps-src/glm
+      - -DFETCHCONTENT_SOURCE_DIR_SDL3=/run/build/sculptforge/_deps-src/SDL3
+      - -DFETCHCONTENT_SOURCE_DIR_IMGUI=/run/build/sculptforge/_deps-src/imgui
+      - -DFETCHCONTENT_SOURCE_DIR_MBEDTLS=/run/build/sculptforge/_deps-src/mbedtls
+      - -DFETCHCONTENT_SOURCE_DIR_LIBDATACHANNEL=/run/build/sculptforge/_deps-src/libdatachannel
+      - -DFETCHCONTENT_SOURCE_DIR_LDC_USRSCTP=/run/build/sculptforge/_deps-src/usrsctp
+      - -DFETCHCONTENT_SOURCE_DIR_LDC_LIBJUICE=/run/build/sculptforge/_deps-src/libjuice
+      - -DFETCHCONTENT_SOURCE_DIR_LDC_PLOG=/run/build/sculptforge/_deps-src/plog
+      - -DFETCHCONTENT_SOURCE_DIR_WASMTIME_LINUX_X86_64=/run/build/sculptforge/_deps-src/wasmtime
+      - -DFETCHCONTENT_SOURCE_DIR_WASMTIME_LINUX_AARCH64=/run/build/sculptforge/_deps-src/wasmtime
+    post-install:
+      # The CMake install names the desktop file, metainfo and icons after the bundle's id; Flathub's are named after its own.
+      - |
+        set -e
+        old=org.sculptforge.SculptForge
+        new=app.sculptforge.SculptForge
+        mv /app/share/applications/$old.desktop /app/share/applications/$new.desktop
+        mv /app/share/metainfo/$old.metainfo.xml /app/share/metainfo/$new.metainfo.xml
+        for png in /app/share/icons/hicolor/*/apps/$old.png; do mv "$png" "${png%/*}/$new.png"; done
+        sed -i "s/$old/$new/g; s/<developer id=\"org.sculptforge\">/<developer id=\"app.sculptforge\">/" \
+          /app/share/applications/$new.desktop /app/share/metainfo/$new.metainfo.xml
+    sources:
+      - type: archive
+        url: https://github.com/islandmed/SculptForge/archive/refs/tags/v0.15.0.tar.gz
+        sha256: 27dbd08953cda8b5afd4293be8d56b5cda25c0e9cfa0935b56d4597bbf7998d0
+      - type: archive
+        url: https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
+        sha256: 9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c
+        dest: _deps-src/glm
+      - type: archive
+        url: https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz
+        sha256: 9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
+        dest: _deps-src/SDL3
+      - type: archive
+        url: https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.tar.gz
+        sha256: 3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c
+        dest: _deps-src/imgui
+      - type: archive
+        url: https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2
+        sha256: a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
+        dest: _deps-src/mbedtls
+      - type: archive
+        url: https://github.com/paullouisageneau/libdatachannel/archive/refs/tags/v0.24.6.tar.gz
+        sha256: 22a66aebebd8dae561d8e5181da96f2fcc203e067c5b2186c07b39af913464c0
+        dest: _deps-src/libdatachannel
+      - type: archive
+        url: https://github.com/paullouisageneau/usrsctp/archive/fec583d54493f879d2ae44a743423bf8a04371ab.tar.gz
+        sha256: e5c114afe73c9a0ec419fab5f5b3f63f3ce57b09b90d06ea85e63dca8aed3e7c
+        dest: _deps-src/usrsctp
+      - type: archive
+        url: https://github.com/paullouisageneau/libjuice/archive/b89c792e3612faf2f12cf35bcc56857313a06be3.tar.gz
+        sha256: 713b22174e8cb2e06538fa9bac2650bda21b83c86f5128813ab4dcf8f5bea9ed
+        dest: _deps-src/libjuice
+      - type: archive
+        url: https://github.com/SergiusTheBest/plog/archive/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef.tar.gz
+        sha256: 92a08bce559b5f28aa88d3fd9071567414b9f43a83fe2a05a6dd14f1da536072
+        dest: _deps-src/plog
+      - type: archive
+        only-arches: [x86_64]
+        url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-linux-c-api.tar.xz
+        sha256: 515694e57d8b376f536280a7343a69b976e83d1ce6fb57bdb87c658b18b356d3
+        dest: _deps-src/wasmtime
+      - type: archive
+        only-arches: [aarch64]
+        url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-aarch64-linux-c-api.tar.xz
+        sha256: d18377afebb814a356119bb1b4de6b9aac7fec3151bf3d7ba112532c58b1506c
+        dest: _deps-src/wasmtime

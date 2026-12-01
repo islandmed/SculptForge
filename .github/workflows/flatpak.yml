@@ -56,3 +56,22 @@ jobs:
               flatpak run --env=LIBGL_ALWAYS_SOFTWARE=1 org.sculptforge.SculptForge \
                 --ui-test "$PWD/tests/ui/$t.sfui" --ui-out "$PWD/flatpak-ui/$t"
           done
+      - name: Flathub's manifest (packaging/flatpak/flathub; the tagged release archive, app.sculptforge.SculptForge)
+        run: SF_FLATPAK_ID=app.sculptforge.SculptForge packaging/flatpak/build.sh dist-flathub
+      - name: Its renamed files are all there, validate, and the sandbox runs it
+        run: |
+          flatpak install --user -y --noninteractive dist-flathub/*.flatpak
+          d=~/.local/share/flatpak/app/app.sculptforge.SculptForge/current/active/files
+          id=app.sculptforge.SculptForge
+          test -f $d/share/applications/$id.desktop
+          test -f $d/share/metainfo/$id.metainfo.xml
+          test -f $d/share/icons/hicolor/256x256/apps/$id.png
+          ! find $d/share -name 'org.sculptforge*' | grep .
+          ! grep -n 'org.sculptforge' $d/share/applications/$id.desktop $d/share/metainfo/$id.metainfo.xml
+          grep -q "<id>$id</id>" $d/share/metainfo/$id.metainfo.xml
+          sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
+          appstreamcli validate --no-net $d/share/metainfo/$id.metainfo.xml
+          desktop-file-validate $d/share/applications/$id.desktop
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            flatpak run --env=LIBGL_ALWAYS_SOFTWARE=1 $id \
+              --ui-test "$PWD/tests/ui/sculpt_basics.sfui" --ui-out "$PWD/flatpak-ui/flathub"
