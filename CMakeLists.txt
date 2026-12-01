@@ -263,6 +263,7 @@ add_library(sculptforge_core STATIC
   src/io/GltfIO.cpp
   src/io/PlyIO.cpp
   src/io/UsdIO.cpp
+  src/io/UsdWatch.cpp
   src/io/Zip.cpp
   src/io/BridgeIO.cpp
   src/io/BridgeCommands.cpp
@@ -617,6 +618,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelPerformance.cpp
     src/app/PanelBridge.cpp
     src/app/PanelBlender.cpp
+    src/app/PanelUsdWatch.cpp
     src/app/PanelMaya.cpp
     src/app/PanelPhone.cpp
     src/app/PanelDeck.cpp
@@ -1491,6 +1493,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/usd_watch(_streamlined)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1529,6 +1532,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(tooltip_shortcut_keys_2880 tooltip_shortcut_keys --size 2880x1800)
     sculptforge_ui_test(export_active_part_only_1440 export_active_part_only --size 1440x900) # File > Active Part only, shots at both sizes
     sculptforge_ui_test(export_active_part_only_2880 export_active_part_only --size 2880x1800)
+    sculptforge_ui_test(usd_watch_1440 usd_watch --size 1440x900) # File > Watch USD file, shots at both sizes
+    sculptforge_ui_test(usd_watch_2880 usd_watch --size 2880x1800)
+    sculptforge_ui_test(usd_watch_streamlined_1440 usd_watch_streamlined --size 1440x900)
+    sculptforge_ui_test(usd_watch_streamlined_2880 usd_watch_streamlined --size 2880x1800)
     sculptforge_ui_test(tab_one_shelf_1440 tab_one_shelf --size 1440x900) # Tab over a shelf hides that shelf only
     sculptforge_ui_test(tab_one_shelf_2880 tab_one_shelf --size 2880x1800)
     sculptforge_ui_test(tab_shelf_combo_1440 tab_shelf_combo --size 1440x900) # each shelf hides and shows on its own, any combination

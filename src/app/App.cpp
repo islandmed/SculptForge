@@ -745,6 +745,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollGenerator();
         pollSculptingBase();
         pollBlender(); // (demo recordings leave the user's Blender bridge alone)
+        pollUsdWatch(); // (PanelUsdWatch.cpp)
         pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
         pollPhone();
         pollAiLink(); // live mode (PanelAiLink.cpp)
@@ -1574,6 +1575,7 @@ int App::run() {
             pollUnreal();
             pollBridge();
             pollBlender();
+            pollUsdWatch();
             pollMaya();
             pollPhone();
             pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
@@ -3902,7 +3904,7 @@ void App::queueFile(FileAction action, std::string path) {
     aiLinkPicked(path); // the user chose it: a connected AI tool may use it without asking (PanelAiLink.cpp)
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
-        action != FileAction::InsertSet && action != FileAction::ViewFigure &&
+        action != FileAction::InsertSet && action != FileAction::ViewFigure && action != FileAction::WatchUsd &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -4095,6 +4097,7 @@ void App::processPendingFiles() {
             else status_ = "View Figure: " + (error.empty() ? std::string("that file could not be read") : error);
             break;
         }
+        case FileAction::WatchUsd: watchUsdFile(f.path); break; // File > Watch USD file... (PanelUsdWatch.cpp)
         case FileAction::Count: break;
         }
     }
@@ -4463,6 +4466,7 @@ void App::drawUi() {
     drawPacksUi();       // pack review, New Pack, macro confirmation and editor (PanelPacks.cpp)
     drawPluginWindow();  // a plugin's parameters, Apply / Add Part, Stop (PanelPlugins.cpp)
     drawMemoryConfirm(); // "Not enough free memory" before a big mesh (MemoryConfirm.cpp)
+    drawUsdWatchConfirm(); // a watched USD file changed under Parts changed here (PanelUsdWatch.cpp)
     drawVoxelHighResConfirm(); // Voxel Remesh above 512: what it will make, once (PanelRetopo.cpp)
     drawAiLink();        // live mode: Approve / Allow dialogs, the "AI connected" badge (PanelAiLink.cpp)
     drawMayaLinkDialog(); // the Maya Live link's warning (PanelMaya.cpp)

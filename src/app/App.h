@@ -79,6 +79,7 @@
 #include "core/Texture.h"
 #include "io/ArExport.h"
 #include "io/MayaBridge.h"
+#include "io/UsdWatch.h"
 #include "link/MayaLink.h"
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
@@ -230,7 +231,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -2238,6 +2239,13 @@ private:
     bool blenderAutoReceive_ = true;   // load whatever Blender sends while SculptForge runs
     int64_t blenderSeenRevision_ = -1; // revision last loaded (or present at start, which is not loaded)
     Uint64 blenderLastPollNs_ = 0, blenderLastBeatNs_ = 0;
+    // File > Watch USD file (PanelUsdWatch.cpp, io/UsdWatch.h): the file's Parts reload when it is saved again.
+    void watchUsdFile(const std::string& path);
+    void stopUsdWatch();
+    void pollUsdWatch();
+    void drawUsdWatchConfirm();
+    UsdWatch usdWatch_;
+    Uint64 usdWatchPollNs_ = 0;
     // Maya bridge (PanelMaya.cpp, io/MayaBridge.h, #42): off until the user picks an exchange folder
     // (uiPrefs_.mayaFolder); with Get automatically on, that one folder's manifest is checked every 250 ms.
     // Live (uiPrefs_.mayaLive): the Parts a stroke or edit changed go to Maya by themselves once the scene has
