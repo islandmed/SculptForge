@@ -1818,7 +1818,7 @@ void App::drawColorWidget(float width, float fit) {
     ImGui::PopID();
     if (fieldIndent > 0.0f) ImGui::Unindent(fieldIndent);
     ImGui::EndGroup();
-    ui::HelpText("Colour", "C", "The vertex paint colour (C over the model picks one).", "Left shelf");
+    ui::HelpTextKey(*this, "Colour", "color.pick", "The vertex paint colour (C over the model picks one).", "Left shelf");
 
     // Two swatches main and secondary colour: clicking either swaps them ("Alternate"). Equal halves of
     // the column, main on the left, the same gap as between the square and the strip.

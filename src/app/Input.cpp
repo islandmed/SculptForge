@@ -1144,7 +1144,7 @@ void App::drawZIntensitySlider(const char* id) {
     float shown = value * 100.0f;
     if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
-    ui::HelpText(name.c_str(), "U",
+    ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
                           "set it. Ctrl+click to type."
                  : name != "Intensity"
@@ -1287,7 +1287,7 @@ void App::drawQuickMenu() {
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
         if (ui::SliderInside("##qm_focal", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-        ui::HelpText("Falloff", "O", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
+        ui::HelpTextKey(*this, "Falloff", "ui.focal_popup", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
         const bool smooth = activeBrush() == BrushType::Smooth;
         float& zValue = heldIntensity(); // (Smooth's or the Shift / Ctrl brush's own while its key is held)
         const std::string zName = heldIntensityName() + " %.0f";
@@ -1295,7 +1295,7 @@ void App::drawQuickMenu() {
         ImGui::SetNextItemWidth(sw);
         if (ui::SliderInside("##qm_z", &z, 1.0f, 100.0f, zName.c_str()))
             zValue = z / 100.0f;
-        ui::HelpText("Intensity", "U",
+        ui::HelpTextKey(*this, "Intensity", "ui.strength_popup",
                      paintMode_ && !smooth ? "How strongly painting colours the surface." : "How strongly the brush changes the surface.",
                      "Quick Menu");
         if (paintMode_) { // Intensity above is the Colour intensity (#164): the same slider twice would only confuse
@@ -1304,7 +1304,7 @@ void App::drawQuickMenu() {
             float rgb = rgbIntensity_ * 100.0f;
             ImGui::SetNextItemWidth(sw);
             if (ui::SliderInside("##qm_rgb", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-            ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface.", "Quick Menu");
+            ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface.", "Quick Menu");
         }
         ImGui::EndGroup();
         ui::Segmented(*this, {"draw.raise", "draw.lower"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);
