@@ -1,0 +1,57 @@
+# Tooltips name the bound key (from first-run feedback): hovering Size shows "Size (S)", the same for Intensity, Falloff and
+# every button that has a binding; the key is the user's own (a rebind, the Blender keys) and no binding means no parentheses.
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=3
+expect "##drawsize"
+
+# A slider: the default key, a rebind, then another input style's key.
+hover "##drawsize"
+expect_tooltip "Size (S)"
+shot tooltip-size
+set_shortcut ui.size_popup J
+hover "Clay##brush.clay"
+hover "##drawsize"
+expect_tooltip "Size (J)"
+set_shortcut ui.size_popup S
+input_style blender
+hover "Clay##brush.clay"
+hover "##drawsize"
+expect_tooltip "Size (F)"
+input_style sculptforge
+
+# The other sliders of the quick settings.
+hover "##strength"
+expect_tooltip "Intensity (U)"
+
+# Falloff sits in the Draw palette of the Classic layout.
+run ui_look look=classic layout=classic
+click "Draw##palette.draw"
+hover "##focalshift"
+# Both keys the SculptForge setup binds to it:
+expect_tooltip "Falloff (O / I)"
+hover "##rgbintensity"
+wait 1
+# No key in this setup: nothing, not empty parentheses.
+expect_tooltip none
+input_style classic
+hover "##focalshift"
+hover "##rgbintensity"
+expect_tooltip "Colour intensity (I)"
+input_style sculptforge
+run ui_look look=forge layout=sculptforge
+
+# A button: a binding shows after its name, a rebind follows, Ctrl shows the help box instead of the tooltip.
+set_shortcut brush.clay Ctrl+Alt+Y
+hover "Clay##brush.clay"
+expect_tooltip "Clay (Ctrl+Alt+Y)"
+shot tooltip-button
+hold ctrl
+hover "Clay##brush.clay"
+expect_tooltip none
+hold none
+
+# No binding, a label that fits: no tooltip and no empty parentheses.
+set_shortcut brush.clay ""
+hover "Clay##brush.clay"
+wait 1
+expect_tooltip none

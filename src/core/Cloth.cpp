@@ -37,6 +37,33 @@ bool sameName(std::string_view a, std::string_view b) {
 }
 
 constexpr uint32_t kKindShift = 30;
+// Fold guides: a held hinge's bend gives kFoldSoft times more, and pullFolds pulls its far corners toward a fold of tangent
+// kFoldTan, kFoldPull of the way each substep (both x the guides' drive); a band is at least kFoldCells edges wide.
+constexpr float kFoldSoft = 10.0f, kFoldTan = 0.5f, kFoldPull = 0.15f, kFoldCells = 4.0f;
+// A corner never moves more than this share of its reach in one pull: a hard pull (Fold strength 100, a wide band) fed on
+// itself and threw the sheet 24 m away.
+constexpr float kFoldStep = 0.35f;
+
+// How much a Fold guide holds the hinge a-b (0..1): 1 on the curve and along it, falling off over `width`, and zero for
+// a hinge across the curve (the fold runs along the hinge, so only hinges parallel to it help).
+float foldHold(const std::vector<std::pair<glm::vec3, glm::vec3>>& segments, const glm::vec3& a, const glm::vec3& b,
+               float width) {
+    const glm::vec3 mid = 0.5f * (a + b), edge = b - a;
+    const float el = glm::length(edge);
+    if (el < 1e-12f) return 0.0f;
+    float best = width, along = 0.0f;
+    for (const auto& [u, v] : segments) {
+        const glm::vec3 d = v - u;
+        const float l2 = glm::dot(d, d);
+        const float t = std::clamp(glm::dot(mid - u, d) / l2, 0.0f, 1.0f);
+        const float dist = glm::length(u + d * t - mid);
+        if (dist < best) best = dist, along = std::abs(glm::dot(edge, d)) / (el * std::sqrt(l2));
+    }
+    if (best >= width) return 0.0f;
+    const float near = 1.0f - best / width;
+    return near * near * (3.0f - 2.0f * near) * along * along;
+}
+
 enum Kind : uint32_t { kStretch = 0, kBend = 1, kSeam = 2 };
 constexpr int kSeamRampFrames = 30;
 constexpr float kOmega = 1.0f; // (Gauss-Seidel over colours: no over-relaxation needed)
@@ -298,13 +325,38 @@ void ClothSim::buildConstraints(const ClothSetup& setup) {
     // Edges with the corner opposite them in each triangle: sorted, so pairs of triangles sharing an edge meet.
     struct HalfEdge {
         uint32_t a, b, opposite;
+        float side; // +1 when the triangle runs a -> b, -1 when b -> a (the side its winding faces)
     };
     std::vector<HalfEdge> half;
     half.reserve(tris_.size() * 3);
+    // Fold guides: the curve segments within reach of the cloth.
+    std::vector<std::pair<glm::vec3, glm::vec3>> segments;
+    struct HingeAt {
+        uint32_t a, b, c, d;
+        float sideC, sideD;
+    };
+    std::vector<HingeAt> hinges; // the hinge of each bend constraint, in order
+    float width = setup.folds.width;
+    const std::vector<glm::vec3>& space = setup.folds.atRest ? rest : setup.positions;
+    foldStrength_ = 0.0f;
+    bendFold_.clear();
+    foldHinges_.clear();
+    if (setup.folds.active()) {
+        glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+        for (const glm::vec3& p : space) lo = glm::min(lo, p), hi = glm::max(hi, p);
+        lo -= width, hi += width;
+        for (const auto& line : setup.folds.lines)
+            for (size_t k = 1; k < line.size(); ++k) {
+                const glm::vec3 u = line[k - 1], v = line[k];
+                if (glm::any(glm::greaterThan(glm::min(u, v), hi)) || glm::any(glm::lessThan(glm::max(u, v), lo))) continue;
+                if (glm::dot(v - u, v - u) > 0.0f) segments.emplace_back(u, v);
+            }
+        if (!segments.empty()) foldStrength_ = std::min(setup.folds.strength, 1.0f), foldDrive_ = std::max(setup.folds.drive, 0.0f);
+    }
     for (const glm::uvec3& t : tris_)
         for (int k = 0; k < 3; ++k) {
             const uint32_t a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3];
-            if (a != b) half.push_back({std::min(a, b), std::max(a, b), c});
+            if (a != b) half.push_back({std::min(a, b), std::max(a, b), c, a < b ? 1.0f : -1.0f});
         }
     std::sort(half.begin(), half.end(), [](const HalfEdge& l, const HalfEdge& r) {
         return l.a != r.a ? l.a < r.a : l.b != r.b ? l.b < r.b : l.opposite < r.opposite;
@@ -316,12 +368,28 @@ void ClothSim::buildConstraints(const ClothSetup& setup) {
         stretch_.push_back({a, b, glm::length(rest[a] - rest[b])});
         if (j - i == 2) { // (an interior edge between exactly two triangles: bend across it)
             const uint32_t c = half[i].opposite, d = half[i + 1].opposite;
-            if (c != d) bend_.push_back({c, d, glm::length(rest[c] - rest[d])});
+            if (c != d) {
+                bend_.push_back({c, d, glm::length(rest[c] - rest[d])});
+                if (!segments.empty()) hinges.push_back({a, b, c, d, half[i].side, half[i + 1].side});
+            }
         }
         i = j;
     }
     for (const ClothSeam& s : setup.seams)
         if (s.a != s.b) seam_.push_back({s.a, s.b, 0.0f});
+    if (!segments.empty()) {
+        // A band narrower than a few cells folds cell by cell (a row of teeth): at least kFoldCells edges wide.
+        double sum = 0.0;
+        for (const Edge& e : stretch_) sum += e.rest;
+        if (!stretch_.empty()) width = std::max(width, kFoldCells * float(sum / double(stretch_.size())));
+        bendFold_.reserve(hinges.size());
+        for (const HingeAt& h : hinges) {
+            const float hold = foldHold(segments, space[h.a], space[h.b], width);
+            bendFold_.push_back(hold);
+            if (hold > 0.0f) foldHinges_.push_back({h.a, h.b, h.c, h.d, h.sideC, h.sideD, hold});
+        }
+    }
+    if (std::none_of(bendFold_.begin(), bendFold_.end(), [](float f) { return f > 0.0f; })) bendFold_.clear(), foldHinges_.clear(), foldStrength_ = 0.0f;
 
     // Colour every constraint so no two of one colour share a particle (greedy, in a fixed order: the same
     // colouring every time). Each colour then runs in parallel, the colours one after another (Gauss-Seidel).
@@ -366,15 +434,47 @@ void ClothSim::project(uint32_t id, float h2inv) {
     const float l = glm::length(d);
     if (l < 1e-12f) return;
     const float rest = kind != kSeam && !restScale_.empty() ? e.rest * 0.5f * (restScale_[e.a] + restScale_[e.b]) : e.rest;
+    // Held by a Fold guide: the bend gives more, so the cloth buckles along the guide (pullFolds folds it).
+    const float hold = kind == kBend && !bendFold_.empty() ? foldStrength_ * bendFold_[i] : 0.0f;
     const float c = l - rest;
     float alpha;
     if (kind == kStretch) alpha = (c > 0.0f ? fabric_.stretchCompliance : fabric_.compressCompliance) * rest;
-    else if (kind == kBend) alpha = fabric_.bendCompliance * std::max(rest, 1e-6f);
+    else if (kind == kBend) alpha = fabric_.bendCompliance * std::max(rest, 1e-6f) * (1.0f + kFoldSoft * hold);
     else alpha = seamAlpha_;
     const float dl = -c / (w + alpha * h2inv) * kOmega;
     const glm::vec3 g = d * (dl / l);
     x_[e.a] += wa * g;
     x_[e.b] -= wb * g;
+}
+
+// Fold guides: each held hinge pulls its two far corners to one side of the sheet (the side its triangles face), up to a
+// fold of tangent kFoldTan x strength x hold, so every hinge along a guide folds the same way and the ridge is smooth.
+// Serial, in hinge order: a band is a thin strip of the cloth, and the result is the same on any thread count.
+void ClothSim::pullFolds() {
+    for (const FoldHinge& f : foldHinges_) {
+        const glm::vec3 axisv = x_[f.b] - x_[f.a], m = 0.5f * (x_[f.a] + x_[f.b]);
+        const float len = glm::length(axisv);
+        if (len < 1e-9f) continue;
+        const glm::vec3 axis = axisv / len;
+        // The sheet's normal at the hinge: both triangles' normals (each on its own side) summed.
+        const glm::vec3 n = f.sideC * glm::cross(axisv, x_[f.c] - x_[f.a]) + f.sideD * glm::cross(axisv, x_[f.d] - x_[f.a]);
+        const float nl = glm::length(n);
+        if (nl < 1e-12f) continue;
+        const glm::vec3 up = n / nl;
+        const float k = std::min(kFoldPull * foldDrive_, 1.0f) * foldStrength_ * f.hold;
+        // The corners go one way, the hinge the other: no net push on the sheet (it would fly off).
+        float lift = 0.0f;
+        for (uint32_t i : {f.c, f.d}) {
+            if (w_[i] <= 0.0f) continue;
+            const glm::vec3 v = x_[i] - m;
+            const float reach = glm::length(v - axis * glm::dot(v, axis));
+            const float d = std::clamp((reach * kFoldTan * foldDrive_ * foldStrength_ * f.hold - glm::dot(v, up)) * k, -kFoldStep * reach, kFoldStep * reach);
+            x_[i] += up * d;
+            lift += d;
+        }
+        for (uint32_t i : {f.a, f.b})
+            if (w_[i] > 0.0f) x_[i] -= up * (0.5f * lift);
+    }
 }
 
 void ClothSim::substep(float h) {
@@ -418,6 +518,7 @@ void ClothSim::substep(float h) {
         }
         for (size_t k = serialBegin_; k < order_.size(); ++k) project(order_[k], h2inv);
     }
+    if (!foldHinges_.empty()) pullFolds();
     if (selfPairs_) separateSelf();
     if (!thin_.empty()) separateThin();
     // Pins (soft ones pull toward their target), contact, velocities.

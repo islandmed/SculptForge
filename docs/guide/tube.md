@@ -74,11 +74,16 @@ change on the tube as you drag it, and letting go is one undo step.
 
 ## Profiles and modifiers
 
-Beside **Circle**, **Square**, **Triangle** and **Ribbon**, three profiles build more than an outline:
+Beside **Circle**, **Square**, **Triangle** and **Ribbon**, four profiles build more than a plain outline:
 
 - **Rope**: three round strands wound round the curve (rope, cable, twine).
 - **Braid**: round strands twisted over and under each other (braided cord, plaits, hair); two to begin with.
 - **Sleeve**: a hollow tube with open ends (sleeves, pipes, bracelets, hoses).
+- **Star**: a star-shaped cross-section (fluted columns, spikes, trim). **Star points** sets how many, 3 to 12 (5 to begin
+  with); one point faces the way a square's flat side does, and the star turns with the curve like every profile.
+
+**Corner** (with Square) rounds the square's corners: 0 keeps them sharp, 1 makes the section a circle. Ribbon's
+**Thickness** sets how flat it is, down to a thin strap.
 
 For any profile but Circle, **Twist** turns the cross-section a set number of degrees from the start to the end, and
 **Spin** turns it steadily, so many degrees per tube radius of length (a screw thread). **Spread** sets a rope's

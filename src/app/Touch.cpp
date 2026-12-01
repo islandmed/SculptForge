@@ -169,7 +169,15 @@ void App::touchRunTap(int fingers) {
     for (size_t i = 0; i < stray; ++i) runCommand("undo");
     if (fingers == 2) runCommand("undo");
     else if (fingers == 3 && stray == 0) runCommand("redo");
-    else if (fingers == 4) runCommand("view.fullscreen");
+    else if (fingers == 4) {
+#ifdef __ANDROID__
+        constexpr bool handheld = true;
+#else
+        constexpr bool handheld = false;
+#endif
+        if (touchTapAction(4, handheld) == TouchTapAction::CleanView) setCleanView(!cleanView_);
+        else runCommand("view.fullscreen");
+    }
 }
 
 // Three fingers moved: up and down is the brush Size, left and right the Intensity (each only while its setting is on).

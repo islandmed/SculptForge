@@ -11,6 +11,7 @@
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
 #include "app/OrientationWidget.h"
+#include "app/ScreencastKeys.h"
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
@@ -227,7 +228,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -1035,6 +1036,7 @@ private:
     void drawMaskingSection();
     bool maskButton(const char* id, const char* hint, int art, float width, bool selected = false);
     void beginMaskStroke(float x, float y);
+    void beginMaskStamp(float x, float y);
     void maskCanvasMove(float x, float y);
     void maskCanvasRelease();
     bool maskSelectMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
@@ -1271,6 +1273,7 @@ private:
     void drawClothSettingsLink(const char* id);
     bool inClothPanel_ = false;
     void prepareClothColliders();
+    void drawFoldGuideSection(); // Tool > Cloth > Fold guides (PanelCloth.cpp)
     bool clothUiValue(const std::string& name, double& out) const; // UI test values (UiTest.cpp)
     std::unique_ptr<ClothColliders> clothColliders_;
     std::vector<uint64_t> clothCollidersKey_;
@@ -1808,6 +1811,18 @@ private:
     void resetNavigationBindings();          // Preferences > Navigation > Navigation defaults
     SDL_Keycode navHoldKey_ = SDLK_UNKNOWN;
     int navHoldMove_ = -1;
+    // Fly navigation (FlyNav.cpp, FlyNav.h): the Fly action turns the mouse and W A S D Q E into a flight through the scene
+    // (perspective only); the view keeps its orbit target underneath, so orbiting after it turns about where it looks.
+    void setFly(bool on);                           // the action (a toggle; held longer than a tap: the key's release ends it)
+    void updateFly(float dt);                       // once a frame: the held keys move the view
+    bool flyKeyEvent(const SDL_KeyboardEvent& k);   // dispatchEvent: true when flying took the key
+    bool flyWheel(float steps);                     // the wheel sets the speed while flying
+    bool flying() const { return flying_; }
+    bool flying_ = false;
+    float flySpeed_ = 0.6f;                         // view distances per second (kFlySpeedDefault); the wheel changes it
+    Uint64 flyStartNs_ = 0;
+    SDL_Keycode flyChordKey_ = SDLK_UNKNOWN;        // the key that started it, for hold-to-fly
+    unsigned flyKeys_ = 0;                          // the held W A S D Q E, as bits (physical keys: any layout)
     bool autoRemeshDue_ = false;                    // a stroke stretched the surface: remesh once nothing waits
     size_t lastStrokeStretched_ = 0;                // the last stroke's stretched edges (UI tests: stroke_stretched)
     std::set<std::pair<uint32_t, int>> remeshSkipNoted_; // (Part id, reason) already told why a remesh was skipped
@@ -1893,7 +1908,7 @@ private:
     void drawQRemeshReport();
     // QRemesh Guides (PanelRetopo.cpp, core/QRemeshGuides.h): the "QRemesh Guides" brush draws curves on the
     // surface for QRemesh to follow. It is a mode beside the brushes: picking any brush (or the Gizmo) leaves it.
-    void setGuidesMode(bool on);
+    void setGuidesMode(bool on, bool fold = false); // fold: the Fold Guides brush (Tool > Cloth), else Quad Remesh Guides
     std::string leaveGuides(); // the Guides brush off, its curve dropped: "Quad Remesh Guides" if it was on, else ""
     void syncGuidesMode();                                    // leaves the mode when another brush was picked
     bool guideMouseDown(float x, float y, SDL_Keymod mod);    // true if it took the click
@@ -1903,6 +1918,7 @@ private:
     void drawQRemeshGuideControls();                          // Geometry > QRemesh > Guides
     int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
     bool guidesMode_ = false;
+    bool guidesFold_ = false; // guidesMode_ draws Fold guides (cloth folds form along them)
     // The Face group brush (PanelFaceGroupBrush.cpp, core/FaceGroups.h faceGroupDab): a stroke gives the triangles under
     // the brush a face group. A mode beside the brushes, as Guides: picking any other brush (or the Gizmo) leaves it.
     void setFaceGroupMode(bool on);
@@ -2142,6 +2158,7 @@ private:
     static constexpr uint32_t kTubeCarveKey = 0xFFFFFF01u; // its renderer slot (next to the Boolean preview's)
     float tubeResampleEdit_ = -1.0f; // the Resample slider while held (the point count), else -1
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
+    float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
     float tubeRepeatSpacing_ = 1.0f, tubeRepeatTurn_ = 0.0f; // ... how far apart the copies are, how far each is turned
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
@@ -2528,6 +2545,12 @@ private:
     PrimitiveSpec primEdit_;
     uint64_t primEditKey_ = ~uint64_t(0);
     void drawPrimitiveSection();
+    // Array (core/PartArray.h): the sliders edit this copy of the active Part's array. While one is held the Part shows
+    // it as it moves (arrayLive_, outside undo); let go, part_array records it as one step from arrayBefore_.
+    ArraySpec arrayEdit_, arrayBefore_;
+    bool arrayLive_ = false;
+    void drawArraySection(); // the Parts panel's Array rows (PanelParts.cpp)
+    Args arrayArgs(const ArraySpec& s) const; // as part_array's arguments
     // Community brushes window (PanelBrushGallery.cpp): browse, search and install shared brushes.
     void drawBrushGallery(); // also finishes background downloads while the window is closed
     void refreshBrushGallery();
@@ -2737,7 +2760,7 @@ private:
     void drawPalette_Material();
     void drawPalette_Preferences();
     void drawPalette_Render();
-    void drawSeeThroughSlider(const char* id); // X-Ray's strength (PanelParts.cpp), shared by the Parts panel and the Render palette
+    void drawSeeThroughSlider(const char* id, bool alwaysShown = false, float width = -1.0f); // X-Ray's strength (PanelParts.cpp), shared by the Parts panel, the Render palette and the Quick Menu (grey while X-Ray is off)
     void drawPalette_Script();
     void drawPalette_Splats();
     void drawPalette_Stroke();
@@ -3460,6 +3483,11 @@ private:
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
     void drawViewportToast();
+    // Draw > Camera > Screencast keys (ScreencastKeys.cpp): every input event goes through screencastEvent (before the UI sees
+    // it), drawScreencastKeys stacks what is pressed in the canvas corner.
+    void screencastEvent(const SDL_Event& e);
+    void drawScreencastKeys();
+    ScreencastKeys screencast_;
     std::string viewportToast_;
     double viewportToastUntil_ = 0.0;
     bool cleanViewJob_ = false; // a job ran in Clean view last frame (drawViewportToast)
