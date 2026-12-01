@@ -3037,11 +3037,16 @@ void App::drawShelfHandles() {
             ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const bool horizontal = k == kShelfTop || k == kShelfBottom;
-            const float pill = 5.0f * s, along = horizontal ? r.w : r.h;
-            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y : r.y + r.h - pill)
-                                        : ImVec2(k == kShelfLeft ? r.x : r.x + r.w - pill, r.y);
+            // A bright pill on a dark halo, a few px in from the edge: grey on the dark canvas read as part of the tray's resize bar
+            // beside it (artist-qa).
+            const float pill = 5.0f * s, gap = 4.0f * s, along = horizontal ? r.w : r.h;
+            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y + gap : r.y + r.h - pill - gap)
+                                        : ImVec2(k == kShelfLeft ? r.x + gap : r.x + r.w - pill - gap, r.y);
             const ImVec2 b(a.x + (horizontal ? along : pill), a.y + (horizontal ? pill : along));
-            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.55f), theme::rounding(2.0f * s));
+            const float halo = 2.0f * s;
+            dl->AddRectFilled(ImVec2(a.x - halo, a.y - halo), ImVec2(b.x + halo, b.y + halo), theme::u32(theme::shellBg, 0.8f),
+                              theme::rounding(3.0f * s));
+            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textBright, hot ? 1.0f : 0.85f), theme::rounding(2.0f * s));
         }
         ImGui::End();
     }

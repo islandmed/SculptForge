@@ -1,0 +1,34 @@
+# The tabs of hidden shelves (GH #169 follow-up) read clearly on the canvas edge: a bright pill with a dark outline, a few px in
+# from the edge, in both layouts and on dark and light panels, and none of them is the tray's resize bar. Shots of all four.
+run new_sphere subdivisions=3
+
+run ui_look look=classic layout=classic
+hover "##drawsize"
+key tab
+hover "Clay##brush.clay"
+key tab
+hover "Undo##edit.undo"
+key tab
+expect_value shelves_hidden == 13
+expect "##shelfhandle.top"
+expect "##shelfhandle.bottom"
+expect "##shelfhandle.right"
+shot classic-dark
+
+run ui_look custom=1 accent="#c8641e" panel="#ececec" text="#202020"
+expect "##shelfhandle.right"
+shot classic-light
+
+run ui_look custom=0 look=forge layout=sculptforge
+hover "Clay##brush.clay"
+key tab
+hover "##drawsize"
+key tab
+expect_value shelves_hidden == 9
+expect "##shelfhandle.top"
+expect "##shelfhandle.bottom"
+shot streamlined-dark
+
+run ui_look custom=1 accent="#c8641e" panel="#ececec" text="#202020"
+expect "##shelfhandle.top"
+shot streamlined-light
