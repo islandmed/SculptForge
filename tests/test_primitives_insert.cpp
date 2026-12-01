@@ -307,3 +307,54 @@ TEST(insert_builtin_creature_bones) {
     CHECK(!listInsertSet(std::string(kBuiltinInsertSetPrefix) + "nothing", items, err));
     setVar(old);
 }
+
+// Append > Place at origin: the new Part's box centre lands on 0,0,0, so symmetry works at once; off, it sits beside the model on +X.
+TEST(append_at_origin) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    auto centre = [&](int part) { return doc.partMesh(part).bounds().center(); };
+    // Default: unchanged, beside the visible model on +X.
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(centre(doc.activePart).x > doc.partMesh(0).bounds().max.x);
+    // Every primitive, dense and low-poly, with each axis: the box centre is the origin and the box is symmetric about it.
+    for (const char* t : {"sphere", "cube", "plane", "cylinder", "cone", "torus", "capsule", "pipe", "icosphere", "quadsphere"})
+        for (bool low : {false, true})
+            for (const char* ax : {"y", "x", "z"}) {
+                CHECK(reg.execute(doc, "part_append", {{"type", std::string(t)}, {"low_poly", low}, {"axis", std::string(ax)}, {"at_origin", true}}).ok);
+                const AABB b = doc.partMesh(doc.activePart).bounds();
+                CHECK(glm::length(b.center()) < 1e-3f);
+                CHECK(b.extent().x > 0.0f || b.extent().y > 0.0f || b.extent().z > 0.0f);
+            }
+    // Editing the fresh primitive's settings keeps it on the origin (part_primitive regenerates it where it is).
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cylinder")}, {"at_origin", true}}).ok);
+    CHECK(reg.execute(doc, "part_primitive", {{"segments", 12.0}}).ok);
+    CHECK(glm::length(centre(doc.activePart)) < 1e-3f);
+
+    // A file (an off-centre tetrahedron) lands centred; a file with two objects keeps how they sit to each other.
+    const std::string obj = tempPath("sf_append_origin.obj"), two = tempPath("sf_append_origin_two.obj");
+    if (FILE* f = std::fopen(obj.c_str(), "w")) {
+        std::fputs("v 10 20 30\nv 12 20 30\nv 10 24 30\nv 10 20 36\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n", f);
+        std::fclose(f);
+    }
+    if (FILE* f = std::fopen(two.c_str(), "w")) {
+        std::fputs("o A\nv 10 0 0\nv 12 0 0\nv 10 2 0\nv 10 0 2\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n"
+                   "o B\nv 18 0 0\nv 20 0 0\nv 18 2 0\nv 18 0 2\nf 5 7 6\nf 5 6 8\nf 5 8 7\nf 6 7 8\n", f);
+        std::fclose(f);
+    }
+    CHECK(reg.execute(doc, "part_append", {{"path", obj}}).ok);
+    CHECK(centre(doc.activePart).x > 10.0f); // default: the file's own place
+    CHECK(reg.execute(doc, "part_append", {{"path", obj}, {"at_origin", true}}).ok);
+    CHECK(glm::length(centre(doc.activePart)) < 1e-3f);
+    const int before = doc.partCount();
+    CHECK(reg.execute(doc, "part_append", {{"path", two}, {"at_origin", true}}).ok);
+    if (doc.partCount() == before + 2) {
+        const AABB a = doc.partMesh(before).bounds(), b = doc.partMesh(before + 1).bounds();
+        AABB all = a;
+        all.expand(b.min);
+        all.expand(b.max);
+        CHECK(glm::length(all.center()) < 1e-3f);
+        CHECK(std::abs((b.center().x - a.center().x) - 8.0f) < 1e-3f); // still 8 apart
+    }
+    for (const std::string& p : {obj, two}) std::remove(p.c_str());
+}

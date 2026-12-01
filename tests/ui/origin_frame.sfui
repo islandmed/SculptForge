@@ -7,7 +7,7 @@ expect_value input_style == 0
 mouse_move 0.5 0.5
 key f
 remember camera_distance part
-wait 1.0
+wait 2.0
 key f
 wait 0.05
 key f

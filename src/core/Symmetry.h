@@ -23,7 +23,7 @@ struct Symmetry {
     int radialAxis = 1;
     // Local symmetry: mirror planes and the radial axis go through `pivot` (the app sets it to the active Part's
     // centre) instead of the world origin, and are turned with `frame` (the Part's axes, columns, orthonormal; the
-    // app sets it from Mesh::localAxes): a copy is pivot + F M F^T (p - pivot). World mode ignores both.
+    // app sets it from Mesh::frame.axes): a copy is pivot + F M F^T (p - pivot). World mode ignores both.
     bool local = false;
     glm::vec3 pivot{0.0f};
     glm::mat3 frame{1.0f};

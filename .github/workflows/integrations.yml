@@ -46,7 +46,8 @@ jobs:
               have=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' integrations/maya/sculptforge_maya.py)
               [ "$have" = "$V" ] || { echo "::error::$tag but the script says $have: bump it on main first"; exit 1; }
               python3 -I tests/maya/test_sculptforge_maya.py   # mocked maya.cmds
-              python3 -m zipfile -c dist/sculptforge_maya.zip integrations/maya/sculptforge_maya.py integrations/maya/README.md
+              python3 -m zipfile -c "dist/sculptforge_maya-$V.zip" integrations/maya/sculptforge_maya.py integrations/maya/README.md
+              cp "dist/sculptforge_maya-$V.zip" dist/sculptforge_maya.zip
               title="SculptForge for Maya $V" ;;
             *) echo "::error::unknown lane $lane"; exit 1 ;;
           esac

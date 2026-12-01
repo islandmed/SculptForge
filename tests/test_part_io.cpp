@@ -485,6 +485,33 @@ TEST(part_fbx_export_import) {
     std::filesystem::remove(path);
 }
 
+// File > Export FBX... (no LODs): the visible Parts round trip, and the file carries no LOD copies.
+TEST(part_fbx_plain_export_no_lods) {
+    Document doc = makeExportScene();
+    CommandRegistry reg;
+    const std::string plain = tempPath("sf_part_plain.fbx");
+    const std::string withLods = tempPath("sf_part_lods.fbx");
+    CHECK(reg.execute(doc, "export_fbx", {{"path", plain}}).ok);
+    CHECK(reg.execute(doc, "export_fbx", {{"path", withLods}, {"lods", 4.0}}).ok);
+    std::vector<MeshObject> objects;
+    std::string err;
+    CHECK(loadFbx(plain, objects, err) && objects.size() == 2);
+    if (objects.size() == 2) {
+        CHECK(objects[0].name == "Body" && objects[1].name == "Sword");
+        CHECK(objects[0].mesh.triangleCount() == doc.partMesh(0).triangleCount());
+        CHECK(objects[1].mesh.triangleCount() == doc.partMesh(2).triangleCount());
+        CHECK(objects[0].mesh.uvs == doc.partMesh(0).uvs);
+        CHECK(objects[0].mesh.layers.size() == 2);
+    }
+    // No LOD copies: the plain file is smaller than the same scene with a 4-level LOD chain.
+    CHECK(std::filesystem::file_size(plain) < std::filesystem::file_size(withLods));
+    Document back;
+    CHECK(reg.execute(back, "open", {{"path", plain}}).ok);
+    CHECK(back.partCount() == 2);
+    std::filesystem::remove(plain);
+    std::filesystem::remove(withLods);
+}
+
 TEST(part_usd_export_import) {
     Document doc = makeExportScene();
     doc.path = tempPath("Hero.sfproj");

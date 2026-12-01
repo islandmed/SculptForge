@@ -219,6 +219,31 @@ TEST(part_merge_split_commands) {
     CHECK(!doc.partMesh(0).hasMask());
 }
 
+TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps the Part's glass and shading
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "part_glass", {{"preset", std::string("diamond")}}).ok);
+    doc.activePartInfo().shading = Shading::Flat;
+    const float ior = doc.activePartInfo().glass.ior;
+    CHECK(doc.activePartInfo().glass.active());
+    CHECK(reg.execute(doc, "part_split_groups").ok);
+    CHECK(doc.partCount() == 1 + 6);
+    CHECK(!doc.parts[0].glass.active() && doc.parts[0].shading == Shading::Default); // (the Part beside it is untouched)
+    for (int i = 1; i < doc.partCount(); ++i) {
+        CHECK(doc.parts[size_t(i)].glass.active() && doc.parts[size_t(i)].glass.ior == ior);
+        CHECK(doc.parts[size_t(i)].shading == Shading::Flat);
+    }
+    // Split Parts: two cube sides merged into one glass Part come apart as two glass pieces.
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_merge_down").ok);
+    CHECK(doc.partCount() == 6 && doc.activePart == 1 && doc.parts[1].glass.active());
+    CHECK(reg.execute(doc, "part_split_parts").ok);
+    CHECK(doc.partCount() == 7);
+    CHECK(doc.parts[1].glass.active() && doc.parts[2].glass.active() && doc.parts[1].shading == Shading::Flat);
+}
+
 TEST(part_duplicate_numbered) { // Discord ask: "Head.01, Head.02", never "copy copy"
     Document doc;
     CommandRegistry reg;

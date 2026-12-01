@@ -186,7 +186,7 @@ struct UndoRecord {
     std::shared_ptr<MicroInkStep> ink;    // an edit or removal of a kept stroke (core/MicroHistory.h)
     UndoChannel<glm::vec2> uvs;           // per corner (index = triangle * 3 + corner)
     std::unique_ptr<SelectionSetsUndo> sets;
-    std::unique_ptr<glm::mat3> axes;      // Mesh::localAxes before this step (undo and redo swap it with the mesh's)
+    std::unique_ptr<PartFrame> frame;     // Mesh::frame before this step (undo and redo swap it with the mesh's)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
     // Steps pushed together on several Parts' histories (Figure Pose's Apply) share a non-zero id: the undo and
@@ -200,7 +200,7 @@ struct UndoRecord {
     bool empty() const {
         return positions.empty() && mask.empty() && colors.empty() && paintAlpha.empty() && hidden.empty() &&
                facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro && !ink &&
-               uvs.empty() && !sets && !uv && creases.empty() && !axes;
+               uvs.empty() && !sets && !uv && creases.empty() && !frame;
     }
     // Only a micro level's tiles or a kept stroke's edit: the base mesh (points, faces, mask...) is untouched.
     bool microOnly() const {

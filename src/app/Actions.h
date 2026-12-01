@@ -51,8 +51,9 @@ bool isModifierKey(SDL_Keycode key);
 // The individual keys of a chord, for drawing keycaps: "Ctrl+Shift+Z" -> {"Ctrl", "Shift", "Z"}.
 std::vector<std::string> chordKeys(std::string_view chord);
 
-// Two keys in a row (Artizmo on Discord): "A then S". Two different keys, never the same key twice; each step is a
-// chord, so "Ctrl+K then C" works too. In an action's shortcut text a sequence is one more alternative ("A then S / F5").
+// Two keys in a row (Artizmo on Discord): "A then S", or the same chord twice ("A then A", a double tap: the first
+// press has to be released before the second, and a held key is one press). The same key with other modifiers is not
+// a sequence. Each step is a chord, so "Ctrl+K then C" works too. In an action's shortcut text a sequence is one more alternative ("A then S / F5").
 // The second key must come within this long of the first, whether the first is already up (tap, tap) or still held
 // (the two pressed together, in either order: the key that ends a sequence waits too, for the key that begins it). Preferences > Input > Two-key window sets it between kKeySequenceMin and Max.
 constexpr float kKeySequenceSeconds = 0.4f, kKeySequenceMin = 0.35f, kKeySequenceMax = 1.0f;
@@ -61,7 +62,7 @@ struct KeySequence {
     Chord first, second;
     bool operator==(const KeySequence& o) const { return first == o.first && second == o.second; }
 };
-bool parseSequence(std::string_view text, KeySequence& out); // false for a single chord, or for the same key twice
+bool parseSequence(std::string_view text, KeySequence& out); // false for a single chord, or for the same key with other modifiers
 std::string sequenceText(const KeySequence& sequence);       // "A then S"
 // The steps of one alternative for drawing keycaps: "A then S" -> {"A", "S"}, "Ctrl+Z" -> {"Ctrl+Z"}.
 std::vector<std::string> shortcutSteps(std::string_view alternative);
@@ -125,6 +126,8 @@ public:
     // late, after the window).
     void setAloneHook(std::function<void(SDL_Keycode, bool)> hook) { aloneHook_ = std::move(hook); }
     bool isSequenceStartKey(SDL_Keycode key, SDL_Keymod mods) const { return isSequenceStart(chordFromEvent(key, mods)); }
+    // True if pressing CHORD alone waits for a second key first (it begins or ends a two-key shortcut): the Hotkeys list says so.
+    bool waitsForSequence(const Chord& chord) const { return isSequenceStart(chord) || isSequenceEnd(chord); }
     // Once a frame, DT seconds: runs a first key that waited its kKeySequenceSeconds out. The registry counts time
     // from these (no wall clock: scripted tests and the app step it the same way).
     void tick(float dt);

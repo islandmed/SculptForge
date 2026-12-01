@@ -9,6 +9,7 @@
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <limits>
 #include <map>
@@ -165,15 +166,16 @@ float typicalEdge(const Mesh& mesh) {
 }
 
 // gh#244: on a sparse mesh the masked area's edges are many times longer than the new surface's, and the strip
-// joining them fanned one coarse corner out to 10-20 new ones. This splits the kept piece's edges along its loops
-// (those in `loopEdge`) down to `target` with longest-edge bisection, which refines the triangles behind them in
+// joining them fanned one coarse corner out to 10-20 new ones; with a finely detailed mask it is the other way round
+// and the cut's edge gets the same treatment. This splits the edges of `k` along its loops
+// (those in `loopEdge`) down to `targetAt` (a length wanted near a point) with longest-edge bisection, which refines the triangles behind them in
 // a graded band of well-shaped ones (the kept area's own shape is unchanged: every new vertex is the midpoint of
 // a kept edge, so it lies on the kept surface; triangles away from the edge stay as they were), adding at most
 // `maxNew` vertices. New vertices take
 // the average of their edge's mask and colour and `sourceVertex` of its first end; `onHole` (vertices of the
 // source's own holes) is passed to a split of an edge between two of them.
 void refineKeptEdge(Mesh& k, std::vector<uint32_t>& sourceVertex, std::vector<uint8_t>& onHole,
-                    std::unordered_set<uint64_t>& loopEdge, float target, size_t maxNew) {
+                    std::unordered_set<uint64_t>& loopEdge, const std::function<float(const glm::vec3&)>& targetAt, size_t maxNew) {
     std::unordered_map<uint64_t, std::vector<uint32_t>> edgeTris;
     edgeTris.reserve(k.triangles.size() * 3);
     for (uint32_t t = 0; t < k.triangles.size(); ++t)
@@ -273,13 +275,16 @@ void refineKeptEdge(Mesh& k, std::vector<uint32_t>& sourceVertex, std::vector<ui
             stack.pop_back();
         }
     };
-    const float target2 = target * target;
+    auto tooLong = [&](uint64_t e) {
+        const float target = targetAt(0.5f * (k.positions[uint32_t(e >> 32)] + k.positions[uint32_t(e & 0xffffffffu)]));
+        return length2(e) > target * target;
+    };
     // (a guard: the band needs fewer new vertices than the new surface has; past it the strip just fans, as before)
     const size_t cap = k.positions.size() + maxNew;
     for (int pass = 0; pass < 24 && k.positions.size() < cap; ++pass) {
         std::vector<uint64_t> todo;
         for (uint64_t e : loopEdge)
-            if (length2(e) > target2) todo.push_back(e);
+            if (tooLong(e)) todo.push_back(e);
         if (todo.empty()) break;
         std::sort(todo.begin(), todo.end()); // (the same result every run)
         for (uint64_t e : todo)
@@ -346,7 +351,8 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
             for (uint32_t v : loop) onHole[v] = 0;
         // (vertices inside the kept area are flagged too; a split only marks a vertex that lies on an open edge
         // between two flagged ones, which a loop of the masked area's edge never has)
-        refineKeptEdge(kept, keptSource, onHole, loopEdge, target, std::max<size_t>(remeshed.vertexCount(), 1024));
+        refineKeptEdge(kept, keptSource, onHole, loopEdge, [target](const glm::vec3&) { return target; },
+                       std::max<size_t>(remeshed.vertexCount(), 1024));
         std::vector<std::vector<uint32_t>> all;
         if (!boundaryLoops(kept.triangles, all)) {
             error = "Couldn't cut the remeshed surface cleanly around the mask";
@@ -627,6 +633,63 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
         size_t r = 0;
         for (size_t t = 0; t < rt; ++t)
             if (stay[t] && strayPieces.count(find(rest.triangles[r++].x))) stay[t] = 0;
+    }
+
+    // A finely detailed mask at a low Resolution: the kept piece's edge is denser than the cut's, and the strip would
+    // fan each new corner out to a dozen kept ones. Grade the cut's edge down to the kept edge's spacing (the
+    // same bisection as for the kept piece, on the new surface), so the two sides of the strip match. Each cut
+    // loop keeps its place: new vertices only join the loops, and the old vertices say which is which.
+    // Only where the mask's edge is well under a new polygon (0.6 of it): where the two are alike the strip is even
+    // already, and splitting the cut's edge there only adds corners to the new surface.
+    if (const float typ = typicalEdge(remeshed), floorLen = 0.1f * typ; floorLen > 0.0f && !keptLoops.empty()) {
+        std::vector<glm::vec3> ea, eb;
+        std::vector<float> len;
+        size_t keptLoopVertices = 0;
+        for (const auto& loop : keptLoops)
+            for (size_t i = 0; i < loop.size(); ++i) {
+                ea.push_back(kept.positions[loop[i]]);
+                eb.push_back(kept.positions[loop[(i + 1) % loop.size()]]);
+                len.push_back(glm::distance(ea.back(), eb.back()));
+            }
+        keptLoopVertices = ea.size();
+        SegmentBVH keptEdges;
+        keptEdges.build(std::move(ea), std::move(eb));
+        const auto targetAt = [&](const glm::vec3& p) {
+            SurfaceHit hit;
+            if (!keptEdges.closestPoint(p, 1e30f, hit)) return 1e30f;
+            if (len[hit.prim] >= 0.6f * typ) return 1e30f;
+            return std::max(1.5f * len[hit.prim], floorLen);
+        };
+        Mesh graded = rest;
+        std::unordered_set<uint64_t> loopEdge;
+        std::vector<int> oldLoop(rest.vertexCount(), -1);
+        for (size_t r = 0; r < restLoops.size(); ++r)
+            for (size_t i = 0; i < restLoops[r].size(); ++i) {
+                loopEdge.insert(edgeKey(restLoops[r][i], restLoops[r][(i + 1) % restLoops[r].size()]));
+                oldLoop[restLoops[r][i]] = int(r);
+            }
+        std::vector<uint32_t> noSource(rest.vertexCount(), 0);
+        std::vector<uint8_t> noHole(rest.vertexCount(), 0);
+        refineKeptEdge(graded, noSource, noHole, loopEdge, targetAt, 4 * keptLoopVertices + 1024);
+        std::vector<std::vector<uint32_t>> gradedLoops;
+        std::vector<int> where(restLoops.size(), -1);
+        bool ok = graded.vertexCount() > rest.vertexCount() && boundaryLoops(graded.triangles, gradedLoops) &&
+                  gradedLoops.size() == restLoops.size();
+        for (size_t r = 0; ok && r < gradedLoops.size(); ++r) {
+            int id = -1;
+            for (uint32_t v : gradedLoops[r])
+                if (v < oldLoop.size() && oldLoop[v] >= 0) {
+                    id = oldLoop[v];
+                    break;
+                }
+            ok = id >= 0 && where[size_t(id)] < 0;
+            if (ok) where[size_t(id)] = int(r);
+        }
+        if (ok) {
+            for (int& m : match) m = where[size_t(m)];
+            rest = std::move(graded);
+            restLoops = std::move(gradedLoops);
+        }
     }
 
     Mesh merged = mergeMeshes({&kept, &rest});

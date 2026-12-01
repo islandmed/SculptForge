@@ -668,6 +668,56 @@ void coarseAttributes(CoarseLevels& L, const Mesh& mesh, std::vector<uint32_t> c
     }
 }
 
+void coarseGroups(CoarseLevels& L, const Mesh& mesh) {
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
+    if (L.levels.empty() || L.vertexCell.size() != nv || nt == 0 || mesh.facegroups.size() != nt) {
+        std::vector<uint32_t>().swap(L.groups);
+        return;
+    }
+    L.groups.assign(L.positions.size(), 0);
+    // Level 0: the largest group id of the triangles at each cell (the same whatever the order the blocks run in).
+    poolFor(nt, [&](size_t t0, size_t t1) {
+        for (size_t t = t0; t < t1; ++t) {
+            const uint32_t g = mesh.facegroups[t];
+            if (g == 0) continue;
+            const glm::uvec3 tri = mesh.triangles[t];
+            for (int k = 0; k < 3; ++k) {
+                const AtomicRef<uint32_t> at(L.groups[L.vertexCell[tri[k]]]);
+                uint32_t cur = at.load();
+                while (cur < g && !at.compare_exchange_weak(cur, g)) {}
+            }
+        }
+    }, size_t(1) << 16);
+    // Each level above: its first child's.
+    for (size_t level = 1; level < L.levels.size(); ++level) {
+        const uint32_t first = L.levels[level].base, count = uint32_t(L.levels[level].keys.size());
+        poolFor(count, [&](size_t i0, size_t i1) {
+            for (size_t i = i0; i < i1; ++i) {
+                const uint32_t p = first + uint32_t(i);
+                if (L.childFirst[p] < L.childFirst[p + 1]) L.groups[p] = L.groups[L.children[L.childFirst[p]]];
+            }
+        }, 1024);
+    }
+}
+
+std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& L, const Mesh& mesh, const std::vector<uint32_t>& tris) {
+    std::vector<uint32_t> changed;
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
+    if (L.groups.size() != L.positions.size() || L.vertexCell.size() != nv || mesh.facegroups.size() != nt) return changed;
+    for (uint32_t t : tris) {
+        if (t >= nt) continue;
+        const uint32_t g = mesh.facegroups[t];
+        const glm::uvec3 tri = mesh.triangles[t];
+        for (int k = 0; k < 3; ++k)
+            for (uint32_t c = L.vertexCell[tri[k]]; c != ~0u; c = L.parent[c]) {
+                if (L.groups[c] != g) L.groups[c] = g, changed.push_back(c);
+            }
+    }
+    std::sort(changed.begin(), changed.end());
+    changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
+    return changed;
+}
+
 bool closedOriented(const Mesh& mesh) {
     const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
     if (nt == 0) return false;

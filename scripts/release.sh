@@ -435,6 +435,18 @@ words_ok() {
     local ph
     ph=$(grep -Hn '{{[A-Z0-9_]*}}' docs/guide/whats-new.md CHANGELOG.md changes/*.md ${HIGHLIGHTS:+"$HIGHLIGHTS"} 2>/dev/null | head -5 || true)
     [ -z "$ph" ] || die "unfilled placeholders: $ph" "put the measured numbers in (or drop those lines), commit, push main"
+    # Every performance figure in the words must match the release's bench row (perfcheck.py --text). 0.14.7: "past 300 million triangles"
+    # in a What's New FIX line was found by the post-promote lockstep, a whole release too late: check it where the words are checked.
+    local pcf=$HOME/Work/.sf/perfcheck.py pwords pout
+    if [ -f "$pcf" ]; then
+        pwords=$(awk -v v="## Version $BASE" '$0==v{f=1;next} f&&/^## /{exit} f' docs/guide/whats-new.md)$'\n'
+        if [ -n "${HIGHLIGHTS:-}" ] && [ -f "$HIGHLIGHTS" ]; then pwords+=$(cat "$HIGHLIGHTS")
+        else pwords+=$(python3 tools/release/assemble_notes.py "$BASE" --highlights 2>/dev/null || true); fi
+        pout=$(printf '%s\n' "$pwords" | python3 -I "$pcf" --text - 2>&1) ||
+            die "perfcheck.py --text: What's New / highlights carry a figure no bench row backs: $(head -3 <<<"$pout" | cut -c1-200 | paste -sd'|')" "reword those lines (no figure, or the current bench row's), commit, push main, run again"
+    else
+        printf '\033[1;33m   warning: %s\033[0m\n' "$pcf is missing: the performance figures in What's New and the highlights were NOT checked against the bench row (retro 24)" >&2
+    fi
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
 }
@@ -997,17 +1009,18 @@ step_release() {
 
 # release_apk: a release's Android APKs (arm64-v8a + x86_64, signed with the permanent Android key by android.yml's job android-release-sign,
 # which waits for the owner's approval of the android-release deployment: scripts/android-verify.sh checks every APK against the pin in
-# scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing) go onto the
+# scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing. A machine without apksigner (the laptop) accepts
+# the signing job's own VERIFIED-SHA256SUMS instead, checked byte for byte: apk_verify_by_run) go onto the
 # release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
 # $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
 # release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
-# release ships without APKs (scripts/release.sh $V --from release adds them later). A red Android run gets one rerun of its failed
+# release ships without APKs (scripts/release.sh $V --only release adds them later). A red Android run gets one rerun of its failed
 # jobs (infra_retry: Maven Central answers shared CI IPs with 429 now and then, 0.14.1 and 0.14.2). Every case that ships without APKs
 # is LOUD: red, marked in $work/apk-missing, repeated by step_status, and the script exits 1 after its last step (the rest of the
 # train still runs: the release itself is fine). The last thing it does is count: each target release must list both APKs and
 # SHA256SUMS-android.txt, else the same loud stop. SHA256SUMS.txt (signed) is left alone; the APKs' sums are SHA256SUMS-android.txt.
 apk_missing() {
-    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release))"
+    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release | sed 's/ --from release/ --only release/'): --from would re-run the site and feed steps and roll latest.json back on an older tag)"
     printf '%s\n' "$*" >> "$work/apk-missing"
 }
 # apk_lacks REPO: the Android assets release $T on REPO still lacks, one per line (nothing = complete: both APKs and the sums).
@@ -1018,9 +1031,116 @@ apk_lacks() {
     grep -qE '^SculptForge-.*-android-x86_64.*\.apk$' <<<"$names" || echo "the x86_64 APK"
     grep -qx 'SHA256SUMS-android.txt' <<<"$names" || echo "SHA256SUMS-android.txt"
 }
+# apk_have_signer: an apksigner this machine can run (the lookup of scripts/android-verify.sh: $APKSIGNER, the newest build-tools under
+# $ANDROID_HOME, PATH); $SF_ANDROID_VERIFY (a test's stand-in for the whole check) counts as one.
+apk_have_signer() {
+    local s=${APKSIGNER:-}
+    [ -z "${SF_ANDROID_VERIFY:-}" ] || return 0
+    if [ -z "$s" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
+        s=$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner
+    fi
+    [ -n "$s" ] || s=$(command -v apksigner || true)
+    [ -n "$s" ] && [ -x "$s" ]
+}
+# apk_run_why ID EVENT SHA BRANCH JOB: why Actions run ID is not a run to trust (nothing printed = trusted): it is android.yml's own
+# run (the workflow path; gh run view has no such field, the API does), of that event, of that commit (SHA empty: any) and branch/tag,
+# and its job JOB concluded success.
+apk_run_why() {
+    local id=$1 ev=$2 want=$3 br=$4 job=$5 p="" e="" sh="" b="" j
+    IFS=$'\t' read -r p e sh b <<<"$(gh api "repos/$REPO/actions/runs/$id" -q '[.path, .event, .head_sha, .head_branch] | @tsv' 2>/dev/null || true)" || true
+    p=${p%%@*}
+    [ "$p" = .github/workflows/android.yml ] || { echo "run $id is the workflow \"${p:-unknown}\", not .github/workflows/android.yml"; return 0; }
+    [ "$e" = "$ev" ] || { echo "run $id is a \"${e:-unknown}\" run, not \"$ev\""; return 0; }
+    [ -z "$want" ] || [ "$sh" = "$want" ] || { echo "run $id is of commit ${sh:0:8}, not ${want:0:8}"; return 0; }
+    [ "$b" = "$br" ] || { echo "run $id is of \"${b:-unknown}\", not \"$br\""; return 0; }
+    j=$(gh run view "$id" -R "$REPO" --json jobs -q ".jobs[] | select(.name == \"$job\") | .conclusion" 2>/dev/null | head -1 || true)
+    [ "$j" = success ] || echo "the job \"$job\" of run $id is \"${j:-missing}\""
+    return 0
+}
+# apk_manifest_why MANIFEST PIN APK...: why these APKs are not what the signing job verified (nothing printed = they are): the manifest
+# is only `<sha256>  <name>.apk` lines and ONE `cert <pin>` line, the cert is PIN, the listed names are exactly the APKs, every hash matches.
+apk_manifest_why() {
+    local m=$1 pin=$2 f h bad listed have; shift 2
+    [ -s "$m" ] || { echo "there is no VERIFIED-SHA256SUMS"; return 0; }
+    bad=$(grep -vE '^([0-9a-f]{64}  [A-Za-z0-9._+-]+\.apk|cert [0-9a-f]{64})$' "$m" | head -1 || true)
+    [ -z "$bad" ] || { echo "VERIFIED-SHA256SUMS has a line that is neither a checksum nor the cert: \"${bad:0:80}\""; return 0; }
+    [ "$(grep -c '^cert ' "$m" || true)" = 1 ] || { echo "VERIFIED-SHA256SUMS does not have exactly one cert line"; return 0; }
+    [ "$(sed -n 's/^cert //p' "$m")" = "$pin" ] || { echo "the certificate in VERIFIED-SHA256SUMS is not the pin of $T (scripts/android-cert.sha256)"; return 0; }
+    have=$(for f in "$@"; do basename "$f"; done | sort)
+    [ -z "$(printf '%s\n' "$have" | uniq -d)" ] || { echo "two downloaded APKs have the same name"; return 0; }
+    listed=$(grep -v '^cert ' "$m" | cut -c67- | sort)
+    [ "$listed" = "$have" ] || { echo "the APKs are not the listed ones (unlisted: $(comm -13 <(printf '%s\n' "$listed") <(printf '%s\n' "$have") | paste -sd' ' -); missing: $(comm -23 <(printf '%s\n' "$listed") <(printf '%s\n' "$have") | paste -sd' ' -))"; return 0; }
+    for f in "$@"; do
+        h=$(sha256 "$f")
+        grep -qx "$h  $(basename "$f")" "$m" || { echo "$(basename "$f") does not match its checksum in VERIFIED-SHA256SUMS"; return 0; }
+    done
+    return 0
+}
+# apk_redispatch_verify OLD PRE: the tag's latest verify run OLD was cancelled or timed out (a cancelled one says nothing about the APKs:
+# 0.15.0 and 0.14.8, 11-30): dispatch ONE new verify_tag run, wait on it (gh_watch), and leave its id in vid (apk_verify_by_run's local)
+# when it succeeded; anything else is apk_missing with its URL and return 1. A run that concluded "failure" never gets here: that can be
+# a bad signature or a certificate mismatch, for a person to read.
+apk_redispatch_verify() {
+    local old=$1 pre=$2 new="" c
+    echo "   the verify run $old of $T was \"cancelled\" or timed out (nothing about the APKs): dispatching a new one once ..."
+    if ! gh workflow run android.yml -R "$REPO" --ref main -f "verify_tag=$T" >/dev/null 2>&1; then
+        apk_missing "$pre the verify run $old of $T did not finish and a new one could not be started: gh workflow run android.yml -R $REPO --ref main -f verify_tag=$T, then scripts/release.sh $V --only release; nothing uploaded"
+        return 1
+    fi
+    for _ in $(seq 1 ${SF_APK_POLLS:-30}); do
+        new=$(gh run list -R "$REPO" -w android.yml -e workflow_dispatch -b main -L 20 --json databaseId,displayTitle \
+            -q ".[] | select(.displayTitle == \"Verify signed APKs of $T\") | .databaseId" 2>/dev/null | head -1 || true)
+        { [ -n "$new" ] && [ "$new" != "$old" ]; } && break
+        new=""
+        sleep "${SF_APK_POLL_S:-10}"
+    done
+    [ -n "$new" ] || { apk_missing "$pre the new verify run of $T did not appear (after $old): gh run list -R $REPO -w android.yml -e workflow_dispatch; then scripts/release.sh $V --only release; nothing uploaded"; return 1; }
+    gh_watch "$new" >/dev/null 2>&1 || true
+    c=$(gh run view "$new" -R "$REPO" --json conclusion -q .conclusion 2>/dev/null || true)
+    [ "$c" = success ] || { apk_missing "$pre the new verify run $new of $T is \"${c:-unfinished}\" (https://github.com/$REPO/actions/runs/$new): nothing uploaded"; return 1; }
+    vid=$new
+}
+# apk_verify_by_run RUN SHA DIR APK...: the check when this machine has no apksigner (the laptop has no Java): RUN, the tag's android.yml
+# run, must be a push run of the tag's commit whose job "Sign the release APKs" succeeded, and the APKs must be byte for byte what its
+# VERIFIED-SHA256SUMS lists (android-verify.sh ran in that job, so the manifest exists only for verified bytes). A tag from before the
+# manifest has none: the manifest of a "Verify signed APKs of $T" run (android.yml workflow_dispatch verify_tag, on main) is accepted
+# instead, the same way, and one is started when none exists. Sets apk_how; returns 1 after apk_missing REFUSED.
+apk_verify_by_run() {
+    local id=$1 sha=$2 dir=$3 pin why m="$3/release/VERIFIED-SHA256SUMS" vid vrow src=$1 pre="REFUSED: no apksigner on this machine and"
+    shift 3
+    pin=$(git show "$T:scripts/android-cert.sha256" 2>/dev/null | tr -d ' :\n\r' | tr 'A-F' 'a-f' || true)
+    [ "${#pin}" -eq 64 ] || { apk_missing "$pre $T has no scripts/android-cert.sha256 pin to check against: nothing uploaded"; return 1; }
+    why=$(apk_run_why "$id" push "$sha" "$T" "Sign the release APKs")
+    [ -z "$why" ] || { apk_missing "$pre $why: nothing uploaded"; return 1; }
+    if [ ! -s "$m" ]; then
+        vrow=$(gh run list -R "$REPO" -w android.yml -e workflow_dispatch -b main -L 20 --json databaseId,status,conclusion,displayTitle \
+            -q ".[] | select(.displayTitle == \"Verify signed APKs of $T\") | \"\(.databaseId) \(.status) \(.conclusion)\"" 2>/dev/null | head -1 || true)
+        case "$vrow" in
+            "") if gh workflow run android.yml -R "$REPO" --ref main -f "verify_tag=$T" >/dev/null 2>&1; then
+                    apk_missing "$pre $T was built before VERIFIED-SHA256SUMS: started the verify run (gh run list -R $REPO -w android.yml -e workflow_dispatch); nothing uploaded, run scripts/release.sh $V --only release in about 5 minutes"
+                else
+                    apk_missing "$pre $T was built before VERIFIED-SHA256SUMS: gh workflow run android.yml -R $REPO --ref main -f verify_tag=$T, then scripts/release.sh $V --only release; nothing uploaded"
+                fi
+                return 1 ;;
+            *" completed success") vid=${vrow%% *} ;;
+            *" completed cancelled"|*" completed timed_out") apk_redispatch_verify "${vrow%% *}" "$pre" || return 1 ;; # (never "failure": a person reads that one)
+            *" completed "*) apk_missing "$pre the verify run ${vrow%% *} of $T did not succeed (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded"; return 1 ;;
+            *) apk_missing "$pre the verify run ${vrow%% *} of $T is still going (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded, run scripts/release.sh $V --only release when it is done"; return 1 ;;
+        esac
+        why=$(apk_run_why "$vid" workflow_dispatch "" main "Verify the tag's signed APKs")
+        [ -z "$why" ] || { apk_missing "$pre $why: nothing uploaded"; return 1; }
+        rm -rf "$dir/verified"
+        gh run download "$vid" -R "$REPO" -n "sculptforge-android-verified-$T" -D "$dir/verified" >/dev/null 2>&1 ||
+            { apk_missing "$pre no VERIFIED-SHA256SUMS from the verify run $vid of $T: nothing uploaded"; return 1; }
+        m="$dir/verified/VERIFIED-SHA256SUMS"; src=$vid
+    fi
+    why=$(apk_manifest_why "$m" "$pin" "$@")
+    [ -z "$why" ] || { apk_missing "$pre $why (run $src): nothing uploaded; look at the run before anything else"; return 1; }
+    apk_how="verified by run $src's signing job (VERIFIED-SHA256SUMS: every APK matches, the pin is ours)"
+}
 release_apk() {
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
-    local sha id c dir="$work/apk" abi f n=0 sums r lack targets=() todo=()
+    local sha id c dir="$work/apk" abi f n=0 apk_how sums r lack targets=() todo=()
     rm -f "$work/apk-missing"
     if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing) and the public one
         if ! gh release view "$T" -R "$INSIDERS_REPO" >/dev/null 2>&1; then
@@ -1068,16 +1188,23 @@ release_apk() {
         apk_missing "the Android run $id is \"${c:-unknown}\" after its rerun: the release ships without APKs (https://github.com/$REPO/actions/runs/$id)"
         return 0
     fi
+    rm -rf "$dir/release" "$dir/verified"
     mkdir -p "$dir"
     gh run download "$id" -R "$REPO" -n sculptforge-android-release -D "$dir/release" >/dev/null 2>&1 ||
         apk_missing "no signed APKs from run $id (an artifact expires after 14 days)"
     local files=()
     while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.apk' | sort)
     [ "${#files[@]}" -gt 0 ] || { apk_missing "no APK files from run $id: the release ships without them"; return 0; }
-    if ! "${SF_ANDROID_VERIFY:-$PWD/scripts/android-verify.sh}" "${files[@]}"; then
-        apk_missing "REFUSED: the Android APKs of run $id are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded; look at the run before anything else"
-        return 0
+    if apk_have_signer; then # (the strong check first: the APKs themselves, against the pin)
+        if ! "${SF_ANDROID_VERIFY:-$PWD/scripts/android-verify.sh}" "${files[@]}"; then
+            apk_missing "REFUSED: the Android APKs of run $id are not signed with the SculptForge Android key (pin: scripts/android-cert.sha256): nothing uploaded; look at the run before anything else"
+            return 0
+        fi
+        apk_how="verified locally with apksigner"
+    else
+        apk_verify_by_run "$id" "$sha" "$dir" "${files[@]}" || return 0
     fi
+    echo "   Android APKs of run $id: $apk_how"
     sums="$dir/SHA256SUMS-android.txt"
     : > "$sums"
     for f in "${files[@]}"; do printf '%s  %s\n' "$(sha256 "$f")" "$(basename "$f")" >> "$sums"; n=$((n + 1)); done
@@ -1610,4 +1737,4 @@ say "SculptForge $V: done"
 # The promote ran through its last step (the release is published and checked): main is free again.
 [ -n "$ONLY" ] || [ $MODE = stage ] || [ -n "$STAGED" ] || [ -n "$PRE" ] || hold_main_lift
 # The release is out, but a release without its Android APKs is not done: the exit code says so (the promote's caller sees it).
-[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release)"; exit 1; }
+[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release | sed 's/ --from release/ --only release/')"; exit 1; }

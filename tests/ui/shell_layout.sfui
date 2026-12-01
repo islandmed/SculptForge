@@ -25,7 +25,8 @@ click "Groups##view.facegroups"
 expect_value show_facegroups == 1
 click "Groups##view.facegroups"
 
-# Tab hides the shelves and trays; the palette bar stays.
+# Tab hides the shelves and trays (the cursor on the canvas); the palette bar stays.
+hover_window 0.5 0.5
 key tab
 expect_value shelves == 0
 expect_not "Clay##brush.clay"

@@ -19,7 +19,7 @@ namespace {
 
 std::string variantTable() {
     std::set<int> keys;
-    for (int f = 0; f < 256; ++f) keys.insert(Renderer::meshProgramKey(f));
+    for (int f = 0; f < 512; ++f) keys.insert(Renderer::meshProgramKey(f));
     std::ostringstream out;
     out << "# key: #defines (tests/test_mesh_variants.cpp writes this with SF_WRITE_MESH_VARIANTS=1)\n";
     for (int k : keys) {
@@ -47,7 +47,7 @@ TEST(mesh_variants_table_is_current) {
 }
 
 TEST(mesh_variants_keys_are_stable) {
-    for (int f = 0; f < 256; ++f) {
+    for (int f = 0; f < 512; ++f) {
         const int k = Renderer::meshProgramKey(f), simpler = Renderer::simplerMeshFeatures(k);
         CHECK(Renderer::meshProgramKey(k) == k);
         CHECK(Renderer::meshProgramKey(simpler) == simpler);

@@ -218,6 +218,16 @@ void App::registerTubeUiActions() {
         "Fewer points: takes out about a third of them, the ones the curve needs least (the ends stay). Press again "
         "for fewer still; undo brings them back.",
         "tube_simplify");
+    add("tube.fit", "Fit Smooth",
+        [this] {
+            runCommand("tube_fit");
+            tubeClearSelection();
+        },
+        [this] { return tubeActive() && doc_.mesh.tube.points.size() > 2; }, nullptr,
+        "A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line "
+        "now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to "
+        "edit. Undo brings the points back.",
+        "tube_fit");
     add("tube.bake", "Bake",
         [this] {
             runCommand("tube_bake", {{"uniform", tubeBakeUniform_}});
@@ -387,7 +397,9 @@ void App::drawTubeContents() {
     ui::ActionButton(*this, "tube.delete_point", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "tube.insert_point", ImVec2(-1, 0));
-    ui::ActionButton(*this, "tube.simplify", ImVec2(full, 0));
+    ui::ActionButton(*this, "tube.simplify", ImVec2(half, 0));
+    ImGui::SameLine();
+    ui::ActionButton(*this, "tube.fit", ImVec2(-1, 0));
     ui::ActionButton(*this, "tube.snap_points", ImVec2(full, 0));
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("%s", tr("Shift+click dots to select several; Move, Scale and Rotate (W, E, R) work on them."));

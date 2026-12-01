@@ -67,6 +67,7 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
             std::snprintf(s, sizeof s, "; mirrored across %c", axis);
         sym = s;
     }
+    if (st.fusedPieces) sym += "; fused " + std::to_string(st.fusedPieces) + " overlapping pieces into one surface first";
     if (st.guides) sym += "; followed " + std::to_string(st.guides) + (st.guides == 1 ? " guide" : " guides");
     if (st.guidesSkipped)
         sym += "; " + std::to_string(st.guidesSkipped) + (st.guidesSkipped == 1 ? " guide is" : " guides are") +
@@ -119,6 +120,9 @@ void registerRetopoCommands(CommandRegistry& reg) {
               {"curves_strength", T::Number, "Guide Strength 0-100: how far around each guide the edge flow follows "
                                              "it (0 = just the loop on the curve, 100 = about six quads to each side). "
                                              "Default 50.", false},
+              {"fuse_overlapping", T::Bool, "Fuse Overlapping Pieces: pieces that cross or sit inside one another (a "
+                                            "kitbash) first become one closed surface, so the quads have no faces "
+                                            "inside. Default false.", false},
               {"keep_masked", T::Bool, "Keep masked: masked areas keep their triangles exactly as a fixed piece; the "
                                        "rest is remeshed and joined to them watertight. Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
@@ -139,6 +143,7 @@ void registerRetopoCommands(CommandRegistry& reg) {
                  o.keepGroups = argBool(a, "keep_groups", false);
                  o.detectEdges = argBool(a, "detect_edges", true);
                  o.useVertexPaint = argBool(a, "use_vertexpaint", false);
+                 o.fuseOverlapping = argBool(a, "fuse_overlapping", false);
                  o.symmetryAxis = symmetryAxisArg(argString(a, "symmetry"));
                  if (a.contains("symmetry_center")) {
                      o.symmetryAuto = false;

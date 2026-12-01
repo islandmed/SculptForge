@@ -27,7 +27,7 @@ first time you open it, and how to build it from source.
 
 ## Download
 
-Each link below downloads the newest version. Pick the one for your system:
+Each link below downloads the newest version, and on this website the saved file's name carries the version number. Pick the one for your system:
 
 | System | Download | How to install |
 |---|---|---|
@@ -248,6 +248,14 @@ Windows may show "Windows protected your PC". See [Windows](#windows) below.
 The `.deb` and `.rpm` packages add SculptForge to your desktop's application menu. An AppImage needs to be
 made executable first (`chmod +x SculptForge-*.AppImage`, or tick "Allow executing file as program" in your
 file manager's properties).
+
+**"Third-party app, only install if you trust the developer."** Your software center (GNOME Software, KDE
+Discover, App Center) shows this for any app that doesn't come from Flathub or your distribution's own
+repositories. SculptForge isn't there yet, so it appears for the FlatPark repository, a downloaded `.flatpak`, and
+a `.deb` or `.rpm` opened by double-click; every independent app gets the same notice. It is safe to continue
+when the file came from our [release page](https://github.com/islandmed/SculptForge/releases/latest) or FlatPark.
+To check a download, put `SHA256SUMS.txt` from the same release next to it and run
+`sha256sum -c SHA256SUMS.txt --ignore-missing`; it should print `OK`. FlatPark pins our release file by its SHA-256.
 
 ### Wayland and X11
 

@@ -33,6 +33,9 @@
     write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
     checks the certificate with scripts/android-verify.sh; android.yml has no pull_request trigger, and a job on every
     non-tag run asserts the signing job was skipped.
+  - a workflow_dispatch input named *_tag (verify_tag) is in the concurrency group of its workflow and keeps
+    cancel-in-progress false while it is set: dispatches run on ref main, so without it every verify and every main push
+    shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
@@ -174,6 +177,28 @@ def check_signing(pk):
     return errs
 
 
+def check_tag_inputs(files):
+    """A workflow_dispatch input named *_tag (verify_tag: the dispatch runs on main, not on the tag, unlike release.yml's `tag`) must be in the concurrency group and out of cancel-in-progress's reach."""
+    errs = []
+    for name, text in files.items():
+        m = re.search(r"^  workflow_dispatch:\s*\n((?:    .*\n|[ \t]*\n|[ \t]*#.*\n)*)", text, re.M)
+        tags = re.findall(r"^      (\w+_tag\w*):", m.group(1), re.M) if m else []
+        if not tags:
+            continue
+        c = re.search(r"^concurrency:\s*\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
+        group = re.search(r"^\s+group:(.*)$", c.group(1), re.M) if c else None
+        cancel = re.search(r"^\s+cancel-in-progress:(.*)$", c.group(1), re.M) if c else None
+        for t in tags:
+            ref = re.compile(r"\binputs\." + t + r"\b")
+            if not group or not ref.search(group.group(1)):
+                errs.append(f"{name}: the concurrency group omits inputs.{t} (dispatches run on main: every one would cancel the others)")
+            if not cancel:
+                errs.append(f"{name}: no cancel-in-progress that is false while inputs.{t} is set")
+            elif not re.search(r"^\s*false\s*(#.*)?$|!\s*" + ref.pattern, cancel.group(1)):
+                errs.append(f"{name}: cancel-in-progress can be true while inputs.{t} is set (a verify run would be cancelled)")
+    return errs
+
+
 def check_android(files):
     """The permanent Android release key (docs/releasing.md): see the module docstring."""
     errs = []
@@ -257,6 +282,7 @@ def check(files):
         if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
+    errs += check_tag_inputs(files)
     pk = files.get("packages.yml")
     if pk is not None:
         errs += check_signing(pk)
@@ -540,6 +566,18 @@ PYPI = """  pypi:
 """
 
 
+ANDROID_CONC = """concurrency:
+  group: android-${{ github.ref }}-${{ inputs.verify_tag || 'build' }}
+  cancel-in-progress: ${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }} # (never a verify)
+"""
+ANDROID_DISPATCH = """  workflow_dispatch:
+    inputs:
+      verify_tag:
+        required: false
+        type: string
+"""
+
+
 ANDROID = """on:
   push:
     branches: [main]
@@ -648,6 +686,14 @@ def self_test():
             "    environment: android-release\n", "    environment: android-release\n    permissions:\n      contents: write\n")}, 1),
         "android no skipped assertion": ({"release.yml": GOOD, "android.yml": ANDROID.replace("= skipped", "= x")}, 1),
         "android unpinned": ({"release.yml": GOOD, "android.yml": ANDROID.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")}, 1),
+        "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
+        "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
+            "-${{ inputs.verify_tag || 'build' }}", "")}, 1),
+        "android verify_tag can cancel": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
+            "!inputs.verify_tag && ", "")}, 1),
+        "android verify_tag no concurrency": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1)}, 1),
+        "android verify_tag always cancels": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
+            "${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }}", "true")}, 1),
         "t0 good": ({"release.yml": GOOD, "t0.yml": T0}, 0),
         "t0 on all branches": ({"release.yml": GOOD, "t0.yml": T0.replace("[main, 't0/**']", "['**']")}, 1),
         "t0 dispatch": ({"release.yml": GOOD, "t0.yml": T0.replace("permissions:", "  workflow_dispatch:\npermissions:")}, 1),

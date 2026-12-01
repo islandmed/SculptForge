@@ -615,6 +615,7 @@ void Mesh::clearDirty() {
     topologyDirty = false;
     facesDirty = false;
     changedTriangles.clear();
+    groupChanged.clear();
 }
 
 void Mesh::recomputeAllNormals() {

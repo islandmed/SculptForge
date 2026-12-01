@@ -249,6 +249,11 @@ with the path to write, ending in `.glb`).
 
 Both are quoted for you, so don't add quotes. The command must write a GLB file to `{output}` and exit with status 0.
 
+If the command exits with a non-zero code but still wrote a GLB that loads, SculptForge imports it and says so in the
+status line ("Your generator exited with code 1 but wrote a mesh; it was imported."). If it wrote nothing usable, the
+error names the exit code (or the signal that stopped it) and the last line the command wrote to its error output; the
+last 20 lines go to the log (**Help > Copy log to clipboard**).
+
 The box starts with a command that runs SculptForge's own silhouette inflation, which is a quick way to check
 that the pipeline works:
 

@@ -7,7 +7,8 @@
 // tube never twists. The cross-section is round, square, triangular or a flat ribbon, turned and tapered as asked;
 // the ends are round or flat. Rope and Braid are strands (three by default) round the curve (a rope of one strand is a spring; a braid's round strands twist over and under each other), Sleeve is hollow with open ends; Twist
 // and Spin turn the cross-section along the length. A Curve Part is the same data swept as a thin wire (only the guide
-// line): Resample sets its point count exactly, and Tube from curve makes it a tube. A curve is smooth through its points,
+// line): Resample sets its point count exactly, Fit makes a smooth curve of few points from it, Curve from edges makes
+// one from selected edges of a model, and Tube from curve makes it a tube. A curve is smooth through its points,
 // or `straight` (a polyline: straight spans, sharp corners); the toggle keeps the points, so a polyline drawn point by
 // point becomes a smooth curve and back. A Tube Part keeps its curve in Mesh::tube and its triangles are
 // made from it, so the points can be moved and resized until Bake makes it a plain, sculptable mesh. Merged into
@@ -57,6 +58,18 @@ std::vector<TubePoint> tubeSimplify(const std::vector<TubePoint>& points, float 
 // spans), radii blended between them; the first and last stay as they were. Empty for fewer than two distinct points.
 std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t count, bool straight = false);
 
+// Fit: the fewest of `points` whose smooth curve stays within `tolerance` (scene units) of the line through all of
+// them now (straight spans when `straight`, else the smooth curve): the ends are kept (and a closed curve's point
+// halfway round), then the point farthest from the fitted curve is added back until none is farther than that.
+// A polyline of many points (from edges, or drawn point by point) becomes a smooth curve that is easy to edit.
+std::vector<TubePoint> tubeFit(const std::vector<TubePoint>& points, bool straight, float tolerance);
+// A curve made from the selected edges of the active Part (Tool > Geometry > Edges): one Curve Part per line of
+// edges (edgeChains: a closed loop ends where it starts and its curve is smooth through the join), its points the
+// edges' vertices, `radius` each (<= 0: half their average length). One line: its curve is made active (undo removes
+// it, as a drawn curve). Several: all one undo step in the active Part's history, which stays active. At most
+// kCurveFromEdgesMax lines.
+constexpr size_t kCurveFromEdgesMax = 64;
+CommandResult curveFromEdges(Document& doc, float radius, bool straight, const std::string& name = "Curve");
 // How a braid's round strands lie for a tube of `radius` (its outer reach) with `count` (2..kTubeMaxStrands) strands and Spread
 // `spread` (0..1): each strand has radius `radius`, its centre line winds round the tube's centre line at distance `orbit`,
 // one full turn per `pitch` of length. Spread 0: neighbours touch (a tight rope); 1: they are well apart, the turns long.
@@ -131,7 +144,8 @@ TubeShape tubeFromJson(const Json& json);
 bool parseTubePoints(const std::string& text, float radius, std::vector<TubePoint>& out, std::string& error);
 
 // tube_new (curve=true: a Curve Part), tube_list, tube_set_point, tube_insert_point, tube_add_point, tube_delete_point,
-// tube_set (straight=true: a polyline), tube_snap_points, tube_simplify, tube_resample, tube_from_curve, tube_bake, tube_repeat.
+// tube_set (straight=true: a polyline), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake,
+// tube_repeat, curve_from_edges.
 void registerTubeCommands(CommandRegistry& registry);
 
 } // namespace sf

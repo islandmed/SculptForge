@@ -72,7 +72,9 @@ struct TierBudgets {
     bool coarseLevels = true;                  // coarse levels for dense bases (Renderer::stillDetail)
     // Strokes (core200m)
     uint64_t draftDabVertices = 0;             // dabs moving more vertices take the draft path (0 = never, as before)
-    double strokeBacklogMs = 50.0;             // queued dab work before the stroke thins dabs (App kStrokeBacklogSeconds)
+    // Queued dab work before the stroke thins dabs (App::strokeTo), for brushes up to 120 px (twice it at 240 px:
+    // strokeBacklogSecondsFor). 25 ms: a quarter less 25 px lag than 50 ms (floor tier Lucy 28M 91 -> 68 ms p50), no fewer dabs.
+    double strokeBacklogMs = 25.0;
     double normalsCatchUpMs = 0.0;             // exact-normal catch-up per frame after a stroke (0 = as before: no cap)
     // Textures and threads
     int maxTextureSize = 8192;                 // largest paint / bake texture (also capped by the GPU and its memory)

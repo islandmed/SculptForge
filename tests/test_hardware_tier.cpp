@@ -155,7 +155,7 @@ TEST(hw_tier_budgets) {
     CHECK(f.focusGpuPoolMB == 384);
     CHECK(f.focusUpdateMs == 3.0);
     CHECK(f.focusLookaheadSeconds == 0.25);
-    CHECK(f.strokeBacklogMs == 50.0);
+    CHECK(f.strokeBacklogMs == 25.0);
     CHECK(f.draftDabVertices == 0);
     CHECK(f.normalsCatchUpMs == 0.0);
     CHECK(f.stillFrameMs == 100.0);

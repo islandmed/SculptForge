@@ -54,7 +54,7 @@ the stroke (**Dots**, **Lasso**, **Rect** or **Circle**). The same shapes sit at
 
 | Shape | <kbd>Ctrl</kbd> + drag |
 |---|---|
-| **Mask Pen** (default) | Paints the mask with the brush, as described above. |
+| **Mask Pen** (default) | Paints the mask with the brush, as described above. It masks only what faces you, so the far side of a thin part such as an ear stays unmasked; untick **Front faces only** (under the shape buttons) to paint through. |
 | **Lasso Mask** | Draws a free-hand outline that closes back to where you started. Everything inside is masked. |
 | **Rectangle Mask** | Draws a rectangle. Everything inside is masked. |
 | **Circle Mask** | Draws a circle or ellipse from its centre: the press is the centre, the cursor sets the width and the height. Everything inside is masked. |
@@ -136,7 +136,7 @@ its hint. Every button is one undo step.
 | **Lasso Mask** | Mask what is inside a free shape you draw. | `mask_lasso` |
 | **Rectangle Mask** | Mask what is inside a rectangle. | `mask_rect` |
 
-**Front faces only** (lasso and rectangle) masks only what faces you. **Mask Strength** is how much each stroke,
+**Front faces only** masks only what faces you (on for the Mask Pen, off for the shapes until you tick it). **Mask Strength** is how much each stroke,
 shape or **Mask by** button masks (0.01 to 1).
 
 **Mask by**: build a whole mask at once. Each one replaces the current mask.
@@ -227,7 +227,7 @@ opposite.
 
 ### Turn a mask into a face group
 
-Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. See
+Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. Point at the button first and the faces it will take are outlined. See
 [Face Groups and visibility](face-groups.md).
 
 ## Masks and painting

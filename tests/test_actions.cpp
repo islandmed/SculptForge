@@ -231,15 +231,15 @@ TEST(action_registry_conflicts_reset_and_key_nav) {
     CHECK(px == 0 && py == 0 && zoom == 0);
 }
 
-// Two keys in a row (Artizmo on Discord): A then S; no same-key double tap; the first key still works alone.
+// Two keys in a row (Artizmo on Discord): A then S; the first key still works alone. (The double tap is below.)
 TEST(action_key_sequences) {
     KeySequence seq;
     CHECK(parseSequence("a then s", seq) && seq.first.key == SDLK_A && seq.second.key == SDLK_S && sequenceText(seq) == "A then S");
     CHECK(parseSequence("Ctrl+K then C", seq) && seq.first.ctrl && !seq.second.ctrl);
-    CHECK(!parseSequence("A then A", seq) && !parseSequence("A then Shift+A", seq)); // the same key twice
+    CHECK(!parseSequence("A then Shift+A", seq) && !parseSequence("Ctrl+A then A", seq)); // the same key, other modifiers
     CHECK(!parseSequence("A", seq) && !parseSequence("A then", seq) && !parseSequence("A then Hyper+X", seq));
     CHECK((shortcutSteps("A then S") == std::vector<std::string>{"A", "S"}) && shortcutSteps("Ctrl+Z").size() == 1);
-    CHECK((shortcutAlternatives("a then s / F5 / A then A") == std::vector<std::string>{"A then S", "F5"}));
+    CHECK((shortcutAlternatives("a then s / F5 / A then Shift+A") == std::vector<std::string>{"A then S", "F5"}));
     CHECK(parseChords("A then S / F5").size() == 1); // single-chord readers never see a sequence
 
     int ran = 0, alone = 0, other = 0;
@@ -325,6 +325,71 @@ TEST(action_key_sequences) {
     // Reset gives the default back and takes it from the sequence's new holder.
     CHECK(reg.resetShortcut("tool.one") == "Cue");
     CHECK(reg.shortcutText("tool.one") == "A then S" && reg.shortcutText("tool.q") == "F5");
+}
+
+// The same key twice ("A then A"): separate presses inside the Two-key window; a held key is one press; a single A
+// still runs on its own once the window is up.
+TEST(action_key_double_tap) {
+    KeySequence seq;
+    CHECK(parseSequence("a then a", seq) && seq.first == seq.second && sequenceText(seq) == "A then A");
+    CHECK(parseSequence("Ctrl+K then Ctrl+K", seq) && sequenceText(seq) == "Ctrl+K then Ctrl+K");
+    CHECK((shortcutAlternatives("a then a / F5") == std::vector<std::string>{"A then A", "F5"}));
+    CHECK((shortcutSteps("A then A") == std::vector<std::string>{"A", "A"}));
+
+    int dbl = 0, alone = 0, other = 0;
+    ActionRegistry reg;
+    reg.add({"tool.dbl", "Double", nullptr, "", "Tool", "A then A", "", [&] { ++dbl; }, nullptr, nullptr});
+    reg.add({"tool.alone", "Alone", nullptr, "", "Tool", "A", "", [&] { ++alone; }, nullptr, nullptr});
+    reg.add({"tool.s", "Esses", nullptr, "", "Tool", "S", "", [&] { ++other; }, nullptr, nullptr});
+    const Chord a{SDLK_A}, s{SDLK_S};
+    CHECK(reg.waitsForSequence(a) && !reg.waitsForSequence(s));
+
+    // Tap, tap: the double tap runs, the single A never does; a third tap starts over.
+    CHECK(reg.handleKey(SDLK_A, SDL_KMOD_NONE) && alone == 0);
+    reg.keyUp(SDLK_A);
+    reg.tick(0.2f);
+    CHECK(reg.handleKey(SDLK_A, SDL_KMOD_NONE));
+    CHECK(dbl == 1 && alone == 0 && !reg.sequenceWaiting());
+    reg.keyUp(SDLK_A);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    CHECK(dbl == 1 && reg.sequenceWaiting());
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(alone == 1 && dbl == 1); // the third tap alone, after the window
+    reg.keyUp(SDLK_A);
+
+    // Held: the OS repeat, and a second press without the key coming up, are one press.
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    CHECK(reg.handleKey(SDLK_A, SDL_KMOD_NONE, true) && dbl == 1);
+    reg.tick(0.1f);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE); // (a press event with no key-up in between)
+    CHECK(dbl == 1); // not a double tap
+    reg.keyUp(SDLK_A);
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(dbl == 1 && alone == 3); // each press ran alone
+
+    // Too slow: A alone, then a new A starts waiting again.
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    reg.keyUp(SDLK_A);
+    reg.tick(kKeySequenceSeconds + 0.01f);
+    CHECK(alone == 4);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    reg.keyUp(SDLK_A);
+    reg.tick(0.1f);
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    CHECK(dbl == 2 && alone == 4);
+    reg.keyUp(SDLK_A);
+
+    // Another key between: A alone, then S as usual.
+    reg.handleKey(SDLK_A, SDL_KMOD_NONE);
+    reg.keyUp(SDLK_A);
+    reg.handleKey(SDLK_S, SDL_KMOD_NONE);
+    CHECK(alone == 5 && other == 1 && dbl == 2);
+
+    // Without an A-A binding a single A runs at once (no wait).
+    ActionRegistry plain;
+    int n = 0;
+    plain.add({"tool.alone", "Alone", nullptr, "", "Tool", "A", "", [&] { ++n; }, nullptr, nullptr});
+    CHECK(!plain.waitsForSequence(a) && plain.handleKey(SDLK_A, SDL_KMOD_NONE) && n == 1 && !plain.sequenceWaiting());
 }
 
 // Two keys pressed together (Artizmo on Discord): C = Pick colour, V = Switch Color, "C then V" = Fill. The second key

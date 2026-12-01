@@ -57,6 +57,11 @@ uniform float uGridStep;
 uniform usamplerBuffer uClusterPrims;
 uniform int uPrimBase; // >= 0: this cluster's first drawn triangle (clusters drawn one by one)
 flat out int vPrimBase;
+#if !defined(TEXTURED) && !defined(MICRO)
+layout(location = 4) in uint aGroup; // a coarse level's cell: its face group (the coarse draw sets uCoarseGroups)
+uniform int uCoarseGroups;
+flat out int vGroupId;
+#endif
 #endif
 out vec4 vNormalCurv; // view-space normal, curvature
 #ifdef FLAT
@@ -221,6 +226,9 @@ void main() {
 #endif
 #ifdef PRIM
     vPrimBase = uPrimBase >= 0 ? uPrimBase : int(texelFetch(uClusterPrims, gl_VertexID >> 7).r);
+#if !defined(TEXTURED) && !defined(MICRO)
+    vGroupId = uCoarseGroups != 0 ? int(aGroup) : -1;
+#endif
 #endif
     gl_Position = uProj * p;
 }
@@ -332,6 +340,9 @@ in vec4 vPaint;
 #endif
 #ifdef PRIM
 flat in int vPrimBase;
+#if !defined(MICRO)
+flat in int vGroupId; // >= 0: a coarse level's cell group (no per-triangle table for those)
+#endif
 #endif
 #endif
 #ifdef PAINT
@@ -551,6 +562,121 @@ vec3 viewRay() {
     vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
     return normalize(vec3(-ndc / uProjScale, 1.0));
 }
+)"
+R"(#ifdef GLASS
+// Glass (core/PartGlass.h): Fresnel-weighted, tinted deeper where it is thicker, and the opaque scene behind it seen
+// through the refracted view ray (screen space: a copy of the frame before the glass pass, uSceneColor, mipmapped so a
+// frosted Part blurs it). Where that ray leaves the view there is no data: the pixel's own unbent view stays, as a pane.
+// uGlass = transmission, F0, the length of full tint in view units (0 = none) and 1 when the back faces' depth
+// (uBackDepth) is there for the thickness; uProjZ = the projection's [2][2], [3][2] and 1 for an orthographic view;
+// uRefract = 1 when uSceneColor holds this frame, the thickness to assume where no back face is behind (view units),
+// the roughness, and 1 / ior (uRefract.x = 2 when uSceneDepth holds the frame's depth too).
+uniform vec4 uGlass;
+uniform vec3 uGlassTint;
+uniform vec3 uProjZ;
+uniform vec4 uRefract;
+uniform mat4 uProj;
+uniform mat4 uInvProj;
+uniform sampler2D uBackDepth;
+uniform sampler2D uSceneColor;
+uniform sampler2D uSceneDepth; // the opaque scene's depth (uRefract.x = 2: there; 1: the colour alone)
+float gGlassThick = -1.0; // the glass behind this pixel along the view axis (-1: no back face found)
+float gDebug = 0.0; // (SF_GLASS_DEBUG: 1 where the depth check turned the refraction down)
+float gSampleDepth = 1.0;
+float eyeDistance(float zw) {
+    float zn = zw * 2.0 - 1.0;
+    return uProjZ.z > 0.5 ? (uProjZ.y - zn) / uProjZ.x : uProjZ.y / (zn + uProjZ.x);
+}
+// n faces the viewer. base: the Part's own surface (its weight is 1 - transmission), refl: the light the surface
+// mirrors, body: the light the tint catches inside. Returns the colour (linear, not premultiplied) and its cover; the
+// rest of the pixel is what is behind the glass (glassCompose).
+vec4 glassOut(vec3 n, vec3 v, vec3 base, vec3 refl, vec3 body) {
+    float k = 1.0 - max(dot(n, v), 1e-4);
+    float F = uGlass.y + (1.0 - uGlass.y) * k * k * k * k * k;
+    if (!gl_FrontFacing) F *= 0.5; // (the far side seen from inside: a fainter mirror)
+    float absorbed = 0.0;
+    if (gl_FrontFacing && uGlass.w > 0.5) {
+        float back = texelFetch(uBackDepth, ivec2(gl_FragCoord.xy), 0).r;
+        // (no back face behind: an open sheet has no thickness)
+        if (back < 0.99999) gGlassThick = max(eyeDistance(back) - eyeDistance(gl_FragCoord.z), 0.0);
+    }
+    if (gGlassThick > 0.0 && uGlass.z > 0.0) {
+        vec3 att = -log(max(uGlassTint, vec3(0.002)));
+        // (never fully opaque: tinted glass gets darker where it is thick, but what is behind it still shows)
+        absorbed = min(1.0 - dot(exp(-att * (gGlassThick / uGlass.z)), vec3(1.0 / 3.0)), 0.7);
+    }
+    float a = F + (1.0 - F) * absorbed;
+    vec3 rgb = F * refl + (1.0 - F) * absorbed * body;
+    float t = uGlass.x;
+    float cover = 1.0 - t * (1.0 - a);
+    return vec4((t * rgb + (1.0 - t) * base) / max(cover, 1e-4), cover);
+}
+// (a masked glass Part keeps its mask tint: the tint is applied to the glass colour and the mask raises the cover
+// by the same amount, so the dark area reads on a see-through Part)
+vec4 glassFinish(vec3 c, float cover) {
+    if (uShowMask == 1) {
+        float k = smoothstep(0.0, 1.0, clamp(V_MASK, 0.0, 1.0)) * uMaskDarkness;
+        c = maskTint(c, V_MASK);
+        cover = mix(cover, 1.0, k);
+    }
+    return vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), cover);
+}
+)" // (two literals: MSVC stops at ~16K characters a literal, C2026; tools/dev/check_literals.py)
+R"(// The opaque scene where the view ray, bent by the index at this surface (Snell: refract with 1 / ior), leaves the
+// glass (gGlassThick behind the point, or uRefract.y where no back face was found), blurred by the roughness. False
+// where that lands outside the view. The CPU twin is sf::glassRefractShift (core/PartGlass.cpp).
+bool refractedScene(vec3 n, vec3 v, out vec3 scene) {
+    vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec4 ph = uInvProj * vec4(ndc, gl_FragCoord.z * 2.0 - 1.0, 1.0);
+    vec3 p = ph.xyz / ph.w;
+    vec3 r = refract(-v, n, uRefract.w);
+    if (dot(r, r) < 1e-6) r = -v;
+    vec4 q = uProj * vec4(p + r * (gGlassThick >= 0.0 ? gGlassThick : uRefract.y), 1.0);
+    if (q.w <= 1e-6) return false;
+    vec2 px = uViewport.xy + (q.xy / q.w * 0.5 + 0.5) * uViewport.zw;
+    if (any(lessThan(px, uViewport.xy + 0.5)) || any(greaterThan(px, uViewport.xy + uViewport.zw - 0.5))) return false;
+    // What is there must be behind this surface: a Part standing in front of the glass must not be bent onto it (a Part
+    // inside the glass, or a backdrop the glass reaches into, is seen bent: compared at the entry, not the exit). The
+    // neighbouring texels too: the colour copy is a multisample resolve, so a pixel just outside a Part's silhouette
+    // carries a trace of its colour while its own depth is the background's (the "fin" of 11-29).
+    if (uRefract.x > 1.5) {
+        ivec2 ip = ivec2(px);
+        gSampleDepth = min(min(texelFetch(uSceneDepth, ip, 0).r, texelFetch(uSceneDepth, ip + ivec2(1, 0), 0).r),
+                           min(min(texelFetch(uSceneDepth, ip - ivec2(1, 0), 0).r, texelFetch(uSceneDepth, ip + ivec2(0, 1), 0).r),
+                               texelFetch(uSceneDepth, ip - ivec2(0, 1), 0).r));
+        if (gSampleDepth < gl_FragCoord.z - 1e-5) { gDebug = 1.0; return false; }
+    }
+    vec2 size = vec2(textureSize(uSceneColor, 0));
+    float rough = uRefract.z;
+    vec3 c;
+    if (rough > 0.01) {
+        // Frosted: the mip level the roughness picks (scaled with the view's height, so the frost looks the same on a 4K
+        // monitor as at 1080p), four taps half a level's texel apart so one level's blocks don't show.
+        float lod = clamp(rough * 7.0 + log2(max(uViewport.w, 1.0) / 1000.0), 0.0, log2(max(size.x, size.y)));
+        vec2 uv = px / size, d = exp2(lod) * 0.5 / size;
+        c = (textureLod(uSceneColor, uv + d, lod).rgb + textureLod(uSceneColor, uv - d, lod).rgb +
+             textureLod(uSceneColor, uv + vec2(d.x, -d.y), lod).rgb + textureLod(uSceneColor, uv + vec2(-d.x, d.y), lod).rgb) * 0.25;
+    } else {
+        c = texelFetch(uSceneColor, ivec2(px), 0).rgb;
+    }
+    scene = pow(c, vec3(2.2)); // (the frame is display-encoded: finish() and glassFinish() gamma)
+    return true;
+}
+// The glass colour `c` (display-linear, the tone map done) with its cover over what is behind it: the refracted scene
+// where there is one (the pixel is then replaced), else the frame's own pixel, through blending.
+vec4 glassCompose(vec3 n, vec3 v, vec3 c, float cover) {
+    vec3 scene;
+    if (gl_FrontFacing && uRefract.x > 0.5 && refractedScene(n, v, scene)) {
+        c = c * cover + scene * (1.0 - cover);
+        cover = 1.0;
+        if (uRefract.x > 2.5) c = mix(c, vec3(0.0, 1.0, 0.0), 0.3); // (debug: refracted)
+    } else if (uRefract.x > 2.5 && gDebug > 0.5) {
+        c = vec3(1.0, 0.0, 1.0); // (debug: the depth check turned it down)
+        cover = 1.0;
+    }
+    return glassFinish(c, cover);
+}
+#endif
 #ifdef PBR
 // PBR viewport (core/EnvironmentMath.h): Cook-Torrance GGX through the split sum (the environment prefiltered per
 // roughness level in the mips of uEnvTex, the BRDF's scale and bias in uBrdfLut), diffuse from the environment's
@@ -648,7 +774,13 @@ void main() {
 #endif
 #ifdef PRIM
     if (uGroups == 3) albedo = tint = faceColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
-    else if (uGroups == 1) albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+    else if (uGroups == 1) {
+#if defined(TEXTURED) || defined(MICRO)
+        albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#else
+        albedo = tint = groupColor(vGroupId >= 0 ? uint(vGroupId) : texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#endif
+    }
     else
 #endif
     if (uGroups == 2 || uGroups == 1) albedo = tint = groupColor(0u);
@@ -706,6 +838,15 @@ void main() {
         }
         if (uHasEmissive == 1) emissive = texture(uEmissiveTex, vUv).rgb;
 #endif
+#ifdef GLASS
+        {
+            float ex = exp2(uExposure);
+            vec3 base = uGlass.x < 0.999 ? pbrShade(albedo, n, v, rough, metal, ao, curvature, emissive) : vec3(0.0);
+            vec4 g = glassOut(n, v, base, envSample(reflect(-v, n), mix(0.04, 0.8, uRefract.z) * uEnvLevels) * ex, uGlassTint * shIrradiance(n) * ex);
+            fragColor = glassCompose(n, v, toneMapped(g.rgb), g.a);
+            return;
+        }
+#endif
         vec3 c = toneMapped(pbrShade(albedo, n, v, rough, metal, ao, curvature, emissive));
         if (uShowMask == 1) c = maskTint(c, V_MASK);
         fragColor = finish(c);
@@ -725,6 +866,13 @@ void main() {
         float mridge = smoothstep(0.03, 0.2, -curvature);
         vec3 c = mc * tint * (1.0 - uLitSphereCavity.x * mcrease) * (1.0 + uLitSphereCavity.y * mridge);
         if (uLightCount > 0) c += addedLights(n, v, tint, 40.0) * (1.0 - uLitSphereCavity.x * mcrease);
+#ifdef GLASS
+        {
+            vec4 g = glassOut(n, v, c, mc, mc * uGlassTint);
+            fragColor = glassCompose(n, v, g.rgb, g.a);
+            return;
+        }
+#endif
         if (uShowMask == 1) c = maskTint(c, V_MASK);
         fragColor = finish(c);
         return;
@@ -748,6 +896,14 @@ void main() {
     c += vec3(spec) * (1.0 - crease) + rim * vec3(0.8, 0.85, 1.0);
     c = c * uLightLevels.x + albedo * uLightLevels.y * 0.6;
     if (uLightCount > 0) c += addedLights(n, v, albedo, 40.0) * cavity;
+#ifdef GLASS
+    {
+        vec3 lit = vec3(0.12 * hemi + 0.95 * diff * diff + fillL) * uLightLevels.x + vec3(uLightLevels.y * 0.6);
+        vec4 g = glassOut(n, v, c, lit + vec3(spec * 2.0), lit * uGlassTint);
+        fragColor = glassCompose(n, v, g.rgb, g.a);
+        return;
+    }
+#endif
     if (uShowMask == 1) c = maskTint(c, V_MASK);
     fragColor = finish(c);
 }
@@ -1111,6 +1267,7 @@ constexpr GLenum kTexture5 = 0x84C5; // kTexture5 (baked normal map)
 constexpr GLenum kTexture6 = 0x84C6; // kTexture6 (its tangents)
 constexpr GLenum kRgb = 0x1907, kRgb8 = 0x8051; // GL_RGB, GL_RGB8
 // PBR view: ORM 8, emissive 9, environment 10, BRDF table 11.
+constexpr GLenum kTexture13 = 0x84CD, kTexture14 = 0x84CE, kTexture15 = 0x84CF; // (glass: the back faces' depth, the scene colour and depth; a micro level's program: 6, 7, 5)
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
 
@@ -1376,6 +1533,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightCols < 0) p.lightCols = at("uLightCol");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
+    p.coarseGroups = at("uCoarseGroups");
     p.hasPaint = at("uHasPaint");
     p.normalFlipY = at("uNormalFlipY");
     p.twoSided = at("uTwoSided");
@@ -1400,6 +1558,11 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.pbrCavity = at("uPbrCavity");
     p.viewToEnv = at("uViewToEnv");
     p.sh = at("uSH");
+    p.glass = at("uGlass");
+    p.glassTint = at("uGlassTint");
+    p.projZ = at("uProjZ");
+    p.refract = at("uRefract");
+    p.invProj = at("uInvProj");
     // Texture units: groups 1, lit sphere 2, UVs 3, painted texture 4, normal map 5, tangents 6, cluster table 7.
     gl::UseProgram(p.id);
     gl::Uniform1i(at("uGroupIds"), 1);
@@ -1415,10 +1578,17 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uEmissiveTex"), 9);
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
     // different types on one unit fail every draw, and a micro mesh in the PBR view drew nothing at all. Its program has
-    // no UVs or painted texture, so the environment and BRDF table go on their units (3, 4) there.
+    // no UVs, painted texture, normal map, tangents or cluster table, so the environment and BRDF table go on their units
+    // (3, 4) there, and the glass pass's back-face depth and scene colour on 6 and 7 (13 and 14 in the plain programs).
     const bool micro = (features & kMicro) != 0;
     p.envUnit = micro ? GL_TEXTURE3 : kTexture10;
     p.brdfUnit = micro ? GL_TEXTURE4 : kTexture11;
+    p.backDepthUnit = micro ? kTexture6 : kTexture13;
+    p.sceneUnit = micro ? kTexture7 : kTexture14;
+    p.sceneDepthUnit = micro ? kTexture5 : kTexture15;
+    gl::Uniform1i(at("uBackDepth"), GLint(p.backDepthUnit - GL_TEXTURE0));   // (glass: this Part's back faces' depth)
+    gl::Uniform1i(at("uSceneColor"), GLint(p.sceneUnit - GL_TEXTURE0));      // (glass: the opaque scene, for the refraction)
+    gl::Uniform1i(at("uSceneDepth"), GLint(p.sceneDepthUnit - GL_TEXTURE0)); // (glass: ... and its depth)
     gl::Uniform1i(at("uEnvTex"), GLint(p.envUnit - GL_TEXTURE0));
     gl::Uniform1i(at("uBrdfLut"), GLint(p.brdfUnit - GL_TEXTURE0));
     gl::UseProgram(0);
@@ -1565,6 +1735,7 @@ void Renderer::freeSlot(MeshSlot& s) {
         gl::DeleteBuffers(1, &s.coarseIndices);
         gl::DeleteBuffers(1, &s.coarseColors);
         gl::DeleteBuffers(1, &s.coarseMask);
+        if (s.coarseGroupBuf) gl::DeleteBuffers(1, &s.coarseGroupBuf);
         gl::DeleteVertexArrays(1, &s.coarseVao);
     }
     s.micro.reset();
@@ -1678,6 +1849,7 @@ void Renderer::shutdown() {
     litsphereTextures_.clear();
     litsphereHashes_.clear();
     litsphereRevision_ = 0;
+    freeBackDepth();
     for (GLuint* t : {&envTexture_, &brdfTexture_})
         if (*t) gl::DeleteTextures(1, t);
     envIndex_ = envFailedIndex_ = -1;
@@ -2063,9 +2235,9 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
                 if (o.id == m.id && o.visible && o.active) first = &o;
             MeshSlot& ms = slot(m.id);
             ms.overlay = first->active ? first->overlay : nullptr;
-            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr);
+            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model});
+        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass});
     }
 }
 
@@ -2084,6 +2256,9 @@ glm::mat3 Renderer::normalFixFor(const glm::mat3& m) {
 }
 
 void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings) {
+    // Glass has its own passes (drawGlassParts): the opaque passes skip the glass Parts and they skip the opaque ones; the
+    // opaque depth pass before the glass pass (3) draws the opaque Parts again, depth only.
+    if (item.glassDraw != (glassPass_ != 0 && glassPass_ != 3)) return;
     if (!item.moved) {
         drawSlot(s, item.active, item.flat, settings);
         return;
@@ -2098,6 +2273,316 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
     frameCull_ = cull;
+}
+
+// ---------------------------------------------------------------------------
+// Glass (core/PartGlass.h)
+// ---------------------------------------------------------------------------
+
+namespace {
+constexpr GLenum kGlassLess = 0x0201, kGlassDepthComponent = 0x1902, kGlassR8 = 0x8229, kDrawFramebufferBinding = 0x8CA6;
+} // namespace
+
+void Renderer::freeBackDepth() {
+    if (backDepthFbo_) gl::DeleteFramebuffers(1, &backDepthFbo_);
+    if (backDepthRb_) gl::DeleteRenderbuffers(1, &backDepthRb_);
+    if (backDepthTex_) gl::DeleteTextures(1, &backDepthTex_);
+    backDepthFbo_ = backDepthRb_ = backDepthTex_ = 0;
+    backDepthW_ = backDepthH_ = 0;
+    backDepthReady_ = false;
+}
+
+// The target the glass Parts' back faces draw their depth into: a depth texture the size of the view (a one-channel
+// colour target beside it, so the target is complete on every driver). Made when glass first shows, freed when the
+// last glass Part goes. False when the driver can't (or SF_GLASS_NO_THICKNESS=1, to try that path): the glass is then
+// clear, without the thickness tint.
+bool Renderer::ensureBackDepth(int width, int height) {
+    const char* noThickness = std::getenv("SF_GLASS_NO_THICKNESS"); // =1: try the path of a chip that can't (tests)
+    if (noThickness && *noThickness && *noThickness != '0') {
+        if (backDepthTex_) freeBackDepth();
+        return false;
+    }
+    if (backDepthTex_ && width == backDepthW_ && height == backDepthH_) return true;
+    if (width == backDepthFailedW_ && height == backDepthFailedH_) return false; // (not every frame again)
+    freeBackDepth();
+    bool ok = width > 0 && height > 0;
+    if (ok) {
+        GLint previous = 0;
+        gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+        gl::ActiveTexture(kTexture13);
+        gl::GenTextures(1, &backDepthTex_);
+        gl::BindTexture(GL_TEXTURE_2D, backDepthTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenRenderbuffers(1, &backDepthRb_);
+        gl::BindRenderbuffer(GL_RENDERBUFFER, backDepthRb_);
+        gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
+        gl::GenFramebuffers(1, &backDepthFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, backDepthFbo_);
+        gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, backDepthRb_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, backDepthTex_, 0);
+        ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+    }
+    if (!ok) {
+        freeBackDepth();
+        backDepthFailedW_ = width;
+        backDepthFailedH_ = height;
+        SDL_Log("Glass: no depth target for the thickness tint on this graphics chip; glass draws clear");
+        return false;
+    }
+    backDepthW_ = width;
+    backDepthH_ = height;
+    backDepthFailedW_ = backDepthFailedH_ = 0;
+    return true;
+}
+
+void Renderer::freeSceneColor() {
+    if (sceneColorFbo_) gl::DeleteFramebuffers(1, &sceneColorFbo_);
+    if (sceneColorTex_) gl::DeleteTextures(1, &sceneColorTex_);
+    sceneColorFbo_ = sceneColorTex_ = 0;
+    sceneColorW_ = sceneColorH_ = 0;
+    sceneColorReady_ = false;
+}
+
+void Renderer::freeSceneDepth() {
+    if (sceneDepthFbo_) gl::DeleteFramebuffers(1, &sceneDepthFbo_);
+    if (sceneDepthRb_) gl::DeleteRenderbuffers(1, &sceneDepthRb_);
+    if (sceneDepthTex_) gl::DeleteTextures(1, &sceneDepthTex_);
+    sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
+    sceneDepthW_ = sceneDepthH_ = 0;
+    sceneDepthReady_ = false;
+}
+
+// The target the opaque Parts' depth pass draws into while a glass Part is visible (draw(): glassPass_ 3): a depth texture
+// the size of the target, depth-only with no draw buffer (the shadow pass's shape, render/Occlusion.cpp), with a one-channel
+// colour target added only if the driver wants one to be complete. False when it can't: the colour alone refracts.
+bool Renderer::ensureSceneDepth(int width, int height) {
+    if (sceneDepthTex_ && width == sceneDepthW_ && height == sceneDepthH_) return true;
+    if (width == sceneDepthFailedW_ && height == sceneDepthFailedH_) return false; // (not every frame again)
+    freeSceneDepth();
+    bool ok = width > 0 && height > 0;
+    if (ok) {
+        GLint previous = 0;
+        gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+        gl::ActiveTexture(kTexture15);
+        gl::GenTextures(1, &sceneDepthTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneDepthTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenFramebuffers(1, &sceneDepthFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepthTex_, 0);
+        const GLenum none = 0;
+        gl::DrawBuffers(1, &none);
+        ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!ok) { // (a driver that wants a colour buffer: the back-depth target's shape)
+            gl::GenRenderbuffers(1, &sceneDepthRb_);
+            gl::BindRenderbuffer(GL_RENDERBUFFER, sceneDepthRb_);
+            gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
+            gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sceneDepthRb_);
+            const GLenum first = GL_COLOR_ATTACHMENT0;
+            gl::DrawBuffers(1, &first);
+            ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        }
+        ok = ok && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+    }
+    if (!ok) {
+        freeSceneDepth();
+        sceneDepthFailedW_ = width;
+        sceneDepthFailedH_ = height;
+        SDL_Log("Glass: no depth target for the refraction on this graphics chip; a Part in front of glass may show through it bent");
+        return false;
+    }
+    sceneDepthW_ = width;
+    sceneDepthH_ = height;
+    sceneDepthFailedW_ = sceneDepthFailedH_ = 0;
+    return true;
+}
+
+// The opaque scene for the refraction: the frame so far (readFbo, the target draw() is drawing into, multisampled or
+// not) copied into an RGBA8 texture the size of the target, the view's rectangle only; with `mips` (a frosted Part is
+// visible) its mip chain is built for the blur. Made when glass first shows, freed when the last glass Part goes.
+// False when the driver can't (SF_GLASS_NO_REFRACTION=1 tries that path): the scene behind is then seen straight.
+bool Renderer::copySceneColor(GLuint readFbo, int width, int height, bool mips) {
+    const char* off = std::getenv("SF_GLASS_NO_REFRACTION"); // =1: the look without refraction (tests, a chip that can't copy)
+    if (off && *off && *off != '0') {
+        if (sceneColorTex_) freeSceneColor();
+        return false;
+    }
+    if (width == sceneColorFailedW_ && height == sceneColorFailedH_ && readFbo == sceneColorFailedFbo_) return false; // (not every frame again)
+    if (!sceneColorTex_ || width != sceneColorW_ || height != sceneColorH_) {
+        freeSceneColor();
+        if (width <= 0 || height <= 0) return false;
+        gl::ActiveTexture(kTexture14);
+        gl::GenTextures(1, &sceneColorTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneColorTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR_MIPMAP_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::GenerateMipmap(GL_TEXTURE_2D); // (allocates the chain: a sample at a level never built reads nothing)
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenFramebuffers(1, &sceneColorFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneColorFbo_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneColorTex_, 0);
+        const bool ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, readFbo);
+        if (!ok) {
+            freeSceneColor();
+            sceneColorFailedW_ = width;
+            sceneColorFailedH_ = height;
+            sceneColorFailedFbo_ = readFbo;
+            SDL_Log("Glass: no colour target for the refraction on this graphics chip; the scene behind glass is seen straight");
+            return false;
+        }
+        sceneColorW_ = width;
+        sceneColorH_ = height;
+    }
+    // The view's rectangle, same size both sides (a multisampled frame resolves in the copy).
+    const int x = int(frameViewport_.x), y = int(frameViewport_.y), w = int(frameViewport_.z), h = int(frameViewport_.w);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneColorFbo_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BlitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    const GLenum e = gl::GetError();
+    gl::BindFramebuffer(GL_FRAMEBUFFER, readFbo);
+    if (frameViewport_.z < float(width) || frameViewport_.w < float(height)) gl::Enable(GL_SCISSOR_TEST); // (draw(): an inset view keeps its scissor)
+    if (e != GL_NO_ERROR) { // (a window target whose format the driver won't resolve into a texture: as slice 1 drew it)
+        freeSceneColor();
+        sceneColorFailedW_ = width;
+        sceneColorFailedH_ = height;
+        sceneColorFailedFbo_ = readFbo;
+        SDL_Log("Glass: copying the frame for the refraction failed (GL error 0x%04x); the scene behind glass is seen straight", unsigned(e));
+        return false;
+    }
+    if (mips) {
+        gl::ActiveTexture(kTexture14);
+        gl::BindTexture(GL_TEXTURE_2D, sceneColorTex_);
+        gl::GenerateMipmap(GL_TEXTURE_2D);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+    }
+    sceneColorFailedW_ = sceneColorFailedH_ = 0;
+    sceneColorFailedFbo_ = 0;
+    return true;
+}
+
+void Renderer::setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const {
+    const PartGlass& g = glassCur_;
+    const float size = s.box.valid() ? glm::length(s.box.max - s.box.min) : 1.0f;
+    const bool thickness = glassPass_ == 1 && backDepthReady_;
+    // The length of glass that gives the full tint: `depth` quarter-sizes of the Part, in view-space units.
+    const float length = thickness ? g.depth * kGlassWallFraction * size * glassScale_ : 0.0f;
+    gl::Uniform4fv(p.glass, 1, glm::value_ptr(glm::vec4(g.transmission, glassF0(g.ior), length, thickness ? 1.0f : 0.0f)));
+    gl::Uniform3fv(p.glassTint, 1, glm::value_ptr(g.tint));
+    const bool orthographic = frameProj_[3][3] == 1.0f;
+    gl::Uniform3fv(p.projZ, 1, glm::value_ptr(glm::vec3(frameProj_[2][2], frameProj_[3][2], orthographic ? 1.0f : 0.0f)));
+    // The refraction: the scene copy is there, the thickness to assume where no back face is behind (a wall's worth of
+    // this Part), the roughness, and 1 / ior for refract().
+    const bool refraction = glassPass_ == 1 && sceneColorReady_;
+    static const bool debug = std::getenv("SF_GLASS_DEBUG") != nullptr; // =1: green where the scene refracts, magenta where the depth check stopped it
+    gl::Uniform4fv(p.refract, 1, glm::value_ptr(glm::vec4(refraction ? (sceneDepthReady_ ? (debug ? 3.0f : 2.0f) : 1.0f) : 0.0f, kGlassWallFraction * size * glassScale_,
+                                                          std::clamp(g.roughness, 0.0f, 1.0f), 1.0f / std::max(g.ior, 1.0f))));
+    gl::UniformMatrix4fv(p.invProj, 1, GL_FALSE, glm::value_ptr(glm::inverse(frameProj_)));
+    gl::ActiveTexture(p.backDepthUnit);
+    gl::BindTexture(GL_TEXTURE_2D, thickness ? backDepthTex_ : 0);
+    gl::ActiveTexture(p.sceneUnit);
+    gl::BindTexture(GL_TEXTURE_2D, refraction ? sceneColorTex_ : 0);
+    gl::ActiveTexture(p.sceneDepthUnit);
+    gl::BindTexture(GL_TEXTURE_2D, refraction && sceneDepthReady_ ? sceneDepthTex_ : 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+}
+
+// The glass Parts, farthest first (by where their bounds' centre is in front of the eye: exact for Parts that don't
+// interleave, which is what a one-sort-per-Part pass can give): each draws its back faces' depth (for the tint),
+// then its back faces and its front faces blended over everything drawn so far. Nothing is written to the depth
+// buffer, so what is behind one glass Part stays visible through the next.
+void Renderer::drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, int targetHeight, const RenderSettings& settings) {
+    auto findSlot = [this](uint32_t id) -> const MeshSlot* {
+        for (const auto& s : slots_)
+            if (s.id == id) return &s;
+        return nullptr;
+    };
+    std::vector<float> distance;
+    distance.reserve(items.size());
+    for (const DrawItem* item : items) {
+        const MeshSlot* s = findSlot(item->id);
+        const glm::vec3 centre = s && s->box.valid() ? 0.5f * (s->box.min + s->box.max) : glm::vec3(0.0f);
+        distance.push_back(-(frameView_ * item->model * glm::vec4(centre, 1.0f)).z);
+    }
+    GLint previous = 0;
+    gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+    backDepthReady_ = ensureBackDepth(targetWidth, targetHeight);
+    // The opaque scene so far, once, for every glass Part's refraction (a glass Part seen through another shows the
+    // opaque scene behind both: no glass through glass); its mips only when a frosted one is visible.
+    bool frosted = false;
+    for (const DrawItem* item : items) frosted = frosted || item->glass.roughness > 0.01f;
+    sceneColorReady_ = settings.glassRefraction && !thumbnailPass_ && copySceneColor(GLuint(previous), targetWidth, targetHeight, frosted);
+    if (!settings.glassRefraction) {
+        if (sceneColorTex_) freeSceneColor();
+        if (sceneDepthTex_) freeSceneDepth();
+    }
+    sceneDepthReady_ = sceneDepthReady_ && sceneColorReady_; // (the depth pass ran in draw(); only worth anything with the colour)
+    glassRefractionLast_ = sceneColorReady_;
+    if (static const bool log = std::getenv("SF_GLASS_LOG") != nullptr; log) // SF_GLASS_LOG=1: what each glass pass did
+        SDL_Log("glass pass: %zu Parts, refraction setting %d, frame copy %d (depth %d), frosted %d, thumbnail %d", items.size(),
+                int(settings.glassRefraction), int(sceneColorReady_), int(sceneDepthReady_), int(frosted), int(thumbnailPass_));
+    keepBackfaces_ = true;
+    for (const size_t k : glassDrawOrder(distance)) {
+        const DrawItem& item = *items[k];
+        const MeshSlot* s = findSlot(item.id);
+        if (!s) continue;
+        glassCur_ = item.glass;
+        glassScale_ = item.moved ? std::cbrt(std::abs(glm::determinant(glm::mat3(item.model)))) : 1.0f;
+        if (backDepthReady_) { // the back faces' depth alone, this Part's
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, backDepthFbo_);
+            gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            gl::DepthMask(GL_TRUE);
+            gl::Clear(GL_DEPTH_BUFFER_BIT);
+            gl::DepthFunc(kGlassLess);
+            glassPass_ = 2;
+            xrayCull_ = GL_FRONT;
+            drawItem(*s, item, settings);
+            gl::DepthFunc(GL_LEQUAL);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+        }
+        gl::Enable(GL_BLEND);
+        gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE); // (the alpha channel carries the shadows' facing: left alone)
+        gl::DepthMask(GL_FALSE);
+        glassPass_ = 1;
+        for (GLenum cull : {GL_FRONT, GL_BACK}) { // back faces, then front faces
+            xrayCull_ = cull;
+            drawItem(*s, item, settings);
+        }
+    }
+    xrayCull_ = 0;
+    glassPass_ = 0;
+    keepBackfaces_ = false;
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::DepthMask(GL_TRUE);
+    gl::Disable(GL_BLEND);
+    gl::CullFace(GL_BACK);
+    sceneColorReady_ = sceneDepthReady_ = false; // (the copy is this frame's)
+    for (GLenum unit : {kTexture15, kTexture14, kTexture13, kTexture7, kTexture6, kTexture5}) {
+        gl::ActiveTexture(unit);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+    }
+    gl::ActiveTexture(GL_TEXTURE0);
 }
 
 // The packed vertices of dirtyRuns_ (all of them when `full`, which also sizes the buffer). A vertex that left
@@ -2280,6 +2765,8 @@ static GLenum noteGlError(const char* what) {
 // UVs of every drawn triangle in draw order (looked up by that plus gl_PrimitiveID). The wireframe's edges and
 // motion proxies are rebuilt on next need.
 void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone) {
+    ++s.faceUploads;
+    s.coarseGroupsStale = true; // (the coarse levels' groups follow the next sync)
     const size_t nt = mesh.triangleCount();
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const bool overlay = s.overlay && s.overlay->colors.size() == nt && nt > 0;
@@ -2329,44 +2816,56 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     s.uvsWanted = wantUvs;
     s.uvsLost = uvsExist && !textured;
     if (s.uvsLost) SDL_Log("Texture not shown: %zu triangles need %zu UV texels, past this GPU's limits (texture buffer %d texels)", drawn, drawn * 3, maxTexels);
-    std::vector<uint32_t> drawnTris(groups || textured ? drawn : 0);
-    if (!drawnTris.empty()) poolFor(nc, [&](size_t c0, size_t c1) {
+    // The drawn triangles in draw order are kept only for the UVs (and the normal map's tangents); the groups are read as the
+    // order is walked: a copy of the order the size of the mesh (112 MB on Lucy 28M) is not made for them.
+    std::vector<uint32_t> drawnTris(textured ? drawn : 0);
+    // Ids that all fit 16 bits (nearly always) are written straight into the 16-bit buffer: no 32-bit copy of the draw order
+    // (112 MB on Lucy 28M) beside it.
+    bool small = false;
+    if (groups && !overlay) {
+        std::atomic<uint32_t> top{0};
+        poolFor(mesh.facegroups.size(), [&](size_t b, size_t e) {
+            uint32_t m = 0;
+            for (size_t i = b; i < e; ++i) m = std::max(m, mesh.facegroups[i]);
+            uint32_t cur = top.load();
+            while (m > cur && !top.compare_exchange_weak(cur, m)) {}
+        }, 1 << 16);
+        small = top.load() <= 0xFFFFu;
+    }
+    std::vector<uint16_t> ids16(groups && small ? drawn : 0);
+    visibleGroups_.resize(groups && !small ? drawn : 0);
+    if (textured || groups) poolFor(nc, [&](size_t c0, size_t c1) {
         for (size_t c = c0; c < c1; ++c) {
-            uint32_t* out = drawnTris.data() + s.primBase[c];
             if (s.drawCount[c] == 0) continue; // (nothing drawn: hidden, or drawn by a patch)
+            size_t at = s.primBase[c];
             for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
                 const uint32_t t = s.order.triangle(uint32_t(c), i);
-                if (!hidden || !mesh.hidden[t]) *out++ = t;
+                if (hidden && mesh.hidden[t]) continue;
+                if (textured) drawnTris[at] = t;
+                if (groups) {
+                    if (small) ids16[at] = uint16_t(mesh.facegroups[t]);
+                    else visibleGroups_[at] = overlay ? s.overlay->colors[t] : mesh.facegroups[t];
+                }
+                ++at;
             }
         }
     }, 16);
-    visibleGroups_.resize(groups ? drawn : 0);
-    if (groups)
-        poolFor(drawn, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) visibleGroups_[i] = overlay ? s.overlay->colors[drawnTris[i]] : mesh.facegroups[drawnTris[i]];
-        }, 1 << 16);
-    s.hasGroups = groups && !visibleGroups_.empty() && visibleGroups_.size() <= size_t(std::max(maxTexels, 0));
+    const size_t groupCount = small ? ids16.size() : visibleGroups_.size();
+    s.hasGroups = groups && groupCount > 0 && groupCount <= size_t(std::max(maxTexels, 0));
+    std::vector<uint32_t>().swap(s.groupChunk); // (built again by the next updateGroups)
     s.overlayColors = overlay && s.hasGroups;
     s.overlaySerial = s.overlay ? s.overlay->serial : 0;
     s.bytes[5] = 0;
     if (s.hasGroups) {
-        // 16 bits per triangle when every id fits (nearly always).
-        const bool small = !overlay && *std::max_element(visibleGroups_.begin(), visibleGroups_.end()) <= 0xFFFFu;
+        s.groupsSmall = small;
         gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
-        if (small) {
-            std::vector<uint16_t> ids(visibleGroups_.size());
-            poolFor(ids.size(), [&](size_t b, size_t e) {
-                for (size_t i = b; i < e; ++i) ids[i] = uint16_t(visibleGroups_[i]);
-            }, 1 << 16);
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids.size() * sizeof(uint16_t)), ids.data(), GL_STATIC_DRAW);
-        } else {
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
-        }
+        if (small) gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids16.size() * sizeof(uint16_t)), ids16.data(), GL_STATIC_DRAW);
+        else gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
         gl::BindTexture(GL_TEXTURE_BUFFER, s.groupTexture);
         gl::TexBuffer(GL_TEXTURE_BUFFER, small ? GL_R16UI : GL_R32UI, s.groupData);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
         gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
-        s.bytes[5] = visibleGroups_.size() * (small ? 2 : 4);
+        s.bytes[5] = groupCount * (small ? 2 : 4);
     }
     // Texture painting (and a baked normal map preview): the UVs of every drawn triangle's corners, looked up
     // by the drawn triangle's index.
@@ -2419,6 +2918,100 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     if (visibleUvs_.capacity() > (size_t(1) << 16)) std::vector<glm::vec2>().swap(visibleUvs_);
     // Scratch only: don't keep a big mesh's copy around.
     if (visibleGroups_.capacity() > (size_t(1) << 16)) std::vector<uint32_t>().swap(visibleGroups_);
+}
+
+bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    if (!s.hasGroups || s.overlayColors || s.anyHidden || !s.patches.empty() || mesh.facegroups.size() != nt || nt == 0 ||
+        mesh.hasQuads() || s.drawnTriangles != nt || s.outOfMemory)
+        return false;
+    constexpr uint32_t kChunk = UploadOrder::kChunkTriangles;
+    const size_t chunks = (nt + kChunk - 1) / kChunk;
+    // A chunk's triangles are consecutive in the draw order: UploadOrder keeps whole chunks in a cluster (triangle(c, i) is
+    // chunk << 6 + (i & 63)), and nothing is hidden or patched here. ui/facegroup_brush_gpu.sfui reads the buffer back to prove it.
+    if (s.groupChunk.size() != chunks) { // (the draw order's position of each chunk's first triangle)
+        s.groupChunk.assign(chunks, ~0u);
+        const size_t nc = s.order.clusters().size();
+        for (size_t c = 0; c < nc; ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); i += kChunk) {
+                const uint32_t chunk = s.order.triangle(uint32_t(c), i) / kChunk;
+                if (chunk >= chunks || s.drawCount[c] == 0) return std::vector<uint32_t>().swap(s.groupChunk), false;
+                s.groupChunk[chunk] = s.primBase[c] + i;
+            }
+    }
+    // The chunks the changed triangles are in (a flag per chunk, not a sort: a big brush changes millions of triangles a frame).
+    static thread_local std::vector<uint8_t> marked;
+    static thread_local std::vector<uint32_t> changed;
+    marked.assign(chunks, 0);
+    for (uint32_t t : mesh.groupChanged) {
+        if (t / kChunk >= chunks) return false;
+        marked[t / kChunk] = 1;
+    }
+    changed.clear();
+    for (size_t c = 0; c < chunks; ++c)
+        if (marked[c]) changed.push_back(uint32_t(c));
+    const size_t bytesPerId = s.groupsSmall ? 2 : 4;
+    static thread_local std::vector<uint8_t> staging;
+    staging.clear();
+    for (uint32_t chunk : changed) {
+        if (chunk >= chunks || s.groupChunk[chunk] == ~0u) return false;
+        const uint32_t first = chunk * kChunk, count = uint32_t(std::min<size_t>(kChunk, nt - first));
+        const size_t at = staging.size();
+        staging.resize(at + count * bytesPerId);
+        for (uint32_t j = 0; j < count; ++j) {
+            const uint32_t g = mesh.facegroups[first + j];
+            if (s.groupsSmall) {
+                if (g > 0xFFFFu) return false; // (the buffer holds 16 bits: a full upload widens it)
+                const uint16_t id = uint16_t(g);
+                std::memcpy(staging.data() + at + j * 2, &id, 2);
+            } else {
+                std::memcpy(staging.data() + at + j * 4, &g, 4);
+            }
+        }
+    }
+    if (staging.empty()) return true;
+    upload_.stage(staging.data(), staging.size()); // (render/BufferUpload.h: copies on the GPU where BufferSubData loses the device)
+    // One copy per run of changed chunks that follow each other on the GPU too (a big brush changes thousands of them).
+    auto chunkCount = [&](uint32_t chunk) { return size_t(std::min<size_t>(kChunk, nt - size_t(chunk) * kChunk)); };
+    size_t from = 0;
+    for (size_t k = 0; k < changed.size();) {
+        const size_t dst = s.groupChunk[changed[k]];
+        size_t count = chunkCount(changed[k]);
+        for (++k; k < changed.size() && s.groupChunk[changed[k]] == dst + count; ++k) count += chunkCount(changed[k]);
+        upload_.copy(s.groupData, from, dst * bytesPerId, count * bytesPerId);
+        from += count * bytesPerId;
+    }
+    BufferUpload::done();
+    ++s.groupUpdates;
+    return true;
+}
+
+size_t Renderer::groupErrors(uint32_t id, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    for (MeshSlot& s : slots_) {
+        if (s.id != id || !s.hasGroups || s.overlayColors || mesh.facegroups.size() != nt) continue;
+        const bool hidden = mesh.hidden.size() == nt && nt > 0;
+        std::vector<uint32_t> want; // what uploadFaces sends: the drawn triangles' groups in the clusters' order
+        for (size_t c = 0; c < s.order.clusters().size(); ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
+                const uint32_t t = s.order.triangle(uint32_t(c), i);
+                if (!hidden || !mesh.hidden[t]) want.push_back(mesh.facegroups[t]);
+            }
+        const size_t bytes = want.size() * (s.groupsSmall ? 2 : 4);
+        std::vector<uint8_t> got(bytes);
+        gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
+        gl::GetBufferSubData(GL_TEXTURE_BUFFER, 0, GLsizeiptr(bytes), got.data());
+        gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+        size_t errors = 0;
+        for (size_t i = 0; i < want.size(); ++i) {
+            uint32_t g = 0;
+            if (s.groupsSmall) g = uint32_t(got[i * 2]) | uint32_t(got[i * 2 + 1]) << 8;
+            else std::memcpy(&g, got.data() + i * 4, 4);
+            errors += g != want[i];
+        }
+        return errors;
+    }
+    return 0;
 }
 
 // The wireframe's edges, each once (from the lowest-numbered drawn triangle using it), without quad diagonals;
@@ -2895,8 +3488,8 @@ void Renderer::drawPatches(const MeshSlot& s, GLenum mode, DrawPart part, GLint 
     if (primBaseLocation >= 0) gl::Uniform1i(primBaseLocation, -1);
 }
 
-void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr) {
-    if (mesh.micro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
+void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr, bool hideMicro) {
+    if (mesh.micro && !hideMicro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
         if (!s.micro) s.micro = std::make_shared<MicroRenderer>();
         s.micro->viewMoving = proxyUsed_; // (the last draw's: the view moving)
         s.micro->cameraMoving = cameraMoved_;
@@ -3036,6 +3629,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         }
     }
     if (!full && (mesh.facesDirty || wantUvs != s.uvsWanted || overlayChanged)) uploadFaces(s, mesh, wantUvs);
+    else if (!full && !mesh.groupChanged.empty() && !updateGroups(s, mesh)) uploadFaces(s, mesh, wantUvs); // (Face group brush)
     if (wireframe && !s.linesValid && !s.outOfMemory) buildLines(s, mesh);
     // Small meshes draw in full while the view moves too (their proxy would save little).
     constexpr size_t kProxyMinTriangles = size_t(1) << 18;
@@ -3063,6 +3657,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         buildCoarse(s, mesh);
     if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
     s.coarseEdited = false;
+    if (s.coarse) syncCoarseGroups(s, mesh);
     if (syncLog) proxyMs = lapMs(lap);
     syncTexture(s, mesh, pbr);
     syncNormalMap(s, mesh, normalMap);
@@ -3696,7 +4291,10 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && settings.litsphere >= 0 && !settings.pbr() && !settings.unlit;
     // ... and so do the view's shadows and AO (they read its depth).
     const bool occlusion = occlusionWanted(settings);
-    if (samples <= 1 && !((screen || occlusion) && viewTarget(width, height, 1))) {
+    // ... and a glass Part's refraction copies the frame (core/PartGlass.h): from the view target, whose format the copy
+    // always matches (the window's may not: last frame's glass decides, one frame late at most).
+    const bool glass = glassDrawnLast_ && settings.glassRefraction;
+    if (samples <= 1 && !((screen || occlusion || glass) && viewTarget(width, height, 1))) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
         draw(camera, width, height, settings, viewport);
         logViewFrame("window", width, height, 1, 1.0f, lastDrawn_, false);
@@ -4021,6 +4619,24 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.active) others = true;
     auto seeThrough = [&](const DrawItem& item) { return xray && (others ? !item.active : true); };
     drawAlpha_ = 1.0f;
+    // Glass Parts (core/PartGlass.h) wait for their own pass after the opaque ones (a micro-displaced Part too: drawMicro
+    // takes the pass's cull and program); a thumbnail shows the Part as it is, not see-through.
+    std::vector<DrawItem*> glassItems;
+    for (DrawItem& item : drawList_) {
+        const MeshSlot* s = thumbnailPass_ || !item.glass.active() ? nullptr : findSlot(item.id);
+        item.glassDraw = s && s->drawnTriangles > 0;
+        if (item.glassDraw) glassItems.push_back(&item);
+    }
+    if (!thumbnailPass_) { // (a Part thumbnail's draw has no glass: it must not end the view's)
+        glassDrawnLast_ = !glassItems.empty();
+        glassItemsLast_ = int(glassItems.size());
+        if (glassItems.empty()) { // (no glass: nothing of it stays in memory)
+            if (backDepthTex_) freeBackDepth();
+            if (sceneColorTex_) freeSceneColor();
+            if (sceneDepthTex_) freeSceneDepth();
+            glassRefractionLast_ = false;
+        }
+    }
     for (const DrawItem& item : drawList_)
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item))
             drawItem(*s, item, settings);
@@ -4073,12 +4689,45 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::DepthMask(GL_TRUE);
         gl::Disable(GL_BLEND);
     }
+    if (!glassItems.empty()) {
+        // The opaque Parts' depth, for the refraction (a sample that lands on a Part in front of the glass is not bent onto
+        // it): a depth-only pass into its own target, the same draws as above. Only while a glass Part is visible.
+        sceneDepthReady_ = false;
+        if (settings.glassRefraction && !thumbnailPass_ && ensureSceneDepth(targetWidth, targetHeight)) {
+            GLint previous = 0;
+            gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+            gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            gl::DepthMask(GL_TRUE);
+            gl::Clear(GL_DEPTH_BUFFER_BIT);
+            glassPass_ = 3;
+            for (const DrawItem& item : drawList_)
+                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item))
+                    drawItem(*s, item, settings);
+            glassPass_ = 0;
+            gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            if (static const char* row = std::getenv("SF_GLASS_DEPTH_ROW"); row) { // SF_GLASS_DEPTH_ROW=y: the depth pass's values along that row (debug)
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, sceneDepthFbo_);
+                std::string line;
+                for (int x = 520; x <= 760; x += 20) {
+                    float d = -1.0f;
+                    gl::ReadPixels(x, std::atoi(row), 1, 1, kGlassDepthComponent, GL_FLOAT, &d);
+                    line += " " + std::to_string(x) + ":" + std::to_string(d).substr(0, 7);
+                }
+                SDL_Log("glass depth pass row %s:%s (GL error 0x%04x)", row, line.c_str(), unsigned(gl::GetError()));
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(previous));
+            }
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+            sceneDepthReady_ = true;
+        }
+        drawGlassParts(glassItems, targetWidth, targetHeight, settings);
+    }
     proxyUsed_ = settings.motionProxy;
     for (GLenum unit : {kTexture7, kTexture6, GL_TEXTURE3, GL_TEXTURE1}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
     }
-    for (GLenum unit : {kTexture11, kTexture10, kTexture9, kTexture8, kTexture5, GL_TEXTURE4, GL_TEXTURE3, kTexture2}) {
+    for (GLenum unit : {kTexture15, kTexture14, kTexture13, kTexture11, kTexture10, kTexture9, kTexture8, kTexture7, kTexture6, kTexture5, GL_TEXTURE4, GL_TEXTURE3, kTexture2}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_2D, 0);
     }
@@ -4350,7 +4999,9 @@ void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
         gl::GenBuffers(1, &s.coarseColors);
         gl::GenBuffers(1, &s.coarseMask);
     }
+    if (!s.coarseGroupBuf) gl::GenBuffers(1, &s.coarseGroupBuf);
     s.coarse = std::move(levels);
+    s.coarseGroupsStale = true, s.coarseGroupsOn = false;
     s.coarseDirty.assign(s.coarse->clusters.size(), 0);
     s.coarsePending.clear();
     gl::BindVertexArray(s.coarseVao);
@@ -4386,6 +5037,56 @@ void Renderer::uploadCoarsePoints(MeshSlot& s) {
     });
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices);
     gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(packed.size() * sizeof(PackedVertex)), packed.data(), GL_STATIC_DRAW);
+}
+
+// The coarse cells' face groups (render/Clusters.h coarseGroups): built whole when stale, else the cells of the edited triangles
+// (a Face group brush stroke) sent as runs. Not while the groups can't show (hidden triangles, patches, colour overlays).
+void Renderer::syncCoarseGroups(MeshSlot& s, const Mesh& mesh) {
+    constexpr size_t kWholeAbove = size_t(1) << 19; // (edited triangles: more than this, the cells are built and go up whole)
+    CoarseLevels& L = *s.coarse;
+    const size_t nt = mesh.triangleCount();
+    const bool wanted = s.hasGroups && !s.overlayColors && !s.anyHidden && s.patches.empty() && mesh.facegroups.size() == nt && nt > 0 &&
+                        !mesh.hasQuads() && s.coarseGroupBuf != 0;
+    if (!wanted) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    if (!s.coarseGroupsStale && s.coarseGroupsOn && mesh.groupChanged.empty()) return;
+    // A stroke's frames draw in full anyway (the coarse levels are for the view moving): building the cells' groups whole waits
+    // for its end (the first press's full upload, a brush too big for the partial update), so no stroke frame pays for it.
+    if (stroking_ && (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove)) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    gl::BindVertexArray(s.coarseVao);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseGroupBuf);
+    if (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove) {
+        coarseGroups(L, mesh);
+        if (L.groups.empty()) {
+            s.coarseGroupsOn = false;
+            gl::DisableVertexAttribArray(4);
+        } else {
+            gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data(), GL_DYNAMIC_DRAW);
+            gl::VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, 0, nullptr);
+            gl::EnableVertexAttribArray(4);
+            s.coarseGroupsOn = true;
+        }
+        s.coarseGroupsStale = false;
+    } else if (!mesh.groupChanged.empty()) {
+        const std::vector<uint32_t> cells = coarseGroupsUpdate(L, mesh, mesh.groupChanged);
+        if (cells.size() * 4 > L.groups.size())
+            gl::BufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data());
+        else for (size_t i = 0; i < cells.size();) {
+            size_t j = i + 1;
+            while (j < cells.size() && cells[j] == cells[j - 1] + 1) ++j;
+            gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(cells[i]) * GLintptr(sizeof(uint32_t)), GLsizeiptr((j - i) * sizeof(uint32_t)), &L.groups[cells[i]]);
+            i = j;
+        }
+    }
+    gl::BindVertexArray(0);
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 // The cells' colours and mask as the full mesh's go up (whole: a few MB), or the arrays off where it has none.
@@ -4493,10 +5194,12 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
 
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
-                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0));
+                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
+                                       (glassPass_ == 1 ? kGlass : 0));
     if (!p) return;
     gl::UseProgram(p->id);
     setPbrUniforms(*p, settings, false, s);
+    if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
     gl::UniformMatrix4fv(p->view, 1, GL_FALSE, glm::value_ptr(frameView_));
     gl::UniformMatrix3fv(p->normalFix, 1, GL_FALSE, glm::value_ptr(frameNormalFix_));
     gl::UniformMatrix4fv(p->proj, 1, GL_FALSE, glm::value_ptr(frameProj_));
@@ -4524,7 +5227,14 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const Render
     const float target = settings.microTargetPx * (moving ? 2.0f : 1.0f);
     // (the budget is shared by the micro Parts on screen: each gets it whole; one is the usual case)
     s.micro->flatShading = flat; // (flat shading draws the stored grid, nothing above it: MicroRenderer::maxDrawLevel)
+    // The glass pass draws the back faces' depth, the back faces, then the front faces: its cull (the micro draw turns
+    // culling on only for a closed level, and off after; it leaves the face it culls to the caller).
+    if (xrayCull_) {
+        gl::Enable(GL_CULL_FACE);
+        gl::CullFace(xrayCull_);
+    }
     const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, frameCull_, frameProj_, frameViewport_, budget, target);
+    if (xrayCull_) gl::CullFace(GL_BACK);
     lastDrawn_ += s.microDrawn;
 }
 
@@ -4639,7 +5349,8 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     // (Not through the textured program's geometry shader: those meshes are sculpted without the preview.)
     const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
-                         (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0);
+                         (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
+                         (glassPass_ == 1 ? kGlass : 0);
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
     const auto bind = [&](const MeshProgram* p) {
@@ -4689,8 +5400,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
     gl::Uniform4fv(p->maskColor, 1, glm::value_ptr(glm::vec4(settings.maskColor, settings.maskColorCustom ? 1.0f : 0.0f)));
     gl::Uniform1i(p->groups, groups);
+    if (p->coarseGroups >= 0) gl::Uniform1i(p->coarseGroups, 0); // (the coarse draw sets it)
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     setLightUniforms(*p, settings);
+    if (features & kGlass) setGlassUniforms(*p, s);
     gl::Uniform1i(p->twoSided, 1);
     gl::Uniform1i(p->checker, checker ? 1 : 0);
     gl::Uniform1f(p->checkerScale, checker ? s.overlay->checkerScale : 8.0f);
@@ -4712,7 +5425,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     // While the view moves, the motion proxy where it is built: not with per-triangle data, which follows the
     // full triangles, nor under the wireframe, whose edges would sink into it.
     const bool perTriangle = features & (kPrim | kTextured | kNormalMap); // (not kFlat: no per-triangle data)
-    const bool coarseAllowed = !perTriangle && !(active && settings.wireframe);
+    // Face group colours ride the coarse levels' cells (their own group per cell, attribute 4): the other per-triangle data don't.
+    const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
+                              !s.coarse->groups.empty() && p->coarseGroups >= 0;
+    const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
     const size_t budget = coarseLod_ ? triangleBudget(settings) : 0;
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
@@ -4750,7 +5466,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         cullCoarse(s, frameCull_, budget);
     } else {
         coarseClusters_.clear();
-        cull(s, frameCull_, settings.motionProxy && coarseAllowed);
+        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
     }
     lastCoarseClusters_ += coarseClusters_.size();
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
@@ -4861,6 +5577,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         if (s.coarse->colors.empty()) gl::VertexAttrib4f(2, 1.0f, 1.0f, 1.0f, 1.0f);
         if (s.coarse->mask.empty()) gl::VertexAttrib1f(3, 0.0f);
         gl::Uniform1i(p->twoSided, 0);
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 1);
         drawCounts_.clear();
         drawOffsets_.clear();
         size_t indices = 0;
@@ -4874,6 +5591,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         drawBases_.assign(drawCounts_.size(), 0);
         gl::MultiDrawElementsBaseVertex(GL_TRIANGLES, drawCounts_.data(), GL_UNSIGNED_INT, drawOffsets_.data(), GLsizei(drawCounts_.size()),
                                         drawBases_.data());
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 0);
         gl::BindVertexArray(s.vao);
     }
     if (!proxyClusters_.empty()) {
