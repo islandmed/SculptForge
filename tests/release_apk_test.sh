@@ -22,14 +22,17 @@ echo "$*" >> "$GH_LOG"
 repo=; for a in "$@"; do [ "$prev" = -R ] && repo=$(echo "$a" | tr / _); prev=$a; done
 case "$1 $2" in
   "run list") case "$*" in
-      *workflow_dispatch*) [ -z "$GH_VROW" ] || echo "$GH_VROW" ;; # (the verify_tag runs: "ID status conclusion")
+      *workflow_dispatch*) # (the verify_tag runs: "ID status conclusion", or just the ids when --json lacks status; a dispatch of ours adds run 8888, newest first)
+          if [ -e "$GH_VDISPATCH" ] && [ -n "$GH_VNEW" ]; then case "$*" in *status*) echo "8888 completed $GH_VNEW" ;; *) echo 8888 ;; esac; fi
+          [ -z "$GH_VROW" ] || case "$*" in *status*) echo "$GH_VROW" ;; *) echo "${GH_VROW%% *}" ;; esac ;;
       *) if [ -n "$GH_RUN" ]; then echo "$GH_RUN"; elif [ -e "$GH_DISPATCHED" ]; then echo "$GH_RUN_AFTER"; fi ;;
     esac ;;
   "workflow run") [ -z "$GH_NODISPATCH" ] || exit 1; touch "$GH_DISPATCHED"; case "$*" in *verify_tag=*) echo "$*" >> "$GH_VDISPATCH" ;; esac ;;
   "api repos/"*) # run facts: path, event, head_sha, head_branch (tab separated); 4242 = the tag's push run, 7777 = a verify_tag run
-      case "$2" in */7777) printf '%s\t%s\t%s\t%s\n' "${GH_VPATH:-.github/workflows/android.yml}" "${GH_VEVENT:-workflow_dispatch}" cafe "${GH_VBRANCH:-main}" ;;
+      case "$2" in */7777|*/8888) printf '%s\t%s\t%s\t%s\n' "${GH_VPATH:-.github/workflows/android.yml}" "${GH_VEVENT:-workflow_dispatch}" cafe "${GH_VBRANCH:-main}" ;;
         *) printf '%s\t%s\t%s\t%s\n' "${GH_PATH:-.github/workflows/android.yml}" "${GH_EVENT:-push}" "${GH_HEADSHA:-$GH_SHA}" "${GH_BRANCH:-v9.9.9-beta.3}" ;; esac ;;
   "run view") case "$*" in
+      "run view 8888 "*"--json conclusion"*) echo "$GH_VNEW"; exit 0 ;; # (the verify run our dispatch made)
       *jobs*conclusion*) case "$*" in *Verify*) echo "${GH_VJOB-success}" ;; *) echo "${GH_SIGNJOB-success}" ;; esac ;;
       *jobs*) echo "${GH_WAITING:-0}" ;;
       *status*) if [ -n "$GH_WAITING" ]; then echo in_progress; else echo completed; fi ;;
@@ -91,7 +94,7 @@ red() { echo "$*" >&2; }
 resume() { echo "scripts/release.sh 9.9.9 --from $1 --yes"; }
 gh_watch() { return 0; }
 # shellcheck disable=SC1090
-eval "$(sed -n '/^apk_missing()/,/^}/p;/^apk_lacks()/,/^}/p;/^apk_have_signer()/,/^}/p;/^apk_run_why()/,/^}/p;/^apk_manifest_why()/,/^}/p;/^apk_verify_by_run()/,/^}/p;/^release_apk()/,/^}/p' "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot
+eval "$(sed -n '/^apk_missing()/,/^}/p;/^apk_lacks()/,/^}/p;/^apk_have_signer()/,/^}/p;/^apk_run_why()/,/^}/p;/^apk_manifest_why()/,/^}/p;/^apk_redispatch_verify()/,/^}/p;/^apk_verify_by_run()/,/^}/p;/^release_apk()/,/^}/p' "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot
 APKS='SculptForge-9.9.9-android-arm64-v8a-debug.apk
 SculptForge-9.9.9-android-x86_64-debug.apk
 SHA256SUMS-android.txt'
@@ -100,7 +103,7 @@ reset() {
     mkdir -p "$S/rel"; : > "$S/gh.log"
     printf 'SHA256SUMS.txt\nSculptForge-9.9.9-linux.tar.gz\n' > "$work/assets"
     export GH_RUN=4242 GH_CONC=success GH_NODL= GH_UPFAIL= GH_UPSHORT= GH_IREL= GH_CREATEFAIL= GH_RUN_AFTER= GH_NODISPATCH= GH_WAITING= GH_BADKEY=
-    export GH_MAN= GH_VROW= GH_VNODL= GH_CERT= GH_PATH= GH_EVENT= GH_HEADSHA= GH_BRANCH= GH_VPATH= GH_VEVENT= GH_VBRANCH= GH_APKBYTES=; unset GH_SIGNJOB GH_VJOB; export GH_SIGNJOB GH_VJOB # (unset = the stand-in's default "success"; exported so a bare assignment reaches it)
+    export GH_VNEW= GH_MAN= GH_VROW= GH_VNODL= GH_CERT= GH_PATH= GH_EVENT= GH_HEADSHA= GH_BRANCH= GH_VPATH= GH_VEVENT= GH_VBRANCH= GH_APKBYTES=; unset GH_SIGNJOB GH_VJOB; export GH_SIGNJOB GH_VJOB # (unset = the stand-in's default "success"; exported so a bare assignment reaches it)
 }
 stable() { V=9.9.9 T=v9.9.9-beta.3 PRE= RELEASE_REPO=pub/app; }
 beta() { V=9.9.9-beta.3 T=v9.9.9-beta.3 PRE=beta.3 RELEASE_REPO=pri/insiders; }
@@ -306,6 +309,23 @@ reset; GH_MAN=none GH_VROW="7777 completed success" GH_VPATH=.github/workflows/t
 reset; GH_MAN=none GH_VROW="7777 completed success" GH_VNODL=1; out=$(release_apk 2>&1) || fail "$out"; refused 'no VERIFIED-SHA256SUMS from the verify run 7777' "verify artifact gone"
 reset; GH_MAN=none GH_VROW="7777 completed success" GH_CERT=$OTHERCERT; out=$(release_apk 2>&1) || fail "$out"; refused 'not the pin' "verify manifest cert differs"
 reset; GH_MAN=none GH_VROW="7777 completed success" GH_APKBYTES=changed; out=$(release_apk 2>&1) || fail "$out"; refused 'does not match its checksum' "tag APKs are not the ones the verify run saw"
+# 3b'. the latest verify run was CANCELLED or timed out (0.15.0 / 0.14.8, 11-30): one new verify_tag is dispatched, waited on, and its
+#      manifest accepted under the same checks; a failed new run, or one that never appears, refuses with the run URL
+for c in cancelled timed_out; do
+    reset; GH_MAN=none GH_VROW="7777 completed $c" GH_VNEW=success; out=$(release_apk 2>&1) || fail "$c verify: $out"
+    [ "$(wc -l < "$S/vdispatch")" = 1 ] && grep -q -- '-f verify_tag=v9.9.9-beta.3' "$S/vdispatch" || fail "$c verify: not exactly one new verify_tag: $(cat "$S/vdispatch" 2>/dev/null)"
+    echo "$out" | grep -q "verified by run 8888's signing job" && complete pri_insiders && [ ! -s "$work/apk-missing" ] || fail "$c verify: the new run's manifest was not used: $out"
+done
+reset; GH_MAN=none GH_VROW="7777 completed cancelled" GH_VNEW=cancelled; out=$(release_apk 2>&1) || fail "$out"
+[ "$(wc -l < "$S/vdispatch")" = 1 ] || fail "a second re-dispatch after a cancelled new run"
+refused 'new verify run 8888 of v9.9.9-beta.3 is "cancelled" (https://github.com/pub/app/actions/runs/8888)' "new verify run cancelled too"
+reset; GH_MAN=none GH_VROW="7777 completed cancelled" GH_VNEW=failure; out=$(release_apk 2>&1) || fail "$out"; refused 'is "failure" (https://github.com/pub/app/actions/runs/8888)' "new verify run red"
+reset; GH_MAN=none GH_VROW="7777 completed cancelled" GH_VNEW= ; out=$(release_apk 2>&1) || fail "$out"; refused 'did not appear' "new verify run never listed"
+reset; GH_MAN=none GH_VROW="7777 completed cancelled" GH_VNEW=success GH_NODISPATCH=1; out=$(release_apk 2>&1) || fail "$out"; refused 'could not be started' "re-dispatch refused by gh"
+reset; GH_MAN=none GH_VROW="7777 completed cancelled" GH_VNEW=success GH_VJOB=failure; out=$(release_apk 2>&1) || fail "$out"; refused 'job "Verify the tag.s signed APKs" of run 8888 is "failure"' "new verify job red"
+# a FAILED verify run is never re-dispatched: refused with its URL (a bad signature or certificate is for a person to read)
+reset; GH_MAN=none GH_VROW="7777 completed failure" GH_VNEW=success; out=$(release_apk 2>&1) || fail "$out"; refused 'https://github.com/pub/app/actions/runs/7777' "failed verify run: URL"
+[ ! -e "$S/vdispatch" ] || fail "a failed verify run was re-dispatched: $(cat "$S/vdispatch")"
 # 3c. the verify run does not excuse the tag run: its own checks still apply
 reset; GH_MAN=none GH_VROW="7777 completed success" GH_SIGNJOB=failure; out=$(release_apk 2>&1) || fail "$out"; refused 'job "Sign the release APKs" of run 4242' "verify run but Sign job red"
 # 4. a stable release needs the same: both releases stay empty on a refusal

@@ -2510,6 +2510,12 @@ private:
     PrimitiveSpec primEdit_;
     uint64_t primEditKey_ = ~uint64_t(0);
     void drawPrimitiveSection();
+    // Array (core/PartArray.h): the sliders edit this copy of the active Part's array. While one is held the Part shows
+    // it as it moves (arrayLive_, outside undo); let go, part_array records it as one step from arrayBefore_.
+    ArraySpec arrayEdit_, arrayBefore_;
+    bool arrayLive_ = false;
+    void drawArraySection(); // the Parts panel's Array rows (PanelParts.cpp)
+    Args arrayArgs(const ArraySpec& s) const; // as part_array's arguments
     // Community brushes window (PanelBrushGallery.cpp): browse, search and install shared brushes.
     void drawBrushGallery(); // also finishes background downloads while the window is closed
     void refreshBrushGallery();
