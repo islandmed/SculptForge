@@ -45,7 +45,7 @@ resume() { echo "resume-$1"; }
 gh_watch() { return 0; }
 infra_retry() { return 1; }
 run_failed_where() { echo "?"; }
-for f in step_release release_ready min_assets release_body_headline apk_missing apk_lacks release_apk; do
+for f in step_release release_ready min_assets release_body_headline apk_missing apk_lacks apk_have_signer apk_run_why apk_manifest_why apk_verify_by_run release_apk; do
     grep -q "^$f()" "$ROOT/scripts/release.sh" || continue # (step_release says if one it calls is missing)
     # shellcheck disable=SC1090
     eval "$(sed -n "/^$f()/,/^}/p" "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot

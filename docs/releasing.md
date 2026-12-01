@@ -302,7 +302,14 @@ Steps for a beta: `bump check ci tag release status`.
   with the permanent Android key by the job `android-release-sign` (environment `android-release`, tags `v*` only, the
   owner approves each run; secrets ANDROID_KEYSTORE_B64 and ANDROID_KEY_PASSWORD, read by that job alone), and
   `scripts/android-verify.sh` checks every APK against the pin in `scripts/android-cert.sha256` in the job and again
-  before the upload (a mismatch uploads nothing). Never the public release; no run, a red run, a run still waiting for the
+  before the upload (a mismatch uploads nothing). A machine without an apksigner (the laptop has no Java) trusts the signing
+  job's own record instead: after `android-verify.sh` passes, the job writes `VERIFIED-SHA256SUMS` (`sha256sum *.apk` plus
+  a `cert <pin>` line) into the same artifact, and `release_apk` accepts the APKs only when the run is android.yml's push
+  run of the tag's commit and tag, the job `Sign the release APKs` succeeded, the cert line is the pin at the tag, and every
+  APK's hash matches with none unlisted and none missing; otherwise `REFUSED`, nothing uploaded. A tag built before the
+  manifest (v0.14.7, v0.14.8, v0.15.0): `gh workflow run android.yml --ref main -f verify_tag=vX.Y.Z` (release_apk starts it
+  when none exists) re-runs `android-verify.sh` on that tag's signed artifact and uploads the manifest as
+  `sculptforge-android-verified-<tag>`, accepted from a successful run on main under the same checks. Never the public release; no run, a red run, a run still waiting for the
   approval, expired artifacts (14 days) or a failed upload is a warning and the release ships without them (approve the
   deployment, then `--from release` adds them).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
