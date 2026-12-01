@@ -1945,7 +1945,10 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 break; // (no surface within reach: no move)
             }
             if (relaxToStored_) {
-                glm::vec3 pull = on - (x + slide);
+                // (along the vertex's normal only: the slide is the sideways part, and a sideways pull toward the nearest point is what
+                // lets neighbours cross each other and fold)
+                const glm::vec3 n = glm::normalize(nrm[v]);
+                glm::vec3 pull = n * glm::dot(on - (x + slide), n);
                 const float len = glm::length(pull), cap = 0.5f * edge;
                 if (len > cap && len > 0.0f) pull *= cap / len;
                 d = slide + pull * k;
