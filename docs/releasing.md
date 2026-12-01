@@ -311,7 +311,7 @@ Steps for a beta: `bump check ci tag release status`.
   when none exists) re-runs `android-verify.sh` on that tag's signed artifact and uploads the manifest as
   `sculptforge-android-verified-<tag>`, accepted from a successful run on main under the same checks. Never the public release; no run, a red run, a run still waiting for the
   approval, expired artifacts (14 days) or a failed upload is a warning and the release ships without them (approve the
-  deployment, then `--from release` adds them).
+  deployment, then `--only release` adds them; never `--from release` on an older tag: it re-runs the site and feed steps).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
 - No site, feed, AUR, Homebrew, Omarchy, winget or issue replies for a beta.
 

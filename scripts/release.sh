@@ -1002,13 +1002,13 @@ step_release() {
 # release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
 # $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
 # release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
-# release ships without APKs (scripts/release.sh $V --from release adds them later). A red Android run gets one rerun of its failed
+# release ships without APKs (scripts/release.sh $V --only release adds them later). A red Android run gets one rerun of its failed
 # jobs (infra_retry: Maven Central answers shared CI IPs with 429 now and then, 0.14.1 and 0.14.2). Every case that ships without APKs
 # is LOUD: red, marked in $work/apk-missing, repeated by step_status, and the script exits 1 after its last step (the rest of the
 # train still runs: the release itself is fine). The last thing it does is count: each target release must list both APKs and
 # SHA256SUMS-android.txt, else the same loud stop. SHA256SUMS.txt (signed) is left alone; the APKs' sums are SHA256SUMS-android.txt.
 apk_missing() {
-    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release))"
+    red "   WARNING: $* (a release is missing its Android APKs until: $(resume release | sed 's/ --from release/ --only release/'): --from would re-run the site and feed steps and roll latest.json back on an older tag)"
     printf '%s\n' "$*" >> "$work/apk-missing"
 }
 # apk_lacks REPO: the Android assets release $T on REPO still lacks, one per line (nothing = complete: both APKs and the sums).
@@ -1081,14 +1081,14 @@ apk_verify_by_run() {
             -q ".[] | select(.displayTitle == \"Verify signed APKs of $T\") | \"\(.databaseId) \(.status) \(.conclusion)\"" 2>/dev/null | head -1 || true)
         case "$vrow" in
             "") if gh workflow run android.yml -R "$REPO" --ref main -f "verify_tag=$T" >/dev/null 2>&1; then
-                    apk_missing "$pre $T was built before VERIFIED-SHA256SUMS: started the verify run (gh run list -R $REPO -w android.yml -e workflow_dispatch); nothing uploaded, run scripts/release.sh $V --from release in about 5 minutes"
+                    apk_missing "$pre $T was built before VERIFIED-SHA256SUMS: started the verify run (gh run list -R $REPO -w android.yml -e workflow_dispatch); nothing uploaded, run scripts/release.sh $V --only release in about 5 minutes"
                 else
-                    apk_missing "$pre $T was built before VERIFIED-SHA256SUMS: gh workflow run android.yml -R $REPO --ref main -f verify_tag=$T, then scripts/release.sh $V --from release; nothing uploaded"
+                    apk_missing "$pre $T was built before VERIFIED-SHA256SUMS: gh workflow run android.yml -R $REPO --ref main -f verify_tag=$T, then scripts/release.sh $V --only release; nothing uploaded"
                 fi
                 return 1 ;;
             *" completed success") vid=${vrow%% *} ;;
             *" completed "*) apk_missing "$pre the verify run ${vrow%% *} of $T did not succeed (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded"; return 1 ;;
-            *) apk_missing "$pre the verify run ${vrow%% *} of $T is still going (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded, run scripts/release.sh $V --from release when it is done"; return 1 ;;
+            *) apk_missing "$pre the verify run ${vrow%% *} of $T is still going (https://github.com/$REPO/actions/runs/${vrow%% *}): nothing uploaded, run scripts/release.sh $V --only release when it is done"; return 1 ;;
         esac
         why=$(apk_run_why "$vid" workflow_dispatch "" main "Verify the tag's signed APKs")
         [ -z "$why" ] || { apk_missing "$pre $why: nothing uploaded"; return 1; }
@@ -1700,4 +1700,4 @@ say "SculptForge $V: done"
 # The promote ran through its last step (the release is published and checked): main is free again.
 [ -n "$ONLY" ] || [ $MODE = stage ] || [ -n "$STAGED" ] || [ -n "$PRE" ] || hold_main_lift
 # The release is out, but a release without its Android APKs is not done: the exit code says so (the promote's caller sees it).
-[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release)"; exit 1; }
+[ ! -s "$work/apk-missing" ] || { red "SculptForge $V is out, but WITHOUT its Android APKs: $(resume release | sed 's/ --from release/ --only release/')"; exit 1; }

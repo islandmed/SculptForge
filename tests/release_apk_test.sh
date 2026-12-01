@@ -88,7 +88,7 @@ work=$S/work
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 ok() { echo "ok: $*"; }
 red() { echo "$*" >&2; }
-resume() { echo "resume-$1"; }
+resume() { echo "scripts/release.sh 9.9.9 --from $1 --yes"; }
 gh_watch() { return 0; }
 # shellcheck disable=SC1090
 eval "$(sed -n '/^apk_missing()/,/^}/p;/^apk_lacks()/,/^}/p;/^apk_have_signer()/,/^}/p;/^apk_run_why()/,/^}/p;/^apk_manifest_why()/,/^}/p;/^apk_verify_by_run()/,/^}/p;/^release_apk()/,/^}/p' "$ROOT/scripts/release.sh")" # not source <(...): macOS bash 3.2 cannot
@@ -164,6 +164,7 @@ echo "$out" | grep -q WARNING && [ ! -e "$S/uploads" ] || fail "start failure: $
 reset; GH_CONC=failure; out=$(release_apk 2>&1) || fail "failed with a red run"
 echo "$out" | grep -q WARNING || fail "no warning for a red run"
 [ -s "$work/apk-missing" ] || fail "a red run left no apk-missing marker"
+echo "$out" | grep -q 'until: scripts/release.sh 9.9.9 --only release --yes' && ! echo "$out" | grep -q 'until: [^)]*--from release' || fail "the warning must name --only release (--from re-runs the site/feed steps): $out"
 [ ! -e "$S/uploads" ] || fail "uploaded from a red run"
 # 4b. a red run gets one rerun of its failed jobs (0.14.1, 0.14.2: Maven Central 429): when the rerun is green the APKs land, no marker
 infra_retry() { echo "$1" >> "$S/rerun.log"; [ -z "$RERUN_FIXES" ] || touch "$S/rerun"; }
