@@ -200,8 +200,8 @@ void registerBridgeCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string path = argString(a, "path");
                  std::string err;
-                 Mesh merged; // no copy for a single Part
-                 const Mesh& mesh = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+                 Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+                 const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc));
                  StlExportOptions o;
                  o.heightMm = float(argNumber(a, "height_mm", 0.0));
                  o.scale = argNumber(a, "scale", doc.unitlessExportScale("stl"));

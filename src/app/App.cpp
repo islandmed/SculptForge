@@ -4024,6 +4024,22 @@ void App::syncScene() {
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
+        // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
+        // the light proxy while the view moves, as it counts linked Parts.
+        if (s.array.active() && scene.back().visible) {
+            const SceneMesh source = scene.back();
+            const std::vector<glm::mat4> places = arrayPlacements(s.array);
+            const size_t shown = size_t(partArrayShownItems(doc_, i));      // (kMaxArrayTriangles)
+            const size_t glassItems = size_t(partArrayGlassItems(doc_, i)); // (the rest of a glass Part's copies draw solid)
+            for (size_t k = 1; k < shown; ++k) {
+                scene.push_back(source);
+                scene.back().active = false;
+                scene.back().overlay = nullptr;
+                if (k >= glassItems) scene.back().glass = PartGlass();
+                scene.back().model = places[k] * source.model; // (moves with the Part while the Gizmo drags it)
+            }
+        }
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.

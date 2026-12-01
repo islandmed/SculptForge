@@ -64,6 +64,50 @@ Deleting a linked Part never touches the others: the mesh stays as long as one P
 **Merge down** and **Merge visible** put every Part where it is in the scene, so merged linked copies end up as
 separate pieces of one mesh. Projects with linked copies need SculptForge 0.12 or later to open.
 
+## Arrays
+
+An **Array** shows the active Part as copies placed by a rule, live: a ring of teeth, a row of studs, a grid of
+tiles, a spiral of scales. The copies are drawn from the Part's own mesh, like linked copies, so sculpting the Part
+changes every copy at once and 64 copies of a dense Part cost about the memory of one.
+
+1. Select the Part in **Tool > Parts**.
+2. Pick a rule in **Array** (below the Boolean row):
+
+| Rule | Settings |
+|---|---|
+| **Radial** | **Count**, the axis (**X**, **Y**, **Z**), **Span** (360 = a closed ring; less puts the last copy at the end of the angle), **Radius**, **Centre** |
+| **Linear** | **Count**, the offset from one copy to the next (X, Y, Z) |
+| **Grid** | Copies along X, Y and Z, and the spacing along each |
+| **Spiral** | **Count**, the axis, **Turns**, **Rise** (from the first copy to the last along the axis), **Radius**, **Centre** |
+
+Count includes the Part itself (up to 1024). The ring turns about the axis through **Centre** (the scene origin to
+start with; **Origin** puts it back there), so a Part beside the origin makes a ring round it. **Radius** moves that
+centre away from the Part (along -X for the Y axis, -Y for X and Z), so the ring gets wider; a new ring on a Part
+that sits on the axis starts with a radius of the Part's size, so the copies don't all land in one place.
+
+All the arrays' copies in a project show up to 100 million triangles together; past that, the panel says how many items
+are shown, exports write those (and their message says how many), and **Apply** and **Merge** ask for a lower count.
+
+A Part that is glass draws each copy as its own glass, which costs more than an ordinary copy, so the view draws up to 64
+copies (fewer for a dense Part, about 16 million triangles in all) as glass and shows the rest solid; the panel says how
+many. Exports, **Apply** and **Merge** still use every item.
+
+Every change is one undo step; drag a slider and the copies follow, then it is recorded when you let go.
+
+- The Part itself stays where it is: sculpt, mask and paint it as always, and every copy follows. **Symmetry**
+  works on the Part in its own space, so each copy shows the symmetric stroke too.
+- The copies are drawn a little darker, like Parts that are not active, and can't be picked or sculpted on their
+  own; Apply them to get Parts you can.
+- **Apply** turns the copies into linked Parts named `<name> 2`, `<name> 3`..., each where its copy was. They still
+  share the mesh; **Make Unique** breaks a link.
+- **Merge** puts every copy into the Part's own mesh, as real geometry (each copy gets its own face group). A Part
+  that is linked to others can't merge (they share its mesh): Make Unique first, or Apply. Merge stops at 40 million
+  triangles (one real mesh); past that, Apply (the Parts share one mesh).
+- **Remove** takes the array away. Apply, Merge and Remove are one undo step each; undo brings the array back.
+- Projects keep the array; versions before it open the Part alone. Every export writes the copies: glTF, GLB and
+  USD as instances of one mesh, OBJ, STL, PLY and FBX as geometry where they are shown.
+- **Frame** (<kbd>F</kbd>) takes the copies in. A Part with a Boolean shows its copies without the Boolean.
+
 ## Scripting
 
 | Command | What it does |
@@ -71,6 +115,9 @@ separate pieces of one mesh. Projects with linked copies need SculptForge 0.12 o
 | `part_duplicate_linked` | A linked copy of the active Part (or `index=` / `name=`); `offset=x,y,z` places it (default: beside it on +X) |
 | `part_make_unique` | Give a linked Part its own mesh |
 | `part_list` | Linked Parts show `linked xN` |
+| `part_array count=8 rule=radial` | An array on the Part (`rule=radial\|linear\|grid\|spiral\|none`, `count=`, `axis=x\|y\|z`, `center=x,y,z`, `span=`, `radius=`, `offset=x,y,z`, `grid=x,y,z`, `spacing=x,y,z`, `turns=`, `rise=`); settings left out keep their values |
+| `part_array_apply` | Make the copies linked Parts; `merge=true`: one mesh |
+| `part_array_remove` | Take the array away |
 
 ```text
 part_duplicate_linked offset=0,0,2; part_duplicate_linked offset=0,0,2; part_duplicate_linked offset=0,0,2
