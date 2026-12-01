@@ -237,7 +237,7 @@ void App::stampView() {
     cam.aspect = float(w) / float(h);
     Image img;
     std::string err;
-    if (!aiRenderView(cam, w, h, img, err)) {
+    if (!aiRenderView(cam, w, h, img, err, &renderSettings_)) { // (the mask and dimming as the screen has them)
         status_ = "Can't freeze the view: " + err;
         return;
     }

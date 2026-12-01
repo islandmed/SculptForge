@@ -877,7 +877,8 @@ private:
     uint32_t activePartInfoId() const;
     void labelAiUndo(uint32_t part, size_t undoCountBefore, uint64_t revisionBefore); // "AI: " on the new undo steps
     bool aiApplyView(const Args& args, std::string& error); // view_set's preset / yaw / elevation / frame / zoom / ortho
-    bool aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error);
+    bool aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error,
+                      const RenderSettings* settings = nullptr); // settings: as the screen has them (Frozen views); null: the agent's
     Json aiLiveTool(const std::string& name, const Args& args, bool& ok); // viewport_image, view_set, ...
     // Brush Lab (AI brush designer)
     std::shared_ptr<StudioSignInJob> signInJob_; // Preferences > AI > Studio sign-in, while it runs

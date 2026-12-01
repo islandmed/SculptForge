@@ -7040,7 +7040,7 @@ constexpr Entry kGerman[] = {
     {"Reference image",
      "Referenzbild"},
     {"Stamp view",
-     "Ansicht einfrieren"},
+     "Einfrieren"},
     {"Clear all",
      "Alle löschen"},
     {"Frozen views",

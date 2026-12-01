@@ -72,6 +72,8 @@ the model and compare angles side by side.
 2. Turn the model and click **Stamp view** again: the new picture goes below the first.
 3. **Clear all** takes them off.
 
+A frozen view shows the model as the screen does (a hidden mask stays hidden). The pictures sit behind the model, so a model zoomed in over the edge covers them.
+
 Frozen views are pictures only: you can't move or edit them, they never take strokes, and they add no mesh memory.
 There are at most four (a fifth replaces the oldest), each at most 640 pixels on its longer side, at most about 2 MB of
 graphics memory each; the section shows the total. They last for the session: renders, exports, the timelapse and
