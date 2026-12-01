@@ -63,6 +63,20 @@ Turn on **Adjust** for the selected image. It gets handles:
 Press <kbd>Enter</kbd> or <kbd>Esc</kbd> to go back to sculpting. While Adjust is on, clicks on the images move them
 instead of sculpting; with it off, they never take a click.
 
+## Frozen views
+
+**View > Frozen views** freezes what you see as a flat picture down the right edge of the canvas, so you can turn
+the model and compare angles side by side.
+
+1. Set up a view and click **Stamp view**. The picture appears at the top right.
+2. Turn the model and click **Stamp view** again: the new picture goes below the first.
+3. **Clear all** takes them off.
+
+Frozen views are pictures only: you can't move or edit them, they never take strokes, and they add no mesh memory.
+There are at most four (a fifth replaces the oldest), each at most 640 pixels on its longer side, at most about 2 MB of
+graphics memory each; the section shows the total. They last for the session: renders, exports, the timelapse and
+saved projects leave them out.
+
 ## Sizes and memory
 
 Images larger than 4096 pixels on their longer side are scaled down when they load; files over 64 MB and images

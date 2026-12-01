@@ -355,3 +355,42 @@ TEST(reference_refuses_network_and_url_paths) {
     for (const char* path : good) CHECK(isLocalReferencePath(path));
     CHECK(!isLocalReferencePath(""));
 }
+
+// View > Frozen views: the stamps are textures only, capped in count and size, laid out inside the canvas, never saved.
+TEST(frozen_view_stamps_are_capped_and_laid_out) {
+    std::vector<ReferenceImage> stamps;
+    const size_t bound = size_t(kMaxViewStamps) * size_t(kViewStampSide) * size_t(kViewStampSide) * 4 * 4 / 3;
+    for (int i = 0; i < kMaxViewStamps + 3; ++i) {
+        Image big; // (a render too big for the cap is scaled down; a 16:9 one is far below the bound)
+        big.width = 1600;
+        big.height = 900;
+        big.rgba.assign(size_t(big.width) * size_t(big.height) * 4, uint8_t(i));
+        addViewStamp(stamps, std::move(big));
+        CHECK(int(stamps.size()) == std::min(i + 1, kMaxViewStamps));
+        CHECK(referenceGpuBytes(stamps) <= bound);
+    }
+    CHECK(int(stamps.size()) == kMaxViewStamps);
+    CHECK(stamps.front().image->rgba[0] == 3); // the oldest three went: 3, 4, 5, 6 stay
+    CHECK(stamps.back().image->rgba[0] == 6);
+    for (const ReferenceImage& r : stamps) {
+        CHECK(std::max(r.image->width, r.image->height) <= kViewStampSide);
+        CHECK(r.locked && !r.embed && !r.inRenders && r.mode == ReferenceMode::Behind && r.shown());
+    }
+    Image empty;
+    addViewStamp(stamps, std::move(empty));
+    CHECK(int(stamps.size()) == kMaxViewStamps);
+
+    // Laid out: inside the canvas at both a wide and a narrow shape, in a column that doesn't overlap.
+    for (float canvasAspect : {2.4f, 1.0f, 0.5f}) {
+        layoutViewStamps(stamps, canvasAspect);
+        for (size_t i = 0; i < stamps.size(); ++i) {
+            const std::array<glm::vec3, 4> c = stamps[i].corners(canvasAspect);
+            for (const glm::vec3& p : c) CHECK(p.x >= 0.0f && p.x <= 1.0f && p.y >= 0.0f && p.y <= 1.0f);
+            if (i > 0) CHECK(c[0].y > stamps[i - 1].corners(canvasAspect)[3].y);
+        }
+    }
+
+    // Projects never see them: a document's references stay as they are.
+    Document doc = makeDoc(makeIcosphere(1));
+    CHECK(doc.references.empty());
+}
