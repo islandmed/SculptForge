@@ -2020,6 +2020,9 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     // (Tendril is left as it was: the app pulls its tip under the cursor in many tiny steps, and a pulled horn folds into its own
     // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
     if (type == BrushType::Nudge && verts_.size() <= kLimitVerts) limitFolds(mesh, scratch_);
+    // (Relax Surface against a stored shape pulls vertices toward a surface that is not the one they are on: a pull that would turn a
+    // triangle over is scaled back, as Nudge's is)
+    if (type == BrushType::RelaxSurface && relaxToStored_ && verts_.size() <= 4 * kLimitVerts) limitFolds(mesh, scratch_);
     if (capStroke) capToSingleDab(mesh, scratch_);
     displaceAll(mesh, verts_, scratch_);
     if (type == BrushType::Nudge) {
