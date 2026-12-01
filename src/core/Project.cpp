@@ -1127,6 +1127,8 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
             fj.set("smooth", m.frozen->smooth);
             if (!m.frozen->frame.identity()) fj.set("frame", frameJson(m.frozen->frame));
             writeMesh(w, "parts/" + std::to_string(i) + "/frozen/", *m.frozen->top, fj);
+            if (m.frozen->reference)
+                fj.set("reference", w.vec3s("parts/" + std::to_string(i) + "/frozen/reference.bin", *m.frozen->reference));
             st.set("frozen_levels", std::move(fj));
         }
         parts.push(std::move(st));
@@ -1337,6 +1339,14 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                 auto fr = std::make_shared<FrozenLevels>();
                 auto top = std::make_shared<Mesh>();
                 if (!readMesh(r, fj["mesh"], fj["layers"], *top, error, true)) return false;
+                if (fj.has("reference")) {
+                    auto reference = std::make_shared<std::vector<glm::vec3>>();
+                    if (!r.vec3s(fj["reference"], "frozen reference", top->vertexCount(), *reference)) {
+                        error = r.error;
+                        return false;
+                    }
+                    fr->reference = std::move(reference);
+                }
                 fr->top = std::move(top);
                 fr->levels = std::clamp(int(fj["levels"].asNumber(2)), 2, 64);
                 fr->smooth = fj["smooth"].asBool(true);

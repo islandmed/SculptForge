@@ -786,6 +786,72 @@ TEST(multires_freeze_unfreeze_invariants_dense_sphere) {
     CHECK(std::abs(volumeChange(v0, volume(d.mesh))) < 0.005);
 }
 
+// artist-qa 12-01 (67173c00 BAD): crease strokes on the top level, freeze at Level 1, Voxel Remesh 96, unfreeze: the crease
+// walls came back with teeth (0 -> 49 folded edges, a point 69 degrees off its neighbours; the sculpt's worst was 29). The
+// invariant: Unfreeze folds no edge the sculpt didn't and leaves no point sharper against its neighbours than about the
+// sculpt's own worst. Also: a remesh already as fine as the frozen top level gets no extra level (it was divided 4x).
+TEST(multires_unfreeze_invariants_crease_walls_stay_clean) {
+    // Edges whose two triangles face more than 120 degrees apart, and the worst angle between a point's normal and the mean
+    // of its neighbours' (the artist close-up's measures).
+    const auto folds = [](Mesh m) {
+        m.rebuildTopology();
+        m.recomputeAllNormals();
+        std::map<std::pair<uint32_t, uint32_t>, uint32_t> edge;
+        size_t n = 0;
+        const auto fn = [&](uint32_t t) {
+            const glm::uvec3 f = m.triangles[t];
+            return glm::normalize(glm::cross(m.positions[f.y] - m.positions[f.x], m.positions[f.z] - m.positions[f.x]));
+        };
+        for (uint32_t t = 0; t < m.triangleCount(); ++t)
+            for (int k = 0; k < 3; ++k) {
+                uint32_t a = m.triangles[t][k], b = m.triangles[t][(k + 1) % 3];
+                if (a > b) std::swap(a, b);
+                auto [it, fresh] = edge.emplace(std::make_pair(a, b), t);
+                if (!fresh) n += glm::dot(fn(t), fn(it->second)) < -0.5f;
+            }
+        float worst = 0.0f;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            glm::vec3 mean(0.0f);
+            for (uint32_t u : m.neighbors(v)) mean += m.normals[u];
+            if (glm::length(mean) < 1e-6f) continue;
+            worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(m.normals[v], glm::normalize(mean)), -1.0f, 1.0f))));
+        }
+        return std::make_pair(n, worst);
+    };
+    Document d = makeDoc(makeIcosphere(2));
+    for (int i = 0; i < 3; ++i) CHECK(run(d, "subdiv_divide").ok);
+    CHECK(stroke(d, "-0.6,0.05,2 0.6,0.0,2", "Crease", 0.12, 1.0));
+    CHECK(stroke(d, "0.6,0.03,2 -0.6,0.08,2", "Crease", 0.12, 0.6));
+    CHECK(stroke(d, "-0.5,-0.3,2 0.5,-0.3,2", "Clay", 0.18, 0.8));
+    CHECK(stroke(d, "0.1,-0.6,2 0.15,0.6,2", "Crease", 0.08, 0.9));
+    const Mesh top = subdivLevelMesh(d.mesh, 3);
+    const auto [topFolds, topWorst] = folds(top);
+    CHECK(run(d, "subdiv_level", {{"level", 1.0}}).ok);
+    CHECK(run(d, "subdiv_freeze_detail").ok);
+    CHECK(run(d, "remesh", {{"resolution", 96.0}}).ok);
+    const size_t remeshed = d.mesh.triangleCount();
+    const CommandResult r = run(d, "subdiv_unfreeze");
+    CHECK(r.ok);
+    const auto [newFolds, newWorst] = folds(d.mesh);
+    std::printf("  sculpt: %zu folds, worst %.1f deg (%zu tris); unfrozen: %zu folds, worst %.1f deg (%zu tris; remesh %zu)\n  %s\n",
+                topFolds, topWorst, top.triangleCount(), newFolds, newWorst, d.mesh.triangleCount(), remeshed, r.message.c_str());
+    CHECK(newFolds <= topFolds);
+    CHECK(newWorst < std::max(topWorst, 30.0f) + 15.0f);
+    // The remesh is denser than the frozen top level: no level is added on top of it.
+    if (remeshed >= top.triangleCount()) {
+        CHECK(d.mesh.triangleCount() == remeshed);
+        CHECK(subdivLevelCount(d.mesh) == 0);
+        // Undo and redo with no levels on either side: frozen again, then the same unfrozen mesh.
+        const std::vector<glm::vec3> after = d.mesh.positions;
+        CHECK(run(d, "undo").ok);
+        CHECK(d.mesh.frozen != nullptr);
+        CHECK(!bitEqual(d.mesh.positions, after));
+        CHECK(run(d, "redo").ok);
+        CHECK(d.mesh.frozen == nullptr);
+        CHECK(bitEqual(d.mesh.positions, after));
+    }
+}
+
 // Freeze from the level shown (the top here: what a remesh from the levels prompt sees), then the Part moved (a whole-Part
 // transform, which keeps its frame up to date): Unfreeze puts the detail back where the Part is now.
 TEST(multires_freeze_at_the_level_shown_follows_the_part) {

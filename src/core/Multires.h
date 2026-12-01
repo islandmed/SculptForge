@@ -270,12 +270,16 @@ bool freezeLevelsUndoable(Document& doc, std::string& message);
 
 // Freeze Levels (keep the detail, edit the base): the top level's surface is kept on the Part (Mesh::frozen) and the
 // level shown becomes the Part's plain mesh (step to Level 1 first for the base cage), so tools that rebuild the mesh
-// (Voxel Remesh, Quad Remesh, polygon edits) can change its topology. Unfreeze Levels divides the base until it is about as dense as the top level
-// was, projects the kept surface onto the new top level along its normals (core/Projection.h; the lower levels follow
-// it, as after a stroke there), and forgets it. Shape changes made to the base are overridden where the kept surface
-// is near; new forms further away than `distance` stay smooth.
+// (Voxel Remesh, Quad Remesh, polygon edits) can change its topology. Unfreeze Levels divides the mesh until it is about
+// as dense as the top level was, puts the detail back on the new top level (FrozenLevels::reference; the lower levels
+// follow it, as after a stroke there), and forgets it. New forms further away than `distance` stay smooth.
 struct FrozenLevels {
     std::shared_ptr<const Mesh> top; // the top level: positions, triangles and vertex paint (no topology)
+    // Per top-level point: the level shown subdivided up to the top without the detail above it (the surface the detail is
+    // an offset from). Unfreeze moves each new point to where the nearest point of it lay on the top level: smooth surface
+    // to smooth surface, so neighbours stay neighbours and crease walls come back clean (rays along the normals hit steep
+    // walls at very different depths: teeth). Null when frozen at the top level: the kept surface is projected along the normals.
+    std::shared_ptr<const std::vector<glm::vec3>> reference;
     int levels = 0;                  // how many levels the Part had
     bool smooth = true;              // the levels were smoothed (Divide with Smooth on)
     PartFrame frame;                 // where the Part was (a Part moved since takes the kept surface along)
