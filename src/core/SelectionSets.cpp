@@ -7,6 +7,7 @@
 #include "core/Json.h"
 #include "core/Multires.h"
 #include "core/PaintLayer.h"
+#include "core/Projection.h"
 #include "core/Sculpt.h"
 #include "io/Zip.h"
 
@@ -987,6 +988,186 @@ CommandResult result(bool ok, std::string message) { return {ok, std::move(messa
 
 } // namespace
 
+// --- Tool > Morph ---
+
+namespace {
+
+// The active Part's morph target at the mesh's level (null with `error` when there is none or it doesn't fit).
+bool morphTargetShape(const Document& doc, std::vector<glm::vec3>& out, std::string& error) {
+    const SelectionSetList* list = doc.mesh.selectionSets.get();
+    if (!list || list->morphTarget.empty()) {
+        error = "This Part has no morph target (Store Morph Target first)";
+        return false;
+    }
+    const int at = list->find(list->morphTarget);
+    if (at < 0) {
+        error = "This Part has no morph target (Store Morph Target first)";
+        return false;
+    }
+    SelectionSetData d;
+    if (!selectionSetAt(doc.mesh, *list->sets[size_t(at)], kSetMorph, d, error)) return false;
+    out = std::move(d.positions);
+    return out.size() == doc.mesh.vertexCount();
+}
+
+} // namespace
+
+bool storeMorphTarget(Document& doc, std::string& message) {
+    if (doc.mesh.vertexCount() == 0) {
+        message = "This Part has no shape to store";
+        return false;
+    }
+    auto list = editableList(doc.mesh);
+    auto shared = std::make_shared<const SelectionSet>(captureSelectionSet(doc.mesh, kMorphTargetName, kSetMorph));
+    const int at = list->find(kMorphTargetName);
+    if (at >= 0) list->sets[size_t(at)] = std::move(shared);
+    else list->sets.push_back(std::move(shared));
+    list->morphTarget = kMorphTargetName;
+    commitList(doc, std::move(list), "Store morph target");
+    message = "Stored the shape as the morph target (the Morph brush pulls toward it too)";
+    return true;
+}
+
+bool deleteMorphTarget(Document& doc, std::string& message) {
+    const SelectionSetList* list = doc.mesh.selectionSets.get();
+    if (!list || list->morphTarget.empty()) {
+        message = "This Part has no morph target";
+        return false;
+    }
+    const std::string name = list->morphTarget;
+    if (!deleteSelectionSet(doc, name, message)) return false;
+    message = "Deleted the morph target";
+    return true;
+}
+
+bool MorphBlend::begin(Document& doc, const MorphAxes& axes, std::string& error) {
+    active_ = false;
+    verts_.clear();
+    base_.clear();
+    delta_.clear();
+    std::vector<glm::vec3> target;
+    if (!morphTargetShape(doc, target, error)) {
+        if (error.empty()) error = "The morph target doesn't fit this Part's mesh (its topology changed)";
+        return false;
+    }
+    Mesh& m = doc.mesh;
+    layer_ = doc.activeLayer >= 0 && doc.activeLayer < int(m.layers.size()) ? doc.activeLayer : -1;
+    weight_ = m.layerTargetWeight(layer_);
+    if (std::abs(weight_) < 1e-6f) {
+        error = "The active sculpt layer's weight is 0, so its offsets would not show";
+        return false;
+    }
+    const glm::vec3 w(std::clamp(axes.width, 0.0f, 1.0f), std::clamp(axes.height, 0.0f, 1.0f), std::clamp(axes.distance, 0.0f, 1.0f));
+    const std::vector<glm::vec3>& channel = m.layerTarget(layer_);
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        const float k = vertexInfluence(m, v);
+        if (k == 0.0f) continue;
+        const glm::vec3 d = (target[v] - m.positions[v]) * k * w;
+        if (d == glm::vec3(0.0f)) continue;
+        verts_.push_back(v);
+        base_.push_back(channel[v]);
+        delta_.push_back(d);
+    }
+    t_ = 0.0f;
+    active_ = true;
+    return true;
+}
+
+void MorphBlend::set(Document& doc, float t) {
+    if (!active_) return;
+    t = std::clamp(t, 0.0f, 1.0f);
+    Mesh& m = doc.mesh;
+    std::vector<glm::vec3>& channel = m.layerTarget(layer_);
+    const bool layered = !m.layers.empty();
+    for (size_t i = 0; i < verts_.size(); ++i) channel[verts_[i]] = base_[i] + delta_[i] * (layered ? t / weight_ : t);
+    t_ = t;
+    if (verts_.empty()) return;
+    if (layered) m.evaluate(verts_);
+    m.updateNormals(verts_);
+    for (uint32_t v : verts_) m.markDirty(v);
+    if (verts_.size() * 4 > m.vertexCount()) doc.bvh.refitAll(m);
+    else doc.bvh.refit(m, verts_);
+}
+
+bool MorphBlend::commit(Document& doc, std::string& message) {
+    if (!active_) return false;
+    active_ = false;
+    if (t_ == 0.0f || verts_.empty()) {
+        message = verts_.empty() ? "The surface already matches the morph target (or it is all masked)" : "Morph at 0: nothing changed";
+        return true;
+    }
+    UndoRecord r;
+    r.label = "Morph";
+    r.layer = layer_;
+    for (size_t i = 0; i < verts_.size(); ++i) r.positions.add(verts_[i], base_[i]);
+    doc.undo.push(std::move(r));
+    doc.modified = true;
+    char buf[96];
+    std::snprintf(buf, sizeof buf, "Morphed %zu vertices %.0f%% of the way to the morph target", verts_.size(), double(t_) * 100.0);
+    message = buf;
+    return true;
+}
+
+void MorphBlend::cancel(Document& doc) {
+    if (!active_) return;
+    set(doc, 0.0f);
+    active_ = false;
+}
+
+bool applyMorph(Document& doc, float amount, const MorphAxes& axes, std::string& message) {
+    MorphBlend blend;
+    if (!blend.begin(doc, axes, message)) return false;
+    blend.set(doc, amount);
+    return blend.commit(doc, message);
+}
+
+bool projectMorph(Document& doc, float distance, std::string& message) {
+    std::vector<glm::vec3> target;
+    if (!morphTargetShape(doc, target, message)) return false;
+    Mesh& m = doc.mesh;
+    const int layer = doc.activeLayer >= 0 && doc.activeLayer < int(m.layers.size()) ? doc.activeLayer : -1;
+    const float weight = m.layerTargetWeight(layer);
+    if (std::abs(weight) < 1e-6f) {
+        message = "The active sculpt layer's weight is 0, so its offsets would not show";
+        return false;
+    }
+    Mesh source = m; // the stored shape on this Part's own triangles
+    source.positions = target;
+    source.recomputeAllNormals();
+    ProjectOptions opt;
+    opt.distance = std::clamp(distance, 0.0001f, 1.0f);
+    opt.vertexpaint = false;
+    std::vector<glm::vec3> positions;
+    ProjectStats st;
+    if (!computeProjection(m, {&source}, opt, positions, nullptr, st, message)) return false;
+    std::vector<uint32_t> changed;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v)
+        if (positions[v] != m.positions[v]) changed.push_back(v);
+    if (changed.empty()) {
+        message = "Project Morph: the surface already lies on the morph target (or nothing was within Distance)";
+        return true;
+    }
+    UndoRecord r;
+    r.label = "Project morph";
+    r.layer = layer;
+    std::vector<glm::vec3>& channel = m.layerTarget(layer);
+    for (uint32_t v : changed) {
+        r.positions.add(v, channel[v]);
+        channel[v] += (positions[v] - m.positions[v]) / weight;
+    }
+    if (!m.layers.empty()) m.evaluate(changed);
+    m.recomputeAllNormals();
+    m.markAllDirty();
+    doc.bvh.build(m);
+    doc.undo.push(std::move(r));
+    doc.modified = true;
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "Project Morph: %zu vertices moved onto the morph target%s", changed.size(),
+                  st.missed ? (", " + std::to_string(st.missed) + " found nothing within Distance").c_str() : "");
+    message = buf;
+    return true;
+}
+
 void registerSelectionSetCommands(CommandRegistry& reg) {
     const std::string channelHelp = "Comma-separated channels: mask, facegroups, paint (vertex paint), visibility (hidden "
                                     "faces), uvs, morph (the shape), or all";
@@ -1146,6 +1327,46 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
                  std::string msg = "Imported " + std::to_string(in.sets.size()) + " selection set" + (in.sets.size() == 1 ? "" : "s");
                  if (fits < in.sets.size()) msg += " (" + std::to_string(in.sets.size() - fits) + " don't fit this Part's mesh)";
                  return result(true, msg);
+             }});
+    reg.add({"morph_store",
+             "Morph panel: store the active Part's shape as its morph target (replaces the old one). The Morph brush and "
+             "morph_apply pull toward it. One undo step; saved in the project.",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = storeMorphTarget(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_delete",
+             "Morph panel: delete the active Part's morph target (undo brings it back).",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = deleteMorphTarget(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_apply",
+             "Morph panel: move the surface amount (0..1) of the way to the Part's morph target, within the mask. "
+             "width, height and distance (0..1, default 1) scale the move along X, Y and Z. One undo step.",
+             {{"amount", ParamSpec::Type::Number, "0..1 (default 1): 0 leaves the surface, 1 puts it on the stored shape"},
+              {"width", ParamSpec::Type::Number, "0..1, the share of the move along X (default 1)"},
+              {"height", ParamSpec::Type::Number, "0..1, the share along Y (default 1)"},
+              {"distance", ParamSpec::Type::Number, "0..1, the share along Z (default 1)"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const MorphAxes axes{float(argNumber(a, "width", 1.0)), float(argNumber(a, "height", 1.0)),
+                                      float(argNumber(a, "distance", 1.0))};
+                 const bool ok = applyMorph(doc, float(argNumber(a, "amount", 1.0)), axes, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_project",
+             "Morph panel (Project Morph): move each vertex onto the nearest point of the morph target's surface within "
+             "distance, so detail sculpted since follows the stored shape. One undo step.",
+             {{"distance", ParamSpec::Type::Number, "How far to search, as a fraction of the bounding box diagonal (default 0.02)"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = projectMorph(doc, float(argNumber(a, "distance", 0.02)), msg);
+                 return result(ok, msg);
              }});
 }
 

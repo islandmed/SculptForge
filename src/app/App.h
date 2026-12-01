@@ -58,6 +58,7 @@
 #include "core/RadialMenu.h"
 #include "core/Precision.h"
 #include "core/ScreenSelect.h"
+#include "core/SelectionSets.h"
 #include "core/StrokePopup.h"
 #include "core/Stroke.h"
 #include "core/StrokePath.h"
@@ -2768,6 +2769,11 @@ private:
     float morphAmount_ = 1.0f;
     bool renamingSet_ = false;
     char setRenameBuffer_[64] = "";
+    // Tool > Morph (PanelMorph.cpp): the Morph slider's live blend while it is dragged, and the axis and reach sliders.
+    void drawMorphSection();
+    MorphBlend morphBlend_;
+    MorphAxes morphAxes_;
+    float morphSlider_ = 0.0f, morphReach_ = 0.02f;
     void drawGeometrySection(); // PanelGeometry.cpp: Add Level, Level, Lower / Higher Level, Remove Below / Above, Rebuild Lower Levels
     bool smt_ = true;           // Tool > Geometry > Smooth: Add Level smooths
     float sdivSlider_ = 1.0f;   // the Level slider while dragged (1-based)

@@ -321,6 +321,87 @@ TEST(selection_sets_morph_brush_and_morph_to_set) {
     CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == "Rest");
 }
 
+// Tool > Morph: Store / Delete / Apply, the Morph slider (live blend), the per-axis sliders and Project Morph.
+TEST(morph_panel_store_apply_slider_axes_project) {
+    Document d = makeDoc(makeIcosphere(4));
+    const std::vector<glm::vec3> stored = d.mesh.positions;
+    CHECK(!registry().execute(d, "morph_apply", {{"amount", 1.0}}).ok); // no target yet
+    CHECK(!registry().execute(d, "morph_delete").ok);
+    CHECK(run(d, "morph_store").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    CHECK(setCount(d.mesh) == 1);
+    // One undo step: set and target together.
+    CHECK(run(d, "undo").ok);
+    CHECK(!d.mesh.selectionSets);
+    CHECK(run(d, "redo").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    for (int i = 0; i < 1; ++i)
+        CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Standard"}, {"radius", 0.5}, {"strength", 1.0}}).ok);
+    const std::vector<glm::vec3> current = d.mesh.positions;
+    CHECK(maxDistance(current, stored) > 0.01f);
+    // The slider's two ends: 0 is the current shape, 1 the stored one.
+    CHECK(run(d, "morph_apply", {{"amount", 0.0}}).ok);
+    CHECK(d.mesh.positions == current);
+    MorphBlend blend;
+    std::string msg;
+    CHECK(blend.begin(d, MorphAxes{}, msg));
+    blend.set(d, 1.0f);
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    blend.set(d, 0.5f);
+    for (size_t v = 0; v < current.size(); ++v) CHECK(glm::length(d.mesh.positions[v] - (current[v] + stored[v]) * 0.5f) < 1e-5f);
+    blend.set(d, 0.0f); // dragging back is exact
+    CHECK(d.mesh.positions == current);
+    blend.set(d, 1.0f);
+    CHECK(blend.commit(d, msg));
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    CHECK(run(d, "undo").ok); // the whole drag is one step
+    CHECK(d.mesh.positions == current);
+    CHECK(run(d, "redo").ok);
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    CHECK(run(d, "undo").ok);
+    // Cancel puts the surface back and leaves no undo step.
+    CHECK(blend.begin(d, MorphAxes{}, msg));
+    blend.set(d, 0.7f);
+    blend.cancel(d);
+    CHECK(d.mesh.positions == current);
+    // Axes: Width 0 keeps every x, Height and Distance move.
+    CHECK(run(d, "morph_apply", {{"amount", 1.0}, {"width", 0.0}}).ok);
+    for (size_t v = 0; v < current.size(); ++v) {
+        CHECK(d.mesh.positions[v].x == current[v].x);
+        CHECK(std::abs(d.mesh.positions[v].y - stored[v].y) < 1e-5f);
+        CHECK(std::abs(d.mesh.positions[v].z - stored[v].z) < 1e-5f);
+    }
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // The mask holds vertices back.
+    d.mesh.ensureMask();
+    for (size_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = d.mesh.positions[v].x > 0.1f ? 1.0f : 0.0f;
+    CHECK(run(d, "morph_apply").ok);
+    for (size_t v = 0; v < current.size(); ++v) {
+        if (d.mesh.mask[v] == 1.0f) CHECK(d.mesh.positions[v] == current[v]);
+        else CHECK(glm::length(d.mesh.positions[v] - stored[v]) < 1e-5f);
+    }
+    CHECK(run(d, "undo").ok);
+    d.mesh.clearMask();
+    // Project Morph: the surface ends on the stored shape's surface (here the bump goes back).
+    CHECK(run(d, "morph_project", {{"distance", 0.2}}).ok);
+    // (Vertices slide along their normals onto the sphere, so judge the radius, not the distance to their own stored place.)
+    float bumpHeight = 0.0f, offSphere = 0.0f;
+    for (size_t v = 0; v < current.size(); ++v) {
+        bumpHeight = std::max(bumpHeight, std::abs(glm::length(current[v]) - glm::length(stored[v])));
+        offSphere = std::max(offSphere, std::abs(glm::length(d.mesh.positions[v]) - glm::length(stored[v])));
+    }
+    CHECK(bumpHeight > 0.05f);
+    CHECK(offSphere < bumpHeight * 0.5f);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // Delete takes the set and the target; undo brings both back; the project keeps them.
+    CHECK(run(d, "morph_delete").ok);
+    CHECK(!d.mesh.selectionSets);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+}
+
 TEST(selection_sets_morph_across_levels) {
     Document d = makeDoc(makeCube(3));
     CHECK(run(d, "subdiv_divide").ok); // levels 1..2, at the top

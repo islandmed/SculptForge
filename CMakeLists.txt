@@ -569,6 +569,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelFaceGroups.cpp
     src/app/PanelFaceGroupBrush.cpp
     src/app/PanelSelectionSets.cpp
+    src/app/PanelMorph.cpp
     src/app/Selection.cpp
     src/app/PanelBrushes.cpp
     src/app/BrushSettingsUi.cpp

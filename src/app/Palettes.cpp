@@ -1101,6 +1101,10 @@ void App::drawPalette_Tool() {
         tray::Section section;
         drawSelectionSetsSection();
     }
+    if (subpalette("tool.morph", "Morph")) {
+        tray::Section section;
+        drawMorphSection();
+    }
     if (subpalette("tool.paint_layers", "Paint Layers")) {
         tray::Section section;
         Demo::pushScope("Paint Layers");
