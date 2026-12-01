@@ -110,6 +110,8 @@
 //                            bar: Alpha, Brush...), kept as NAME, and later the same list: one section in two layouts
 //   expect_status TEXT       the status bar message contains TEXT
 //   expect_help TEXT         the Ctrl-hover help box shown this frame contains TEXT (hold ctrl, then hover)
+//   expect_tooltip TEXT      the plain hover tooltip (no Ctrl; after the hover delay) contains TEXT, e.g. "Size (S)"; polls 5 s.
+//                            expect_tooltip none: no tooltip is shown
 //   clipboard TEXT           put TEXT on the clipboard (to test pasting, e.g. a brush code)
 //   expect_clipboard TEXT    the clipboard contains TEXT (after a copy)
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
@@ -2657,7 +2659,7 @@ enum class StepVerb { None,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
-    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
+    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
@@ -2758,6 +2760,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"expect_title", StepVerb::ExpectTitle},
         {"expect_status", StepVerb::ExpectStatus},
         {"expect_help", StepVerb::ExpectHelp},
+        {"expect_tooltip", StepVerb::ExpectTooltip},
         {"clipboard", StepVerb::Clipboard},
         {"expect_clipboard", StepVerb::ExpectClipboard},
         {"expect_value", StepVerb::ExpectValue},
@@ -5038,6 +5041,23 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             else if (shown.find(text) == std::string::npos)
                 fail(line, "the Ctrl-help box says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"");
             return true;
+        });
+        break;
+    }
+    case StepVerb::ExpectTooltip: {
+        if (!need(1)) return false;
+        const std::string text = restOf(lineText_, 1);
+        steps_.push_back([this, line, text](float t) {
+            if (t == 0.0f) return false; // the frame drawn after the previous step
+            const std::string& shown = ui::TooltipShown();
+            if (text == "none") {
+                if (shown.empty()) return true;
+            } else if (shown.find(text) != std::string::npos) {
+                return true;
+            }
+            if (t > 5.0f) // (the hover delay is frame time too: the tooltip may take a few frames)
+                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"");
+            return t > 5.0f;
         });
         break;
     }
