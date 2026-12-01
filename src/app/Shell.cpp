@@ -18,6 +18,7 @@
 #include "app/I18n.h"
 #include "core/LitSphere.h"
 #include "core/MemoryGuard.h"
+#include "core/PartArray.h"
 #include "core/Micro.h"
 #include "core/Multires.h"
 #include "core/VertexPaint.h"
@@ -1176,8 +1177,41 @@ glm::vec4 App::freeCanvasArea() const {
     return glm::vec4(0.0f, (top - c.y) / c.h, 1.0f, (bottom - c.y) / c.h);
 }
 
-void App::frameView(const AABB& box, bool tight) {
-    camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+void App::frameView(const AABB& box) { camera_.frame(box, freeCanvasArea(), 1.1f); }
+
+// Every point the view shows, in world space: the corners of each shown Part's triangles that are not hidden (its array's
+// copies too), and a box round the splats. `part` >= 0: that Part alone.
+void App::forEachShownPoint(int part, const std::function<void(const glm::vec3&)>& fn) const {
+    const auto addMesh = [&fn](const Mesh& m, const glm::mat4& t, bool moved) {
+        const auto put = [&](uint32_t v) { fn(moved ? glm::vec3(t * glm::vec4(m.positions[v], 1.0f)) : m.positions[v]); };
+        if (m.hasHidden()) {
+            for (size_t i = 0; i < m.triangles.size(); ++i)
+                if (!m.triangleHidden(uint32_t(i))) put(m.triangles[i].x), put(m.triangles[i].y), put(m.triangles[i].z);
+        } else {
+            for (uint32_t v = 0; v < m.positions.size(); ++v) put(v);
+        }
+    };
+    for (int i = 0; i < doc_.partCount(); ++i) {
+        if (part >= 0 ? i != part : !doc_.parts[size_t(i)].visible) continue;
+        const Mesh& m = doc_.partMesh(i);
+        if (!m.vertexCount()) continue;
+        addMesh(m, doc_.parts[size_t(i)].transform, doc_.parts[size_t(i)].moved());
+        for (const glm::mat4& t : partArrayCopies(doc_, i)) addMesh(m, t, true);
+    }
+    if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) {
+        const AABB b = doc_.splats.bounds(0.9f);
+        if (b.valid())
+            for (int c = 0; c < 8; ++c) fn(glm::vec3(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z));
+    }
+}
+
+// The second F in a row: this view's own angle and lens, as close as the shown geometry's projected outline allows
+// (nothing clipped, about 1% of the free area left over on the limiting axis). `part` -1 = every shown Part.
+// False when there is nothing to fit.
+bool App::frameSilhouette(int part) {
+    Camera::SilhouetteFit fit(camera_, freeCanvasArea());
+    forEachShownPoint(part, [&fit](const glm::vec3& p) { fit.add(p); });
+    return fit.apply(camera_);
 }
 
 void App::canvasRay(float x, float y, glm::vec3& origin, glm::vec3& dir) const {
