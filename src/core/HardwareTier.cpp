@@ -405,8 +405,14 @@ std::vector<std::string> tierTurnsOn(HwTier tier, const TierBudgets& b) {
 // Memory guard
 // ---------------------------------------------------------------------------
 
+void TierMemoryGuard::hold(double now, double seconds) {
+    holdUntil = std::max(holdUntil, now + seconds);
+    tightSince = roomySince = -1.0;
+}
+
 int TierMemoryGuard::update(double now, uint64_t freeMB, uint64_t totalMB, uint64_t gpuFreeMB, int maxSteps) {
     if (freeMB == 0 && gpuFreeMB == 0) return 0; // nothing known
+    if (now < holdUntil) return 0;
     const uint64_t tightBelow = std::max<uint64_t>(1024, totalMB / 10);
     const uint64_t roomyAbove = std::max<uint64_t>(3072, totalMB / 4);
     const bool tight = (freeMB && freeMB < tightBelow) || (gpuFreeMB && gpuFreeMB < 256);

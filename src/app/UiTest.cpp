@@ -1805,6 +1805,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;
     if (name == "whats_new_more") return double(app_.whatsNewMore());
+    if (name == "whats_new_button_contrast") return double(app_.whatsNewButtonContrast());
+    if (name == "whats_new_overflow") return double(app_.whatsNewOverflow());
+    if (name == "whats_new_pictures") return double(app_.whatsNewPictures());
+    if (name == "whats_new_pictures_missing") return double(app_.whatsNewPicturesMissing());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
     if (name == "whats_new_contents") return double(app_.guide_.whatsNewContents().size());
     if (name == "whats_new_expanded") return double(app_.guide_.whatsNewExpanded());
@@ -1993,6 +1997,15 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
+    // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
+    if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
+    if (name == "view_figure_reach") {
+        float reach = 0.0f;
+        for (const glm::vec3& p : app_.viewFigureMesh().positions) reach = std::max(reach, glm::length(p));
+        return double(reach);
+    }
     // Draw > Camera > Screencast keys: the preference, and how many entries are on screen.
     if (name == "screencast_keys") return app_.uiPrefs_.screencastKeys ? 1.0 : 0.0;
     if (name == "screencast_presses") return double(app_.screencast_.presses());
