@@ -11,6 +11,7 @@
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
 #include "app/OrientationWidget.h"
+#include "app/ScreencastKeys.h"
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
@@ -3441,6 +3442,11 @@ private:
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
     void drawViewportToast();
+    // Draw > Camera > Screencast keys (ScreencastKeys.cpp): every input event goes through screencastEvent (before the UI sees
+    // it), drawScreencastKeys stacks what is pressed in the canvas corner.
+    void screencastEvent(const SDL_Event& e);
+    void drawScreencastKeys();
+    ScreencastKeys screencast_;
     std::string viewportToast_;
     double viewportToastUntil_ = 0.0;
     bool cleanViewJob_ = false; // a job ran in Clean view last frame (drawViewportToast)

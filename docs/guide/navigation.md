@@ -67,6 +67,12 @@ adds a small shaded head in the corner that turns with the camera, so you can te
 Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
 axes.
 
+**Sculpt > Draw & Tablet > Camera > Screencast keys** (off until you turn it on) is for talks and tutorials: the keys you
+press (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> shows as one entry), the mouse buttons (with the modifiers held), the
+scroll wheel and the pen's tip and buttons appear in a small stack at the bottom right of the canvas, stay while held
+and fade a moment after you let go. Nothing you type into a text field is ever shown: while a field has the keyboard the
+keys are not displayed at all (the buttons still are).
+
 Navigation starts only on the canvas. A drag that begins on a shelf, a tray or a palette never moves the
 camera.
 
