@@ -308,6 +308,7 @@ Under the tiles a row of three view switches: **X-Ray** (see through the other P
 [Parts](parts.md)), **Cursor** (the brush ring lies on the model under the pointer, turned to the surface; off, it is a
 flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
 **Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
+The **See-through** slider under them is X-Ray's amount, the same one as in [Parts](parts.md); it is grey while X-Ray is off.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or

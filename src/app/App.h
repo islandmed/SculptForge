@@ -2741,7 +2741,7 @@ private:
     void drawPalette_Material();
     void drawPalette_Preferences();
     void drawPalette_Render();
-    void drawSeeThroughSlider(const char* id); // X-Ray's strength (PanelParts.cpp), shared by the Parts panel and the Render palette
+    void drawSeeThroughSlider(const char* id, bool alwaysShown = false, float width = -1.0f); // X-Ray's strength (PanelParts.cpp), shared by the Parts panel, the Render palette and the Quick Menu (grey while X-Ray is off)
     void drawPalette_Script();
     void drawPalette_Splats();
     void drawPalette_Stroke();

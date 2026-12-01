@@ -191,7 +191,7 @@ You can also add files as Parts from elsewhere:
 - **See-through**, a slider that appears under the row while X-Ray is on, sets how much X-Ray lets through: 0% is
   solid, 100% a faint ghost, and 70% is the usual X-Ray look. It only changes the view (never the Part or an export),
   brushes, masks and picking work on the visible front surface as always, and it is saved with the project. A
-  reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** has the same slider.
+  reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** and the Quick Menu have the same slider.
 - **Unhide all** shows every Part.
 
 Hidden Parts aren't drawn, can't be selected with <kbd>Alt</kbd>+click, and are left out of exports.

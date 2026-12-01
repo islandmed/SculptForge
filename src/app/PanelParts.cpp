@@ -1502,10 +1502,11 @@ void App::drawPartPopups() {
 // the look X-Ray always had. Display only (RenderSettings::xrayOpacity): nothing in the material, the mesh or an export
 // reads it. Shown while X-Ray is on (the panels keep their layout otherwise); a reference image behind the model
 // stays visible while sculpting.
-void App::drawSeeThroughSlider(const char* id) {
-    if (!renderSettings_.xray) return;
+void App::drawSeeThroughSlider(const char* id, bool alwaysShown, float width) {
+    if (!renderSettings_.xray && !alwaysShown) return;
+    ImGui::BeginDisabled(!renderSettings_.xray); // (the Quick Menu keeps its layout: the slider waits, grey, until X-Ray is on)
     float percent = std::round((1.0f - renderSettings_.xrayOpacity) * 100.0f);
-    ImGui::SetNextItemWidth(-1);
+    ImGui::SetNextItemWidth(width);
     if (ui::SliderInside(id, &percent, 0.0f, 100.0f, "See-through %.0f%%"))
         renderSettings_.xrayOpacity = std::clamp(1.0f - percent / 100.0f, kXrayMinOpacity, 1.0f);
     ui::HelpText("See-through", nullptr,
@@ -1513,6 +1514,7 @@ void App::drawSeeThroughSlider(const char* id) {
                  "view, never the Part or an export, and sculpting works on the visible front surface as always. Saved with "
                  "the project; Ctrl+click to type.",
                  "Tool > Parts");
+    ImGui::EndDisabled();
 }
 
 } // namespace sf
