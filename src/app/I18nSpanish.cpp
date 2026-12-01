@@ -715,6 +715,8 @@ constexpr Entry kSpanish[] = {
     {"Guides", "Guías"},
     {"Use Vertex Paint", "Usar pintura"},
     {"Keep Hard Edges", "Conservar bordes duros"},
+    {"Fill Holes First", "Rellenar agujeros primero"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "Rellena los agujeros abiertos de la Parte antes de remallar, para que los cuadriláteros salgan limpios y estancos. Se cosen las grietas, se fusionan los puntos duplicados y se eliminan los triángulos sueltos; la línea de estado dice qué quedó abierto. Se ignora con Conservar máscara."},
     {"Fuse Overlapping Pieces", "Fusionar piezas superpuestas"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "Las piezas que se cruzan o quedan dentro de otras (un kitbash de formas superpuestas) primero pasan a ser una sola superficie cerrada, de modo que un solo clic genera quads limpios sin caras interiores. Las piezas que no tocan nada se mantienen separadas. Desactivado: cada pieza se remalla por separado."},
     {"%zu overlapping pieces fused into one surface", "%zu piezas superpuestas fusionadas en una sola superficie"},

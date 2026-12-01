@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "core/CloseHoles.h"
+#include "core/MeshCheck.h"
 #include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
 #include "core/SurfaceNetsCell.h"
@@ -1861,12 +1862,24 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (open) {
         capped.positions = source.positions;
         capped.triangles = source.triangles;
-        CloseHolesOptions o;
-        o.refine = false; // (the voxels smooth the cap; no new vertices to carry attributes to)
+        // (Cracks and doubled points are sewn first, caps that would lie on other triangles are left, a piece the caps closed
+        // that is wound inside out is turned: core/MeshCheck.h. The voxels smooth the cap, so a plain triangulation.)
+        HoleFixOptions o;
+        o.refine = false;
         o.newGroup = false;
-        CloseHolesStats stats;
-        std::string ignored;
-        closeHoles(capped, o, stats, ignored);
+        HoleFixStats stats;
+        Mesh closed;
+        capped.rebuildTopology();
+        if (fixHoles(capped, closed, stats, o)) {
+            capped = std::move(closed);
+        } else { // nothing to sew or cap safely: the plain caps, as before
+            CloseHolesOptions plain;
+            plain.refine = false;
+            plain.newGroup = false;
+            CloseHolesStats ignoredStats;
+            std::string ignored;
+            closeHoles(capped, plain, ignoredStats, ignored);
+        }
     }
     const Mesh& mesh = open ? capped : source;
     auto step = [&](float f) {

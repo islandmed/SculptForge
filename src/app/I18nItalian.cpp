@@ -640,6 +640,8 @@ constexpr Entry kItalian[] = {
     {"Guides", "Guide"},
     {"Use Vertex Paint", "Usa pittura dei vertici"},
     {"Keep Hard Edges", "Mantieni spigoli vivi"},
+    {"Fill Holes First", "Riempi prima i fori"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "Riempie i fori aperti della Parte prima di rifare la mesh, così i quad escono puliti e a tenuta stagna. Le fessure vengono ricucite, i punti doppi uniti e i triangoli isolati rimossi; la riga di stato dice cosa è rimasto aperto. Ignorato con Mantieni maschera."},
     {"Fuse Overlapping Pieces", "Fondi pezzi sovrapposti"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "I pezzi che si intersecano o si trovano uno dentro l'altro (un kitbash di forme sovrapposte) diventano prima un'unica superficie chiusa, così con un solo clic si ottengono quad puliti senza facce interne. I pezzi che non toccano nulla rimangono separati. Disattivato: ciascun pezzo viene rimagliato singolarmente."},
     {"%zu overlapping pieces fused into one surface", "%zu pezzi sovrapposti fusi in un'unica superficie"},

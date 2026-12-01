@@ -723,6 +723,8 @@ constexpr Entry kKorean[] = {
     {"Guides", "가이드"},
     {"Use Vertex Paint", "버텍스 페인트 사용"},
     {"Keep Hard Edges", "하드 엣지 유지"},
+    {"Fill Holes First", "먼저 구멍 채우기"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "리메시 전에 파트의 열린 구멍을 채워 쿼드가 깔끔하고 빈틈없이 만들어집니다. 틈은 봉합되고, 중복된 점은 병합되며, 떨어져 있는 삼각형은 제거됩니다. 열린 채 남은 것은 상태 표시줄에 나옵니다. 마스크 영역 유지와 함께 쓰면 무시됩니다."},
     {"Fuse Overlapping Pieces", "겹치는 조각 병합"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "서로 교차하거나 내부에 위치한 조각들(겹치는 형태의 키트배시)이 먼저 하나의 닫힌 표면으로 결합되어, 클릭 한 번으로 내부에 남는 면 없이 깔끔한 쿼드를 생성합니다. 아무것도 닿지 않는 조각은 분리된 상태를 유지합니다. 꺼짐: 각 조각이 개별적으로 리메시됩니다."},
     {"%zu overlapping pieces fused into one surface", "%zu개의 겹치는 조각이 하나의 표면으로 병합됨"},
