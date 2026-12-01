@@ -4000,6 +4000,8 @@ constexpr Entry kSpanish[] = {
      "No quita nada: aplasta el lado sombreado de una línea, o todo lo que queda fuera de un lazo o un rectángulo, "
      "contra el contorno de la forma, a través de toda la Pieza (#102). Planos hard-surface y siluetas limpias; la "
      "máscara retiene partes."},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "No quita nada: corta las caras a lo largo del contorno de la forma y da un grupo de caras nuevo a lo que queda dentro (la izquierda de una línea), por cada grupo que cruza. Úsalo para marcar una región y luego ocultarla, enmascararla o separarla."},
     {"Pen pressure scales the brush strength.", "La presión del lápiz escala la fuerza del pincel."},
     {"Pen pressure scales the brush size.", "La presión del lápiz escala el tamaño del pincel."},
     {"Mirror strokes across X (left and right).", "Refleja los trazos en X (izquierda y derecha)."},

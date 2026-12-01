@@ -4498,6 +4498,8 @@ constexpr Entry kFrench[] = {
      "Ne rien supprimer: écraser le côté ombré d'une ligne, ou tout ce qui est à l'extérieur d'un "
      "lasso ou rectangle, à plat sur le contour de la forme, à travers toute la Pièce (#102). Plans "
      "hard-surface et silhouettes nettes; le masque retient les pièces."},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "Ne retire rien : coupe les faces le long du contour de la forme et donne un nouveau groupe de faces à ce qui se trouve à l'intérieur (la gauche d'une ligne), pour chaque groupe traversé. Servez-vous-en pour marquer une zone, puis la masquer, la protéger par un masque ou la scinder."},
     {"Pen pressure scales the brush strength.", "La pression du stylet ajuste la force du pinceau."},
     {"Pen pressure scales the brush size.", "La pression du stylet ajuste la taille du pinceau."},
     {"Mirror strokes across X (left and right).", "Symétriser les traits selon X (gauche et droite)."},

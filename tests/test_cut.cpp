@@ -339,6 +339,103 @@ TEST(cut_clip_presses_flat_without_removing) {
 }
 
 namespace {
+double area(const Mesh& m) {
+    double a = 0.0;
+    for (const glm::uvec3& t : m.triangles)
+        a += 0.5 * glm::length(glm::cross(glm::dvec3(m.positions[t.y] - m.positions[t.x]), glm::dvec3(m.positions[t.z] - m.positions[t.x])));
+    return a;
+}
+size_t groupCount(const Mesh& m) {
+    std::vector<uint32_t> g = m.facegroups;
+    if (g.empty()) return 1;
+    std::sort(g.begin(), g.end());
+    return size_t(std::unique(g.begin(), g.end()) - g.begin());
+}
+} // namespace
+
+TEST(cut_split_makes_face_groups_and_removes_nothing) {
+    const Mesh sphere = makeIcosphere(4);
+    const double v0 = volume(sphere), a0 = area(sphere);
+    Document d = makeDoc(sphere);
+    CHECK(groupCount(d.mesh) == 1);
+    // A line upwards: the left (x < 0.2) becomes a new face group.
+    CommandResult r = cut(d, "line", "0.2 -2 0.2 2", "split");
+    CHECK(r.ok);
+    CHECK(r.message.find("Cut Split") == 0);
+    CHECK(groupCount(d.mesh) == 2);
+    CHECK(d.mesh.triangleCount() > sphere.triangleCount()); // the crossed faces are split
+    CHECK(d.mesh.vertexCount() > sphere.vertexCount());
+    CHECK(isWatertight(d.mesh));
+    CHECK(std::abs(volume(d.mesh) - v0) < 1e-4 * v0 && std::abs(area(d.mesh) - a0) < 1e-4 * a0); // nothing removed or moved
+    // The groups follow the line: no face of the new group lies right of it, none of the old one left of it.
+    size_t inside = 0, outside = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        const glm::uvec3 tri = d.mesh.triangles[t];
+        const float cx = (d.mesh.positions[tri.x].x + d.mesh.positions[tri.y].x + d.mesh.positions[tri.z].x) / 3.0f;
+        if (d.mesh.facegroups[t] != 0) {
+            ++inside;
+            CHECK(cx < 0.2f + 1e-3f);
+        } else {
+            ++outside;
+            CHECK(cx > 0.2f - 1e-3f);
+        }
+    }
+    CHECK(inside > 0 && outside > 0);
+    // Alt (flip) takes the right side.
+    CHECK(registry().execute(d, "undo").ok);
+    CHECK(d.mesh.triangles == sphere.triangles);
+    CHECK(cut(d, "line", "0.2 -2 0.2 2", "split", {{"flip", true}}).ok);
+    CHECK(groupCount(d.mesh) == 2);
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t)
+        if (d.mesh.facegroups[t] != 0) {
+            const glm::uvec3 tri = d.mesh.triangles[t];
+            CHECK(d.mesh.positions[tri.x].x + d.mesh.positions[tri.y].x + d.mesh.positions[tri.z].x > 3 * 0.2f - 3e-3f);
+        }
+}
+
+TEST(cut_split_every_shape_and_existing_groups) {
+    const Mesh sphere = makeIcosphere(4);
+    const double v0 = volume(sphere), a0 = area(sphere);
+    struct Case {
+        const char* shape;
+        const char* points;
+        bool closed;
+    } cases[] = {
+        {"rect", "-0.31 -0.29 0.33 0.27", false},
+        {"lasso", "-0.5 -0.47 0.52 -0.45 0.03 0.61", false},
+        {"polyline", "-0.5 -0.47 0.52 -0.45 0.03 0.61", true},
+        {"polyline", "-2 0.21  0.02 0.21  0.53 -2", false},
+    };
+    for (const Case& c : cases) {
+        Document d = makeDoc(sphere);
+        CHECK(cut(d, c.shape, c.points, "split", {{"closed", c.closed}}).ok);
+        CHECK(groupCount(d.mesh) == 2);
+        CHECK(isWatertight(d.mesh));
+        CHECK(std::abs(volume(d.mesh) - v0) < 1e-4 * v0 && std::abs(area(d.mesh) - a0) < 1e-4 * a0);
+    }
+    // A Part that has two face groups: each one the line crosses gets a group of its own for the inside.
+    Document d = makeDoc(sphere);
+    d.mesh.ensureFaceGroups(0);
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        const glm::uvec3 tri = d.mesh.triangles[t];
+        d.mesh.facegroups[t] = d.mesh.positions[tri.x].y + d.mesh.positions[tri.y].y + d.mesh.positions[tri.z].y > 0.0f ? 1u : 0u;
+    }
+    CHECK(cut(d, "line", "0.2 -2 0.2 2", "split").ok);
+    CHECK(groupCount(d.mesh) == 4);
+    // A shape beside the Part, or one that holds the whole Part, splits nothing.
+    Document e = makeDoc(sphere);
+    CommandResult r = cut(e, "rect", "1.5 1.5 1.8 1.8", "split");
+    CHECK(r.ok && r.message.find("misses") != std::string::npos);
+    r = cut(e, "rect", "-3 -3 3 3", "split");
+    CHECK(r.ok && r.message.find("misses") != std::string::npos);
+    CHECK(e.mesh.triangles == sphere.triangles && !e.mesh.hasFaceGroups());
+    // Symmetry: the mirror image of the line marks the other side.
+    Document s = makeDoc(sphere);
+    CHECK(cut(s, "line", "0.5 2 0.5 -2", "split", {{"symmetry", std::string("x")}}).ok);
+    CHECK(groupCount(s.mesh) >= 3 && isWatertight(s.mesh));
+}
+
+namespace {
 // Points of a grid that are inside the mesh while their X mirror image is not (rays along z, even-odd): 0 for a
 // mesh symmetric about x = 0. Also counts rays whose crossings are odd (a hole in the surface).
 std::pair<size_t, size_t> mirrorMismatch(const Mesh& m, int n = 48) {

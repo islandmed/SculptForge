@@ -2262,6 +2262,8 @@ constexpr Entry kItalian[] = {
     {"Add the shape, extruded Depth out of the surface, joined to the Part.", "Aggiungi la forma, estrusa di Profondità fuori dalla superficie, unita alla Parte."},
     {"Clip", "Ritaglia"},
     {"Remove nothing: press the shaded side of a line, or everything outside a lasso or rectangle, flat onto the shape's outline, through the whole Part (#102). Hard-surface planes and clean silhouettes; the mask holds parts back.", "Non rimuove nulla: appiattisce il lato ombreggiato di una linea, o tutto ciò che si trova all'esterno di un lazo o di un rettangolo, sul contorno della forma, attraverso l'intera Parte (#102). Piani hard-surface e sagome pulite; la maschera trattiene le parti."},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "Non rimuove nulla: taglia le facce lungo il contorno della forma e dà un nuovo gruppo di facce a ciò che sta all'interno (la sinistra di una linea), per ogni gruppo attraversato. Usalo per segnare una regione, poi nasconderla, mascherarla o separarla."},
     {"Pen pressure scales the brush strength.", "La pressione della penna scala la forza del pennello."},
     {"Pen pressure scales the brush size.", "La pressione della penna scala la dimensione del pennello."},
     {"Mirror strokes across X (left and right).", "Rifletti i tratti lungo X (sinistra e destra)."},
