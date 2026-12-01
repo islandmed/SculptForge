@@ -175,6 +175,10 @@ void App::registerTubeUiActions() {
         "A hollow tube with open ends: sleeves, pipes, bracelets, hoses (for new tubes, and the active Tube Part). "
         "Spread sets how thick the wall is.",
         "tube_set");
+    add("tube.profile_star", "Star", profile(TubeShape::Profile::Star), nullptr, isProfile(TubeShape::Profile::Star),
+        "A star-shaped cross-section, three to twelve points: fluted columns, spikes, decorative trim (for new tubes, "
+        "and the active Tube Part). Star points sets how many.",
+        "tube_set");
     add("tube.new_part", "New Part", [this] { tubeMerge_ = tubeCurve_ = false; }, nullptr,
         [this] { return !tubeMerge_ && !tubeCurve_; }, "Each stroke makes a Tube Part whose points stay editable until Bake.");
     add("tube.merge", "Merge", [this] { tubeMerge_ = true; tubeCurve_ = false; }, nullptr, [this] { return tubeMerge_; },
@@ -448,7 +452,7 @@ void App::drawTubeContents() {
 void App::drawTubeShapeControls(float full) {
     tray::GroupLabel(*this, "Shape");
     ui::Segmented(*this, {"tube.profile_round", "tube.profile_square", "tube.profile_triangle", "tube.profile_ribbon"}, full);
-    ui::Segmented(*this, {"tube.profile_rope", "tube.profile_braid", "tube.profile_sleeve"}, full);
+    ui::Segmented(*this, {"tube.profile_rope", "tube.profile_braid", "tube.profile_sleeve", "tube.profile_star"}, full);
     // A slider sets new tubes and, with a Tube Part active, previews on it while held: one undo step when let go.
     const bool active = tubeActive();
     const TubeShape& shown = active ? doc_.mesh.tube : tubeLook_;
@@ -489,6 +493,23 @@ void App::drawTubeShapeControls(float full) {
     if (shown.profile == TubeShape::Profile::Ribbon)
         slider("##tubethick", &TubeShape::thickness, 0.05f, 1.0f, "Thickness %.2f", "thickness", "Thickness",
                "How thick the ribbon is, as a fraction of its width.");
+    if (shown.profile == TubeShape::Profile::Square)
+        slider("##tubecorner", &TubeShape::corner, 0.0f, 1.0f, "Corner %.2f", "corner", "Corner",
+               "How round the corners are: 0 is sharp, 1 makes the section a circle.");
+    if (shown.profile == TubeShape::Profile::Star) {
+        float n = tubeStarEdit_ > 0.0f ? tubeStarEdit_ : float(shown.starPoints);
+        ImGui::SetNextItemWidth(full);
+        if (ui::SliderInside("##tubestar", &n, 3.0f, float(kTubeMaxStarPoints), tr("Star points %.0f"))) {
+            tubeStarEdit_ = std::round(n);
+            tubeLook_.starPoints = int(tubeStarEdit_);
+        }
+        if (ImGui::IsItemDeactivated() && tubeStarEdit_ > 0.0f) {
+            if (active && int(tubeStarEdit_) != doc_.mesh.tube.starPoints)
+                runCommand("tube_set", {{"star_points", double(tubeStarEdit_)}});
+            tubeStarEdit_ = -1.0f;
+        }
+        ui::HelpText("Star points", nullptr, "How many points the star has.", kTubePath);
+    }
     if (shown.profile != TubeShape::Profile::Round)
         slider("##tuberoll", &TubeShape::roll, -180.0f, 180.0f, "Turn %.0f\xc2\xb0", "turn", "Turn",
                "Turns the cross-section about the curve, in degrees.");
