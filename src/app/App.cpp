@@ -290,7 +290,8 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     SDL_GL_MakeCurrent(window_, glContext_);
-    SDL_GL_SetSwapInterval(1);
+    // SF_SWAP_INTERVAL=0|1|2: the main window's swap interval (a start-up glitch hunt on a 240 Hz display: whether the present timing matters)
+    SDL_GL_SetSwapInterval(std::getenv("SF_SWAP_INTERVAL") ? std::clamp(std::atoi(std::getenv("SF_SWAP_INTERVAL")), 0, 4) : 1);
     timer.step("window, GL context");
     splashCheckpoint();
 
@@ -1744,6 +1745,10 @@ int App::run() {
         // (the input lag doesn't grow): the last frame's GPU work is done before this one is shown.
         waitLastFrame();
         SDL_GL_SwapWindow(window_);
+        // SF_PRESENT_FINISH=1: wait for the GPU right after the swap, so the next frame's drawing never overlaps the present
+        // (a start-up glitch hunt: one frame of the 3D view without the UI on Windows)
+        static const bool presentFinish = std::getenv("SF_PRESENT_FINISH") != nullptr;
+        if (presentFinish) gl::Finish();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)
