@@ -2616,7 +2616,9 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
-    void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
+    void frameView(const AABB& box); // camera_.frame into freeCanvasArea()
+    void forEachShownPoint(int part, const std::function<void(const glm::vec3&)>& fn) const;
+    bool frameSilhouette(int part = -1); // the second F: the shown geometry's projected outline fills the free area
     ShellGeometry shellGeometry() const; // every shell region for the current window (console rect, trays...)
     // Preferences > Interface > Look: applies uiPrefs_.look (colours, style, fonts, the viewport background).
     void applyLook();
@@ -3447,7 +3449,7 @@ private:
     void keyNavStep(const std::string& id);   // notes a press of a pan or zoom key
     int measureKeyNavStep(bool& draw); // --measure-key-nav, once a loop pass: -1 running, else the exit code
     void updateKeyNav(float dt);              // once a frame: the held ones keep moving the view
-    void frameActivePart(bool tight = false);
+    void frameActivePart(bool tight = false); // (tight: the outline fit, frameSilhouette)
     void noteViewInsideAnotherPart();                // after Frame: the camera sits inside another Part (an eye in its head)
     void notePressOnAnotherPart(float x, float y);   // a press the brush ignored because another Part is under it
     uint64_t pressHintKey_ = 0;                      // ... (active Part id << 32 | the other's) it last said, and when:

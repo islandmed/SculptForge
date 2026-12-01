@@ -33,6 +33,7 @@ expect_shortcut ui.size_popup F
 expect_shortcut ui.strength_popup Shift+F / U
 expect_shortcut view.wireframe Shift+Z
 expect_shortcut ui.picker.material
+wait 2.0 # (Frame again within 1.5 s of the F above would be the tight second press)
 key home
 
 # --- Blender 4.2+ sculpt-mode brush letters (SculptForge's nearest brush) ---

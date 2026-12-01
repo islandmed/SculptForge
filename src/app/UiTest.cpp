@@ -472,6 +472,8 @@
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
 //                            glyphs_merged (typed characters taken from other fonts: SF_FALLBACK_FONTS, the system's),
 //                            font_atlas_kpx (the font atlas texture, thousands of pixels)
+//   expect_value silhouette_empty_pct (% of the free area the shown geometry's projected outline leaves empty on its limiting axis; the
+//                            second F aims for ~1), silhouette_clipped_px (px of it outside the free area, 0 = none)
 //   expect_value model_top_clear / model_bottom_clear (px between the model's projected bounding box and the bands
 //                            framing keeps it clear of: the open Library, the Sculpt Timeline strip; < 0: under one),
 //                            camera_shift_y (the lens shift framing set, x1000; + up), left_shelf_width + colour_cell_min (logical px: the left column, its smallest colour cell), left_column_clipped (left shelf
@@ -2048,6 +2050,24 @@ double Demo::query(const std::string& name, bool& known) const {
             bottom = std::max(bottom, y);
         }
         return name == "model_top_clear" ? double(top - (c.y + area.y * c.h)) : double(c.y + area.w * c.h - bottom);
+    }
+    // How much of the free area the shown geometry's projected outline leaves empty on its limiting axis, in percent (the
+    // second F aims for about 1); negative when some of it is outside the area. silhouette_clipped_px: how far (px) it reaches out of it, 0 = nothing clipped.
+    if (name == "silhouette_empty_pct" || name == "silhouette_clipped_px") {
+        const auto c = app_.canvasRect();
+        const glm::vec4 area = app_.freeCanvasArea();
+        const glm::mat4 vp = app_.camera_.projection() * app_.camera_.view();
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        app_.forEachShownPoint(-1, [&](const glm::vec3& p) {
+            const glm::vec4 h = vp * glm::vec4(p, 1.0f);
+            if (h.w <= 0.0f) return;
+            const float x = (h.x / h.w * 0.5f + 0.5f) * c.w, y = (0.5f - h.y / h.w * 0.5f) * c.h; // px from the canvas's top left
+            x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+        });
+        if (!(x1 >= x0)) return -1e9;
+        const float ax0 = area.x * c.w, ax1 = area.z * c.w, ay0 = area.y * c.h, ay1 = area.w * c.h;
+        if (name == "silhouette_clipped_px") return double(std::max({ax0 - x0, x1 - ax1, ay0 - y0, y1 - ay1, 0.0f}));
+        return 100.0 * double(std::min(1.0f - (x1 - x0) / (ax1 - ax0), 1.0f - (y1 - y0) / (ay1 - ay0)));
     }
     // Where the scene's bounding-box centre is on the screen, px from the canvas's top-left (the view turned about the
     // pointer: how far it swings).
