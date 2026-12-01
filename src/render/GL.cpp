@@ -523,14 +523,18 @@ void SF_GLAPI getIntegerv(GLenum name, GLint* value) {
     rGetIntegerv(name, value);
 }
 
-// The shaders: each buffer sampler becomes a 2D one of the same kind, and texelFetch on it sfFetch (texel i of the row layout).
+// The shaders: each buffer sampler becomes a 2D one of the same kind (declared as a uniform, a parameter or named by a #define),
+// and texelFetch on a named one sfFetch (texel i of the row layout). A texelFetch the shader already wrote for a 2D sampler
+// (ivec2 first) stays.
 std::string rewrite(std::string src) {
-    static const std::regex decl(R"(uniform\s+(highp\s+|mediump\s+|lowp\s+)?([iu]?)samplerBuffer\s+(\w+))");
+    static const std::regex any(R"(\b([iu]?)samplerBuffer\b)");
+    static const std::regex named(R"(\b[iu]?samplerBuffer[ \t]+(\w+))");
+    if (src.find("samplerBuffer") == std::string::npos) return src;
     std::vector<std::string> names;
-    for (auto it = std::sregex_iterator(src.begin(), src.end(), decl); it != std::sregex_iterator(); ++it) names.push_back((*it)[3]);
-    if (names.empty()) return src;
-    src = std::regex_replace(src, decl, "uniform highp $2sampler2D $3");
-    for (const std::string& n : names) src = std::regex_replace(src, std::regex("texelFetch\\s*\\(\\s*" + n + "\\s*,"), "sfFetch(" + n + ",");
+    for (auto it = std::sregex_iterator(src.begin(), src.end(), named); it != std::sregex_iterator(); ++it) names.push_back((*it)[1]);
+    src = std::regex_replace(src, any, "$1sampler2D");
+    for (const std::string& n : names)
+        src = std::regex_replace(src, std::regex("texelFetch\\s*\\(\\s*" + n + "\\s*,(?!\\s*ivec2)"), "sfFetch(" + n + ",");
     const std::string helpers =
         "ivec2 sfAt(int i) { return ivec2(i & " + std::to_string(kRow - 1) + ", i >> " + std::to_string(kRowShift) + "); }\n"
         "vec4 sfFetch(highp sampler2D s, int i) { return texelFetch(s, sfAt(i), 0); }\n"
