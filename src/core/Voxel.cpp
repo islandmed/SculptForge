@@ -1907,6 +1907,14 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         closeHoles(capped, o, stats, ignored);
     }
     const Mesh& mesh = open ? capped : source;
+    // Keep thin parts is for a surface that has thin parts the mesher would lose. A remesh result already has them one cell
+    // across (a previous pass's rescue): rescuing again thickens them a little more each pass, and 20 passes at 200 on the
+    // crease fixture ended with 3 self-intersections against 0 (off: 0 to 0). The same test as the vertex keep: a surface that
+    // looks like the mesher's own, on the lattice it would use again.
+    if (keepThin) {
+        VoxelLattice lat;
+        if (voxelLattice(source.bounds(), resolution, 4, lat) && looksLikeRemeshResult(source, lat.cell)) keepThin = false;
+    }
     auto step = [&](float f) {
         if (!progress || progress(f)) return true;
         if (error) *error = "Voxel Remesh cancelled";

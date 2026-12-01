@@ -146,8 +146,9 @@ TEST(voxel_stable_grid_invariant_repeat_remesh_holds) {
         worstM = std::max(worstM, s.toFirst[size_t(i)].mean);
         worstGap = std::max(worstGap, s.against[size_t(i)].bottomGap - s.against[0].bottomGap);
     }
-    std::printf("    worst of passes 2..%d: mean %.4f, bottomGap growth %.3f voxels; last pass kept %.4f\n", kPasses, worstM, worstGap,
-                s.still.back().kept);
+    std::printf("    worst of passes 2..%d: mean %.4f, bottomGap growth %.3f voxels; last pass kept %.4f; self-intersections %zu -> %zu\n", kPasses,
+                worstM, worstGap, s.still.back().kept, size_t(crease::selfIntersections(s.pass[0])),
+                size_t(crease::selfIntersections(s.pass[kPasses - 1])));
     CHECK(s.pass[0].triangleCount() > 0);
     CHECK(worstM <= 0.01);   // (mean distance to pass 1, voxels; 0.068 before)
     CHECK(worstGap <= 0.35); // (crease bottom, voxels; 0.64 before)
