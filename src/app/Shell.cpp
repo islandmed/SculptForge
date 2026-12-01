@@ -983,7 +983,7 @@ void App::registerShellActions() {
                        for (const auto& [key, field] : {std::pair{"accent", &l.customColours.accent}, std::pair{"panel", &l.customColours.panel},
                                                         std::pair{"text", &l.customColours.text}}) {
                            if (!a.contains(key)) continue;
-                           if (!looks::parseHex(argString(a, key), *field)) return {false, std::string(key) + " must be a colour like #f0882e"};
+                           if (!looks::parseHex(argString(a, key), *field)) return {false, std::string(key) + " must be a colour like \"#f0882e\" (quote it in a script: 5e81ac alone reads as a number)"};
                        }
                        if (a.contains("match_omarchy")) l.matchOmarchy = argBool(a, "match_omarchy", false);
                        if (a.contains("phosphor")) l.amber = argString(a, "phosphor") == "amber";

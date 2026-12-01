@@ -66,7 +66,7 @@ ImVec4 rgba(ImU32 c, float alpha = -1.0f) {
 float uiScale() { return ImGui::GetFontSize() / 15.0f; }
 
 // A colour of the Classic look, or the current look's token.
-ImU32 lookColor(ImU32 classic, const ImVec4& token) { return theme::look.id == 0 ? classic : theme::u32(token); }
+ImU32 lookColor(ImU32 classic, const ImVec4& token) { return theme::classicGreys() ? classic : theme::u32(token); }
 
 // Hover and focus feedback (Ui.h). Items report where they are through the ImGui item hooks; DrawHover rings the
 // hovered and the keyboard-focused one at the end of the frame, in that item's window, on top of what it drew.

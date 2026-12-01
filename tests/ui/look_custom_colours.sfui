@@ -24,6 +24,13 @@ expect_value style_panel_bg == 1710886       # 0x1a1b26
 expect "Sculpt##menu.sculpt"
 expect "Clay##brush.clay"
 shot custom-forge
+# A colour that reads as a number unquoted (5e81ac is 5 x 10^81) is quoted in a script.
+run ui_look custom=true accent="5e81ac" panel="2e3440"
+wait 0.2
+expect_value style_accent == 6193580         # 0x5e81ac
+expect_value style_panel_bg == 3028032       # 0x2e3440
+run ui_look accent=4d9de0 panel=1a1b26
+wait 0.2
 
 # Classic with the Classic layout: the same colours, the untiled look.
 run ui_look look=classic layout=classic
@@ -32,6 +39,7 @@ expect_value look == 0
 expect_value shell_layout == 0
 expect_value style_accent == 5086688
 expect_value style_panel_bg == 1710886
+expect_value style_classic_greys == 0        # the Part list, check marks and rules follow the three colours too
 expect "Tool##palette.tool"
 shot custom-classic
 

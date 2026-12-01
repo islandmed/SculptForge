@@ -85,7 +85,7 @@ either layout. Click a swatch to pick; the shelves, buttons, borders and hovers 
 the text, and deletes and errors keep their red. If the text on the panel is below WCAG AA (4.5:1), or the accent
 is below 3:1 (it marks the current tool and the focus), a warning says so; it changes nothing, the choice is yours.
 **Reset colours** goes back to Neutral's three. The colours are saved with your preferences and kept while the
-option is off. The `ui_look` command takes `custom`, `accent`, `panel` and `text` (`#rrggbb`).
+option is off. The `ui_look` command takes `custom`, `accent`, `panel` and `text` (`#rrggbb`; quote it in a script, where `5e81ac` alone reads as a number).
 
 **Outlines** (Forge Terminal, Phosphor and Blueprint) sets the panels' borders: **Subtle** (the default: faint
 borders, and nothing lights up under the pointer), **Off** (no borders; the gaps alone separate the panels) or

@@ -218,6 +218,7 @@ void applyLook(const LookSettings& settings, std::string* status) {
                                                                                          : looks::LookId::Classic;
     look = LookStyle{};
     look.id = int(id);
+    look.custom = settings.custom;
     // (The hover rings follow Outlines in every look: Classic has no panel borders, but a calm hover all the same.)
     look.outlines = std::clamp(settings.outlines, 0, 2);
     look.outlineOpacity = std::clamp(settings.outlineOpacity, 0.0f, 1.0f);

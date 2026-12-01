@@ -38,7 +38,7 @@ namespace {
 
 // Theme tokens (docs/ui-design.md section 10): the Classic look's values, or the current look's tokens.
 ImU32 lookColor(ImU32 classic, const ImVec4& token, float alpha = 1.0f) {
-    return theme::look.id == 0 ? classic : theme::u32(token, alpha);
+    return theme::classicGreys() ? classic : theme::u32(token, alpha);
 }
 ImU32 kAccent() { return lookColor(IM_COL32(240, 136, 46, 255), theme::accent); }
 ImU32 kTileBg() { return lookColor(IM_COL32(42, 42, 46, 255), theme::tile); }

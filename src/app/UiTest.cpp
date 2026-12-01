@@ -1264,6 +1264,7 @@ double Demo::query(const std::string& name, bool& known) const {
         const looks::ContrastReport r = looks::checkContrast(app_.uiPrefs_.look.customColours);
         return app_.uiPrefs_.look.custom ? double(!r.textOk) + double(!r.accentOk) : 0.0;
     }
+    if (name == "style_classic_greys") return theme::classicGreys() ? 1.0 : 0.0; // Classic's fixed greys (the Part list well...) in use
     if (name == "style_panel_bg") return double(int(theme::panelBg.x * 255.0f + 0.5f) << 16 | int(theme::panelBg.y * 255.0f + 0.5f) << 8 | int(theme::panelBg.z * 255.0f + 0.5f)); // what the theme draws
     if (name == "style_accent") return double(int(theme::accent.x * 255.0f + 0.5f) << 16 | int(theme::accent.y * 255.0f + 0.5f) << 8 | int(theme::accent.z * 255.0f + 0.5f));
     if (name == "look_monochrome") return app_.uiPrefs_.look.scheme == "monochrome" ? 1.0 : 0.0; // Forge Terminal's grey-only colours
