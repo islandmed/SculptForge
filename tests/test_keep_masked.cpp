@@ -375,3 +375,49 @@ TEST(keep_masked_invariant_sparse_seam_244) {
             CHECK(s.offKept == 0);
         }
 }
+
+// gh#244 follow-up (@cheteron): a finely detailed mask at a low Resolution. The masked area's edge is several times
+// denser than the new polygons, so the strip fanned each new corner out to a dozen or more thin triangles. The cut's
+// edge is graded down to the mask's spacing too, so the seam stays even: bounded valence, few folds and thin triangles.
+TEST(keep_masked_invariant_fine_mask_seam_244) {
+    CommandRegistry reg;
+    for (bool invert : {false, true})
+        for (double res : {32.0, 64.0}) {
+            Document doc;
+            reg.execute(doc, "new_sphere", {{"subdivisions", 6.0}});
+            auto& mask = doc.mesh.ensureMask();
+            for (size_t v = 0; v < mask.size(); ++v) { // a wavy-edged cap and (not inverted) a ring of islands, on a mesh several times denser than a voxel
+                const glm::vec3 p = glm::normalize(doc.mesh.positions[v]);
+                const float phi = std::atan2(p.y, p.x), cap = p.z - (0.35f + 0.07f * std::sin(7.0f * phi) + 0.03f * std::sin(19.0f * phi));
+                const bool island = !invert && std::abs(p.z + 0.4f) < 0.2f && std::sin(9.0f * phi) > 0.93f;
+                const bool on = cap > 0.0f || island;
+                mask[v] = invert ? (on ? 0.0f : 1.0f) : (on ? 1.0f : 0.0f);
+            }
+            const Mesh source = doc.mesh;
+            const std::vector<uint8_t> keep = keepMaskedTriangles(source);
+            std::set<Bits> kept;
+            for (size_t t = 0; t < keep.size(); ++t)
+                if (keep[t])
+                    for (int c = 0; c < 3; ++c) kept.insert(bitsOf(source.positions[source.triangles[t][c]]));
+            const CommandResult r = reg.execute(doc, "remesh", {{"resolution", res}, {"keep_masked", true}});
+            CHECK(r.ok);
+            if (!r.ok) {
+                std::printf("  %s\n", r.message.c_str());
+                continue;
+            }
+            const SeamReport s = seamReport(source, keep, doc.mesh, 2.0f / float(res));
+            std::printf("  fine mask res %.0f%s: %zu -> %zu tris, covered %.4f, seam valence %zu, folds %zu, slivers %zu, kept exact %.4f, off kept %zu, closed %d\n",
+                        res, invert ? " inverted" : "", source.triangleCount(), doc.mesh.triangleCount(), s.covered, s.maxValence, s.folds,
+                        s.slivers, s.keptExact, s.offKept, int(s.closed));
+            CHECK(s.closed);
+            CHECK(keptAndClosed(doc.mesh, kept));
+            CHECK(s.covered >= 0.98);
+            // (before: valence 30-39, folds 55-258, slivers 108-279 at Resolution 32; the mask's edge is ragged at the
+            // voxel's scale, so a few thin triangles stay where the strip turns a corner)
+            CHECK(s.maxValence <= 18);
+            CHECK(s.folds <= 30);
+            CHECK(s.slivers <= 25);
+            CHECK(s.keptExact >= 0.999);
+            CHECK(s.offKept == 0);
+        }
+}

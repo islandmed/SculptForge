@@ -236,7 +236,7 @@ bool App::asyncStrokeAllowed() const {
     // Sculpt strokes of queued dabs only: Move, Tendril and the drag strokes work in strokeTo itself; painting,
     // masking and dynamic topology (which changes the layout the renderer packs for) stay in the frame loop.
     const bool recipe = strokeRecipe() != nullptr;
-    return interactiveStrokes_ && (predictiveStrokes() || backgroundDabs()) && strokeSculpt_ && !strokePaint_ && !strokeMask_ &&
+    return interactiveStrokes_ && (predictiveStrokes() || backgroundDabs()) && strokeSculpt_ && !strokePaint_ && !strokeMask_ && !strokeFaceGroup_ &&
            !doc_.sculptor.dyntopo.enabled && previewLod_ < 0 && !faceTakePlaying_ &&
            !doc_.mesh.micro && // (a micro level is sculpted and drawn by core/MicroSculpt and the MicroRenderer)
            (recipe || (strokeBrush_ != BrushType::Move && strokeBrush_ != BrushType::Tendril)) &&
@@ -504,6 +504,7 @@ void App::finishStrokeNow() {
     renderer_.setGhost(0, GhostStroke());
     ghostHeadValid_ = false;
     strokeMask_ = false;
+    strokeFaceGroup_ = false;
     maskClickPending_ = false;
     firstDabPending_ = false;
     // Preferences > Performance shows what the stroke cost (and Help > Record a performance trace writes it).
@@ -542,6 +543,7 @@ App::DabSettings App::dabSettings() const {
     st.smoothStrength = smoothStrength_;
     st.smoothKeepVolume = smoothKeepVolume_ != strokeAltSmooth_;
     st.smoothGroupBorders = smoothGroupBorders_;
+    st.accumulate = accumulate_;
     st.focal = focalShift_;
     st.maskStrength = maskStrength_;
     st.sprayScatter = sprayScatter_;
@@ -549,13 +551,15 @@ App::DabSettings App::dabSettings() const {
     st.pressureSize = pressureSizeOn();
     st.pressureStrength = pressureStrengthOn();
     st.invert = strokeInvert_;
-    st.frontFacesOnly = frontFacesOnly_;
+    st.frontFacesOnly = strokeMask_ ? uiPrefs_.maskPenFrontFaces : frontFacesOnly_; // (the Mask Pen has its own, on by default)
     st.connectedOnly = uiPrefs_.connectedOnly;
     st.viewFalloff = uiPrefs_.viewFalloff;
     st.contactFacing = uiPrefs_.contactFacing;
     st.facingAngle = uiPrefs_.facingAngle;
     st.autoMask = autoMask_;
     st.mask = strokeMask_;
+    st.faceGroup = strokeFaceGroup_;
+    st.faceGroupId = strokeFaceGroupId_;
     st.paint = strokePaint_;
     st.sculpt = strokeSculpt_;
     st.visible = doc_.activePartInfo().visible;

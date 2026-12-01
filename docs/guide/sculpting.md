@@ -265,6 +265,21 @@ VDM stamp, the Kelvinlet brushes or Paint yet. With a kind on, a stroke takes th
 so a very big brush can be a little slower. Cavity with **Invert** raises the ridges beside creases and so deepens them: on a light mesh the crease walls show their
 triangles as a fine sawtooth. Divide the Part once or twice first for clean edges.
 
+### Accumulate
+
+**Sculpt > Brush > Accumulate** is each brush's own switch for what a stroke does where it crosses itself or turns
+back. On, the default and how every brush has always worked, the stroke piles up: go over a spot twice and it is raised
+(or cut) about twice as much. Off, a point moves within one stroke at most as far as the strongest single dab moves
+it, so a loop, a crossing or a pass back over the same spot leaves what one dab would. Even a single
+pass is shallower, since its own dabs overlap, so raise **Intensity** to make up for it. Lift the pen and the next
+stroke starts over, so a second stroke still builds on the first.
+
+It is there for the brushes that build on the surface: **Draw**, **Clay**, **Inflate**, **Crease**, **Pinch** and
+**Sharp Crease**. The others have no such switch (the grab brushes follow the stroke, **Smooth** settles
+by itself, **Layer** already stops at one height, **Clay Block** builds its flat slab whole), and neither do custom brushes. The setting belongs to the brush: it
+is remembered per brush and **Save Brush Settings** keeps it. With dynamic topology or on a micro level the brush
+accumulates as before.
+
 ## Modifier keys while sculpting
 
 | Hold | Effect |
@@ -272,7 +287,7 @@ triangles as a fine sawtooth. Divide the Part once or twice first for clean edge
 | <kbd>Alt</kbd> | Inverts the brush for this stroke (see the table of brushes). For Move, Tendril, Elastic Tendril and KelvinGrab, which have nothing to invert, it moves the surface along the normal instead (below). |
 | <kbd>Shift</kbd> (before the stroke) | Smooths with the Smooth brush, whatever brush is active, at Smooth's own Intensity (or uses your [Shift brush](#shift-and-ctrl-brushes)). With the Paint brush active, <kbd>Shift</kbd> still smooths the shape. |
 | <kbd>Shift</kbd> (after the stroke started) | Draws a straight line from where you pressed <kbd>Shift</kbd>, snapped to 45 degree steps on screen. Let go of <kbd>Shift</kbd> to carry on freehand. |
-| <kbd>Ctrl</kbd> | Paints a mask instead of sculpting; <kbd>Ctrl</kbd>+<kbd>Alt</kbd> erases it. A <kbd>Ctrl</kbd>+click without dragging blurs the mask (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click sharpens it). See [Masking](masking.md). With a [Ctrl brush](#shift-and-ctrl-brushes) set, <kbd>Ctrl</kbd> on the model sculpts with it instead. |
+| <kbd>Ctrl</kbd> | Paints a mask instead of sculpting; <kbd>Ctrl</kbd>+<kbd>Alt</kbd> erases it. A <kbd>Ctrl</kbd>+click without dragging blurs the mask (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click sharpens it). The stroke masks only the side facing you (**Tool > Masking > Front faces only**, on by default). See [Masking](masking.md). With a [Ctrl brush](#shift-and-ctrl-brushes) set, <kbd>Ctrl</kbd> on the model sculpts with it instead. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> | Visibility gestures: isolate, hide and show face groups. See [Face Groups and visibility](face-groups.md). |
 
 ### Shift and Ctrl brushes
@@ -314,6 +329,11 @@ mid-sculpt is one right click away (see [Quick Remesh](geometry.md#quick-remesh)
 where the Quick Remesh keys are off (the Classic default). Hold
 <kbd>Space</kbd> and let go to close it again (it stays while the pointer is on it), or tap <kbd>Space</kbd> to
 keep it open until you click elsewhere or press <kbd>Esc</kbd>. Clicking a tile opens its picker.
+
+Under the tiles a row of three view switches: **X-Ray** (see through the other Parts to the active one, as in
+[Parts](parts.md)), **Cursor** (the brush ring lies on the model under the pointer, turned to the surface; off, it is a
+flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
+**Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or
@@ -466,7 +486,7 @@ the **Stroke** tile on the left shelf. The top row holds the stroke types, then 
 |---|---|---|
 | **Add** / **Sub** | Brushes add to or subtract from the surface (the same switch as Add / Sub on the top shelf). | <kbd>Alt</kbd> (<kbd>Ctrl</kbd> in the Blender and Maya styles) |
 | **Smooth** | Strokes smooth. | <kbd>Shift</kbd> |
-| **Mask** | Strokes paint the mask (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
+| **Mask** | Strokes paint the mask on the side facing you (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
 | **Select** | Strokes draw the selection (hide) shape. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> |
 
 The keys are the ones your input style (**Edit > Preferences > Input > Style**) uses; each tile's corner shows them.
@@ -973,7 +993,11 @@ isn't centred on the origin, such as a button on a jacket or a wheel on a car. T
 worked out again when you switch Parts or after an edit. Local also follows the Part's turn: when you rotate the
 whole Part (the Gizmo or `transform`, nothing masked), its mirror planes and radial axis turn with it, so a turned head
 still mirrors onto the right feature. **Reset local axes** (under **Local**) puts the planes back on the world's X, Y and
-Z, as one undo step. The turn is kept while the project is open.
+Z, as one undo step. Projects save the turn with each Part. For a head that is already turned when it reaches you (imported,
+or saved by an older version), set the planes yourself: in the Gizmo panel leave the orientation on **World**, Alt+drag a rotate ring
+until the gizmo's axes line up with the head (the gizmo turns, the model stays; add Shift to snap to 15 degrees, the quick
+exact way for a head turned by a round number), then click **Set local axes from gizmo** (under **Local**). It is one undo
+step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo to that spot's surface, not to the head.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

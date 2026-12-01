@@ -91,6 +91,27 @@ TEST(shell_scales_with_the_ui) {
     CHECK(rectIs(g.canvas, 192, 220, 2288, 1544));
 }
 
+TEST(shell_tab_over_a_shelf_hides_that_shelf_only) {
+    const ShellGeometry all = computeShell(standardLayout(), 1600, 960, 1.0f);
+    UiLayout l = standardLayout();
+    l.shelvesHidden = 1; // the top shelf
+    ShellGeometry g = computeShell(l, 1600, 960, 1.0f);
+    CHECK(g.shelves && g.topShelf.h == 0.0f);
+    CHECK(g.leftShelf.w == all.leftShelf.w && g.rightShelf.w == all.rightShelf.w && g.bottomShelf.h == all.bottomShelf.h);
+    CHECK(g.rightTray.w == all.rightTray.w); // the trays stay
+    CHECK(g.canvas.h > all.canvas.h);
+    l.shelvesHidden = 1 | 2 | 4 | 8;
+    g = computeShell(l, 1600, 960, 1.0f);
+    CHECK(g.topShelf.h == 0.0f && g.leftShelf.w == 0.0f && g.rightShelf.w == 0.0f && g.bottomShelf.h == 0.0f);
+    l.customize = true; // Customize Shelves shows every shelf
+    CHECK(computeShell(l, 1600, 960, 1.0f).topShelf.h > 0.0f);
+    l.customize = false;
+    l.shelvesHidden = 2 | 8; // saved with the layout
+    UiLayout back;
+    std::string err;
+    CHECK(fromJson(toJson(l), back, err) && back.shelvesHidden == (2 | 8));
+}
+
 TEST(shell_hidden_shelves_console_and_trays) {
     UiLayout l = standardLayout();
     l.shelvesVisible = false; // Tab
@@ -212,7 +233,8 @@ TEST(shell_right_shelf_view_toggles) {
         CHECK(rotate != l.rightShelf.end() && rotate + 3 < l.rightShelf.end() && *(rotate + 1) == "view.turntable" &&
               *(rotate + 2) == "view.ortho" && *(rotate + 3) == "view.floor_grid");
         const auto paint = std::find(l.rightShelf.begin(), l.rightShelf.end(), "view.vertexpaint");
-        CHECK(paint != l.rightShelf.end() && paint + 1 != l.rightShelf.end() && *(paint + 1) == "view.flat_shading");
+        CHECK(paint != l.rightShelf.end() && paint + 1 != l.rightShelf.end() && *(paint + 1) == "view.micro" &&
+              *(paint + 2) == "view.flat_shading");
     }
     Json old = toJson(standardLayout());
     old.set("version", 4.0);
@@ -221,7 +243,7 @@ TEST(shell_right_shelf_view_toggles) {
     std::string err;
     CHECK(fromJson(old, back, err));
     const std::vector<std::string> want = {"edit.undo", "widget.nav.rotate", "view.turntable", "view.ortho", "view.floor_grid",
-                                           "sep", "view.vertexpaint", "view.flat_shading"};
+                                           "sep", "view.vertexpaint", "view.micro", "view.flat_shading"};
     CHECK(back.rightShelf == want);
     // Without the neighbours (moved or taken out), nothing is added; a current layout stays as it is.
     old.set("rightShelf", shelfJson({"view.frame"}));
