@@ -121,12 +121,13 @@ CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const s
 // cut leaves get a face group of their own. One undo step; the result is a plain mesh (a Tube Part's own tube is baked).
 // Exact only (no voxel remesh): `error` / the message say when it can't (a curve, subdivision levels, a micro level or sculpt
 // layers on the Part, a Part that isn't closed, a stroke that crosses itself, or an empty result), and the Part is left as it was. The Part's mask, hidden faces and creases don't carry over (a boolean makes a plain mesh).
-// Subtract runs the exact boolean over every triangle of the Part on the main thread (a quad sphere on the PC: 100k triangles
-// 40 ms, 1M 330 ms, 5M 7 s and 2.2 GB), so a Part above kTubeSubtractMaxTriangles is refused (with the reason), and the live
-// preview (another thread, but its copy and upload are the frame's) stops above kTubeCarvePreviewTriangles: the pen's trail
-// shows instead and the cut lands on release.
-constexpr size_t kTubeSubtractMaxTriangles = 1200000;
-constexpr size_t kTubeCarvePreviewTriangles = 250000;
+// Subtract runs the exact boolean over every triangle of the Part, on the main thread at release (a quad sphere on the PC:
+// 100k triangles 27 ms, 250k 160 ms, 480k 360 ms, 1M 0.8 s, 5M 7 s and 2.2 GB), so a Part above kTubeSubtractMaxTriangles is
+// refused (with the reason: a floor laptop is slower than the PC, and a release stays well under a second). The live preview
+// runs on another thread, one cut at a time (18 ms at 100k, 160 ms at 250k), so above kTubeCarvePreviewTriangles the pen's
+// trail shows and the cut lands on release (the nightly tube bench in tests/test_tube.cpp has the numbers).
+constexpr size_t kTubeSubtractMaxTriangles = 600000;
+constexpr size_t kTubeCarvePreviewTriangles = 100000;
 bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error);
 CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited = nullptr);
 // True when `mesh` is still the tube its Mesh::tube sweeps (not moved, sculpted or otherwise changed since): a

@@ -1691,7 +1691,7 @@ TEST(nightly_tube_subtract_bench) {
         }
         return double(kb) / 1024.0;
     };
-    for (int res : {91, 289, 646}) { // 6 * 2 * res^2 triangles: ~100k, ~1M, ~5M
+    for (int res : {91, 144, 200, 223, 646}) { // 6 * 2 * res^2 triangles: ~100k, ~250k, ~480k, ~600k (the release cap), ~5M (refused)
         Document doc;
         doc.mesh = makeQuadSphere(res, 2.0f);
         const size_t tris = doc.mesh.triangleCount();
@@ -1711,14 +1711,14 @@ TEST(nightly_tube_subtract_bench) {
         const auto t2 = std::chrono::steady_clock::now();
         const CommandResult r = tubeSubtract(doc, s);
         std::printf(", release %.0f ms (%s), peak RSS %.0f MB\n", ms(t2), r.ok ? "ok" : r.message.c_str(), peakMb());
-        CHECK(ok && r.ok);
+        CHECK(ok == r.ok && ok == (tris <= kTubeSubtractMaxTriangles)); // (above the budget both refuse)
     }
 }
 
 TEST(tube_subtract_refuses_a_part_over_the_triangle_budget_and_says_so_first) {
     Document doc;
     CommandRegistry reg;
-    doc.mesh = makeQuadSphere(320, 2.0f); // 1.23M triangles: over kTubeSubtractMaxTriangles
+    doc.mesh = makeQuadSphere(240, 2.0f); // 691k triangles: over kTubeSubtractMaxTriangles
     CHECK(doc.mesh.triangleCount() > kTubeSubtractMaxTriangles);
     const size_t tris = doc.mesh.triangleCount();
     const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.5,1,0 0.5,1,0")}, {"radius", 0.1}, {"subtract", true}});

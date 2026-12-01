@@ -885,9 +885,9 @@ bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& s
         return false;
     }
     if (target.triangleCount() > kTubeSubtractMaxTriangles) {
-        error = "Tube Subtract can't cut here: this Part has " + std::to_string(target.triangleCount()) +
-                " triangles, more than the " + std::to_string(kTubeSubtractMaxTriangles / 1000) +
-                "k it carves without stalling the window. Draw the tube as a new Part and use the Parts list's Subtract, or reduce the Part first";
+        const auto millions = [](size_t n) { char t[32]; std::snprintf(t, sizeof t, "%.2f", double(n) / 1e6); return std::string(t); };
+        error = "Tube Subtract can't cut here: this Part has " + millions(target.triangleCount()) + " million triangles, more than the " +
+                millions(kTubeSubtractMaxTriangles) + " million it carves without stalling the window. Draw the tube as a new Part and use the Parts list's Subtract, or reduce the Part first";
         return false;
     }
     // The tube in the Part's own space (the Part may be moved, turned or scaled in the scene).

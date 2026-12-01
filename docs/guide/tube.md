@@ -205,12 +205,12 @@ subdivision levels or a micro level can't take a merged tube; draw a new Part an
 **Result > Subtract** cuts instead of adding: each stroke is subtracted from the active Part with the same exact
 Boolean the [Parts](parts.md) list uses. A tube lying on the surface cuts a groove as deep as its radius (with Snap to
 surfaces on, Subtract puts the tube's axis on the surface, so the depth is the radius you see in the cursor); one that
-runs through the Part cuts a channel. The view shows the cut while you draw (on a Part of up to 250,000 triangles; a denser one shows the pen's
+runs through the Part cuts a channel. The view shows the cut while you draw (on a Part of up to 100,000 triangles; a denser one shows the pen's
 trail and cuts when you let go), and one undo step takes it back. The faces the cut leaves get a face group of their
 own, so you can select, mask or smooth just the groove.
 
 The result is a plain mesh: the Part's mask, hidden faces and creases don't carry over, and a Part with subdivision
-levels, a micro level or sculpt layers, or more than 1.2 million triangles, can't be carved (draw a new Part and use
+levels, a micro level or sculpt layers, or more than 600,000 triangles, can't be carved (draw a new Part and use
 the Parts list's Subtract instead). The cut is exact, so the Part must be closed and the stroke must not cross itself; otherwise nothing changes and the status line says why (close the
 Part's holes first, or draw the tube as a new Part).
 
