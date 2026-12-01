@@ -1,0 +1,32 @@
+# Relax Surface (a member's ask): the Brush tray's Store shape for Relax / Snap to stored shape, and the Relax step's Keep shape /
+# Stored shape in Tool > Reshape > Stack. CMake runs it at 1440 and 2880 px wide; the words must fit and the controls work.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+action brush.relaxsurface
+expect_value brush_type == 23
+click "Brush##palette.brush"
+expect "Store shape for Relax##relax_store"
+expect_value relax_shape_stored == 0
+shot brush-tray
+click "Store shape for Relax##relax_store"
+expect_value relax_shape_stored == 1
+expect_value relax_stored == 1
+click "Snap to stored shape##relax_stored"
+expect_value relax_stored == 0
+click "Snap to stored shape##relax_stored"
+expect_value relax_stored == 1
+shot brush-tray-stored
+click "Delete stored shape##relax_delete"
+expect_value relax_shape_stored == 0
+click "Brush##palette.brush"
+
+click "Reshape##tool.deformation"
+click "##deform_stack_add"
+click "Stack/Relax##deform_add_Relax"
+expect "Keep shape##deform_step_keepshape"
+shot relax-step
+click "Keep shape##deform_step_keepshape"
+click "Store shape for Relax##deform_relax_store"
+expect_value relax_shape_stored == 1
+click "Stored shape##deform_step_stored"
+shot relax-step-stored
