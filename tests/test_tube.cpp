@@ -441,6 +441,10 @@ TEST(tube_invariant_square_corner_radius_rounds_the_corners_only) {
         CHECK(reach <= apex + 1e-4f && reach > apex - 0.1f * rr - 1e-4f);
         CHECK(c >= 1.0f || reach < R * 1.4142f - 0.05f * rr);
         CHECK(arc >= 4 && flat >= 4);
+        int ringArc = 0; // one ring (x = 1): each of the four corners has several segments, so it does not look faceted
+        for (const vec3& v : middle(m))
+            if (std::abs(v.x - 1.0f) < 1e-4f && std::abs(v.y) > centre + 1e-5f && std::abs(v.z) > centre + 1e-5f) ++ringArc;
+        CHECK(ringArc >= 4 * 5);
         CHECK(signedVolume(m) < sharp); // trimmed corners hold less
         if (c >= 1.0f) { // corner 1: a circle (every vertex on the circle of radius R)
             for (const vec3& v : middle(m)) CHECK(std::abs(std::hypot(v.y, v.z) - R) < 1e-4f);

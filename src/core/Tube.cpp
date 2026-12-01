@@ -249,9 +249,11 @@ struct Builder {
         auto multiple = [&](int n) { return profile == Profile::Round ? n : (n + step - 1) / step * step; };
         float rmax = 0.0f;
         for (const TubeSample& s : line) rmax = std::max(rmax, s.radius);
-        const int leastBody = profile == Profile::Ribbon ? 12 : profile == Profile::Square && pp.corner > 0.0f ? 24 : 6;
+        const int leastBody = profile == Profile::Ribbon ? 12 : 6;
         int fixedSides = std::clamp(int(std::lround(perimeter * rmax / edge)), leastBody, kMaxSides);
         fixedSides = profile == Profile::Round ? fixedSides + (fixedSides & 1) : multiple(fixedSides);
+        if (profile == Profile::Square && pp.corner > 0.0f) // (at least 4 segments round each corner, up to kMaxSides)
+            fixedSides = std::max(fixedSides, multiple(std::min(int(std::ceil(8.0f * perimeter / (kPi * pp.corner))), 96)));
         auto sidesFor = [&](float radius, int least) {
             if (radius <= 0.0f) return 1;
             return uniform ? multiple(std::clamp(int(std::lround(perimeter * radius / edge)), least, kMaxSides)) : fixedSides;

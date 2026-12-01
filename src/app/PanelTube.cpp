@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
 
 namespace sf {
 
@@ -456,37 +457,46 @@ void App::drawTubeShapeControls(float full) {
     // A slider sets new tubes and, with a Tube Part active, previews on it while held: one undo step when let go.
     const bool active = tubeActive();
     const TubeShape& shown = active ? doc_.mesh.tube : tubeLook_;
+    // While a slider is held the active tube is re-swept coarsely with `apply`; letting go puts the tube back, and the
+    // command makes it one undo step.
+    const auto preview = [&](auto&& apply) {
+        if (!active || !(tubeLookEditing_ || tubeMatchesMesh(doc_.mesh))) return;
+        if (!tubeLookEditing_) {
+            tubeLookBefore_ = doc_.mesh;
+            tubeLookEditing_ = true;
+        }
+        TubeShape s = doc_.mesh.tube;
+        apply(s);
+        if (tubeValidate(s).empty()) {
+            Mesh m = tubeMesh(s, kTubePreviewTriangles);
+            if (m.triangleCount() > 0) {
+                doc_.mesh = std::move(m);
+                doc_.mesh.topologyDirty = true;
+                doc_.bvhDirty = true;
+            }
+        }
+    };
+    const auto endPreview = [&]() -> std::optional<TubeShape> { // the shape the preview showed, the tube put back as it was
+        if (!tubeLookEditing_) return std::nullopt;
+        TubeShape shownShape = doc_.mesh.tube;
+        doc_.mesh = std::move(tubeLookBefore_);
+        tubeLookBefore_ = {};
+        tubeLookEditing_ = false;
+        doc_.mesh.topologyDirty = true;
+        doc_.bvhDirty = true;
+        return shownShape;
+    };
     const auto slider = [&](const char* id, float TubeShape::*field, float lo, float hi, const char* format,
                             const char* arg, const char* title, const char* help) {
         float v = shown.*field;
         ImGui::SetNextItemWidth(full);
         if (ui::SliderInside(id, &v, lo, hi, tr(format))) {
             tubeLook_.*field = v;
-            if (active && (tubeLookEditing_ || tubeMatchesMesh(doc_.mesh))) {
-                if (!tubeLookEditing_) {
-                    tubeLookBefore_ = doc_.mesh;
-                    tubeLookEditing_ = true;
-                }
-                TubeShape s = doc_.mesh.tube;
-                s.*field = v;
-                if (tubeValidate(s).empty()) {
-                    Mesh m = tubeMesh(s, kTubePreviewTriangles);
-                    if (m.triangleCount() > 0) {
-                        doc_.mesh = std::move(m);
-                        doc_.mesh.topologyDirty = true;
-                        doc_.bvhDirty = true;
-                    }
-                }
-            }
+            preview([&](TubeShape& s) { s.*field = v; });
         }
-        if (ImGui::IsItemDeactivated() && tubeLookEditing_) {
-            const float value = doc_.mesh.tube.*field;
-            doc_.mesh = std::move(tubeLookBefore_);
-            tubeLookBefore_ = {};
-            tubeLookEditing_ = false;
-            doc_.mesh.topologyDirty = true;
-            doc_.bvhDirty = true;
-            if (value != doc_.mesh.tube.*field) runCommand("tube_set", {{arg, double(value)}});
+        if (ImGui::IsItemDeactivated()) {
+            if (const std::optional<TubeShape> was = endPreview(); was && (*was).*field != doc_.mesh.tube.*field)
+                runCommand("tube_set", {{arg, double((*was).*field)}});
         }
         ui::HelpText(title, nullptr, help, kTubePath);
     };
@@ -502,10 +512,12 @@ void App::drawTubeShapeControls(float full) {
         if (ui::SliderInside("##tubestar", &n, 3.0f, float(kTubeMaxStarPoints), tr("Star points %.0f"))) {
             tubeStarEdit_ = std::round(n);
             tubeLook_.starPoints = int(tubeStarEdit_);
+            preview([&](TubeShape& t) { t.starPoints = int(tubeStarEdit_); });
         }
         if (ImGui::IsItemDeactivated() && tubeStarEdit_ > 0.0f) {
-            if (active && int(tubeStarEdit_) != doc_.mesh.tube.starPoints)
-                runCommand("tube_set", {{"star_points", double(tubeStarEdit_)}});
+            const std::optional<TubeShape> was = endPreview(); // (none: the tube was edited since it was drawn; the command re-sweeps it)
+            const int points = was ? was->starPoints : int(tubeStarEdit_);
+            if (active && points != doc_.mesh.tube.starPoints) runCommand("tube_set", {{"star_points", double(points)}});
             tubeStarEdit_ = -1.0f;
         }
         ui::HelpText("Star points", nullptr, "How many points the star has.", kTubePath);
