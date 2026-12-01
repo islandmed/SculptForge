@@ -2817,10 +2817,11 @@ private:
     void drawGameExportContents();
     void drawVisibilitySection();
     // Tool > Selection Sets (PanelSelectionSets.cpp).
-    void drawSelectionSetsSection();
+    void drawSelectionSetsSection(bool masksOnly = false); // masksOnly: Masking > Stored Masks
     char setNameBuffer_[64] = "Set 1";
     uint32_t setChannels_ = 1 | 2 | 8; // kSetMask | kSetFace groups | kSetVisibility (core/SelectionSets.h)
     std::string selectedSet_, combineWith_;
+    std::vector<std::string> setPicks_; // the list's picks (Ctrl/Shift+click), selectedSet_ among them
     int setMode_ = 0; // Replace, Union, Intersect, Subtract
     float morphAmount_ = 1.0f;
     bool renamingSet_ = false;

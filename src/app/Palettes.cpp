@@ -1204,6 +1204,10 @@ void App::drawPalette_Tool() {
         tray::Section section;
         drawMorphSection();
     }
+    if (subpalette("tool.stored_masks", "Stored Masks")) {
+        tray::Section section;
+        drawSelectionSetsSection(true);
+    }
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (or while a Scatter is still live). Last,
     // so the rows above sit in the same place in both looks.
     if ((newerMenuRows() || scatterRevision_) && subpalette("tool.scatter", "Scatter")) {

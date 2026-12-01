@@ -516,7 +516,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     if (starts("Tool > Geometry") || starts("Tool > Remesh")) return "geometry.md";
     if (starts("Tool > Masking")) return "masking.md";
     if (starts("Tool > Face Groups") || starts("Tool > Face groups") || starts("Tool > Visibility")) return "face-groups.md";
-    if (starts("Tool > Selection Sets")) return "selection-sets.md";
+    if (starts("Tool > Selection Sets") || starts("Tool > Stored Masks")) return "selection-sets.md";
     if (starts("Tool > Export")) return "exporting.md";
     if (starts("Tool > Reshape")) return "sculpting.md";
     if (starts("Tool > Viewport Look")) return "interface.md";
