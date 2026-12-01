@@ -8,6 +8,7 @@
 #include "core/Projection.h"
 #include "core/QRemesh.h"
 #include "core/TextureTransfer.h"
+#include "core/UvTransfer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,6 +67,7 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
             std::snprintf(s, sizeof s, "; mirrored across %c", axis);
         sym = s;
     }
+    if (st.fusedPieces) sym += "; fused " + std::to_string(st.fusedPieces) + " overlapping pieces into one surface first";
     if (st.guides) sym += "; followed " + std::to_string(st.guides) + (st.guides == 1 ? " guide" : " guides");
     if (st.guidesSkipped)
         sym += "; " + std::to_string(st.guidesSkipped) + (st.guidesSkipped == 1 ? " guide is" : " guides are") +
@@ -118,6 +120,9 @@ void registerRetopoCommands(CommandRegistry& reg) {
               {"curves_strength", T::Number, "Guide Strength 0-100: how far around each guide the edge flow follows "
                                              "it (0 = just the loop on the curve, 100 = about six quads to each side). "
                                              "Default 50.", false},
+              {"fuse_overlapping", T::Bool, "Fuse Overlapping Pieces: pieces that cross or sit inside one another (a "
+                                            "kitbash) first become one closed surface, so the quads have no faces "
+                                            "inside. Default false.", false},
               {"keep_masked", T::Bool, "Keep masked: masked areas keep their triangles exactly as a fixed piece; the "
                                        "rest is remeshed and joined to them watertight. Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
@@ -138,6 +143,7 @@ void registerRetopoCommands(CommandRegistry& reg) {
                  o.keepGroups = argBool(a, "keep_groups", false);
                  o.detectEdges = argBool(a, "detect_edges", true);
                  o.useVertexPaint = argBool(a, "use_vertexpaint", false);
+                 o.fuseOverlapping = argBool(a, "fuse_overlapping", false);
                  o.symmetryAxis = symmetryAxisArg(argString(a, "symmetry"));
                  if (a.contains("symmetry_center")) {
                      o.symmetryAuto = false;
@@ -156,7 +162,8 @@ void registerRetopoCommands(CommandRegistry& reg) {
                      if (!stitchKeptTriangles(doc.mesh, keep, out, stitched, err, &keepNote)) return {false, "Quad Remesh (Keep masked): " + err};
                      out = std::move(stitched);
                  } else if (!qremesh(doc.mesh, o, out, err, {}, &st)) return {false, err};
-                 const std::string texture = carryTextureNote(doc.mesh, out, argBool(a, "keep_texture", true));
+                 const bool keepTexture = argBool(a, "keep_texture", true);
+                 const std::string texture = carryTextureNote(doc.mesh, out, keepTexture) + carryUvsNote(doc.mesh, out, keepTexture);
                  return {true, applyQRemesh(doc, std::move(out), argBool(a, "keep_original", false), st) + texture +
                                    (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};
              }});

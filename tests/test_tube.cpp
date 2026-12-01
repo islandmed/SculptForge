@@ -7,11 +7,13 @@
 
 #include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/EdgeSelect.h"
 #include "core/MeshTransform.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/SurfaceQuery.h"
 #include "core/Tube.h"
+#include "core/UndoBatch.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -1417,4 +1419,165 @@ TEST(tube_invariant_straight_sweep_hugs_the_polyline_and_point_edits_keep_the_cu
             CHECK(off <= 1.05f * rmaxE);
         }
     }
+}
+
+// Curve from edges (member request: curves as their own objects). A dense curved mesh: the quad sphere of radius 1.
+namespace {
+
+// An edge of the active Part whose two ends both pass `on` (e.g. lie on the equator).
+uint32_t edgeWhere(Document& doc, bool (*on)(const vec3&)) {
+    const EdgeTopology& topo = doc.edgeSelection.sync(doc.mesh);
+    for (uint32_t e = 0; e < topo.edgeCount(); ++e)
+        if (on(doc.mesh.positions[topo.ends[e].x]) && on(doc.mesh.positions[topo.ends[e].y])) return e;
+    return kNoEdge;
+}
+bool onEquator(const vec3& p) { return std::abs(p.y) < 1e-5f; }
+bool onMeridian(const vec3& p) { return std::abs(p.x) < 1e-5f; }
+
+// The largest turn between neighbouring tangents of a centre line, in degrees (the join of a loop included when `loop`).
+float largestTurn(const std::vector<TubeSample>& line, bool loop) {
+    float worst = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i)
+        worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(line[i - 1].tangent, line[i].tangent), -1.0f, 1.0f))));
+    if (loop) worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(line.back().tangent, line.front().tangent), -1.0f, 1.0f))));
+    return worst;
+}
+
+} // namespace
+
+TEST(curve_from_edges_invariant_equator_loop_is_a_closed_smooth_curve_on_the_vertices) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(24, 2.0f));
+    const uint32_t e = edgeWhere(doc, onEquator);
+    CHECK(e != kNoEdge);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("loop")}, {"edge", double(e)}}).ok);
+    const size_t loopEdges = doc.edgeSelection.count;
+    CHECK(loopEdges >= 48);
+    const CommandResult r = reg.execute(doc, "curve_from_edges");
+    CHECK(r.ok && r.message.find("(a loop)") != std::string::npos);
+    // One Curve Part, made active; its points are the loop's vertices (on the sphere, on the equator), closed.
+    CHECK(doc.partCount() == 2 && doc.activePart == 1);
+    const TubeShape& s = doc.mesh.tube;
+    CHECK(s.curve && !s.straight && s.points.size() == loopEdges + 1);
+    CHECK(s.points.front().position == s.points.back().position);
+    for (const TubePoint& p : s.points) CHECK(std::abs(p.position.y) < 1e-5f && std::abs(glm::length(p.position) - 1.0f) < 1e-4f);
+    float edgeLen = 0.0f;
+    for (size_t i = 1; i < s.points.size(); ++i) edgeLen += glm::distance(s.points[i - 1].position, s.points[i].position);
+    edgeLen /= float(s.points.size() - 1);
+    CHECK(std::abs(s.points[0].radius - 0.5f * edgeLen) < 1e-3f * edgeLen); // half the average edge length
+    // The smooth curve hugs the circle and turns evenly, through the join too (no kink where the loop closes).
+    const std::vector<TubeSample> line = tubeCenterline(s, 0.25f * edgeLen);
+    for (const TubeSample& t : line) CHECK(std::abs(glm::length(t.position) - 1.0f) < 0.002f && std::abs(t.position.y) < 1e-5f);
+    CHECK(largestTurn(line, true) < 12.0f);
+    // Tube from curve: a tube round the equator, every vertex its radius from the circle.
+    CHECK(reg.execute(doc, "tube_from_curve").ok && !doc.mesh.tube.curve);
+    for (const vec3& p : doc.mesh.positions) {
+        const float ring = glm::length(glm::vec2(p.x, p.z));
+        if (glm::distance(p, s.points[0].position) < 2.0f * s.points[0].radius) continue; // (the two round caps meet inside each other there)
+        CHECK(std::abs(glm::length(glm::vec2(ring - 1.0f, p.y)) - s.points[0].radius) < 0.15f * s.points[0].radius + 0.002f);
+    }
+    // Undo: the tube is a curve again; once more, the curve is gone and the sphere is active again.
+    CHECK(undoStepOrBatch(doc) && doc.mesh.tube.curve);
+    CHECK(undoStepOrBatch(doc) && doc.partCount() == 1 && doc.activePart == 0 && doc.mesh.tube.empty());
+}
+
+TEST(curve_from_edges_separate_lines_branches_and_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(24, 2.0f));
+    const uint32_t eq = edgeWhere(doc, onEquator), mer = edgeWhere(doc, onMeridian);
+    CHECK(eq != kNoEdge && mer != kNoEdge);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("loop")}, {"edge", double(eq)}}).ok);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("loop")}, {"edge", double(mer)}, {"add", true}}).ok);
+    // Two loops crossing twice: four lines between the two crossings, every selected edge in exactly one.
+    const std::vector<EdgeChain> chains = edgeChains(*doc.edgeSelection.topo, doc.edgeSelection.selected);
+    CHECK(chains.size() == 4);
+    size_t edges = 0;
+    for (const EdgeChain& c : chains) {
+        CHECK(!c.closed && c.vertices.size() >= 2);
+        edges += c.vertices.size() - 1;
+        CHECK(std::abs(doc.mesh.positions[c.vertices.front()].y) < 1e-5f && std::abs(doc.mesh.positions[c.vertices.front()].x) < 1e-5f);
+    }
+    CHECK(edges == doc.edgeSelection.count);
+    CHECK(reg.execute(doc, "curve_from_edges", {{"radius", 0.02}, {"straight", true}}).ok);
+    CHECK(doc.partCount() == 5);
+    for (int i = 1; i < 5; ++i) {
+        const TubeShape& t = doc.partMesh(i).tube;
+        CHECK(t.curve && t.straight && t.points.front().radius == 0.02f);
+    }
+    CHECK(doc.activePart == 0); // (several: the sphere stays active, and its history has them)
+    // All four go with one undo, and come back with one redo.
+    CHECK(undoStepOrBatch(doc) && doc.partCount() == 1);
+    CHECK(redoStepOrBatch(doc) && doc.partCount() == 5);
+}
+
+TEST(curve_from_edges_refusals_and_a_moved_part) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(16, 2.0f));
+    CHECK(!reg.execute(doc, "curve_from_edges").ok); // nothing selected
+    const uint32_t e = edgeWhere(doc, onEquator);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("edge")}, {"edge", double(e)}}).ok);
+    CHECK(!reg.execute(doc, "curve_from_edges", {{"radius", std::nan("")}}).ok);
+    // A placed (linked) Part: the curve lies where the edges are seen, in the scene.
+    doc.parts[0].transform = glm::translate(glm::mat4(1.0f), vec3(5, 0, 0));
+    const vec3 a = doc.mesh.positions[doc.edgeSelection.topo->ends[e].x];
+    CHECK(reg.execute(doc, "curve_from_edges").ok && doc.partCount() == 2);
+    const TubeShape& s = doc.mesh.tube;
+    CHECK(s.points.size() == 2 && !(s.points.front().position.x < 4.0f));
+    CHECK(glm::distance(s.points.front().position, a + vec3(5, 0, 0)) < 1e-5f || glm::distance(s.points.back().position, a + vec3(5, 0, 0)) < 1e-5f);
+    // Above the base level: refused (edges live on Level 1).
+    doc.selectPart(0);
+    CHECK(reg.execute(doc, "subdiv_divide").ok);
+    CHECK(!reg.execute(doc, "curve_from_edges").ok);
+}
+
+TEST(tube_fit_invariant_few_points_within_tolerance) {
+    // A dense polyline round a circle of radius 1 (96 points, closed) and an open S.
+    std::vector<TubePoint> circle;
+    for (int i = 0; i <= 96; ++i) {
+        const float a = 2.0f * 3.14159265f * float(i % 96) / 96.0f;
+        circle.push_back({vec3(std::cos(a), 0, std::sin(a)), 0.03f});
+    }
+    std::vector<TubePoint> wave;
+    for (int i = 0; i <= 200; ++i) wave.push_back({vec3(float(i) * 0.02f, 0.5f * std::sin(float(i) * 0.05f), 0), 0.03f});
+    for (const std::vector<TubePoint>* in : {&circle, &wave}) {
+        const float tol = 0.01f;
+        const std::vector<TubePoint> fit = tubeFit(*in, true, tol);
+        CHECK(fit.size() >= 3 && fit.size() < in->size() / 4);
+        CHECK(fit.front().position == in->front().position && fit.back().position == in->back().position); // the ends stay
+        // Every point of the polyline lies within the tolerance of the fitted smooth curve (a little slack: sampling).
+        TubeShape s;
+        s.points = fit;
+        const std::vector<TubeSample> line = tubeCenterline(s, 0.005f);
+        float worst = 0.0f;
+        for (const TubePoint& p : *in) {
+            float d = 1e30f;
+            for (size_t i = 1; i < line.size(); ++i) {
+                const vec3 ab = line[i].position - line[i - 1].position;
+                const float u = std::clamp(glm::dot(p.position - line[i - 1].position, ab) / std::max(glm::dot(ab, ab), 1e-20f), 0.0f, 1.0f);
+                d = std::min(d, glm::distance(p.position, line[i - 1].position + u * ab));
+            }
+            worst = std::max(worst, d);
+        }
+        CHECK(worst < 1.2f * tol);
+        if (in == &circle) CHECK(largestTurn(line, true) < 15.0f); // still a smooth loop
+    }
+    // A tighter tolerance keeps more points; a straight line needs only its ends.
+    CHECK(tubeFit(wave, true, 0.001f).size() > tubeFit(wave, true, 0.01f).size());
+    std::vector<TubePoint> straight;
+    for (int i = 0; i < 10; ++i) straight.push_back({vec3(float(i), 0, 0), 0.1f});
+    CHECK(tubeFit(straight, true, 0.01f).size() == 2);
+    // The command: one undo step, a polyline becomes smooth; a bad tolerance is refused.
+    Document doc;
+    CommandRegistry reg;
+    std::string pts;
+    for (const TubePoint& p : wave) pts += std::to_string(p.position.x) + "," + std::to_string(p.position.y) + ",0 ";
+    CHECK(reg.execute(doc, "tube_new", {{"points", pts}, {"radius", 0.03}, {"curve", true}, {"straight", true}}).ok);
+    doc.selectPart(1);
+    CHECK(!reg.execute(doc, "tube_fit", {{"tolerance", 0.0}}).ok);
+    const CommandResult r = reg.execute(doc, "tube_fit");
+    CHECK(r.ok && !doc.mesh.tube.straight && doc.mesh.tube.points.size() < 50 && tubeMatchesMesh(doc.mesh));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.straight && doc.mesh.tube.points.size() == wave.size());
 }

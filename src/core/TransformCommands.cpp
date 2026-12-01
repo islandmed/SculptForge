@@ -11,6 +11,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <vector>
 
 namespace sf {
 
@@ -104,15 +106,61 @@ CommandResult runOriginMove(Document& doc, const Args& a, bool floorOnly) {
 CommandResult runCenterOnOrigin(Document& doc, const Args& a) { return runOriginMove(doc, a, false); }
 CommandResult runDropToFloor(Document& doc, const Args& a) { return runOriginMove(doc, a, true); }
 
-// Local symmetry's axes back to the world's (Mesh::localAxes): one undo step on the active Part.
+// Local symmetry's axes back to the world's (Mesh::frame.axes): one undo step on the active Part.
 CommandResult runResetLocalAxes(Document& doc, const Args&) {
-    if (doc.mesh.localAxes == glm::mat3(1.0f)) return {true, "The local axes already follow the world axes"};
+    if (doc.mesh.frame.axes == glm::mat3(1.0f)) return {true, "The local axes already follow the world axes"};
     UndoRecord r;
     r.label = "Reset local axes";
-    r.axes = std::make_unique<glm::mat3>(doc.mesh.localAxes); // (undo swaps it back)
-    doc.mesh.localAxes = glm::mat3(1.0f);
+    r.frame = std::make_unique<PartFrame>(doc.mesh.frame); // (undo swaps it back)
+    doc.mesh.frame.axes = glm::mat3(1.0f);
     doc.undo.push(std::move(r));
     return {true, "Local axes reset to the world axes"};
+}
+
+// Local symmetry's axes set to a given orientation (the Part's own turn, for a head that is already turned in the file or was
+// imported turned): `matrix` = the three axes as nine numbers (x then y then z, world space), or `orient` = x,y,z Euler degrees.
+// One undo step on the active Part.
+CommandResult runSetLocalAxes(Document& doc, const Args& a) {
+    glm::mat3 want(1.0f); // world space
+    if (a.count("matrix")) {
+        std::vector<float> v;
+        const std::string text = argString(a, "matrix");
+        for (size_t at = 0; at < text.size() && v.size() <= 9;) {
+            char* end = nullptr;
+            const float x = std::strtof(text.c_str() + at, &end);
+            if (end == text.c_str() + at || !std::isfinite(x)) return {false, "Bad matrix '" + text + "' (expected nine numbers)"};
+            v.push_back(x);
+            at = size_t(end - text.c_str());
+            while (at < text.size() && (text[at] == ',' || text[at] == ' ')) ++at;
+        }
+        if (v.size() != 9) return {false, "Bad matrix '" + text + "' (expected nine numbers: the X, Y and Z axes)"};
+        for (int c = 0; c < 3; ++c) want[c] = glm::vec3(v[size_t(c) * 3], v[size_t(c) * 3 + 1], v[size_t(c) * 3 + 2]);
+        const glm::mat3 gram = glm::transpose(want) * want;
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                if (!(std::abs(gram[i][j] - (i == j ? 1.0f : 0.0f)) < 1e-3f)) return {false, "The three axes must be perpendicular and of length 1"};
+        if (!(glm::determinant(want) > 0.999f)) return {false, "The axes must be right-handed (X cross Y = Z)"};
+    } else if (a.count("orient")) {
+        glm::vec3 euler(0.0f);
+        std::string err;
+        if (!vecArg(a, "orient", euler, false, err)) return {false, err};
+        want = glm::mat3_cast(eulerRotation(euler));
+    } else {
+        return {false, "Give matrix (nine numbers) or orient (x,y,z degrees)"};
+    }
+    // The Part's own space: a Part moved by its transform (a linked copy) keeps its mesh axes relative to that.
+    glm::mat3 place(doc.activePartInfo().transform);
+    for (int c = 0; c < 3; ++c) place[c] = glm::length(place[c]) > 1e-12f ? glm::normalize(place[c]) : glm::vec3(c == 0, c == 1, c == 2);
+    const glm::vec3 x = glm::normalize((glm::transpose(place) * want)[0]);
+    const glm::vec3 z = glm::normalize(glm::cross(x, (glm::transpose(place) * want)[1]));
+    const glm::mat3 axes(x, glm::cross(z, x), z);
+    if (axes == doc.mesh.frame.axes) return {true, "The local axes are already that"};
+    UndoRecord r;
+    r.label = "Set local axes";
+    r.frame = std::make_unique<PartFrame>(doc.mesh.frame); // (undo swaps it back)
+    doc.mesh.frame.axes = axes;
+    doc.undo.push(std::move(r));
+    return {true, "Local axes set"};
 }
 
 CommandResult runTransform(Document& doc, const Args& a) {
@@ -208,6 +256,12 @@ void registerTransformCommands(CommandRegistry& reg) {
              "back to the world's X, Y and Z. One undo step.",
              {},
              runResetLocalAxes});
+    reg.add({"set_local_axes",
+             "Set the active Part's own axes for Local symmetry (a head already turned in its file, or imported turned: the "
+             "mirror planes then run through its true middle). One undo step. See reset_local_axes.",
+             {{"matrix", T::String, "The three axes as nine numbers: X, then Y, then Z, in world space (perpendicular, length 1, right-handed).", false},
+              {"orient", T::String, "Or the turn as x,y,z Euler degrees (as transform's orient).", false}},
+             runSetLocalAxes});
     reg.add({"transform",
              "Move, rotate and scale the active Part, or only its unmasked part (the Gizmo as a command): "
              "p' = pivot + translate + R * S * (p - pivot). Masked vertices stay, partly masked ones move partly; "

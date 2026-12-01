@@ -428,17 +428,37 @@ void writeSplats(Writer& w, const SplatCloud& c) {
     w.close();
 }
 
-// A UsdPreviewSurface clay material; `painted` reads the vertex paint primvar for its colour.
-void writeMaterial(Writer& w, const std::string& path, const std::string& name, bool painted) {
+// A glass Part's look on a UsdPreviewSurface (core/PartGlass.h): its index of refraction as `ior`, and the roughness.
+// Opacity stays 1 on purpose: UsdPreviewSurface's `opacity` is a cut-out (1 - transmission would make the Part fade,
+// not refract), and `opacityThreshold` / `opacityMode` differ per renderer. The outside renderer's own glass, set from
+// `ior` on this material, is the full answer (docs/guide/parts.md, "Glass, water and diamond": per renderer).
+void writeGlassInputs(Writer& w, const PartGlass& g) {
+    if (!g.active()) return;
+    w.indent();
+    w.s += "float inputs:ior = ";
+    w.num(g.ior);
+    w.s += "\n";
+    w.indent();
+    w.s += "float inputs:roughness = ";
+    w.num(std::max(g.roughness, 0.02f));
+    w.s += "\n";
+    w.line("# SculptForge glass: transmission " + std::to_string(g.transmission).substr(0, 4) +
+           ", opacity left at 1 (a cut-out, not glass); set your renderer's transmission from ior");
+}
+
+// A UsdPreviewSurface clay material; `painted` reads the vertex paint primvar for its colour; `glass` (a Part's own
+// material) adds its index of refraction.
+void writeMaterial(Writer& w, const std::string& path, const std::string& name, bool painted, const PartGlass& glass = PartGlass()) {
     w.open("def Material " + quoted(name));
     w.line("token outputs:surface.connect = <" + path + "/PreviewSurface.outputs:surface>");
     w.s += '\n';
     w.open("def Shader \"PreviewSurface\"");
     w.line("uniform token info:id = \"UsdPreviewSurface\"");
     if (painted) w.line("color3f inputs:diffuseColor.connect = <" + path + "/VertexPaint.outputs:result>");
-    else w.line("color3f inputs:diffuseColor = (0.72, 0.68, 0.62)");
+    else w.line("color3f inputs:diffuseColor = " + std::string(glass.active() ? "(1, 1, 1)" : "(0.72, 0.68, 0.62)"));
     w.line("float inputs:metallic = 0");
-    w.line("float inputs:roughness = 0.65");
+    if (glass.active()) writeGlassInputs(w, glass);
+    else w.line("float inputs:roughness = 0.65");
     w.line("token outputs:surface");
     w.close();
     if (painted) {
@@ -474,7 +494,7 @@ void writeUvTexture(Writer& w, const std::string& path, const std::string& shade
 // A UsdPreviewSurface whose colour is the texture `file` (an asset path) on the "st" primvar. `pbr`: material
 // channel maps (slot, asset path) for its other inputs (core/MapExport.h pbrSlots).
 void writeTextureMaterial(Writer& w, const std::string& path, const std::string& name, const std::string& file,
-                          const std::vector<std::pair<std::string, std::string>>& pbr = {}) {
+                          const std::vector<std::pair<std::string, std::string>>& pbr = {}, const PartGlass& glass = PartGlass()) {
     auto slotFile = [&](const char* slot) -> std::string {
         for (const auto& [s, f] : pbr)
             if (s == slot) return f;
@@ -489,6 +509,7 @@ void writeTextureMaterial(Writer& w, const std::string& path, const std::string&
     if (!slotFile("metallic").empty()) w.line("float inputs:metallic.connect = <" + path + "/MetallicTexture.outputs:r>");
     else w.line("float inputs:metallic = 0");
     if (!slotFile("roughness").empty()) w.line("float inputs:roughness.connect = <" + path + "/RoughnessTexture.outputs:r>");
+    else if (glass.active()) writeGlassInputs(w, glass);
     else w.line("float inputs:roughness = 0.65");
     if (!slotFile("normal").empty()) w.line("normal3f inputs:normal.connect = <" + path + "/NormalTexture.outputs:rgb>");
     if (!slotFile("occlusion").empty()) w.line("float inputs:occlusion.connect = <" + path + "/OcclusionTexture.outputs:r>");
@@ -531,7 +552,7 @@ std::string buildUsda(const std::vector<MeshObjectRef>& meshes, const std::vecto
     // reads their colours; with a mix, plain ones bind "Clay".
     size_t painted = 0, plain = 0;
     for (size_t i = 0; i < meshes.size(); ++i) {
-        if (!textures[i].empty()) continue;
+        if (!textures[i].empty() || meshes[i].glass.active()) continue; // (a glass Part binds its own material)
         ++plain;
         painted += meshes[i].mesh->hasColors();
     }
@@ -598,7 +619,7 @@ std::string buildUsda(const std::vector<MeshObjectRef>& meshes, const std::vecto
                 continue;
             }
             std::string material = mixed && m.mesh->hasColors() ? paintedClay : clay;
-            if (!textures[i].empty()) {
+            if (!textures[i].empty() || m.glass.active()) { // (a glass Part's material is its own: its ior)
                 textured.push_back({prim + "_Material", textures[i]});
                 texturedMesh.push_back(i);
                 material = "/" + root + "/Materials/" + textured.back().first;
@@ -614,8 +635,12 @@ std::string buildUsda(const std::vector<MeshObjectRef>& meshes, const std::vecto
         }
         for (size_t k = 0; k < textured.size(); ++k) {
             if (plain || k) w.s += '\n';
-            writeTextureMaterial(w, "/" + root + "/Materials/" + textured[k].first, textured[k].first, textured[k].second,
-                                 texturedMesh[k] < pbr.size() ? pbr[texturedMesh[k]] : std::vector<std::pair<std::string, std::string>>{});
+            const MeshObjectRef& m = meshes[texturedMesh[k]];
+            if (textured[k].second.empty()) // a glass Part without a texture: clay (or its vertex paint) with the glass inputs
+                writeMaterial(w, "/" + root + "/Materials/" + textured[k].first, textured[k].first, m.mesh->hasColors(), m.glass);
+            else
+                writeTextureMaterial(w, "/" + root + "/Materials/" + textured[k].first, textured[k].first, textured[k].second,
+                                     texturedMesh[k] < pbr.size() ? pbr[texturedMesh[k]] : std::vector<std::pair<std::string, std::string>>{}, m.glass);
         }
         w.close();
     }

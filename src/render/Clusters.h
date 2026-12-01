@@ -108,6 +108,10 @@ struct CoarseLevels {
     std::vector<uint32_t> parent;                  // per cell: its cell one level up (~0u at the top)
     std::vector<uint32_t> childFirst, children;    // per cell: its cells one level down (level 0: none)
     std::vector<uint32_t> weight;                  // per cell: its vertices
+    // Per cell the largest face group id among the triangles that have a vertex in it (a cell above level 0: its first child's),
+    // when the mesh has face groups: the group colours a coarse level shows (a cell's triangles take the group of one of their
+    // corners). Empty when not built (coarseGroups).
+    std::vector<uint32_t> groups;
     // The cell of point p at a level by its grid position (cell id into positions), or ~0u: none there at the build.
     uint32_t cellOf(const glm::vec3& p, int level) const;
 };
@@ -121,6 +125,11 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& levels, const Mesh& mesh,
 void coarseAttributes(CoarseLevels& levels, const Mesh& mesh, std::vector<uint32_t> cells0 = {});
 // Whether the cells' colours and mask are there exactly where the mesh has them.
 bool coarseAttributesMatch(const CoarseLevels& levels, const Mesh& mesh);
+// The cells' face group ids from the mesh's triangles (every cell's), or the arrays off where the mesh has no groups.
+void coarseGroups(CoarseLevels& levels, const Mesh& mesh);
+// After face group edits to the triangles `tris`: their corners' cells (and their parents up the levels) take the triangle's
+// group. Returns the cells changed, sorted; empty when the groups aren't built (coarseGroups first).
+std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& levels, const Mesh& mesh, const std::vector<uint32_t>& tris);
 
 // A frame of a mesh that may draw at its coarse levels (over the triangle budget, levels built, no edit waiting for
 // them): what it draws. The view moving: coarse. Still: full detail once it has been still kStillDelay seconds and one

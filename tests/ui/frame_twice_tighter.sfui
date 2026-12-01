@@ -1,0 +1,41 @@
+# F pressed twice (within 1.5 s, the view left alone) frames the same target with about half the margin; a third press,
+# or a press after the view moved or the time ran out, frames normally again. One Part, then several (Classic keys).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+input_style classic
+mouse_move 0.5 0.5
+key f
+remember camera_distance normal
+wait 0.5
+key f
+expect_value camera_distance < $normal
+expect_value camera_distance > $normal*0.9
+wait 0.5
+key f
+expect_value camera_distance == $normal
+# The view moved between: normal again.
+wait 0.5
+key f
+orbit 40 0
+wait 0.5
+key f
+expect_value camera_distance == $normal
+# Too long between the presses: normal.
+wait 2.0
+key f
+expect_value camera_distance == $normal
+# Several Parts: F frames the active Part; a second F after the double-tap window is that Part tighter.
+run part_append type=sphere size=0.2 name=Eye
+wait 2.0
+key f
+remember camera_distance part
+wait 0.6
+key f
+expect_value camera_distance < $part
+wait 2.0
+key f
+expect_value camera_distance == $part
+# Twice quickly is still the whole scene, framed normally.
+wait 0.05
+key f
+expect_value camera_distance > $part

@@ -43,6 +43,19 @@ While the Paint brush is active:
 
 Press <kbd>P</kbd> again, or click **Sculpt** on the top shelf, to go back to sculpting.
 
+### Blend mode
+
+**Blend** in **Sculpt > Draw & Tablet** sets how the brush's colour mixes with the colour already
+there. **Normal** lays the colour as it always did. **Multiply** and **Darken** darken, **Screen**, **Add** and
+**Lighten** lighten, **Overlay** and **Soft Light** add contrast, **Subtract** and **Difference** take away, and
+**Erase** paints back to white (on a paint layer it removes the layer's coverage, like <kbd>Alt</kbd>). The maths is the
+[paint layers'](#paint-layers), so a stroke in Multiply leaves what a Multiply layer of that colour would. On a paint layer the
+mode works against the colour the layer already holds; where the layer is still empty the colour goes down as it is.
+
+Each brush keeps its own Blend mode, with its size and intensity, and Save Brush Settings stores it; a brush you
+haven't set starts on Normal. It works the same on a Part painted into a [texture](texture-painting.md). Scripts and
+the MCP tools set it with `brush_paint_blend`.
+
 ## Paint while sculpting
 
 Turn on **Rgb** on the top shelf (or **RGB while sculpting** in the **Paint** menu). Every sculpt brush then also

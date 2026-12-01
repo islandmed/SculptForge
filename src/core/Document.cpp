@@ -158,10 +158,18 @@ int Document::partIndex(uint32_t id) const {
 }
 
 bool Document::applyPartStep(PartStep& step) {
-    if (step.isTransform) {
+    if (step.isTransform || step.isArray) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
-        std::swap(parts[size_t(i)].transform, step.transform);
+        if (step.isTransform) std::swap(parts[size_t(i)].transform, step.transform);
+        else std::swap(parts[size_t(i)].array, step.array);
+        modified = true;
+        return true;
+    }
+    if (step.isGlass) {
+        const int i = partIndex(step.id);
+        if (i < 0) return false;
+        std::swap(parts[size_t(i)].glass, step.glass);
         modified = true;
         return true;
     }
@@ -196,6 +204,15 @@ bool Document::applyPartStep(PartStep& step) {
     if (activePart > i) --activePart;
     modified = true;
     return true;
+}
+
+bool Document::awayRedoValid() const {
+    return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
+           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+}
+
+const std::string& Document::redoLabel() const {
+    return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
 }
 
 bool Document::extractPreviewCurrent() const {
@@ -337,8 +354,18 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
 
 AABB Document::visibleBounds() const {
     AABB b;
-    for (int i = 0; i < partCount(); ++i)
-        if (parts[size_t(i)].visible && partMesh(i).vertexCount()) b.expand(partBounds(i));
+    for (int i = 0; i < partCount(); ++i) {
+        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount()) continue;
+        b.expand(partBounds(i));
+        // Its array's copies are shown too (core/PartArray.h).
+        if (const std::vector<glm::mat4> copies = partArrayCopies(*this, i); !copies.empty()) {
+            const AABB local = partMesh(i).bounds();
+            for (const glm::mat4& t : copies)
+                for (int c = 0; c < 8; ++c)
+                    b.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
+                                                     c & 4 ? local.max.z : local.min.z, 1.0f)));
+        }
+    }
     return b;
 }
 
@@ -372,6 +399,7 @@ int Document::linkedDuplicate(int i, const glm::vec3& offset) {
                            glm::translate(glm::mat4(1.0f), offset) * parts[size_t(i)].transform, i + 1);
     parts[size_t(at)].visible = parts[size_t(at - 1)].visible;
     parts[size_t(at)].shading = parts[size_t(at - 1)].shading;
+    parts[size_t(at)].glass = parts[size_t(at - 1)].glass;
     parts[size_t(at)].boolean = parts[size_t(at - 1)].boolean;
     parts[size_t(at)].ai = parts[size_t(at - 1)].ai;
     selectPart(at);
@@ -422,6 +450,35 @@ void Document::setPartTransform(int i, const glm::mat4& transform, const std::st
     r.part->isTransform = true;
     r.part->transform = parts[size_t(i)].transform;
     parts[size_t(i)].transform = transform;
+    partUndo(i).push(std::move(r));
+    modified = true;
+}
+
+void Document::setPartArray(int i, ArraySpec array, const std::string& label) {
+    if (i < 0 || i >= partCount()) return;
+    clampArraySpec(array);
+    if (array.rule == ArrayRule::None) array = ArraySpec(); // (no rule: nothing else of it is kept)
+    if (parts[size_t(i)].array == array) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isArray = true;
+    r.part->array = parts[size_t(i)].array;
+    parts[size_t(i)].array = array;
+    partUndo(i).push(std::move(r));
+    modified = true;
+}
+
+void Document::setPartGlass(int i, const PartGlass& glass, const std::string& label) {
+    if (i < 0 || i >= partCount() || parts[size_t(i)].glass == glass) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isGlass = true;
+    r.part->glass = parts[size_t(i)].glass;
+    parts[size_t(i)].glass = glass;
     partUndo(i).push(std::move(r));
     modified = true;
 }
@@ -497,7 +554,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
-    if (m.localAxes == glm::mat3(1.0f)) m.localAxes = mesh.localAxes; // and its turn (a remesh keeps Local symmetry's axes)
+    if (m.frame.identity()) m.frame = mesh.frame; // and where it is (a remesh keeps Local symmetry's axes)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.

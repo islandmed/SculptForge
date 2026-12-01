@@ -260,7 +260,7 @@ bool symmetryArg(const Args& a, const Mesh& mesh, Symmetry& sym, std::string& er
     sym.local = argBool(a, "local", false);
     if (sym.local) {
         sym.pivot = symmetryPivot(mesh);
-        sym.frame = mesh.localAxes;
+        sym.frame = mesh.frame.axes;
     }
     return true;
 }

@@ -307,8 +307,11 @@ void Demo::update(float dt) {
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
     {
         const auto now = std::chrono::steady_clock::now();
-        if (lastFrame_.time_since_epoch().count() != 0)
-            longestFrameMs_ = std::max(longestFrameMs_, std::chrono::duration<double, std::milli>(now - lastFrame_).count());
+        if (lastFrame_.time_since_epoch().count() != 0) {
+            const double ms = std::chrono::duration<double, std::milli>(now - lastFrame_).count();
+            longestFrameMs_ = std::max(longestFrameMs_, ms);
+            if (frameMs_.size() < 100000) frameMs_.push_back(float(ms));
+        }
         // SF_UI_FRAME_LOG=1 (with SF_UI_PROFILE=1): one log line per frame, "uiframe LINE MS", for percentile tables.
         static const bool frameLog = std::getenv("SF_UI_FRAME_LOG") != nullptr;
         if (frameLog && lastFrame_.time_since_epoch().count() != 0)

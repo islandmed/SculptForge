@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.14.7:</strong> focus Detail draws on Macs again, Android updates install in place, and Keep Masked rebuilds right up to the mask (<a href="https://sculptforge.app/guide/performance.md">how it works</a>)
+  <strong>New in 0.15.0:</strong> glass, water and diamond Parts, a Face group brush, Paint blend modes, 18 new primitives and many requests from the community (<a href="https://sculptforge.app/guide/pbr-painting.md">how it works</a>)
 </p>
 
 <p align="center">

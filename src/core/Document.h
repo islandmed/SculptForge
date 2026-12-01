@@ -9,6 +9,8 @@
 #include "core/EdgeSelect.h"
 #include "core/Json.h"
 #include "core/Mesh.h"
+#include "core/PartArray.h"
+#include "core/PartGlass.h"
 #include "core/PolyMode.h"
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
@@ -70,11 +72,15 @@ struct Part {
     // remembered (a Part made during Solo, or Solo is off).
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default; // per-Part override of the scene's shading
+    PartGlass glass; // glass, water or diamond (core/PartGlass.h); transmission 0 = an ordinary Part
     PartBoolean boolean = PartBoolean::None; // its part in the scene's Boolean
     uint32_t folder = 0;                // the PartFolder it's in (its id), 0 = none
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
+    // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
+    // its linked copies; saved in projects (optional key).
+    ArraySpec array;
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
@@ -102,6 +108,12 @@ struct PartStep {
     std::unique_ptr<Part> stashed;
     bool isTransform = false;
     glm::mat4 transform{1.0f};
+    // With `isArray` it instead changed Part `id`'s array: `array` holds the other one (swapped like `transform`).
+    bool isArray = false;
+    ArraySpec array;
+    // With `isGlass` it instead changed Part `id`'s glass (Document::setPartGlass): `glass` holds the other look.
+    bool isGlass = false;
+    PartGlass glass;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
@@ -231,6 +243,10 @@ struct Document {
     bool makeUnique(int i);
     // Sets Part `i`'s transform as an undoable step in its history (`label`).
     void setPartTransform(int i, const glm::mat4& transform, const std::string& label);
+    // Sets Part `i`'s array (core/PartArray.h) as an undoable step in its history; nothing when it's the same.
+    void setPartArray(int i, ArraySpec array, const std::string& label);
+    // Part `i`'s glass look as `glass`, as one undo step (in that Part's history). No step when it is unchanged.
+    void setPartGlass(int i, const PartGlass& glass, const std::string& label);
     // Makes Part `i` the one tools and commands edit.
     void selectPart(int i);
     // Inserts a Part at `at` (-1 = end of the list), made active when `select`; returns its index. `built`:
@@ -249,6 +265,18 @@ struct Document {
     // Undoes or redoes a PartStep: takes the Part out of the list into the step, or puts it back. False
     // when there was nothing to do (the Part was deleted since, or it's the active or the last one).
     bool applyPartStep(PartStep& step);
+    // A Part that undo took away along with its own history (Make Boolean Mesh: the step is in the new Part's history
+    // and undo makes `activeId` active): the step Redo brings back from there. Valid while that Part's history is
+    // as undo left it (`revision`); undoOnce sets it, redoOnce uses it.
+    struct AwayRedo {
+        std::shared_ptr<PartStep> step;
+        uint32_t activeId = 0;
+        uint64_t revision = 0;
+    } awayRedo;
+    // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
+    bool canRedo() const { return undo.canRedo() || awayRedoValid(); }
+    const std::string& redoLabel() const;
+    bool awayRedoValid() const;
 
     // The Figure Pose in progress (core/FigurePose.h), null when none. Not saved in projects.
     std::shared_ptr<FigurePoseState> figurePose;
@@ -305,8 +333,13 @@ struct Document {
 
     // A note for the status line from the last operation, e.g. that subdivision levels were removed.
     // CommandRegistry::execute adds it to the command's message; other callers take it with takeNotice().
-    std::string notice;
+    // addNotice works from a const Document (exports read it: an array cut by its triangle limit, core/PartArray.h)
+    // and doesn't repeat a note already there.
+    mutable std::string notice;
     std::string takeNotice() { return std::exchange(notice, {}); }
+    void addNotice(const std::string& note) const {
+        if (notice.find(note) == std::string::npos) notice += (notice.empty() ? "" : "; ") + note;
+    }
 
 private:
     uint64_t cleanRevision_ = 0, cleanSplatsVersion_ = 0;

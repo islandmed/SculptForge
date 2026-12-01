@@ -218,6 +218,7 @@ test_cloth                  cloth
 test_garment*               cloth
 test_actions                ui
 test_axis_gizmo             ui
+test_screencast_keys        ui
 test_gizmo_all              ui
 test_shell_layout           ui
 test_shell_quote            ui
@@ -265,6 +266,7 @@ test_layers_roundtrip       io
 test_map_export             io
 test_bake                   io
 test_camera                 render
+test_glass                  render
 test_backdrop               render
 test_environment            render
 test_ghost                  render
@@ -295,6 +297,7 @@ test_mesh_maps              mesh
 test_mesh_preview           mesh
 test_ink                    sculpt
 test_carve_pinch            sculpt
+test_brush_accumulate       sculpt
 test_micro                  mesh
 test_micro_history          sculpt
 test_micro_mask_grab        mesh
@@ -315,6 +318,7 @@ test_transform              mesh
 test_tube                   mesh
 test_voxel_crease           mesh
 test_uv_editor              mesh
+test_uv_transfer            mesh
 test_deform_panel           mesh
 test_radial_symmetry        mesh
 # Everything else is the sculpt engine: brushes, strokes, masking, paint, textures, input, performance.

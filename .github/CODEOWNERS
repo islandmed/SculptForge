@@ -21,6 +21,7 @@
 # Parsers of files people open or download
 /src/io/                      @islandmed
 /src/core/Project.*           @islandmed
+/src/core/PartArray.*         @islandmed
 /src/core/Pack.*              @islandmed
 /src/core/BrushPacks.*        @islandmed
 /src/core/BenchPack.*         @islandmed

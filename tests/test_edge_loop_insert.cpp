@@ -620,49 +620,40 @@ TEST(edge_loop_preview_matches_the_result) {
     CHECK(edgeLoopPreview(m, *topoOf(m), e, o).empty());
 }
 
-// How the ring walk scales: walks through 16 edges spread over a quad sphere of n (6 n^2 quads, every ring 4 n edges)
-// against the same on 2n (4x the quads, 2x the ring). A walk that touches only the ring takes about 2x as long; one
-// that touches the whole mesh 4x. The two sizes take turns, fastest of 15 each, so a load that comes and goes slows
-// both alike. `walk` may add work to each ring (the O(mesh) check below).
+// How long the ring walk takes (for the log, never a CHECK: the work is counted in edge_loop_ring_walk_touches_only_the_ring):
+// walks through 16 edges spread over a quad sphere of n (6 n^2 quads, every ring 4 n edges) against the same on 2n (4x
+// the quads, 2x the ring). The two sizes take turns, fastest of `samples` each; each sample runs the 16 walks `repeats`
+// times (the timer needs a few ms to be a measure).
 template <class W>
-double ringScaling(int n, W walk) {
+double ringScaling(int n, int repeats, int samples, W walk) {
     const Mesh m[2] = {makeQuadSphere(n), makeQuadSphere(2 * n)};
     const std::shared_ptr<const EdgeTopology> t[2] = {topoOf(m[0]), topoOf(m[1])};
     double ms[2] = {1e300, 1e300};
     size_t edges[2] = {0, 0};
-    for (int rep = 0; rep < 15; ++rep)
+    for (int rep = 0; rep < samples; ++rep)
         for (int s = 0; s < 2; ++s)
             ms[s] = std::min(ms[s], bestMs(1, [&] {
-                                 edges[s] = 0;
-                                 for (uint32_t k = 0; k < 16; ++k)
-                                     edges[s] += walk(m[s], *t[s], uint32_t(k * (t[s]->edgeCount() / 16) + 7)).edges.size();
+                                 for (int r = 0; r < repeats; ++r) {
+                                     edges[s] = 0;
+                                     for (uint32_t k = 0; k < 16; ++k)
+                                         edges[s] += walk(m[s], *t[s], uint32_t(k * (t[s]->edgeCount() / 16) + 7)).edges.size();
+                                 }
                              }));
     for (int s = 0; s < 2; ++s) {
         CHECK(edges[s] == size_t(16 * 4 * (n << s)));
-        std::printf("  %d quads: 16 rings of %d edges in %.3f ms\n", 6 * (n << s) * (n << s), 4 * (n << s), ms[s]);
+        std::printf("  %d quads: 16 rings of %d edges in %.3f ms (x%d)\n", 6 * (n << s) * (n << s), 4 * (n << s), ms[s],
+                    repeats);
     }
     return ms[1] / ms[0];
 }
 
 TEST(edge_loop_is_quick_on_a_dense_quad_mesh) {
-    // The walk touches only the ring (a preview runs while the slider moves): 4x the quads costs well under 4x.
-    // A ratio, not a bar in ms: a busy shared runner slows both sizes alike (a fixed 20 ms flaked on Windows).
+    // Every ring has the right length on both sizes; the ratio between them is only printed (the timed work is
+    // microseconds, so the timer and cache size of a shared runner move it; edge_loop_ring_walk_touches_only_the_ring
+    // counts the work instead).
     const auto ring = [](const Mesh& m, const EdgeTopology& t, uint32_t e) { return edgeRing(m, t, e); };
-    const double ratio = ringScaling(80, ring);
+    const double ratio = ringScaling(80, 1, 3, ring);
     std::printf("  ring walk: 4x the quads took %.2fx\n", ratio);
-    CHECK(ratio < 2.5);
-    // The check catches a walk that touches the whole mesh: the same walk plus a pass over every corner and vertex.
-    const auto ringAndMesh = [](const Mesh& m, const EdgeTopology& t, uint32_t e) {
-        static volatile float sink;
-        float sum = 0.0f;
-        for (const uint32_t c : t.cornerEdge)
-            if (c != kNoEdge) sum += m.positions[t.ends[c].x].x; // (a quad's diagonal is no edge)
-        sink = sum;
-        return edgeRing(m, t, e);
-    };
-    const double meshRatio = ringScaling(80, ringAndMesh);
-    std::printf("  ring walk + a mesh pass: 4x the quads took %.2fx\n", meshRatio);
-    CHECK(meshRatio > 2.5);
 
     Mesh m = makeQuadSphere(160); // 6 * 160 * 160 quads
     const auto t = topoOf(m);
@@ -675,4 +666,48 @@ TEST(edge_loop_is_quick_on_a_dense_quad_mesh) {
     CHECK(r.closed && r.loops.size() == 1 && r.loops[0].size() == 4 * 160);
     CHECK(insertMs < timeLimit(1500.0)); // the rebuild of topology and normals dominates
     CHECK(checkManifold(m) == 0);
+}
+
+// The ring walk touches only the ring (a preview runs while the slider moves). Counted, not timed: on a shared runner
+// the ratio of microsecond timings flaked (macOS, Packages 11-30; ring 3.12x, ring + a mesh pass 3.82x, no time ratio
+// separates them there). The topology elements edgeRing reads (EdgeRingWork) are bounded by a few per ring edge and
+// are the same per ring edge on n and 2n quads a side; a walk that also passes over the mesh is not.
+namespace {
+
+struct RingWork {
+    size_t edges = 0, work = 0;
+    double perEdge() const { return double(work) / double(edges); }
+};
+
+// 16 rings spread over a quad sphere of n (6 n^2 quads, every ring 4 n edges): their length and what they read.
+// `control` adds the reads of an O(mesh) pass (every corner of the mesh) to each ring, as the control does.
+RingWork ringWork(int n, bool control) {
+    const Mesh m = makeQuadSphere(n);
+    const std::shared_ptr<const EdgeTopology> t = topoOf(m);
+    RingWork w;
+    for (uint32_t k = 0; k < 16; ++k) {
+        EdgeRingWork reads;
+        w.edges += edgeRing(m, *t, uint32_t(k * (t->edgeCount() / 16) + 7), &reads).edges.size();
+        w.work += reads.total();
+        if (control)
+            for (const uint32_t c : t->cornerEdge)
+                if (c != kNoEdge) ++w.work; // (the same read a mesh pass makes: one per corner)
+    }
+    return w;
+}
+
+} // namespace
+
+TEST(edge_loop_ring_walk_touches_only_the_ring) {
+    const RingWork small = ringWork(40, false), big = ringWork(80, false);
+    std::printf("  ring walk reads %.2f per ring edge on %d quads, %.2f on %d\n", small.perEdge(), 6 * 40 * 40,
+                big.perEdge(), 6 * 80 * 80);
+    CHECK(small.edges == size_t(16 * 4 * 40) && big.edges == size_t(16 * 4 * 80));
+    CHECK(small.perEdge() < 12.0 && big.perEdge() < 12.0); // a few reads per ring edge (a walk visits each once)
+    CHECK(big.perEdge() < small.perEdge() * 1.1);          // and no more per edge on 4x the mesh
+    // The O(mesh) control (the same walk plus a pass over every corner) fails both.
+    const RingWork cs = ringWork(40, true), cb = ringWork(80, true);
+    std::printf("  ... with a mesh pass: %.2f and %.2f per ring edge\n", cs.perEdge(), cb.perEdge());
+    CHECK(!(cb.perEdge() < 12.0));
+    CHECK(!(cb.perEdge() < cs.perEdge() * 1.1));
 }

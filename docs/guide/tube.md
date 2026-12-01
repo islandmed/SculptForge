@@ -145,6 +145,26 @@ dot you drag over another Part lands on it too. **Delete Point** removes every s
 
 *Requested by Hameron and GABO.*
 
+### A curve from edges of the model
+
+A curve can come from the model itself: open **Tool > Geometry > Edges**, turn on **Edges mode**, double-click an
+edge to take its loop (or pick edges one by one), and press **Curve from Edges**. A Curve Part follows the selected
+edges, one point on each vertex, and becomes the active Part. An edge loop that goes all the way round stays a closed
+loop, smooth where it meets itself: the line round a wrist, a neck or an eye socket. Separate lines of edges, or
+lines that branch, make one curve each, all in one undo step (the model stays the active Part then; pick a curve in
+**Parts** to edit it). Double-click needs quads to follow a loop round; on a triangle mesh pick the edges one by one.
+
+The curve is as thick as half an edge is long. It then works as any curve: **Resample** for an even point count,
+**Fit Smooth** for fewer points, **Tube from curve** for a band, a seam or piping that sits exactly on the form.
+
+### Fit Smooth: fewer points, a smooth line
+
+**Fit Smooth** (Tool > Tube, with a Tube or Curve Part selected) keeps the fewest points whose smooth curve stays
+within half a radius of the line the curve has now, and makes the line **Smooth**. A polyline of many points, from
+edges or from clicks, becomes a flowing curve with a handful of points that is easy to move and reshape. Undo brings
+the points back. Unlike **Simplify**, which takes out a third of the points per press, Fit Smooth goes straight to
+as few as the shape needs.
+
 ## Edit the points
 
 A Tube Part's control points show as dots joined by a thin line. With Draw Tube on, the dots of every visible Tube
@@ -203,6 +223,9 @@ tube_add_point position="1,1,0" snap=true
 tube_set straight=false
 tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
+tube_fit tolerance=0.5
+edge_select op=loop edge=120
+curve_from_edges radius=0.02
 ```
 
 `profile` is `round`, `square`, `triangle`, `ribbon`, `rope`, `braid` or `sleeve` (with `twist`, `spin`, `spread`); `up="x,y,z"` sets which way the cross-section's first flat
@@ -212,4 +235,7 @@ Each point is `x,y,z` or `x,y,z,radius`. With `smooth=0.5` the points are treate
 simplified into control points, as a drawn stroke is (`spacing=` sets how far apart, in radii). `merge=true` puts the tube into the active Part.
 `straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_add_point` adds a point
 at the end (or after `index`; `snap=true` puts it on the nearest other Part); `tube_delete_point indices=` removes
-several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it).
+several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it). `tube_fit` keeps the
+fewest points whose smooth curve stays within `tolerance` radii of the line now (default 0.5). `curve_from_edges`
+makes a Curve Part from the active Part's selected edges (`edge_select` picks them; `straight=true` keeps the edges
+exactly, `radius` defaults to half their average length).

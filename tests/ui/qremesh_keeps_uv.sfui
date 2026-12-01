@@ -1,0 +1,20 @@
+# Quad Remesh keeps the Part's UV map (GH #246): the islands of an unwrapped sphere are still islands on the
+# remeshed Part (a new face reads only its own island), and the status line says so. The UV Editor shows them.
+run new_sphere subdivisions=5
+run uv_auto
+key alt+u
+expect_value uv_editor_open == 1
+expect_value uv_islands > 1
+shot before-remesh
+click "Geometry##tool.geometry"
+expect "QRemesh/Quad Remesh"
+click "QRemesh/Quad Remesh"
+wait_idle 120
+expect_status "UV map kept"
+expect_value quad_percent == 100
+expect_value uv_islands > 1
+expect_value uv_view_triangles > 0
+shot after-remesh
+# One undo step brings the old mesh and its UVs back.
+key ctrl+z
+expect_value uv_islands > 1

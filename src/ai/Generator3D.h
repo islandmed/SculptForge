@@ -26,7 +26,10 @@ std::string defaultGeneratorCommand(const std::string& cliPath);
 // Placeholders {input} and {output} are replaced with shell-quoted paths.
 std::string expandGeneratorCommand(const std::string& commandTemplate, const std::string& input,
                                    const std::string& output);
-// Blocking; run on a worker thread.
+// The command's wait status in words: "exited with code 1" (256 on POSIX), "was stopped by signal 9"; Windows: the code.
+std::string generatorExitText(int status);
+// Blocking; run on a worker thread. A non-zero exit that still wrote a mesh that loads is imported with a note (r.note);
+// otherwise the error says how it ended and the last line the command wrote to stderr (the last 20 lines go to the log).
 GeneratorResult runGenerator(const std::string& commandTemplate, const std::string& imagePath,
                              const std::string& outputPath);
 

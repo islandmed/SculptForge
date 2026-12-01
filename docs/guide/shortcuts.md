@@ -23,8 +23,8 @@ key, or use **Edit > Preferences > Hotkeys**. Your changes save themselves. See 
 
 ### Two keys in a row
 
-An action can also take two different keys one after the other, like <kbd>A</kbd> then <kbd>S</kbd>, which gives you
-many more keys to bind. In **Edit > Preferences > Hotkeys** click the small **>>** button at the right of the action's
+An action can also take two keys one after the other, like <kbd>A</kbd> then <kbd>S</kbd>, or one key twice, like
+<kbd>A</kbd> then <kbd>A</kbd>, which gives you many more keys to bind. In **Edit > Preferences > Hotkeys** click the small **>>** button at the right of the action's
 key, then press the first key and the second.
 
 The sequence is added to the action's other keys, and a sequence another action already uses asks first (Replace /
@@ -34,11 +34,12 @@ keys.
 - Press the two keys together (either one first) or one after the other. The second must come within the **Two-key
   window** (**Edit > Preferences > Input**, 0.35 to 1 second, 0.4 by default) of the first; when both are down together
   only the two-key shortcut runs, not the keys' own actions.
-- It has to be a different key: the same key twice is not a sequence.
+- The same key twice (<kbd>A</kbd> then <kbd>A</kbd>) is a double tap: let the key go between the two presses. A key you
+  hold down is one press, and so is its repeat. <kbd>A</kbd> then <kbd>Shift</kbd>+<kbd>A</kbd> is not a sequence.
 - A key that is part of a two-key shortcut and is also bound on its own still works: it waits that window and runs by
   itself when its partner does not come. A key with no shortcut of its own does nothing alone. Keys that are in no
   two-key shortcut run at once. The wait is the Two-key window, so keys you press alone all day answer a little late when they
-  are part of a two-key shortcut: pick other keys for those, or set the window to its shortest.
+  are part of a two-key shortcut (the help of the key in Hotkeys says so): pick other keys for those, or set the window to its shortest.
 - Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 
 On macOS, <kbd>Cmd</kbd> works wherever a shortcut says <kbd>Ctrl</kbd>, and <kbd>Option</kbd> wherever it says

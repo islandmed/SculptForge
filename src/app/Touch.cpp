@@ -27,7 +27,19 @@ constexpr float kTrackpadAspect = 1.5f;   // a trackpad's width over its height 
 
 double now() { return double(SDL_GetTicksNS()) * 1e-9; }
 
+constexpr float kTouchTapSlopPx = 14.0f;      // a tap's fingers may drift this far (times the UI scale)
+constexpr float kTouchIntensityFullPx = 300.0f; // pixels of three-finger drag for the whole Intensity range (times the UI scale)
+
 } // namespace
+
+// SDL stamps every event with the clock SDL_GetTicksNS reads; a scripted touch (UI tests) stamps its own frame time.
+double App::touchTime(const SDL_Event& e) const {
+    return e.common.timestamp != 0 ? double(e.common.timestamp) * 1e-9 : now();
+}
+
+bool App::touchTapGesturesOn() const {
+    return uiPrefs_.touchTapUndo || uiPrefs_.touchTapRedo || uiPrefs_.touchTapFullscreen;
+}
 
 void App::touchEvent(const SDL_Event& e) {
 #if SDL_VERSION_ATLEAST(3, 4, 0)
@@ -65,11 +77,18 @@ void App::touchEvent(const SDL_Event& e) {
             for (int i = 0; i < n; ++i) ids.push_back(uint64_t(live[i]->id));
             SDL_free(live);
             touch_.retain(ids);
+            touchTap_.retain(ids);
             if (touch_.fingers() == 0) touchReset();
         }
     }
     if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) {
+        // A tap's last finger lifts: its action runs (a cancelled touch is never a tap).
+        int tapped = 0;
+        if (e.type == SDL_EVENT_FINGER_UP) tapped = touchTap_.up(f.fingerID, touchTime(e));
+        else touchTap_.clear();
         touch_.up(f.fingerID);
+        if (touchBrushFingers_ != touch_.fingers()) touchBrushFingers_ = 0; // (the drag starts over with the count)
+        if (tapped >= 2 && touchNavigates_ && touchDirect_) touchRunTap(tapped);
         if (e.type == SDL_EVENT_FINGER_CANCELED) touchPalm_ = false; // (no mouse release comes for it)
         if (touch_.fingers() == 0) {
             touchTwisting_ = touchPinching_ = false;
@@ -97,7 +116,19 @@ void App::touchEvent(const SDL_Event& e) {
             touchNavigates_ = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(at.x, at.y);
         }
         const bool wasGesture = touch_.gesture();
+        if (touchDirect_) { // (a trackpad's taps are the system's)
+            if (touch_.fingers() == 0) touchUndoDepth_ = doc_.undo.undoCount();
+            touchTap_.slop = kTouchTapSlopPx * uiScale_;
+            touchTap_.down(f.fingerID, p, touchTime(e));
+        }
         touch_.down(f.fingerID, p);
+        if (touchDirect_ && touch_.fingers() == 3 && touchNavigates_) { // three fingers: a brush drag may begin
+            touchBrush_.slop = kTouchTapSlopPx * uiScale_;
+            touchBrush_.begin(touch_.centroid());
+            touchBrushFingers_ = 3;
+        } else {
+            touchBrushFingers_ = 0;
+        }
         if (touch_.gesture() && !wasGesture && touchNavigates_) {
             SDL_Log("touch: two-finger %s gesture", touchDirect_ ? "touch screen" : "trackpad");
             if (touchDirect_) {
@@ -110,8 +141,55 @@ void App::touchEvent(const SDL_Event& e) {
         return;
     }
     if (e.type == SDL_EVENT_FINGER_MOTION) {
+        if (touchDirect_) touchTap_.move(f.fingerID, p);
         TwoFingerStep step;
-        if (touch_.move(f.fingerID, p, step) && touchNavigates_) touchApply(step);
+        const bool pair = touch_.move(f.fingerID, p, step);
+        if (touchDirect_ && touchNavigates_ && touchBrushDragOn() && touch_.fingers() == 3) {
+            touchBrushUpdate(); // three fingers drag the brush, they don't steer the view
+            return;
+        }
+        if (!pair || !touchNavigates_) return;
+        // A touch that may still be a tap keeps the view still: its fingers wobble a little (MultiTap::slop).
+        if (touchDirect_ && touchTapGesturesOn() && touchTap_.possible(touchTime(e))) return;
+        touchApply(step);
+    }
+}
+
+// A tap of `fingers` fingers (2 to 4) on the 3D view ended: the gesture it is, when its setting is on.
+void App::touchRunTap(int fingers) {
+    const bool on = fingers == 2 ? uiPrefs_.touchTapUndo : fingers == 3 ? uiPrefs_.touchTapRedo
+                    : fingers == 4 ? uiPrefs_.touchTapFullscreen : false;
+    if (!on) return;
+    SDL_Log("touch: %d-finger tap", fingers);
+    ++touchTapsRun_[fingers];
+    // A second finger that landed after the first one's press went through left a dab behind: it is no part of
+    // what the tap undoes (and having cleared the redo steps, it leaves a redo nothing to do).
+    size_t stray = 0;
+    if (doc_.undo.undoCount() > touchUndoDepth_) stray = doc_.undo.undoCount() - touchUndoDepth_;
+    for (size_t i = 0; i < stray; ++i) runCommand("undo");
+    if (fingers == 2) runCommand("undo");
+    else if (fingers == 3 && stray == 0) runCommand("redo");
+    else if (fingers == 4) runCommand("view.fullscreen");
+}
+
+// Three fingers moved: up and down is the brush Size, left and right the Intensity (each only while its setting is on).
+void App::touchBrushUpdate() {
+    if (touchBrushFingers_ != 3) return;
+    const bool locked = touchBrush_.axis() != BrushDrag::Axis::None;
+    if (!touchBrush_.update(touch_.centroid())) return;
+    if (!locked) { // the moment it locked: what it counts from
+        touchBrushSize0_ = radiusPx_;
+        touchBrushIntensity0_ = heldIntensity();
+    }
+    if (touchBrush_.axis() == BrushDrag::Axis::Size) {
+        if (!uiPrefs_.touchDragSize) return;
+        radiusPx_ = drawSizeScrub(touchBrushSize0_, touchBrush_.along());
+        toastInViewport(drawSizeStatus(), 1.0);
+    } else {
+        if (!uiPrefs_.touchDragIntensity) return;
+        float& v = heldIntensity();
+        v = std::max(0.01f, touchIntensityDrag(touchBrushIntensity0_, touchBrush_.along(), kTouchIntensityFullPx * uiScale_));
+        toastInViewport(tr(heldIntensityName().c_str()) + std::string(" ") + std::to_string(int(std::lround(v * 100.0f))), 1.0);
     }
 }
 
@@ -159,6 +237,8 @@ void App::touchReset() {
     touchSwallowMouse_ = false;
     touchPalm_ = false;
     touchPress_.held = false;
+    touchTap_.clear();
+    touchBrushFingers_ = 0;
 }
 
 bool App::palmGuard() const {
