@@ -1352,6 +1352,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       add_test(NAME release_winsign_watch COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_winsign_watch_test.sh)
       set_tests_properties(release_winsign_watch PROPERTIES TIMEOUT 60)
     endif()
+    add_test(NAME release_signing_inputs COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_signing_inputs.py self-test)
     add_test(NAME release_windows_repack COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/windows_repack.py self-test)
     add_test(NAME release_paperwork COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/paperwork_only.py --self-test)
     # Build once, promote: only a maintainer's push run on staging is promotable (staged_run.py), and every package must

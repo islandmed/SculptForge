@@ -155,6 +155,19 @@ def check_signing(files):
         m = re.match(r"^\s*(?:-\s+)?uses:\s*(\S.*?)\s*$", line)
         if m and not m.group(1).startswith("./") and not PINNED.match(m.group(1)):
             errs.append(f"{W}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA")
+    # a dispatch input is attacker-chosen text: never interpolated into a script (it goes through env)
+    lines_ws = ws.splitlines()
+    for i, l in enumerate(lines_ws):
+        m = re.match(r"^(\s+)(?:- )?run:(.*)$", l)
+        if not m:
+            continue
+        block, ind = [m.group(2)], len(m.group(1))
+        for nxt in lines_ws[i + 1:]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= ind:
+                break
+            block.append(nxt)
+        if re.search(r"\$\{\{[^}]*\b(github\.event\.inputs|inputs)\.", "\n".join(block)):
+            errs.append(f"{W}:{i + 1}: a run: step interpolates ${{{{ inputs.* }}}} (pass it through env:)")
     wj = jobs(ws)
     for job, lines in wj.items():
         body = "\n".join(lines)
@@ -171,6 +184,13 @@ def check_signing(files):
                         and "inputs.sign_test == true &&" not in l:
                     errs.append(f"{W}: the SignPath test policy must be limited to inputs.sign_test == true")
             steps = re.split(r"\n(?=      - )", body)
+            # provenance: the run whose files are signed is checked (tools/release/check_signing_inputs.py) before any SignPath step
+            first = next((i for i, st in enumerate(steps) if SIGNPATH in st or "signpath/" in st), None)
+            prov = next((i for i, st in enumerate(steps) if "check_signing_inputs.py" in st and "--run-id" in st
+                         and "--unsigned" in st and "--pack" in st), None)
+            if prov is None or (first is not None and prov > first):
+                errs.append(f"{W}: job sign must run tools/release/check_signing_inputs.py (the run's provenance, the published hashes) "
+                            "in a step before the first SignPath step")
             actions = 0
             for st in steps:
                 if SIGNPATH not in st:
@@ -567,6 +587,9 @@ jobs:
     env:
       SIGN_POLICY: ${{{{ inputs.sign_test == true && (vars.SIGNPATH_TEST_POLICY_SLUG || 'test-signing') || vars.SIGNPATH_SIGNING_POLICY_SLUG }}}}
     steps:
+      - env:
+          RUN_ID: ${{{{ inputs.run_id }}}}
+        run: python tools/release/check_signing_inputs.py --repo r --tag $TAG --run-id $RUN_ID --unsigned unsigned --pack pack
       - name: SignPath signs the binaries
         uses: {SP_USES}
         with:
@@ -881,6 +904,12 @@ def self_test():
             "      - run: tools/release/swap_windows_assets.sh --dry-run",
             "      - env: { K: '${{ secrets.UPDATE_SIGNING_KEY }}' }\n        run: tools/release/swap_windows_assets.sh --dry-run")}, 1),
         "signing reads another secret": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN + "      - env: { K: '${{ secrets.INSIDERS_REPO_TOKEN }}' }\n"}, 1),
+        "signing without provenance": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace("check_signing_inputs.py", "x.py")}, 1),
+        "signing provenance after the request": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "      - env:\n          RUN_ID: ${{ inputs.run_id }}\n        run: python tools/release/check_signing_inputs.py --repo r --tag $TAG --run-id $RUN_ID --unsigned unsigned --pack pack\n", "").replace(
+            "      - run: ./tools/ci/verify_signed.ps1", "      - run: python tools/release/check_signing_inputs.py --repo r --run-id 1 --unsigned u --pack p\n      - run: ./tools/ci/verify_signed.ps1")}, 1),
+        "signing input in a script": ({"release.yml": GOOD, "windows-sign.yml": WINSIGN.replace(
+            "run: ./tools/ci/verify_signed.ps1 -Path x.exe", "run: throw \"run ${{ inputs.run_id }}\"")}, 1),
         "signing workflow missing": ({"release.yml": GOOD + "        run: gh workflow run windows-sign.yml\n"}, 1),
         "wheels check may fail alone": ({"release.yml": GOOD.replace(
             "      - run: python3 tools/release/verify_staged.py dist sums\n",

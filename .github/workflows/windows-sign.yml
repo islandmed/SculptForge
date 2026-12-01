@@ -68,7 +68,7 @@ jobs:
           if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "$env:TAG is not a stable release tag (a beta is not signed here)" }
           "SF_VERSION=$($env:TAG.Substring(1))" >> $env:GITHUB_ENV
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-tags: true }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
@@ -83,11 +83,23 @@ jobs:
           github-token: ${{ github.token }}
       - name: The unsigned packages are the ones this release publishes (names and version)
         shell: pwsh
+        env:
+          RUN_ID: ${{ inputs.run_id }}
         run: |
           foreach ($n in "SculptForge-$env:SF_VERSION-windows-x86_64.exe", "SculptForge-$env:SF_VERSION-windows-x86_64.zip", "SculptForge-$env:SF_VERSION-windows-x86_64.mcpb") {
-            if (-not (Test-Path "unsigned\$n")) { throw "run ${{ inputs.run_id }} has no $n (not the run that built $env:TAG's packages?)" }
+            if (-not (Test-Path "unsigned\$n")) { throw "run $env:RUN_ID has no $n (not the run that built $env:TAG's packages?)" }
           }
           ./tools/ci/check_pe_metadata.ps1 -Version $env:SF_VERSION -Path pack\binaries\sculptforge.exe, pack\binaries\sculptforge-cli.exe, pack\binaries\sculptforge_pyhost.dll
+      - name: Provenance - the run is this repository's own build of the tag, and what is sent to SignPath is what the release published
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          # SignPath's origin verification only sees this run, not the run that built the files: check that one here (docs/releasing.md)
+          python tools/release/check_signing_inputs.py --repo $env:REPO --tag $env:TAG --run-id $env:RUN_ID --unsigned unsigned --pack pack
+          if ($LASTEXITCODE -ne 0) { throw "check_signing_inputs: refusing to sign" }
       - name: Settings present
         shell: pwsh
         env:

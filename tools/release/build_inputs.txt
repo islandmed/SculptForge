@@ -15,6 +15,7 @@
 ^scripts/winsign-watch\.sh$
 ^\.github/workflows/windows-sign\.yml$
 ^tools/release/swap_windows_assets\.sh$
+^tools/release/check_signing_inputs\.py$
 ^docs/releasing\.md$
 # ...except what the app compiles in (CMakeLists.txt: the phone page, Help > About's Founding Members; tools/ci/site_lane.txt):
 !^website/link/

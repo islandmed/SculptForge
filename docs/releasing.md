@@ -136,7 +136,12 @@ Windows files unsigned. macOS notarization is separate and not done yet.
    collect`). packages.yml reads no secret at all. release.yml publishes these files exactly as before; its last step dispatches
    windows-sign.yml on the tag (`gh workflow run`, does not wait) when `SIGNING=signpath`.
 2. **windows-sign.yml, job `sign`** (holds the SignPath token, can't write, no environment; real runs only on the tag it signs):
-   takes the unsigned packages of the run that built them (input `run_id`), submits `sculptforge.exe`, `sculptforge-cli.exe` and
+   takes the unsigned packages of the run that built them (input `run_id`). SignPath's origin check only sees this run, so first
+   `tools/release/check_signing_inputs.py` (check_workflows.py requires it before any SignPath step) proves that run is this
+   repository's own packages.yml or release.yml run (push, dispatch or call, never a pull request; on main, staging or the tag;
+   success; it built the tagged commit or one with the same build-input key), that the downloaded installer, `.zip` and `.mcpb`
+   are byte for byte the release's own `SHA256SUMS.txt` lines, and that every file about to be signed or packed into the installer
+   is the one inside the published `.zip`. The dispatch inputs only reach scripts through `env:` (also enforced). Then it submits `sculptforge.exe`, `sculptforge-cli.exe` and
    our DLLs (artifact configuration `SIGNPATH_CONFIG_BINARIES`, default `binaries`), then makes the installer and `.zip` again
    from the signed exes (`windows_repack.py repack`: the NSIS step of CPack, `makensis` on its saved directory; the `.zip` with
    the signed files in place, `portable.txt` kept) and the `.mcpb` from the signed CLI, runs the same checks as the build
