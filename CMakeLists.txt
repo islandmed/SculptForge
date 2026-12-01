@@ -46,8 +46,8 @@ if(ANDROID)
   set(SCULPTFORGE_UPDATE_CHECK ${SCULPTFORGE_ANDROID_UPDATE_CHECK} CACHE BOOL "" FORCE)
 endif()
 # iPad (docs/ipad.md, scripts/ios-build.sh): -DCMAKE_SYSTEM_NAME=iOS, the Xcode generator for the device archive, Ninja for the
-# simulator. OpenGL ES 3.0 (render/GL.h es30Tier), no plugins (no JIT on iPadOS), no live face feed, no update check (TestFlight
-# says when a build is out). SCULPTFORGE_IOS_TESTS: the core test suite for the simulator (xcrun simctl spawn), nothing else.
+# simulator. OpenGL ES 3.0 (render/GL.h es30Tier), no plugins (no JIT on iPadOS), no live face feed, no update check (the install script renews it;
+# no store). SCULPTFORGE_IOS_TESTS: the core test suite for the simulator (xcrun simctl spawn), nothing else.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(SF_IOS TRUE)
   if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
@@ -60,7 +60,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(SCULPTFORGE_UPDATE_CHECK OFF CACHE BOOL "" FORCE)
   set(SCULPTFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE) # (the desktop suite runs programs, Python and the app's UI scripts)
   option(SCULPTFORGE_IOS_TESTS "iPad: build the core test suite for the simulator" OFF)
-  set(SCULPTFORGE_IOS_BUILD "1" CACHE STRING "iPad: the build number (CFBundleVersion, rises with every TestFlight upload)")
+  set(SCULPTFORGE_IOS_BUILD "1" CACHE STRING "iPad: the build number (CFBundleVersion, rises with every install)")
   set(SCULPTFORGE_IOS_BUNDLE_ID "app.sculptforge.ipad" CACHE STRING "iPad: the bundle id (scripts/ios-install.sh uses its own for a free personal team)")
   add_compile_definitions(SF_IOS=1 GLES_SILENCE_DEPRECATION=1)
   # (App Store guideline 3.1.1: no purchase path in the app, app/Support.h)
@@ -739,7 +739,7 @@ if(SCULPTFORGE_BUILD_APP)
   endif()
   if(SF_IOS)
     # The iPad app (packaging/ios): bundle id app.sculptforge.ipad, the cube icon from an asset catalog (Xcode compiles it;
-    # the simulator build with Ninja goes without), signed by Xcode for TestFlight (scripts/ios-testflight.sh).
+    # the simulator build with Ninja goes without), signed by Xcode for the owner's own iPad (scripts/ios-install.sh).
     set_target_properties(sculptforge PROPERTIES
       MACOSX_BUNDLE TRUE
       OUTPUT_NAME "SculptForge"

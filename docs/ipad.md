@@ -1,9 +1,9 @@
 # SculptForge for iPad (early)
 
 The same app as on the desktop and on Android tablets, built for every iPad that runs iPadOS 16 or later (the base iPad
-from its 5th generation, every iPad Air, mini and Pro since). Milestone 1: it installs from TestFlight, opens a starter
+from its 5th generation, every iPad Air, mini and Pro since). Milestone 1: it installs on one's own iPad (below), opens a starter
 mesh, sculpts with a finger or the Apple Pencil (pressure and tilt), navigates with two fingers, undoes, and saves and
-opens projects. Members get the TestFlight builds, by invitation.
+opens projects.
 
 ## Build
 
@@ -12,7 +12,7 @@ On a Mac with Xcode 16 (GitHub's macOS runners have it; `.github/workflows/ios.y
 ```sh
 scripts/ios-build.sh sim --tests        # the simulator app and the core test suite (Ninja): build-ios-sim/SculptForge.app
 scripts/ios-build.sh device --build 7   # the device archive (Xcode), unsigned: build-ios-device/SculptForge.xcarchive
-scripts/ios-testflight.sh --build 7     # signed and uploaded to TestFlight (needs the App Store Connect key: docs/releasing.md)
+scripts/ios-install.sh                  # build, sign with a free Apple ID, install on a cabled iPad ("Your own iPad", below)
 ```
 
 The workflow's simulator job also runs the core tests inside the simulator (`tools/ci/ios-sim-run.sh` is ctest's emulator)
@@ -38,8 +38,8 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
   file in the app's storage. No cloud backup of its own, no permissions asked.
 - **In the background:** the app saves the sculpt and the preferences, and draws nothing until it is in front again
   (iPadOS ends an app that draws with OpenGL in the background).
-- **Left out:** the plugin runtime (iPadOS allows no JIT), the live face feed, the update check (TestFlight says when a
-  build is out), the camera and game controllers (SDL's camera and HID support are off: no permission prompts), and
+- **Left out:** the plugin runtime (iPadOS allows no JIT), the live face feed, the update check (the install script renews the
+  build), the camera and game controllers (SDL's camera and HID support are off: no permission prompts), and
   everything that runs another program (splat training, photo scans, video, the local generator command, the command line).
 
 ## The base iPad (floor tier)
@@ -55,8 +55,8 @@ about half of the memory before it ends it, so about 2 GB there. What that means
 | Focus Detail, 1B scenes | no: past the app's memory limit | not yet measured |
 
 The ES 3.0 tier keeps a second copy of every texture buffer (the 2D stand-in), so a Micro level's GPU data costs twice what
-it does on the desktop: the memory guard steps the tier down earlier there. These are estimates until the first TestFlight
-build runs on a base iPad (the budgets to measure: RSS at a 2M-triangle mesh and at a Micro level 3, and the frame time
+it does on the desktop: the memory guard steps the tier down earlier there. These are estimates until the first build
+runs on a base iPad (the budgets to measure: RSS at a 2M-triangle mesh and at a Micro level 3, and the frame time
 while sculpting). Next: the increased-memory-limit entitlement (an App ID capability) would roughly double what fits.
 
 ## Your own iPad (no paid account)
@@ -69,13 +69,13 @@ scripts/ios-install.sh --check   # lists what is missing: Xcode opened once, an 
 scripts/ios-install.sh           # builds (Xcode, automatic signing with the Personal Team), installs and starts it
 ```
 
-The owner's steps, once: install Xcode and open it (licence, components); Xcode > Settings > Accounts > add the Apple ID;
+The owner's steps, once: install Xcode and open it (licence, components); Xcode > Settings > Accounts > add a separate free Apple ID (never the one the company's developer enrolment will use: the script refuses any paid team);
 cable the iPad, unlock it, tap Trust; on the iPad Settings > Privacy & Security > Developer Mode > On (it restarts). The
 first launch may ask to trust the developer: Settings > General > VPN & Device Management. The bundle id here is
-`app.sculptforge.ipad.dev`, so it never clashes with the TestFlight app. No signing secrets are involved: Xcode keeps the
+`app.sculptforge.ipad.dev`, so it never clashes with a store build later. No signing secrets are involved: Xcode keeps the
 certificate in the Mac's keychain (over ssh, unlock the login keychain first).
 
 ## Testers
 
-TestFlight builds are for members only, by email invitation (an internal group, or the **Members** external group filled
-from the member list); there is never a public TestFlight link.
+Testers get nothing from a store yet: a tester with an iPad and a Mac installs it themselves (above) or the owner does, and
+works through the iPad section of TESTERS.md.

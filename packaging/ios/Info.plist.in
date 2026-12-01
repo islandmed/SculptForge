@@ -66,7 +66,7 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-	<!-- No encryption beyond what iPadOS itself provides (TestFlight's export compliance question) -->
+	<!-- No encryption beyond what iPadOS itself provides (an App Store export compliance question, if it ever comes to that) -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

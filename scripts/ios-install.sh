@@ -10,7 +10,7 @@
 #                                                   build, install, launch
 #
 # A free provisioning profile lasts 7 days: run it again (the installed app and its projects stay) and the week restarts.
-# Needs: Xcode with the Apple ID added (Settings > Accounts), the iPad paired by cable once (Developer Mode on, "Trust"), the
+# Needs: Xcode with a SEPARATE free Apple ID added (Settings > Accounts; never the company's paid enrolment: a paid team is refused), the iPad paired by cable once (Developer Mode on, "Trust"), the
 # Mac's login keychain unlocked (over ssh: `security unlock-keychain ~/Library/Keychains/login.keychain-db` first).
 # The bundle id is app.sculptforge.ipad.dev: a free team can't register the real one if a paid team ever does.
 # Exit 3: a step only the owner can do is missing (the message says which, one line each).
@@ -42,20 +42,33 @@ elif ! xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1; then
   missing+=("Xcode has not been opened once yet (licence and components): open it, Agree, Install")
 fi
 
-# --- the free team (the Apple ID added in Xcode > Settings > Accounts) ---
-if [ -z "$team" ]; then
-  team=$(defaults export com.apple.dt.Xcode - 2>/dev/null | plutil -convert json -o - - 2>/dev/null | python3 -I -c '
+# --- the free team (a separate free Apple ID added in Xcode > Settings > Accounts; never the company's paid one) ---
+cat > "$tmp/teams.py" <<'PYEOF'
 import json, sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
-ids = []
 for teams in (d.get("IDEProvisioningTeamByIdentifier") or {}).values():
     for t in teams or []:
-        if t.get("teamID"): ids.append((not t.get("isFreeProvisioningTeam"), t["teamID"]))
-ids = sorted(set(ids))  # (a free team first)
-print(ids[0][1] if ids else "")') || team=
+        if t.get("teamID"): print("free" if t.get("isFreeProvisioningTeam") else "paid", t["teamID"])
+PYEOF
+teams=$(defaults export com.apple.dt.Xcode - 2>/dev/null | plutil -convert json -o - - 2>/dev/null | python3 -I "$tmp/teams.py" || true)
+free=$(printf '%s\n' "$teams" | awk '$1 == "free" { print $2 }' | sort -u)
+if [ -n "$team" ]; then
+  printf '%s\n' "$free" | grep -qx "$team" ||
+    missing+=("Team $team is not a free Personal Team in Xcode: this script signs with a free Apple ID only (a paid team is refused)")
+elif [ "$(printf '%s\n' "$free" | grep -c .)" = 1 ]; then
+  team=$free
+elif [ -n "$free" ]; then
+  missing+=("More than one free team in Xcode: pass --team ID (one of: $(echo $free))")
+elif [ -n "$teams" ]; then
+  missing+=("Xcode has only paid teams: add the SEPARATE free Apple ID meant for this (never the company's); a paid team is refused")
+else
+  missing+=("No Apple ID in Xcode: Xcode > Settings > Accounts > + > Apple ID (the separate free one; a Personal Team appears)")
 fi
-[ -n "$team" ] || missing+=("No Apple ID team in Xcode: Xcode > Settings > Accounts > + > Apple ID (a Personal Team appears), or pass --team ID")
+# A paid team's signing identities must not be on this Mac: only the free team's "Apple Development" one belongs here.
+if security find-identity -v -p codesigning 2>/dev/null | grep -q -E "Developer ID|Distribution"; then
+  missing+=("This Mac's keychain holds a Developer ID or Distribution identity: remove it (only the free team's Apple Development one belongs here)")
+fi
 
 # --- the iPad ---
 udid= name=

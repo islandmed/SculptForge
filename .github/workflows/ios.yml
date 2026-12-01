@@ -1,9 +1,8 @@
 name: iPad
 
 # The iPad app (docs/ipad.md) on GitHub's macOS runners (free for this public repo): the simulator build with the core test
-# suite run in the simulator and screenshots of the app on a base iPad and the biggest iPad Pro; the device archive (unsigned);
-# and the TestFlight upload, which stays dormant until the owner has added the App Store Connect key to the "testflight"
-# environment (docs/releasing.md "iPad / TestFlight"). Pinned actions only; no secrets anywhere but the upload job.
+# suite run in the simulator and screenshots of the app on a base iPad and the biggest iPad Pro; the device archive (unsigned).
+# Pinned actions only; no secrets, no signing, no store upload (the owner installs on his own iPad: scripts/ios-install.sh).
 
 on:
   push:
@@ -21,11 +20,6 @@ on:
       - 'CMakeLists.txt'
       - 'cmake/**'
   workflow_dispatch:
-    inputs:
-      testflight:
-        description: 'Upload this build to TestFlight (needs the testflight environment secrets)'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -103,31 +97,3 @@ jobs:
           name: sculptforge-ipad-unsigned-archive
           path: SculptForge-ipad-unsigned.xcarchive.zip
           retention-days: 14
-
-  testflight:
-    name: TestFlight upload
-    needs: [simulator, device]
-    if: github.event_name == 'workflow_dispatch' && inputs.testflight
-    runs-on: macos-15
-    timeout-minutes: 120
-    # The App Store Connect key lives only in this environment's secrets (the owner adds them; he can also require his
-    # approval for each run there). GitHub masks their values in the log, and nothing here prints them.
-    environment: testflight
-    steps:
-      - name: Secrets present?
-        id: gate
-        env:
-          HAVE_KEY: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
-        run: |
-          echo "ok=$HAVE_KEY" >> "$GITHUB_OUTPUT"
-          [ "$HAVE_KEY" = true ] || echo "No App Store Connect key in the testflight environment yet: upload skipped (docs/releasing.md)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gate.outputs.ok == 'true'
-      - name: Archive, sign and upload
-        if: steps.gate.outputs.ok == 'true'
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: scripts/ios-testflight.sh --build ${{ github.run_number }} | tee -a "$GITHUB_STEP_SUMMARY"
