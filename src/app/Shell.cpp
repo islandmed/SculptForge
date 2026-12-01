@@ -845,6 +845,9 @@ void App::registerShellActions() {
          [this] { saveFileDialog(FileAction::ExportLods); }, nullptr, nullptr});
     add({"file.export_usd", "Export USD / USDZ...", nullptr, "OpenUSD for Apple, Omniverse and film pipelines.", "File",
          "", "", [this] { saveFileDialog(FileAction::ExportUsd); }, nullptr, nullptr});
+    add({"file.export_fbx_plain", "Export FBX...", nullptr,
+         "Save the visible Parts as a plain FBX: UVs, layers as blend shapes, the painted texture beside it; no LODs.",
+         "File", "", "", [this] { saveFileDialog(FileAction::ExportFbx); }, nullptr, nullptr});
     add({"file.export_fbx", "Export FBX for Unreal...", nullptr, "FBX sized and named for Unreal Engine, with LODs.",
          "File", "", "", [this] { saveFileDialog(FileAction::ExportUnreal); }, nullptr, nullptr});
     add({"file.save_splats", "Save Splats...", nullptr, "Save the Gaussian splats (PLY, glTF or USD).", "File", "", "",

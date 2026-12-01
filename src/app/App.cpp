@@ -2038,6 +2038,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
     SDL_Event e = event;
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
+    screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
     if (supportCardEvent(e)) return;  // the support card at launch takes clicks and keys while open
     if (whatsNewEvent(e)) return;     // so does What's New (WhatsNewPopup.cpp)
@@ -3798,7 +3799,7 @@ void App::queueFile(FileAction action, std::string path) {
                 : action == FileAction::SaveBrush  ? ".sfbrush"
                 : action == FileAction::ExportUsd  ? ".usdz"
                 : action == FileAction::SaveSplats ? ".ply"
-                : action == FileAction::ExportUnreal ? ".fbx"
+                : action == FileAction::ExportUnreal || action == FileAction::ExportFbx ? ".fbx"
                 : action == FileAction::SaveProject || action == FileAction::SaveVisibleParts ? ".sfproj"
                                                    : ".glb";
     else if ((action == FileAction::SaveProject || action == FileAction::SaveVisibleParts) && !path.empty() && !isProjectPath(path))
@@ -3849,7 +3850,7 @@ void App::saveFileDialog(FileAction action) {
                                           : action == FileAction::SaveBrush   ? kBrushFilters
                                           : action == FileAction::ExportUsd   ? kUsdFilters
                                           : action == FileAction::SaveSplats  ? kSplatFilters
-                                          : action == FileAction::ExportUnreal ? kFbxFilters
+                                          : action == FileAction::ExportUnreal || action == FileAction::ExportFbx ? kFbxFilters
                                                                               : kGlbFilters;
     const int count = action == FileAction::SaveSplats ? 3 : 2;
     // Suggest the document's name with .obj (not its .sfproj path, which save_obj refuses).
@@ -3929,7 +3930,7 @@ void App::processPendingFiles() {
     }
     for (const auto& f : files) {
         if (f.action == FileAction::SaveObj || f.action == FileAction::ExportGlb || f.action == FileAction::ExportLods ||
-            f.action == FileAction::ExportUsd || f.action == FileAction::ExportUnreal) {
+            f.action == FileAction::ExportUsd || f.action == FileAction::ExportUnreal || f.action == FileAction::ExportFbx) {
             const auto folder = std::filesystem::path(std::u8string(f.path.begin(), f.path.end())).parent_path().u8string();
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
@@ -3945,6 +3946,7 @@ void App::processPendingFiles() {
         case FileAction::LoadBrush: installBrushFile(f.path); break;
         case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}}); break;
         case FileAction::SaveSplats: runCommand("splat_save", {{"path", f.path}}); break;
+        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}}); break; // one model per Part, no LODs
         case FileAction::ExportUnreal: {
             auto p = std::filesystem::path(std::u8string(f.path.begin(), f.path.end()));
             auto folder = p.parent_path().u8string();
@@ -4199,6 +4201,7 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawViewportToast();
+    drawScreencastKeys(); // pressed keys and buttons, off by default (ScreencastKeys.cpp)
     if (drag_ == Drag::Insert) { // the size the insert will get
         insertPx_ = std::hypot(mouse.x - insertX_, mouse.y - insertY_);
         ImGui::GetForegroundDrawList()->AddCircle(ImVec2(insertX_, insertY_), std::max(insertPx_, 12.0f * uiScale_),
