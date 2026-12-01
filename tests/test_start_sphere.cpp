@@ -151,7 +151,7 @@ TEST(start_sphere_takes_dynamic_topology_strokes) {
     CHECK(finite(d.mesh) && closedManifold(d.mesh));
 }
 
-TEST(start_sphere_quad_remesh_with_x_symmetry_does_not_tear) {
+TEST(start_sphere_invariant_x_symmetry_quad_remesh_does_not_tear) {
     // 0.15.1 (Fenix): new scene (X symmetry is on by default) -> Quad Remesh left a chain of poles and quads 30x the usual
     // edge along the mirror seam, seam vertices pulled inside the ball (21% off the sculpt at 5000 quads, 4% at 10000).
     CommandRegistry reg;
@@ -182,7 +182,7 @@ TEST(start_sphere_quad_remesh_with_x_symmetry_does_not_tear) {
     }
 }
 
-TEST(start_sphere_quad_remesh_without_symmetry_keeps_quad_remesh_2) {
+TEST(start_sphere_invariant_plain_quad_remesh_keeps_quad_remesh_2) {
     // The tear check runs for symmetric remeshes only: a plain, Size Variation 1 remesh of the quad sphere stays on
     // Quad Remesh 2 (no piece handed to the legacy method).
     for (const double target : {5000.0, 20000.0}) {

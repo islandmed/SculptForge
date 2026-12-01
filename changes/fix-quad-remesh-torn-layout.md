@@ -4,4 +4,4 @@ fixed: **Quad Remesh with X symmetry on the quad sphere** (#212, reported on 0.1
 testers:
   - Any OS: Parts > Append > Quad Sphere (or a quad-meshed ball), X symmetry on, Quad Remesh at Target 5000 and 10000: an even all-quad ball, no slit along the middle.
 ---
-Tests: start_sphere_quad_remesh_with_x_symmetry_does_not_tear, start_sphere_quad_remesh_without_symmetry_keeps_quad_remesh_2.
+Tests: start_sphere_invariant_x_symmetry_quad_remesh_does_not_tear, start_sphere_invariant_plain_quad_remesh_keeps_quad_remesh_2.
