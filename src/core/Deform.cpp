@@ -273,7 +273,7 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
                         // Against a stored shape: only the stored triangles facing the way the vertex does, and half an edge at most a pass
                         // (the nearest point of a groove's far wall is a jump that shreds the surface; the brush does the same).
                         const FacingFilter facing{N[j], 0.3f};
-                        if (!reference.closestPoint(P[j], 1e18f, hit, &facing)) continue;
+                        if (!reference.closestPoint(P[j], 1e18f, hit, &facing) && !reference.closestPoint(P[j], 1e18f, hit)) continue; // (none facing: the nearest, not a needle left behind)
                         vec3 pull = N[j] * glm::dot(hit.position - P[j], N[j]); // (the height only: the slide is the sideways part)
                         float edge = 0.0f;
                         const IndexRing ring = m.polygonNeighbors(uint32_t(j));

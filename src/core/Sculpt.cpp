@@ -1941,7 +1941,9 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             // different walls and the surface shreds. Only the stored triangles that face the way the vertex does count, and the pull
             // is half an edge at most per dab: the surface goes back gradually, together.)
             const FacingFilter facing{glm::normalize(nrm[v]), 0.3f};
-            if (!relaxSurface_.closest(x + slide, reach, on, relaxToStored_ ? &facing : nullptr)) {
+            // (a vertex no stored triangle faces, a bump's steep flank, still goes back: left behind it would stand as a needle)
+            if (!relaxSurface_.closest(x + slide, reach, on, relaxToStored_ ? &facing : nullptr) &&
+                !(relaxToStored_ && relaxSurface_.closest(x + slide, reach, on))) {
                 break; // (no surface within reach: no move)
             }
             if (relaxToStored_) {
