@@ -5762,6 +5762,8 @@ constexpr Entry kTraditionalChinese[] = {
      "將圖片存在專案內，在任何地方都能開啟。關閉時，專案只保存檔案路徑（專案較小；圖片必須留在原處）。"},
     {"Show in renders",
      "在算圖中顯示"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "單獨顯示或隱藏此工具列。將滑鼠放在工具列上按 Tab 即可隱藏;畫布邊緣的對應標籤可將其還原。"},
     {"Show or hide this reference image.",
      "顯示或隱藏此參考圖。"},
     {"Show Reference Images",

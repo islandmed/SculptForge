@@ -7130,6 +7130,8 @@ constexpr Entry kFrench[] = {
      "conserve que le chemin du fichier (projet plus petit; l'image doit rester à son emplacement)."},
     {"Show in renders",
      "Afficher dans les rendus"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "Affichez ou masquez cette étagère séparément. Tab au-dessus d'une étagère la masque; son onglet au bord de la toile la ramène."},
     {"Show or hide this reference image.",
      "Affichez ou masquez cette image de référence."},
     {"Show Reference Images",

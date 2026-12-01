@@ -5764,6 +5764,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "将图片存在项目内，在任何地方都能打开。关闭时，项目只保存文件路径（项目较小；图片必须留在原处）。"},
     {"Show in renders",
      "在渲染中显示"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "单独显示或隐藏此工具栏。将鼠标放在工具栏上按 Tab 即可隐藏;画布边缘的对应标签可将其恢复。"},
     {"Show or hide this reference image.",
      "显示或隐藏此参考图。"},
     {"Show Reference Images",

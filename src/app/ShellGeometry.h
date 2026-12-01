@@ -48,6 +48,9 @@ struct ShellGeometry {
     CanvasRect leftDivider, rightDivider; // w 0 when the shelves are hidden
     CanvasRect leftTray, rightTray;     // w 0 when closed
     CanvasRect canvas;                  // the 3D view
+    // A small tab on the canvas edge where a shelf Tab hid used to be (indexed by ShelfId; w 0 = none): click or tap it, or
+    // press Tab over it, to bring that shelf back. Pen and touch have no Tab, so this is their way.
+    CanvasRect shelfHandle[4];
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
     bool shelves = true;                // shelves and trays shown (Tab hides them)
     float scale = 1.0f;

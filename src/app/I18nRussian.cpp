@@ -6863,6 +6863,8 @@ constexpr Entry kRussian[] = {
      "только путь к файлу (проект меньше, но изображение должно оставаться на месте)."},
     {"Show in renders",
      "Показывать в рендерах"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "Показать или скрыть эту полку отдельно. Tab над полкой скрывает её; её вкладка на краю холста возвращает её."},
     {"Show or hide this reference image.",
      "Показать или скрыть это референсное изображение."},
     {"Show Reference Images",

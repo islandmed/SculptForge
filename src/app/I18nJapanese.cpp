@@ -6917,6 +6917,8 @@ constexpr Entry kJapanese[] = {
      "画像をプロジェクト内に保存し、どこででも開けるようにします。オフの場合、プロジェクトはファイルのパスのみを保持します（プロジェクトは小さくなりますが、画像は元の位置に維持する必要があります）。"},
     {"Show in renders",
      "レンダーに表示"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "このシェルフを個別に表示または非表示にします。シェルフの上で Tab を押すと非表示になり、キャンバスの端にあるそのタブで元に戻ります。"},
     {"Show or hide this reference image.",
      "このリファレンス画像を表示または非表示にします。"},
     {"Show Reference Images",
