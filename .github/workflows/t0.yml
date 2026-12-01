@@ -78,7 +78,7 @@ jobs:
         run: bash tools/ci/t0.sh --warm t0-result
       - name: Compiler cache (save; main only)
         if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-t0-linux.${{ github.sha }}
@@ -88,7 +88,7 @@ jobs:
         run: bash tools/ci/t0.sh --build t0-plan
       - name: Compiler cache (save; a t0/release/** run that missed > 10%)
         if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/t0/release/') && steps.plan.outputs.ccache_save == 'true' }}
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-t0rel-linux.${{ github.sha }}
