@@ -726,6 +726,16 @@ constexpr Entry kFrench[] = {
     {"Micro Detail", "Micro-détail"},
     {"Subdivide and Remove Levels", "Subdiviser et retirer les niveaux"},
     {"Freeze Levels and Proceed", "Figer les niveaux et continuer"},
+    {"%d levels frozen (detail kept)", "%d niveaux figés (détails conservés)"},
+    {"With Freeze Levels and Proceed, the detail is kept: Unfreeze Levels puts it back on new levels afterwards.", "Avec Figer les niveaux et continuer, le détail est conservé : Défiger les niveaux le réapplique ensuite sur de nouveaux niveaux."},
+    {"Keep the sculpted detail aside and turn the level shown into a plain mesh (step to Level 1 for the base cage), so you can remesh it or edit its polygons. Unfreeze Levels then adds levels again and puts the detail back on them.", "Mettre de côté le détail sculpté et transformer le niveau affiché en un maillage simple (passez au Niveau 1 pour la cage de base), afin de pouvoir le remailler ou modifier ses polygones. Défiger les niveaux ajoute ensuite à nouveau des niveaux et y réapplique le détail."},
+    {"Freeze Levels", "Figer les niveaux"},
+    {"Unfreeze Levels", "Défiger les niveaux"},
+    {"Proceed", "Continuer"},
+    {"This Part has %d subdivision level, and %s works on one plain mesh.", "Cette Pièce a %d niveau de subdivision et %s agit sur un seul maillage simple."},
+    {"This Part has %d subdivision levels, and %s works on one plain mesh.", "Cette Pièce a %d niveaux de subdivision et %s agit sur un seul maillage simple."},
+    {"With Proceed, %s works on the level shown and the levels go (Undo brings them back).", "Avec Continuer, %s agit sur le niveau affiché et les niveaux disparaissent (Annuler les rétablit)."},
+    {"Add levels to the edited base until it is as fine as before Freeze Levels, and put the frozen detail back on them (the lower levels follow). New forms far from the old surface stay smooth.", "Ajouter des niveaux à la base modifiée jusqu'à ce qu'elle soit aussi fine qu'avant Figer les niveaux, et y remettre le détail figé (les niveaux inférieurs suivent). Les nouvelles formes loin de l'ancienne surface restent lisses."},
     {"This drops %d subdivision level. %s keeps the level shown as one plain mesh.", "Cela supprime %d niveau de subdivision. %s conserve le niveau affiché sous forme d'un maillage "
      "simple."},
     {"This drops %d subdivision levels. %s keeps the level shown as one plain mesh.", "Cela supprime %d niveaux de subdivision. %s conserve le niveau affiché sous forme d'un maillage "

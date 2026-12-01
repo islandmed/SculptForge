@@ -268,19 +268,41 @@ bool reconstructUndoable(Document& doc, std::string& message);
 // one undo step), e.g. before Dynamic topology, which needs a mesh without levels.
 bool freezeLevelsUndoable(Document& doc, std::string& message);
 
+// Freeze Levels (keep the detail, edit the base): the top level's surface is kept on the Part (Mesh::frozen) and the
+// level shown becomes the Part's plain mesh (step to Level 1 first for the base cage), so tools that rebuild the mesh
+// (Voxel Remesh, Quad Remesh, polygon edits) can change its topology. Unfreeze Levels divides the base until it is about as dense as the top level
+// was, projects the kept surface onto the new top level along its normals (core/Projection.h; the lower levels follow
+// it, as after a stroke there), and forgets it. Shape changes made to the base are overridden where the kept surface
+// is near; new forms further away than `distance` stay smooth.
+struct FrozenLevels {
+    std::shared_ptr<const Mesh> top; // the top level: positions, triangles and vertex paint (no topology)
+    int levels = 0;                  // how many levels the Part had
+    bool smooth = true;              // the levels were smoothed (Divide with Smooth on)
+    PartFrame frame;                 // where the Part was (a Part moved since takes the kept surface along)
+};
+// Unfreeze on the mesh (no undo). `distance`: how far to look for the kept surface, as a fraction of the Part's size.
+// `missed` (optional): points of the new top level that found no kept surface within it.
+bool subdivUnfreeze(Mesh& mesh, float distance, std::string& error, size_t* missed = nullptr);
+constexpr float kUnfreezeDistance = 0.04f;
+bool freezeDetailUndoable(Document& doc, std::string& message);
+bool unfreezeUndoable(Document& doc, float distance, std::string& message);
+
 // The undo step of a level operation (UndoRecord::subdiv): the level stack before it (after folding in
 // pending edits), so applying swaps stacks and loads the other stack's current level. `plain` is the mesh
 // without levels, when one side of the step has none. Cheap: the stacks share every level not changed.
 struct SubdivUndo {
     std::shared_ptr<MultiresStack> stack;
     std::shared_ptr<Mesh> plain;
+    // Freeze / Unfreeze: the other Mesh::frozen (swapped with the mesh's when `swapFrozen`).
+    std::shared_ptr<const FrozenLevels> frozen;
+    bool swapFrozen = false;
     size_t bytes() const;
 };
 // Swaps `r` with the mesh's stack (so it then holds the inverse) and rebuilds the BVH.
 void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh);
 
 // subdiv_divide, subdiv_level, subdiv_lower, subdiv_higher, subdiv_delete_lower, subdiv_delete_higher,
-// subdiv_reconstruct, subdiv_info.
+// subdiv_reconstruct, subdiv_freeze, subdiv_freeze_detail, subdiv_unfreeze, subdiv_info.
 void registerSubdivCommands(CommandRegistry& registry);
 
 } // namespace sf

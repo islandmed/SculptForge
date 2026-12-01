@@ -1121,6 +1121,14 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
         if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
+        if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
+            Json fj = Json::object();
+            fj.set("levels", double(m.frozen->levels));
+            fj.set("smooth", m.frozen->smooth);
+            if (!m.frozen->frame.identity()) fj.set("frame", frameJson(m.frozen->frame));
+            writeMesh(w, "parts/" + std::to_string(i) + "/frozen/", *m.frozen->top, fj);
+            st.set("frozen_levels", std::move(fj));
+        }
         parts.push(std::move(st));
     }
     manifest.set("parts", std::move(parts));
@@ -1325,6 +1333,16 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (!readTexture(r, sj["texture"], s.mesh, error)) return false;
             if (!readSubdiv(r, sj["subdiv"], s.mesh, error, version < 5)) return false;
             s.mesh.frame = frameFromJson(sj["frame"]);
+            if (const Json& fj = sj["frozen_levels"]; fj.isObject()) {
+                auto fr = std::make_shared<FrozenLevels>();
+                auto top = std::make_shared<Mesh>();
+                if (!readMesh(r, fj["mesh"], fj["layers"], *top, error, true)) return false;
+                fr->top = std::move(top);
+                fr->levels = std::clamp(int(fj["levels"].asNumber(2)), 2, 64);
+                fr->smooth = fj["smooth"].asBool(true);
+                fr->frame = frameFromJson(fj["frame"]);
+                s.mesh.frozen = std::move(fr);
+            }
             s.mesh.rebuildTopology();
             s.finishBvh();
             r.parallelReads = true;

@@ -12,6 +12,7 @@
 #include "core/Multires.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/SurfaceQuery.h"
 #include "core/Parts.h"
 #include "core/PaintLayer.h"
 #include "core/VertexPaint.h"
@@ -591,6 +592,188 @@ TEST(multires_freeze_levels_for_dynamic) {
     // Nothing to freeze on a plain mesh.
     Document p = makeDoc(makeCube(3));
     CHECK(!run(p, "subdiv_freeze").ok);
+}
+
+// Freeze Levels keeping the detail (queue row "Freeze subdivision"): freeze, change the base's topology (a voxel remesh),
+// unfreeze: the detail sculpted on the top level comes back on the new levels. The promise, measured both ways between the
+// new top level and the old one: no point is far from the old detail and no old detail is missing (a smooth surface
+// misses it by about its height). Undo and redo step through it, a project keeps the frozen detail, and new forms far
+// from the old surface stay smooth instead of being pulled onto it.
+TEST(multires_freeze_edit_unfreeze_keeps_the_detail) {
+    Document d = makeDoc(makeQuadSphere(8));
+    for (int i = 0; i < 3; ++i) CHECK(run(d, "subdiv_divide").ok);
+    // Detail on the top level: ridges and pits of height 0.01 on the unit sphere, a wave about 5 top-level edges long: finer
+    // than Level 1 (and the remesh below) can hold, so only the frozen detail can bring it back.
+    const float amp = 0.01f;
+    for (glm::vec3& p : d.mesh.positions) {
+        const glm::vec3 n = glm::normalize(p);
+        p += n * amp * std::sin(40.0f * p.x) * std::sin(40.0f * p.y) * std::sin(40.0f * p.z);
+    }
+    d.mesh.recomputeAllNormals();
+    d.mesh.markAllDirty();
+    const Mesh before = subdivLevelMesh(d.mesh, 3);
+    const size_t baseTris = subdivLevelTriangles(d.mesh, 0);
+    TriangleBVH oldSurface;
+    oldSurface.build(before);
+    // Mean and largest distance from `from`'s points to `to`'s surface.
+    const auto gap = [](const std::vector<glm::vec3>& from, const TriangleBVH& to, float& mean, float& most) {
+        double sum = 0.0;
+        most = 0.0f;
+        for (const glm::vec3& p : from) {
+            SurfaceHit h;
+            const float dist = to.closestPoint(p, 1.0f, h) ? h.distance : 1.0f;
+            sum += dist;
+            most = std::max(most, dist);
+        }
+        mean = float(sum / double(from.size()));
+    };
+    // `back`: how far the old surface may be from the new one on average, as a fraction of the detail height. The new top
+    // level's points land on the old surface (new->old); between them its triangles cut chords across the waves, so a
+    // remeshed base with other triangles comes back within the new level's resolution (old->new), not exactly.
+    const auto check = [&](const Mesh& top, const char* what, float back) {
+        float meanOut = 0, maxOut = 0, meanBack = 0, maxBack = 0;
+        gap(top.positions, oldSurface, meanOut, maxOut);
+        TriangleBVH now;
+        now.build(top);
+        gap(before.positions, now, meanBack, maxBack);
+        std::printf("  %s: new->old mean %.5f max %.5f, old->new mean %.5f max %.5f (detail height %.3f)\n", what, meanOut,
+                    maxOut, meanBack, maxBack, amp);
+        CHECK(meanOut < 0.01f * amp);
+        CHECK(meanBack < back * amp);
+        CHECK(maxOut < 0.5f * amp);
+        CHECK(maxBack < 0.5f * amp);
+    };
+
+    // Freeze at Level 1: the base as a plain mesh, the detail kept aside.
+    CHECK(run(d, "subdiv_level", {{"level", 1.0}}).ok);
+    CHECK(run(d, "subdiv_freeze_detail").ok);
+    CHECK(subdivLevelCount(d.mesh) == 0);
+    CHECK(d.mesh.frozen != nullptr);
+    CHECK(d.mesh.triangleCount() == baseTris);
+    CHECK(run(d, "subdiv_info").message.find("4 levels frozen") != std::string::npos);
+    CHECK(!run(d, "subdiv_freeze_detail").ok); // frozen already
+    // Unfreeze straight away: the same levels, the same detail.
+    CHECK(run(d, "subdiv_unfreeze").ok);
+    CHECK(subdivLevelText(d.mesh) == "Level 4/4");
+    CHECK(d.mesh.frozen == nullptr);
+    check(d.mesh, "unchanged base", 0.01f);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.frozen != nullptr);
+
+    // A new base topology (a voxel remesh keeps the frozen detail on the Part), then unfreeze.
+    CHECK(run(d, "remesh", {{"resolution", 40.0}}).ok);
+    CHECK(d.mesh.triangleCount() != baseTris);
+    CHECK(d.mesh.frozen != nullptr);
+    const size_t remeshed = d.mesh.triangleCount();
+    const CommandResult r = run(d, "subdiv_unfreeze");
+    CHECK(r.ok);
+    std::printf("  %s\n", r.message.c_str());
+    CHECK(subdivLevelCount(d.mesh) >= 2);
+    CHECK(subdivCurrentLevel(d.mesh) + 1 == subdivLevelCount(d.mesh));
+    CHECK(d.mesh.triangleCount() * 4 >= before.triangleCount() * 3);
+    CHECK(subdivLevelTriangles(d.mesh, 0) == remeshed);
+    check(d.mesh, "remeshed base", 0.1f);
+    // Without the projection the new top level would be the smooth surface: far off (the measure can tell).
+    {
+        Mesh smooth = subdivLevelMesh(d.mesh, 0);
+        Document s = makeDoc(std::move(smooth));
+        for (int i = 1; i < subdivLevelCount(d.mesh); ++i) CHECK(run(s, "subdiv_divide").ok);
+        float mean = 0, most = 0;
+        gap(s.mesh.positions, oldSurface, mean, most);
+        std::printf("  without the projection: mean %.5f max %.5f\n", mean, most);
+        CHECK(mean > 0.12f * amp); // (twice what comes back with it)
+        CHECK(most > 0.5f * amp);
+    }
+    // The lower levels follow the detail (Rebuild from the top): level 1 is still the remeshed base, a level between holds
+    // the detail softened, and stepping round trips keep the top level.
+    const std::vector<glm::vec3> top = d.mesh.positions;
+    CHECK(run(d, "subdiv_level", {{"level", 1.0}}).ok);
+    CHECK(d.mesh.triangleCount() == remeshed);
+    CHECK(run(d, "subdiv_level", {{"level", double(subdivLevelCount(d.mesh))}}).ok);
+    CHECK(maxDistance(d.mesh.positions, top) < 1e-5f);
+
+    // Undo: frozen base, then the remesh, then the old levels exactly; redo comes back the same way.
+    CHECK(run(d, "undo").ok); // the level steps
+    CHECK(run(d, "undo").ok);
+    CHECK(run(d, "undo").ok); // Unfreeze
+    CHECK(subdivLevelCount(d.mesh) == 0);
+    CHECK(d.mesh.frozen != nullptr);
+    CHECK(d.mesh.triangleCount() == remeshed);
+    CHECK(run(d, "redo").ok);
+    CHECK(subdivLevelCount(d.mesh) >= 2);
+    CHECK(d.mesh.frozen == nullptr);
+    CHECK(maxDistance(d.mesh.positions, top) < 1e-5f);
+    CHECK(run(d, "undo").ok);
+
+    // A project keeps the frozen detail; unfreezing the loaded one gives the same top level.
+    const std::string path = tempPath("sf_multires_frozen.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document e;
+    CHECK(loadProject(path, e, err));
+    CHECK(e.mesh.frozen != nullptr);
+    CHECK(e.mesh.frozen->levels == 4);
+    CHECK(e.mesh.frozen->top->triangleCount() == before.triangleCount());
+    CHECK(run(e, "subdiv_unfreeze").ok);
+    CHECK(maxDistance(e.mesh.positions, top) < 1e-5f);
+    std::filesystem::remove(path);
+
+    CHECK(run(d, "undo").ok); // the remesh
+    CHECK(d.mesh.triangleCount() == baseTris);
+    CHECK(d.mesh.frozen != nullptr);
+    CHECK(run(d, "undo").ok); // Freeze
+    CHECK(subdivLevelText(d.mesh) == "Level 1/4");
+    CHECK(run(d, "subdiv_level", {{"level", 4.0}}).ok);
+    CHECK(d.mesh.frozen == nullptr);
+    CHECK(bitEqual(d.mesh.positions, before.positions));
+    CHECK(!run(d, "subdiv_unfreeze").ok); // nothing frozen
+}
+
+// Freeze from the level shown (the top here: what a remesh from the levels prompt sees), then the Part moved (a whole-Part
+// transform, which keeps its frame up to date): Unfreeze puts the detail back where the Part is now.
+TEST(multires_freeze_at_the_level_shown_follows_the_part) {
+    Document d = makeDoc(makeQuadSphere(8));
+    for (int i = 0; i < 2; ++i) CHECK(run(d, "subdiv_divide").ok);
+    for (glm::vec3& p : d.mesh.positions) p += glm::normalize(p) * 0.02f * std::sin(10.0f * p.x) * std::sin(10.0f * p.y);
+    d.mesh.recomputeAllNormals();
+    d.mesh.markAllDirty();
+    const Mesh top = subdivLevelMesh(d.mesh, 2);
+    CHECK(run(d, "subdiv_freeze_detail").ok);
+    CHECK(subdivLevelCount(d.mesh) == 0);
+    CHECK(bitEqual(d.mesh.positions, top.positions)); // the level shown, as it was
+    CHECK(run(d, "transform", {{"translate", std::string("0.5,0,0")}}).ok);
+    CHECK(d.mesh.frame.origin.x > 0.4f);
+    CHECK(run(d, "subdiv_unfreeze").ok);
+    TriangleBVH moved;
+    std::vector<glm::vec3> shifted = top.positions;
+    for (glm::vec3& p : shifted) p.x += 0.5f;
+    moved.build(shifted, top.triangles);
+    double sum = 0.0;
+    for (const glm::vec3& p : d.mesh.positions) {
+        SurfaceHit h;
+        sum += moved.closestPoint(p, 1.0f, h) ? h.distance : 1.0;
+    }
+    const double mean = sum / double(d.mesh.vertexCount());
+    std::printf("  moved Part: mean distance to the moved detail %.5f\n", mean);
+    CHECK(mean < 0.001);
+}
+
+// A new form added to the frozen base (a bump pulled far out) stays as it is: Unfreeze only pulls points that find the
+// frozen surface within its distance.
+TEST(multires_unfreeze_keeps_new_forms) {
+    Document d = makeDoc(makeQuadSphere(8));
+    for (int i = 0; i < 2; ++i) CHECK(run(d, "subdiv_divide").ok);
+    CHECK(run(d, "subdiv_level", {{"level", 1.0}}).ok);
+    CHECK(run(d, "subdiv_freeze_detail").ok);
+    // Pull the base's points near +x out to a horn (0.5 out: far beyond the 4% distance).
+    for (glm::vec3& p : d.mesh.positions)
+        if (p.x > 0.9f) p += glm::vec3(0.5f, 0.0f, 0.0f);
+    d.mesh.recomputeAllNormals();
+    d.mesh.markAllDirty();
+    CHECK(run(d, "subdiv_unfreeze").ok);
+    float far = 0.0f;
+    for (const glm::vec3& p : d.mesh.positions) far = std::max(far, p.x);
+    CHECK(far > 1.3f); // the horn is still there
 }
 
 // Append > Insert on a mesh with levels (member request): no refusal, no Freeze Levels by hand. The piece becomes a Part
