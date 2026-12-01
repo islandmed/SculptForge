@@ -196,12 +196,14 @@ void registerBridgeCommands(CommandRegistry& reg) {
               {"height_mm", T::Number, "Print height in millimetres: scales the model to this height (overrides scale).", false},
               {"scale", T::Number, "File units per SculptForge unit. Default 1000 (metres to millimetres), or the "
                                    "unit of the STL the scene was opened from.", false},
-              {"z_up", T::Bool, "Turn Y up into Z up, so the model stands upright on the print bed. Default true.", false}},
+              {"z_up", T::Bool, "Turn Y up into Z up, so the model stands upright on the print bed. Default true.", false},
+              {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string path = argString(a, "path");
                  std::string err;
+                 const bool onlyActive = argBool(a, "only_active", false);
                  Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
-                 const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc));
+                 const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc, onlyActive));
                  StlExportOptions o;
                  o.heightMm = float(argNumber(a, "height_mm", 0.0));
                  o.scale = argNumber(a, "scale", doc.unitlessExportScale("stl"));

@@ -643,7 +643,7 @@ const App::SizeBounds& App::sizeBounds() {
 // File > Import / Export (#148): the size the exports write, in the Units preference, and the unit STL, OBJ and PLY
 // numbers are written in (the unit-less file the scene was opened from, else each format's convention).
 void App::drawExportSizeLine() {
-    const AABB b = sizeBounds().visible;
+    const AABB b = uiPrefs_.exportActivePartOnly ? sizeBounds().part : sizeBounds().visible;
     if (!b.valid()) return;
     ImGui::TextDisabled("%s", (std::string(tr("Export size")) + ": " + formatSize(b.extent(), lengthUnit())).c_str());
     const LengthUnit* stl = unitForScale(doc_.unitlessExportScale("stl"));
@@ -655,6 +655,18 @@ void App::drawExportSizeLine() {
                              std::string(obj ? obj->id : "custom units") + from +
                              ", glTF and USD metres, FBX centimetres. Units: Preferences > Interface.";
     ui::HelpText("Export size", nullptr, help.c_str(), "File");
+}
+
+// File > Import / Export > Active Part only (GH #184): OBJ, STL, glTF, LOD chain, USD, FBX and the Unreal export write the
+// active Part alone, shown or not; off (the default): every visible Part, as always. Saved with the preferences.
+// A row after 0.14: Classic keeps its File menu as it was unless asked (Show newer menu rows); once on, it stays reachable.
+void App::drawExportActiveOnly() {
+    if (!newerMenuRows() && !uiPrefs_.exportActivePartOnly) return;
+    ui::Checkbox(tr("Active Part only"), &uiPrefs_.exportActivePartOnly);
+    ui::HelpText("Active Part only", nullptr,
+                 "Exports write only the active Part (even if it is hidden), not every visible Part.",
+                 "File");
+    ui::PinControl("Active Part only");
 }
 
 void App::drawPalette_File() {
@@ -677,6 +689,7 @@ void App::drawPalette_File() {
     drawFileMenuProjectItems(); // Open Recent, Save, Save As, autosave
     tray::GroupLabel(*this, "Import / Export");
     drawExportSizeLine();
+    drawExportActiveOnly();
     menuAction(*this, "file.import");
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");

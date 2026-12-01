@@ -926,6 +926,9 @@ constexpr Entry kGerman[] = {
     {"OBJ/PLY in", "OBJ/PLY in"},
     {"Part size", "Teilgröße"},
     {"Export size", "Exportgröße"},
+    {"Active Part only", "Nur aktives Teil"},
+    {"Exports write only the active Part (even if it is hidden), not every visible Part.",
+     "Exporte schreiben nur das aktive Teil (auch wenn es ausgeblendet ist), nicht alle sichtbaren Teile."},
     {"The unit sizes show in: the brush size, the Part size in Tool and the export size in File. SculptForge works in metres; this only changes how sizes read.", "Die Einheitenmaße erscheinen bei: Pinselgröße, Teilgröße in Werkzeug und Exportgröße in Datei. "
      "SculptForge arbeitet in Metern; dies ändert nur die Anzeige der Größen."},
     {"OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so a part keeps its size. STL is always millimetres.", "OBJ- und PLY-Dateien haben keine Einheiten. Ihre Zahlen werden in dieser Einheit gelesen (mm "

@@ -264,13 +264,14 @@ PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, floa
     return r;
 }
 
-Mesh mergedVisibleMesh(const Document& doc) {
+Mesh mergedVisibleMesh(const Document& doc, bool activeOnly) {
     if (doc.partCount() == 1 && !doc.parts[0].array.active()) return placedMesh(doc.mesh, doc.parts[0].transform);
+    const auto shown = [&](int i) { return activeOnly ? i == doc.activePart : doc.partCount() == 1 || doc.parts[size_t(i)].visible; };
     noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::deque<Mesh> placed;
     std::vector<const Mesh*> meshes;
     for (int i = 0; i < doc.partCount(); ++i)
-        if ((doc.partCount() == 1 || doc.parts[size_t(i)].visible) && doc.partMesh(i).triangleCount()) {
+        if (shown(i) && doc.partMesh(i).triangleCount()) {
             meshes.push_back(&partPlacedMesh(doc, i, placed.emplace_back()));
             // Its array's copies (core/PartArray.h) are written as the geometry they show.
             for (const glm::mat4& m : partArrayCopies(doc, i)) meshes.push_back(&placed.emplace_back(placedMesh(doc.partMesh(i), m)));
@@ -280,7 +281,7 @@ Mesh mergedVisibleMesh(const Document& doc) {
     return mergeMeshes(meshes);
 }
 
-std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances) {
+std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances, bool activeOnly) {
     noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::vector<MeshObjectRef> out;
     std::vector<const PartData*> data; // by object, for instanceOf
@@ -326,7 +327,7 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
         return out;
     }
     for (int i = 0; i < doc.partCount(); ++i)
-        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount()) {
+        if ((activeOnly ? i == doc.activePart : doc.parts[size_t(i)].visible) && doc.partMesh(i).triangleCount()) {
             add(i, doc.parts[size_t(i)].name);
             addCopies(i, doc.parts[size_t(i)].name);
         }

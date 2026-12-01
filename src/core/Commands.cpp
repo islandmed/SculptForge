@@ -408,13 +408,14 @@ CommandRegistry::CommandRegistry() {
          "path and unsaved-changes state. UVs are kept; a textured Part also writes <name>.mtl and its PNG beside "
          "the file. Positions are in metres, or in the units of the STL/OBJ/PLY the scene was opened from (an STL's "
          "millimetres stay millimetres).",
-         {{"path", T::String, "File path (UTF-8). Defaults to the current document path unless that is a project.", false}},
+         {{"path", T::String, "File path (UTF-8). Defaults to the current document path unless that is a project.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path", isProjectPath(doc.path) ? std::string() : doc.path);
              if (path.empty()) return {false, "No path given"};
              if (isProjectPath(path)) return {false, "Use save_project for .sfproj files"};
              std::string err;
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              if (!saveObj(path, objects, err, doc.unitlessExportScale("obj"))) return {false, err};
              return {true, "Saved " + path + objectCountText(objects)};
@@ -509,11 +510,12 @@ CommandRegistry::CommandRegistry() {
          "each). Sculpt layers become "
          "morph targets (blend shapes). UVs are kept and Part textures are embedded. A baked face take "
          "(face_take_bake) becomes an animation of the morph target weights.",
-         {{"path", T::String, "Output .glb path (UTF-8).", true}},
+         {{"path", T::String, "Output .glb path (UTF-8).", true},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::string err;
-             const auto objects = visiblePartObjects(doc, true); // (linked copies, #94: one mesh, placed each)
+             const auto objects = visiblePartObjects(doc, true, argBool(a, "only_active", false)); // (linked copies, #94: one mesh, placed each)
              if (objects.empty()) return {false, "Nothing visible to export"};
              MorphAnimation take;
              const bool animated = bakedFaceAnimation(doc, take);
@@ -529,12 +531,13 @@ CommandRegistry::CommandRegistry() {
          "(packed into .usdz, else a PNG beside the file). A baked face take (face_take_bake) becomes time samples "
          "of the blend shape weights.",
          {{"path", T::String, "Output .usda, .usd or .usdz path (UTF-8).", true},
-          {"splats", T::Bool, "Include the loaded Gaussian splats. Default true.", false}},
+          {"splats", T::Bool, "Include the loaded Gaussian splats. Default true.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::string err;
              const SplatCloud* splats = argBool(a, "splats", true) && !doc.splats.empty() ? &doc.splats : nullptr;
-             const auto objects = visiblePartObjects(doc, true); // (linked copies, #94: one mesh, placed each)
+             const auto objects = visiblePartObjects(doc, true, argBool(a, "only_active", false)); // (linked copies, #94: one mesh, placed each)
              MorphAnimation take;
              const bool animated = bakedFaceAnimation(doc, take);
              if (!saveUsd(path, objects, splats, doc.assetName(), err, animated ? &take : nullptr)) return {false, err};
@@ -550,10 +553,11 @@ CommandRegistry::CommandRegistry() {
          {{"path", T::String, "Output .fbx path (UTF-8).", true},
           {"lods", T::Number, "LOD levels including LOD0 (1-8). Default 1.", false},
           {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false},
-          {"scale", T::Number, "Multiply positions (FBX units are centimetres). Default 100 (1 unit = 1 m).", false}},
+          {"scale", T::Number, "Multiply positions (FBX units are centimetres). Default 100 (1 unit = 1 m).", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              const int levels = std::clamp(int(argNumber(a, "lods", 1)), 1, 8);
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              // One model per visible Part; with lods > 1 each gets its own LOD group (see FbxIO.h).
              std::vector<std::vector<Mesh>> lods(objects.size());
@@ -583,9 +587,11 @@ CommandRegistry::CommandRegistry() {
           {"name", T::String, "Asset name (default SM_<document> or SK_<document>).", false},
           {"height_cm", T::Number, "Model height in Unreal, in cm. Default: 1 unit = 1 m.", false},
           {"lods", T::Number, "LOD levels for static meshes (1-8). Default 4.", false},
-          {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false}},
+          {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              UnrealExportOptions o;
+             o.activeOnly = argBool(a, "only_active", false);
              o.folder = argString(a, "folder");
              o.assetName = argString(a, "name");
              o.heightCm = float(argNumber(a, "height_cm", 0.0));
@@ -595,7 +601,7 @@ CommandRegistry::CommandRegistry() {
              std::string err;
              if (!exportForUnreal(doc, o, r, err)) return {false, err};
              size_t morphs = 0;
-             for (const auto& obj : visiblePartObjects(doc)) morphs += obj.mesh->layers.size();
+             for (const auto& obj : visiblePartObjects(doc, false, o.activeOnly)) morphs += obj.mesh->layers.size();
              return {true, "Exported " + r.path + " (" + (r.skeletal ? "skeletal mesh, " + std::to_string(morphs) + " morph targets"
                                                                      : "static mesh, " + std::to_string(r.lodCount) + " LODs") + ")"};
          }});
@@ -605,13 +611,14 @@ CommandRegistry::CommandRegistry() {
          "Blend shapes are kept on every LOD. Reports progress and can be cancelled before it writes the files or between them.",
          {{"path", T::String, "Base output path, e.g. /assets/rock.glb.", true},
           {"levels", T::Number, "Number of LODs including LOD0 (1-8). Default 4.", false},
-          {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false}},
+          {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              const std::string pathArg = argString(a, "path");
              std::filesystem::path base(std::u8string(pathArg.begin(), pathArg.end()));
              int levels = std::clamp(int(argNumber(a, "levels", 4)), 1, 8);
              float ratio = float(std::clamp(argNumber(a, "ratio", 0.5), 0.1, 0.9));
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              // Every visible Part is decimated on its own; LOD n of each goes into <name>_LOD<n>.glb.
              std::vector<std::vector<Mesh>> lods;
