@@ -67,7 +67,8 @@ void App::drawGeometrySection() {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
 
-    // Grouped by what you do (fix/ip-labels): Levels, Edges, Micro Detail, Resolution, Cleanup, Symmetry.
+    // Grouped by what you do (fix/ip-labels): Levels, Symmetry, Edges, Micro Detail, Resolution, Cleanup. Symmetry (Make
+    // Symmetric, Mirror) comes second: the tray is two screens long, and a quick flip should not need a scroll to a bottom group.
     tray::GroupLabel(*this, "Levels");
     // Level: the slider (1 = the base cage). Applied when released, as one undo step.
     drawLevelSlider();
@@ -105,6 +106,7 @@ void App::drawGeometrySection() {
                  "The level you are on, how many the Part has, and the triangles of the lowest and highest. Hold Alt and drag it "
                  "into My Panel to keep it in view.",
                  "Tool > Geometry");
+    drawSymmetryContents(); // Make Symmetric, Mirror (PanelExtract.cpp)
     drawEdgesSection(); // Edges: Edges mode, Select by Angle (PanelEdges.cpp)
 
     // Micro: displacement levels above the highest level (core/Micro.h), in a group of its own: Add Level and Remove
@@ -187,8 +189,6 @@ void App::drawGeometrySection() {
     tray::GroupLabel(*this, "Cleanup");
     ui::ActionButton(*this, "geometry.close_holes", ImVec2(-1, 0), ui::Look::IconLabel);
     drawMeshCheckContents(); // Merge by Distance, Find Problems (PanelMeshCheck.cpp)
-
-    drawSymmetryContents(); // Make Symmetric (PanelExtract.cpp)
 }
 
 } // namespace sf
