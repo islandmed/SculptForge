@@ -394,6 +394,7 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     const uint32_t folder = doc.parts[size_t(index)].folder;
     const glm::mat4 place = doc.parts[size_t(index)].transform;
     const Shading shading = doc.parts[size_t(index)].shading;
+    const int litsphere = doc.parts[size_t(index)].litsphere; // (every piece keeps the Part's own material)
     const PartGlass glass = doc.parts[size_t(index)].glass; // (a piece of a glass Part is glass)
     const AiProvenance ai = doc.parts[size_t(index)].ai;
     for (size_t k = 0; k < pieces.size(); ++k) {
@@ -402,6 +403,7 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
         doc.parts[size_t(at)].folder = folder;
         doc.parts[size_t(at)].transform = place;
         doc.parts[size_t(at)].shading = shading;
+        doc.parts[size_t(at)].litsphere = litsphere;
         doc.parts[size_t(at)].glass = glass;
         doc.parts[size_t(at)].ai = ai;
     }

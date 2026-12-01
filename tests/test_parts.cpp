@@ -9,6 +9,7 @@
 #include "core/Commands.h"
 #include "core/FaceGroups.h"
 #include "core/Multires.h"
+#include "core/LitSphere.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/VertexPaint.h"
@@ -226,6 +227,7 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
     CHECK(reg.execute(doc, "part_glass", {{"preset", std::string("diamond")}}).ok);
     doc.activePartInfo().shading = Shading::Flat;
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}}).ok); // (its own Lit Sphere: Studio, -1)
     const float ior = doc.activePartInfo().glass.ior;
     CHECK(doc.activePartInfo().glass.active());
     CHECK(reg.execute(doc, "part_split_groups").ok);
@@ -233,8 +235,9 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(!doc.parts[0].glass.active() && doc.parts[0].shading == Shading::Default); // (the Part beside it is untouched)
     for (int i = 1; i < doc.partCount(); ++i) {
         CHECK(doc.parts[size_t(i)].glass.active() && doc.parts[size_t(i)].glass.ior == ior);
-        CHECK(doc.parts[size_t(i)].shading == Shading::Flat);
+        CHECK(doc.parts[size_t(i)].shading == Shading::Flat && doc.parts[size_t(i)].litsphere == -1);
     }
+    CHECK(doc.parts[0].litsphere == kLitSphereScene);
     // Split Parts: two cube sides merged into one glass Part come apart as two glass pieces.
     CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok);
     CHECK(reg.execute(doc, "part_merge_down").ok);
@@ -242,6 +245,7 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(reg.execute(doc, "part_split_parts").ok);
     CHECK(doc.partCount() == 7);
     CHECK(doc.parts[1].glass.active() && doc.parts[2].glass.active() && doc.parts[1].shading == Shading::Flat);
+    CHECK(doc.parts[1].litsphere == -1 && doc.parts[2].litsphere == -1);
 }
 
 TEST(part_duplicate_numbered) { // Discord ask: "Head.01, Head.02", never "copy copy"
