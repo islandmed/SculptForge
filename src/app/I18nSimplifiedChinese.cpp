@@ -3755,6 +3755,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).",
      "仅以全屏显示3D视图：没有菜单栏、工具栏、工具箱和状态栏（再按一次或按Esc返回）。"},
     {"Press %s to leave Clean view", "按%s退出纯净视图"},
+    {"Tap with four fingers to leave Clean view", "四指轻点退出纯净视图"},
     {"Show or hide the palette bar under the title.", "显示或隐藏标题下方的调色板栏。"},
     {"Open or close the left tray (or click its divider).", "打开或关闭左侧工具箱（或单击其分隔线）。"},
     {"Open or close the right tray (or click its divider).", "打开或关闭右侧工具箱（或单击其分隔线）。"},

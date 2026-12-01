@@ -188,11 +188,11 @@ Android and off on a desktop touch screen; each has its own switch under **Edit 
 |---|---|
 | Tap with two fingers | Undo |
 | Tap with three fingers | Redo |
-| Tap with four fingers | Fullscreen on or off |
+| Tap with four fingers | Fullscreen on or off (on Android, which is always fullscreen: hide or show the panels, a clean canvas) |
 | Drag three fingers up or down | Brush Size: up bigger, down smaller |
 | Drag three fingers left or right | Intensity: right stronger, left weaker |
 
-A tap is short and still: all the fingers land together, stay put and lift within about a third of a second. Fingers
+A tap is short and still: all the fingers land together (within about a quarter of a second), stay put and lift within about a third of a second. Fingers
 that slide, pinch or twist, or rest longer, navigate as before and never undo anything. A hand of five fingers is
 ignored. The three-finger drag locks to up and down or to left and right as soon as it starts, so it changes only
 one of Size and Intensity; the new value shows on screen as you drag. Trackpads keep their own system gestures.

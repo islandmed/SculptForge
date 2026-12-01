@@ -4522,6 +4522,7 @@ constexpr Entry kJapanese[] = {
     {"Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back).",
      "3Dビューだけを全画面で表示します。メニューバー、シェルフ、トレイ、ステータスバーはありません（もう一度、またはEscで戻ります）。"},
     {"Press %s to leave Clean view", "%sキーでクリーンビューを終了"},
+    {"Tap with four fingers to leave Clean view", "4本指でタップするとクリーンビューを終了"},
     {"Show or hide the palette bar under the title.",
      "タイトル下のパレットバーを表示または非表示にします。"},
     {"Open or close the left tray (or click its divider).",

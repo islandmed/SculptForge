@@ -1715,12 +1715,16 @@ void App::setCleanView(bool on) {
         if (!full) SDL_SetWindowFullscreen(window_, true);
         dropdown_.clear(); // (a menu open under the bar goes with it)
         openDropdown_ = false;
+#ifdef __ANDROID__
+        toastInViewport(tr("Tap with four fingers to leave Clean view"), 2.5); // (no Esc key on a touch screen)
+#else
         std::string key = "Esc";
         const std::vector<Chord> chords = parseChords(actions_.shortcutText("view.clean"));
         if (!chords.empty()) key = chordText(chords.front());
         std::string hint = tr("Press %s to leave Clean view");
         if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
         toastInViewport(hint, 2.0);
+#endif
     } else {
         viewportToast_.clear(); // (the "Press ... to leave" note goes with it)
         if (!cleanViewWasFullscreen_ && full) SDL_SetWindowFullscreen(window_, false);

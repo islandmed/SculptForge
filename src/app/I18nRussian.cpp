@@ -4510,6 +4510,7 @@ constexpr Entry kRussian[] = {
      "Полноэкранный режим только с 3D-видом: без строки меню, полок, панелей или строки состояния "
      "(повторно или Esc: назад)."},
     {"Press %s to leave Clean view", "Нажмите %s, чтобы выйти из режима «Чистый вид»"},
+    {"Tap with four fingers to leave Clean view", "Коснитесь четырьмя пальцами, чтобы выйти из режима «Чистый вид»"},
     {"Show or hide the palette bar under the title.", "Показать или скрыть панель палитр под заголовком."},
     {"Open or close the left tray (or click its divider).",
      "Открыть или закрыть левую панель (или нажмите на ее разделитель)."},
