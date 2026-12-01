@@ -474,7 +474,7 @@ void App::drawPalette_Draw() {
         ImGui::SetNextItemWidth(-1);
         float rgb = rgbIntensity_ * 100.0f;
         if (ui::SliderInside("##rgbintensity", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-        ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
+        ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
     }
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##paintblend", (std::string(tr("Blend")) + ": " + brushBlendLabel(paintBlend_)).c_str())) {
@@ -490,7 +490,7 @@ void App::drawPalette_Draw() {
     ImGui::SetNextItemWidth(-1);
     float focal = focalShift_ * 100.0f;
     if (ui::SliderInside("##focalshift", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-    ui::HelpText("Falloff", "O",
+    ui::HelpTextKey(*this, "Falloff", "ui.focal_popup",
                  "The brush falloff: below 0 a broad, hard tip, above 0 a soft point. The brush cursor's inner ring shows "
                  "where the brush works at half strength.",
                  "Draw");

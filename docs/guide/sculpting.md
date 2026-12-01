@@ -309,6 +309,7 @@ Under the tiles a row of three view switches: **X-Ray** (see through the other P
 [Parts](parts.md)), **Cursor** (the brush ring lies on the model under the pointer, turned to the surface; off, it is a
 flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
 **Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
+The **See-through** slider under them is X-Ray's amount, the same one as in [Parts](parts.md); it is grey while X-Ray is off.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or
@@ -551,7 +552,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 
 | Alpha | What it does |
 |---|---|
-| **Round** | The plain round falloff (no alpha). The default. |
+| **Round** (**No alpha** in the picker) | The plain round falloff (no alpha). The default. |
 | **Square** | A square stamp with soft edges. |
 | **Noise** | A noisy stamp for rough, organic texture. |
 | **Pores** | Scattered skin pores of mixed sizes (use with Sub to press them in). |
@@ -886,11 +887,30 @@ running a command while it moves keeps where it got to first.
 The result is a normal Part: sculpt it, or give it thickness with Extract. From a script: `cloth_drape fabric=denim`,
 with wind `cloth_drape fabric=silk wind=6 heading=90 lift=10 gusts=0.5 frames=600`.
 
+## Fold guides
+
+**Fold guides** are curves you draw on a cloth Part to say where its folds go: the **Cloth** brush and **Drape** then
+buckle the fabric along each curve, so the folds run parallel to it, the way a pleat or a crease line would. Open
+**Tool > Cloth > Fold guides** with the cloth Part active:
+
+- **Fold Guides** (the brush button): drag on the cloth to draw a curve (teal, to tell it from the amber Quad Remesh
+  guides). A curve that ends where it started becomes a loop. Symmetry mirrors it; <kbd>Alt</kbd>+click a curve deletes
+  it; pick any brush, or press <kbd>Esc</kbd>, to sculpt again. **Delete Last** and **Clear** remove curves.
+- **Fold strength**: how firmly the cloth folds along the curves. 0 ignores them; 100 pre-creases the fabric there.
+  Stiff fabric (Leather) needs more than Silk.
+- **Fold width**: how far from a curve the pull reaches, as a share of the Part's size. A narrow band makes one
+  crisp fold, a wide one a bundle of folds.
+
+Masks decide where folds can form: masked areas stay pinned, so they never fold. The curves are kept with the Part and
+saved in the project; Quad Remesh ignores them. In the Classic layout **Tool > Cloth** is a newer row: turn on
+**Edit > Preferences > Interface > Show newer menu rows** to see it. From a script: `fold_guide points="x,y,z x,y,z ..." symmetry=x`, then
+`cloth_drape fold_strength=0.8 fold_width=0.05`.
+
 ## Tool > Cloth
 
 Everything cloth in one place: **Tool > Cloth** shows the [Cloth brush](#cloth-brush)'s settings (mode, fabric,
-gravity, reach, steps, soft body, collisions) and [Drape](#drape) (fabric, wind, units per metre, pins, Simulate)
-one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
+gravity, reach, steps, soft body, collisions), the [Fold guides](#fold-guides) and [Drape](#drape) (fabric, wind, units
+per metre, pins, Simulate) one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
 and **Tool > Drape**, not copies: a fabric picked here is the fabric there. **Cloth settings...** under the Cloth
 brush's settings and under Drape opens it. In the Classic layout it is a row added after 0.13.0: turn on
 **Edit > Preferences > Interface > Show newer menu rows** to see it (the SculptForge layout shows it always).

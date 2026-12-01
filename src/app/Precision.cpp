@@ -113,7 +113,7 @@ void App::drawSizeSlider(const char* id, const char* helpPath, const char* help)
         sizeSliderHeld_ = true;
         sizeSliderRingUntil_ = ImGui::GetTime() + 0.5;
     }
-    ui::HelpText("Size", "S", help, helpPath);
+    ui::HelpTextKey(*this, "Size", "ui.size_popup", help, helpPath);
 }
 
 void App::drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha) {

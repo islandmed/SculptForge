@@ -232,6 +232,8 @@ Mesh makeQuadSphere(int resolution, float size) {
     return m;
 }
 
+Mesh makeStartSphere() { return makeQuadSphere(kStartSphereCells, 2.0f); }
+
 Mesh loopSubdivide(const Mesh& src) {
     const uint32_t nv = static_cast<uint32_t>(src.vertexCount());
 

@@ -176,6 +176,11 @@ void App::dragDotTo(float x, float y, bool commit) {
     p.alphaUp = screenUpVector(lastDabAngle_);
     p.vdm = doc_.brushVdm.get();
     lastDabScreen_ = glm::vec2(x, y);
+    if (strokeMask_) { // a Mask stamp (as dragRectTo)
+        p.strength = maskStrength_;
+        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, symmetry_);
+        return;
+    }
     if (strokePaint_) paintAt(p); // restoreStroke reverted the previous stamp's colours too
     if (!strokeSculpt_) return;
     if (const BrushRecipe* recipe = strokeRecipe()) doc_.sculptor.dabRecipe(doc_.mesh, doc_.bvh, *recipe, p, symmetry_);
