@@ -350,12 +350,14 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
 // `nearestOut`: each sample's nearest triangle (-1: none measured), for snapCreases.
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped,
-                                             std::vector<int32_t>* nearestOut = nullptr, size_t* sealedOpened = nullptr);
+                                             std::vector<int32_t>* nearestOut = nullptr, size_t* sealedOpened = nullptr,
+                                             bool keepThin = false, size_t* thinKept = nullptr);
 
 glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 
 namespace {
 bool g_creaseSnap = true; // (tests: setVoxelCreaseSnap)
+bool g_keepLattice = true; // (tests: setVoxelKeepLatticeVertices)
 
 // Segment pq through the inside of triangle abc (Moller-Trumbore; touching an edge or a corner doesn't count).
 bool segmentCrossesTriangle(const glm::vec3& p, const glm::vec3& q, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
@@ -375,6 +377,7 @@ bool segmentCrossesTriangle(const glm::vec3& p, const glm::vec3& q, const glm::v
 } // namespace
 
 void setVoxelCreaseSnap(bool on) { g_creaseSnap = on; }
+void setVoxelKeepLatticeVertices(bool on) { g_keepLattice = on; }
 
 // Creases under two voxels wide (gh#240: wrinkles on a decimated head came out stair-stepped). Surface nets puts each
 // vertex at the mean of its cell's edge crossings, interpolated linearly between samples a voxel apart, so a groove
@@ -865,6 +868,31 @@ bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid
     return true;
 }
 
+bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& lattice) {
+    if (!box.valid()) return false;
+    resolution = std::max(resolution, 4);
+    const glm::vec3 ext = glm::max(box.extent(), glm::vec3(1e-6f));
+    const double asked = double(std::max({ext.x, ext.y, ext.z})) / double(resolution);
+    constexpr double kSteps = 32.0; // (ladder steps per octave)
+    const double cell = double(float(std::exp2(std::round(std::log2(asked) * kSteps) / kSteps)));
+    const glm::dvec3 lo = glm::floor(glm::dvec3(box.min) / cell) - double(padding), hi = glm::ceil(glm::dvec3(box.max) / cell) + double(padding);
+    lattice.cell = float(cell);
+    lattice.dims = glm::ivec3(hi - lo) + 1;
+    lattice.origin = glm::vec3(lo * cell);
+    return true;
+}
+
+bool makeStableVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {
+    VoxelLattice l;
+    if (!voxelLattice(box, resolution, padding, l)) return false;
+    if (double(l.dims.x) * l.dims.y * l.dims.z > double(maxCells)) return false;
+    grid.dims = l.dims;
+    grid.cell = l.cell;
+    grid.origin = l.origin;
+    grid.values.assign(grid.size(), 0.0f);
+    return true;
+}
+
 std::vector<uint8_t> solidifyShell(const VoxelGrid& shell, float threshold, int closeRadius, bool keepAllParts) {
     bool stopped = false;
     return solidifyShellPolled(shell, threshold, closeRadius, keepAllParts, {}, stopped);
@@ -1137,7 +1165,7 @@ std::vector<float> insideDistanceField(const Mesh& mesh, const VoxelGrid& grid, 
 
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped, std::vector<int32_t>* nearestOut,
-                                             size_t* sealedOpened) {
+                                             size_t* sealedOpened, bool keepThin, size_t* thinKept) {
     stopped = false;
     auto stop = [&] { return stopped = true, std::vector<float>{}; };
     static const bool timing = std::getenv("SF_VOXEL_TIMING") != nullptr;
@@ -1567,6 +1595,42 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
             std::vector<uint32_t>().swap(v);
         }
     }
+    // Keep thin parts: a part under about a cell thick (a needle, a horn tip, a blade edge) may have no sample inside it, or one
+    // here and there, so the surface breaks into specks or ends where the last sample is. A sample next to the source that the
+    // sign test put outside, whose distance plus its deepest inside neighbour's depth is under kThinSpan, is turned inside kThinReach - d deep: the part comes out
+    // about a cell across (kThinReach is the reach past its surface). Decided on the signs as they are, then applied.
+    if (keepThin) {
+        const size_t X0 = size_t(dims.x), S0 = X0 * size_t(dims.y);
+        std::vector<std::vector<uint32_t>> rescued(size_t(dims.z));
+        poolFor(size_t(dims.z), [&](size_t zb, size_t ze) {
+            for (size_t z = std::max<size_t>(zb, 1); z < std::min<size_t>(ze, size_t(dims.z) - 1); ++z)
+                for (int y = 1; y + 1 < dims.y; ++y)
+                    for (int x = 1; x + 1 < dims.x; ++x) {
+                        const size_t i = grid.index(x, y, int(z));
+                        if (inside[i] || nearest[i] < 0 || dist2[i] >= kThinReach * kThinReach) continue; // (beside the part, solid or not: the shell touches only some of them)
+                        float deep2 = 0.0f;
+                        for (int dz = -1; dz <= 1; ++dz)
+                            for (int dy = -1; dy <= 1; ++dy)
+                                for (int dx = -1; dx <= 1; ++dx) {
+                                    const size_t j = i + size_t(int64_t(dz) * int64_t(S0) + int64_t(dy) * int64_t(X0) + dx);
+                                    if (j != i && inside[j]) deep2 = std::max(deep2, dist2[j]);
+                                }
+                        if (std::sqrt(dist2[i]) + std::sqrt(deep2) < kThinSpan) rescued[z].push_back(uint32_t(i));
+                    }
+        }, 1);
+        size_t kept = 0;
+        for (auto& v : rescued) {
+            for (uint32_t i : v) {
+                const float reach = std::max(kThinReach - std::sqrt(dist2[i]), kOnSurface);
+                inside[i] = 1;
+                dist2[i] = reach * reach;
+            }
+            kept += v.size();
+            std::vector<uint32_t>().swap(v);
+        }
+        if (thinKept) *thinKept = kept;
+        if (timing) std::fprintf(stderr, "    keep thin: %zu samples turned inside\n", kept);
+    }
     // The late gather: a solid sample 3 from the outside next to one the sign test turned may be half of a straddling
     // pair, so it needs its value too (the small triangles' part; the big ones splatted it already). Rare.
     if (smallCount) {
@@ -1694,17 +1758,127 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
 }
 
 namespace {
+// A remesh of a surface that is itself a remesh result (gh#240, Voxel Remesh again on an unchanged mesh): the grid is the same
+// lattice, but surface nets cuts a sharp crease or ridge a little each pass, and the crease pass can only snap to the surface
+// it is given, so detail faded pass by pass. A new vertex within kKeepReach of a source vertex in a lattice cell holding at
+// most two (a remesh result has one per cell, two where a crease's walls share it; a dense sculpt has many and is left as it
+// was) takes that vertex's position, each source vertex once (mutual nearest). An unchanged surface is then a fixed point, and a stroke
+// elsewhere changes only the cells it touched. Returns how many vertices were kept.
+// Only a source that looks like a remesh result takes part: quads (surface nets makes pairs) and edges about one cell long
+// (median within 0.7-1.5 cells, 90% within 0.35-2). A decimated or hand-built surface, even with a vertex or two per cell,
+// keeps what the mesher made of it (a vertex snapped onto its thin triangles folds the crease).
+constexpr float kKeepReach = 0.25f; // cells
+bool looksLikeRemeshResult(const Mesh& source, float cell) {
+    const size_t nt = source.triangles.size();
+    if (nt == 0 || source.quadPartners.size() != nt) return false;
+    const size_t step = std::max<size_t>(1, nt / 20000);
+    size_t paired = 0, total = 0, inside = 0;
+    std::vector<float> lengths;
+    for (size_t t = 0; t < nt; t += step) {
+        const uint32_t u = source.quadPartners[t];
+        paired += u < nt && source.quadPartners[u] == t;
+        ++total;
+        const glm::uvec3 tri = source.triangles[t];
+        for (int k = 0; k < 3; ++k) {
+            const float l = glm::distance(source.positions[tri[k]], source.positions[tri[(k + 1) % 3]]) / cell;
+            lengths.push_back(l);
+            inside += l >= 0.35f && l <= 2.0f;
+        }
+    }
+    if (paired * 10 < total * 9 || inside * 10 < lengths.size() * 9) return false;
+    std::nth_element(lengths.begin(), lengths.begin() + long(lengths.size() / 2), lengths.end());
+    const float median = lengths[lengths.size() / 2];
+    return median >= 0.7f && median <= 1.5f;
+}
+size_t keepLatticeVertices(Mesh& out, const Mesh& source, int resolution) {
+    const size_t ns = source.positions.size(), no = out.positions.size();
+    VoxelLattice lat;
+    if (!g_keepLattice || ns == 0 || no == 0 || !voxelLattice(source.bounds(), resolution, 4, lat)) return 0;
+    if (!looksLikeRemeshResult(source, lat.cell)) return 0;
+    const float inv = 1.0f / lat.cell;
+    auto pack = [](const glm::ivec3& c) {
+        return (uint64_t(uint32_t(c.x + (1 << 20))) << 42) | (uint64_t(uint32_t(c.y + (1 << 20))) << 21) | uint64_t(uint32_t(c.z + (1 << 20)));
+    };
+    auto cellOf = [&](const glm::vec3& p) { return glm::ivec3(glm::floor((p - lat.origin) * inv)); };
+    constexpr uint32_t kNone = ~0u, kMany = ~0u - 1;
+    constexpr int kPerCell = 2;
+    size_t cap = 16;
+    while (cap < 2 * ns) cap <<= 1;
+    std::vector<uint64_t> keys(cap, ~0ull);
+    std::vector<std::array<uint32_t, kPerCell>> val(cap, {kNone, kNone});
+    auto slotOf = [&](uint64_t k) { return size_t((k * 0x9E3779B97F4A7C15ull) >> 20) & (cap - 1); };
+    for (uint32_t i = 0; i < ns; ++i) {
+        const glm::vec3& p = source.positions[i];
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+        const uint64_t k = pack(cellOf(p));
+        size_t h = slotOf(k);
+        while (keys[h] != ~0ull && keys[h] != k) h = (h + 1) & (cap - 1);
+        if (keys[h] == ~0ull) keys[h] = k;
+        if (val[h][0] == kNone) val[h][0] = i;
+        else if (val[h][1] == kNone) val[h][1] = i;
+        else val[h][0] = kMany;
+    }
+    static const std::array<uint32_t, kPerCell> kEmpty = {kNone, kNone};
+    auto lookup = [&](const glm::ivec3& c) -> const std::array<uint32_t, kPerCell>& {
+        const uint64_t k = pack(c);
+        for (size_t h = slotOf(k); keys[h] != ~0ull; h = (h + 1) & (cap - 1))
+            if (keys[h] == k) return val[h];
+        return kEmpty;
+    };
+    std::vector<uint32_t> pick(no, kNone);
+    std::vector<float> pickDist(no, 0.0f);
+    poolFor(no, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            const glm::vec3 p = out.positions[v];
+            const glm::vec3 q = (p - lat.origin) * inv;
+            const glm::ivec3 c = glm::ivec3(glm::floor(q));
+            const glm::vec3 f = q - glm::vec3(c);
+            glm::ivec3 lo(0), hi(0);
+            for (int a = 0; a < 3; ++a) lo[a] = f[a] < kKeepReach ? -1 : 0, hi[a] = f[a] > 1.0f - kKeepReach ? 1 : 0;
+            float best = kKeepReach * lat.cell;
+            for (int z = lo.z; z <= hi.z; ++z)
+                for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x) {
+                        const auto& in = lookup(c + glm::ivec3(x, y, z));
+                        if (in[0] == kMany) continue;
+                        for (uint32_t i : in) {
+                            if (i == kNone) continue;
+                            const float d = glm::distance(p, source.positions[i]);
+                            if (d < best) best = d, pick[v] = i, pickDist[v] = d;
+                        }
+                    }
+        }
+    }, 1 << 13);
+    std::vector<uint32_t> owner(ns, kNone);
+    std::vector<float> ownerDist(ns, 1e30f);
+    for (uint32_t v = 0; v < no; ++v)
+        if (pick[v] != kNone && pickDist[v] < ownerDist[pick[v]]) owner[pick[v]] = v, ownerDist[pick[v]] = pickDist[v];
+    size_t kept = 0;
+    for (uint32_t i = 0; i < ns; ++i)
+        if (owner[i] != kNone) out.positions[owner[i]] = source.positions[i], ++kept;
+    if (kept) out.markAllDirty();
+    return kept;
+}
+} // namespace
+
+namespace {
 // The Resolution hint (gh#240): when the crease pass lost at least 64 crease vertices, and 1 in 20 of them (not one stray
 // crease: most of a head's are eyelids, lips and ears, which come through), the Resolution that makes those creases'
 // typical width two voxels, rounded up to the slider's step, if it fits the free memory; else none.
-// Only creases one to two voxels wide (median): thinner ones on a real sculpt are mostly the facets of a decimated
-// surface, which keep turning up finer at every Resolution, so no number would be honest for them.
+// Only creases about one to two voxels wide (median): thinner ones on a real sculpt are mostly the facets of a decimated
+// surface, which keep turning up finer at every Resolution, so no number would be honest for them. "About one": the
+// median moves by a tenth of a voxel with where the lattice falls on the creases and with Keep Thin Parts (the starter head
+// at 120: 0.97 to 1.09, and 0.90 with Keep Thin on, which finds 4% more creases and 9% more fine ones: 1591 / 182 against
+// 1530 / 167), while those facets measure 0.6 at 160 and 200, so the floor sits between: 0.8.
 void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, VoxelRemeshNotes* notes) {
     if (!notes || r.fine < 64 || r.fine * 20 < r.creases || !(r.fineWidth > 0.0f)) return;
     const glm::vec3 ext = mesh.bounds().extent();
     const double longest = double(std::max({ext.x, ext.y, ext.z}));
-    const double voxels = double(r.fineWidth) * double(resolution) / longest;
-    if (voxels < 1.0 || voxels >= 2.0) return;
+    VoxelLattice lattice; // (the cell the remesh used: rounded to the lattice's ladder, not longest / resolution)
+    if (!voxelLattice(mesh.bounds(), resolution, 4, lattice)) return;
+    constexpr double kFloorVoxels = 0.8;
+    const double voxels = double(r.fineWidth) / double(lattice.cell);
+    if (voxels < kFloorVoxels || voxels >= 2.0) return;
     double want = std::ceil(2.0 * longest / double(r.fineWidth));
     const int stepSize = want > 2048 ? 64 : want > 512 ? 16 : 8;
     want = std::ceil(want / stepSize) * stepSize;
@@ -1716,7 +1890,7 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
 }
 
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
-                     bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
+                     bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes, bool keepThin) {
     VoxelGrid grid;
     // An open Part (a starter head's neck, an extracted shell): the flood fill would pour in through the opening and
     // leave only a thin, holed shell. Its borders are capped first, on a copy of just the positions and triangles.
@@ -1763,7 +1937,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         std::string why;
         Mesh out;
         try {
-            out = sparseVoxelSurface(mesh, resolution, 4, 3.0f, open, &why, step, allowSwap, &creases);
+            out = sparseVoxelSurface(mesh, resolution, 4, 3.0f, open, &why, step, allowSwap, &creases, keepThin);
         } catch (const std::bad_alloc&) {
             why = "Voxel Remesh at " + std::to_string(resolution) + " ran out of memory; the Part is unchanged. Lower the Resolution";
         }
@@ -1772,6 +1946,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
             else if (error && error->empty()) *error = "Remesh produced no surface";
             return {};
         }
+        if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
         const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
         if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
         noteFineCreases(mesh, resolution, creases, notes);
@@ -1781,7 +1956,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         step(1.0f);
         return out;
     }
-    if (mesh.triangleCount() == 0 || !makeVoxelGrid(mesh.bounds(), resolution, 4, grid)) {
+    if (mesh.triangleCount() == 0 || !makeStableVoxelGrid(mesh.bounds(), resolution, 4, grid)) {
         if (error) *error = mesh.triangleCount() == 0 ? "The mesh is empty" : "Resolution too high for this mesh";
         return {};
     }
@@ -1814,7 +1989,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     std::vector<int32_t> nearest;
     size_t sealedOpened = 0;
     const std::vector<float> field = insideDistanceFieldPolled(mesh, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
-                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened);
+                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened, keepThin, &creases.thinKept);
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
     if (!step(0.6f)) return {};
@@ -1826,6 +2001,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         out.recomputeAllNormals();
         noteFineCreases(mesh, resolution, creases, notes);
     }
+    if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
     // (a few voxels: never detail at a remesh resolution. Where the sign test opened a sealed crease, the tip of a groove
     // under a voxel wide can leave one-voxel pieces of its own.)
     const bool rims = sealedOpened > 0 || creases.splitCells > 0;
@@ -1985,10 +2161,10 @@ std::string voxelRemeshNote(const VoxelRemeshNotes& notes) {
 }
 
 Mesh voxelRemesh(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
-                 bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
+                 bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes, bool keepThin) {
     if (notes) *notes = {};
     try {
-        return voxelRemeshImpl(source, resolution, error, progress, allowSwap, keepGroups, notes);
+        return voxelRemeshImpl(source, resolution, error, progress, allowSwap, keepGroups, notes, keepThin);
     } catch (const std::bad_alloc&) { // (the grid, the bricks or the surface didn't fit after all: nothing half made)
     } catch (const std::length_error&) {
     }

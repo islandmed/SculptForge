@@ -611,6 +611,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Decimate", "減面"},
     {"Keep", "保留"},
     {"Keep Face Groups", "保留面群組"},
+    {"Keep Thin Parts", "保留細小部分"},
     {"Keep Masked", "保留遮罩"},
     {"Follow Face Groups", "沿面群組"},
     {"Keep Original", "保留原始模型"},

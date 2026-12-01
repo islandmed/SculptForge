@@ -731,6 +731,7 @@ constexpr Entry kRussian[] = {
     {"Decimate", "Упростить"},
     {"Keep", "Сохранять"},
     {"Keep Face Groups", "Сохранять группы граней"},
+    {"Keep Thin Parts", "Сохранять тонкие части"},
     {"Keep Masked", "Оставить маску"},
     {"Follow Face Groups", "Следовать группам граней"},
     {"Keep Original", "Оригинал"},

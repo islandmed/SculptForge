@@ -33,6 +33,18 @@ struct VoxelGrid {
 // `maxCells`.
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
 
+// The grid Voxel Remesh uses (gh#240): fixed in space, so an untouched surface resamples onto the lattice it already
+// sits on. The cell size is the requested one (longest side / resolution) rounded to the nearest step of a ladder of 1/32
+// octave (within 1.1% of it, up or down, so no systematic extra cells), and the origin is a whole number of cells, so a
+// remesh's own bounds (a little off its source's) give the same lattice again. `padding` empty cells surround the box.
+struct VoxelLattice {
+    glm::ivec3 dims{0};
+    glm::vec3 origin{0.0f};
+    float cell = 1.0f;
+};
+bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& lattice);
+bool makeStableVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
+
 // Converts a shell (cells with value > threshold) into a watertight solid:
 // gaps up to `closeRadius` cells are closed, the outside is flood-filled from
 // the grid border, and only the largest solid piece is kept (drops floaters)
@@ -89,6 +101,9 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
 void setVoxelSparseAbove(int resolution);
 // Tests: whether voxelRemesh sharpens creases finer than its voxels (default on; Voxel.cpp snapCreases, gh#240).
 void setVoxelCreaseSnap(bool on);
+// Tests: whether voxelRemesh gives a vertex back its source position when the source is a remesh result and the new vertex
+// lands within a quarter voxel of it (default on; Voxel.cpp keepLatticeVertices, gh#240).
+void setVoxelKeepLatticeVertices(bool on);
 
 // Rebuilds the mesh as an even, watertight surface (`resolution` cells across
 // its longest side). Overlapping parts are merged. Sculpt layers are baked. Open borders (a neck, a cut) are capped
@@ -98,6 +113,8 @@ void setVoxelCreaseSnap(bool on);
 // quads are dropped and the result is all quads of its own. `progress` (0..1) returning false cancels (empty result).
 // `keepGroups` (Keep Face Groups): each new quad takes the face group of the original surface nearest its centre
 // (transferFaceGroups below), so the groups come through with crisp borders.
+// `keepThin` (Keep thin parts): a part under about a cell thick (a needle, a horn tip, a blade edge) is thickened to about a
+// cell across (kThinReach in VoxelSparse.h) instead of breaking into specks or ending short; anything thicker comes out as without.
 // Parallel and narrow-band throughout: well under a second at the default resolution; run it off the UI thread.
 // Resolutions 32-4096; a remesh that won't fit in the free memory gives an empty result and `error` says what it needs
 // and which Resolution would fit. `allowSwap`: the person agreed to one that is past the free memory but within RAM +
@@ -112,7 +129,7 @@ struct VoxelRemeshNotes {
 };
 Mesh voxelRemesh(const Mesh& mesh, int resolution, std::string* error = nullptr,
                  const std::function<bool(float)>& progress = {}, bool allowSwap = false, bool keepGroups = false,
-                 VoxelRemeshNotes* notes = nullptr);
+                 VoxelRemeshNotes* notes = nullptr, bool keepThin = true);
 // The start of the status line for `notes` ("Resolution 512 keeps fine creases (about 1.2M triangles). ", then
 // "Remeshed to ..."), or "": first, so the number shows when a long message is cut short.
 std::string voxelRemeshNote(const VoxelRemeshNotes& notes);

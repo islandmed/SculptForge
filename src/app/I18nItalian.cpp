@@ -612,6 +612,7 @@ constexpr Entry kItalian[] = {
     {"Decimate", "Decima"},
     {"Keep", "Mantieni"},
     {"Keep Face Groups", "Mantieni gruppi di facce"},
+    {"Keep Thin Parts", "Mantieni parti sottili"},
     {"Keep Masked", "Mantieni maschera"},
     {"Follow Face Groups", "Segui gruppi di facce"},
     {"Keep Original", "Mantieni originale"},
