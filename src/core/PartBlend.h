@@ -11,6 +11,8 @@
 //     from the active surface at the blend width (half the brush radius) away from the seam, turning three quarters of
 //     the way to the other Part's surface: the crease becomes a curve that meets the other Part at a quarter of the angle.
 //     Past the seam, inside the other Part, the active surface carries on from the fillet into it, so none of it shows.
+//     The fillet fades out where the other surface is no plane (a cube's edges and corners): neighbouring vertices there
+//     would find different faces and tear apart.
 //     Each vertex aims at the place worked out from where the stroke first found it, so dabs going over it again settle
 //     there instead of building up.
 #pragma once
@@ -39,8 +41,10 @@ struct PartBlendField {
 std::shared_ptr<const PartBlendField> partBlendField(const Document& doc, std::shared_ptr<const PartBlendField> cached = {});
 
 // The signed distance from `p` to the field's surface (positive outside), and the surface's outward normal at the
-// closest point, when that is within `maxDistance`.
-bool partBlendDistance(const PartBlendField& field, const glm::vec3& p, float maxDistance, float& distance, glm::vec3& normal);
+// closest point, when that is within `maxDistance`. `flat` (optional): how much that surface is a plane there, 1 on a
+// flat face fading to 0 where its smooth normal turns more than 25 degrees from the face's (an edge or a corner).
+bool partBlendDistance(const PartBlendField& field, const glm::vec3& p, float maxDistance, float& distance, glm::vec3& normal,
+                       float* flat = nullptr);
 
 // Where a point `p` of the active surface (normal `na`) goes on the fillet of width `width` (measured along the active
 // surface from the seam): `d` is its signed distance from the other surface, `nb` that surface's outward normal there.

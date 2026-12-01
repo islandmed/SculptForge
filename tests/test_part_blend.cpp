@@ -251,3 +251,61 @@ TEST(part_blend_big_fillet_still_merges) {
     std::printf("  %s\n", merged.message.c_str());
     CHECK(merged.ok);
 }
+
+// A cube as the other Part (artist-qa 12-01): its edges and corners are no plane, and neighbouring vertices near one found
+// different faces, so the fillet tore the sphere (63 folded edges, slivers). The fillet fades out where the other surface
+// bends, so the same strokes leave no fold, no inverted face and no new sliver.
+TEST(part_blend_fillet_onto_cube_edges) {
+    Document d = makeDoc(makeIcosphere(6));
+    Mesh cube = makeCube(16, 1.2f);
+    for (glm::vec3& p : cube.positions) p += glm::vec3(0.8f, 0.0f, 0.0f);
+    cube.recomputeAllNormals();
+    d.addPart(std::move(cube), "Box", false);
+    auto field = partBlendField(d);
+    CHECK(field != nullptr);
+    if (!field) return;
+    const std::vector<glm::vec3> start = d.mesh.positions;
+    // The join: sphere vertices just outside the cube, nearest it (every 8th, round the whole seam).
+    std::vector<glm::vec3> seam;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+        float dist = 0.0f;
+        glm::vec3 n(0.0f);
+        if (partBlendDistance(*field, d.mesh.positions[v], 0.01f, dist, n) && dist > 0.0f) seam.push_back(d.mesh.positions[v]);
+    }
+    std::vector<glm::vec3> centers;
+    for (size_t i = 0; i < seam.size(); i += 8) centers.push_back(seam[i]);
+    CHECK(centers.size() > 10);
+    auto slivers = [](const Mesh& m) {
+        size_t n = 0;
+        for (const glm::uvec3& t : m.triangles) {
+            const glm::vec3 a = m.positions[t.x], b = m.positions[t.y], c = m.positions[t.z];
+            const float la = glm::distance(b, c), lb = glm::distance(a, c), lc = glm::distance(a, b);
+            const float longest = std::max({la, lb, lc});
+            const float area2 = glm::length(glm::cross(b - a, c - a));
+            if (longest > 0.0f && area2 / (longest * longest) < 0.15f) ++n; // (height under 15% of the longest edge: about 10 degrees)
+        }
+        return n;
+    };
+    const size_t sliversBefore = slivers(d.mesh);
+    d.sculptor.partBlend = field;
+    for (float radius : {0.2f, 0.12f}) {
+        d.sculptor.beginStroke(d.mesh, "Smooth");
+        DabParams p;
+        p.radius = radius, p.strength = 0.8f, p.pressure = 1.0f;
+        for (int pass = 0; pass < 2; ++pass)
+            for (const glm::vec3& c : centers) {
+                p.center = c;
+                p.viewDir = -glm::normalize(c);
+                d.sculptor.dab(d.mesh, d.bvh, BrushType::Smooth, p, Symmetry{false, false, false});
+            }
+        d.undo.push(d.sculptor.endStroke());
+    }
+    d.sculptor.partBlend = nullptr;
+    const size_t folded = foldedFaces(start, d.mesh), inverted = invertedFaces(start, d.mesh), sliversAfter = slivers(d.mesh);
+    std::printf("  cube partner: %zu dabs a pass, folded %zu, inverted %zu, slivers %zu -> %zu, largest move %.4f\n", centers.size(),
+                folded, inverted, sliversBefore, sliversAfter, maxMove(start, d.mesh));
+    CHECK(folded == 0);
+    CHECK(inverted == 0);
+    CHECK(sliversAfter <= sliversBefore + 2);
+    CHECK(nonFinite(d.mesh) == 0);
+}

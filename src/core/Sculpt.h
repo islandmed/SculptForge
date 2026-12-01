@@ -614,9 +614,11 @@ private:
     void dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym);
     void kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, const KelvinletStep& s);
     void dabDetailClone(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
-    // PartBlend.cpp: Blend across Parts' fillet after a Smooth dab; per vertex the place it aims at (w 1) or 0 (stays),
-    // from where this stroke first found it.
+    // PartBlend.cpp: Blend across Parts' fillet after a Smooth dab. Per vertex, from where this stroke first found it: that
+    // place and the move the fillet asks of it alone (blendMoves_), and the place it aims at, its move averaged with its
+    // neighbours' (blendTargets_; w 0 = it stays).
     void blendDab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    std::unordered_map<uint32_t, std::pair<glm::vec3, glm::vec3>> blendMoves_;
     std::unordered_map<uint32_t, glm::vec4> blendTargets_;
     // ClothBrush.cpp
     void dabCloth(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);

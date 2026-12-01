@@ -132,7 +132,8 @@ std::shared_ptr<const PartBlendField> partBlendField(const Document& doc, std::s
     return field;
 }
 
-bool partBlendDistance(const PartBlendField& field, const glm::vec3& p, float maxDistance, float& distance, glm::vec3& normal) {
+bool partBlendDistance(const PartBlendField& field, const glm::vec3& p, float maxDistance, float& distance, glm::vec3& normal,
+                       float* flat) {
     SurfaceHit hit;
     if (field.surface.empty() || !field.surface.closestPoint(p, maxDistance, hit)) return false;
     const glm::uvec3 t = field.surface.triangles()[hit.prim];
@@ -141,6 +142,13 @@ bool partBlendDistance(const PartBlendField& field, const glm::vec3& p, float ma
     if (glm::dot(n, n) < 1e-12f) return false;
     normal = glm::normalize(n);
     distance = glm::dot(p - hit.position, normal) >= 0.0f ? hit.distance : -hit.distance;
+    if (flat) {
+        const glm::vec3 face = field.surface.faceNormal(hit.prim);
+        const float c = glm::dot(face, face) > 0.0f ? glm::dot(glm::normalize(face), normal) : 0.0f;
+        constexpr float kEdge = 0.9063f, kFlat = 0.9903f; // (cos 25 and cos 8 degrees)
+        const float t = std::clamp((c - kEdge) / (kFlat - kEdge), 0.0f, 1.0f);
+        *flat = t * t * (3.0f - 2.0f * t);
+    }
     return true;
 }
 
@@ -220,14 +228,39 @@ void Sculptor::blendDab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) 
     std::sort(list.begin(), list.end());
     std::vector<uint32_t> moved;
     std::vector<glm::vec3> deltas;
+    // The move the fillet asks of `u` alone, from where this stroke first found it.
+    auto rawMove = [&](uint32_t u) -> const std::pair<glm::vec3, glm::vec3>& {
+        auto it = blendMoves_.find(u);
+        if (it != blendMoves_.end()) return it->second;
+        const glm::vec3 at = mesh.positions[u], n = mesh.normals[u];
+        float d = 0.0f, flat = 0.0f;
+        glm::vec3 other(0.0f), target(0.0f);
+        bool moves = partBlendDistance(field, at, k, d, other, &flat) && flat > 0.0f && partBlendTarget(at, n, d, other, k, target);
+        if (moves) { // the model takes the other surface as a plane: where it isn't one there, fade the move out
+            const float expected = glm::dot(target - at, other) + d; // (the target's distance from that plane)
+            float actual = 0.0f;
+            glm::vec3 ignored(0.0f);
+            if (partBlendDistance(field, target, std::abs(expected) + 2.0f * k, actual, ignored))
+                flat *= std::clamp(1.0f - std::abs(actual - expected) / (0.4f * k), 0.0f, 1.0f);
+            else
+                flat = 0.0f;
+            moves = flat > 0.0f;
+        }
+        return blendMoves_.emplace(u, std::make_pair(at, moves ? (target - at) * flat : glm::vec3(0.0f))).first->second;
+    };
     for (const auto& [v, w] : list) {
         auto it = blendTargets_.find(v);
-        if (it == blendTargets_.end()) { // where this stroke first found it: the place it aims at, for the whole stroke
-            const glm::vec3 at = mesh.positions[v], n = mesh.normals[v];
-            float d = 0.0f;
-            glm::vec3 other(0.0f), target(0.0f);
-            const bool moves = partBlendDistance(field, at, k, d, other) && partBlendTarget(at, n, d, other, k, target);
-            it = blendTargets_.emplace(v, moves ? glm::vec4(target, 1.0f) : glm::vec4(0.0f)).first;
+        if (it == blendTargets_.end()) { // its move averaged with its neighbours': next to each other, two vertices that found
+            // different faces of the other Part (a cube's edge) would shear apart and fold the triangles between them
+            const auto& [at, own] = rawMove(v);
+            glm::vec3 sum = own;
+            float count = 1.0f;
+            for (uint32_t u : mesh.neighbors(v)) {
+                sum += rawMove(u).second;
+                count += 1.0f;
+            }
+            const glm::vec3 move = sum / count;
+            it = blendTargets_.emplace(v, glm::dot(move, move) > 0.0f ? glm::vec4(at + move, 1.0f) : glm::vec4(0.0f)).first;
         }
         if (it->second.w == 0.0f) continue;
         const glm::vec3 delta = (glm::vec3(it->second) - mesh.positions[v]) * std::min(1.0f, 2.0f * strength * w);

@@ -253,6 +253,7 @@ sphere where an ear goes, then smooth over the join until it reads as one form.
 - **With Dynamic off**, Smooth keeps the Parts apart and rounds the active Part into the other along the seam: the
   crease becomes a curved fillet about half the brush size wide that meets the other Part's surface at a much gentler
   angle. Within one stroke, going over it again settles on the same fillet; each new stroke rounds it a little further.
+  Along a sharp edge or corner of the other Part (a box's edges) the fillet eases off, so the surface never tears there.
   Only the active Part moves, so sculpt from the Part you want to grow into the other.
 
 In the Classic layout the switch shows with **Show newer menu rows**, or once it is on. It is saved with the

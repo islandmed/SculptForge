@@ -567,6 +567,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     strokeDiagonal_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
+    blendMoves_.clear();
     blendTargets_.clear();
     microMesh_ = nullptr;
     microBase_ = -1;
