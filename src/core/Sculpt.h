@@ -606,7 +606,7 @@ public:
     // The bytes a pinching recipe's (or an Accumulate-off) stroke holds (0 between strokes: endStroke frees them).
     size_t pinchStateBytes() const {
         return pinchStamp_.capacity() * sizeof(uint32_t) + pinchStart_.capacity() * sizeof(glm::vec3) + pinchDabStamp_.capacity() * sizeof(uint32_t) +
-               pinchTaper_.capacity() * sizeof(float) + clayStart_.bytes() +
+               pinchTaper_.capacity() * sizeof(float) + clayStart_.bytes() + relaxStart_.bytes() +
                capStamp_.capacity() * sizeof(uint32_t) + capStart_.capacity() * sizeof(glm::vec3) + capMax_.capacity() * sizeof(float);
     }
 

@@ -242,7 +242,7 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
         // Part's own (the slide only has to be undone) and by the step's own share against a stored shape (so the amount decides how far).
         TriangleBVH reference;
         bool stored = false;
-        if (o.keepShape) {
+        if (o.keepShape && count > 0) {
             std::vector<vec3> shape;
             stored = o.toStored && relaxShapeAt(m, shape);
             reference.build(stored ? std::move(shape) : P, m.triangles);
@@ -264,7 +264,7 @@ void surfaceOp(const Mesh& m, std::vector<vec3>& P, DeformOp op, const DeformOpt
                     for (size_t j = b; j < e; ++j) {
                         if (k[j] <= 0.0f) continue;
                         SurfaceHit hit;
-                        if (reference.closestPoint(P[j], 1e18f, hit)) P[j] = stored ? P[j] + (hit.position - P[j]) * lambda : hit.position;
+                        if (reference.closestPoint(P[j], 1e18f, hit)) P[j] += (hit.position - P[j]) * (stored ? lambda * k[j] : k[j]); // (a partly masked vertex goes back partly, as it moved)
                     }
                 }, kGrain);
         }

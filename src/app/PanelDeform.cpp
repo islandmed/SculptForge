@@ -314,6 +314,7 @@ void App::drawDeformStack() {
                          "their depth while the triangles even out.",
                          "Tool > Reshape > Stack");
             const bool has = hasRelaxShape(doc_.mesh);
+            if (!has) st.options.toStored = false; // (the shape was deleted: the step goes back to the Part's own surface)
             ImGui::BeginDisabled(!st.options.keepShape || !has);
             changed |= ui::Checkbox((std::string(tr("Stored shape")) + "##deform_step_stored").c_str(), &st.options.toStored);
             ImGui::EndDisabled();
@@ -331,7 +332,7 @@ void App::drawDeformStack() {
                          "Store this Part's shape. Relax Surface (and the Reshape > Relax step with Stored shape on) then puts the "
                          "vertices it moves onto the nearest point of that stored surface, so a relax can bring the surface back to "
                          "it. Storing again replaces it; one undo step; saved in the project.",
-                         "Brush");
+                         "Tool > Reshape > Stack");
             ImGui::SameLine();
             ImGui::BeginDisabled(!has);
             if (ImGui::Button(tr("Delete stored shape##deform_relax_delete"), ImVec2(-1, 0))) {
@@ -340,7 +341,7 @@ void App::drawDeformStack() {
                 changed = true;
             }
             ImGui::EndDisabled();
-            ui::HelpText("Delete stored shape", nullptr, "Delete the shape stored for Relax (undo brings it back).", "Brush");
+            ui::HelpText("Delete stored shape", nullptr, "Delete the shape stored for Relax (undo brings it back).", "Tool > Reshape > Stack");
         }
         if (changed) deformStackRefresh();
     }
