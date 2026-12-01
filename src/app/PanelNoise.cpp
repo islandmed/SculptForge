@@ -228,11 +228,13 @@ void App::drawNoiseWindow() {
         if (ImGui::BeginCombo("##noise_alpha", shownAlpha.c_str())) {
             const BrushAlpha& brush = doc_.brushAlpha;
             const std::string brushAlpha = brush.path.empty() ? brush.name : brush.path;
-            if (ImGui::Selectable(tr("The brush's alpha##noise_alpha_brush"), st.alpha == brushAlpha))
+            // (Round has no pattern: nothing to tile)
+            if (ImGui::Selectable(tr("The brush's alpha##noise_alpha_brush"), st.alpha == brushAlpha,
+                                  brush.empty() ? ImGuiSelectableFlags_Disabled : 0))
                 st.alpha = brushAlpha, changed = true;
             ImGui::Separator();
             for (const BrushAlpha& a : BrushAlpha::builtins()) {
-                if (!BrushAlpha::builtinGroup(a.name).empty()) continue; // (the classic patterns; Creature Skin is huge)
+                if (a.empty() || !BrushAlpha::builtinGroup(a.name).empty()) continue; // (patterns only; Creature Skin is huge)
                 if (ImGui::Selectable((a.name + "##noise_alpha_" + a.name).c_str(), st.alpha == a.name))
                     st.alpha = a.name, changed = true;
             }

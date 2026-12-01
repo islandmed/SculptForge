@@ -163,6 +163,11 @@ TEST(noise_apply_is_one_undo_step) {
     s.alpha = "No Such Alpha";
     CHECK(!reg.execute(d, "noise_apply", s.toArgs()).ok);
     CHECK(d.undo.undoCount() == 0);
+    // Round has no pattern: refused rather than an empty-looking step (artist-qa 12-01).
+    s.alpha = "Round";
+    const CommandResult round = reg.execute(d, "noise_apply", s.toArgs());
+    CHECK(!round.ok && round.message.find("no pattern") != std::string::npos);
+    CHECK(d.undo.undoCount() == 0);
 }
 
 TEST(noise_settings_round_trip) {

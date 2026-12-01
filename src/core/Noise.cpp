@@ -229,6 +229,8 @@ NoiseField::NoiseField(const NoiseSettings& s, const AABB& bounds, std::shared_p
         } else if (!BrushAlpha::builtin(s.alpha, a)) {
             error = "Noise: no built-in alpha named '" + s.alpha + "'";
         }
+        if (error.empty() && a.empty()) // (Round: no pattern to tile, the noise would be flat)
+            error = "Noise: the alpha '" + a.name + "' has no pattern to tile: pick a patterned alpha";
         if (error.empty()) {
             a.tileX = a.tileY = 1;
             alpha_ = std::make_shared<const BrushAlpha>(std::move(a));
