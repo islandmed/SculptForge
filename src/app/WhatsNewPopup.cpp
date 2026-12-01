@@ -81,6 +81,7 @@ float App::whatsNewButtonContrast() const { return whatsNew_ ? whatsNew_->minCon
 
 float App::whatsNewOverflow() const { return whatsNew_ ? whatsNew_->overflow : 0.0f; }
 
+
 int App::whatsNewPictures() const { return whatsNew_ ? whatsNew_->pictures : 0; }
 
 int App::whatsNewPicturesMissing() const { return whatsNew_ ? whatsNew_->missing : 0; }
@@ -175,7 +176,10 @@ void App::drawWhatsNew() {
     if (!whatsNew_) return;
     WhatsNewPopup& pop = *whatsNew_;
     const double now = nowSeconds();
-    const float t = float(now - pop.openedAt);
+    // SF_WHATS_NEW_AT=SECONDS holds the opening animation at that time (UI tests look at its first frames, which a real
+    // run passes in a blink).
+    const char* holdAt = std::getenv("SF_WHATS_NEW_AT");
+    const float t = holdAt && *holdAt ? float(std::atof(holdAt)) : float(now - pop.openedAt);
     const ImGuiIO& io = ImGui::GetIO();
     const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
 
@@ -299,7 +303,9 @@ void App::drawWhatsNew() {
     glow(dl, a, b, radius, 90.0f * k, accent, 0.035f * A, 14);
     {
         const int v0 = dl->VtxBuffer.Size;
-        dl->AddRectFilled(a, b, col(0xffffff, A), radius);
+        // Opaque from the first frame to the last (owner video 11-30: the fade left the body see-through for a frame and the
+        // sphere's circle showed through the hero and the cards): the dim behind it, its shadow and its contents fade, not it.
+        dl->AddRectFilled(a, b, col(0xffffff, 1.0f), radius);
         ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, a.y + size.y * 0.45f),
                                                       tc(mix(bg, accent, 0.06f), 1.0f), tc(bg, 1.0f));
     }
