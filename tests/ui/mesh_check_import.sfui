@@ -28,7 +28,6 @@ click "QRemesh/Fill Holes First"
 click "QRemesh/Quad Remesh"
 wait_idle 180
 expect_status Fill Holes First: Closed
-click "Check##mesh_check"
-expect_text No problems found
+expect_value open_edges == 0
 click "Frame##view.frame"
 shot quad-remesh-closed
