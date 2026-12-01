@@ -6,6 +6,8 @@
 #include "core/PartBlend.h"
 
 #include "core/Document.h"
+#include "core/PartBoolean.h"
+#include "core/Parts.h"
 #include "core/Sculpt.h"
 
 #include <glm/gtc/matrix_inverse.hpp>
@@ -38,6 +40,49 @@ void appendMatrix(std::string& key, const glm::mat4& m) {
             std::snprintf(buf, sizeof buf, ",%a", double(m[c][r]));
             key += buf;
         }
+}
+
+// A Part's mesh as a Union operand, where it is in the scene (as Boolean Union reads it: shape, face groups, paint, UVs).
+BooleanOperand operandOf(const Document& doc, int i) {
+    BooleanOperand o;
+    Mesh scratch;
+    const Mesh& placed = partPlacedMesh(doc, i, scratch);
+    o.mesh.positions = placed.positions;
+    o.mesh.triangles = placed.triangles;
+    o.mesh.facegroups = placed.facegroups;
+    o.mesh.colors = placed.colors;
+    o.mesh.uvs = placed.uvs;
+    o.partId = doc.parts[size_t(i)].id;
+    o.name = doc.parts[size_t(i)].name;
+    return o;
+}
+
+// The merged mesh as a new Part named `name` below the last source, made active, the sources hidden: one undo step in its
+// history that takes it away and shows the sources again (as Boolean Union adds its Part, core/PartBoolean.cpp).
+CommandResult addMergedPart(Document& doc, Mesh out, size_t count, const std::vector<int>& sources, const std::string& name) {
+    const int last = *std::max_element(sources.begin(), sources.end());
+    const uint32_t returnTo = doc.activePartInfo().id;
+    const uint32_t folder = doc.parts[size_t(last)].folder;
+    const size_t triangles = out.triangleCount();
+    const int at = doc.addPart(std::move(out), doc.uniquePartName(name), false, last + 1);
+    doc.parts[size_t(at)].folder = folder;
+    auto step = std::make_shared<PartStep>();
+    step->id = doc.parts[size_t(at)].id;
+    step->at = at;
+    step->returnTo = returnTo;
+    for (int i : sources) // (all above `at`: their indices didn't move)
+        if (doc.parts[size_t(i)].visible) {
+            doc.parts[size_t(i)].visible = false;
+            step->hid.push_back(doc.parts[size_t(i)].id);
+        }
+    doc.selectPart(at);
+    UndoRecord r;
+    r.label = "Blend Parts";
+    r.part = std::move(step);
+    doc.undo.push(std::move(r));
+    doc.modified = true;
+    return {true, "Blend Parts: " + std::to_string(count) + " Parts -> " + doc.activePartInfo().name + ", " +
+                      std::to_string(triangles) + " triangles (exact)"};
 }
 
 } // namespace
@@ -191,6 +236,51 @@ void Sculptor::blendDab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) 
         deltas.push_back(delta);
     }
     moveVertices(mesh, bvh, moved, deltas);
+}
+
+CommandResult blendPartsIntoActive(Document& doc, const std::vector<int>& others) {
+    const std::string name = doc.activePartInfo().name;
+    // (the Union keeps none of these: refuse rather than drop them unasked)
+    const char* why = doc.mesh.micro                ? "has micro detail"
+                      : !doc.mesh.layers.empty()    ? "has sculpt layers"
+                      : doc.mesh.hasHidden()        ? "has hidden faces"
+                      : doc.mesh.hasMask()          ? "has a mask"
+                                                    : nullptr;
+    if (why) return {false, "Blend across Parts: " + name + " " + why + ", so it isn't merged"};
+    BooleanSceneOptions options;
+    options.voxelFallback = false; // (a remesh of the whole Part at a stroke's start would be a surprise)
+    const BooleanOperand self = operandOf(doc, doc.activePart);
+    std::vector<int> crossing;
+    std::vector<BooleanOperand> operands{self};
+    Mesh out;
+    BooleanInfo info;
+    std::string error;
+    for (int i : others) {
+        const Mesh& m = doc.partMesh(i);
+        if (i == doc.activePart || doc.checkedOut(i) || m.micro || !m.layers.empty() || m.hasHidden() || m.hasMask() ||
+            !m.triangleCount())
+            continue; // (nor one whose mask, layers, hidden faces or micro detail the Union would drop)
+        BooleanOperand other = operandOf(doc, i);
+        Mesh pair;
+        BooleanInfo pairInfo;
+        std::string pairError;
+        if (!combineOperands({self, other}, options, pair, pairError, &pairInfo)) {
+            if (error.empty()) error = pairError;
+            continue;
+        }
+        if (pairInfo.cutTriangles == 0) continue; // (touched, but apart or one inside the other: nothing to blend)
+        crossing.push_back(i);
+        operands.push_back(std::move(other));
+        out = std::move(pair);
+        info = pairInfo;
+    }
+    if (crossing.empty())
+        return {false, "Blend across Parts: " + (error.empty() ? "no Part under the brush crosses " + name : error)};
+    const size_t count = operands.size();
+    if (count > 2 && !combineOperands(std::move(operands), options, out, error, &info)) return {false, "Blend across Parts: " + error};
+    std::vector<int> sources{doc.activePart};
+    sources.insert(sources.end(), crossing.begin(), crossing.end());
+    return addMergedPart(doc, std::move(out), count, sources, name);
 }
 
 } // namespace sf

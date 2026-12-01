@@ -4,7 +4,7 @@
 // Blend across Parts (the Brush palette's switch, draw.blend_parts; off by default): an appended Part and the one it
 // overlaps become one form under Smooth and Dynamic strokes.
 //   - Dynamic on: the stroke's start merges the shown Parts its brush touches, and that cross the active Part, into it
-//     (core/PartBoolean.h blendPartsIntoActive: their exact Union as a new Part, the sources hidden, one undo step), so the
+//     (blendPartsIntoActive below: their exact Union as a new Part, the sources hidden, one undo step), so the
 //     remeshing and Smooth then work across the seam.
 //   - Dynamic off: Smooth leaves the Parts apart and fillets the active Part onto the others. Near the seam (where the
 //     surfaces cross), each vertex of the active Part is placed on a round fillet in the corner between the two surfaces,
@@ -15,6 +15,7 @@
 //     there instead of building up.
 #pragma once
 
+#include "core/Commands.h"
 #include "core/SurfaceQuery.h"
 
 #include <memory>
@@ -53,5 +54,11 @@ inline float partBlendWidth(float radius) { return 0.5f * radius; }
 // The shown Parts, other than the active one and its linked copies, with surface within `radius` of the scene point
 // `center` (what a Dynamic stroke starting there merges).
 std::vector<int> partsTouching(Document& doc, const glm::vec3& center, float radius);
+
+// With Dynamic on: the exact Union of the active Part and those of `others` that cross it, as a new Part named after the
+// active one, made active, the sources hidden (one undo step: "Blend Parts", as Boolean Union makes its Part). Refused,
+// with nothing changed, when the active Part has micro detail, layers, hidden faces or a mask (the Union keeps none of
+// them), or none of `others` crosses it; one of `others` with any of them is left out.
+CommandResult blendPartsIntoActive(Document& doc, const std::vector<int>& others);
 
 } // namespace sf
