@@ -168,6 +168,7 @@ void registerRetopoCommands(CommandRegistry& reg) {
                      if (argBool(a, "fill_holes", false)) {
                          HoleFixOptions ho;
                          ho.newGroup = false;
+                         ho.refine = false; // (the quads resample the cap; a faired patch's curvature steps can pit the mirror seam)
                          ho.dropStray = true;
                          HoleFixStats hs;
                          if (fixHoles(doc.mesh, closed, hs, ho)) holesNote = "; Fill Holes First: " + holeFixSummary(hs);

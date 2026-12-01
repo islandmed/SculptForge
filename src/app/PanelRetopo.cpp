@@ -151,6 +151,7 @@ std::string closeHolesFirst(Mesh& mesh, bool close) {
     if (!close) return hasOpenBoundary(mesh) ? "; the Part has open holes: tick Fill Holes First for a closed result" : std::string();
     HoleFixOptions o;
     o.newGroup = false; // (the caps join the surface: no face group of their own to steer the quads)
+    o.refine = false;   // (plain triangulation: the quads resample it, and a faired patch's tiny curvature steps pit the mirror seam)
     o.dropStray = true; // (a loose triangle can't be capped and would only become a piece of its own)
     HoleFixStats stats;
     Mesh closed;
