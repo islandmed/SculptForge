@@ -1,6 +1,6 @@
 ---
 whats_new: **Tooltips show the key**: hover Size, Intensity, Falloff or any button and its tooltip names the key, like "Size (S)", following your own key bindings.
-added: **Shortcut keys in tooltips** (thanks @DorienG): hovering a control that has a key shows it after its name, "Size (S)", for the
+added: **Shortcut keys in tooltips** (thanks to DorienG on Discord): hovering a control that has a key shows it after its name, "Size (S)", for the
   Size, Intensity, Falloff and Colour intensity sliders and every toolbar, shelf and panel button. The key is read when the tooltip is
   drawn, so a rebind in Preferences > Hotkeys or the Classic sculpting keys, Blender or Maya setups show their own key; a control
   with no key shows its name without parentheses. The key text is not translated.
