@@ -91,6 +91,11 @@
 .ha-made-grid figure { margin: 0; }
 .ha-made-grid img { width: 100%; border-radius: 12px; }
 .ha-made-grid figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 8px; }
+.ha-win-list { display: grid; gap: 24px; }
+.ha-win-list figure { margin: 0; max-width: 760px; }
+.ha-win-list img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.ha-win-list figcaption { color: var(--muted); margin-top: 10px; }
+.ha-win-list figcaption strong { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ha-hero *, .btn { transition: none !important; } }
 
 /* how-its-built.html */
