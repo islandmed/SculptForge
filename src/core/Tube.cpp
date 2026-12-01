@@ -5,6 +5,7 @@
 #include "core/BVH.h"
 #include "core/Commands.h"
 #include "core/EdgeSelect.h"
+#include "core/MeshBoolean.h"
 #include "core/Multires.h"
 #include "core/Parts.h"
 #include "core/PathStroke.h"
@@ -863,6 +864,107 @@ Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles) {
     return m;
 }
 
+namespace {
+
+// One tube (no mirror copy) carved out of `target`.
+bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error,
+              BooleanInfo* info, int voxelResolution) {
+    if (const std::string err = tubeValidate(shape); !err.empty()) {
+        error = "Tube: " + err;
+        return false;
+    }
+    if (shape.curve) {
+        error = "Tube: a curve is only a guide line; make it a tube (tube_from_curve) to subtract";
+        return false;
+    }
+    if (target.multires || target.micro || !target.layers.empty() || !target.forgespheres.empty()) {
+        error = "Tube: the active Part has subdivision levels, a micro level, sculpt layers or Forge Spheres; draw the tube as a new Part";
+        return false;
+    }
+    if (target.triangleCount() == 0) {
+        error = "Tube: the active Part has no faces to carve";
+        return false;
+    }
+    // The tube in the Part's own space (the Part may be moved, turned or scaled in the scene).
+    TubeShape local = shape;
+    if (placement != glm::mat4(1.0f)) {
+        const glm::mat4 inv = glm::inverse(placement);
+        const float scale = std::cbrt(std::abs(glm::determinant(glm::mat3(inv))));
+        for (TubePoint& p : local.points) {
+            p.position = glm::vec3(inv * glm::vec4(p.position, 1.0f));
+            p.radius *= scale;
+        }
+        local.up = glm::vec3(inv * glm::vec4(local.up, 0.0f));
+        if (glm::length(local.up) > 0.0f) local.up = glm::normalize(local.up);
+    }
+    const float own = averageEdge(target), r = averageRadius(local);
+    const float edge = local.edge > 0.0f ? local.edge
+                                         : std::clamp(own > 0.0f ? own : tubeEdgeLength(local), 2.0f * kPi * r / 48.0f,
+                                                      2.0f * kPi * r / 8.0f);
+    Mesh tube = tubeSweep(local, true, edge);
+    if (tube.triangleCount() == 0) {
+        error = "Tube: nothing to sweep";
+        return false;
+    }
+    Mesh a;
+    a.positions = target.positions;
+    a.triangles = target.triangles;
+    a.facegroups = target.facegroups;
+    a.colors = target.colors;
+    a.uvs = target.uvs;
+    uint32_t top = 0;
+    for (uint32_t g : a.facegroups) top = std::max(top, g);
+    tube.facegroups.assign(tube.triangleCount(), a.facegroups.empty() ? 1u : top + 1); // what the cut leaves: its own group
+    if (a.facegroups.empty()) a.facegroups.assign(a.triangleCount(), 0u);
+    BooleanOptions options;
+    options.voxelResolution = voxelResolution;
+    if (!booleanMeshes(a, tube, BooleanOp::Subtract, out, error, options, info)) {
+        error = "Tube: " + error;
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error,
+                   BooleanInfo* info, int voxelResolution) {
+    if (!shape.mirrorX) return carveOne(target, placement, shape, out, error, info, voxelResolution);
+    // Symmetry X: the two copies cross at x = 0 (one mesh of them would run through itself), so each is carved in turn.
+    TubeShape first = shape;
+    first.mirrorX = false;
+    float xmax = 0.0f, rmax = 0.0f; // (a tube on the plane has no mirror copy, as in tubeSweep)
+    for (const TubePoint& p : first.points) {
+        xmax = std::max(xmax, std::abs(p.position.x));
+        rmax = std::max(rmax, p.radius);
+    }
+    if (!(xmax > 1e-4f * rmax)) return carveOne(target, placement, first, out, error, info, voxelResolution);
+    Mesh half;
+    BooleanInfo a, b;
+    if (!carveOne(target, placement, first, half, error, &a, voxelResolution)) return false;
+    if (!carveOne(half, placement, tubeMirrored(first), out, error, &b, voxelResolution)) return false;
+    if (info) {
+        *info = b;
+        info->voxel = a.voxel || b.voxel;
+        if (a.voxel && !b.voxel) info->exactError = a.exactError;
+    }
+    return true;
+}
+
+CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited) {
+    Mesh out;
+    std::string error;
+    BooleanInfo info;
+    const bool wasTube = !doc.mesh.tube.empty();
+    if (!tubeCarveMesh(doc.mesh, doc.activePartInfo().transform, shape, out, error, &info)) return {false, error};
+    const size_t triangles = out.triangleCount();
+    out.topologyDirty = true;
+    doc.replaceMeshUndoable(std::move(out), "Tube Subtract");
+    if (edited) *edited = doc.activePart;
+    return {true, "Tube subtracted from \"" + doc.activePartInfo().name + "\": " + std::to_string(triangles) + " triangles" +
+                      (info.voxel ? " (voxel: " + info.exactError + ")" : "") + (wasTube ? " (that Part's own tube is baked now)" : "")};
+}
+
 CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const std::string& name, int* edited, bool select) {
     if (const std::string err = tubeValidate(shape); !err.empty()) return {false, "Tube: " + err};
     if (merge && shape.curve) return {false, "Tube: a curve is only a guide line; make it a tube (tube_from_curve) to merge"};
@@ -1348,7 +1450,7 @@ void registerTubeCommands(CommandRegistry& reg) {
              "Tube: sweep a clay tube along a smooth curve through 3D points (like drawing with a 3D pen). By default "
              "a new Tube Part whose points stay editable (tube_set_point, tube_insert_point, tube_delete_point) "
              "until tube_bake; with merge=true it goes into the active Part with even edge lengths (good for dynamic "
-             "topology). One undo step either way.",
+             "topology), or with subtract=true it is carved out of the active Part. One undo step either way.",
              withShape({{"points", T::String, "Points \"x,y,z[,radius] x,y,z[,radius] ...\" (spaces, ';' or '|' between them).", true},
               {"radius", T::Number, "Radius for points given without one (default 0.05).", false},
               {"smooth", T::Number,
@@ -1358,6 +1460,10 @@ void registerTubeCommands(CommandRegistry& reg) {
               {"spacing", T::Number, "With smooth: how far apart the control points are, in radii (0.5 to 8, default 1.25).", false},
               capsParam, symParam, edgeParam,
               {"merge", T::Bool, "Merge into the active Part instead of adding a Tube Part (default false).", false},
+              {"subtract", T::Bool,
+               "Carve the tube out of the active Part (a boolean subtract: a groove as deep as the tube's radius where it "
+               "lies over the surface, a channel where it runs through); one undo step (default false).",
+               false},
               {"curve", T::Bool,
                "true: add a Curve Part, only the guide line (a thin wire) to place, edit and tube_resample; tube_from_curve "
                "then makes the tube (default false).",
@@ -1378,6 +1484,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  }
                  if (const std::string e = applyOptions(s, a); !e.empty()) return {false, "Tube: " + e};
                  s.curve = argBool(a, "curve", false);
+                 if (argBool(a, "subtract", false)) return tubeSubtract(doc, s);
                  return tubeAdd(doc, s, argBool(a, "merge", false), argString(a, "name", s.curve ? "Curve" : "Tube"));
              }});
     reg.add({"tube_list", "List the active Tube Part's control points (index, position, radius) and options.", {},

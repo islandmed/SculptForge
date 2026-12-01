@@ -5627,6 +5627,9 @@ constexpr Entry kKorean[] = {
      "Alt+드래그로 보기를 계속 이동할 수 있습니다."},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "각 스트로크는 활성 파트에 추가되며, 해당 파트의 엣지 길이와 유사한 균일한 엣지 길이를 가져 동적 토폴로지에 바로 사용할 수 있습니다."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "각 스트로크는 활성 파트에서 깎여 나갑니다. 튜브가 표면에 놓인 부분에는 반지름만큼 깊은 홈을 파고, 관통하는 부분에는 통로를 뚫습니다. 그리는 동안 뷰에서 절단 결과를 미리 볼 "
+     "수 있으며, 실행 취소는 1단계입니다. 서브디비전 레벨이 없는 파트가 필요합니다(결과는 일반 메시입니다)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "각 스트로크마다 Bake 전까지 포인트를 계속 편집할 수 있는 튜브 파트가 생성됩니다."},
     {"Flat ends (for new tubes, and the active Tube Part).",

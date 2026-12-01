@@ -2124,6 +2124,22 @@ private:
     Mesh tubeLookBefore_;          // (its mesh before, put back before the one undo step)
     bool tubeMerge_ = false;       // into the active Part (even edges) instead of a new Tube Part
     bool tubeCurve_ = false;       // each stroke makes a Curve Part (a guide line; Tube from curve makes the tube)
+    bool tubeSubtract_ = false;    // each stroke is carved out of the active Part (a boolean subtract) instead
+    // Subtract's live preview while a stroke is drawn (PanelTube.cpp): the Part and the stroke so far go to another thread
+    // (a run at a time, the next when it is done), and the result is drawn in place of the Part until the pen lifts.
+    struct TubeCarvePreview {
+        std::shared_ptr<const Mesh> target; // the active Part when the stroke began
+        glm::mat4 placement{1.0f};
+        std::future<std::pair<uint64_t, std::shared_ptr<Mesh>>> job; // (the stroke's number, its cut)
+        std::shared_ptr<Mesh> shown;
+        size_t sampled = 0;                 // stroke samples the last run began with
+        uint64_t stroke = 0, started = 0;   // counts strokes: a run for an earlier one is dropped (`started`: the run's)
+        ~TubeCarvePreview() {
+            if (job.valid()) job.wait();
+        }
+    };
+    std::unique_ptr<TubeCarvePreview> tubeCarve_;
+    static constexpr uint32_t kTubeCarveKey = 0xFFFFFF01u; // its renderer slot (next to the Boolean preview's)
     float tubeResampleEdit_ = -1.0f; // the Resample slider while held (the point count), else -1
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
@@ -2166,6 +2182,9 @@ private:
         float x = 0.0f, y = 0.0f;
         bool changed = false;
     } tubeDrag_;
+    TubeShape tubeStrokeShape(const TubeDrag& d) const;     // the tube a drawn stroke makes (what a release adds)
+    void updateTubeCarvePreview();                          // Subtract: the cut so far, worked out on another thread
+    Mesh* tubeCarvePreviewMesh();                           // ... its result while it stands in for the active Part, else null
     const BrushRecipe* strokeRecipe() const; // recipe the current stroke sculpts with (none for Smooth / paint only)
     // Bridge bridge and Bridge/STL files (PanelBridge.cpp).
     void drawBridgeMenu();

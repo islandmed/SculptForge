@@ -1828,6 +1828,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)
+    # Tube Subtract: a stroke carved out of the Part with the Boolean, one undo step, closed result (tests/ui/tube_subtract.sfui).
+    sculptforge_ui_test(tube_subtract_1440 tube_subtract --size 1440x900)
+    sculptforge_ui_test(tube_subtract_2880 tube_subtract --size 2880x1800)
     # #215: dragging and resizing points of a long tube (full mesh over 60,000 triangles), undo, drag again (tests/ui/tube_long_drag.sfui).
     sculptforge_ui_test(tube_long_drag_1440 tube_long_drag --size 1440x900)
     sculptforge_ui_test(tube_long_drag_2880 tube_long_drag --size 2880x1800)

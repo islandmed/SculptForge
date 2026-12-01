@@ -3333,6 +3333,11 @@ constexpr Entry kPortuguese[] = {
     {"Delete the selected point (the one last dragged, in orange). Alt+click a point does the same.", "Exclui o ponto selecionado (o último arrastado, em laranja). Alt+clique em um ponto faz o mesmo."},
     {"Drag anywhere in the view to draw a clay tube in the air, like a 3D pen: on the model or off it. Pen pressure makes it thinner, Symmetry X draws the mirror copy. Alt+drag still moves the view.", "Arraste em qualquer lugar da visualização para desenhar um tubo de argila no ar, como uma caneta 3D: sobre o modelo ou fora dele. A pressão da caneta o torna mais fino, Simetria X desenha a cópia espelhada. Alt+arrastar ainda move a visualização."},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.", "Cada traço vai para a Peça ativa, com comprimentos de aresta uniformes próximos aos da própria Peça, pronto para topologia dinâmica."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "Cada traço é recortado da Peça ativa: onde o tubo fica sobre a superfície, corta um sulco tão "
+     "profundo quanto o seu raio e, onde atravessa, um canal. A visualização exibe uma prévia do corte "
+     "enquanto você desenha; uma etapa de desfazer. Requer uma Peça sem níveis de subdivisão (o resultado "
+     "é uma malha simples)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.", "Cada traço cria uma Peça Tube cujos pontos permanecem editáveis até o Bake."},
     {"Flat ends (for new tubes, and the active Tube Part).", "Extremidades planas (para novos tubos e a Peça Tube ativa)."},
     {"How much a light touch of the pen thins the tube. 0: the same thickness all along.", "O quanto um toque leve da caneta afina o tubo. 0: a mesma espessura em toda a extensão."},

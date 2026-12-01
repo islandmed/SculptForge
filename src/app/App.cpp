@@ -4001,6 +4001,8 @@ void App::syncScene() {
     lastDisplayed_ = &shown;
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
+    updateTubeCarvePreview();
+    Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4022,6 +4024,12 @@ void App::syncScene() {
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
+    }
+    if (tubeCarve) {
+        scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.

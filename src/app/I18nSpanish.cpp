@@ -5847,6 +5847,11 @@ constexpr Entry kSpanish[] = {
      "Arrastra en cualquier lugar de la vista para dibujar un tubo de arcilla en el aire, como un bolígrafo 3D: sobre el modelo o fuera de él. La presión del lápiz lo hace más fino; Simetría X dibuja la copia reflejada. Alt+arrastrar sigue moviendo la vista."},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "Cada trazo entra en la pieza activa, con aristas uniformes cercanas a las de esa pieza, listo para la topología dinámica."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "Cada trazo se excava en la pieza activa: donde el tubo reposa sobre la superficie corta un surco tan "
+     "profundo como su radio, y donde la atraviesa, un canal. La vista previsualiza el corte mientras "
+     "dibujas; un paso de deshacer. Necesita una pieza sin niveles de subdivisión (el resultado es una "
+     "malla simple)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "Cada trazo crea una pieza Tube cuyos puntos siguen siendo editables hasta Bake."},
     {"Flat ends (for new tubes, and the active Tube Part).",

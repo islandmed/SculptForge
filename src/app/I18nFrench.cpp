@@ -6621,6 +6621,11 @@ constexpr Entry kFrench[] = {
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "Chaque trait rejoint la Pièce active, avec des longueurs d'arêtes régulières proches de celles "
      "de cette Pièce, prêtes pour la topologie dynamique."},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "Chaque trait est creusé dans la Pièce active : là où le tube repose sur la surface, il taille une "
+     "rainure aussi profonde que son rayon, et là où il la traverse, un canal. La vue affiche un aperçu de "
+     "la découpe pendant que vous dessinez ; une étape d'annulation. Nécessite une Pièce sans niveaux de "
+     "subdivision (le résultat est un maillage simple)."},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "Chaque trait crée une Pièce Tube dont les points restent modifiables jusqu'au Bake."},
     {"Flat ends (for new tubes, and the active Tube Part).",

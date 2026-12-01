@@ -6434,6 +6434,8 @@ constexpr Entry kJapanese[] = {
      "ビュー内の任意の場所をドラッグして、3Dペンのように空間にクレイチューブを描画します(モデル上または空間)。ペンの筆圧で細くなり、対称Xでミラーコピーが描画されます。Alt+ドラッグで通常通りビューを移動できます。"},
     {"Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic topology.",
      "各ストロークはアクティブなパーツに追加され、そのパーツ自体に近い均等なエッジ長となり、ダイナミックトポロジーに対応します。"},
+    {"Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a Part with no subdivision levels (the result is a plain mesh).",
+     "各ストロークはアクティブなパーツから削り取られます。チューブが表面にある部分では半径と同じ深さの溝を、貫通する部分ではトンネルを切り抜きます。描画中はビューにカットのプレビューが表示され、元に戻すは1ステップです。サブディビジョンレベルのないパーツが必要です（結果は通常のメッシュになります）。"},
     {"Each stroke makes a Tube Part whose points stay editable until Bake.",
      "各ストロークでチューブパーツが作成され、ベイクするまでポイントを編集できます。"},
     {"Flat ends (for new tubes, and the active Tube Part).",
