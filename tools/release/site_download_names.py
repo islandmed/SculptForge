@@ -13,6 +13,8 @@ after its release exists (pages.yml), so its links can name the exact asset.
         not have stays as it is (it still works).
   site_download_names.py --self-test    each rule finds its asset in tests/data/beta_release_assets.txt
 """
+from __future__ import annotations
+
 import argparse
 import re
 import sys
