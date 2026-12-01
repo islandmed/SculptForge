@@ -3,7 +3,8 @@ whats_new: **Keep Thin Parts** (Tool > Remesh, on by default): Voxel Remesh no l
 added: **Keep Thin Parts** (Tool > Remesh, under Voxel Remesh; on by default; command `remesh keep_thin=false`). A part
   thinner than about a voxel (a needle, a horn or finger tip, a blade edge) used to break into specks that the clean-up
   dropped, or end short of its tip. The remesh now turns the samples beside such a part inside, so it comes out about
-  a voxel across in one piece, up to half a voxel fatter than the original. Thicker parts and smooth surfaces come
+  a voxel across in one piece, up to half a voxel fatter than the original. Remeshing a remesh result again leaves its
+  thin parts as they are (they are already a voxel across), so repeated remeshes do not thicken them. Thicker parts and smooth surfaces come
   out exactly as before. On a sphere with a tapering needle and a thin rod, at Resolutions where both are under two
   voxels across, the result is one piece and both reach to within a voxel and a half of where they end.
 testers:
