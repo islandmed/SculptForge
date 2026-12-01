@@ -1032,6 +1032,9 @@ constexpr Entry kKorean[] = {
     {"Middle", "가운데"},
     // --- Preferences > Display, Library, Tablet, Performance, Updates, Autosave ---
     {"Show at startup", "시작 시 표시"},
+    {"Fix triangle winding on import", "가져올 때 삼각형 방향 바로잡기"},
+    {"Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way (the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way.",
+     "모델 파일을 열 때 이웃과 반대로 감긴 삼각형과 안팎이 뒤집힌 닫힌 조각을 올바른 방향으로 돌립니다(상태 표시줄에 개수가 표시됩니다). 그렇지 않으면 뒷면이 숨겨지는 곳에 구멍이 보입니다. 끄면 파일의 방향이 그대로 유지됩니다. 어느 쪽이든 병합하거나 삭제하는 것은 없습니다."},
     {"Show startup splash", "시작 스플래시 표시"},
     {"Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
      "시작할 때마다 SculptForge 로고를 0.5초 이상 표시합니다. 즉시 시작하려면 끄세요. 다음 시작 시 적용됩니다."},
@@ -5432,6 +5435,8 @@ constexpr Entry kKorean[] = {
     {"Fix every problem listed except holes, as one undo step, checking again until none is left. Holes stay open: a mesh can be open on purpose (use their own Fix to cap them). Whatever can't be fixed is listed below the rows, with why.", "구멍을 제외한 목록의 모든 문제를 실행 취소 1단계로 수정하며, 문제가 남지 않을 때까지 다시 검사합니다. 구멍은 열린 상태로 유지됩니다. 메시가 의도적으로 열려 있을 수 "
      "있습니다(구멍을 닫으려면 해당 수정 기능 사용). 수정할 수 없는 항목은 이유와 함께 행 아래에 나열됩니다."},
     {"Not fixed:", "수정되지 않음:"},
+    {"Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them.",
+     "표면의 작은 구멍은 구멍이 아니라 뒤집힌 트라이앵글입니다. 뒤집힌 트라이앵글의 수정을 누르면 돌려놓습니다."},
     {"Flipped triangles", "뒤집힌 트라이앵글"},
     {"Holes", "구멍"},
     {"Isolated points", "고립된 포인트"},

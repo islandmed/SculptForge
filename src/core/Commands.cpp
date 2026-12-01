@@ -158,6 +158,48 @@ void fileUnitsToMetres(Mesh& m, double perMetre) {
         for (glm::vec3& d : layer.delta) d = glm::vec3(glm::dvec3(d) / perMetre);
 }
 
+// Imported objects wound one way per connected piece, closed pieces facing outward (core/MeshCheck.h): a file with
+// mixed windings shows holes where the back faces are culled. Each object on its own (nothing is welded across
+// Parts). Returns the triangles turned.
+struct WindingFixed {
+    size_t turned = 0, left = 0; // turned to face outward; still against their neighbours (can't be wound one way)
+    bool nestSkipped = false;    // too many closed pieces to check which way out each faces
+};
+WindingFixed orientImportedObjects(std::vector<MeshObject>& objects) {
+    WindingFixed r;
+    for (auto& o : objects) {
+        size_t left = 0;
+        OrientInfo info;
+        r.turned += orientWinding(o.mesh, &left, &info);
+        r.left += left;
+        r.nestSkipped |= info.nestSkipped;
+    }
+    return r;
+}
+
+std::string withCommas(size_t n) {
+    std::string digits = std::to_string(n), grouped;
+    for (size_t i = 0; i < digits.size(); ++i) {
+        if (i && (digits.size() - i) % 3 == 0) grouped += ',';
+        grouped += digits[i];
+    }
+    return grouped;
+}
+
+// "Turned 325,909 triangles to face outward" (+ "; 3,519 can't be wound one way: Find Problems > Flipped triangles lists them")
+std::string turnedText(const WindingFixed& w) {
+    std::string s = "Turned " + withCommas(w.turned) + (w.turned == 1 ? " triangle" : " triangles") + " to face outward";
+    if (w.left)
+        s += "; " + withCommas(w.left) + (w.left == 1 ? " is" : " are") +
+             " still against " + (w.left == 1 ? "its" : "their") + " neighbours (a twisted or non-manifold piece): Find Problems lists them";
+    if (w.nestSkipped) s += "; there were too many closed pieces to check which way each faces out";
+    return s;
+}
+
+constexpr const char* kKeepWindingHelp = "Keep the file's triangle winding as it is. By default an imported model's "
+                                         "triangles are turned to one winding per connected piece, closed pieces "
+                                         "facing outward (the status says how many), so mixed windings don't show holes.";
+
 constexpr const char* kUnitArgHelp = "Unit of the numbers in a unit-less file (STL, OBJ, PLY): mm, cm, m or in. Default "
                                      "mm for STL, m for OBJ and PLY. Exports to the same kind of file write that unit "
                                      "back, so the part keeps its size.";
@@ -203,7 +245,8 @@ CommandRegistry::CommandRegistry() {
 
     add({"open_obj",
          "Load a Wavefront OBJ file, replacing the current scene.",
-         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false}},
+         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false},
+          {"keep_winding", T::Bool, kKeepWindingHelp, false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::vector<MeshObject> objects;
@@ -212,12 +255,14 @@ CommandRegistry::CommandRegistry() {
              if (!unit) return {false, err};
              if (!loadObj(path, objects, err)) return {false, err};
              for (auto& o : objects) fileUnitsToMetres(o.mesh, unit->perMetre);
+             const WindingFixed turned = argBool(a, "keep_winding", false) ? WindingFixed{} : orientImportedObjects(objects);
              const size_t count = objects.size();
              setSceneObjects(doc, std::move(objects), fileStem(path));
              doc.path = path;
              doc.unitlessScale = unit->perMetre;
              doc.unitlessFormat = "obj";
-             return {true, "Loaded " + path + (count > 1 ? " (" + std::to_string(count) + " Parts)" : "")};
+             return {true, "Loaded " + path + (count > 1 ? " (" + std::to_string(count) + " Parts)" : "") +
+                               (turned.turned ? ". " + turnedText(turned) : std::string())};
          }});
 
     add({"open",
@@ -226,7 +271,8 @@ CommandRegistry::CommandRegistry() {
          "glTF morph targets and FBX/USD blend shapes become sculpt layers. Files with several objects (OBJ `o`, "
          "glTF nodes, FBX models, USD meshes) open as one Part each. SculptForge projects (.sfproj) "
          "restore the whole scene.",
-         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false}},
+         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false},
+          {"keep_winding", T::Bool, kKeepWindingHelp, false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              if (isProjectPath(path)) return openProjectCommand(doc, path);
@@ -259,6 +305,9 @@ CommandRegistry::CommandRegistry() {
              }
              if (m.triangleCount() > 0) objects.push_back({"", std::move(m)});
              std::erase_if(objects, [](const MeshObject& o) { return o.mesh.triangleCount() == 0; });
+             // Our own Bridge files already carry the winding they were saved with.
+             const bool foreign = ext != bridgefile::kExtLower && ext != ".sculptforge";
+             const WindingFixed turned = foreign && !argBool(a, "keep_winding", false) ? orientImportedObjects(objects) : WindingFixed{};
              std::string msg = "Opened " + fileNameUtf8(path);  // file name only: status shows in screen recordings
              const bool hasMesh = !objects.empty();
              if (hasMesh) {
@@ -286,6 +335,7 @@ CommandRegistry::CommandRegistry() {
                         std::to_string(doc.splats.shDegree) + ")";
                  if (hasMesh) doc.markClean(); // a model with its own splats is one freshly opened scene
              }
+             if (turned.turned) msg += ". " + turnedText(turned);
              if (!warnings.empty()) msg += ". " + warnings;
              return {true, msg};
          }});

@@ -1470,6 +1470,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1489,6 +1490,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(launch_appeal_shots_2880 launch_appeal_shots --size 2880x1800)
     sculptforge_ui_test(launch_appeal_heroes_1280 launch_appeal_heroes --size 1280x720) # the two pictures in turn + the credit
     sculptforge_ui_test(launch_appeal_heroes_tablet launch_appeal_heroes --size 2560x1600)
+    sculptforge_ui_test(import_winding_1440 import_winding --size 1440x900) # the import's winding fix, its preference and the Find Problems note
+    sculptforge_ui_test(import_winding_2880 import_winding --size 2880x1800)
     sculptforge_ui_test(network_offline_1440 network_offline --size 1440x900) # UI tests' update check: "offline", no network
     sculptforge_ui_test(network_offline_2880 network_offline --size 2880x1800)
     # Quitting while the update check waits on a stalled local server, 10 times (the 50-run check under ASan is

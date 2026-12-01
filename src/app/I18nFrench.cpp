@@ -1111,6 +1111,9 @@ constexpr Entry kFrench[] = {
     {"Middle", "Milieu"},
     // --- Preferences > Display, Library, Tablet, Performance, Updates, Autosave ---
     {"Show at startup", "Afficher au démarrage"},
+    {"Fix triangle winding on import", "Corriger l'orientation des triangles à l'import"},
+    {"Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way (the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way.",
+     "À l'ouverture d'un fichier de modèle, les triangles orientés à l'opposé de leurs voisins, et les pièces fermées retournées, sont remis dans le bon sens (la ligne d'état indique combien) ; sinon un tel fichier montre des trous là où les faces arrière sont masquées. Désactivé : les orientations du fichier restent telles quelles. Rien n'est fusionné ni supprimé dans les deux cas."},
     {"Show startup splash", "Écran d'accueil au démarrage"},
     {"Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
      "Affichez le logo SculptForge pendant une demi-seconde ou plus à chaque démarrage. Désactivez-le "
@@ -6391,6 +6394,8 @@ constexpr Entry kFrench[] = {
      "volontairement (utilisez leur propre Corriger pour les boucher). Tout ce qui ne peut pas être "
      "corrigé est listé sous les rangées, avec la raison."},
     {"Not fixed:", "Non corrigé:"},
+    {"Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them.",
+     "Les petits creux dans la surface sont des triangles inversés, pas des trous : Corriger sur Triangles inversés les remet dans le bon sens."},
     {"Flipped triangles", "Triangles inversés"},
     {"Holes", "Trous"},
     {"Isolated points", "Points isolés"},

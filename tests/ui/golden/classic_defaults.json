@@ -195,6 +195,7 @@
     "uiScale": 1,
     "libraryAtStartup": true,
     "startupSplash": true,
+    "fixImportWinding": true,
     "libraryFolder": "",
     "cameraNotch": 0,
     "orbitLock": "free",

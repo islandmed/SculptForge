@@ -3738,6 +3738,11 @@ void App::runCommand(const std::string& name, const Args& args) {
             withUnit["unit"] = uiPrefs_.fileUnit;
         }
     }
+    // Preferences > Interface > Fix triangle winding on import (off: the file's windings stay as they are).
+    if ((name == "open" || name == "open_obj" || name == "part_append") && !uiPrefs_.fixImportWinding && !args.contains("keep_winding")) {
+        if (withUnit.empty()) withUnit = args;
+        withUnit["keep_winding"] = true;
+    }
     // Auto UV unwraps on a worker (seconds on big meshes): the frame never waits for it. A running macro keeps the
     // synchronous command, as its next steps read the UVs at once.
     // Image / text to 3D waits on a hosted model (seconds to minutes): the same, the window never freezes.

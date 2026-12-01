@@ -1104,6 +1104,9 @@ constexpr Entry kGerman[] = {
     {"Middle", "Mitte"},
     // --- Preferences > Display, Library, Tablet, Performance, Updates, Autosave ---
     {"Show at startup", "Beim Start anzeigen"},
+    {"Fix triangle winding on import", "Dreiecksorientierung beim Import korrigieren"},
+    {"Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way (the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way.",
+     "Beim Öffnen einer Modelldatei werden Dreiecke, die gegen ihre Nachbarn orientiert sind, und nach innen gekehrte geschlossene Teile richtig herum gedreht (die Statuszeile nennt die Anzahl); sonst zeigt eine solche Datei Löcher, wo Rückseiten ausgeblendet werden. Aus: Die Orientierung der Datei bleibt unverändert. In beiden Fällen wird nichts verschmolzen oder gelöscht."},
     {"Show startup splash", "Start-Splash anzeigen"},
     {"Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
      "Zeige das SculptForge-Logo bei jedem Start für eine halbe Sekunde oder länger. Deaktiviere es "
@@ -6285,6 +6288,8 @@ constexpr Entry kGerman[] = {
      "deren eigenes Beheben, um sie zu schließen). Was nicht behoben werden kann, wird unter den "
      "Zeilen mit Begründung aufgeführt."},
     {"Not fixed:", "Nicht behoben:"},
+    {"Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them.",
+     "Kleine Löcher in der Oberfläche sind umgedrehte Dreiecke, keine Löcher: Beheben bei Umgedrehte Dreiecke dreht sie um."},
     {"Flipped triangles", "Umgedrehte Dreiecke"},
     {"Holes", "Löcher"},
     {"Isolated points", "Isolierte Punkte"},

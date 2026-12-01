@@ -699,6 +699,7 @@ layout saves itself.
 |---|---|---|
 | **Look**, **Outlines**, **Pop-up colours** and **Layout** | Forge Terminal, Neutral, Subtle, By role, SculptForge | See [Looks and layouts](#looks-and-layouts) |
 | **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese, **Japanese**, **Italiano**, **Português (Brasil)**, **Français**, **Deutsch**, **Russian** or **Korean** (see below) |
+| **Fix triangle winding on import** | On | Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way; the status line says how many (**Turned 325,909 triangles to face outward**). Without it such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way |
 | **Show startup splash** | On | The SculptForge logo and version at every start, for half a second or more while SculptForge loads, then it fades into the main window. Turn it off for an instant start. Applies at the next start |
 | **Ctrl+hover help** | On | Ctrl-hover help boxes |
 | **Help box opacity** | 0.97 | How solid the help box is |
