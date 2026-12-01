@@ -70,6 +70,12 @@ SculptForge, or a model of your own. **Use active Part** makes a small copy of t
 OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
 is not changed, and the choice is kept in the preferences.
 
+**Sculpt > Draw & Tablet > Camera > Screencast keys** (off until you turn it on) is for talks and tutorials: the keys you
+press (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> shows as one entry), the mouse buttons (with the modifiers held), the
+scroll wheel and the pen's tip and buttons appear in a small stack at the bottom right of the canvas, stay while held
+and fade a moment after you let go. Nothing you type into a text field is ever shown: while a field has the keyboard the
+keys are not displayed at all (the buttons still are).
+
 Navigation starts only on the canvas. A drag that begins on a shelf, a tray or a palette never moves the
 camera.
 

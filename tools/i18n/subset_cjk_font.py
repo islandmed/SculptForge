@@ -68,6 +68,7 @@ def write_subset(source, face, chars, out):
     sub.populate(unicodes=[ord(c) for c in chars])
     sub.subset(font)
     font.flavor = None
+    font.recalcTimestamp = False  # keep head.modified from the source: a regen is byte-identical unless the glyph set changed (retro 18)
     font.save(out)
     print(f"{out.relative_to(ROOT)}: {len(chars)} characters, {out.stat().st_size // 1024} KB")
 

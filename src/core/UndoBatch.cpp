@@ -208,6 +208,12 @@ uint64_t sceneHash(const Document& doc, HashScope scope) {
         h.str(p.name);
         h.word(uint64_t(p.visible) | uint64_t(p.boolean) << 8 | uint64_t(p.shading) << 16 | uint64_t(p.folder) << 24);
         h.bytes(&p.transform, sizeof p.transform);
+        if (p.array.rule != ArrayRule::None) { // (core/PartArray.h: only when there is one, so other scenes hash as before)
+            const ArraySpec& a = p.array;
+            h.word(uint64_t(a.rule) | uint64_t(uint32_t(a.count)) << 8 | uint64_t(a.axis) << 40);
+            h.pod(a.center), h.pod(a.span), h.pod(a.radius), h.pod(a.offset), h.pod(a.grid), h.pod(a.spacing);
+            h.pod(a.turns), h.pod(a.rise);
+        }
         if (p.glass.active()) { // (nothing added for a scene without glass: its hash stays as it was)
             const float g[6] = {p.glass.transmission, p.glass.ior, p.glass.tint.x, p.glass.tint.y, p.glass.tint.z, p.glass.depth};
             h.bytes(g, sizeof g);
