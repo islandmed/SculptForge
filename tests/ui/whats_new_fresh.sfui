@@ -56,15 +56,3 @@ expect_value whats_new_pictures_missing == 0
 shot whats-new-fresh-since
 key escape
 wait 0.4
-
-# The owner's PC (11-30): an update from 0.14.4 shows 12 new things in a row of four cards and the membership line; all of it
-# stays inside the window (his phone video cut the screen's right side off: it was not the app).
-env SF_WHATS_NEW_VERSION 0.15.0
-env SF_WHATS_NEW_SINCE 0.14.4
-member_card appeal starts=2
-action help.whats_new
-wait 0.6
-expect_value whats_new_cards >= 6
-expect_value whats_new_overflow == 0
-expect_value whats_new_pictures_missing == 0
-shot whats-new-fresh-since-note

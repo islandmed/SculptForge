@@ -172,6 +172,23 @@ TEST(multitap_a_late_or_fifth_finger_spoils_it) {
     CHECK(h.up(1, 1.05) == 0 && h.up(2, 1.06) == 2);
 }
 
+TEST(multitap_four_fingers_may_land_a_fifth_of_a_second_apart) {
+    // A hand's four fingers rarely land within 0.15 s (member report, Android 0.15.0: the four-finger tap did nothing).
+    MultiTap t;
+    for (int i = 0; i < 4; ++i) t.down(uint64_t(i + 1), {100.0f + 60.0f * float(i), 200}, 1.0 + 0.06 * i);
+    CHECK(t.possible(1.25));
+    for (int i = 0; i < 3; ++i) CHECK(t.up(uint64_t(i + 1), 1.25 + 0.01 * i) == 0);
+    CHECK(t.up(4, 1.30) == 4);
+}
+
+TEST(touch_tap_action_four_fingers_fill_the_screen_the_way_the_device_can) {
+    CHECK(touchTapAction(2, false) == TouchTapAction::Undo && touchTapAction(2, true) == TouchTapAction::Undo);
+    CHECK(touchTapAction(3, false) == TouchTapAction::Redo && touchTapAction(3, true) == TouchTapAction::Redo);
+    CHECK(touchTapAction(4, false) == TouchTapAction::Fullscreen); // a window on a desktop touch screen
+    CHECK(touchTapAction(4, true) == TouchTapAction::CleanView);   // Android is fullscreen already: hide the panels
+    CHECK(touchTapAction(1, true) == TouchTapAction::None && touchTapAction(5, true) == TouchTapAction::None);
+}
+
 TEST(multitap_ignores_nonfinite_input) {
     MultiTap t;
     const float nan = std::numeric_limits<float>::quiet_NaN();
