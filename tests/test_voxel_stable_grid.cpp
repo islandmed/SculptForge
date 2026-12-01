@@ -139,7 +139,7 @@ TEST(voxel_stable_grid_invariant_lattice_is_fixed_in_space) {
 
 // 20 passes, each on the previous result. Before: Hausdorff 1.67, mean 0.068 voxels from pass 1 at pass 20, crease bottom gap
 // 0.33 -> 0.96 voxels (still growing), no vertex kept from one pass to the next. Now the passes settle on a fixed point.
-TEST(voxel_stable_grid_invariant_repeat_remesh_holds) {
+TEST(nightly_voxel_stable_grid_invariant_repeat_remesh_holds) {
     const Series s = run(fixture(), 200);
     double worstM = 0.0, worstGap = 0.0;
     for (int i = 1; i < kPasses; ++i) {

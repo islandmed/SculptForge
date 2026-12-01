@@ -151,7 +151,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45 # (the slowest shard takes ~27; a hung test stops here, not after GitHub's 6 hours)
+    timeout-minutes: 60 # (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops here, not after GitHub's 6 hours)
     strategy:
       fail-fast: false
       matrix:

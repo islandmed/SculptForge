@@ -29,9 +29,9 @@
     only restore), or can end red (its job must be continue-on-error: the verdict is the summary, a red T0 emails nobody).
   - another workflow that runs on branch pushes would also run for t0/** refs (branches-ignore them).
   - nightly.yml (the free-runner nightly jobs) runs on anything but its schedule (main only) and a dispatch, reads a
-    secret, can write, has a job without timeout-minutes or over 45, saves a cache from a run not on main, or has shell
+    secret, can write, has a job without timeout-minutes or over 60, saves a cache from a run not on main, or has shell
     tracing; ci-status.yml doesn't record its runs (results come through the ci-status branch, never a poll); ci.yml's
-    build job has no timeout-minutes or one over 45.
+    build job has no timeout-minutes or one over 60.
   - Android release signing (android.yml): ANDROID_KEYSTORE_B64 / ANDROID_KEY_PASSWORD are read only by the job
     android-release-sign, which runs in `environment: android-release`, only on `refs/tags/v*` (an `if:` as well), can't
     write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
@@ -181,7 +181,7 @@ def check_signing(pk):
     return errs
 
 
-JOB_CAP_MINUTES = 45  # free standard runners: a hung job stops here instead of after GitHub's 6 hours
+JOB_CAP_MINUTES = 60  # free standard runners: a hung job stops here instead of after GitHub's 6 hours (45 until 12-01: the slowest test shard reached 46.5 min; retros row)
 
 
 def job_cap(lines):
