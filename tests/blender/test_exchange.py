@@ -847,6 +847,83 @@ def test_uv_survives_quad_remesh(tmp, cli):
     check(not any(len(x) == 1 for x in ends.values()), "the remeshed Part is closed")
 
 
+def catmull_clark(co, polys):
+    """One Catmull-Clark step of a closed polygon mesh: (positions, quads), SculptForge's numbering (the vertices,
+    then one per edge, then one per polygon)."""
+    co = np.asarray(co, dtype=np.float64)
+    edges, elist = {}, []
+    for p in polys:
+        for i in range(len(p)):
+            a, b = p[i], p[(i + 1) % len(p)]
+            k = (min(a, b), max(a, b))
+            if k not in edges:
+                edges[k] = len(elist)
+                elist.append(k)
+    ef = [[] for _ in elist]
+    for fi, p in enumerate(polys):
+        for i in range(len(p)):
+            a, b = p[i], p[(i + 1) % len(p)]
+            ef[edges[(min(a, b), max(a, b))]].append(fi)
+    fp = np.array([co[list(p)].mean(axis=0) for p in polys])
+    ep = np.array([(co[a] + co[b] + fp[ef[e][0]] + fp[ef[e][1]]) / 4 for e, (a, b) in enumerate(elist)])
+    vf = [[] for _ in co]
+    ve = [[] for _ in co]
+    for fi, p in enumerate(polys):
+        for v in p:
+            vf[v].append(fi)
+    for e, (a, b) in enumerate(elist):
+        ve[a].append(e)
+        ve[b].append(e)
+    vp = np.zeros_like(co)
+    for v in range(len(co)):
+        n = len(vf[v])
+        r = np.array([(co[elist[e][0]] + co[elist[e][1]]) / 2 for e in ve[v]]).mean(axis=0)
+        vp[v] = (fp[vf[v]].mean(axis=0) + 2 * r + (n - 3) * co[v]) / n
+    nv = len(co)
+    quads = []
+    for fi, p in enumerate(polys):
+        for i in range(len(p)):
+            a, b, z = p[i], p[(i + 1) % len(p)], p[(i - 1) % len(p)]
+            quads.append((a, nv + edges[(min(a, b), max(a, b))], nv + len(elist) + fi, nv + edges[(min(a, z), max(a, z))]))
+    return np.vstack([vp, ep, fp]), quads
+
+
+def test_multires_pairing():
+    cube = np.array([(x, y, z) for z in (-1, 1) for y in (-1, 1) for x in (-1, 1)], dtype=float)
+    polys = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    pure, quads = cube, polys
+    for _ in range(2):
+        pure, quads = catmull_clark(pure, quads)
+    faces = np.array(quads, dtype=np.uint32)
+    # Blender's numbering: a shuffle, and positions a little off (it evaluates the limit surface, not the control mesh).
+    rng = np.random.default_rng(3)
+    order = rng.permutation(len(pure))  # Blender's vertex j is ours order[j]
+    where = np.argsort(order)  # ours i is Blender's where[i]
+    theirs = pure[order] * 0.97 + rng.normal(0, 0.004, pure.shape)
+    their_faces = where[faces.astype(np.int64)].astype(np.uint32)[rng.permutation(len(faces))]
+    pair = exchange.multires_pairing(pure, faces, theirs, their_faces)
+    check(np.array_equal(pair, where), "the pairing finds Blender's numbering of a twice divided cube")
+    top = pure + 0.05 * np.stack([np.sin(4 * pure[:, 1]), np.cos(3 * pure[:, 2]), np.sin(5 * pure[:, 0])], axis=1)
+    check(np.allclose(exchange.multires_target(top, pair)[where], top), "the top level lands in Blender's order")
+    wrong = their_faces.copy()
+    wrong[0] = wrong[1]
+    try:
+        exchange.multires_pairing(pure, faces, theirs, wrong)
+        check(False, "levels with other faces are refused")
+    except ValueError as e:
+        check("same faces" in str(e), "levels with other faces are refused (%s)" % e)
+    try:
+        exchange.multires_pairing(pure, faces, theirs[:-1], their_faces)
+        check(False, "levels with other vertex counts are refused")
+    except ValueError:
+        pass
+    try:
+        exchange.multires_pairing(pure, faces, theirs + 5.0, their_faces)
+        check(False, "levels far apart are refused")
+    except ValueError as e:
+        check("nearby" in str(e), "levels far apart are refused (%s)" % e)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", help="sculptforge-cli, for the round trip through SculptForge")
@@ -862,6 +939,7 @@ def main():
         test_carry_invariant_helpers()
         test_carry_over_a_cube()
         test_carry_a_short_seam()
+        test_multires_pairing()
         if args.cli:
             test_splats_through_sculptforge(tmp, args.cli)
             test_round_trip_through_sculptforge(tmp, args.cli)

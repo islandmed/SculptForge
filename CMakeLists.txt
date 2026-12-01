@@ -267,6 +267,7 @@ add_library(sculptforge_core STATIC
   src/io/BridgeIO.cpp
   src/io/BridgeCommands.cpp
   src/io/BlenderBridge.cpp
+  src/io/BlenderMultires.cpp
   src/io/BlenderCommands.cpp
   src/io/MayaBridge.cpp
   src/io/MayaCommands.cpp

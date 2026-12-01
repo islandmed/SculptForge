@@ -508,6 +508,70 @@ def test_carry_cost():
     bpy.data.meshes.remove(new)
 
 
+def evaluated_top(obj, level):
+    """The positions of `obj` evaluated at Multires level `level` (object space)."""
+    mod = next(m for m in obj.modifiers if m.type == "MULTIRES")
+    mod.levels = level
+    bpy.context.view_layer.update()
+    ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    co = arr(me.vertices, "co", 3).copy()
+    polys = len(me.polygons)
+    ev.to_mesh_clear()
+    return co, polys
+
+
+def test_multires():
+    """A Multires modifier's levels go to SculptForge as Divide levels and come back as the same modifier: the top
+    level's detail and the number of levels survive, and the object is updated in place (docs/blender.md)."""
+    for obj in list(bpy.data.objects):
+        bpy.data.objects.remove(obj)
+    bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.5, 0.0, 0.0))
+    cube = bpy.context.active_object
+    cube.name = "Lumpy"
+    cube.rotation_euler = (0.2, 0.1, 0.3)
+    mod = cube.modifiers.new("Multires", "MULTIRES")
+    for _ in range(2):
+        bpy.ops.object.multires_subdivide(modifier="Multires", mode="CATMULL_CLARK")
+    # Detail at the top level: reshape from a bumpy copy (headless Blender has no sculpt strokes).
+    top_before, faces = evaluated_top(cube, 2)
+    bumpy = top_before + 0.06 * np.stack([np.sin(4 * top_before[:, 1]), np.cos(3 * top_before[:, 2]), np.sin(5 * top_before[:, 0])], axis=1)
+    goal_me = bpy.data.meshes.new_from_object(cube.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    goal_me.vertices.foreach_set("co", np.ascontiguousarray(bumpy, dtype=np.float32).ravel())
+    goal = bpy.data.objects.new("goal", goal_me)
+    bpy.context.collection.objects.link(goal)
+    with bpy.context.temp_override(object=cube, active_object=cube, selected_objects=[cube, goal]):
+        check(bpy.ops.object.multires_reshape(modifier="Multires") == {"FINISHED"}, "Multires: reshape the test object")
+    bpy.data.objects.remove(goal)
+    top_before, _ = evaluated_top(cube, 2)
+    check(np.abs(top_before - bumpy).max() < 1e-5, "Multires: the test object has detail at the top level")
+    low_before, _ = evaluated_top(cube, 1)
+    bpy.ops.object.select_all(action="DESELECT")
+    cube.select_set(True)
+    bpy.context.view_layer.objects.active = cube
+    check(bpy.ops.sculptforge.send() == {"FINISHED"}, "Multires: send the object")
+    check("Divide levels as Multires" in bridge.state.message, "Multires: the send says levels went along: " + bridge.state.message)
+    manifest = exchange.read_manifest(exchange.outbox(ROOT))
+    check(manifest["objects"][0].get("multires", {}).get("levels") == 2, "Multires: the manifest names 2 levels")
+    sculptforge(["blender_receive", "blender_send"])
+    manifest = exchange.read_manifest(exchange.inbox(ROOT))
+    check(manifest["objects"][0].get("multires", {}).get("levels") == 2, "Multires: SculptForge sends the 2 levels back")
+    # Come back to a plain mesh with the modifier removed, as if the user had started over.
+    cube.modifiers.remove(cube.modifiers["Multires"])
+    check(bpy.ops.sculptforge.receive() == {"FINISHED"}, "Multires: receive the object again: " + bridge.state.message)
+    check("Multires rebuilt" in bridge.state.message, "Multires: the receive says it rebuilt the modifier: " + bridge.state.message)
+    mods = [m for m in cube.modifiers if m.type == "MULTIRES"]
+    check(len(mods) == 1 and mods[0].total_levels == 2, "Multires: a modifier with 2 levels (%s)" % [m.total_levels for m in mods])
+    if mods and mods[0].total_levels == 2:
+        top_after, _ = evaluated_top(cube, 2)
+        check(len(top_after) == len(top_before) and np.abs(top_after - top_before).max() < 1e-4,
+              "Multires: the top level's shape survives the round trip (%.3g)" % (np.abs(top_after - top_before).max()
+                                                                                if len(top_after) == len(top_before) else -1))
+        low_after, _ = evaluated_top(cube, 1)
+        check(len(low_after) == len(low_before), "Multires: level 1 has the same vertices")
+        check(len(cube.data.vertices) == 8, "Multires: the base is still the 8 vertices")
+
+
 def main():
     check(bridge.prefs() is not None, "add-on enabled with its preferences")
     # No real SculptForge here: never start one.
@@ -623,6 +687,7 @@ def main():
             err = max(np.abs(w[2] - g[2]).max() for w, g in zip(want, got))
             check(err < 1e-5, "shape keys round trip: points within 1e-5 (%.3g)" % err)
 
+    test_multires()
     test_splats()
     test_classic_keys()
     test_vdm_exr()

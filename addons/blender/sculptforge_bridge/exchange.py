@@ -246,6 +246,71 @@ def corner_map(sent_faces, received_faces):
 
 
 # --------------------------------------------------------------------------------------------------
+# Divide levels <-> Multires (docs/blender.md): SculptForge sends the base mesh, the number of levels, the top level
+# and the same level without detail ("pure", the base subdivided smoothly). Blender numbers the vertices of a
+# subdivided mesh its own way, so each of SculptForge's vertices goes to the vertex of Blender's pure level nearest
+# to it, and the pairing is used only when the two levels' faces then agree.
+# --------------------------------------------------------------------------------------------------
+
+
+def nearest_vertices(a, b):
+    """For each point of `a` the nearest point of `b`: (index, distance). Plain numpy, for small meshes (the add-on
+    passes a KD tree)."""
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    index = np.empty(len(a), dtype=np.int64)
+    dist = np.empty(len(a))
+    bb = (b * b).sum(axis=1)
+    for s in range(0, len(a), 512):
+        chunk = a[s:s + 512]
+        d = (chunk * chunk).sum(axis=1)[:, None] - 2.0 * chunk @ b.T + bb[None, :]
+        index[s:s + 512] = d.argmin(axis=1)
+        dist[s:s + 512] = np.sqrt(np.maximum(d.min(axis=1), 0.0))
+    return index, dist
+
+
+def mean_edge_length(co, faces):
+    """The mean length of the first edge of (up to 100000 of) the faces."""
+    f = np.asarray(faces, dtype=np.int64)[:100000]
+    return float(np.linalg.norm(co[f[:, 0]] - co[f[:, 1]], axis=1).mean()) if len(f) else 0.0
+
+
+def _face_rows(faces):
+    f = np.sort(np.asarray(faces, dtype=np.int64), axis=1)  # NO_INDEX sorts last
+    return f[np.lexsort(f.T[::-1])]
+
+
+def multires_pairing(mine, my_faces, theirs, their_faces, nearest=nearest_vertices):
+    """`mine` (SculptForge's pure level, its order) -> `theirs` (Blender's, its order): the index in `theirs` of each
+    vertex of `mine`. ValueError (saying why) when the levels cannot be paired."""
+    mine, theirs = np.asarray(mine, dtype=np.float64), np.asarray(theirs, dtype=np.float64)
+    if len(mine) != len(theirs) or len(mine) == 0:
+        raise ValueError("the levels have different numbers of vertices (%d and %d)" % (len(mine), len(theirs)))
+    if len(my_faces) != len(their_faces):
+        raise ValueError("the levels have different numbers of faces (%d and %d)" % (len(my_faces), len(their_faces)))
+    cell = mean_edge_length(theirs, their_faces)
+    if not cell > 1e-12:
+        raise ValueError("the level has no usable size")
+    pair, dist = nearest(mine, theirs)
+    pair = np.asarray(pair, dtype=np.int64)
+    if np.asarray(dist).max() > cell:
+        raise ValueError("a vertex has no counterpart nearby")
+    if len(np.unique(pair)) != len(pair):
+        raise ValueError("two vertices share a counterpart")
+    f = np.asarray(my_faces, dtype=np.int64)
+    mapped = np.where(f == NO_INDEX, NO_INDEX, pair[np.minimum(f, len(pair) - 1)])
+    if not np.array_equal(_face_rows(mapped), _face_rows(their_faces)):
+        raise ValueError("the two subdivisions do not have the same faces")
+    return pair
+
+
+def multires_target(top, pair):
+    """SculptForge's top level `top` (its order) in Blender's order: row pair[i] is top[i]."""
+    out = np.empty_like(np.asarray(top, dtype=np.float64))
+    out[pair] = top
+    return out
+
+
+# --------------------------------------------------------------------------------------------------
 # Bridge files (docs/bridge-format.md)
 # --------------------------------------------------------------------------------------------------
 

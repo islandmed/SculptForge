@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/Multires.h"
 #include "core/Primitives.h"
 #include "io/BlenderBridge.h"
 #include "io/BridgeIO.h"
@@ -198,6 +199,78 @@ TEST(blender_bridge_round_trip) {
     writeText(inbox / "manifest.json", R"({"format": "sculptforge-bridge", "objects": [{"name": "Gone", "file": "r1_000.Bridge"}]})");
     r = reg.execute(doc, "blender_receive", {{"folder", folder}});
     CHECK(!r.ok && r.message.find("Gone") != std::string::npos);
+    fs::remove_all(root);
+}
+
+// Divide levels go to Blender as a base mesh, a level count, the top level and its smooth twin (the key for pairing the
+// two programs' vertex numbering), and a Multires modifier's levels come back the same way.
+TEST(blender_multires_levels_round_trip) {
+    const fs::path root = fs::temp_directory_path() / "sf_blender_multires";
+    fs::remove_all(root);
+    const std::string folder = root.string();
+    CommandRegistry reg;
+    std::string err;
+    Document doc = makeDoc(makeCube(2));
+    const size_t baseVertices = doc.mesh.vertexCount();
+    CHECK(subdivDivide(doc.mesh, true, err) && subdivDivide(doc.mesh, true, err));
+    for (size_t i = 0; i < doc.mesh.positions.size(); ++i) { // detail at the top level
+        glm::vec3& p = doc.mesh.positions[i];
+        p += 0.04f * glm::vec3(std::sin(5.0f * p.y), std::cos(4.0f * p.z), std::sin(6.0f * p.x));
+    }
+    CHECK(subdivCommit(doc.mesh));
+    const Mesh topSent = subdivLevelMesh(doc.mesh, 2);
+
+    CommandResult r = reg.execute(doc, "blender_send", {{"folder", folder}});
+    CHECK(r.ok && r.message.find("Divide levels not sent") == std::string::npos);
+    BridgeManifest sent;
+    CHECK(readBridgeManifest(bridgeManifestPath(blenderOutbox(folder)), sent, err));
+    CHECK(sent.objects.size() == 1 && sent.objects[0].levels == 2 && !sent.objects[0].levelsTop.empty());
+    const fs::path outbox = root / "to_blender";
+    Mesh base, top, pure;
+    CHECK(loadBridge((outbox / sent.objects[0].file).string(), base, err));
+    CHECK(loadBridge((outbox / sent.objects[0].levelsTop).string(), top, err));
+    CHECK(loadBridge((outbox / sent.objects[0].levelsPure).string(), pure, err));
+    CHECK(base.vertexCount() == baseVertices && top.vertexCount() == topSent.vertexCount() && pure.vertexCount() == top.vertexCount());
+    CHECK(maxDistance(top.positions, topSent.positions) < 1e-5f); // the detail is in the top level, not the pure one
+    CHECK(maxDistance(pure.positions, top.positions) > 0.01f);
+
+    // Blender's numbering is its own, and its limit surface is not the control mesh: a shuffle and a nudge.
+    std::vector<uint32_t> blenderIndex(top.vertexCount());
+    for (uint32_t i = 0; i < blenderIndex.size(); ++i) blenderIndex[i] = uint32_t((size_t(i) * 7919u + 13u) % blenderIndex.size());
+    auto asBlender = [&](const Mesh& m, float nudge) {
+        Mesh out = m;
+        for (uint32_t i = 0; i < m.positions.size(); ++i) out.positions[blenderIndex[i]] = m.positions[i] * (1.0f - nudge);
+        for (glm::uvec3& t : out.triangles)
+            for (int c = 0; c < 3; ++c) t[c] = blenderIndex[t[c]];
+        return out;
+    };
+    const fs::path inbox = root / "to_sculptforge";
+    fs::create_directories(inbox);
+    CHECK(saveBridge((inbox / "r1_000.Bridge").string(), base, "Cube", err));
+    CHECK(saveBridge((inbox / "r1_000.top.Bridge").string(), asBlender(top, 0.0f), "Cube", err));
+    CHECK(saveBridge((inbox / "r1_000.pure.Bridge").string(), asBlender(pure, 0.02f), "Cube", err));
+    writeText(inbox / "manifest.json", R"({"format": "sculptforge-bridge", "version": 1, "revision": 1, "sender": "blender", "objects": [
+               {"name": "Cube", "file": "r1_000.Bridge", "multires": {"levels": 2, "top": "r1_000.top.Bridge", "pure": "r1_000.pure.Bridge"}}]})");
+    Document back = makeDoc(makeIcosphere(1));
+    r = reg.execute(back, "blender_receive", {{"folder", folder}});
+    CHECK(r.ok && r.message.find("skipped") == std::string::npos);
+    CHECK(subdivLevelCount(back.mesh) == 3 && subdivCurrentLevel(back.mesh) == 2);
+    CHECK(maxDistance(back.mesh.positions, topSent.positions) < 1e-5f); // the top level is carried exactly
+    CHECK(subdivLevelMesh(back.mesh, 0).vertexCount() == baseVertices);
+
+    // Levels that do not pair arrive as the base alone, with the reason.
+    CHECK(saveBridge((inbox / "r1_000.pure.Bridge").string(), asBlender(pure, 0.5f), "Cube", err));
+    Document apart = makeDoc(makeIcosphere(1));
+    r = reg.execute(apart, "blender_receive", {{"folder", folder}});
+    CHECK(r.ok && r.message.find("Multires levels skipped") != std::string::npos && subdivLevelCount(apart.mesh) == 0);
+    CHECK(apart.mesh.vertexCount() == baseVertices);
+
+    // A triangle-only Part (Loop levels), and one with sculpt layers, keep going as their current level.
+    Document tris = makeDoc(makeIcosphere(1));
+    CHECK(subdivDivide(tris.mesh, true, err));
+    r = reg.execute(tris, "blender_send", {{"folder", folder}});
+    CHECK(r.ok && r.message.find("Divide levels not sent as Multires") != std::string::npos);
+    CHECK(readBridgeManifest(bridgeManifestPath(blenderOutbox(folder)), sent, err) && sent.objects[0].levels == 0);
     fs::remove_all(root);
 }
 
