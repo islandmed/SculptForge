@@ -4,6 +4,7 @@
 // Cut (#101, #91): every shape and mode on a sphere, a low-poly cube and a two-Part scene; watertight results,
 // attributes, symmetry, perspective views, open meshes and undo. Also Lasso Mask "Front faces only" (#91.3).
 #include "TestHarness.h"
+#include "GeomInvariants.h"
 
 #include "core/Commands.h"
 #include "core/Cut.h"
@@ -391,6 +392,63 @@ TEST(cut_split_makes_face_groups_and_removes_nothing) {
             const glm::uvec3 tri = d.mesh.triangles[t];
             CHECK(d.mesh.positions[tri.x].x + d.mesh.positions[tri.y].x + d.mesh.positions[tri.z].x > 3 * 0.2f - 3e-3f);
         }
+}
+
+// The promise, on a dense curved mesh (tests/GeomInvariants.h): Split only cuts the surface open along the shape. No vertex
+// moves or rises, none is lost, nothing folds or turns inside out, no needle triangles appear, and the mirror image of the
+// cut (symmetry X) is the mirror image of the result.
+TEST(cut_split_invariant_surface_is_unchanged_on_a_dense_sphere) {
+    const Mesh sphere = makeIcosphere(6);
+    const double v0 = volume(sphere), a0 = area(sphere);
+    auto sorted = [](const Mesh& m) {
+        std::vector<glm::vec3> p = m.positions;
+        std::sort(p.begin(), p.end(), [](const glm::vec3& a, const glm::vec3& b) {
+            return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+        });
+        return p;
+    };
+    const std::vector<glm::vec3> before = sorted(sphere);
+    float rMax = 0.0f;
+    for (const glm::vec3& p : sphere.positions) rMax = std::max(rMax, glm::length(p));
+    for (const bool symmetric : {false, true}) {
+        Document d = makeDoc(sphere);
+        Args extra = {{"closed", true}};
+        if (symmetric) extra["symmetry"] = std::string("x");
+        CHECK(cut(d, "lasso", "0.15 -0.5 0.62 -0.2 0.55 0.45 0.2 0.6", "split", extra).ok);
+        const Mesh& m = d.mesh;
+        // None lost, none moved: every old vertex is still there, exactly where it was.
+        const std::vector<glm::vec3> after = sorted(m);
+        CHECK(std::includes(after.begin(), after.end(), before.begin(), before.end(), [](const glm::vec3& a, const glm::vec3& b) {
+            return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+        }));
+        float rMaxAfter = 0.0f;
+        for (const glm::vec3& p : m.positions) rMaxAfter = std::max(rMaxAfter, glm::length(p));
+        std::printf("split invariant (symmetry %d): vertices %zu -> %zu, max radius %.6f -> %.6f\n", int(symmetric),
+                    sphere.vertexCount(), m.vertexCount(), double(rMax), double(rMaxAfter));
+        CHECK(rMaxAfter <= rMax + 1e-6f);                 // no vertex rises
+        CHECK(geom::nonFinite(m) == 0);
+        CHECK(geom::inwardFaces(m) == 0);                 // nothing turns inside out
+        CHECK(isWatertight(m));
+        CHECK(std::abs(geom::volumeChange(v0, volume(m))) < 1e-6);
+        CHECK(std::abs(area(m) - a0) < 1e-6 * a0);
+        // No needles: the cut passes close to some vertices, but no triangle collapses to a line.
+        const double meanArea = area(m) / double(m.triangleCount());
+        size_t needles = 0;
+        for (const glm::uvec3& t : m.triangles)
+            needles += 0.5 * glm::length(glm::cross(glm::dvec3(m.positions[t.y] - m.positions[t.x]),
+                                                   glm::dvec3(m.positions[t.z] - m.positions[t.x]))) < 1e-9 * meanArea;
+        CHECK(needles == 0);
+        CHECK(groupCount(m) >= (symmetric ? 3u : 2u));
+        if (symmetric) {
+            const std::vector<uint32_t> map = geom::mirrorMapX(m, 1e-4f);
+            size_t mapped = 0;
+            for (uint32_t v : map) mapped += v != ~0u;
+            const float err = geom::symmetryError(m, map);
+            std::printf("    mirrored vertices %zu of %zu, symmetry error %.2e\n", mapped, map.size(), double(err));
+            CHECK(mapped * 10 > map.size() * 9);
+            CHECK(err < 1e-4f);
+        }
+    }
 }
 
 TEST(cut_split_every_shape_and_existing_groups) {
