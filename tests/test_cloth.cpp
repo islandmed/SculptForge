@@ -1686,3 +1686,23 @@ TEST(cloth_brush_fold_guide_strongest_stays_stable) {
             CHECK(rough < 3.0f * freeRough + 0.001f);
         }
 }
+
+// Fold guide setup scales: a guide of 2000 segments across a 180k-triangle sheet is looked up through a grid, not by every hinge
+// against every segment (that took seconds).
+TEST(cloth_fold_guide_setup_is_fast_on_a_dense_sheet) {
+    ClothSetup s = sheet(300, 2.0f, 0.0f);
+    std::vector<glm::vec3> line;
+    for (int k = 0; k <= 2000; ++k) { // a zigzag across the whole sheet
+        const float t = float(k) / 2000.0f;
+        line.push_back(glm::vec3(-0.95f + 1.9f * t, 0.0f, 0.9f * std::sin(40.0f * t)));
+    }
+    s.folds.lines.push_back(line);
+    s.folds.strength = 1.0f;
+    s.folds.width = 0.05f;
+    ClothSim sim;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(sim.init(s, fabricPreset(FabricPreset::Cotton)));
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  fold guide setup: %zu triangles, 2000 segments: %.2f s\n", s.triangles.size(), seconds);
+    CHECK(seconds < 2.0);
+}

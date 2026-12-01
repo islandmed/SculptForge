@@ -1297,7 +1297,7 @@ std::string SculptableResult::report() const {
     if (surface.floaterVoxels > 0) s += ", " + std::to_string(surface.pieces - 1) + " floaters dropped";
     if (!guides.empty()) {
         size_t loops = 0;
-        for (const QRemeshGuide& g : guides) loops += g.closed;
+        for (const QRemeshGuide& g : guides) loops += !g.fold && g.closed;
         s += ", face guides: " + std::to_string(loops) + " loops";
     } else if (!faceNote.empty()) {
         s += " (" + faceNote + ")";
@@ -1466,7 +1466,7 @@ std::string applySculptableScan(Document& doc, SculptableResult& res) {
     std::string msg = buf;
     if (res.landmarks.valid) {
         size_t loops = 0;
-        for (const QRemeshGuide& g : res.guides) loops += g.closed;
+        for (const QRemeshGuide& g : res.guides) loops += !g.fold && g.closed;
         msg += "; face guides: " + std::to_string(loops) + " loops; landmarks " + faceLandmarksJson(res.landmarks);
     } else if (!res.faceNote.empty()) {
         msg += " (" + res.faceNote + ")";
@@ -1887,10 +1887,15 @@ void registerSculptableCommands(CommandRegistry& reg) {
                  doc.syncBvh();
                  symmetrizeFaceLandmarks(lm, f, doc.mesh, doc.bvh);
                  const float target = float(std::max(argNumber(a, "target", 4000.0), 16.0));
-                 doc.qremeshGuides = faceGuides(doc.mesh, doc.bvh, lm, f, std::sqrt(meshArea(doc.mesh) / target));
+                 { // (the Quad Remesh guides become the face's; the Part's Fold guides stay)
+                     std::vector<QRemeshGuide> mine = faceGuides(doc.mesh, doc.bvh, lm, f, std::sqrt(meshArea(doc.mesh) / target));
+                     for (const QRemeshGuide& g : doc.qremeshGuides)
+                         if (g.fold) mine.push_back(g);
+                     doc.qremeshGuides = std::move(mine);
+                 }
                  doc.modified = true;
                  size_t loops = 0;
-                 for (const QRemeshGuide& g : doc.qremeshGuides) loops += g.closed;
+                 for (const QRemeshGuide& g : doc.qremeshGuides) loops += !g.fold && g.closed;
                  char buf[96];
                  std::snprintf(buf, sizeof buf, "Face guides: %zu loops (confidence %.2f); landmarks ", loops, double(lm.confidence));
                  return {true, buf + faceLandmarksJson(lm)};
