@@ -147,6 +147,23 @@ void setRoles(const ImVec4& yellow, const ImVec4& red, bool mono, float monoMix 
     }
 }
 
+float contrastOf(const ImVec4& a, const ImVec4& b) {
+    const float x = luminance(a), y = luminance(b);
+    return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+}
+
+// The label colour for a button fill and its hover: the look's own ink if it reads 4.5:1 (WCAG AA) on both, else
+// near-black or white, whichever reads better (some accents are light, some dark; white on the orange was 2.5:1).
+ImVec4 inkOnFills(const ImVec4& preferred, const ImVec4& fill, const ImVec4& hover) {
+    auto worst = [&](const ImVec4& ink) { return std::min(contrastOf(ink, fill), contrastOf(ink, hover)); };
+    ImVec4 best = preferred;
+    for (const ImVec4& c : {preferred, rgb(0x101010), rgb(0xffffff), rgb(0x000000)}) {
+        if (worst(c) >= 4.5f) return c;
+        if (worst(c) > worst(best)) best = c;
+    }
+    return best; // (pure black or white always reaches 4.5:1 on one fill; two very different fills may not)
+}
+
 void syncUiColors() {
     ui::color::accent = u32(accent);
     ui::color::accentHover = u32(accentHover);
@@ -197,7 +214,7 @@ void setTokens(const looks::Palette& p, looks::LookId id) {
     textBright = br;
     textOff = sub;
     textDim = mixc(ov, sub, 0.25f);
-    textOnAccent = p.light ? rgb(0xffffff) : crust;
+    textOnAccent = inkOnFills(p.light ? rgb(0xffffff) : crust, accent, accentHover);
     textHover = br;
     border = crust;
     danger = rgb(p.red);
@@ -320,6 +337,8 @@ ImVec4 textOnFills(const ImVec4& a, const ImVec4& b) {
     const float onDark = std::min(contrast(dark, a), contrast(dark, b)), onLight = std::min(contrast(light, a), contrast(light, b));
     return onDark >= onLight ? dark : light;
 }
+
+ImVec4 labelOnFill(const ImVec4& fill) { return inkOnFills(textOnAccent, fill, fill); }
 
 const char* roleIcon(Role r) {
     switch (r) {

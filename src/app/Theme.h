@@ -47,7 +47,7 @@ inline ImVec4 text = rgb(0xd8d8d8);
 inline ImVec4 textBright = rgb(0xf2f2f2); // labels of options that are on
 inline ImVec4 textOff = rgb(0xb6b6b6);   // labels of options that are off: 6.9:1 on toggleOff
 inline ImVec4 textDim = rgb(0x8d8d8d);    // secondary text and disabled labels
-inline ImVec4 textOnAccent = rgb(0xffffff);
+inline ImVec4 textOnAccent = rgb(0x101010); // the label on the accent fill and its hover: 7.5:1 on the orange (white was 2.5:1)
 inline ImVec4 textHover = rgb(0xffffff);   // hovered or open labels on a header (not on the accent)
 inline ImVec4 border = rgb(0x121212);    // 1 px between regions
 inline ImVec4 danger = rgb(0xe5604a);    // errors
@@ -87,9 +87,11 @@ inline const ImVec4& ink(Role r) { return roleInk[int(r)]; }
 // `c`, moved towards `toward` only as far as it takes to reach `ratio` (WCAG contrast) on `bg`.
 ImVec4 readableOn(const ImVec4& c, const ImVec4& bg, const ImVec4& toward, float ratio);
 // WCAG contrast ratio of two colours, and the label colour (near-black or white) that reads best on both fills `a` and `b`
-// (a button and its hover): textOnAccent is white in some looks, which is 2:1 on the SculptForge orange.
+// (a button and its hover). The accent's own label is textOnAccent, already picked that way per look.
 float contrastRatio(const ImVec4& a, const ImVec4& b);
 ImVec4 textOnFills(const ImVec4& a, const ImVec4& b);
+// The label colour that reads 4.5:1 on a fill that is not the accent (textOnAccent if it does).
+ImVec4 labelOnFill(const ImVec4& fill);
 const char* roleIcon(Role r); // Lucide: lightbulb, graduation cap, sparkles, triangle alert, octagon alert
 
 inline ImU32 u32(const ImVec4& c, float alpha = 1.0f) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
