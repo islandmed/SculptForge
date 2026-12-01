@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/PlyIO.h"
 
+#include "core/PaintLayer.h"
 #include "core/Units.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cctype>
 #include <cmath>
@@ -132,13 +134,33 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
     if (bodyStart < file.size() && file[bodyStart] == '\n') ++bodyStart;
     std::istringstream header(std::string(file.begin(), it));
     std::vector<Element> elements;
+    std::map<int, PaintLayer> paintMeta; // layers named by the header's comments, by number
     std::string line, format;
     while (std::getline(header, line)) {
         std::istringstream ls(line);
         std::string word;
         ls >> word;
         if (word == "format") ls >> format;
-        else if (word == "element") {
+        else if (word == "comment") {
+            // "comment sculptforge_paint_layer <k> <opacity> <blend> <visible> <locked> <name>" (savePlyMesh): one paint layer
+            std::string tag;
+            int k = 0, visible = 1, locked = 0;
+            float opacity = 1.0f;
+            std::string blend;
+            if ((ls >> tag) && tag == "sculptforge_paint_layer" && (ls >> k >> opacity >> blend >> visible >> locked) && k >= 1 &&
+                k <= kMaxImportPaintLayers) {
+                PaintLayer l;
+                std::string rest;
+                std::getline(ls, rest);
+                while (!rest.empty() && (rest.back() == '\r' || rest.back() == ' ')) rest.pop_back();
+                l.name = rest.empty() ? rest : rest.substr(1);
+                l.opacity = std::isfinite(opacity) ? std::clamp(opacity, 0.0f, 1.0f) : 1.0f;
+                parseBlendMode(blend, l.blend);
+                l.visible = visible != 0;
+                l.locked = locked != 0;
+                paintMeta[k] = std::move(l);
+            }
+        } else if (word == "element") {
             Element e;
             ls >> e.name >> e.count;
             elements.push_back(e);
@@ -215,6 +237,20 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
     int rgb[3] = {col("red"), col("green"), col("blue")};
     if (rgb[0] < 0) rgb[0] = col("r"), rgb[1] = col("g"), rgb[2] = col("b");
     const bool rgbIsByte = rgb[0] >= 0 && typeSize(vertex->props[size_t(rgb[0])].type) == 1;
+    // Paint layers: paint0_* is Base (linear float RGB), paint<k>_* layer k (RGB + coverage), as savePlyMesh writes them.
+    auto paintCols = [&](int k, bool alpha, int out[4]) {
+        const std::string p = "paint" + std::to_string(k) + "_";
+        out[0] = col(p + "red"), out[1] = col(p + "green"), out[2] = col(p + "blue"), out[3] = alpha ? col(p + "alpha") : 0;
+        return out[0] >= 0 && out[1] >= 0 && out[2] >= 0 && out[3] >= 0;
+    };
+    int paintBaseCols[4] = {-1, -1, -1, 0};
+    std::vector<std::array<int, 4>> paintLayerCols;
+    if (isMesh && paintCols(0, false, paintBaseCols))
+        for (int k = 1; k <= kMaxImportPaintLayers; ++k) {
+            int c[4];
+            if (!paintCols(k, true, c)) break;
+            paintLayerCols.push_back({c[0], c[1], c[2], c[3]});
+        }
 
     Body body{file.data() + bodyStart, file.size() - bodyStart, 0, format == "ascii", format == "binary_big_endian"};
     // A malformed header can claim billions of rows: check the counts against the bytes actually present before
@@ -282,6 +318,16 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
                         const glm::vec3 c{float(row[size_t(rgb[0])]), float(row[size_t(rgb[1])]), float(row[size_t(rgb[2])])};
                         m.colors.push_back(srgbToLinear(rgbIsByte ? c / 255.0f : c));
                     }
+                    if (!paintLayerCols.empty()) {
+                        m.paintBase.push_back({float(row[size_t(paintBaseCols[0])]), float(row[size_t(paintBaseCols[1])]),
+                                               float(row[size_t(paintBaseCols[2])])});
+                        m.paintLayers.resize(paintLayerCols.size());
+                        for (size_t k = 0; k < paintLayerCols.size(); ++k) {
+                            const auto& c = paintLayerCols[k];
+                            m.paintLayers[k].color.push_back({float(row[size_t(c[0])]), float(row[size_t(c[1])]), float(row[size_t(c[2])])});
+                            m.paintLayers[k].alpha.push_back(std::clamp(float(row[size_t(c[3])]), 0.0f, 1.0f));
+                        }
+                    }
                     continue;
                 }
                 cloud.positions[r] = pos;
@@ -318,7 +364,20 @@ bool loadPly(const std::string& path, Mesh& mesh, SplatCloud& splats, PlyContent
                 return false;
             }
         if (m.hasQuads()) m.quadPartners.resize(m.triangles.size(), Mesh::kNoQuad);
-        mesh = weldImported(m); // keeps vertex colours (scans, photogrammetry)
+        for (size_t k = 0; k < m.paintLayers.size(); ++k) {
+            PaintLayer& l = m.paintLayers[k];
+            const auto meta = paintMeta.find(int(k) + 1);
+            if (meta != paintMeta.end()) {
+                l.name = meta->second.name;
+                l.opacity = meta->second.opacity;
+                l.blend = meta->second.blend;
+                l.visible = meta->second.visible;
+                l.locked = meta->second.locked;
+            }
+            if (l.name.empty()) l.name = "Layer " + std::to_string(k + 1);
+        }
+        mesh = weldImported(m); // keeps vertex colours (scans, photogrammetry) and paint layers
+        if (hasPaintLayers(mesh)) compositePaintAll(mesh); // the flattened colour from the float layers, not the 8-bit RGB
         if (mesh.triangleCount() == 0) {
             error = "The PLY mesh has no usable faces";
             return false;
@@ -483,11 +542,28 @@ bool savePlyMesh(const std::string& path, const Mesh& mesh, std::string& error, 
     }
     const bool colors = mesh.hasColors() && mesh.colors.size() == mesh.vertexCount();
     const bool normals = mesh.normals.size() == mesh.vertexCount();
+    const bool paint = paintStackExportable(mesh);
     std::ostringstream h;
-    h << "ply\nformat binary_little_endian 1.0\ncomment Generated by SculptForge\nelement vertex " << mesh.vertexCount()
-      << "\nproperty float x\nproperty float y\nproperty float z\n";
+    h.precision(9);
+    h << "ply\nformat binary_little_endian 1.0\ncomment Generated by SculptForge\n";
+    if (paint)
+        for (size_t k = 0; k < mesh.paintLayers.size(); ++k) {
+            const PaintLayer& l = mesh.paintLayers[k];
+            h << "comment sculptforge_paint_layer " << k + 1 << ' ' << l.opacity << ' ' << blendModeId(l.blend) << ' ' << int(l.visible)
+              << ' ' << int(l.locked) << ' ' << paintLayerFileName(l.name) << '\n';
+        }
+    h << "element vertex " << mesh.vertexCount() << "\nproperty float x\nproperty float y\nproperty float z\n";
     if (normals) h << "property float nx\nproperty float ny\nproperty float nz\n";
     if (colors) h << "property uchar red\nproperty uchar green\nproperty uchar blue\n";
+    // Paint layers (core/PaintLayer.h): Base and every layer as float colour columns (linear), beside the flattened red/green/blue.
+    if (paint) {
+        h << "property float paint0_red\nproperty float paint0_green\nproperty float paint0_blue\n";
+        for (size_t k = 0; k < mesh.paintLayers.size(); ++k) {
+            const std::string p = "paint" + std::to_string(k + 1) + "_";
+            h << "property float " << p << "red\nproperty float " << p << "green\nproperty float " << p << "blue\nproperty float "
+              << p << "alpha\n";
+        }
+    }
 
     std::vector<uint8_t> data, faces;
     data.reserve(mesh.vertexCount() * 27);
@@ -516,6 +592,13 @@ bool savePlyMesh(const std::string& path, const Mesh& mesh, std::string& error, 
         if (colors) {
             const glm::vec3 c = glm::clamp(linearToSrgb(mesh.colors[v]), 0.0f, 1.0f);
             for (int k = 0; k < 3; ++k) data.push_back(uint8_t(std::lround(c[k] * 255.0f)));
+        }
+        if (paint) {
+            for (int c = 0; c < 3; ++c) putFloat(mesh.paintBase[v][c]);
+            for (const PaintLayer& l : mesh.paintLayers) {
+                for (int c = 0; c < 3; ++c) putFloat(l.color[v][c]);
+                putFloat(l.alpha[v]);
+            }
         }
     }
     data.insert(data.end(), faces.begin(), faces.end());

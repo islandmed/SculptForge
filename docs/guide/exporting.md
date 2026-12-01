@@ -20,15 +20,15 @@ or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the proj
 
 | Format | Where in the app | Keeps | Use it for |
 |---|---|---|---|
-| glTF binary (`.glb`) | **File > Export GLB...** (<kbd>Ctrl</kbd>+<kbd>E</kbd>) | One node per Part, sculpt layers as morph targets, vertex paint as vertex colour, UVs and the painted texture (embedded) | Games, Blender, three.js, web viewers |
+| glTF binary (`.glb`) | **File > Export GLB...** (<kbd>Ctrl</kbd>+<kbd>E</kbd>) | One node per Part, sculpt layers as morph targets, vertex paint as vertex colour (`COLOR_0`), each [paint layer](vertex-paint.md#paint-layers-in-exported-files) as its own colour attribute, UVs and the painted texture (embedded) | Games, Blender, three.js, web viewers |
 | LOD chain (`.glb` per level) | **File > Export LOD Chain...** | As GLB, one file per level, blend shapes on every level | Game engines |
-| OpenUSD (`.usda`, `.usdz`) | **File > Export USD / USDZ...** | One Mesh prim per Part, quads, layers as UsdSkel blend shapes, vertex paint as `displayColor`, UVs (`primvars:st`) and the painted texture through a preview material (inside a USDZ), a [glass](parts.md#glass-water-and-diamond) Part's index as `ior` (opacity stays 1: set the renderer's transmission from it), loaded splats | Film pipelines, Omniverse, Apple AR Quick Look |
+| OpenUSD (`.usda`, `.usdz`) | **File > Export USD / USDZ...** | One Mesh prim per Part, quads, layers as UsdSkel blend shapes, vertex paint as `displayColor`, each [paint layer](vertex-paint.md#paint-layers-in-exported-files) as its own colour primvar, UVs (`primvars:st`) and the painted texture through a preview material (inside a USDZ), a [glass](parts.md#glass-water-and-diamond) Part's index as `ior` (opacity stays 1: set the renderer's transmission from it), loaded splats | Film pipelines, Omniverse, Apple AR Quick Look |
 | FBX (`.fbx`) | **File > Export FBX...** | One model per Part, quads, UVs, layers as blend shapes, the painted texture as a PNG beside it; no LOD copies, so the file stays small | Blender, Maya, Unity, any FBX pipeline |
 | FBX for Unreal (`.fbx`) | **File > Export FBX for Unreal...** | Unreal naming and scale, quads, UVs, LOD group, layers as blend shapes, the painted texture as a PNG beside it | Unreal Engine (by hand) |
 | Wavefront OBJ (`.obj`) | **File > Export OBJ...** | One `o` object per Part, quads, face groups as `g` groups, vertex paint as vertex colour, UVs, the painted texture through a `.mtl` (`map_Kd`) and a PNG beside it. Layers are baked into the current blend | Any 3D app |
 | Bridge file | **File > Bridge > Export Bridge file...** | Quads, face groups, mask, vertex paint, UVs, the painted texture as a PNG beside it | The [Bridge](#exchange-models-through-the-bridge) |
 | STL (`.stl`) | **File > Export STL...** | Geometry only (triangles), visible Parts merged, in millimetres with Z up | [3D printing](#3d-printing) |
-| PLY (`.ply`) | `export_ply` command | Geometry, quads and vertex paint, visible Parts merged | Scan tools, MeshLab, Blender |
+| PLY (`.ply`) | `export_ply` command | Geometry, quads, vertex paint and each [paint layer](vertex-paint.md#paint-layers-in-exported-files) as its own colour columns, visible Parts merged | Scan tools, MeshLab, Blender |
 | FBX with LODs | `export_fbx` command with `lods` | As FBX, plus LOD groups | Other FBX pipelines |
 
 The GLB, LOD chain and FBX for Unreal exports are also in the **Tool** palette under **Export**, together with

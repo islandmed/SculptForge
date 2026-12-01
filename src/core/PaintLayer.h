@@ -127,6 +127,14 @@ std::string uniquePaintLayerName(const Mesh& mesh, const std::string& wanted);
 // Index of the layer called `name` ("Base" = -1); -2 when there is none.
 int findPaintLayer(const Mesh& mesh, const std::string& name);
 
+// --- Exchange (GLB, USD, PLY write each layer as its own colour attribute and read them back) ---
+// True when the mesh has a paint stack whose arrays all match its vertex count: the exporters write Base and every layer.
+bool paintStackExportable(const Mesh& mesh);
+// A layer name for a file: control characters (newlines would break a PLY header) become spaces, at most 120 bytes.
+std::string paintLayerFileName(const std::string& name);
+// Layers cap on import (a file can't claim thousands of them).
+constexpr int kMaxImportPaintLayers = 64;
+
 // --- Topology helpers ---
 // Carries `src`'s paint stack over to `dst`, whose vertex i came from src vertex kept[i]
 // (extract, split, decimate). `dst.colors` must already hold the composited colours.

@@ -3,6 +3,7 @@
 #include "core/Mesh.h"
 #include "core/Multires.h"
 #include "core/Micro.h"
+#include "core/PaintLayer.h"
 #include "core/AtomicRef.h"
 #include "core/Prefetch.h"
 #include "core/ThreadPool.h"
@@ -895,6 +896,8 @@ Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers) {
         if (vMask) welded.mask.push_back(m.mask[v]);
         if (vColors) welded.colors.push_back(m.colors[v]);
     }
+    // Paint layers read from a file (GLB, USD, PLY colour attributes) keep their stack through the weld.
+    if (paintStackExportable(m)) copyPaintLayers(m, welded, kept);
     const size_t nt = m.triangles.size();
     const bool tGroups = m.facegroups.size() == nt, tHidden = m.hidden.size() == nt, tUvs = m.uvs.size() == nt * 3;
     const bool tCreases = m.creases.size() == nt * 3;

@@ -132,11 +132,11 @@ A `--set` variable replaces a whole value, so pass complete paths (with their ex
 
 | Format | Read | Write | Notes |
 |---|---|---|---|
-| OpenUSD (`.usda`, `.usdz`) | Yes | Yes | Meshes, xform ops, Z-up stages, UsdSkel blend shapes, ParticleField Gaussian splats, textures; checked with OpenUSD's validators |
+| OpenUSD (`.usda`, `.usdz`) | Yes | Yes | Meshes, xform ops, Z-up stages, UsdSkel blend shapes, paint layers as colour primvars, ParticleField Gaussian splats, textures; checked with OpenUSD's validators |
 | FBX | Yes (any version) | Yes (7.4 binary) | LOD groups, blend shapes, centimetre units, textures; checked with ufbx's strict mode |
-| glTF / GLB | Yes | Yes | Morph targets, vertex colours, `KHR_gaussian_splatting`, embedded textures; checked with the Khronos validator |
+| glTF / GLB | Yes | Yes | Morph targets, vertex colours, paint layers as colour attributes, `KHR_gaussian_splatting`, embedded textures; checked with the Khronos validator |
 | OBJ | Yes | Yes | Objects as Parts, groups as face groups, vertex colours, textures through `.mtl` |
-| PLY | Yes | Yes | Meshes with vertex colours, Gaussian splats |
+| PLY | Yes | Yes | Meshes with vertex colours and paint layers, Gaussian splats |
 | STL | Yes (binary and ASCII) | Yes (binary) | |
 | Bridge | Yes | Yes | Face Groups, mask, vertex paint, UVs |
 | SculptForge project (`.sfproj`) | Yes | Yes | Everything; a documented ZIP of JSON and binary arrays |

@@ -487,6 +487,23 @@ void subdividePaintLayers(const Mesh& src, Mesh& dst, size_t vertexCount, std::s
         for (const glm::uvec3& m : midpoints) dst.colors[m.x] = compositePaintVertex(dst, m.x);
 }
 
+bool paintStackExportable(const Mesh& m) {
+    const size_t nv = m.positions.size();
+    if (m.paintLayers.empty() || m.paintBase.size() != nv) return false;
+    for (const PaintLayer& l : m.paintLayers)
+        if (l.color.size() != nv || l.alpha.size() != nv) return false;
+    return true;
+}
+
+std::string paintLayerFileName(const std::string& name) {
+    std::string out;
+    for (char c : name) {
+        if (out.size() >= 120) break;
+        out += (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) ? ' ' : c;
+    }
+    return out;
+}
+
 void sanitizePaintLayers(Mesh& m) {
     const size_t nv = m.positions.size();
     bool ok = !m.paintLayers.empty() && m.paintBase.size() == nv;

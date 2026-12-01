@@ -3,6 +3,7 @@
 #include "io/UsdIO.h"
 
 #include "core/Multires.h"
+#include "core/PaintLayer.h"
 #include "core/SelectionSets.h"
 #include "core/Units.h"
 #include "io/TextureExport.h"
@@ -124,6 +125,49 @@ void writeExtent(Writer& w, const AABB& b) {
     w.s += ", ";
     w.vec3(b.valid() ? b.max : glm::vec3(0.0f));
     w.s += "]\n";
+}
+
+// Paint layers (core/PaintLayer.h) of the mesh, inside its Mesh prim: each as its own colour attribute, a vertex primvar
+// `sculptforge_paintBase` (color3f) and `sculptforge_paint<k>` (color4f: linear RGB + coverage, k from 1, bottom to top), with the
+// names and settings as `sculptforge:paintLayers` / `paintLayerOpacity` / `paintLayerBlend` / `paintLayerFlags` (1 visible,
+// 2 locked). `primvars:displayColor` stays the flattened colour.
+void writePaintLayers(Writer& w, const Mesh& mesh) {
+    if (!paintStackExportable(mesh)) return;
+    auto vertexInterpolation = [&] {
+        w.s.pop_back();
+        w.s += " (\n";
+        w.line("    interpolation = \"vertex\"");
+        w.line(")");
+    };
+    std::vector<std::string> names, blends;
+    std::vector<float> opacity;
+    std::vector<int> flags;
+    for (const PaintLayer& l : mesh.paintLayers) {
+        names.push_back(paintLayerFileName(l.name));
+        blends.push_back(blendModeId(l.blend));
+        opacity.push_back(l.opacity);
+        flags.push_back((l.visible ? 1 : 0) | (l.locked ? 2 : 0));
+    }
+    w.array("uniform token[] sculptforge:paintLayers", names, [&](const std::string& n) { w.s += usdQuoted(n); });
+    w.array("float[] sculptforge:paintLayerOpacity", opacity, [&](float v) { w.num(v); });
+    w.array("uniform token[] sculptforge:paintLayerBlend", blends, [&](const std::string& n) { w.s += usdQuoted(n); });
+    w.array("int[] sculptforge:paintLayerFlags", flags, [&](int v) { w.s += std::to_string(v); });
+    w.array("color3f[] primvars:sculptforge_paintBase", mesh.paintBase, [&](const glm::vec3& c) { w.vec3(c); });
+    vertexInterpolation();
+    for (size_t k = 0; k < mesh.paintLayers.size(); ++k) {
+        const PaintLayer& l = mesh.paintLayers[k];
+        std::vector<glm::vec4> rgba(l.color.size());
+        for (size_t v = 0; v < rgba.size(); ++v) rgba[v] = glm::vec4(l.color[v], l.alpha[v]);
+        w.array("color4f[] primvars:sculptforge_paint" + std::to_string(k + 1), rgba, [&](const glm::vec4& c) {
+            w.s += '(';
+            for (int i = 0; i < 4; ++i) {
+                if (i) w.s += ", ";
+                w.num(c[i]);
+            }
+            w.s += ')';
+        });
+        vertexInterpolation();
+    }
 }
 
 // Selection Sets (core/SelectionSets.h) of the mesh, inside its Mesh prim: their names and channels as
@@ -319,6 +363,7 @@ void writeMesh(Writer& w, const Mesh& mesh, const std::string& root, const std::
         w.line("    interpolation = \"vertex\"");
         w.line(")");
     }
+    writePaintLayers(w, mesh);
     // Edge creases (#108): one two-point crease per creased edge, its sharpness as in subdivision (10 = sharp on
     // every level, USD's "infinitely sharp"). A creased mesh is a cage to subdivide, so it says which scheme.
     const std::vector<float> creases = subdivCornerCreases(mesh);
@@ -996,6 +1041,45 @@ private:
     }
 };
 
+// The paint layers writePaintLayers put in Mesh prim `p` (`vertices` points) into `m`, which must be empty (the object's first
+// prim): Base and every layer whose primvar fits. Anything that doesn't fit leaves the mesh without a stack.
+void readPaintLayers(const Prim& p, size_t vertices, Mesh& m) {
+    const Value* names = p.get("sculptforge:paintLayers");
+    const Value* base = p.get("primvars:sculptforge_paintBase");
+    if (!names || !base || names->strs.empty() || names->strs.size() > size_t(kMaxImportPaintLayers) || base->nums.size() != vertices * 3)
+        return;
+    const Value* opacity = p.get("sculptforge:paintLayerOpacity");
+    const Value* blend = p.get("sculptforge:paintLayerBlend");
+    const Value* flags = p.get("sculptforge:paintLayerFlags");
+    std::vector<PaintLayer> layers;
+    for (size_t k = 0; k < names->strs.size(); ++k) {
+        const Value* c = p.get("primvars:sculptforge_paint" + std::to_string(k + 1));
+        if (!c || c->nums.size() != vertices * 4) return;
+        PaintLayer l;
+        for (size_t i = 0; i < names->strs[k].size(); ++i) { // the lexer keeps string escapes (usdQuoted wrote \" and \\)
+            const std::string& n = names->strs[k];
+            if (n[i] == '\\' && i + 1 < n.size()) ++i;
+            l.name += n[i];
+        }
+        if (opacity && k < opacity->nums.size()) l.opacity = std::clamp(float(opacity->nums[k]), 0.0f, 1.0f);
+        if (blend && k < blend->strs.size()) parseBlendMode(blend->strs[k], l.blend);
+        const int f = flags && k < flags->nums.size() ? int(flags->nums[k]) : 1;
+        l.visible = (f & 1) != 0;
+        l.locked = (f & 2) != 0;
+        l.color.resize(vertices);
+        l.alpha.resize(vertices);
+        for (size_t v = 0; v < vertices; ++v) {
+            l.color[v] = glm::vec3(float(c->nums[v * 4]), float(c->nums[v * 4 + 1]), float(c->nums[v * 4 + 2]));
+            l.alpha[v] = std::clamp(float(c->nums[v * 4 + 3]), 0.0f, 1.0f);
+        }
+        layers.push_back(std::move(l));
+    }
+    m.paintBase.resize(vertices);
+    for (size_t v = 0; v < vertices; ++v)
+        m.paintBase[v] = glm::vec3(float(base->nums[v * 3]), float(base->nums[v * 3 + 1]), float(base->nums[v * 3 + 2]));
+    m.paintLayers = std::move(layers);
+}
+
 // The selection sets writeSelectionSets put in Mesh prim `mesh` (and its GeomSubset children), as arrays for its
 // `vertices` and `triangles` (`faceTris`: each face's first triangle and count). Anything that doesn't fit is
 // left out.
@@ -1373,6 +1457,7 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
             if (m.hasCreases()) m.creases.resize(m.triangles.size() * 3, 0.0f); // (prims before or after without)
             ++objects.back().meshPrims;
             readSelectionSets(prims, i, pts.size(), m.triangles.size(), faceTris, objects.back().sets);
+            if (objects.back().meshPrims == 1) readPaintLayers(p, pts.size(), m); // (a merge of several prims keeps only the flattened colour)
             if (m.hasQuads()) m.quadPartners.resize(m.triangles.size(), Mesh::kNoQuad);
             for (auto& l : layers) l.delta.resize(m.positions.size(), glm::vec3(0.0f));
             // Blend shapes bound to this mesh.
@@ -1431,7 +1516,12 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
         if (o.m.triangles.empty()) continue;
         if (!o.uvs) o.m.uvs.clear();
         for (auto& l : o.layers) l.delta.resize(o.m.positions.size(), glm::vec3(0.0f));
+        if (!paintStackExportable(o.m)) { // a later prim added vertices: no stack
+            std::vector<PaintLayer>().swap(o.m.paintLayers);
+            std::vector<glm::vec3>().swap(o.m.paintBase);
+        }
         outMeshes.push_back({o.name, weldImported(o.m, o.layers)});
+        if (hasPaintLayers(outMeshes.back().mesh)) compositePaintAll(outMeshes.back().mesh);
         // Sets come back when the mesh came from one prim and welding kept its vertices and triangles.
         Mesh& welded = outMeshes.back().mesh;
         if (o.meshPrims == 1 && !o.sets.empty() && welded.vertexCount() == o.m.vertexCount() &&

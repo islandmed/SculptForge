@@ -3,6 +3,7 @@
 #include "io/GltfIO.h"
 
 #include "core/Json.h"
+#include "core/PaintLayer.h"
 #include "io/TextureExport.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -18,6 +19,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -146,6 +148,13 @@ bool saveGlb(const std::string& path, const std::vector<MeshObjectRef>& objects,
         accessors << "}";
         return accessorCount++;
     };
+    auto addVec4 = [&](const std::vector<glm::vec4>& v) { // paint layer colour + coverage (custom attribute)
+        size_t off = bin.append(v.data(), v.size() * sizeof(glm::vec4));
+        views.push_back({off, v.size() * sizeof(glm::vec4), 34962});
+        accessors << (accessorCount ? "," : "") << "{\"bufferView\":" << views.size() - 1
+                  << ",\"componentType\":5126,\"count\":" << v.size() << ",\"type\":\"VEC4\"}";
+        return accessorCount++;
+    };
     auto addVec2 = [&](const std::vector<glm::vec2>& v) {
         size_t off = bin.append(v.data(), v.size() * sizeof(glm::vec2));
         views.push_back({off, v.size() * sizeof(glm::vec2), 34962});
@@ -253,6 +262,40 @@ bool saveGlb(const std::string& path, const std::vector<MeshObjectRef>& objects,
         const bool colors = mesh.hasColors() && mesh.colors.size() == mesh.vertexCount();
         int colorAcc = colors ? addVec3(uvs ? split(mesh.colors) : mesh.colors, false) : -1; // vertex paint as COLOR_0 (linear)
         int uvAcc = uvs ? addVec2(texcoords) : -1;
+        // Paint layers (core/PaintLayer.h): Base and each layer as its own colour attribute (linear RGB + coverage), named
+        // `_PAINT_BASE` and `_PAINT_<k>_<NAME>`; the flattened colour is COLOR_0 above. mesh.extras.sculptforge_paint carries the
+        // names and settings, which the importer reads back.
+        std::string paintAttrs, paintExtras;
+        if (paintStackExportable(mesh)) {
+            auto rgba = [&](const std::vector<glm::vec3>& c, const std::vector<float>* a) {
+                std::vector<glm::vec4> out;
+                out.reserve(uvs ? source.size() : c.size());
+                auto push = [&](uint32_t v) { out.emplace_back(c[v], a ? (*a)[v] : 1.0f); };
+                if (uvs)
+                    for (uint32_t v : source) push(v);
+                else
+                    for (uint32_t v = 0; v < c.size(); ++v) push(v);
+                return out;
+            };
+            std::ostringstream meta;
+            meta.precision(9);
+            meta << "\"sculptforge_paint\":{\"base\":\"_PAINT_BASE\",\"layers\":[";
+            paintAttrs += ",\"_PAINT_BASE\":" + std::to_string(addVec4(rgba(mesh.paintBase, nullptr)));
+            for (size_t k = 0; k < mesh.paintLayers.size(); ++k) {
+                const PaintLayer& l = mesh.paintLayers[k];
+                std::string attr = "_PAINT_" + std::to_string(k + 1) + "_";
+                for (char c : l.name) {
+                    if (attr.size() >= 48) break;
+                    attr += std::isalnum(static_cast<unsigned char>(c)) ? char(std::toupper(static_cast<unsigned char>(c))) : '_';
+                }
+                paintAttrs += ",\"" + attr + "\":" + std::to_string(addVec4(rgba(l.color, &l.alpha)));
+                meta << (k ? "," : "") << "{\"name\":\"" << jsonEscape(l.name) << "\",\"attribute\":\"" << attr << "\",\"opacity\":"
+                     << l.opacity << ",\"blend\":\"" << blendModeId(l.blend) << "\",\"visible\":" << (l.visible ? "true" : "false")
+                     << ",\"locked\":" << (l.locked ? "true" : "false") << "}";
+            }
+            meta << "]}";
+            paintExtras = meta.str();
+        }
 
         const std::vector<glm::uvec3>& tris = uvs ? triangles : mesh.triangles;
         size_t idxOff = bin.append(tris.data(), tris.size() * sizeof(glm::uvec3));
@@ -321,6 +364,7 @@ bool saveGlb(const std::string& path, const std::vector<MeshObjectRef>& objects,
              << posAcc << ",\"NORMAL\":" << nrmAcc;
         if (colors) json << ",\"COLOR_0\":" << colorAcc;
         if (uvs) json << ",\"TEXCOORD_0\":" << uvAcc;
+        json << paintAttrs;
         json << "},\"indices\":" << idxAcc << ",\"mode\":4";
         if (material >= 0) json << ",\"material\":" << material;
         if (!mesh.layers.empty()) {
@@ -332,10 +376,18 @@ bool saveGlb(const std::string& path, const std::vector<MeshObjectRef>& objects,
         if (!mesh.layers.empty()) {
             json << ",\"weights\":[";
             for (size_t i = 0; i < mesh.layers.size(); ++i) json << (i ? "," : "") << mesh.layers[i].weight;
-            json << "],\"extras\":{\"targetNames\":[";
-            for (size_t i = 0; i < mesh.layers.size(); ++i)
-                json << (i ? "," : "") << "\"" << jsonEscape(mesh.layers[i].name) << "\"";
-            json << "]}";
+            json << "]";
+        }
+        if (!mesh.layers.empty() || !paintExtras.empty()) {
+            json << ",\"extras\":{";
+            if (!mesh.layers.empty()) {
+                json << "\"targetNames\":[";
+                for (size_t i = 0; i < mesh.layers.size(); ++i)
+                    json << (i ? "," : "") << "\"" << jsonEscape(mesh.layers[i].name) << "\"";
+                json << "]";
+            }
+            if (!paintExtras.empty()) json << (mesh.layers.empty() ? "" : ",") << paintExtras;
+            json << "}";
         }
         json << "}";
     }
@@ -738,6 +790,7 @@ struct GltfObject {
     std::vector<float> targetWeights;
     bool targetsConsistent = true;
     bool uvs = false; // some primitive had TEXCOORD_0
+    bool paintOk = true; // every primitive so far carried all the paint layer attributes (Mesh::paintBase / paintLayers)
     bool glassSeen = false;  // a material with KHR_materials_transmission was read (the first one counts)
     PartGlass glass;
     double attenuationDistance = std::numeric_limits<double>::infinity(); // KHR_materials_volume
@@ -997,6 +1050,41 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
                 } else if (!m.colors.empty()) {
                     m.colors.resize(m.positions.size(), glm::vec3(1.0f));
                 }
+                // Paint layers written by SculptForge (mesh.extras.sculptforge_paint): one colour attribute per layer.
+                if (const Json& pe = mesh["extras"]["sculptforge_paint"]; pe.isObject() && o.paintOk) {
+                    const Json& metas = pe["layers"];
+                    if (baseIndex == 0 && m.paintLayers.empty() && metas.isArray() && metas.size() > 0 &&
+                        metas.size() <= size_t(kMaxImportPaintLayers))
+                        for (const Json& jl : metas.items()) {
+                            PaintLayer l;
+                            l.name = jl["name"].isString() ? jl["name"].asString() : "Layer " + std::to_string(m.paintLayers.size() + 1);
+                            l.opacity = toFloat(std::clamp(jl["opacity"].asNumber(1.0), 0.0, 1.0));
+                            parseBlendMode(jl["blend"].asString(), l.blend);
+                            l.visible = jl["visible"].asBool(true);
+                            l.locked = jl["locked"].asBool(false);
+                            m.paintLayers.push_back(std::move(l));
+                        }
+                    // Reads one VEC4 attribute (linear RGB + coverage), or fails the paint stack when it is missing.
+                    auto readPaint = [&](const Json& name, std::vector<float>& f) {
+                        const Json& acc = name.isString() ? prim["attributes"][name.asString()] : name;
+                        if (acc.isNull() || r.doc["accessors"][size_t(std::max(jsonIndex(acc), 0))]["type"].asString() != "VEC4") return false;
+                        return r.readFloats(jsonIndex(acc), 4, f) && f.size() == pos.size() * 4;
+                    };
+                    std::vector<float> f;
+                    bool ok = !m.paintLayers.empty() && m.paintLayers.size() == metas.size() && m.paintBase.size() == baseIndex &&
+                              readPaint(pe["base"], f);
+                    if (ok) {
+                        for (size_t i = 0; i < pos.size(); ++i) m.paintBase.emplace_back(f[i * 4], f[i * 4 + 1], f[i * 4 + 2]);
+                        for (size_t k = 0; k < m.paintLayers.size() && ok; ++k) {
+                            ok = readPaint(metas[k]["attribute"], f);
+                            for (size_t i = 0; ok && i < pos.size(); ++i) {
+                                m.paintLayers[k].color.emplace_back(f[i * 4], f[i * 4 + 1], f[i * 4 + 2]);
+                                m.paintLayers[k].alpha.push_back(std::clamp(f[i * 4 + 3], 0.0f, 1.0f));
+                            }
+                        }
+                    }
+                    if (!ok) o.paintOk = false;
+                }
                 // TEXCOORD_0 (glTF V runs down); Mesh::uvs holds one per corner either way until the end.
                 std::vector<float> uv;
                 const Json& uvAcc = prim["attributes"]["TEXCOORD_0"];
@@ -1100,7 +1188,13 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
             }
             glass = clampedGlass(glass);
         }
-        out.push_back({o.name, weldImported(o.m, layers), glass});
+        if (!o.paintOk || !paintStackExportable(o.m)) { // not every primitive had the layers: keep the flattened colour only
+            std::vector<PaintLayer>().swap(o.m.paintLayers);
+            std::vector<glm::vec3>().swap(o.m.paintBase);
+        }
+        Mesh welded = weldImported(o.m, layers);
+        if (hasPaintLayers(welded)) compositePaintAll(welded);
+        out.push_back({o.name, std::move(welded), glass});
     }
     if (out.empty() && !(splatsOut && !splatsOut->empty())) {
         error = r.error.empty() ? "No triangle meshes found in " + path : r.error;

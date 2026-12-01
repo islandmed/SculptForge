@@ -20,7 +20,8 @@ paint layers with blend modes, and the Lit Sphere materials that change how the 
   [hidden faces](face-groups.md).
 - Symmetry works for painting as it does for sculpting.
 - Vertex Paint is per Part and is saved in projects. It is exported as vertex colours to PLY, glTF/GLB, OBJ, USD
-  (`displayColor`) and Bridge files. FBX export doesn't include it.
+  (`displayColor`) and Bridge files. FBX export doesn't include it. [Paint layers](#paint-layers-in-exported-files) go to GLB, USD and PLY
+  as colour attributes of their own, too.
 - A mesh starts without vertex paint. The first paint stroke or fill adds it (white everywhere you haven't painted).
 
 > **Texture painting:** to paint finer than the mesh, give the Part a texture and paint into it instead; the
@@ -191,6 +192,23 @@ the one kind of layer with a mask. Click a row to paint on that layer; the **Ble
 edit the selected layer, and **New layer** adds one above it. It is the one stack: the same data, order and undo, and the layer
 you select here is the layer selected in Tool > Paint Layers. Click the **Layers** header to open or close the list; the
 palette remembers which. In the Classic layout (where the palette is called **Color**) the list is off until **Show newer menu rows** is on.
+
+### Paint layers in exported files
+
+GLB, USD and PLY export every paint layer as a colour attribute of its own, next to the flattened colour (the stack as you see it:
+hidden layers left out), so a game engine, Blender or a pipeline script can use a layer as a mask or re-blend them:
+
+- **GLB**: `COLOR_0` is the flattened colour. `_PAINT_BASE` holds Base and `_PAINT_1_<NAME>`, `_PAINT_2_<NAME>`... each layer from the
+  bottom up, as linear RGB plus the layer's coverage in the fourth component.
+- **USD**: `primvars:displayColor` is the flattened colour. `sculptforge_paintBase` and `sculptforge_paint1`, `sculptforge_paint2`...
+  are vertex primvars (`color4f` for a layer: RGB plus coverage).
+- **PLY**: `red`, `green`, `blue` are the flattened colour (8 bit). `paint0_red`... is Base and `paint1_red`... `paint1_alpha`... each layer,
+  as floats.
+
+Each file also keeps the layers' names, opacity, blend mode, visibility and lock. Importing a GLB, USD or PLY written this way brings
+the stack back as paint layers, with the same names and settings; the flattened colour is rebuilt from the layers. A file without them
+imports as plain vertex paint, as before. PLY merges every visible Part into one mesh, so it carries the layers only when one Part is
+exported (hide the others, or use **Active Part only**). FBX and OBJ carry the flattened colour only.
 
 ### Paint layers and sculpt layers
 
