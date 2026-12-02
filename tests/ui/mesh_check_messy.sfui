@@ -17,7 +17,7 @@ click "Check##mesh_check"
 expect_no_text Non-manifold edges
 expect_no_text Not fixed:
 click "Fix##mesh_fix_holes"
-expect_status Nothing fixed: 1 hole couldn't be capped
+expect_status Nothing fixed: 1 hole couldn't be closed
 expect_text Not fixed:
 shot after-holes-fix
 # 200% (the 2880 run's shot is 1440 px of UI): the note wraps inside the tray. Shots only.

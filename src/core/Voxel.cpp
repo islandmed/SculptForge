@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "core/CloseHoles.h"
+#include "core/MeshCheck.h"
 #include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
 #include "core/SurfaceNetsCell.h"
@@ -1861,12 +1862,27 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (open) {
         capped.positions = source.positions;
         capped.triangles = source.triangles;
-        CloseHolesOptions o;
-        o.refine = false; // (the voxels smooth the cap; no new vertices to carry attributes to)
-        o.newGroup = false;
-        CloseHolesStats stats;
+        // The plain caps first, as ever (the voxels smooth them, so no new points). Only when open edges are left (a crack or a
+        // thin neck a cap can't close, a seam of doubled points) the fuller fix runs, from the Part again: cracks sewn, doubled
+        // points merged, caps that avoid the Part's own edges (core/MeshCheck.h). Costs nothing on a Part the caps close.
+        CloseHolesOptions plain;
+        plain.refine = false;
+        plain.newGroup = false;
+        CloseHolesStats ignoredStats;
         std::string ignored;
-        closeHoles(capped, o, stats, ignored);
+        closeHoles(capped, plain, ignoredStats, ignored);
+        if (hasOpenEdges(capped)) {
+            Mesh again;
+            again.positions = source.positions;
+            again.triangles = source.triangles;
+            again.rebuildTopology();
+            HoleFixOptions o;
+            o.refine = false;
+            o.newGroup = false;
+            HoleFixStats stats;
+            Mesh closed;
+            if (fixHoles(again, closed, stats, o) && !hasOpenEdges(closed)) capped = std::move(closed);
+        }
     }
     const Mesh& mesh = open ? capped : source;
     auto step = [&](float f) {

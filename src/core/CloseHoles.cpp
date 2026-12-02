@@ -35,6 +35,16 @@ struct Patch {
     std::vector<std::array<uint32_t, 3>> tris;
     size_t fixed = 0;
     std::vector<std::vector<dvec3>> ring;
+    // Loop vertices the Part already joins by an edge (across a thin neck of the hole): a patch edge there would make an edge of
+    // four triangles. `id` holds the loop vertices' Part indices.
+    std::vector<uint32_t> id;
+    const std::unordered_set<uint64_t>* joined = nullptr;
+    bool blocked(uint32_t a, uint32_t b) const {
+        if (!joined || a >= fixed || b >= fixed) return false;
+        const size_t d = a > b ? a - b : b - a;
+        if (d == 1 || d == fixed - 1) return false; // the loop's own edge
+        return joined->count(undirected(id[a], id[b])) != 0;
+    }
 };
 
 // Ear clipping in the plane of the loop, wound like `normal`. False when some step finds no ear (the loop folds
@@ -62,6 +72,7 @@ bool earClip(Patch& patch, const dvec3& normal) {
             const uint32_t a = poly[(i + m - 1) % m], b = poly[i], c = poly[(i + 1) % m];
             const double area = orient(a, b, c);
             if (area <= 1e-14 * (glm::dot(q[c] - q[a], q[c] - q[a]) + 1e-30)) continue; // reflex or flat
+            if (m > 3 && patch.blocked(a, c)) continue; // (a, c) is an edge of the Part already
             bool empty = true;
             for (size_t j = 0; j < m && empty; ++j) {
                 const uint32_t v = poly[j];
@@ -180,7 +191,7 @@ void flipPass(Patch& patch) {
         const int k2 = cornerOf(T2, b);
         if (k2 < 0 || T2[(k2 + 1) % 3] != a) continue;
         const uint32_t d = T2[(k2 + 2) % 3];
-        if (c == d || edges.count(undirected(c, d))) continue;
+        if (c == d || edges.count(undirected(c, d)) || patch.blocked(c, d)) continue;
         if (angle(c, a, b) + angle(d, b, a) <= 3.14159265358979 + 1e-9) continue;
         const dvec3 nOld = glm::cross(patch.p[b] - patch.p[a], patch.p[c] - patch.p[a]) +
                            glm::cross(patch.p[a] - patch.p[b], patch.p[d] - patch.p[b]);
@@ -372,7 +383,22 @@ std::vector<std::vector<uint32_t>> boundaryLoops(const Mesh& mesh) {
                 it->second.erase(it->second.begin());
                 cur = next;
             }
-            if (closed && loop.size() >= 3) loops.push_back(std::move(loop));
+            if (!closed) continue;
+            // Two holes pinched together at a point make one walk through it twice: cut it there, so every loop is simple.
+            std::vector<uint32_t> stack;
+            std::unordered_map<uint32_t, size_t> at;
+            for (uint32_t v : loop) {
+                if (auto it = at.find(v); it != at.end()) {
+                    std::vector<uint32_t> inner(stack.begin() + std::ptrdiff_t(it->second), stack.end());
+                    for (size_t i = it->second + 1; i < stack.size(); ++i) at.erase(stack[i]);
+                    stack.resize(it->second + 1);
+                    if (inner.size() >= 3) loops.push_back(std::move(inner));
+                    continue;
+                }
+                at[v] = stack.size();
+                stack.push_back(v);
+            }
+            if (stack.size() >= 3) loops.push_back(std::move(stack));
         }
     }
     return loops;
@@ -408,6 +434,15 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
             r.erase(std::unique(r.begin(), r.end()), r.end());
         }
     }
+    // Pairs of loop vertices the Part joins by an edge.
+    std::unordered_set<uint64_t> joined;
+    {
+        std::unordered_set<uint32_t> onLoop;
+        for (const std::vector<uint32_t>& loop : loops) onLoop.insert(loop.begin(), loop.end());
+        for (const glm::uvec3& t : mesh.triangles)
+            for (int k = 0; k < 3; ++k)
+                if (onLoop.count(t[k]) && onLoop.count(t[(k + 1) % 3])) joined.insert(undirected(t[k], t[(k + 1) % 3]));
+    }
     for (const std::vector<uint32_t>& loop : loops) {
         if (options.maxEdges && loop.size() > options.maxEdges) {
             ++stats.skipped;
@@ -418,6 +453,8 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
         patch.fixed = loop.size();
         std::vector<uint32_t> global(loop.rbegin(), loop.rend());
         for (uint32_t v : global) patch.p.push_back(dvec3(mesh.positions[v]));
+        patch.id = global;
+        patch.joined = &joined;
         if (options.refine)
             for (uint32_t v : global) {
                 patch.ring.emplace_back();

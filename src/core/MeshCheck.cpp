@@ -524,6 +524,412 @@ MeshReport checkMesh(const Mesh& mesh) {
     return r;
 }
 
+
+namespace {
+
+uint64_t undirectedKey(uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; }
+
+// The edges with one triangle (undirected), each as the directed edge of its triangle: a -> b, and which triangle.
+struct OpenEdge {
+    uint32_t a, b, tri;
+};
+std::vector<OpenEdge> openEdges(const Mesh& mesh) {
+    std::unordered_map<uint64_t, std::pair<uint32_t, OpenEdge>> edges; // key -> count, first use
+    edges.reserve(mesh.triangleCount() * 2);
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
+        const glm::uvec3 tri = mesh.triangles[t];
+        if (degenerate(tri)) continue;
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = tri[k], b = tri[(k + 1) % 3];
+            auto [it, fresh] = edges.try_emplace(undirectedKey(a, b), std::make_pair(0u, OpenEdge{a, b, t}));
+            ++it->second.first;
+        }
+    }
+    std::vector<OpenEdge> open;
+    for (const auto& [key, e] : edges)
+        if (e.first == 1) open.push_back(e.second);
+    std::sort(open.begin(), open.end(), [](const OpenEdge& x, const OpenEdge& y) { return x.tri != y.tri ? x.tri < y.tri : x.a < y.a; });
+    return open;
+}
+
+// Merges the points on open edges that sit on the same spot (a seam that came unwelded). Returns how many went.
+size_t weldOpenPoints(Mesh& mesh) {
+    const std::vector<OpenEdge> open = openEdges(mesh);
+    if (open.empty() || !mesh.bounds().valid()) return 0;
+    const glm::vec3 ext = mesh.bounds().extent();
+    const double diag = std::sqrt(double(glm::dot(ext, ext)));
+    const double tol = diag * 1e-6;
+    if (!(tol > 0.0)) return 0;
+    std::vector<uint32_t> points;
+    for (const OpenEdge& e : open) points.insert(points.end(), {e.a, e.b});
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    struct Key {
+        int64_t x, y, z;
+        bool operator==(const Key& o) const { return x == o.x && y == o.y && z == o.z; }
+    };
+    struct KeyHash {
+        size_t operator()(const Key& k) const { return size_t(k.x * 73856093 ^ k.y * 19349663 ^ k.z * 83492791); }
+    };
+    std::unordered_map<Key, std::vector<uint32_t>, KeyHash> cells;
+    auto cellOf = [&](const glm::vec3& p) { return Key{int64_t(std::floor(double(p.x) / tol)), int64_t(std::floor(double(p.y) / tol)), int64_t(std::floor(double(p.z) / tol))}; };
+    std::vector<uint32_t> target(mesh.vertexCount());
+    std::iota(target.begin(), target.end(), 0u);
+    size_t merged = 0;
+    for (uint32_t v : points) { // ascending: a point merges into the lowest one on its spot
+        const Key c = cellOf(mesh.positions[v]);
+        uint32_t into = v;
+        for (int64_t dx = -1; dx <= 1 && into == v; ++dx)
+            for (int64_t dy = -1; dy <= 1 && into == v; ++dy)
+                for (int64_t dz = -1; dz <= 1 && into == v; ++dz) {
+                    const auto it = cells.find(Key{c.x + dx, c.y + dy, c.z + dz});
+                    if (it == cells.end()) continue;
+                    for (uint32_t u : it->second)
+                        if (glm::length(glm::dvec3(mesh.positions[u]) - glm::dvec3(mesh.positions[v])) <= tol) {
+                            into = target[u];
+                            break;
+                        }
+                }
+        cells[c].push_back(v);
+        if (into != v) {
+            target[v] = into;
+            ++merged;
+        }
+    }
+    if (!merged) return 0;
+    mesh = remapped(mesh, target);
+    return merged;
+}
+
+// Rotates triangle t's corners (and what is kept per corner) left by r.
+void rotateTriangle(Mesh& m, uint32_t t, int r) {
+    if (r == 0) return;
+    glm::uvec3 c = m.triangles[t];
+    for (int k = 0; k < 3; ++k) m.triangles[t][k] = c[(k + r) % 3];
+    if (m.hasUvs()) {
+        const glm::vec2 u[3] = {m.uvs[t * 3], m.uvs[t * 3 + 1], m.uvs[t * 3 + 2]};
+        for (int k = 0; k < 3; ++k) m.uvs[t * 3 + size_t(k)] = u[(k + r) % 3];
+    }
+    if (m.hasUvFlags()) {
+        const uint8_t f[3] = {m.uvFlags[t * 3], m.uvFlags[t * 3 + 1], m.uvFlags[t * 3 + 2]};
+        for (int k = 0; k < 3; ++k) m.uvFlags[t * 3 + size_t(k)] = f[(k + r) % 3];
+    }
+    if (m.hasCreases()) {
+        const float f[3] = {m.creases[t * 3], m.creases[t * 3 + 1], m.creases[t * 3 + 2]};
+        for (int k = 0; k < 3; ++k) m.creases[t * 3 + size_t(k)] = f[(k + r) % 3];
+    }
+}
+
+// Splits triangle t (rotated so its open edge is the first, a -> b, apex c) at the points `at` (parameters along a -> b,
+// ascending, and the point ids) into a fan from c. The first piece stays t; the others are appended, with t's attributes.
+void splitAtPoints(Mesh& m, uint32_t t, const std::vector<std::pair<double, uint32_t>>& at) {
+    const glm::uvec3 tri = m.triangles[t];
+    const uint32_t a = tri.x, b = tri.y, c = tri.z;
+    const bool uvs = m.hasUvs(), flags = m.hasUvFlags(), creases = m.hasCreases();
+    const glm::vec2 uvA = uvs ? m.uvs[t * 3] : glm::vec2(0.0f), uvB = uvs ? m.uvs[t * 3 + 1] : glm::vec2(0.0f),
+                    uvC = uvs ? m.uvs[t * 3 + 2] : glm::vec2(0.0f);
+    const uint8_t fl[3] = {flags ? m.uvFlags[t * 3] : uint8_t(0), flags ? m.uvFlags[t * 3 + 1] : uint8_t(0), flags ? m.uvFlags[t * 3 + 2] : uint8_t(0)};
+    const float cr[3] = {creases ? m.creases[t * 3] : 0.0f, creases ? m.creases[t * 3 + 1] : 0.0f, creases ? m.creases[t * 3 + 2] : 0.0f};
+    if (m.hasQuads() && m.quadPartners[t] < m.quadPartners.size()) m.quadPartners[m.quadPartners[t]] = Mesh::kNoQuad;
+    const size_t k = at.size();
+    for (size_t j = 0; j <= k; ++j) {
+        const uint32_t p = j == 0 ? a : at[j - 1].second, q = j == k ? b : at[j].second;
+        const double sp = j == 0 ? 0.0 : at[j - 1].first, sq = j == k ? 1.0 : at[j].first;
+        uint32_t id = t;
+        if (j == 0) {
+            m.triangles[t] = {p, q, c};
+        } else {
+            id = uint32_t(m.triangles.size());
+            m.triangles.push_back({p, q, c});
+            const uint32_t from = t;
+            if (m.hasFaceGroups()) m.facegroups.push_back(m.facegroups[from]);
+            if (m.hasHidden()) m.hidden.push_back(m.hidden[from]);
+            if (uvs) m.uvs.resize(size_t(id) * 3 + 3);
+            if (flags) m.uvFlags.resize(size_t(id) * 3 + 3);
+            if (creases) m.creases.resize(size_t(id) * 3 + 3);
+        }
+        if (m.hasQuads()) {
+            if (id != t) m.quadPartners.push_back(Mesh::kNoQuad);
+            else m.quadPartners[t] = Mesh::kNoQuad;
+        }
+        if (uvs) {
+            m.uvs[size_t(id) * 3] = glm::mix(uvA, uvB, float(sp));
+            m.uvs[size_t(id) * 3 + 1] = glm::mix(uvA, uvB, float(sq));
+            m.uvs[size_t(id) * 3 + 2] = uvC;
+        }
+        if (flags) { // a seam stays on the edges that are the old ones; the pin stays on the old corners
+            const bool first = j == 0, last = j == k;
+            m.uvFlags[size_t(id) * 3] = uint8_t((fl[0] & kUvSeam) | (first ? fl[0] & kUvPin : 0));
+            m.uvFlags[size_t(id) * 3 + 1] = uint8_t((last ? fl[1] & kUvSeam : 0) | (last ? fl[1] & kUvPin : 0));
+            m.uvFlags[size_t(id) * 3 + 2] = uint8_t((first ? fl[2] & kUvSeam : 0) | (fl[2] & kUvPin));
+        }
+        if (creases) {
+            m.creases[size_t(id) * 3] = cr[0];
+            m.creases[size_t(id) * 3 + 1] = j == k ? cr[1] : 0.0f;
+            m.creases[size_t(id) * 3 + 2] = j == 0 ? cr[2] : 0.0f;
+        }
+    }
+}
+
+// Sews T-junction cracks: an open edge a -> b with an open point m lying on it (the neighbour across the edge was split
+// there, this triangle not) splits the triangle at m. Returns how many points it sewed in. A few passes, a triangle
+// with two such edges taking one a pass.
+size_t sewCracks(Mesh& mesh) {
+    size_t sewn = 0;
+    for (int pass = 0; pass < 4; ++pass) {
+        const std::vector<OpenEdge> open = openEdges(mesh);
+        if (open.empty()) break;
+        std::vector<uint32_t> points;
+        double meanLen = 0.0;
+        for (const OpenEdge& e : open) {
+            points.insert(points.end(), {e.a, e.b});
+            meanLen += double(glm::length(mesh.positions[e.a] - mesh.positions[e.b]));
+        }
+        meanLen /= double(open.size());
+        if (!(meanLen > 0.0)) break;
+        std::sort(points.begin(), points.end());
+        points.erase(std::unique(points.begin(), points.end()), points.end());
+        const double cell = meanLen;
+        auto cellId = [&](double v) { return int64_t(std::floor(v / cell)); };
+        struct Key {
+            int64_t x, y, z;
+            bool operator==(const Key& o) const { return x == o.x && y == o.y && z == o.z; }
+        };
+        struct KeyHash {
+            size_t operator()(const Key& k) const { return size_t(k.x * 73856093 ^ k.y * 19349663 ^ k.z * 83492791); }
+        };
+        std::unordered_map<Key, std::vector<uint32_t>, KeyHash> grid;
+        for (uint32_t v : points) {
+            const glm::vec3 p = mesh.positions[v];
+            grid[Key{cellId(p.x), cellId(p.y), cellId(p.z)}].push_back(v);
+        }
+        std::vector<uint8_t> touched(mesh.triangleCount(), 0);
+        struct Job {
+            uint32_t tri, a, b;
+            std::vector<std::pair<double, uint32_t>> at;
+        };
+        std::vector<Job> jobs;
+        for (const OpenEdge& e : open) {
+            if (touched[e.tri]) continue;
+            const glm::dvec3 pa(mesh.positions[e.a]), d = glm::dvec3(mesh.positions[e.b]) - pa;
+            const double len2 = glm::dot(d, d);
+            if (!(len2 > 0.0)) continue;
+            const double len = std::sqrt(len2), tol = 2e-4 * len;
+            const glm::dvec3 lo = glm::min(pa, pa + d) - tol, hi = glm::max(pa, pa + d) + tol;
+            const int64_t x0 = cellId(lo.x), x1 = cellId(hi.x), y0 = cellId(lo.y), y1 = cellId(hi.y), z0 = cellId(lo.z), z1 = cellId(hi.z);
+            if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 512) continue;
+            Job job{e.tri, e.a, e.b, {}};
+            for (int64_t x = x0; x <= x1; ++x)
+                for (int64_t y = y0; y <= y1; ++y)
+                    for (int64_t z = z0; z <= z1; ++z) {
+                        const auto it = grid.find(Key{x, y, z});
+                        if (it == grid.end()) continue;
+                        for (uint32_t m : it->second) {
+                            if (m == e.a || m == e.b) continue;
+                            const glm::dvec3 r = glm::dvec3(mesh.positions[m]) - pa;
+                            const double s = glm::dot(r, d) / len2;
+                            if (s <= 1e-4 || s >= 1.0 - 1e-4) continue;
+                            if (glm::length(r - d * s) > tol) continue;
+                            job.at.push_back({s, m});
+                        }
+                    }
+            if (job.at.empty()) continue;
+            std::sort(job.at.begin(), job.at.end());
+            job.at.erase(std::unique(job.at.begin(), job.at.end(), [](auto& p, auto& q) { return p.second == q.second; }), job.at.end());
+            touched[e.tri] = 1;
+            jobs.push_back(std::move(job));
+        }
+        if (jobs.empty()) break;
+        for (Job& job : jobs) {
+            const glm::uvec3 tri = mesh.triangles[job.tri];
+            int r = 0;
+            while (!(tri[r] == job.a && tri[(r + 1) % 3] == job.b)) ++r;
+            rotateTriangle(mesh, job.tri, r);
+            splitAtPoints(mesh, job.tri, job.at);
+            sewn += job.at.size();
+        }
+        mesh.rebuildTopology();
+    }
+    return sewn;
+}
+
+// The triangles of the pieces that hold a triangle from `first` on (joined across edges with two triangles).
+std::vector<uint8_t> piecesOf(const Mesh& mesh, size_t first) {
+    std::vector<uint8_t> in(mesh.triangleCount(), 0);
+    std::vector<uint32_t> queue, around;
+    for (size_t t = first; t < mesh.triangleCount(); ++t) {
+        in[t] = 1;
+        queue.push_back(uint32_t(t));
+    }
+    for (size_t i = 0; i < queue.size(); ++i) {
+        const glm::uvec3 tri = mesh.triangles[queue[i]];
+        for (int k = 0; k < 3; ++k) {
+            edgeTriangles(mesh, tri[k], tri[(k + 1) % 3], around);
+            if (around.size() != 2) continue;
+            for (uint32_t u : around)
+                if (!in[u]) {
+                    in[u] = 1;
+                    queue.push_back(u);
+                }
+        }
+    }
+    return in;
+}
+
+} // namespace
+
+bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options) {
+    stats = {};
+    stats.found = checkMesh(mesh).count[int(MeshIssue::Holes)];
+    if (!stats.found) return false;
+    Mesh work = mesh;
+    bool changed = false;
+    // (A step that makes another kind of problem, a weld that folds triangles over each other, is not taken.)
+    auto others = [](const Mesh& x) {
+        const MeshReport r = checkMesh(x);
+        return r.total() - r.count[int(MeshIssue::Holes)];
+    };
+    const size_t before = others(work);
+    // 1. Doubled points on open edges (an unwelded seam).
+    {
+        Mesh w = work;
+        if (const size_t n = weldOpenPoints(w); n && others(w) <= before) {
+            work = std::move(w);
+            stats.welded = n;
+            changed = true;
+        }
+    }
+    // 2. T-junction cracks.
+    {
+        Mesh w = work;
+        if (const size_t n = sewCracks(w); n && others(w) <= others(work)) {
+            work = std::move(w);
+            stats.sewn = n;
+            changed = true;
+        }
+    }
+    // (Loose single triangles: nothing to cap, and a remesh would make a piece of each.)
+    if (options.dropStray) {
+        std::vector<uint8_t> openCount(work.triangleCount(), 0);
+        for (const OpenEdge& e : openEdges(work)) ++openCount[e.tri];
+        std::vector<uint8_t> strays(work.triangleCount(), 0);
+        size_t n = 0;
+        for (size_t t = 0; t < strays.size(); ++t) n += strays[t] = openCount[t] == 3;
+        if (n) {
+            work = withoutTriangles(work, strays);
+            stats.stray = n;
+            changed = true;
+        }
+    }
+    // 3. Cap what is left, then drop the caps that land on other triangles or against their winding.
+    Mesh m = work;
+    CloseHolesStats capped;
+    std::string error;
+    const size_t first = m.triangleCount();
+    CloseHolesOptions cap;
+    cap.refine = options.refine;
+    cap.newGroup = options.newGroup;
+    if (!closeHoles(m, cap, capped, error)) capped = {};
+    const size_t added = m.triangleCount() - first;
+    std::vector<uint8_t> drop(m.triangleCount(), 0);
+    size_t dropped = 0;
+    if (added) {
+        UnionFind caps(added);
+        std::unordered_map<uint64_t, uint32_t> edgeCap;
+        for (uint32_t i = 0; i < added; ++i) {
+            const glm::uvec3 tri = m.triangles[first + i];
+            for (int k = 0; k < 3; ++k) {
+                const auto [it, fresh] = edgeCap.try_emplace(undirectedKey(tri[k], tri[(k + 1) % 3]), i);
+                if (!fresh) caps.unite(it->second, i);
+            }
+        }
+        std::vector<uint8_t> bad(added, 0);
+        std::vector<uint32_t> around;
+        for (uint32_t i = 0; i < added; ++i) {
+            const uint32_t t = uint32_t(first + i);
+            const glm::uvec3 tri = m.triangles[t];
+            bool lands = degenerate(tri) || duplicateOfEarlier(m, t) || zeroArea(m, tri);
+            for (int k = 0; k < 3 && !lands; ++k) {
+                const uint32_t a = tri[k], b = tri[(k + 1) % 3];
+                edgeTriangles(m, a, b, around);
+                lands = around.size() >= 3;
+                // wound against its neighbour (both run a -> b): a cap's rim runs the other way round the hole
+                for (uint32_t u : around) lands = lands || (u != t && runs(m.triangles[u], a, b));
+            }
+            if (lands) bad[caps.find(i)] = 1;
+        }
+        for (uint32_t i = 0; i < added; ++i) {
+            if (caps.find(i) == i) dropped += bad[i]; // (one per cap: its root)
+            drop[first + i] = bad[caps.find(i)];
+        }
+        stats.loose = dropped;
+        stats.closed = capped.filled > dropped ? capped.filled - dropped : 0;
+        if (dropped) m = withoutTriangles(m, drop);
+        if (stats.closed) changed = true;
+    }
+    // (Capping one of two loops that touch can leave the other as two: never more holes than before.)
+    if (!changed) {
+        stats.left = stats.found;
+        return false;
+    }
+    const size_t after = checkMesh(m).count[int(MeshIssue::Holes)];
+    if (after >= stats.found && !stats.welded && !stats.sewn && !stats.stray) {
+        stats.closed = 0;
+        stats.left = stats.found;
+        return false;
+    }
+    // 4. A piece the caps closed may be wound inside out (an open piece has no inside): turn it outward.
+    if (stats.closed && m.triangleCount() <= kOrientFullPassLimit) {
+        size_t flips = 0;
+        NestBudget budget;
+        budget.work = kOrientNestWork;
+        std::vector<uint8_t> flip = flipsNeeded(m, flips, &budget);
+        if (flips) {
+            // only the pieces that took a cap: the others are Find Problems > Flipped triangles' business
+            const std::vector<uint8_t> mine = piecesOf(m, work.triangleCount());
+            size_t n = 0;
+            for (size_t t = 0; t < flip.size(); ++t) {
+                flip[t] = uint8_t(flip[t] && mine[t]);
+                n += flip[t];
+            }
+            if (n) {
+                TriangleRebuild how;
+                how.flip = &flip;
+                m = rebuildTriangles(m, std::vector<uint8_t>(m.triangleCount(), 1), how);
+                stats.turned = n;
+            }
+        }
+    }
+    const MeshReport now = checkMesh(m);
+    stats.left = now.count[int(MeshIssue::Holes)];
+    if (stats.loose > stats.left) stats.loose = stats.left;
+    stats.other = stats.left - stats.loose;
+    out = std::move(m);
+    return true;
+}
+
+std::string holeFixSummary(const HoleFixStats& s) {
+    auto plural = [](size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
+    std::string msg;
+    if (s.closed) msg = "Closed " + plural(s.closed, "hole", "holes");
+    std::string extra;
+    auto add = [&](const std::string& part) { extra += (extra.empty() ? "" : ", ") + part; };
+    if (s.sewn) add("sewed " + plural(s.sewn, "crack", "cracks"));
+    if (s.welded) add("merged " + plural(s.welded, "doubled point", "doubled points"));
+    if (s.stray) add("removed " + plural(s.stray, "loose triangle", "loose triangles"));
+    if (s.turned) add("turned " + plural(s.turned, "triangle", "triangles") + " of closed pieces that were inside out");
+    if (!extra.empty()) msg += (msg.empty() ? "Fixed: " : " (") + extra + (msg.empty() ? "" : ")");
+    if (s.left) {
+        std::string why;
+        if (s.loose) why += plural(s.loose, "is the edge of a loose sheet or fin", "are the edges of loose sheets or fins") + " (a cap would lie on other triangles)";
+        if (s.other) why += (why.empty() ? "" : "; ") + plural(s.other, "runs", "run") + " along non-manifold edges or is not a closed loop (Fix non-manifold edges first)";
+        msg += (msg.empty() ? "" : ". ") + plural(s.left, "hole", "holes") + " couldn't be closed" + (why.empty() ? "" : ": " + why);
+    }
+    return msg;
+}
+
+bool hasOpenBoundary(const Mesh& mesh) { return !openEdges(mesh).empty(); }
+
 bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed) {
     const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
     fixed = 0;
@@ -632,49 +1038,9 @@ bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed) {
         return true;
     }
     case MeshIssue::Holes: {
-        Mesh m = mesh;
-        CloseHolesStats stats;
-        std::string error;
-        if (!closeHoles(m, CloseHolesOptions{}, stats, error) || stats.filled == 0) return false;
-        // A cap is dropped (its hole stays) when it lands on other triangles or is wound against them: the edge of a
-        // loose sheet or fin capped over itself makes copies of its triangles, not a closed piece.
-        const size_t first = nt, added = m.triangleCount() - first;
-        UnionFind caps(added);
-        std::unordered_map<uint64_t, uint32_t> edgeCap;
-        for (uint32_t i = 0; i < added; ++i) {
-            const glm::uvec3 tri = m.triangles[first + i];
-            for (int k = 0; k < 3; ++k) {
-                const uint32_t a = std::min(tri[k], tri[(k + 1) % 3]), b = std::max(tri[k], tri[(k + 1) % 3]);
-                const auto [it, fresh] = edgeCap.try_emplace((uint64_t(a) << 32) | b, i);
-                if (!fresh) caps.unite(it->second, i);
-            }
-        }
-        std::vector<uint8_t> bad(added, 0), drop(m.triangleCount(), 0);
-        std::vector<uint32_t> around;
-        size_t flips = 0;
-        const std::vector<uint8_t> flip = flipsNeeded(m, flips);
-        for (uint32_t i = 0; i < added; ++i) {
-            const uint32_t t = uint32_t(first + i);
-            const glm::uvec3 tri = m.triangles[t];
-            bool lands = flip[t] || degenerate(tri) || duplicateOfEarlier(m, t) || zeroArea(m, tri);
-            for (int k = 0; k < 3 && !lands; ++k) {
-                edgeTriangles(m, tri[k], tri[(k + 1) % 3], around);
-                lands = around.size() >= 3;
-            }
-            if (lands) bad[caps.find(i)] = 1;
-        }
-        size_t dropped = 0;
-        for (uint32_t i = 0; i < added; ++i) {
-            dropped += bad[i]; // (one per cap: its root)
-            drop[first + i] = bad[caps.find(i)];
-        }
-        if (dropped >= stats.filled) return false;
-        Mesh capped = dropped ? withoutTriangles(m, drop) : std::move(m);
-        // (Capping one of two loops that touch can leave the other as two: never more holes than before.)
-        if (dropped && checkMesh(capped).count[int(MeshIssue::Holes)] >= checkMesh(mesh).count[int(MeshIssue::Holes)])
-            return false;
-        fixed = stats.filled - dropped;
-        out = std::move(capped);
+        HoleFixStats stats;
+        if (!fixHoles(mesh, out, stats)) return false;
+        fixed = stats.closed;
         return true;
     }
     default: return false;
@@ -882,6 +1248,14 @@ void registerMeshCheckCommands(CommandRegistry& reg) {
                  const bool all = name == "all";
                  if (all) {
                      changed = fixMeshAll(doc.mesh, out, fixed, &left);
+                 } else if (name == "holes") { // the status says how many couldn't close and why
+                     HoleFixStats h;
+                     if (!fixHoles(doc.mesh, out, h)) {
+                         const std::string why = holeFixSummary(h);
+                         return {false, h.found ? "Nothing fixed: " + why : "Nothing to fix"};
+                     }
+                     doc.replaceMeshUndoable(std::move(out), "Fix Mesh");
+                     return {true, holeFixSummary(h)};
                  } else if (MeshIssue one; parseMeshIssue(name, one)) {
                      size_t n = 0;
                      changed = fixMesh(doc.mesh, one, out, n);
