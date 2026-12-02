@@ -24,6 +24,7 @@
 //                            home, numpad1, ctrl+numpad7, numpad., numpadplus
 //   hold MODS                ctrl / shift / alt / ctrl+shift ... or none (for strokes and drags)
 //   key_down KEY / key_up KEY  press a key and keep it down over the next steps / let it go (e.g. space)
+//   key_repeat KEY [N]       N auto-repeat events (repeat = true) of a key that is down: the OS repeating a held key
 //   stroke U0 V0 U1 V1 [S]   brush stroke across the model (fractions of its on-screen bounds)
 //   view_drag X0 Y0 X1 Y1 [S]  left-drag in the viewport at window fractions, gliding there first like stroke (same
 //                            point twice = a click)
@@ -371,12 +372,12 @@
 //                            at: the event carries that position (window fractions) instead of the pen's, as a
 //                            stale one does (SDL keeps the last motion's position per pen, 0 0 before the first)
 //   pen_move X Y [S]         the same to a point of the window (fractions): a fixed path, whatever the view does
-//   view_trace on|off|check RATIO   on: note the camera's yaw and pitch at every pen_move sample; check: fail unless the view's step
+//   view_trace on|off|check|zoom RATIO   on: note the camera's yaw and pitch at every pen_move sample; check: fail unless the view's step
 //                            per sample is smooth (no sample's step below 1/RATIO or above RATIO times the median, no step
-//                            against its neighbours' direction), ends excluded; off stops (the samples stay for check)
+//                            against its neighbours' direction), ends excluded; zoom: the same for the distance alone, from where it first changes; off stops (the samples stay for check)
 //   pen_hover U V [S]        move the hovering pen to a point on the model (drags the view while a
 //                            button mapped to rotate / pan / right-click is held)
-//   pen_drag X0 Y0 X1 Y1 [stray X Y] [S]   pen tip drag from X0 Y0 to X1 Y1 (window fractions, like drag), e.g.
+//   pen_drag X0 Y0 X1 Y1 [stray X Y] [release] [S]   pen tip drag from X0 Y0 to X1 Y1 (window fractions, like drag), e.g.
 //                            on the background to rotate the view; stray: a plain mouse event at X Y after every
 //                            pen sample, as some tablet drivers send (Ugee on X11, #7)
 //   pen_pressure P           a pressure sample from the hovering pen (e.g. a stale value before a stroke)
@@ -2726,7 +2727,7 @@ void Demo::testClick(int line, const std::string& label, int button, bool double
     wait(0.1f);
 }
 
-void Demo::testKey(int line, const std::string& combo, int phase) {
+void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
     std::string keyName;
     const SDL_Keymod mods = parseMods(combo, &keyName);
     std::string lower = keyName;
@@ -2748,7 +2749,7 @@ void Demo::testKey(int line, const std::string& combo, int phase) {
         run([this, line, keyName] { fail(line, "unknown key \"" + keyName + "\""); });
         return;
     }
-    steps_.push_back([this, mods, key, phase](float) {
+    steps_.push_back([this, mods, key, phase, repeats](float) {
         const SDL_Keymod before = SDL_GetModState();
         SDL_SetModState(mods | held_);
         SDL_Event e{};
@@ -2758,6 +2759,12 @@ void Demo::testKey(int line, const std::string& combo, int phase) {
         e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
         e.key.mod = mods | held_;
         e.key.down = true;
+        if (phase == 3) { // key_repeat: the OS's auto-repeat of a key already held (the key stays down: no key-up)
+            e.key.repeat = true;
+            for (int i = 0; i < repeats; ++i) app_.handleEvent(e);
+            SDL_SetModState(before);
+            return true;
+        }
         if (phase != 2) app_.handleEvent(e);
         e.type = SDL_EVENT_KEY_UP;
         e.key.down = false;
@@ -2801,7 +2808,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"hover_model", StepVerb::HoverModel}, {"hover_window", StepVerb::HoverModel},
         {"type", StepVerb::Type}, {"type_here", StepVerb::TypeHere},
         {"key", StepVerb::Key},
-        {"key_down", StepVerb::KeyDown}, {"key_up", StepVerb::KeyDown},
+        {"key_down", StepVerb::KeyDown}, {"key_up", StepVerb::KeyDown}, {"key_repeat", StepVerb::KeyDown},
         {"hold", StepVerb::Hold},
         {"stroke", StepVerb::Stroke},
         {"view_drag", StepVerb::ViewDrag},
@@ -2950,7 +2957,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     auto strayOption = [&](size_t from, float& seconds) -> std::function<void()> {
         std::function<void()> stray;
         for (size_t i = from; i < w.size(); ++i) {
-            if (w[i] == "lost") continue; // (pen_drag_item's)
+            if (w[i] == "lost" || w[i] == "release") continue; // (pen_drag_item's, pen_drag's)
             if (w[i] == "stray" && i + 2 < w.size()) {
                 stray = [this, sx = num(i + 1, 0), sy = num(i + 2, 0)] {
                     int ww = 0, wh = 0;
@@ -3284,7 +3291,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::KeyDown: { // a key held down over the next steps, then let go
         if (!need(1)) return false;
-        testKey(line, w[1], verb == "key_down" ? 1 : 2);
+        if (verb == "key_repeat") testKey(line, w[1], 3, w.size() > 2 ? std::max(1, int(num(2, 1))) : 1);
+        else testKey(line, w[1], verb == "key_down" ? 1 : 2);
         break;
     }
     case StepVerb::Hold: {
@@ -5707,13 +5715,27 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
         float seconds = 0.4f;
         const std::function<void()> strayEvent = strayOption(5, seconds);
+        const bool release = std::find(w.begin() + 5, w.end(), "release") != w.end(); // Alt let go halfway, key-up and all
+        auto released = std::make_shared<bool>(false);
         auto ends = std::make_shared<std::pair<ImVec2, ImVec2>>();
         run([this, ends, x0, y0, x1, y1] {
             int ww = 0, wh = 0;
             SDL_GetWindowSize(app_.window_, &ww, &wh);
             *ends = {ImVec2(x0 * float(ww), y0 * float(wh)), ImVec2(x1 * float(ww), y1 * float(wh))};
         });
-        penStroke([ends](float u) {
+        penStroke([this, ends, release, released](float u) {
+            if (release && u >= 0.5f && !*released && held_ != SDL_KMOD_NONE) { // (a key-up event, as the keyboard sends it)
+                *released = true;
+                held_ = SDL_KMOD_NONE;
+                SDL_SetModState(SDL_KMOD_NONE);
+                SDL_Event e{};
+                e.type = SDL_EVENT_KEY_UP;
+                e.key.windowID = SDL_GetWindowID(app_.window_);
+                e.key.key = SDLK_LALT;
+                e.key.scancode = SDL_SCANCODE_LALT;
+                e.key.mod = SDL_KMOD_NONE;
+                app_.handleEvent(e);
+            }
             return ImVec2(ends->first.x + (ends->second.x - ends->first.x) * u, ends->first.y + (ends->second.y - ends->first.y) * u);
         }, 0.5f, 0.5f, false, false, seconds, strayEvent);
         wait(0.1f);
@@ -6237,7 +6259,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             } else if (mode == "off") {
                 viewTrace_ = false;
             } else {
-                checkViewTrace(line, ratio);
+                checkViewTrace(line, ratio, mode == "zoom");
             }
         });
         break;
@@ -6397,7 +6419,7 @@ static float traceDot(const Demo::TraceSample& a, const Demo::TraceSample& b) {
 }
 static float traceLength(const Demo::TraceSample& a) { return std::sqrt(traceDot(a, a)); }
 
-void Demo::checkViewTrace(int line, float ratio) {
+void Demo::checkViewTrace(int line, float ratio, bool zoomOnly) {
     const auto& d = viewTraceData_;
     if (d.size() < 8) return fail(line, "view_trace: only " + std::to_string(d.size()) + " samples");
     std::vector<Demo::TraceSample> step;
@@ -6407,7 +6429,15 @@ void Demo::checkViewTrace(int line, float ratio) {
         for (size_t k = 0; k < 2; ++k) t[k] = t[k] - 360.0f * std::round(t[k] / 360.0f); // (the angles wrap)
         step.push_back(t);
     }
-    step.erase(step.begin(), step.begin() + 3); // (the press and the first samples settle)
+    if (zoomOnly) { // view_trace zoom: the camera's distance alone, from the first sample that changed it (after an Alt pan, the zoom that follows it)
+        for (auto& t : step) std::fill(t.begin(), t.begin() + 5, 0.0f);
+        const auto first = std::find_if(step.begin(), step.end(), [](const Demo::TraceSample& t) { return t[5] != 0.0f; });
+        if (first == step.end()) return fail(line, "view_trace: the distance never changed");
+        step.erase(step.begin(), first);
+        if (step.size() > 2) step.erase(step.begin()); // (the first sample is half a step)
+    } else {
+        step.erase(step.begin(), step.begin() + 3); // (the press and the first samples settle)
+    }
     step.pop_back();
     std::vector<float> len;
     for (const auto& s : step) len.push_back(traceLength(s));
@@ -6444,7 +6474,7 @@ void Demo::penMove(float x, float y) {
                         (kdeStream_ != 4 || ++kdeTick_ % 3 == 0)))
         mouseMotion(x, y, kDriverMouse);
     if (viewTrace_) app_.flushPenMotion(); // (the frame's end does it before the view is drawn: what the frame shows)
-    if (viewTrace_) viewTraceData_.push_back({glm::degrees(app_.camera_.yaw), glm::degrees(app_.camera_.pitch), app_.camera_.target.x * 100.0f, app_.camera_.target.y * 100.0f, app_.camera_.target.z * 100.0f}); // (view_trace)
+    if (viewTrace_) viewTraceData_.push_back({glm::degrees(app_.camera_.yaw), glm::degrees(app_.camera_.pitch), app_.camera_.target.x * 100.0f, app_.camera_.target.y * 100.0f, app_.camera_.target.z * 100.0f, app_.camera_.distance * 10.0f}); // (view_trace)
     if (lateRight_ && penState_ != 0) { // pen_stream right_late: the driver's right press, after the pen's first motion
         lateRight_ = false;
         mouseButton(true, SDL_BUTTON_RIGHT, kDriverMouse);
@@ -6706,7 +6736,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
             }
             static const std::set<std::string> allowed = {
                 "click", "double_click", "right_click", "hover", "hover_model", "hover_window", "type", "type_here", "key", "key_down",
-                "key_up", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
+                "key_up", "key_repeat", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
                 "click_part", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
