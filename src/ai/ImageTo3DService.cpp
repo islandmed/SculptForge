@@ -357,6 +357,16 @@ GeneratorResult runHuggingFaceWithFallback(const AiSettings& s, const std::strin
     const HfPreset& first = resolveHfPreset(s, !prompt.empty(), &note);
     GeneratorResult r = runHuggingFace(s, imagePath, prompt, outputStem, p, &first);
     r.note = note;
+    // TRELLIS.2's Space asks for a 360 s GPU slot (12-02), more than a free account may have: Hunyuan3D 2.1 runs instead, said in the note.
+    if (!r.ok && prompt.empty() && std::string_view(first.id) == "trellis-2" && gradioNeedsPro(r.error)) {
+        for (const HfPreset& next : hfPresets()) {
+            if (std::string_view(next.id) != "hunyuan3d-2.1") continue;
+            status(p, std::string(first.label) + " needs a paid Hugging Face plan: trying " + next.label + "...");
+            GeneratorResult again = runHuggingFace(s, imagePath, prompt, outputStem, p, &next);
+            if (again.ok) again.note = std::string(first.label) + " needs a paid Hugging Face plan on its free Space just now; " + next.label + " ran instead.";
+            return again;
+        }
+    }
     if (r.ok || !hunyuanModel(first.id) || !gradioSpaceUnavailable(r.error)) return r;
     const auto& presets = prompt.empty() ? hfPresets() : hfTextPresets();
     for (const HfPreset& next : presets) {
@@ -416,7 +426,7 @@ const std::vector<RecommendedModel>& recommendedModels() {
          "https://fal.ai/dashboard/keys", true},
         {"huggingface", "hunyuan3d-2.1", "Hunyuan3D 2.1", "Free", "Shared GPUs with a daily allowance: no key, no account.", "", false},
         {"huggingface", "hunyuan3d-2-turbo", "Hunyuan3D 2 mini Turbo", "Free", "The fastest free one; works from text too.", "", true},
-        {"huggingface", "trellis-2", "TRELLIS.2", "Free", "The best free detail; needs a free Hugging Face token.",
+        {"huggingface", "trellis-2", "TRELLIS.2", "HF PRO", "The best detail; needs a Hugging Face PRO token.",
          "https://huggingface.co/settings/tokens", false},
     };
     return list;
@@ -436,7 +446,7 @@ const char* kHunyuanLicenceNote =
     "South Korea. There, choose TRELLIS.2 (free token) or another model.";
 
 const char* kTrellisNoTokenNote =
-    "TRELLIS.2 needs a free Hugging Face token (Preferences > AI); used Hunyuan3D 2.1 instead.";
+    "TRELLIS.2 needs a Hugging Face PRO token (Preferences > AI); used Hunyuan3D 2.1 instead.";
 
 const HfPreset& resolveHfPreset(const AiSettings& s, bool text, std::string* note) {
     const auto& presets = text ? hfTextPresets() : hfPresets();
@@ -530,11 +540,11 @@ const std::vector<HfPreset>& hfPresets() {
         // Hunyuan3D 2.1 first: the default, works with no token. resolveHfPreset() falls back to it.
         {"hunyuan3d-2.1", "Hunyuan3D 2.1 (Tencent) - free, no token", "https://tencent-hunyuan3d-2-1.hf.space",
          {{"shape_generation", {}, {{"Image", "image", "$IMG"}, kNoPrompt}}}},
-        {"trellis-2", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs token)", "https://microsoft-trellis-2.hf.space",
+        {"trellis-2", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)", "https://microsoft-trellis-2.hf.space",
          {{"start_session", {}},
           {"preprocess_image", {}, {{"", "image", "$IMG"}}},
-          {"image_to_3d", {}, {{"", "image", "$OUT1"}}},
-          {"extract_glb", {}}}},
+          // 12-02: the Space merged image_to_3d + extract_glb into one generate_glb (image, seed, resolution, 12 sampler sliders, decimation, texture size).
+          {"generate_glb", {}, {{"", "image", "$OUT1"}}}}},
         {"hunyuan3d-2-turbo", "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "https://tencent-hunyuan3d-2mini-turbo.hf.space",
          {{"shape_generation", {}, {{"Image", "image", "$IMG"}, kNoPrompt}}}},
         {"hunyuan3d-2", "Hunyuan3D 2 (Tencent) - free", "https://tencent-hunyuan3d-2.hf.space",

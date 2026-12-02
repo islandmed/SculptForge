@@ -149,14 +149,14 @@ This runs each model author's own public demo on Hugging Face's shared ZeroGPU h
 | Model | Notes |
 |---|---|
 | Hunyuan3D 2.1 (Tencent) | The default. Detailed shapes, about 20 seconds, no token needed |
-| TRELLIS.2 (Microsoft) | Best detail, MIT licence. Needs a free Hugging Face token |
+| TRELLIS.2 (Microsoft) | Best detail, MIT licence. Needs a Hugging Face PRO token (its free Space asks for more GPU time than a free account has); without one, Hunyuan3D 2.1 runs |
 | Hunyuan3D 2 mini Turbo (Tencent) | The fastest, about 6 seconds |
 | Hunyuan3D 2 (Tencent) | |
 | Stable Fast 3D (Stability AI) | Quick and simple, removes the background itself |
 
 If you never picked a model, SculptForge uses the default, so updates that change it reach you; a model you pick
 (and save) is kept. If you pick TRELLIS.2 without a token, Hunyuan3D 2.1 runs instead and the status line says
-"TRELLIS.2 needs a free Hugging Face token (Edit > Preferences > AI); used Hunyuan3D 2.1 instead."
+"TRELLIS.2 needs a Hugging Face PRO token (Edit > Preferences > AI); used Hunyuan3D 2.1 instead."
 
 The Hunyuan3D models' licence doesn't cover use in the European Union, the United Kingdom or South Korea. The
 first time a Hunyuan3D model runs, a notice says so, and it stays in the **Model** picker's tooltip. See
