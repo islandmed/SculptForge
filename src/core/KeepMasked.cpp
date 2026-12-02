@@ -175,7 +175,8 @@ float typicalEdge(const Mesh& mesh) {
 // the average of their edge's mask and colour and `sourceVertex` of its first end; `onHole` (vertices of the
 // source's own holes) is passed to a split of an edge between two of them.
 void refineKeptEdge(Mesh& k, std::vector<uint32_t>& sourceVertex, std::vector<uint8_t>& onHole,
-                    std::unordered_set<uint64_t>& loopEdge, const std::function<float(const glm::vec3&)>& targetAt, size_t maxNew) {
+                    std::unordered_set<uint64_t>& loopEdge, const std::function<float(const glm::vec3&)>& targetAt, size_t maxNew,
+                    bool examineNew = false) {
     std::unordered_map<uint64_t, std::vector<uint32_t>> edgeTris;
     edgeTris.reserve(k.triangles.size() * 3);
     for (uint32_t t = 0; t < k.triangles.size(); ++t)
@@ -210,7 +211,8 @@ void refineKeptEdge(Mesh& k, std::vector<uint32_t>& sourceVertex, std::vector<ui
         if (k.colors.size() == m) k.colors.push_back(0.5f * (k.colors[a] + k.colors[b]));
         sourceVertex.push_back(sourceVertex[a]);
         onHole.push_back(onHole[a] && onHole[b] && edgeTris[e].size() == 1);
-        if (loopEdge.erase(e)) {
+        const bool addEdges = examineNew; // (a band of the surface, not a loop: the edges a split makes are looked at too)
+        if (loopEdge.erase(e) || addEdges) {
             loopEdge.insert(edgeKey(a, m));
             loopEdge.insert(edgeKey(m, b));
         }
@@ -248,6 +250,7 @@ void refineKeptEdge(Mesh& k, std::vector<uint32_t>& sourceVertex, std::vector<ui
             edgeTris[edgeKey(m, v)].push_back(t2);
             edgeTris[edgeKey(m, w)].push_back(t);
             edgeTris[edgeKey(m, w)].push_back(t2);
+            if (addEdges) loopEdge.insert(edgeKey(m, w));
         }
     };
     // Rivara's refinement: an edge is split only once it is the longest of every triangle on it; a triangle where it
@@ -302,8 +305,9 @@ struct StitchFailure {
 
 // One stitch. `cutRings`: cut that many more rings of the new surface away round the masked area (a wider strip
 // for the bridge, past spots where the new surface folds or meets itself next to the mask's edge).
-bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh& remeshed, Mesh& out,
+bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh& newSurface, Mesh& out,
                 std::string& error, StitchFailure& why, int cutRings) {
+    const float typ = typicalEdge(newSurface); // (of the new surface as the remesher made it: refining it below doesn't change it)
     std::vector<uint32_t> keptSource;
     Mesh kept = keptPiece(source, keep, keptSource);
 
@@ -342,7 +346,7 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     }
 
     // Grade the kept piece's edge down to the new surface's spacing (gh#244), then find its loops again.
-    if (const float target = 1.5f * typicalEdge(remeshed); target > 0.0f && !keptLoops.empty()) {
+    if (const float target = 1.5f * typ; target > 0.0f && !keptLoops.empty()) {
         std::unordered_set<uint64_t> loopEdge;
         for (const auto& loop : keptLoops)
             for (size_t i = 0; i < loop.size(); ++i) loopEdge.insert(edgeKey(loop[i], loop[(i + 1) % loop.size()]));
@@ -352,7 +356,7 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
         // (vertices inside the kept area are flagged too; a split only marks a vertex that lies on an open edge
         // between two flagged ones, which a loop of the masked area's edge never has)
         refineKeptEdge(kept, keptSource, onHole, loopEdge, [target](const glm::vec3&) { return target; },
-                       std::max<size_t>(remeshed.vertexCount(), 1024));
+                       std::max<size_t>(newSurface.vertexCount(), 1024));
         std::vector<std::vector<uint32_t>> all;
         if (!boundaryLoops(kept.triangles, all)) {
             error = "Couldn't cut the remeshed surface cleanly around the mask";
@@ -364,6 +368,52 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
             if (std::any_of(loop.begin(), loop.end(), [&](uint32_t v) { return !onHole[v]; })) keptLoops.push_back(std::move(loop));
     }
 
+    // gh#244 follow-up: a kept edge much finer than the new polygons (a mask over Dynamic topology's small triangles, at a
+    // Resolution that makes voxels many times larger) is a voxel or two from the cut, so the strip between them is a row
+    // of long thin triangles, however evenly the cut's edge is graded. The new surface is refined first towards the kept
+    // edge, its triangles shrinking from the voxel's size to the kept edge's spacing over about a voxel and a half
+    // (midpoint splits: the surface is unchanged), and the cut is made within 0.4 of the kept spacing of the edge, so the strip is
+    // a row of even triangles instead of long thin ones.
+    Mesh refined;
+    std::vector<float> keptEdgeLen;
+    SegmentBVH keptEdges;
+    {
+        std::vector<glm::vec3> ea, eb;
+        for (const auto& loop : keptLoops)
+            for (size_t i = 0; i < loop.size(); ++i) {
+                ea.push_back(kept.positions[loop[i]]);
+                eb.push_back(kept.positions[loop[(i + 1) % loop.size()]]);
+                keptEdgeLen.push_back(glm::distance(ea.back(), eb.back()));
+            }
+        keptEdges.build(std::move(ea), std::move(eb));
+    }
+    const float fineBelow = 0.6f * typ, grade = 0.6f;
+    // (the cut's band below: the new surface keeps a vertex 0.4 spacings from the edge only where it has been refined to such a spacing)
+    // The length wanted at p: the nearest kept edge's spacing (1.5 times it) growing with the distance from it, up to
+    // the new surface's own; 1e30 where the kept edge isn't much finer than that.
+    const auto fineTargetAt = [&](const glm::vec3& p) {
+        SurfaceHit hit;
+        if (keptEdges.empty() || !keptEdges.closestPoint(p, 2.0f * typ, hit)) return 1e30f;
+        const float len = keptEdgeLen[hit.prim];
+        if (len >= fineBelow) return 1e30f;
+        return std::min(typ, std::max(1.5f * len, 0.1f * typ) + grade * hit.distance);
+    };
+    if (!keptEdges.empty() && std::any_of(keptEdgeLen.begin(), keptEdgeLen.end(), [&](float l) { return l < fineBelow; })) {
+        refined = newSurface;
+        std::unordered_set<uint64_t> look;
+        std::unordered_set<uint64_t> seen;
+        for (const glm::uvec3& f : refined.triangles)
+            for (int c = 0; c < 3; ++c) {
+                const uint64_t e = edgeKey(f[c], f[(c + 1) % 3]);
+                if (!seen.insert(e).second) continue;
+                if (fineTargetAt(0.5f * (refined.positions[f[c]] + refined.positions[f[(c + 1) % 3]])) < 1e29f) look.insert(e);
+            }
+        std::vector<uint32_t> noSource(refined.vertexCount(), 0);
+        std::vector<uint8_t> noHole(refined.vertexCount(), 0);
+        refineKeptEdge(refined, noSource, noHole, look, fineTargetAt, std::min(48 * keptEdgeLen.size(), 2 * newSurface.vertexCount()) + 4096, true);
+    }
+    const Mesh& remeshed = refined.vertexCount() ? refined : newSurface;
+
     // Cut the new surface away over the masked area: every new triangle with a corner whose nearest point of the
     // source lies on a kept triangle (so the cut follows the kept piece's edge a new polygon away), and the other
     // half of any quad cut in two. (gh#244: by nearest source VERTEX, on a sparse mesh the cut reached half a
@@ -374,22 +424,19 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     {
         TriangleBVH bvh;
         bvh.build(source);
-        SegmentBVH edges;
-        std::vector<glm::vec3> ea, eb;
-        for (const auto& loop : keptLoops)
-            for (size_t i = 0; i < loop.size(); ++i) {
-                ea.push_back(kept.positions[loop[i]]);
-                eb.push_back(kept.positions[loop[(i + 1) % loop.size()]]);
-            }
-        edges.build(std::move(ea), std::move(eb));
-        const float band = typicalEdge(remeshed);
+        const float band = typ;
         const AABB box = source.bounds();
         const float far = box.valid() ? 2.0f * glm::length(box.extent()) + 1.0f : 1e30f;
         parallelFor(remeshed.vertexCount(), [&](size_t b, size_t e) {
             for (size_t v = b; v < e; ++v) {
                 SurfaceHit hit;
                 overKept[v] = bvh.closestPoint(remeshed.positions[v], far, hit) && hit.prim < keep.size() && keep[hit.prim];
-                nearEdge[v] = overKept[v] || (!edges.empty() && edges.closestPoint(remeshed.positions[v], band, hit));
+                // (within a voxel of a kept edge as coarse as the new surface; closer to a finer one, where the new surface was refined)
+                nearEdge[v] = overKept[v];
+                if (!nearEdge[v] && !keptEdges.empty() && keptEdges.closestPoint(remeshed.positions[v], band, hit)) {
+                    const float len = keptEdgeLen[hit.prim];
+                    nearEdge[v] = len >= fineBelow || hit.distance <= 0.4f * len;
+                }
             }
         });
     }
@@ -641,7 +688,7 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     // loop keeps its place: new vertices only join the loops, and the old vertices say which is which.
     // Only where the mask's edge is well under a new polygon (0.6 of it): where the two are alike the strip is even
     // already, and splitting the cut's edge there only adds corners to the new surface.
-    if (const float typ = typicalEdge(remeshed), floorLen = 0.1f * typ; floorLen > 0.0f && !keptLoops.empty()) {
+    if (const float floorLen = 0.1f * typ; floorLen > 0.0f && !keptLoops.empty()) {
         std::vector<glm::vec3> ea, eb;
         std::vector<float> len;
         size_t keptLoopVertices = 0;
@@ -811,10 +858,52 @@ void closeKept(const Mesh& source, std::vector<uint8_t>& keep, int rings) {
     }
 }
 
+// A mask a brush drew, or one Dynamic topology split and moved vertices of, holds in-between values that no longer follow
+// the surface they sit on: the 0.5 contour zigzags at the scale of the source's edges, and when those are much finer than
+// the new polygons the strip joining it to the new surface fans and folds along every zigzag. The in-between values are
+// smoothed over about one new polygon (a Laplacian pass per squared ratio of the new edge to the source's, at most 150; the 0
+// and 1 vertices held), the triangles whose corners were in between are chosen again, and all others stay as they were. A mask
+// with no in-between values (or a source as coarse as the new surface) is unchanged. `keep` is only tidied when it is the
+// mask's own (keepMaskedTriangles).
+void tidyKeptEdge(const Mesh& source, std::vector<uint8_t>& keep, float newEdge) {
+    const size_t nv = source.vertexCount(), nt = source.triangleCount();
+    if (!source.hasMask() || source.mask.size() != nv || keep != keepMaskedTriangles(source)) return;
+    const float srcEdge = typicalEdge(source);
+    if (!(srcEdge > 0.0f) || !(newEdge > 2.0f * srcEdge)) return;
+    const int passes = std::min(150, int(std::lround((newEdge / srcEdge) * (newEdge / srcEdge))));
+    std::vector<uint32_t> soft;
+    for (uint32_t v = 0; v < nv; ++v)
+        if (source.mask[v] > 0.0f && source.mask[v] < 1.0f) soft.push_back(v);
+    if (soft.empty() || passes < 2) return;
+    std::vector<float> f = source.mask, next = source.mask;
+    for (int pass = 0; pass < passes; ++pass) { // (Jacobi: each pass reads `f` and writes `next`, so it splits over the vertices)
+        parallelFor(soft.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const uint32_t v = soft[i];
+                float sum = 0.0f;
+                size_t n = 0;
+                for (uint32_t w : source.neighbors(v)) {
+                    sum += f[w];
+                    ++n;
+                }
+                next[v] = n ? sum / float(n) : f[v];
+            }
+        });
+        for (uint32_t v : soft) f[v] = next[v];
+    }
+    std::vector<uint8_t> inBetween(nv, 0);
+    for (uint32_t v : soft) inBetween[v] = 1;
+    for (size_t t = 0; t < nt; ++t) {
+        const glm::uvec3& tri = source.triangles[t];
+        if (inBetween[tri.x] || inBetween[tri.y] || inBetween[tri.z])
+            keep[t] = f[tri.x] >= kKeepMaskedThreshold && f[tri.y] >= kKeepMaskedThreshold && f[tri.z] >= kKeepMaskedThreshold;
+    }
+}
+
 } // namespace
 
 bool stitchKeptTriangles(const Mesh& source, const std::vector<uint8_t>& keepIn, const Mesh& remeshed, Mesh& out,
-                         std::string& error, std::string* note) {
+                         std::string& error, std::string* note, std::vector<uint8_t>* used) {
     const size_t nt = source.triangleCount();
     if (keepIn.size() != nt || std::find(keepIn.begin(), keepIn.end(), 1) == keepIn.end()) {
         error = "Nothing is masked";
@@ -825,6 +914,8 @@ bool stitchKeptTriangles(const Mesh& source, const std::vector<uint8_t>& keepIn,
     // rest; a join that folds gets a wider cut (1, then 2 more rings of the new surface); narrow gaps and notches
     // between masked areas are kept too (a closing of 1, 2, then 4 rings).
     std::vector<uint8_t> keep = keepIn;
+    tidyKeptEdge(source, keep, typicalEdge(remeshed));
+    if (std::find(keep.begin(), keep.end(), 1) == keep.end()) keep = keepIn; // (a small soft spot smoothed away: as it was)
     StitchFailure first;
     size_t pinchFixes = 0;
     int rings = 0, cutRings = 0;
@@ -832,6 +923,7 @@ bool stitchKeptTriangles(const Mesh& source, const std::vector<uint8_t>& keepIn,
         StitchFailure why;
         std::string err;
         if (stitchOnce(source, keep, remeshed, out, err, why, cutRings)) {
+            if (used) *used = keep;
             if (note) {
                 size_t added = 0, removed = 0;
                 for (size_t t = 0; t < nt; ++t) {
