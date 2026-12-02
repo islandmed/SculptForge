@@ -380,12 +380,39 @@ def carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers):
 CARRY_INSET = 0.02  # a new corner looks up the old surface this far (of the way to its face's centre) inside its face, to pick its side of a seam
 
 
-CHART_DETOUR = 1.8  # a path over the old surface (not crossing a UV border) this much longer than the straight way leads across a slit
+def closest_on_triangles(p, a, b, c):
+    """The closest point to `p` (n, 3) on each triangle a, b, c (each (n, 3)) (Ericson, Real-Time Collision Detection 5.1.5)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(1), (ac * ap).sum(1)
+    bp = p - b
+    d3, d4 = (ab * bp).sum(1), (ac * bp).sum(1)
+    cp = p - c
+    d5, d6 = (ab * cp).sum(1), (ac * cp).sum(1)
+    vc, vb, va = d1 * d4 - d3 * d2, d5 * d2 - d1 * d6, d3 * d6 - d5 * d4
+    out = np.zeros_like(a)
+    done = np.zeros(len(a), dtype=bool)
+
+    def put(mask, value):
+        nonlocal done
+        mask = mask & ~done
+        out[mask] = value[mask]
+        done |= mask
+
+    put((d1 <= 0) & (d2 <= 0), a)
+    put((d3 >= 0) & (d4 <= d3), b)
+    put((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + (d1 / np.maximum(d1 - d3, 1e-30))[:, None] * ab)
+    put((d6 >= 0) & (d5 <= d6), c)
+    put((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + (d2 / np.maximum(d2 - d6, 1e-30))[:, None] * ac)
+    put((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0), b + (((d4 - d3) / np.maximum((d4 - d3) + (d5 - d6), 1e-30))[:, None]) * (c - b))
+    den = 1.0 / np.maximum(va + vb + vc, 1e-30)
+    put(np.ones(len(a), dtype=bool), a + ab * (vb * den)[:, None] + ac * (vc * den)[:, None])
+    return out
 
 
 def chart_graph(tri_verts, tri_loops, uv, eps=1e-5):
-    """The old triangles' neighbours across edges with a triangle on each side: (t1, t2, joined) per such edge, `joined`
-    where both ends have the same UV (within `eps`) in both triangles, i.e. the edge is not a UV border."""
+    """The old triangles' neighbours across edges with a triangle on each side: (t1, t2, joined, (from, to)) per such edge,
+    `joined` where both ends have the same UV (within `eps`) in both triangles, i.e. the edge is not a UV border; the
+    edge's two vertices run the way t1 has it."""
     nt = len(tri_verts)
     nxt = np.array([1, 2, 0])
     a = np.concatenate([tri_verts[:, k] for k in range(3)]).astype(np.int64)
@@ -402,20 +429,21 @@ def chart_graph(tri_verts, tri_loops, uv, eps=1e-5):
     ua2 = np.where(same[:, None], uv[tri_loops[t2, k2]], uv[tri_loops[t2, nxt[k2]]])
     ub2 = np.where(same[:, None], uv[tri_loops[t2, nxt[k2]]], uv[tri_loops[t2, k2]])
     joined = (np.abs(ua1 - ua2).max(axis=1) <= eps) & (np.abs(ub1 - ub2).max(axis=1) <= eps)
-    return t1, t2, joined
+    return t1, t2, joined, (a[e1], b[e1])
 
 
 def slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre, anchor_tri, got, nearest):
     """Corners that read the far lip of a slit. A seam that ends inside an island (a short vertical seam joined to a
-    longer one) does not split its piece: the surface goes on round its tip, so the closest point of the piece to a
+    longer one) does not split its piece: the surface goes on round its end, so the closest point of the piece to a
     corner by a slit can lie across it, and a face over the slit would take its UVs from both lips. A face near a
     slit (a UV border between two triangles of one piece) looks again among the old triangles round its own (the one
-    under its centre) that are close along the surface: reached without crossing a UV border, by a path not much longer
-    than the straight way, which round a slit's tip it is. It stays on its side of the slit. Returns `got` with the
-    corners of those faces replaced."""
-    import heapq
+    under its centre): those reached without crossing a UV border and within reach of the face. A corner takes the
+    closest point of those that is not across one of the slit's edges from the face's own triangle (the way from its
+    closest point on that triangle to the candidate's crosses the edge: a corner beyond the slit has that point ON the
+    edge, one beyond the slit's end is not across). It stays on its side of the slit. Returns `got` with the corners of
+    those faces replaced."""
     old, tv, tl = src["co"], src["tri_verts"], src["tri_loops"]
-    t1, t2, joined = chart_graph(tv, tl, uv)
+    t1, t2, joined, (ea, eb) = chart_graph(tv, tl, uv)
     in_piece = tri_piece[t1] == tri_piece[t2]
     slit = in_piece & ~joined
     if not slit.any():
@@ -423,7 +451,6 @@ def slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre
     nt = len(tv)
     near = np.zeros(nt, dtype=bool)
     near[t1[slit]] = near[t2[slit]] = True
-    cent = (old[tv[:, 0]] + old[tv[:, 1]] + old[tv[:, 2]]) / 3.0
     edge_len = np.maximum(np.linalg.norm(old[tv[:, 1]] - old[tv[:, 0]], axis=1),
                           np.maximum(np.linalg.norm(old[tv[:, 2]] - old[tv[:, 1]], axis=1), np.linalg.norm(old[tv[:, 0]] - old[tv[:, 2]], axis=1)))
     nl = len(face_of)
@@ -443,33 +470,64 @@ def slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre
     sort = np.argsort(both[0], kind="stable")
     link = both[1][sort]
     start = np.searchsorted(both[0][sort], np.arange(nt + 1))
+    # the slit's edges: where they start, their direction and length, and the way across them (in the surface)
+    s_from, s_to = old[ea[slit]], old[eb[slit]]
+    s_len = np.linalg.norm(s_to - s_from, axis=1)
+    s_dir = (s_to - s_from) / np.maximum(s_len, 1e-30)[:, None]
+    normal = np.cross(old[tv[t1[slit], 1]] - old[tv[t1[slit], 0]], old[tv[t1[slit], 2]] - old[tv[t1[slit], 0]])
+    s_side = np.cross(normal, s_dir)
+    s_side /= np.maximum(np.linalg.norm(s_side, axis=1), 1e-30)[:, None]
+    s_ok = (s_len > 1e-12) & (np.linalg.norm(normal, axis=1) > 1e-20)
+    of_tri = {}
+    for i, (x, y) in enumerate(zip(t1[slit].tolist(), t2[slit].tolist())):
+        if s_ok[i]:
+            of_tri.setdefault(x, []).append(i)
+            of_tri.setdefault(y, []).append(i)
     diam = np.zeros(len(starts))
     np.maximum.at(diam, face_of, np.linalg.norm(corner - centre[face_of], axis=1))
     got = got.copy()
     for f in faces.tolist():
         anchor = int(anchor_tri[f])
-        reach = 2.5 * diam[f] + 3.0 * edge_len[anchor]
-        cost = {anchor: 0.0}
-        heap = [(0.0, anchor)]
-        while heap and len(cost) < 768:
-            c, tri = heapq.heappop(heap)
-            if c > cost.get(tri, np.inf):
-                continue
-            for nb in link[start[tri]:start[tri + 1]].tolist():
-                if np.linalg.norm(cent[nb] - centre[f]) > reach:
-                    continue
-                step = c + float(np.linalg.norm(cent[nb] - cent[tri]))
-                if step < cost.get(nb, np.inf):
-                    cost[nb] = step
-                    heapq.heappush(heap, (step, nb))
-        tris = np.fromiter(cost.keys(), dtype=np.int64, count=len(cost))
-        paid = np.fromiter(cost.values(), dtype=np.float64, count=len(cost))
-        keep = tris[paid <= CHART_DETOUR * np.linalg.norm(cent[tris] - cent[anchor], axis=1) + 1.5 * edge_len[anchor]]
-        loops = np.arange(starts[f], starts[f] + totals[f])
-        hit_tri, hit = nearest(keep, corner[loops])
-        hv, hl = tv[hit_tri], tl[hit_tri]
-        wh = barycentric(hit, old[hv[:, 0]], old[hv[:, 1]], old[hv[:, 2]])
-        got[loops] = uv[hl[:, 0]] * wh[:, :1] + uv[hl[:, 1]] * wh[:, 1:2] + uv[hl[:, 2]] * wh[:, 2:3]
+        reach = 2.5 * diam[f]
+        patch, seen, frontier = [anchor], {anchor}, [anchor]
+        while frontier and len(patch) < 768:  # the triangles within reach of the face, reached without crossing a UV border
+            cand = sorted({nb for tri in frontier for nb in link[start[tri]:start[tri + 1]].tolist() if nb not in seen})
+            seen.update(cand)
+            if not cand:
+                break
+            cand = np.array(cand)
+            at = closest_on_triangles(np.broadcast_to(centre[f], (len(cand), 3)), old[tv[cand, 0]], old[tv[cand, 1]], old[tv[cand, 2]])
+            frontier = cand[np.linalg.norm(at - centre[f], axis=1) <= reach].tolist()
+            patch += frontier
+        patch = np.array(patch)
+        edges = np.unique([i for tri in patch.tolist() for i in of_tri.get(tri, [])]).astype(int)
+        ef, ed, el, es = s_from[edges], s_dir[edges], s_len[edges], s_side[edges]
+        inside = old[tv[anchor]].mean(axis=0)
+        margin = 1e-4 * diam[f]
+        pa, pb, pc = old[tv[patch, 0]], old[tv[patch, 1]], old[tv[patch, 2]]
+        for loop in range(starts[f], starts[f] + totals[f]):
+            x = corner[loop]
+            points = closest_on_triangles(np.broadcast_to(x, pa.shape), pa, pb, pc)
+            dist = np.linalg.norm(points - x, axis=1)
+            own = points[0]  # (the anchor is first)
+            chosen = 0
+            for k in np.argsort(dist, kind="stable").tolist():
+                if k == 0 or dist[k] >= dist[0] - 1e-5 * diam[f]:
+                    break  # (a tie stays on the anchor's lip)
+                p = points[k]
+                if len(edges):
+                    s_inside = ((inside - ef) * es).sum(axis=1)
+                    s_own = ((own - ef) * es).sum(axis=1)
+                    s_p = ((p - ef) * es).sum(axis=1)
+                    lam = np.where((np.abs(s_own) <= margin) | (s_own * s_inside <= 0.0), 0.0, np.clip(s_own / np.where(s_own == s_p, 1.0, s_own - s_p), 0.0, 1.0))
+                    along = ((own + (p - own) * lam[:, None] - ef) * ed).sum(axis=1)
+                    if ((np.abs(s_p) > margin) & (s_inside * s_p < 0.0) & (along >= -margin) & (along <= el + margin)).any():
+                        continue  # across the slit
+                chosen = k
+                break
+            hv, hl = tv[patch[chosen]], tl[patch[chosen]]
+            w = barycentric(points[chosen][None, :], old[hv[None, 0]], old[hv[None, 1]], old[hv[None, 2]])[0]
+            got[loop] = uv[hl[0]] * w[0] + uv[hl[1]] * w[1] + uv[hl[2]] * w[2]
     return got
 
 

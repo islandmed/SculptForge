@@ -28,8 +28,8 @@ Start SculptForge once after installing it: it records where it is installed, so
 you. If the add-on still can't find it (for example an AppImage you keep somewhere unusual), set its path in the
 add-on's preferences (**Edit > Preferences > Add-ons > SculptForge Bridge**).
 
-The add-on's own version (1.2.0 now) is on its entry in **Edit > Preferences > Get Extensions**
-(**Add-ons** in the classic install); if it still says 1.1.0 or older, install the zip again.
+The add-on's own version (1.2.1 now) is on its entry in **Edit > Preferences > Get Extensions**
+(**Add-ons** in the classic install); if it still says 1.2.0 or older, install the zip again.
 
 > **Tip:** Older Blender versions or a classic add-on install: `sculptforge_bridge-<version>-legacy.zip` installs
 > through **Edit > Preferences > Add-ons > Install from Disk**. The add-on needs Blender 4.2 or newer either way.
@@ -95,9 +95,9 @@ In the SculptForge tab:
   alone, so a face next to a seam never reads the island across it; every map keeps its name, and the active and
   render maps stay as they were. A new edge becomes a seam when the faces on its two sides were on different sides
   of an old seam (or of a UV border next to one), so the seams follow the old ones, as a row of edges that is
-  stepped where a seam crosses the new faces at an angle. A short seam that ends inside an island (a slit joined to a
-  longer seam) is carried too: the new faces on its two sides read their own lip of it, and the UVs split along a row
-  of new edges. A seam that is neither the border of a UV island nor
+  stepped where a seam crosses the new faces at an angle. A short seam that ends inside an island (a slit, free at one or both ends, or joined to a
+  longer seam) is carried too, end to end: the new faces on its two sides read their own lip of it, and the UVs split
+  along a row of new edges with no branches. A seam that is neither the border of a UV island nor
   cuts the surface apart (marked but not yet unwrapped) is not carried. UVs can stretch where the new faces are much bigger than
   the old ones and a new face straddles a seam; check the UV Editor after a remesh. It adds about 5 seconds per
   million face corners for each UV map to the receive (a search per corner: a million quads is about 20 seconds).
