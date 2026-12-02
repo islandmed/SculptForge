@@ -8,21 +8,21 @@
    "slug": "brushes",
    "ideas": [
     {
-     "slug": "brush-auto-masking",
-     "anchor": "vote-brush-auto-masking",
-     "title": "Brush auto-masking",
-     "line": "Directional, cavity, backface and other auto-masks set per brush.",
-     "where": "Brush settings",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "move-brush-reach-beyond-the-edge",
      "anchor": "vote-move-brush-reach-beyond-the-edge",
      "title": "Move brush reach beyond the edge",
      "line": "A small buffer distance, so the Move brush still grabs the surface when the cursor is just outside the silhouette, instead of you having to rotate the camera.",
      "where": "Move brush",
+     "votes": 2,
+     "status": "open",
+     "shipped": ""
+    },
+    {
+     "slug": "brush-auto-masking",
+     "anchor": "vote-brush-auto-masking",
+     "title": "Brush auto-masking",
+     "line": "Directional, cavity, backface and other auto-masks set per brush.",
+     "where": "Brush settings",
      "votes": 1,
      "status": "open",
      "shipped": ""
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-12-02T14:08:20Z"
+ "updated": "2026-12-02T16:08:14Z"
 }
