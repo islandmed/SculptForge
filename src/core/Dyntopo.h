@@ -174,6 +174,9 @@ public:
     static constexpr float kFoldDot = 0.2f;
     // Most triangles around one vertex that a split or a collapse may make (a regular surface has 6): past it, the operation waits.
     static constexpr size_t kMaxValence = 16;
+    // Most triangles a collapse may join at one vertex: twice that, so two mid-valence neighbours (11 or 12 each) can merge into 18-20
+    // where a knot of them comes apart. Still a few dozen, not the thousands #244's hub walked every dab (head trajectories: max fan 15).
+    static constexpr size_t kMaxCollapseValence = 2 * kMaxValence;
     // Test-only hook: the names of guards to run without (split, needle, edge, valence), so a test
     // can measure each one's effect on its own (tests/test_dyn_fold_needle.cpp reads SF_DYN_GUARDS_OFF into it). Empty in the app.
     static void disableGuardsForTests(std::string names);
