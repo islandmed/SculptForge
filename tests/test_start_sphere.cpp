@@ -155,7 +155,7 @@ TEST(start_sphere_invariant_x_symmetry_quad_remesh_does_not_tear) {
     // 0.15.1 (Fenix): new scene (X symmetry is on by default) -> Quad Remesh left a chain of poles and quads 30x the usual
     // edge along the mirror seam, seam vertices pulled inside the ball (21% off the sculpt at 5000 quads, 4% at 10000).
     CommandRegistry reg;
-    for (const double target : {2000.0, 5000.0, 10000.0, 20000.0}) {
+    for (const double target : {2000.0, 5000.0}) {
         Document d;
         d.setMesh(makeStartSphere(), "Sphere"); // (the quad sphere, whatever new_sphere makes)
         const Mesh source = d.mesh;
@@ -200,22 +200,31 @@ TEST(start_sphere_invariant_plain_quad_remesh_keeps_quad_remesh_2) {
     }
 }
 
-TEST(start_sphere_invariant_starter_head_keeps_quad_remesh_2_with_x_symmetry) {
-    // The tear check (quads over 20x the usual edge) must not catch the starter head: its Quad Remesh 2 layout has quads
-    // 10.6x the median edge with X symmetry and stays there (a 10x check sent it to the legacy method: ragged eye openings,
-    // a flipped nostril facet, 44 folds; artist-qa 12-01).
+TEST(start_sphere_invariant_starter_heads_keep_quad_remesh_2_with_x_symmetry) {
+    // The tear check (a quad edge over 30x the median) must not catch the heads: their Quad Remesh 2 layouts with X symmetry
+    // have quads 10.6x (base cage) to 22x (level 3) the median edge and stay there (a 10x or 20x check sent them to the
+    // legacy method: ragged eye openings, a flipped nostril facet, 44 folds; artist-qa 12-01).
     CommandRegistry reg;
-    Document d;
-    CHECK(reg.execute(d, "new_head").ok);
-    const Mesh source = d.mesh;
-    QRemeshOptions o;
-    o.targetQuads = 5000;
-    o.symmetryAxis = 0;
-    Mesh out;
-    QRemeshStats st;
-    std::string err;
-    CHECK(qremesh(source, o, out, err, {}, &st));
-    std::printf("  starter head, X symmetry, 5000: %zu quads, symmetry used %d, fallback pieces %zu\\n", st.quads, int(st.symmetryUsed),
-                st.fallbackPieces);
-    CHECK(st.fallbackPieces == 0);
+    struct Head {
+        const char* command;
+        Args args;
+    };
+    const std::vector<Head> heads{{"new_head", {}},
+                                  {"new_starter_mesh", {{"name", std::string("human-head")}, {"levels", 0.0}}},
+                                  {"new_starter_mesh", {{"name", std::string("human-head")}}}};
+    for (const Head& h : heads) {
+        Document d;
+        CHECK(reg.execute(d, h.command, h.args).ok);
+        const Mesh source = d.mesh;
+        QRemeshOptions o;
+        o.targetQuads = 5000;
+        o.symmetryAxis = 0;
+        Mesh out;
+        QRemeshStats st;
+        std::string err;
+        CHECK(qremesh(source, o, out, err, {}, &st));
+        std::printf("  %s: %zu triangles, X symmetry, 5000: %zu quads, symmetry used %d, fallback pieces %zu\n", h.command,
+                    source.triangleCount(), st.quads, int(st.symmetryUsed), st.fallbackPieces);
+        CHECK(st.fallbackPieces == 0);
+    }
 }

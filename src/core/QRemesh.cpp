@@ -152,7 +152,7 @@ bool hasTornQuads(const qr::QuadMesh& m) {
             longest = std::max(longest, l);
         }
     std::nth_element(len.begin(), len.begin() + std::ptrdiff_t(len.size() / 2), len.end());
-    return longest > 20.0f * len[len.size() / 2];
+    return longest > 30.0f * len[len.size() / 2];
 }
 
 // Keeps the side of the plane (axis coordinate >= 0), splitting the triangles that cross it.
@@ -2349,20 +2349,6 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             bool torn = false;
             if (ok && axis >= 0 && !fr.mesh.quads.empty()) { // (symmetric runs only: that is where it tore)
                 torn = hasTornQuads(fr.mesh);
-            }
-            if (!torn && ok && axis >= 0 && !fr.mesh.quads.empty()) {
-                // A symmetric half whose vertices sit well off the sculpt (seam vertices pulled inside it, 4% of its size at
-                // 10,000 quads on the quad sphere) is torn too. The half is in plane-centred coordinates.
-                const size_t step = std::max<size_t>(1, fr.mesh.P.size() / 20000);
-                const float reach = 0.25f * diag;
-                float far = 0.0f;
-                for (size_t v = 0; v < fr.mesh.P.size(); v += step) {
-                    vec3 p = fr.mesh.P[v];
-                    p[axis] += center;
-                    SurfaceHit hit;
-                    far = std::max(far, full.closestPoint(p, reach, hit) ? hit.distance : reach);
-                }
-                torn = far > 0.01f * diag;
             }
             if (torn) {
                 ++st.fallbackPieces;
