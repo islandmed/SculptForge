@@ -1087,6 +1087,8 @@ constexpr Entry kJapanese[] = {
      "頂点ペイントを使用"},
     {"Keep Hard Edges",
      "ハードエッジを保持"},
+    {"Fill Holes First", "先に穴を埋める"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "リメッシュの前にパーツの開いた穴を埋め、クワッドをきれいな閉じた状態にします。隙間は縫い合わされ、重複した点は結合され、孤立した三角形は削除されます。開いたまま残ったものはステータス行に表示されます。「マスクを保持」と併用すると無視されます。"},
     {"Fuse Overlapping Pieces", "重複パーツを結合"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "交差しているパーツや互いの内部にあるパーツ（重なり合う形状のキットバッシュ）が、まず1つの閉じたサーフェスに結合されるため、1クリックで内部に面が残らないクリーンな四角面が生成されます。何にも接触していないパーツは分離したままになります。オフ: 各パーツが個別にリメッシュされます。"},
     {"%zu overlapping pieces fused into one surface", "%zu 個の重複パーツが1つのサーフェスに結合されました"},

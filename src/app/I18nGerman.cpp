@@ -777,6 +777,8 @@ constexpr Entry kGerman[] = {
     {"Guides", "Führungen"},
     {"Use Vertex Paint", "Mit Vertex-Malen"},
     {"Keep Hard Edges", "Harte Kanten behalten"},
+    {"Fill Holes First", "Löcher zuerst füllen"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "Füllt die offenen Löcher des Teils vor dem Remeshen, damit die Quads sauber und wasserdicht werden. Risse werden vernäht, doppelte Punkte verschmolzen und lose Dreiecke entfernt; die Statuszeile nennt, was offen blieb. Wird mit Maskiertes behalten ignoriert."},
     {"Fuse Overlapping Pieces", "Überlappende Teile verschmelzen"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "Teile, die sich überschneiden oder ineinander liegen (ein Kitbash überlappender Formen), werden zuerst zu einer geschlossenen Oberfläche verbunden, sodass mit einem Klick saubere Quads ohne innenliegende Flächen entstehen. Teile, die nichts berühren, bleiben getrennt. Aus: Jedes Teil wird einzeln remesht."},
     {"%zu overlapping pieces fused into one surface", "%zu überlappende Teile zu einer Oberfläche verschmolzen"},

@@ -359,7 +359,7 @@ TEST(mesh_check_fix_says_what_is_left) {
     CHECK(r.message.find("Left: 1 hole left open (Fix all doesn't cap holes") != std::string::npos);
     // The loose fin's edge can't be capped (a cap would lie on the fin): nothing changes, and it says why.
     r = reg.execute(doc, "mesh_fix", {{"issue", std::string("holes")}});
-    CHECK(!r.ok && r.message.find("Nothing fixed: 1 hole couldn't be capped (the edge of a loose sheet or fin") == 0);
+    CHECK(!r.ok && r.message.find("Nothing fixed: 1 hole couldn't be closed: 1 is the edge of a loose sheet or fin") == 0);
     CHECK(issue(doc.mesh, MeshIssue::Holes) == 1);
     // unfixedSummary names each kind with its reason.
     MeshReport left;

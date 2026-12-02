@@ -772,6 +772,8 @@ constexpr Entry kRussian[] = {
     {"Guides", "Направляющие"},
     {"Use Vertex Paint", "Vertex Paint"},
     {"Keep Hard Edges", "Сохранять острые ребра"},
+    {"Fill Holes First", "Сначала заполнить отверстия"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "Заполняет открытые отверстия части перед ремешем, чтобы квады получились чистыми и герметичными. Трещины зашиваются, дублирующиеся точки объединяются, одиночные треугольники удаляются; строка состояния сообщает, что осталось открытым. Игнорируется при «Оставить маску»."},
     {"Fuse Overlapping Pieces", "Слить перекрытия"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "Части, которые пересекаются или находятся внутри друг друга (китбаш из перекрывающихся форм), сначала объединяются в одну замкнутую поверхность, поэтому один клик дает чистые четырехугольники без внутренних граней. Не соприкасающиеся части остаются отдельными. Откл.: каждая часть ремешится отдельно."},
     {"%zu overlapping pieces fused into one surface", "%zu перекрывающихся частей объединены в одну поверхность"},

@@ -783,6 +783,8 @@ constexpr Entry kFrench[] = {
     {"Guides", "Guides"},
     {"Use Vertex Paint", "Peinture sommets"},
     {"Keep Hard Edges", "Conserver les arêtes vives"},
+    {"Fill Holes First", "Remplir les trous d'abord"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "Remplit les trous ouverts de la Partie avant de remailler, pour que les quads sortent propres et étanches. Les fentes sont recousues, les points en double fusionnés et les triangles isolés supprimés ; la ligne d'état indique ce qui reste ouvert. Ignoré avec Conserver masqué."},
     {"Fuse Overlapping Pieces", "Fusionner les pièces superposées"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "Les pièces qui se croisent ou se trouvent les unes dans les autres (un kitbash de formes superposées) deviennent d'abord une seule surface fermée, de sorte qu'un seul clic donne des quads propres sans faces à l'intérieur. Les pièces qui ne touchent rien restent séparées. Désactivé : chaque pièce est remaillée indépendamment."},
     {"%zu overlapping pieces fused into one surface", "%zu pièces superposées fusionnées en une seule surface"},

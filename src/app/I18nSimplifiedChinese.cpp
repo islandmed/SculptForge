@@ -640,6 +640,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Guides", "引导线"},
     {"Use Vertex Paint", "使用顶点绘制"},
     {"Keep Hard Edges", "保留硬边"},
+    {"Fill Holes First", "先填补孔洞"},
+    {"Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.", "在重新布线前填补部件的开放孔洞，使四边形干净且封闭。缝隙会被缝合，重复点被合并，游离三角形被移除；状态栏会说明哪些仍未闭合。与“保留遮罩”同时使用时忽略。"},
     {"Fuse Overlapping Pieces", "融合重叠部件"},
     {"Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed surface, so one click gives clean quads with no faces left inside. Pieces that touch nothing stay separate. Off: each piece is remeshed on its own.", "相互穿插或位于内部的部件（重叠形状的 kitbash）会先合并为一个闭合表面，因此一键即可生成内部无多余面的干净四边面。未接触任何物体的部件保持独立。关闭：各部件分别单独重构网格。"},
     {"%zu overlapping pieces fused into one surface", "%zu 个重叠部件已融合为单一表面"},
