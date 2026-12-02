@@ -17,6 +17,7 @@
 #include "core/BrushSettings.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 
 using namespace sf;
@@ -394,4 +395,127 @@ TEST(auto_mask_no_runaway_on_creases_and_rims) {
     std::printf("rim: roughness off %.3f view angle %.3f | folded off %zu on %zu\n", rim[0], rim[1], rimFolded[0], rimFolded[1]);
     CHECK(rimFolded[1] <= rimFolded[0]);
     CHECK(rim[1] < std::max(1.0f, 1.5f * rim[0]));
+}
+
+// Member report (0.15.1, 12-01): a mask stroke from the top view wrapped onto the steep sides of the skull and a band round the
+// back, with a small brush too. From the top (looking down -y) a small-brush stroke runs from the pole down the side (the
+// pointer keeps hitting the surface as it turns away). With View angle on, nothing past the Limit angle takes mask; with
+// Visible surface only, a brush reaching through (View falloff) leaves the far side clear.
+namespace {
+
+// A mask stroke of small dabs from the top pole down a meridian to the equator, seen from the top; returns the mask.
+std::vector<float> topViewMaskStroke(const AutoMask* am, bool visibleOnly, float radius, Symmetry sym = kNoSym) {
+    Document d = sphereDoc();
+    DabParams p;
+    p.viewDir = glm::vec3(0, -1, 0);
+    p.pickNormal = glm::vec3(0, 1, 0);
+    p.radius = radius;
+    p.strength = 1.0f;
+    p.autoMask = am;
+    p.visibleOnly = visibleOnly;
+    p.viewFalloff = visibleOnly; // (the cylinder reaches through to the far side)
+    CHECK(d.sculptor.beginStroke(d.mesh, "mask"));
+    for (int i = 0; i <= 30; ++i) {
+        const float a = glm::radians(3.0f * float(i)); // 0 (the pole) .. 90 degrees (the equator)
+        p.center = glm::vec3(std::sin(a), std::cos(a), 0.0f);
+        d.sculptor.dabMask(d.mesh, d.bvh, p, sym);
+    }
+    d.undo.push(d.sculptor.endStroke());
+    std::vector<float> m(d.mesh.vertexCount());
+    for (size_t v = 0; v < m.size(); ++v) m[v] = d.mesh.maskAt(uint32_t(v));
+    return m;
+}
+
+} // namespace
+
+TEST(auto_mask_mask_stroke_from_the_top_keeps_the_steep_sides) {
+    Document ref = sphereDoc();
+    const std::vector<glm::vec3> normals = ref.mesh.normals;
+    AutoMask view = only(AutoMask::ViewAngle);
+    view.viewAngle = 50.0f;
+    const float cosLimit = std::cos(glm::radians(50.0f));
+    for (float radius : {0.08f, 0.25f}) {
+        const std::vector<float> off = topViewMaskStroke(nullptr, false, radius), on = topViewMaskStroke(&view, false, radius);
+        float steepOff = 0.0f, steepOn = 0.0f, topOn = 0.0f;
+        for (size_t v = 0; v < off.size(); ++v) {
+            if (normals[v].y < cosLimit - 1e-3f) steepOff = std::max(steepOff, off[v]), steepOn = std::max(steepOn, on[v]);
+            if (normals[v].y > 0.99f) topOn = std::max(topOn, on[v]);
+        }
+        std::printf("mask from the top, radius %.2f: steep side masked off %.3f on %.3f, top on %.3f\n", radius, steepOff, steepOn, topOn);
+        CHECK(steepOff > 0.5f);  // (without it the stroke wraps onto the sides: the member's stripes)
+        CHECK(steepOn == 0.0f);  // (View angle: nothing past the limit)
+        CHECK(topOn > 0.5f);     // (and the stroke still masks what faces the view)
+    }
+    // Mirrored across X the copy's view angle is the mirror's: still nothing past the limit.
+    const Symmetry mirrorX{true, false, false};
+    const std::vector<float> sym = topViewMaskStroke(&view, false, 0.08f, mirrorX);
+    float steepSym = 0.0f;
+    for (size_t v = 0; v < sym.size(); ++v)
+        if (normals[v].y < cosLimit - 1e-3f) steepSym = std::max(steepSym, sym[v]);
+    CHECK(steepSym == 0.0f);
+}
+
+TEST(auto_mask_mask_stroke_visible_surface_and_back_faces) {
+    Document ref = sphereDoc();
+    const std::vector<glm::vec3> normals = ref.mesh.normals;
+    // A big brush with View falloff from the top reaches the whole column: the far side (normal.y < 0) is covered by the near side.
+    const AutoMask back = only(AutoMask::Backface);
+    float far[3] = {}, near[3] = {};
+    for (int mode = 0; mode < 3; ++mode) {
+        const std::vector<float> m = mode == 0 ? topViewMaskStroke(nullptr, false, 0.6f) // (View falloff is off here: only the sphere)
+                                   : mode == 1 ? topViewMaskStroke(nullptr, true, 0.6f)  // Visible surface only
+                                               : topViewMaskStroke(&back, false, 0.6f);
+        for (size_t v = 0; v < m.size(); ++v) {
+            if (normals[v].y < -0.2f) far[mode] = std::max(far[mode], m[v]);
+            if (normals[v].y > 0.9f) near[mode] = std::max(near[mode], m[v]);
+        }
+    }
+    std::printf("mask from the top, far side: plain %.3f visible-only %.3f back faces %.3f | near side %.3f %.3f %.3f\n", far[0], far[1],
+                far[2], near[0], near[1], near[2]);
+    CHECK(far[1] == 0.0f);
+    CHECK(far[2] == 0.0f);
+    CHECK(near[1] > 0.5f);
+    CHECK(near[2] > 0.5f);
+}
+
+// Dab time with auto-masking on a dense Part (cto's PERF row 12-01): ~25k vertices under the brush, 200 dabs along a line, OFF and ON
+// alternated dab by dab on two copies of the Part, 3 lines. Prints p50 and max per mode; checks only that the results are finite
+// (a timing CHECK would flake on a loaded CI machine).
+TEST(auto_mask_dab_speed) {
+    struct Mode {
+        const char* name;
+        AutoMask am;
+    };
+    AutoMask view = only(AutoMask::ViewAngle), all = only(AutoMask::Backface);
+    all.channel[AutoMask::ViewAngle].on = true;
+    all.channel[AutoMask::Cavity].on = true;
+    all.channel[AutoMask::Topological].on = true;
+    const Mode modes[] = {{"view angle", view}, {"all kinds", all}};
+    for (const Mode& mode : modes) {
+        Document d[2] = {geom::denseSphere(), geom::denseSphere()};
+        std::vector<double> ms[2];
+        for (int line = 0; line < 3; ++line) {
+            for (int on = 0; on < 2; ++on) CHECK(d[on].sculptor.beginStroke(d[on].mesh, "speed"));
+            for (int i = 0; i < 200; ++i) {
+                const float y = -0.3f + 0.3f * float(line); // a line of dabs across the front
+                glm::vec3 c = glm::normalize(glm::vec3(-0.4f + 0.004f * float(i), y, 1.0f));
+                for (int on = 0; on < 2; ++on) {
+                    DabParams p = dabAt(c, 0.39f, on ? &mode.am : nullptr);
+                    p.strokeDelta = glm::vec3(i ? 0.004f : 0.0f, 0, 0);
+                    const auto t0 = std::chrono::steady_clock::now();
+                    d[on].sculptor.dab(d[on].mesh, d[on].bvh, BrushType::Standard, p, kNoSym);
+                    ms[on].push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                }
+            }
+            for (int on = 0; on < 2; ++on) d[on].undo.push(d[on].sculptor.endStroke());
+        }
+        double p50[2], mx[2];
+        for (int on = 0; on < 2; ++on) {
+            std::sort(ms[on].begin(), ms[on].end());
+            p50[on] = ms[on][ms[on].size() / 2], mx[on] = ms[on].back();
+            CHECK(geom::nonFinite(d[on].mesh) == 0);
+        }
+        std::printf("auto_mask_dab_speed %-10s 1.31M tris, 600 dabs: p50 off %.2f ms on %.2f ms (x%.2f) | max off %.2f on %.2f (x%.2f)\n",
+                    mode.name, p50[0], p50[1], p50[1] / std::max(p50[0], 1e-6), mx[0], mx[1], mx[1] / std::max(mx[0], 1e-6));
+    }
 }

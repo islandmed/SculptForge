@@ -1948,6 +1948,13 @@ double Demo::query(const std::string& name, bool& known) const {
         for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.5f && glm::dot(m.normals[v], fwd) > 0.0f;
         return double(n);
     }
+    if (name == "masked_steep") { // masked vertices whose normal is more than 50 degrees off the view (auto-mask View angle at 50)
+        const glm::vec3 toward = -app_.camera_.forward();
+        const float cosLimit = std::cos(glm::radians(50.0f)) - 0.01f;
+        size_t n = 0;
+        for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.01f && glm::dot(m.normals[v], toward) < cosLimit;
+        return double(n);
+    }
     if (name == "mask_blur_passes") return double(app_.maskBlurLastPasses_); // the last Blur click's passes
     if (name == "mask_blur_radius") return std::sqrt(double(app_.maskBlurLastPasses_)); // ... its reach (grows with sqrt passes)
     if (name == "micro_moved") { // micro grid points whose height changed since `snapshot` (-1: no micro level or snapshot)

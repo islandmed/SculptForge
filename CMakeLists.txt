@@ -1926,6 +1926,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Sculpt > Brush > Auto-masking (tests/ui/brush_auto_mask.sfui) at 1440 and 2880 px.
     sculptforge_ui_test(brush_auto_mask_1440 brush_auto_mask --size 1440x900)
     sculptforge_ui_test(brush_auto_mask_2880 brush_auto_mask --size 2880x1800)
+    # A Mask stroke from the top view with View angle on leaves the steep sides (tests/ui/brush_auto_mask_top_view.sfui).
+    sculptforge_ui_test(brush_auto_mask_top_view_1440 brush_auto_mask_top_view --size 1440x900)
     # Fold guides (tests/ui/cloth_fold_guides.sfui): the Fold Guides brush, Delete Last / Clear, strength and width, Classic and SculptForge.
     sculptforge_ui_test(cloth_fold_guides_1440 cloth_fold_guides --size 1440x900)
     sculptforge_ui_test(cloth_fold_guides_2880 cloth_fold_guides --size 2880x1800)
