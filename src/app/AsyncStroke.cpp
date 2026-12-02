@@ -521,6 +521,7 @@ void App::finishStrokeNow() {
         SDL_Log("stroke: %zu dabs of %s dropped: the brush computed a non-finite offset (pressure %.3f)", bad,
                 brushLabel(strokeBrush_), double(strokePressure()));
     UndoRecord r = doc_.sculptor.endStroke();
+    if (!doc_.sculptor.droppedSetsNote.empty()) toastInViewport(doc_.sculptor.droppedSetsNote, 5.0); // (also the status line)
     if (traceStroke) tracePerfStroke(r.label);
     finishPaintStroke(r);
     if (const size_t fixed = doc_.sculptor.lastFixedStrokes())

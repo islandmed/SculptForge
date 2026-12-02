@@ -360,6 +360,8 @@ public:
     void recordFaceGroup(const Mesh& mesh, uint32_t t);
 
     UndoRecord endStroke();
+    // Set by endStroke when a Dynamic stroke outgrew the Part's Selection Sets and they were cleared (else empty).
+    std::string droppedSetsNote;
     bool strokeActive() const { return active_; }
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals

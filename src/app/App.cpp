@@ -3848,6 +3848,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         }
     }
     status_ = r.message;
+    if (const size_t cleared = r.message.find("cleared: the mesh changed"); r.ok && cleared != std::string::npos) {
+        const size_t dot = r.message.rfind(". ", cleared); // (Selection Sets the new mesh doesn't fit: the status line elides a note this long)
+        toastInViewport(r.message.substr(dot == std::string::npos ? 0 : dot + 2), 5.0);
+    }
     if (name.rfind("uv_", 0) == 0 || name == "texture_create" || name == "texture_delete") uvEditorChanged();
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)

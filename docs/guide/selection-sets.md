@@ -106,6 +106,15 @@ So you can store a mask at Level 1, sculpt at Level 5 and restore the mask there
 set and use it at the base cage. Sets survive **Add Level**, **Remove Below**, **Remove Above** and **Rebuild
 Lower Levels** as long as the level they were stored at still exists.
 
+## When the mesh changes
+
+A set only fits the mesh it was stored on (or a level of its subdivision stack). Anything that gives the Part new
+topology (**Decimate**, **Remesh**, **Quad Remesh**, a **Dynamic** stroke that adds or removes triangles, **Remove
+Below** or **Remove Above** taking the level a set lives on) clears the sets that no longer fit, and the Morph target
+with them, and says so in the status line ("2 selection sets cleared: the mesh changed"). It is one undo step: **Undo**
+brings the mesh and its sets back. A saved project never carries sets that don't fit its mesh, so a decimated
+sculpt stays small; an older project that still holds some loads without them and says so.
+
 ## Morph targets
 
 Store a set with **Shape** ticked to keep the surface as it is now. Then:

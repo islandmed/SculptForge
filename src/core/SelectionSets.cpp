@@ -449,6 +449,24 @@ void decodeSelectionSet(const SelectionSet& s, uint32_t channels, SelectionSetDa
 
 bool selectionSetFits(const Mesh& mesh, const SelectionSet& s) { return setLevel(mesh, s) >= 0; }
 
+size_t dropStaleSelectionSets(Mesh& mesh) {
+    if (!mesh.selectionSets) return 0;
+    const SelectionSetList& old = *mesh.selectionSets;
+    auto kept = std::make_shared<SelectionSetList>();
+    for (const auto& s : old.sets)
+        if (selectionSetFits(mesh, *s)) kept->sets.push_back(s);
+    const size_t dropped = old.sets.size() - kept->sets.size();
+    if (!dropped) return 0;
+    if (kept->find(old.morphTarget) >= 0) kept->morphTarget = old.morphTarget;
+    mesh.selectionSets = kept->sets.empty() ? nullptr : std::shared_ptr<const SelectionSetList>(std::move(kept));
+    return dropped;
+}
+
+std::string staleSelectionSetsNote(size_t count, bool undoable) {
+    return std::to_string(count) + (count == 1 ? " selection set" : " selection sets") + " cleared: the mesh changed" +
+           (undoable ? " (undo restores " + std::string(count == 1 ? "it" : "them") + ")" : "");
+}
+
 bool selectionSetAt(const Mesh& mesh, const SelectionSet& s, uint32_t channels, SelectionSetData& out, std::string& error) {
     const int from = setLevel(mesh, s), to = subdivCurrentLevel(mesh);
     if (from < 0) {

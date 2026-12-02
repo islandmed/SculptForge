@@ -25,6 +25,7 @@
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -886,18 +887,28 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
 // each set one packed u8 blob under parts/i/sets/. Optional, so no format version bump: older readers ignore it.
 constexpr int kSelectionSetsVersion = 1;
 
-Json writeSelectionSets(Writer& w, const std::string& prefix, const SelectionSetList& list) {
+// Only sets that fit the mesh are written (a set sized for another topology is dead weight: tens of MB on a
+// decimated mesh); the ones left out are logged, and a project with none writes no `selection_sets` at all.
+Json writeSelectionSets(Writer& w, const std::string& prefix, const Mesh& mesh, const SelectionSetList& list) {
     Json j = Json::object();
     j.set("version", kSelectionSetsVersion);
-    if (!list.morphTarget.empty()) j.set("morph_target", list.morphTarget);
     Json sets = Json::array();
+    std::string morph;
+    size_t left = 0;
     for (size_t k = 0; k < list.sets.size(); ++k) {
+        if (!selectionSetFits(mesh, *list.sets[k])) {
+            ++left;
+            continue;
+        }
+        if (list.sets[k]->name == list.morphTarget) morph = list.morphTarget;
         Json one = selectionSetSummary(*list.sets[k]);
         std::vector<uint8_t> packed = packSelectionSet(*list.sets[k]);
         const size_t n = packed.size();
-        one.set("data", w.add(prefix + "sets/" + std::to_string(k) + ".bin", Scalar::U8, 1, n, std::move(packed)));
+        one.set("data", w.add(prefix + "sets/" + std::to_string(sets.size()) + ".bin", Scalar::U8, 1, n, std::move(packed)));
         sets.push(std::move(one));
     }
+    if (left) std::fprintf(stderr, "project: %zu selection set(s) not saved: they don't fit the mesh (%s)\n", left, prefix.c_str());
+    if (!morph.empty()) j.set("morph_target", morph);
     j.set("sets", std::move(sets));
     return j;
 }
@@ -1113,8 +1124,10 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (!bridgeName.empty()) st.set("bridge_name", bridgeName);
         const std::vector<QRemeshGuide>& guides = active ? doc.qremeshGuides : s.data->qremeshGuides;
         if (!guides.empty()) st.set("qremesh_guides", qremeshGuidesToJson(guides)); // (no format change: optional)
-        if (const Mesh& m = doc.partMesh(i); m.selectionSets && !m.selectionSets->sets.empty())
-            st.set("selection_sets", writeSelectionSets(w, "parts/" + std::to_string(i) + "/", *m.selectionSets));
+        if (const Mesh& m = doc.partMesh(i); m.selectionSets && !m.selectionSets->sets.empty()) {
+            Json sets = writeSelectionSets(w, "parts/" + std::to_string(i) + "/", m, *m.selectionSets);
+            if (sets["sets"].size()) st.set("selection_sets", std::move(sets));
+        }
         if (const Mesh& m = doc.partMesh(i); !m.forgespheres.empty()) { // a Forge Sphere Part (core/Forge Spheres.h); optional
             st.set("forgespheres", forgespheresToJson(m.forgespheres));
             if (m.forgespherePreview) st.set("forgesphere_preview", true);
@@ -1283,6 +1296,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     // Parts: version 1 has one mesh at the top level, version 2 a "parts" list.
     std::deque<LoadedPart> parts; // (stable addresses: BVH threads use them)
     std::string skippedSets;            // selection sets that couldn't be read
+    size_t staleSets = 0;               // selection sets sized for another mesh than the Part's (dropped)
     int activePart = 0;
     if (version < 2) {
         LoadedPart& s = parts.emplace_back();
@@ -1334,6 +1348,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (!readPaintLayers(r, sj["paint_layers"], s.mesh, error)) return false;
             if (!readTexture(r, sj["texture"], s.mesh, error)) return false;
             if (!readSubdiv(r, sj["subdiv"], s.mesh, error, version < 5)) return false;
+            staleSets += dropStaleSelectionSets(s.mesh); // (an older file kept sets from before a Decimate or remesh)
             s.mesh.frame = frameFromJson(sj["frame"]);
             if (const Json& fj = sj["frozen_levels"]; fj.isObject()) {
                 auto fr = std::make_shared<FrozenLevels>();
@@ -1512,6 +1527,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.splatsChanged();
     if (!skippedSets.empty())
         doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Selection sets left out (unreadable): ") + skippedSets;
+    if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);
     if (!r.skipped.empty()) doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Left out (unreadable): ") + r.skipped;
     for (const auto& b : manifest["brushes"].items()) {
         if (!b.isObject()) continue;

@@ -8,6 +8,7 @@
 #include "core/Document.h"
 #include "core/PaintLayer.h"
 #include "core/Projection.h"
+#include "core/SelectionSets.h"
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
@@ -2984,6 +2985,7 @@ bool runUndoable(Document& doc, const std::string& label, Op op, std::string& me
     const int fromLevel = subdivCurrentLevel(mesh);
     if (!hadStack && plainLevel == -1) return false;
     if (!hadStack && plainLevel == kPlainCopy) rec->plain = leanShared(mesh);
+    const std::shared_ptr<const SelectionSetList> setsBefore = mesh.selectionSets;
     if (!op(mesh, message, &doc.bvh)) return false;
     if (!hadStack && plainLevel >= 0) rec->plain = mesh.multires->levels[size_t(plainLevel)].data;
     else if (hadStack && !mesh.multires) // the level that remained (the one shown, or `plainLevel`)
@@ -2993,6 +2995,12 @@ bool runUndoable(Document& doc, const std::string& label, Op op, std::string& me
     UndoRecord r;
     r.label = label;
     r.subdiv = std::move(rec);
+    // Removed levels take the sets stored on them (the rest still map between the levels left).
+    if (const size_t stale = dropStaleSelectionSets(mesh)) {
+        r.sets = std::make_unique<SelectionSetsUndo>();
+        r.sets->list = setsBefore;
+        message += ". " + staleSelectionSetsNote(stale, true);
+    }
     doc.undo.push(std::move(r));
     if (doc.activeLayer >= int(mesh.layers.size())) doc.activeLayer = -1;
     return true;
