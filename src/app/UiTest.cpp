@@ -177,6 +177,7 @@
 //                            moved (vertices moved since `snapshot`), moved_max / moved_sum (distance),
 //                            moved_raised (the most a vertex rose along its snapshot normal), moved_raised_plane (along the
 //                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), moved_mirror_x (the worst gap between a vertex's move and its X mirror twin's, mirrored: 0 = the move kept X symmetry), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
+//                            noise_preview (1 while the Noise window's preview is drawn in place of the active Part),
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
@@ -1554,6 +1555,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "newer_menu_rows") return app_.newerMenuRows() ? 1.0 : 0.0; // File > Render with... and the two Preferences rows shown
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
+    if (name == "noise_preview") return app_.noise_.shown ? 1.0 : 0.0; // the Noise window's preview stands in for the Part
     // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while
     // a stroke is going, or the Part is drawn another way).
     if (name == "gpu_cavity_copy_mismatches")

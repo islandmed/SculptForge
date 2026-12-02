@@ -4127,6 +4127,8 @@ void App::syncScene() {
     Mesh* booleanResult = booleanPreviewMesh();
     updateTubeCarvePreview();
     Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
+    updateNoisePreview();
+    Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4149,6 +4151,7 @@ void App::syncScene() {
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
+        if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.
@@ -4170,6 +4173,14 @@ void App::syncScene() {
         scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
         scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
+    }
+    if (noisePreview) {
+        const Part& p = doc_.parts[size_t(doc_.activePart)];
+        scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
+                         p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().hideMicro = !renderSettings_.showMicro;
+        scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
@@ -4300,6 +4311,7 @@ void App::drawUi() {
         drawDeckWindow();  // File > Forge Deck (PanelDeck.cpp)
         drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
+        drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
     }

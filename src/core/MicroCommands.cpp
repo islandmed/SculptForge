@@ -45,8 +45,9 @@ std::string summary(const Mesh& m) {
     return buf;
 }
 
-// An undo step holding every grid tile (whole-surface edits such as micro_noise).
-std::unique_ptr<MicroUndo> captureAll(const Mesh& m) {
+} // namespace
+
+std::unique_ptr<MicroUndo> microCaptureAll(const Mesh& m) {
     if (m.micro->focus) m.micro->focus->ensureAllFull(*m.micro, true); // (streamed: the full tiles are what's kept)
     const MicroMesh& mm = *m.micro;
     auto u = std::make_unique<MicroUndo>();
@@ -57,8 +58,6 @@ std::unique_ptr<MicroUndo> captureAll(const Mesh& m) {
     u->disp = mm.disp;
     return u;
 }
-
-} // namespace
 
 bool microDivideUndoable(Document& doc, int level, std::string& message) {
     std::shared_ptr<MicroMesh> before = doc.mesh.micro;
@@ -217,7 +216,7 @@ void registerMicroCommands(CommandRegistry& reg) {
                  const float freq = float(argNumber(a, "scale", 120)) / std::max(diag, 1e-6f);
                  UndoRecord r;
                  r.label = "Micro noise";
-                 r.micro = captureAll(doc.mesh);
+                 r.micro = microCaptureAll(doc.mesh);
                  microNoise(doc.mesh, amp, freq, uint32_t(argNumber(a, "seed", 1)));
                  doc.undo.push(std::move(r));
                  return {true, "Added surface noise to " + millions(double(microTriangleCount(doc.mesh))) + " micro triangles"};
