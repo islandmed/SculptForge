@@ -3578,6 +3578,8 @@ constexpr Entry kTraditionalChinese[] = {
      "parts back.",
      "不移除任何東西：將線的陰影側，或套索、矩形外的一切，貫穿整個部件壓平到形狀的輪廓上 (#102)。適合硬表面平面與乾淨"
      "的剪影；遮罩可固定部分區域。"},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "不刪除任何內容：沿形狀輪廓切開面，並為內側（直線的左側）穿過的每個面群組產生新的面群組。可用來標記區域，再將其隱藏、遮罩或分離。"},
     {"Pen pressure scales the brush strength.", "筆壓調整筆刷強度。"},
     {"Pen pressure scales the brush size.", "筆壓調整筆刷大小。"},
     {"Mirror strokes across X (left and right).", "沿 X 鏡像筆畫（左與右）。"},

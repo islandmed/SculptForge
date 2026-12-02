@@ -3578,6 +3578,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "parts back.",
      "不移除任何东西：将线的阴影侧，或套索、矩形外的一切，贯穿整个部件压平到形状的轮廓上 (#102)。适合硬表面平面与干净"
      "的剪影；遮罩可固定部分区域。"},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "不删除任何内容：沿形状轮廓切开面，并为内侧（直线的左侧）穿过的每个面组生成新的面组。可用来标记区域，再将其隐藏、遮罩或分离。"},
     {"Pen pressure scales the brush strength.", "笔压调整笔刷强度。"},
     {"Pen pressure scales the brush size.", "笔压调整笔刷大小。"},
     {"Mirror strokes across X (left and right).", "沿 X 镜像笔触（左与右）。"},

@@ -4404,6 +4404,8 @@ constexpr Entry kGerman[] = {
      "Nichts entfernen: Drücke die schattierte Seite einer Linie oder alles außerhalb eines Lassos "
      "oder Rechtecks flach auf den Umriss der Form, durch das gesamte Teil (#102). "
      "Hard-Surface-Ebenen und saubere Silhouetten; die Maske hält Teile zurück."},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "Entfernt nichts: schneidet die Flächen entlang der Umrisslinie der Form und gibt dem, was innen liegt (links einer Linie), eine neue Flächengruppe, für jede Gruppe, die sie kreuzt. Damit markierst du einen Bereich, den du dann ausblenden, maskieren oder trennen kannst."},
     {"Pen pressure scales the brush strength.", "Stiftdruck skaliert die Pinselstärke."},
     {"Pen pressure scales the brush size.", "Stiftdruck skaliert die Pinselgröße."},
     {"Mirror strokes across X (left and right).", "Striche über X spiegeln (links und rechts)."},

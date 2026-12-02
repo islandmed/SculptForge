@@ -4289,6 +4289,8 @@ constexpr Entry kRussian[] = {
      "Ничего не удалять: прижать затененную сторону линии или все за пределами лассо или "
      "прямоугольника плоско к контуру формы насквозь через всю Часть (#102). Плоскости твердотельных "
      "поверхностей и четкие силуэты; маска удерживает части."},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "Ничего не удаляет: разрезает грани по контуру фигуры и отдаёт то, что внутри (слева от линии), в новую группу граней, для каждой пересечённой группы. Так можно отметить область, а затем скрыть, замаскировать или разделить её."},
     {"Pen pressure scales the brush strength.", "Нажим пера масштабирует силу кисти."},
     {"Pen pressure scales the brush size.", "Нажим пера масштабирует размер кисти."},
     {"Mirror strokes across X (left and right).", "Отразить мазки по X (слева и справа)."},

@@ -620,6 +620,9 @@ void App::registerShellActions() {
             "Remove nothing: press the shaded side of a line, or everything outside a lasso or rectangle, flat onto "
             "the shape's outline, through the whole Part (#102). Hard-surface planes and clean silhouettes; the mask "
             "holds parts back.");
+    cutMode("cut.split", "Split", 4,
+            "Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a "
+            "new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.");
     flag("draw.pressure_strength", "Pressure > Strength", nullptr, "Draw > Tablet", "", &pressureStrength_,
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,

@@ -4339,6 +4339,8 @@ constexpr Entry kJapanese[] = {
      "Clip"},
     {"Remove nothing: press the shaded side of a line, or everything outside a lasso or rectangle, flat onto the shape's outline, through the whole Part (#102). Hard-surface planes and clean silhouettes; the mask holds parts back.",
      "何も除去せず、ラインの影側、またはなげなわや矩形の外側のすべてを、パーツ全体にわたって形状の輪郭上に平らに押し付けます（#102）。ハードサーフェスの平面やシャープなシルエットを作成できます。マスクでパーツを保護できます。"},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "何も除去せず、形状の輪郭に沿ってフェースを分割し、内側（ラインの場合は左側）を、交差した各グループごとに新しいフェースグループにします。領域に印を付けてから、非表示、マスク、分離ができます。"},
     {"Pen pressure scales the brush strength.",
      "ペンの筆圧に応じてブラシの強さをスケーリングします。"},
     {"Pen pressure scales the brush size.",

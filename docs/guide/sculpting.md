@@ -470,7 +470,7 @@ The keys are the ones your input style (**Edit > Preferences > Input > Style**) 
 **Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask** and **Circle Mask** turn Mask on with that
 shape, **Cut Line**, **Cut Lasso**, **Cut Rect**, **Cut Circle** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
 then masks or cuts with it, no keys held (with a mask shape, <kbd>Ctrl</kbd>+drag unmasks; **Tool > Cut** still sets
-Away, In, Add or Clip).
+Away, In, Add, Clip or Split).
 
 The label next to the brush cursor names the shape. Pick it again to go back to sculpting.
 

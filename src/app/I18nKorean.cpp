@@ -3739,6 +3739,8 @@ constexpr Entry kKorean[] = {
      "parts back.",
      "아무것도 제거하지 않음: 전체 파트에 걸쳐 선의 음영 처리된 쪽 또는 올가미나 직사각형 외부의 모든 항목을 형태의 외곽선에 평평하게 누릅니다 (#102). 하드 서피스 "
      "평면과 깔끔한 실루엣을 생성하며 마스크는 파트를 유지합니다."},
+    {"Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.",
+     "아무것도 제거하지 않고, 도형의 윤곽을 따라 면을 자르고 안쪽(선은 왼쪽)에 있는 부분을 교차한 각 그룹마다 새 면 그룹으로 만듭니다. 영역을 표시한 뒤 숨기거나 마스크하거나 분할할 때 사용하세요."},
     {"Pen pressure scales the brush strength.", "펜 압력으로 브러시 강도를 조절합니다."},
     {"Pen pressure scales the brush size.", "펜 압력으로 브러시 크기를 조절합니다."},
     {"Mirror strokes across X (left and right).", "X축을 기준으로 스트로크를 대칭 복사합니다 (좌우)."},
