@@ -455,7 +455,7 @@ words_ok() {
 # guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
 guide_ok() {
     local out
-    out=$(python3 tools/guide/build_site.py --check --out "$work/guide-check" 2>&1) ||
+    out=$(python3 tools/guide/build_site.py --check --docs-ref WORKTREE --out "$work/guide-check" 2>&1) ||
         die "the guide check fails (CI's guide_site test would): $(grep -v '^wrote ' <<<"$out" | head -5)" "fix docs/guide (what-new tagline: the headline and up to 2 short items, no 'X: verb' colon chains), commit, push main"
     rm -rf "$work/guide-check"
 }
@@ -723,8 +723,12 @@ PY
     # The app's compiled credits (Help > About, the card's fallback count) from the site's live copy, which the
     # onboarding script keeps current between releases (website/members-live.json; no file: left as they are).
     python3 tools/guide/build_site.py --app-credits >/dev/null || die "build_site.py --app-credits failed" "fix website/members-live.json, $(resume bump)"
-    python3 tools/guide/build_site.py >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
+    # The site's guide is the last tag's docs (build_site.py --docs-ref, default); this commit becomes that tag, so it is built from
+    # the worktree, and the errata (ERRATA.txt: guide files published early) are in the tag now, so the list is emptied.
+    [ ! -f docs/guide/ERRATA.txt ] || sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
+    python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
     [ -n "$PRE" ] || card_ok || die "website/index.html has no 'new in $V' card after build_site.py" "$card_fix"
+    [ ! -f docs/guide/ERRATA.txt ] || git add docs/guide/ERRATA.txt
     git add CMakeLists.txt CITATION.cff packaging/rez/package.py packaging/linux/org.sculptforge.SculptForge.metainfo.xml CHANGELOG.md website/index.html docs/guide/whats-new.md
     git add website/founding.json docs/supporters.txt
     [ ! -f README.md ] || git add README.md # build_site.py rewrites its "New in" line (a sparse test checkout has no README)
@@ -875,7 +879,7 @@ step_check() {
     grep -q "^project(SculptForge VERSION ${BASE//./\\.}[ )]" CMakeLists.txt || die "CMakeLists.txt is not at $BASE" "$bump"
     prerelease_is "$PRE" || die "CMakeLists.txt's SCULPTFORGE_PRERELEASE is not \"$PRE\"" "$bump"
     if [ -n "$PRE" ]; then
-        python3 tools/guide/build_site.py >/dev/null
+        python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
         [ -z "$(git status --porcelain -- website/guide website/index.html)" ] ||
             die "website/guide is not rebuilt from docs/guide, or the home page changed (a beta leaves it alone)" "$bump"
         if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then
@@ -891,7 +895,8 @@ step_check() {
     grep -qF "<release version=\"$V\"" packaging/linux/org.sculptforge.SculptForge.metainfo.xml || die "metainfo has no <release version=\"$V\">" "$bump"
     grep -qx "version: $V" CITATION.cff || die "CITATION.cff is not at $V" "$bump"
     grep -qx "version = \"$V\"" packaging/rez/package.py || die "packaging/rez/package.py is not at $V" "$bump"
-    python3 tools/guide/build_site.py >/dev/null
+    ! grep -qv '^[[:space:]]*\(#\|$\)' docs/guide/ERRATA.txt 2>/dev/null || die "docs/guide/ERRATA.txt still lists files (they are in the tag now)" "$bump"
+    python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
     [ -z "$(git status --porcelain -- website/guide)" ] || die "website/guide is not rebuilt from docs/guide" "$bump"
     if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then
         die "$T already tags $(git rev-list -n1 "$T"), not main's $(git rev-parse --short HEAD)" "if that is the release, continue: $(resume release); if not, pick the next version"
