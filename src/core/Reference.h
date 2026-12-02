@@ -75,6 +75,17 @@ struct ReferenceImage {
     float facing(const glm::mat4& view, bool ortho) const;
 };
 
+// Frozen views (View > Frozen views): the current view stamped as a flat picture down the canvas edge, to compare
+// against while the model turns. A stamp is a locked, unsaved, Behind-mode reference with a picture of at most
+// kViewStampSide px on its long side: textures only (no mesh), at most kMaxViewStamps of them, so a session holds
+// kMaxViewStamps x (kViewStampSide^2 x 4 x 4/3) bytes at the worst. Never in renders; never saved with the project.
+constexpr int kMaxViewStamps = 4;
+constexpr int kViewStampSide = 640;
+// Adds `picture` (already rendered at <= kViewStampSide) as the newest stamp; at the cap the oldest goes.
+void addViewStamp(std::vector<ReferenceImage>& stamps, Image&& picture);
+// Stacks the stamps down the canvas's right edge, oldest on top, for a canvas `canvasAspect` (width / height) wide.
+void layoutViewStamps(std::vector<ReferenceImage>& stamps, float canvasAspect);
+
 // A path that names a file on this computer. Not: \\host\share\x.png or //host/x (network shares: opening one makes the app
 // connect out, and on Windows hand over credentials), \\?\UNC\..., \\.\..., anything with "://" or a URL scheme (file:x,
 // http:x). A drive letter (C:\x.png) is local. A project is untrusted: these are never opened.

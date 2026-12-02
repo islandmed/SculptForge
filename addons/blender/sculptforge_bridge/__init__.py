@@ -54,6 +54,7 @@ class _State:
     message = ""         # last result, shown in the panel
     carried = []         # (seam edges, UV maps, UV maps that could not be carried) carried over by the receive in progress
     reset = []           # UV maps the receive in progress had to reset (rebuilt mesh, Carry seams and UV maps off)
+    notes = []           # what the send in progress could not carry (Multires levels)
 
 
 state = _State()
@@ -354,6 +355,165 @@ def apply_shapes(obj, path):
     return len(shapes)
 
 
+# --------------------------------------------------------------------------------------------------
+# Divide levels <-> the Multires modifier (exchange.multires_pairing explains the pairing). Blender keeps one
+# displacement field at the top level (the lower levels it shows are samples of it), so the top level is what is
+# carried exactly, and the modifier gets as many levels as SculptForge's Divide made.
+# --------------------------------------------------------------------------------------------------
+
+
+def multires_modifier(obj):
+    """The object's first Multires modifier with levels, or None."""
+    return next((m for m in obj.modifiers if m.type == "MULTIRES" and m.total_levels > 0 and m.show_viewport), None)
+
+
+def _vertex_nearest(a, b):
+    """exchange.nearest_vertices with a KD tree."""
+    from mathutils import kdtree
+    tree = kdtree.KDTree(len(b))
+    for i, q in enumerate(np.asarray(b).tolist()):
+        tree.insert(q, i)
+    tree.balance()
+    index = np.empty(len(a), dtype=np.int64)
+    dist = np.empty(len(a))
+    for i, q in enumerate(np.asarray(a).tolist()):
+        _co, index[i], dist[i] = tree.find(q)
+    return index, dist
+
+
+@contextlib.contextmanager
+def _active(context, *objects):
+    """The first of `objects` active, all selected, for operators that work on the active object."""
+    with context.temp_override(object=objects[0], active_object=objects[0], selected_objects=list(objects),
+                               selected_editable_objects=list(objects)):
+        yield
+
+
+@contextlib.contextmanager
+def _scratch_object(context, data, name=".sculptforge_multires"):
+    """A temporary object in the scene (the dependency graph only evaluates what the scene holds), removed again
+    with its mesh."""
+    tmp = bpy.data.objects.new(name, data)
+    context.scene.collection.objects.link(tmp)
+    try:
+        yield tmp
+    finally:
+        bpy.data.objects.remove(tmp)
+        if data.users == 0:
+            bpy.data.meshes.remove(data)
+
+
+@contextlib.contextmanager
+def _multires_clone(context, obj, mod):
+    """A copy of `obj` (mesh copied: its displacement comes along) with the modifier `mod` as its only modifier, in
+    the scene, removed again."""
+    clone = obj.copy()
+    clone.data = obj.data.copy()
+    data = clone.data
+    for m in list(clone.modifiers):
+        if m.name != mod.name:
+            clone.modifiers.remove(m)
+    context.scene.collection.objects.link(clone)
+    try:
+        yield clone
+    finally:
+        bpy.data.objects.remove(clone)
+        if data.users == 0:
+            bpy.data.meshes.remove(data)
+
+
+def _evaluated_mesh_arrays(context, obj):
+    """(positions, faces) of `obj` evaluated with its modifiers, object space."""
+    context.view_layer.update()
+    evaluated = obj.evaluated_get(context.evaluated_depsgraph_get())
+    me = evaluated.to_mesh()
+    try:
+        if len(me.polygons) and int(_get(me.polygons, "loop_total", len(me.polygons), np.int32).max()) > 4:
+            raise ValueError("the levels have n-gons")
+        return _get(me.vertices, "co", len(me.vertices), np.float64, 3), mesh_topology(me)[2]
+    finally:
+        evaluated.to_mesh_clear()
+
+
+def multires_arrays(context, obj, mod):
+    """(top, pure) for sending: the object's Multires modifier evaluated at its top level, and the object's base
+    subdivided the same number of levels without displacement; each (positions, faces) in object space."""
+    n = mod.total_levels
+    with _multires_clone(context, obj, mod) as clone:
+        clone.modifiers[mod.name].levels = n
+        top = _evaluated_mesh_arrays(context, clone)
+    # The same mesh without displacement (its edges and faces in the same order, so Blender numbers the subdivided
+    # vertices the same way as in `top`): the levels above the base deleted, then subdivided again.
+    with _multires_clone(context, obj, mod) as clone:
+        clone_mod = clone.modifiers[mod.name]
+        clone_mod.levels = 0
+        with _active(context, clone):
+            bpy.ops.object.multires_higher_levels_delete(modifier=clone_mod.name)
+            for _ in range(n):
+                bpy.ops.object.multires_subdivide(modifier=clone_mod.name, mode="CATMULL_CLARK")
+        clone_mod.levels = n
+        return top, _evaluated_mesh_arrays(context, clone)
+
+
+_MULTIRES_SETTINGS = ("name", "quality", "uv_smooth", "boundary_smooth", "use_creases", "use_custom_normals",
+                      "show_only_control_edges", "show_render", "show_in_editmode")
+
+
+def apply_multires(context, obj, info, folder):
+    """Rebuilds `obj`'s Multires modifier from SculptForge's Divide levels (the manifest entry's "multires"): the
+    modifier gets `levels` levels and the top level's shape. Returns the number of levels; ValueError (saying why)
+    leaves the object without a Multires modifier."""
+    n = int(info.get("levels", 0))
+    if n < 1 or n > 16:
+        raise ValueError("no usable levels")
+    if exchange.multires_too_big(len(obj.data.polygons), n):
+        raise ValueError("%d levels of %d faces is more than %d million faces" % (
+            n, len(obj.data.polygons), exchange.MULTIRES_MAX_FACES // 1000000))
+    for name in (info.get("top"), info.get("pure")):
+        if not exchange.plain_file_name(name):
+            raise ValueError("a bad file name %r" % (name,))
+    top = exchange.read_bridge(os.path.join(folder, info["top"]))
+    pure = exchange.read_bridge(os.path.join(folder, info["pure"]))
+    to_local = np.linalg.inv(np.array(obj.matrix_world, dtype=np.float64))
+    top_co = exchange.transform_points(to_local, top.positions)
+    pure_co = exchange.transform_points(to_local, pure.positions)
+    old = next((m for m in obj.modifiers if m.type == "MULTIRES"), None)
+    index = None if old is None else list(obj.modifiers).index(old)
+    settings = {} if old is None else {k: getattr(old, k) for k in _MULTIRES_SETTINGS if hasattr(old, k)}
+    for m in [m for m in obj.modifiers if m.type == "MULTIRES"]:
+        obj.modifiers.remove(m)
+    mod = obj.modifiers.new(settings.get("name", "Multires"), "MULTIRES")
+    for k, v in settings.items():
+        try:
+            setattr(mod, k, v)
+        except (AttributeError, TypeError, ValueError):
+            pass  # (read-only here, or a value this Blender doesn't know)
+    try:
+        with _active(context, obj):
+            for _ in range(n):
+                bpy.ops.object.multires_subdivide(modifier=mod.name, mode="CATMULL_CLARK")
+        mod.levels = mod.sculpt_levels = mod.render_levels = n
+        # Blender's own numbering of the top level (the object evaluated with its Multires modifier alone).
+        with _multires_clone(context, obj, mod) as clone:
+            blender_pure, blender_faces = _evaluated_mesh_arrays(context, clone)
+            pair = exchange.multires_pairing(pure_co, pure.faces, blender_pure, blender_faces, _vertex_nearest)
+            shape = bpy.data.meshes.new_from_object(clone.evaluated_get(context.evaluated_depsgraph_get()))
+        shape.vertices.foreach_set("co", np.ascontiguousarray(exchange.multires_target(top_co, pair), dtype=np.float32).ravel())
+        shape.update()
+        with _scratch_object(context, shape) as goal, _active(context, obj, goal):
+            result = bpy.ops.object.multires_reshape(modifier=mod.name)
+        if "FINISHED" not in result:
+            raise ValueError("Blender would not reshape the Multires modifier")
+    except (ValueError, RuntimeError):
+        obj.modifiers.remove(mod)
+        raise
+    mod.levels = mod.sculpt_levels = mod.render_levels = n
+    if index is not None and index < len(obj.modifiers) - 1:
+        with _active(context, obj):
+            bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=index)
+    return n
+
+
 def new_object(context, name, g):
     me = bpy.data.meshes.new(name)
     loops = set_geometry(me, g.positions, g.faces)
@@ -611,6 +771,20 @@ def _write_objects(context, objects, folder, prefix, apply):
         file = "%s%03d%s" % (prefix, k, exchange.EXT)
         exchange.write_bridge(os.path.join(folder, file), obj.name, **arrays)
         entry = {"name": obj.name, "file": file, "matrix_world": [list(row) for row in obj.matrix_world]}
+        mod = None if apply or obj.data.shape_keys is not None else multires_modifier(obj)
+        if mod is not None:
+            # Divide levels: the base is the object above; the top level and its smooth twin ride along.
+            try:
+                top, pure = multires_arrays(context, obj, mod)
+                stem = "%s%03d" % (prefix, k)
+                for tag, (co, faces) in (("top", top), ("pure", pure)):
+                    if mirrored:
+                        faces = exchange.reverse_faces(faces)[0]
+                    exchange.write_bridge(os.path.join(folder, "%s.%s%s" % (stem, tag, exchange.EXT)), obj.name, co, faces)
+                entry["multires"] = {"levels": mod.total_levels, "top": "%s.top%s" % (stem, exchange.EXT),
+                                     "pure": "%s.pure%s" % (stem, exchange.EXT)}
+            except (ValueError, RuntimeError) as e:
+                state.notes.append("%s: Multires levels not sent (%s)" % (obj.name, e))
         # Shape keys travel as sculpt layers (with modifiers applied the mesh is another one: its keys are baked in).
         shapes = [] if apply else shape_key_offsets(obj.data)
         if shapes:
@@ -635,6 +809,7 @@ def send(context):
     first = not os.path.isdir(folder)
     os.makedirs(folder, exist_ok=True)
     prefix = exchange.next_file_prefix(folder)
+    state.notes = []
     try:
         with _object_mode(context, objects):
             entries = _write_objects(context, objects, folder, prefix, apply)
@@ -649,6 +824,11 @@ def send(context):
     exchange.write_manifest(folder, entries, bpy.app.version_string, splat_entries)
     state.sent = True
     count = "%d object%s" % (len(entries), "" if len(entries) == 1 else "s")
+    levels = sum(1 for e in entries if "multires" in e)
+    if levels:
+        count += " (%d with Divide levels as Multires)" % levels
+    if state.notes:
+        count += "; " + "; ".join(state.notes)
     if splat_entries:
         count = ("%s and " % count if entries else "") + "the Gaussian splats \"%s\"" % splat_entries[0]["name"]
         if len(splat_objects) > 1:
@@ -670,6 +850,16 @@ def send(context):
     return "INFO", "Sent %s; starting SculptForge" % count
 
 
+def _receive_multires(context, obj, info, folder, notes):
+    """apply_multires, with what went wrong in `notes`. Returns 1 when the modifier was rebuilt."""
+    try:
+        apply_multires(context, obj, info, folder)
+        return 1
+    except (ValueError, RuntimeError, OSError, KeyError) as e:
+        notes.append("%s: Divide levels not rebuilt as Multires (%s)" % (obj.name, e))
+        return 0
+
+
 def receive(context):
     """Loads what SculptForge sent into the scene. Returns (level, message)."""
     root = exchange_root()
@@ -687,7 +877,7 @@ def receive(context):
     for entry in entries:
         try:
             meshes.append((entry.get("name") or "Object", exchange.read_bridge(os.path.join(folder, entry["file"])),
-                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None))
+                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires")))
         except (OSError, ValueError) as e:
             return "ERROR", "Cannot read %s from SculptForge: %s" % (entry.get("name", "?"), e)
 
@@ -711,20 +901,26 @@ def receive(context):
     state.reset = []
     disabled = 0
     keys = 0
+    levels = 0
+    levels_note = []
     previous = context.mode
     try:
-        with _object_mode(context, [target(n) for n, _, _ in meshes]):  # back to the previous mode afterwards
-            for name, g, shapes in meshes:
+        with _object_mode(context, [target(n) for n, _, _, _ in meshes]):  # back to the previous mode afterwards
+            for name, g, shapes, multires in meshes:
                 obj = target(name)
                 if obj is None:
                     obj = new_object(context, name, g)
                     counts["new"] += 1
                     if shapes:
                         keys += apply_shapes(obj, shapes)
+                    if multires:
+                        levels += _receive_multires(context, obj, multires, folder, levels_note)
                     continue
                 counts[update_object(obj, g)] += 1
                 if shapes:
                     keys += apply_shapes(obj, shapes)
+                if multires:
+                    levels += _receive_multires(context, obj, multires, folder, levels_note)
                 applied = obj.get(APPLIED_KEY)
                 if applied is not None:  # those modifiers are in the mesh now
                     for m in obj.modifiers:
@@ -751,6 +947,10 @@ def receive(context):
         message += "; turned off %d modifier%s applied when sending" % (disabled, "" if disabled == 1 else "s")
     if keys:
         message += "; %d shape key%s" % (keys, "" if keys == 1 else "s")
+    if levels:
+        message += "; Multires rebuilt on %d object%s" % (levels, "" if levels == 1 else "s")
+    if levels_note:
+        message += "; " + "; ".join(levels_note)
     if state.carried:
         message += "; carried %d seam edge%s and %d UV map%s over to the new faces" % (
             sum(c[0] for c in state.carried), "" if sum(c[0] for c in state.carried) == 1 else "s",

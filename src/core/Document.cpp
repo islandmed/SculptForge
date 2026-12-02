@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <new>
@@ -329,6 +330,54 @@ AABB Document::partBounds(int i) const {
     return b;
 }
 
+// Every vertex that a shown triangle uses, in the scene (the Part's transform applied).
+template <class F> static void forShownVertices(const Mesh& m, const Part& part, F&& f) {
+    const bool moved = part.moved();
+    const glm::mat4& t = part.transform;
+    auto at = [&](const glm::vec3& p) { f(moved ? glm::vec3(t * glm::vec4(p, 1.0f)) : p); };
+    if (!m.hasHidden()) {
+        for (const glm::vec3& p : m.positions) at(p);
+        return;
+    }
+    std::vector<uint8_t> seen(m.positions.size(), 0);
+    for (size_t k = 0; k < m.triangles.size(); ++k) {
+        if (m.triangleHidden(uint32_t(k))) continue;
+        for (int c = 0; c < 3; ++c) {
+            const uint32_t v = m.triangles[k][c];
+            if (!seen[v]) seen[v] = 1, at(m.positions[v]);
+        }
+    }
+}
+
+void Document::shownSphere(int only, glm::vec3& centre, float& radius) const {
+    AABB box;
+    auto parts_ = [&](auto&& f) {
+        for (int i = 0; i < partCount(); ++i)
+            if (only < 0 ? parts[size_t(i)].visible : i == only) forShownVertices(partMesh(i), parts[size_t(i)], f);
+    };
+    parts_([&](const glm::vec3& p) { box.expand(p); });
+    centre = glm::vec3(0.0f);
+    radius = -1.0f;
+    if (!box.valid()) return;
+    // The box's middle is the centre of a ball that holds every point, but a lopsided shape (half a head) needs a smaller one
+    // off-centre: the centre steps toward the farthest point a few times (Badoiu-Clarkson, step 1/(k+1)); the radius is
+    // always the true farthest distance, so nothing is ever outside, and the best of the passes is kept.
+    centre = box.center();
+    radius = -1.0f;
+    glm::vec3 c = centre;
+    for (int k = 1; k <= 6; ++k) {
+        float r2 = 0.0f;
+        glm::vec3 far = c;
+        parts_([&](const glm::vec3& p) {
+            const glm::vec3 d = p - c;
+            const float d2 = glm::dot(d, d);
+            if (d2 > r2) r2 = d2, far = p;
+        });
+        if (radius < 0.0f || std::sqrt(r2) < radius) centre = c, radius = std::sqrt(r2);
+        c += (far - c) / float(k + 1);
+    }
+}
+
 std::string Document::buriedPartNote(uint32_t* otherId) const {
     if (!activePartInfo().visible) return {};
     const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
@@ -556,6 +605,7 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
     if (m.frame.identity()) m.frame = mesh.frame; // and where it is (a remesh keeps Local symmetry's axes)
+    if (!m.frozen) m.frozen = mesh.frozen; // and its frozen levels (a remesh of the base is what they are for)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.

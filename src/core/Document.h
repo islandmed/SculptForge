@@ -313,6 +313,10 @@ struct Document {
     AABB visibleBounds() const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
+    // The smallest sphere round (about: centred on the bounds' middle) what is SHOWN of Part `i`, or of every visible Part
+    // with i < 0: hidden triangles (Isolate, hide by mask or lasso) and hidden Parts leave it out. radius < 0 = nothing shown.
+    // This is what Frame fits to the view.
+    void shownSphere(int i, glm::vec3& centre, float& radius) const;
     // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
     // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
     // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).

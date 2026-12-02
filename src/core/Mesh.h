@@ -20,6 +20,7 @@ namespace sf {
 
 struct PaintTexture;
 struct MultiresStack;
+struct FrozenLevels;
 struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
@@ -255,6 +256,10 @@ public:
     // Subdivision levels (core/Multires.h): the stack this mesh is one level of, shared copy-on-write by
     // copies of the mesh. Null = a plain mesh. sanitizeAttributes() drops it if the topology no longer fits.
     std::shared_ptr<MultiresStack> multires;
+    // Frozen subdivision levels (core/Multires.h, Freeze Levels): the top level's surface, kept while the Part is its
+    // plain base so the base's topology can be edited; Unfreeze Levels puts the detail back. Belongs to the Part (tools
+    // that rebuild the mesh keep it). Null = not frozen.
+    std::shared_ptr<const FrozenLevels> frozen;
 
     // Micro-displacement level (core/Micro.h): above this mesh (the base, its highest subdivision level), a grid of
     // scalar displacements per triangle that the brushes and the renderer use instead of the mesh. Shared

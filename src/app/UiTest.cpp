@@ -177,10 +177,11 @@
 //                            moved (vertices moved since `snapshot`), moved_max / moved_sum (distance),
 //                            moved_raised (the most a vertex rose along its snapshot normal), moved_raised_plane (along the
 //                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), moved_mirror_x (the worst gap between a vertex's move and its X mirror twin's, mirrored: 0 = the move kept X symmetry), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
+//                            noise_preview (1 while the Noise window's preview is drawn in place of the active Part),
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
-//                            and selection_w / selection_h (from there to the cursor), symmetry_x,
+//                            and selection_w / selection_h (from there to the cursor), symmetry_x / symmetry_y / symmetry_z,
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
 //                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
@@ -474,7 +475,7 @@
 //                            font_atlas_kpx (the font atlas texture, thousands of pixels)
 //   expect_value silhouette_empty_pct (% of the free area the shown geometry's projected outline leaves empty on its limiting axis; the
 //                            second F aims for ~1), silhouette_clipped_px (px of it outside the free area, 0 = none)
-//   expect_value model_top_clear / model_bottom_clear (px between the model's projected bounding box and the bands
+//   expect_value model_top_clear / model_bottom_clear (px between the shown model's projected vertices and the bands
 //                            framing keeps it clear of: the open Library, the Sculpt Timeline strip; < 0: under one),
 //                            camera_shift_y (the lens shift framing set, x1000; + up), left_shelf_width + colour_cell_min (logical px: the left column, its smallest colour cell), left_column_clipped (left shelf
 //                            items past its visible bottom)
@@ -553,6 +554,25 @@
 namespace sf {
 
 namespace {
+// Calls f(ndc.x, ndc.y) for every vertex of a shown triangle (visible Parts, triangles not hidden), projected by `vp`;
+// false when one is behind the eye.
+template <class F> bool forShownProjected(const Document& doc, const glm::mat4& vp, F&& f) {
+    bool ok = true;
+    for (int i = 0; i < doc.partCount(); ++i) {
+        if (!doc.parts[size_t(i)].visible) continue;
+        const Mesh& m = doc.partMesh(i);
+        const glm::mat4 world = vp * doc.parts[size_t(i)].transform;
+        for (size_t k = 0; k < m.triangles.size(); ++k) {
+            if (m.triangleHidden(uint32_t(k))) continue;
+            for (int c = 0; c < 3; ++c) {
+                const glm::vec4 p = world * glm::vec4(m.positions[m.triangles[k][c]], 1.0f);
+                if (p.w <= 0.0f) ok = false;
+                else f(p.x / p.w, p.y / p.w);
+            }
+        }
+    }
+    return ok;
+}
 // mark_view / view_vs_mark / view_nearer_mark: the 3D view as the GPU holds it now (no sync: what the user would see this frame), 480 x 270.
 std::vector<uint8_t> gViewMark, gViewMarkOther; // (mark_view, mark_view other)
 bool renderLiveView(App& app, std::vector<uint8_t>& out, const Camera& camera, const RenderSettings& settings, Renderer& renderer) {
@@ -987,6 +1007,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.splatTrainTestValue(name); !std::isnan(v)) return v; // splat_training, ...
     if (const double v = app_.renderBridgeTestValue(name); !std::isnan(v)) return v; // render_bridge_state, ...
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
+    if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
     if (name == "voxel_remesh_running") return app_.voxelRemesh_ ? 1.0 : 0.0;
     if (name == "voxel_keep_groups") return app_.voxelKeepGroups_ ? 1.0 : 0.0;
@@ -1121,6 +1142,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "forgesphere_selected") return double(app_.forgesphereSelection());
     if (name == "forgesphere_menu") return app_.zsMenuShown_ ? 1.0 : 0.0;
+    if (name == "forgesphere_child_size") return std::round(double(app_.forgesphereChildSize_) * 100.0);
     if (name == "forgesphere_place_child") return app_.forgespherePlaceChild_ ? 1.0 : 0.0;
     if (name == "forgesphere_hint") return double(app_.forgesphereHint_); // what a Draw drag would do: 0 -, 1 move, 2 resize, 3 add
     if (name.rfind("forgesphere_out", 0) == 0) { // forgesphere_out2: how far sphere 2 is from its parent, in the parent's radii
@@ -1534,6 +1556,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "newer_menu_rows") return app_.newerMenuRows() ? 1.0 : 0.0; // File > Render with... and the two Preferences rows shown
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
+    if (name == "noise_preview") return app_.noise_.shown ? 1.0 : 0.0; // the Noise window's preview stands in for the Part
     // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while
     // a stroke is going, or the Part is drawn another way).
     if (name == "gpu_cavity_copy_mismatches")
@@ -1947,6 +1970,13 @@ double Demo::query(const std::string& name, bool& known) const {
         for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.5f && glm::dot(m.normals[v], fwd) > 0.0f;
         return double(n);
     }
+    if (name == "masked_steep") { // masked vertices whose normal is more than 50 degrees off the view (auto-mask View angle at 50)
+        const glm::vec3 toward = -app_.camera_.forward();
+        const float cosLimit = std::cos(glm::radians(50.0f)) - 0.01f;
+        size_t n = 0;
+        for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.01f && glm::dot(m.normals[v], toward) < cosLimit;
+        return double(n);
+    }
     if (name == "mask_blur_passes") return double(app_.maskBlurLastPasses_); // the last Blur click's passes
     if (name == "mask_blur_radius") return std::sqrt(double(app_.maskBlurLastPasses_)); // ... its reach (grows with sqrt passes)
     if (name == "micro_moved") { // micro grid points whose height changed since `snapshot` (-1: no micro level or snapshot)
@@ -1973,6 +2003,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "selection_w") return app_.selectPath_.empty() ? 0.0 : double(app_.mouseX_ - app_.selectPath_.front().x); // to the cursor
     if (name == "selection_h") return app_.selectPath_.empty() ? 0.0 : double(app_.mouseY_ - app_.selectPath_.front().y);
     if (name == "symmetry_x") return app_.symmetry_.x ? 1.0 : 0.0;
+    if (name == "symmetry_y") return app_.symmetry_.y ? 1.0 : 0.0;
+    if (name == "symmetry_z") return app_.symmetry_.z ? 1.0 : 0.0;
     // Radial and local symmetry (#63): the count while radial is on (0 off), its axis (0 X, 1 Y, 2 Z), local (1 on),
     // the copies every stroke makes, the brush cursors drawn last frame, the local centre.
     if (name == "symmetry_radial") return app_.symmetry_.radialOn() ? double(app_.symmetry_.radial) : 0.0;
@@ -2039,23 +2071,26 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "camera_moving") return app_.cameraMoving() ? 1.0 : 0.0;
     // The side view the axis gizmo names under it (0-5: +X +Y +Z -X -Y -Z, as axis_click), -1 between views.
     if (name == "axis_view") return double(axisGizmoAligned(app_.axisGizmoLayout()));
-    // The model's projected bounding box against the free area framing fits it into (App::freeCanvasArea: the canvas
+    // The shown model's projected vertices against the free area framing fits it into (App::freeCanvasArea: the canvas
     // less the open Library and the Sculpt Timeline strip), px: >= 0 when it clears the band above (below) it.
     if (name == "model_top_clear" || name == "model_bottom_clear") {
         const auto c = app_.canvasRect();
         const glm::vec4 area = app_.freeCanvasArea();
-        const AABB b = app_.sceneBounds();
-        if (!b.valid()) return -1e9;
         const glm::mat4 vp = app_.camera_.projection() * app_.camera_.view();
         float top = 1e9f, bottom = -1e9f;
-        for (int k = 0; k < 8; ++k) {
-            const glm::vec3 p((k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y, (k & 4) ? b.max.z : b.min.z);
-            const glm::vec4 h = vp * glm::vec4(p, 1.0f);
-            if (h.w <= 0.0f) return -1e9;
-            const float y = c.y + (1.0f - h.y / h.w) * 0.5f * c.h;
+        auto at = [&](float ndcY) {
+            const float y = c.y + (1.0f - ndcY) * 0.5f * c.h;
             top = std::min(top, y);
             bottom = std::max(bottom, y);
-        }
+        };
+        if (!forShownProjected(doc, vp, [&](float, float y) { at(y); })) return -1e9; // (the shown geometry; Frame fits that)
+        if (const AABB b = app_.doc_.splats.empty() ? AABB() : app_.doc_.splats.bounds(0.9f); b.valid()) // (and any splats)
+            for (int k = 0; k < 8; ++k) {
+                const glm::vec4 h = vp * glm::vec4((k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y, (k & 4) ? b.max.z : b.min.z, 1.0f);
+                if (h.w <= 0.0f) return -1e9;
+                at(h.y / h.w);
+            }
+        if (top > bottom) return -1e9;
         return name == "model_top_clear" ? double(top - (c.y + area.y * c.h)) : double(c.y + area.w * c.h - bottom);
     }
     // How much of the free area the shown geometry's projected outline leaves empty on its limiting axis, in percent (the
@@ -2519,6 +2554,23 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "cursor_ring") return app_.ringShown_ ? 1.0 : 0.0;
     if (name == "hide_ring_while_stroking") return app_.uiPrefs_.hideRingWhileStroking ? 1.0 : 0.0;
     if (name == "cursor_follows_surface") return app_.uiPrefs_.cursorFollowsSurface ? 1.0 : 0.0;
+    if (name == "shown_fill" || name == "shown_inside") {
+        // Frame (F): what the view's free area (the canvas less its bands) holds of the SHOWN geometry (visible Parts, triangles
+        // not hidden): shown_fill = the larger of its width and height as a share of the area's (about 0.93 right after F);
+        // shown_inside = 1 when every shown vertex is inside the area.
+        const glm::vec4 area = app_.freeCanvasArea();
+        glm::vec2 lo(1e30f), hi(-1e30f);
+        bool inside = true, any = false;
+        const float x0 = area.x * 2.0f - 1.0f, x1 = area.z * 2.0f - 1.0f; // (NDC: y is up)
+        const float y0 = 1.0f - area.w * 2.0f, y1 = 1.0f - area.y * 2.0f;
+        inside = forShownProjected(doc, app_.camera_.projection() * app_.camera_.view(), [&](float x, float y) {
+            lo = glm::min(lo, glm::vec2(x, y)), hi = glm::max(hi, glm::vec2(x, y)), any = true;
+            if (x < x0 - 1e-4f || x > x1 + 1e-4f || y < y0 - 1e-4f || y > y1 + 1e-4f) inside = false;
+        }) && inside;
+        if (!any) return 0.0;
+        if (name == "shown_inside") return inside ? 1.0 : 0.0;
+        return std::max(double((hi.x - lo.x) / std::max(x1 - x0, 1e-6f)), double((hi.y - lo.y) / std::max(y1 - y0, 1e-6f)));
+    }
     if (name == "camera_yaw") return glm::degrees(app_.camera_.yaw);
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;
@@ -4248,12 +4300,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (w[1] == "insert") action = App::FileAction::InsertMesh;
         else if (w[1] == "insert_set") action = App::FileAction::InsertSet;
         else if (w[1] == "append") action = App::FileAction::AppendPart;
+        else if (w[1] == "watch_usd") action = App::FileAction::WatchUsd;
         else {
-            error = "'choose_file' takes insert, insert_set or append";
+            error = "'choose_file' takes insert, insert_set, append or watch_usd";
             return false;
         }
         auto file = std::filesystem::path(std::u8string(w[2].begin(), w[2].end()));
-        if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
+        if (action == App::FileAction::WatchUsd) file = std::filesystem::absolute(file); // (relative to the working directory, as copy's destination: the file is staged there)
+        else if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
         const auto u8 = file.lexically_normal().u8string();
         run([this, action, path = std::string(u8.begin(), u8.end())] { app_.queueFile(action, path); });
         break;

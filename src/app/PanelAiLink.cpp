@@ -497,13 +497,17 @@ bool App::aiApplyView(const Args& args, std::string& error) {
     return true;
 }
 
-bool App::aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error) {
+bool App::aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error, const RenderSettings* as) {
     img.width = width;
     img.height = height;
     RenderSettings settings = renderSettings_;
     settings.dimInactive = false;
     settings.showMask = true; // (the agent sees the mask it painted)
     settings.resolutionScale = 1.0f;
+    if (as) {
+        settings = *as;
+        settings.resolutionScale = 1.0f;
+    }
     constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
     GLint fbo = 0, viewport[4] = {};
     gl::GetIntegerv(kFramebufferBinding, &fbo);

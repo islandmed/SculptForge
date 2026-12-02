@@ -201,6 +201,50 @@ void App::registerReferenceActions() {
         a.enabled = [selected] { return selected() != nullptr; };
         actions_.add(a);
     }
+
+    constexpr const char* kFrozenWhere = "View > Frozen views";
+    a = {};
+    a.id = "view.stamp";
+    a.label = "Stamp view";
+    a.icon = ICON_LC_CAMERA;
+    a.palette = kFrozenWhere;
+    a.description = "Freeze the current view as a flat picture down the edge of the canvas. Turn the model and stamp "
+                    "again to compare angles side by side. At most four: the oldest goes. Pictures only, no extra "
+                    "mesh memory; they are not saved with the project.";
+    a.run = [this] { stampView(); };
+    actions_.add(a);
+
+    a = {};
+    a.id = "view.stamp_clear";
+    a.label = "Clear all";
+    a.icon = ICON_LC_TRASH_2;
+    a.palette = kFrozenWhere;
+    a.description = "Take every frozen view off the canvas.";
+    a.run = [this] {
+        viewStamps_.clear();
+        status_ = "Frozen views cleared";
+    };
+    a.enabled = [this] { return !viewStamps_.empty(); };
+    actions_.add(a);
+}
+
+void App::stampView() {
+    const CanvasRect c = canvasRect();
+    const float aspect = c.h > 1.0f ? c.w / c.h : 1.0f;
+    const int w = aspect >= 1.0f ? kViewStampSide : std::max(1, int(std::lround(kViewStampSide * aspect)));
+    const int h = aspect >= 1.0f ? std::max(1, int(std::lround(kViewStampSide / aspect))) : kViewStampSide;
+    Camera cam = camera_;
+    cam.aspect = float(w) / float(h);
+    Image img;
+    std::string err;
+    if (!aiRenderView(cam, w, h, img, err, &renderSettings_)) { // (the mask and dimming as the screen has them)
+        status_ = "Can't freeze the view: " + err;
+        return;
+    }
+    for (size_t i = 3; i < img.rgba.size(); i += 4) img.rgba[i] = 255; // (a render's alpha is not the picture's)
+    addViewStamp(viewStamps_, std::move(img));
+    status_ = "Frozen view " + std::to_string(viewStamps_.size()) + " of " + std::to_string(kMaxViewStamps) +
+              ": turn and stamp again to compare";
 }
 
 bool App::referenceCorners(const ReferenceImage& r, std::array<glm::vec2, 4>& out) const {
@@ -469,12 +513,36 @@ void App::drawReferencesSection() {
                  kWhere);
 }
 
+// View palette: the Frozen views section.
+void App::drawFrozenViewsSection() {
+    tray::GroupLabel(*this, "Frozen views");
+    const float w2 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    ui::ActionButton(*this, "view.stamp", ImVec2(w2, 0), ui::Look::IconLabel);
+    ImGui::SameLine();
+    ui::ActionButton(*this, "view.stamp_clear", ImVec2(-1, 0), ui::Look::IconLabel);
+    ImGui::PushTextWrapPos(0.0f);
+    if (viewStamps_.empty()) {
+        ImGui::TextDisabled("%s", tr("Freeze this view as a picture beside the model, turn, and freeze another to compare angles."));
+    } else {
+        ImGui::TextDisabled(tr("%d of %d frozen, %.1f MB of pictures"), int(viewStamps_.size()), kMaxViewStamps,
+                            double(referenceGpuBytes(viewStamps_)) / double(1 << 20));
+    }
+    ImGui::PopTextWrapPos();
+}
+
 bool App::referenceUiValue(const std::string& name, double& out) {
     const ReferenceImage* r = refUi_.selected >= 0 && refUi_.selected < int(doc_.references.size())
                                   ? &doc_.references[size_t(refUi_.selected)]
                                   : nullptr;
     auto x1000 = [](float v) { return std::round(double(v) * 1000.0); };
-    if (name == "reference_count") out = double(doc_.references.size());
+    if (name == "stamp_count") out = double(viewStamps_.size());
+    else if (name == "stamp_max") out = double(kMaxViewStamps);
+    else if (name == "stamp_gpu_kb") out = std::round(double(referenceGpuBytes(viewStamps_)) / 1024.0);
+    else if (name == "stamp_bottom") { // the lowest stamp's bottom edge, x1000 of the canvas height
+        out = -1.0;
+        if (!viewStamps_.empty()) out = std::round(1000.0 * (viewStamps_.back().center.y + 0.5f * viewStamps_.back().height));
+    }
+    else if (name == "reference_count") out = double(doc_.references.size());
     else if (name == "reference_selected") out = refUi_.selected;
     else if (name == "reference_adjust") out = refUi_.adjust ? 1.0 : 0.0;
     else if (name == "reference_gpu_kb") out = std::round(double(referenceGpuBytes(doc_.references)) / 1024.0);

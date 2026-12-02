@@ -158,6 +158,21 @@ These keys take Blender's place while they're on: <kbd>F</kbd> no longer sets th
 <kbd>B</kbd> no longer draws a box mask, <kbd>Ctrl</kbd>+drag no longer inverts the brush (that's <kbd>Alt</kbd>),
 and <kbd>Space</kbd> no longer plays the animation in Sculpt Mode.
 
+## Divide levels and Multires
+
+A Part with Divide levels (**Tool > Geometry > Divide**) goes to Blender as its base mesh with a **Multires** modifier of
+the same number of levels, and the modifier carries the shape of the top level. A Multires modifier in Blender goes the
+other way: SculptForge gets its base mesh and Divide levels. Sculpt at any level on either side, send again, and the
+detail comes along.
+
+Blender keeps one displacement field at its top level and shows the lower levels by sampling it, so the **top level is
+carried exactly** and the lower levels look the way Blender (or SculptForge) works them out from it; they are not copies of
+the other program's lower levels. Both programs subdivide with Catmull-Clark, but they number the new vertices
+differently, so the add-on and SculptForge pair them by position and use the result only when the two subdivisions then
+have the same faces; if they don't (n-gons in the base, creases, flat levels) the object arrives as the base mesh or the
+level you're on, and the status line says why. Needs a Multires modifier that is shown in the viewport, an object without
+shape keys, and **Modifiers: Keep live**.
+
 ## Vector displacement maps
 
 SculptForge's VDM brushes and Blender's use the same maps (see
@@ -234,7 +249,10 @@ SculptForge with `--blender` loads what Blender last sent.
 - **Linked duplicates** (objects sharing one mesh) all show the last one received.
 - **Shape keys**: the Basis and the keys named like SculptForge's layers are updated; other keys keep their shapes (a key you
   add in Blender goes to SculptForge as a layer the next time you send).
-- **Subdivision levels** don't go to Blender: it receives the level you're on (like Bridge files).
+- **Subdivision levels** go to Blender as a **Multires** modifier with as many levels as Divide made, and a Multires
+  modifier's levels come back as Divide levels (see [Divide levels and Multires](#divide-levels-and-multires)). A Part
+  whose levels can't go that way (Loop or flat levels, sculpt layers, a top level over 4 million triangles) sends the
+  level you're on, and the status line says why.
 - **Sculpt layers and shape keys** go both ways. A layer arrives in Blender as a **shape key** (Basis plus one key per
   layer, with its name and weight), so the 52 [facial shapes](facial-shapes.md) keep their ARKit names. A shape key
   sent from Blender arrives in SculptForge as a [sculpt layer](layers.md) with its name and value, in the same order;

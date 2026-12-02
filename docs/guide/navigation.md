@@ -309,10 +309,11 @@ reports no vendor id (seen over Bluetooth) when its name says SpaceMouse or Spac
 
 ## Framing
 
-**Frame** (<kbd>F</kbd>) points the camera at the centre of the scene and moves it back until everything fits:
-every visible Part, plus the Gaussian splats when they are shown. SculptForge frames the scene for you when
-you open a file or start from a new primitive. Use it after panning far away, or when a model comes in at an
-unusual scale.
+**Frame** (<kbd>F</kbd>) points the camera at the centre of what is shown and moves it back until all of it fits,
+with a small border: every visible Part, plus the Gaussian splats when they are shown. Only what you can see counts:
+a hidden Part, a **Solo**ed Part's neighbours, and areas hidden with **Isolate** or the hide gestures are left out,
+so an isolated region fills the view by itself. SculptForge frames the scene for you when you open a file or start
+from a new primitive. Use it after panning far away, or when a model comes in at an unusual scale.
 
 ## Saved views
 

@@ -455,6 +455,10 @@ void App::drawPalette_Brush() {
             }
         }
     }
+    if (subpalette("brush.auto_masking", "Auto-masking")) {
+        tray::Section section;
+        drawAutoMaskSection(); // PanelAutoMask.cpp
+    }
     if (subpalette("brush.cloth_options", "Cloth")) {
         tray::Section section;
         drawClothSection(); // PanelCloth.cpp
@@ -704,6 +708,9 @@ void App::drawPalette_File() {
     drawExportSizeLine();
     drawExportActiveOnly();
     menuAction(*this, "file.import");
+    if (newerMenuRows() || usdWatch_.active()) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+        menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    }
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
     menuAction(*this, "file.export_glb");
@@ -939,6 +946,7 @@ void App::drawPalette_Render() {
     drawViewsSection();
     drawSplitViewSection(); // View > Split view (SplitView.cpp)
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
+    drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
     actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)

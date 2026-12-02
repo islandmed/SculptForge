@@ -1,0 +1,45 @@
+# Freeze Levels (queue row "Freeze subdivision"): the levels prompt's Freeze Levels and Proceed freezes the levels and runs the
+# tool on the level shown; the palette says the levels are frozen; Unfreeze Levels adds levels to the new base and puts the
+# detail back. Each is one undo step. The buttons work on their own too.
+run new_sphere subdivisions=1
+run part_append type=cube name=Box
+run part_delete index=0
+orbit 140 -70
+key f
+click "Geometry##tool.geometry"
+click "Geometry/Rebuild Lower Levels"
+click "Geometry/Rebuild Lower Levels"
+expect_value sdiv_levels == 3
+
+# The prompt says what each button does.
+click "Geometry/Decimate"
+expect "Levels/Freeze Levels and Proceed"
+expect "Levels/Proceed##remesh_levels"
+expect_text "With Freeze Levels and Proceed, the detail is kept"
+expect_text "With Proceed, Decimate works on the level shown"
+shot prompt-freeze
+click "Levels/Freeze Levels and Proceed"
+expect_value sdiv_levels == 0
+expect_text "3 levels frozen (detail kept)"
+shot frozen
+key ctrl+z
+expect_value sdiv_levels == 0
+expect_text "3 levels frozen"
+
+# Unfreeze Levels: levels again, and undo freezes them again.
+click "Geometry/Unfreeze Levels"
+expect_value sdiv_levels >= 2
+expect_no_text "No subdivision levels"
+shot unfrozen
+key ctrl+z
+expect_value sdiv_levels == 0
+expect_text "3 levels frozen"
+key ctrl+z
+expect_value sdiv_levels == 3
+
+# The button on its own.
+click "Geometry/Freeze Levels"
+expect_value sdiv_levels == 0
+expect_text "3 levels frozen"
+click "Geometry/Unfreeze Levels"
+expect_value sdiv_levels >= 2

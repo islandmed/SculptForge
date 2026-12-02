@@ -139,6 +139,22 @@ inline vec3 positionRound(const vec3& o, const vec3& q, const vec3& n, const vec
 
 using qr::WorkMesh;
 
+// True when a quad's edge is far longer than the piece's usual one: a layout that tore across a seam or a pole.
+bool hasTornQuads(const qr::QuadMesh& m) {
+    if (m.quads.size() < 64) return false;
+    std::vector<float> len;
+    len.reserve(m.quads.size() * 2);
+    float longest = 0.0f;
+    for (const glm::uvec4& q : m.quads)
+        for (int k = 0; k < 4; ++k) {
+            const float l = glm::length(m.P[q[k]] - m.P[q[(k + 1) % 4]]);
+            len.push_back(l);
+            longest = std::max(longest, l);
+        }
+    std::nth_element(len.begin(), len.begin() + std::ptrdiff_t(len.size() / 2), len.end());
+    return longest > 30.0f * len[len.size() / 2];
+}
+
 // Keeps the side of the plane (axis coordinate >= 0), splitting the triangles that cross it.
 WorkMesh cutAtPlane(const WorkMesh& in, int axis, float eps) {
     WorkMesh out;
@@ -2328,7 +2344,16 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             }
             st.attempts += fr.attempts;
             st.singularities += fr.singularities;
-            if (ok && !fr.mesh.quads.empty()) {
+            // A layout that tore (0.15.1: the quad sphere with X symmetry left quads 33x the usual edge across the seam, and
+            // seam vertices pulled inside) is handed to the legacy method below instead of being kept.
+            bool torn = false;
+            if (ok && axis >= 0 && !fr.mesh.quads.empty()) { // (symmetric runs only: that is where it tore)
+                torn = hasTornQuads(fr.mesh);
+            }
+            if (torn) {
+                ++st.fallbackPieces;
+                if (timing) std::fprintf(stderr, "  piece %zu: Quad Remesh 2 left stretched quads, trying legacy\n", i);
+            } else if (ok && !fr.mesh.quads.empty()) {
                 r.mesh = std::move(fr.mesh);
                 r.seam = std::move(fr.seam);
                 doneByV2 = true;

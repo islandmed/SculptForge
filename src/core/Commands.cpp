@@ -33,6 +33,7 @@
 #include "core/PolyMode.h"
 #include "core/PolyOps.h"
 #include "core/Micro.h"
+#include "core/Noise.h"
 #include "core/FigurePose.h"
 #include "core/UndoBatch.h"
 #include "core/MeshTransform.h"
@@ -812,6 +813,7 @@ CommandRegistry::CommandRegistry() {
     registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
     registerDrapeCommands(*this);        // cloth_drape (Drape.cpp)
     registerDeformCommands(*this);       // deform_polish, deform_relax, deform_smooth, deform_balloon (Deform.cpp)
+    registerNoiseCommands(*this);        // noise_apply (Noise.cpp; mask_by_noise is with the mask commands)
 
     add({"stroke",
          "Apply a brush along a path on the active Part, like dragging the cursor in the viewport (one undo "

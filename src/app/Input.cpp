@@ -707,7 +707,7 @@ void App::frameKeyPress() {
     framePresses_ = tight ? 2 : twice ? 0 : 1;
     lastFrameNs_ = now;
     if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) {
-        if (!tight || !frameSilhouette()) frameView(sceneBounds());
+        if (!tight || !frameSilhouette()) frameShown(-1, tight);
     } else {
         frameActivePart(tight);
     }
@@ -719,7 +719,7 @@ void App::frameKeyPress() {
 void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
     const bool fitted = tight && b.valid() && frameSilhouette(doc_.activePart);
-    if (!fitted) frameView(b.valid() ? b : sceneBounds());
+    if (!fitted) frameShown(b.valid() ? doc_.activePart : -1, tight);
     noteViewInsideAnotherPart();
 }
 
@@ -1306,6 +1306,10 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
         // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
         drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
+        // The symmetry switches (a member's request: X is turned off often): the toolbar buttons' own actions, so the
+        // state, the undo and the key hints are the same everywhere.
+        ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"},
+                      4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x);
         ImGui::EndGroup();
         ImGui::SameLine(0.0f, 8.0f * s);
         ImGui::BeginGroup();
@@ -1340,8 +1344,6 @@ void App::drawQuickMenu() {
         ui::Segmented(*this, {"draw.sculpt", "draw.paint"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);
         ImGui::SameLine();
         ui::ActionButton(*this, "draw.rgb");
-        ImGui::SameLine();
-        ui::ActionButton(*this, "transform.symmetry_x");
         // Remesh and Remove Hidden one right click away (a member request, in both layouts): Quick Remesh
         // (the Voxel Remesh at Tool > Remesh's Resolution, in the background), Quad Remesh and Remove Hidden. One row, no rings.
         const float third = (width - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f; // (the rows above)
