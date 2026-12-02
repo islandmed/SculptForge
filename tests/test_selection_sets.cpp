@@ -812,3 +812,33 @@ TEST(selection_sets_invariant_every_set_fits_after_any_topology_change) {
         }
     }
 }
+
+// The Morph panel's stored shape is a set like the others (the "Morph Target" set): Decimate clears it and the target
+// pointer, a project never holds it for a mesh it doesn't fit, and a stale one in a file is dropped on load.
+TEST(selection_sets_invariant_morph_target_follows_the_mesh) {
+    Document d = makeDoc(makeIcosphere(5));
+    CHECK(run(d, "morph_store").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    const std::string big = tempPath("sf_stale_morph_big.sfproj"), small = tempPath("sf_stale_morph_small.sfproj");
+    std::string err;
+    CHECK(saveProject(big, d, err));
+    CHECK(run(d, "decimate", {{"triangles", 200.0}}).ok);
+    CHECK(!d.mesh.selectionSets); // the target and its shape are gone together
+    CHECK(saveProject(small, d, err));
+    CHECK(std::filesystem::file_size(small) * 4 < std::filesystem::file_size(big)); // (200 triangles and no 10k-vertex shape)
+    Document back;
+    CHECK(loadProject(small, back, err));
+    CHECK(!back.mesh.selectionSets);
+    // The Morph panel's stored shape of a mesh that then changed under it (a list put back by hand): not saved either.
+    d.mesh.selectionSets = std::make_shared<SelectionSetList>(*[&] {
+        Document o = makeDoc(makeIcosphere(5));
+        run(o, "morph_store");
+        return o.mesh.selectionSets;
+    }());
+    CHECK(saveProject(small, d, err));
+    Document again;
+    CHECK(loadProject(small, again, err));
+    CHECK(!again.mesh.selectionSets);
+    std::filesystem::remove(big);
+    std::filesystem::remove(small);
+}
