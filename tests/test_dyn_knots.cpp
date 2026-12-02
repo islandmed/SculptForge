@@ -109,7 +109,7 @@ const char* invalidMsg(const Mesh& m) {
 } // namespace
 
 // A fine brush leaves a dense patch; coarse strokes over it dissolve it.
-TEST(dyn_knots_a_coarse_stroke_collapses_what_a_fine_one_left) {
+TEST(dyn_knots_invariant_a_coarse_stroke_collapses_what_a_fine_one_left) {
     for (BrushType type : {BrushType::Standard, BrushType::Smooth, BrushType::Clay}) {
         Document d = makeDoc(makeIcosphere(4, 1.0f));
         d.sculptor.dyntopo.enabled = true;
@@ -128,7 +128,7 @@ TEST(dyn_knots_a_coarse_stroke_collapses_what_a_fine_one_left) {
 
 // Random fine strokes of every kind (Crease, Pinch and Move leave the irregular, clustered triangles), then coarse ones over them:
 // the knot is gone and no vertex of it is a hub. SF_KNOT_SEEDS=N: more seeds, printed (SF_KNOT_SAME=1: the fine brush again instead).
-TEST(dyn_knots_random_fine_sessions_clear_under_coarse_strokes) {
+TEST(dyn_knots_invariant_random_fine_sessions_clear_under_coarse_strokes) {
     const char* e = std::getenv("SF_KNOT_SEEDS");
     const BrushType fine[] = {BrushType::Clay, BrushType::Crease, BrushType::Pinch, BrushType::Inflate, BrushType::Standard, BrushType::Move, BrushType::SharpCrease};
     const BrushType coarse[] = {BrushType::Standard, BrushType::Smooth};
@@ -161,7 +161,7 @@ TEST(dyn_knots_random_fine_sessions_clear_under_coarse_strokes) {
 
 // A knot of vertices that are each at 11 or 12 triangles (two joined would make 18-20: past kMaxValence, inside kMaxCollapseValence) with
 // tiny triangles: a stroke under a coarser brush takes it apart.
-TEST(dyn_knots_a_knot_of_mid_valence_vertices_comes_apart) {
+TEST(dyn_knots_invariant_a_knot_of_mid_valence_vertices_comes_apart) {
     if (const char* off = std::getenv("SF_DYN_GUARDS_OFF")) DynamicTopology::disableGuardsForTests(off); // (dev: A/B a guard)
     struct Reset {
         ~Reset() { DynamicTopology::disableGuardsForTests(""); }
