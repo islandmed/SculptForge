@@ -2620,7 +2620,10 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
-    void frameView(const AABB& box); // camera_.frame into freeCanvasArea()
+    void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
+    // F: the sphere round what is shown (hidden Parts and hidden triangles left out: Solo, Isolate, hide by mask or lasso) of
+    // Part `part`, or of the whole scene with part < 0, fitted into freeCanvasArea() with a 7% border (tight: half of it).
+    void frameShown(int part = -1, bool tight = false);
     void forEachShownPoint(int part, const std::function<void(const glm::vec3&)>& fn) const;
     bool frameSilhouette(int part = -1); // the second F: the shown geometry's projected outline fills the free area
     ShellGeometry shellGeometry() const; // every shell region for the current window (console rect, trays...)

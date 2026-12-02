@@ -1219,7 +1219,9 @@ glm::vec4 App::freeCanvasArea() const {
     return glm::vec4(0.0f, (top - c.y) / c.h, 1.0f, (bottom - c.y) / c.h);
 }
 
-void App::frameView(const AABB& box) { camera_.frame(box, freeCanvasArea(), 1.1f); }
+void App::frameView(const AABB& box, bool tight) {
+    camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+}
 
 // Every point the view shows, in world space: the corners of each shown Part's triangles that are not hidden (its array's
 // copies too), and a box round the splats. `part` >= 0: that Part alone.
@@ -1254,6 +1256,27 @@ bool App::frameSilhouette(int part) {
     Camera::SilhouetteFit fit(camera_, freeCanvasArea());
     forEachShownPoint(part, [&fit](const glm::vec3& p) { fit.add(p); });
     return fit.apply(camera_);
+}
+
+void App::frameShown(int part, bool tight) {
+    glm::vec3 centre;
+    float radius;
+    doc_.shownSphere(part, centre, radius);
+    if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) { // the splats' main body too
+        const AABB s = doc_.splats.bounds(0.9f);
+        if (s.valid()) {
+            if (radius < 0.0f) centre = s.center(), radius = 0.0f;
+            for (int c = 0; c < 8; ++c)
+                radius = std::max(radius, glm::length(glm::vec3(c & 1 ? s.max.x : s.min.x, c & 2 ? s.max.y : s.min.y,
+                                                                c & 4 ? s.max.z : s.min.z) - centre));
+        }
+    }
+    if (radius < 0.0f) { // nothing shown (everything hidden): the old fit, so F still goes somewhere
+        frameView(part < 0 ? sceneBounds() : doc_.partBounds(part), tight);
+        return;
+    }
+    camera_.frameSphere(centre, radius, freeCanvasArea(),
+                         tight ? Camera::kTightShownMargin : Camera::kShownMargin);
 }
 
 void App::canvasRay(float x, float y, glm::vec3& origin, glm::vec3& dir) const {

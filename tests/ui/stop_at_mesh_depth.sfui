@@ -7,6 +7,7 @@ wait 0.3
 run new_sphere subdivisions=6
 camera 0 0
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 zoom 1.6
 run brush_use name="Crease Line"
 brush_size 150

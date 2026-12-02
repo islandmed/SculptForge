@@ -707,7 +707,7 @@ void App::frameKeyPress() {
     framePresses_ = tight ? 2 : twice ? 0 : 1;
     lastFrameNs_ = now;
     if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) {
-        if (!tight || !frameSilhouette()) frameView(sceneBounds());
+        if (!tight || !frameSilhouette()) frameShown(-1, tight);
     } else {
         frameActivePart(tight);
     }
@@ -719,7 +719,7 @@ void App::frameKeyPress() {
 void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
     const bool fitted = tight && b.valid() && frameSilhouette(doc_.activePart);
-    if (!fitted) frameView(b.valid() ? b : sceneBounds());
+    if (!fitted) frameShown(b.valid() ? doc_.activePart : -1, tight);
     noteViewInsideAnotherPart();
 }
 

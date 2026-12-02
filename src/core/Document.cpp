@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <new>
@@ -326,6 +327,54 @@ AABB Document::partBounds(int i) const {
         b.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
                                          c & 4 ? local.max.z : local.min.z, 1.0f)));
     return b;
+}
+
+// Every vertex that a shown triangle uses, in the scene (the Part's transform applied).
+template <class F> static void forShownVertices(const Mesh& m, const Part& part, F&& f) {
+    const bool moved = part.moved();
+    const glm::mat4& t = part.transform;
+    auto at = [&](const glm::vec3& p) { f(moved ? glm::vec3(t * glm::vec4(p, 1.0f)) : p); };
+    if (!m.hasHidden()) {
+        for (const glm::vec3& p : m.positions) at(p);
+        return;
+    }
+    std::vector<uint8_t> seen(m.positions.size(), 0);
+    for (size_t k = 0; k < m.triangles.size(); ++k) {
+        if (m.triangleHidden(uint32_t(k))) continue;
+        for (int c = 0; c < 3; ++c) {
+            const uint32_t v = m.triangles[k][c];
+            if (!seen[v]) seen[v] = 1, at(m.positions[v]);
+        }
+    }
+}
+
+void Document::shownSphere(int only, glm::vec3& centre, float& radius) const {
+    AABB box;
+    auto parts_ = [&](auto&& f) {
+        for (int i = 0; i < partCount(); ++i)
+            if (only < 0 ? parts[size_t(i)].visible : i == only) forShownVertices(partMesh(i), parts[size_t(i)], f);
+    };
+    parts_([&](const glm::vec3& p) { box.expand(p); });
+    centre = glm::vec3(0.0f);
+    radius = -1.0f;
+    if (!box.valid()) return;
+    // The box's middle is the centre of a ball that holds every point, but a lopsided shape (half a head) needs a smaller one
+    // off-centre: the centre steps toward the farthest point a few times (Badoiu-Clarkson, step 1/(k+1)); the radius is
+    // always the true farthest distance, so nothing is ever outside, and the best of the passes is kept.
+    centre = box.center();
+    radius = -1.0f;
+    glm::vec3 c = centre;
+    for (int k = 1; k <= 6; ++k) {
+        float r2 = 0.0f;
+        glm::vec3 far = c;
+        parts_([&](const glm::vec3& p) {
+            const glm::vec3 d = p - c;
+            const float d2 = glm::dot(d, d);
+            if (d2 > r2) r2 = d2, far = p;
+        });
+        if (radius < 0.0f || std::sqrt(r2) < radius) centre = c, radius = std::sqrt(r2);
+        c += (far - c) / float(k + 1);
+    }
 }
 
 std::string Document::buriedPartNote(uint32_t* otherId) const {
