@@ -70,6 +70,12 @@ def file_time(path):
         return 0
 
 
+def plain_file_name(name):
+    """True for a plain file name in the same folder (SculptForge's plainFileName: no separators, no drive, no '..')."""
+    return (isinstance(name, str) and bool(name) and os.path.basename(name) == name and name not in (".", "..")
+            and "/" not in name and "\\" not in name and ":" not in name and "\0" not in name)
+
+
 def read_manifest(folder):
     """The manifest in `folder` as a dict, or None when there is none. Raises ValueError when it is bad."""
     try:
@@ -84,9 +90,16 @@ def read_manifest(folder):
     if data.get("version", 1) > VERSION:
         raise ValueError("The manifest is from a newer SculptForge; update the add-on")
     for obj in data.get("objects", []) + data.get("splats", []):
-        name = obj.get("file", "")
-        if not name or os.path.basename(name) != name or name in (".", ".."):
-            raise ValueError("The manifest names a bad file: %r" % name)
+        names = [obj.get("file", "")]
+        names += [obj.get(k) for k in ("shapes",) if obj.get(k)]
+        multires = obj.get("multires")
+        if multires:
+            if not isinstance(multires, dict):
+                raise ValueError("The manifest has a bad multires entry")
+            names += [multires.get("top", ""), multires.get("pure", "")]
+        for name in names:
+            if not plain_file_name(name):
+                raise ValueError("The manifest names a bad file: %r" % (name,))
     return data
 
 
@@ -243,6 +256,80 @@ def corner_map(sent_faces, received_faces):
     k = np.where(np.asarray(sent_faces)[:, 3] != NO_INDEX, 4, 3)
     s = np.arange(4)[None, :]
     return np.where(s < k[:, None], (s - rs[:, None] + rr[:, None]) % k[:, None], 3)
+
+
+# --------------------------------------------------------------------------------------------------
+# Divide levels <-> Multires (docs/blender.md): SculptForge sends the base mesh, the number of levels, the top level
+# and the same level without detail ("pure", the base subdivided smoothly). Blender numbers the vertices of a
+# subdivided mesh its own way, so each of SculptForge's vertices goes to the vertex of Blender's pure level nearest
+# to it, and the pairing is used only when the two levels' faces then agree.
+# --------------------------------------------------------------------------------------------------
+
+
+def nearest_vertices(a, b):
+    """For each point of `a` the nearest point of `b`: (index, distance). Plain numpy, for small meshes (the add-on
+    passes a KD tree)."""
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    index = np.empty(len(a), dtype=np.int64)
+    dist = np.empty(len(a))
+    bb = (b * b).sum(axis=1)
+    for s in range(0, len(a), 512):
+        chunk = a[s:s + 512]
+        d = (chunk * chunk).sum(axis=1)[:, None] - 2.0 * chunk @ b.T + bb[None, :]
+        index[s:s + 512] = d.argmin(axis=1)
+        dist[s:s + 512] = np.sqrt(np.maximum(d.min(axis=1), 0.0))
+    return index, dist
+
+
+def mean_edge_length(co, faces):
+    """The mean length of the first edge of (up to 100000 of) the faces."""
+    f = np.asarray(faces, dtype=np.int64)[:100000]
+    return float(np.linalg.norm(co[f[:, 0]] - co[f[:, 1]], axis=1).mean()) if len(f) else 0.0
+
+
+def _face_rows(faces):
+    f = np.sort(np.asarray(faces, dtype=np.int64), axis=1)  # NO_INDEX sorts last
+    return f[np.lexsort(f.T[::-1])]
+
+
+def multires_pairing(mine, my_faces, theirs, their_faces, nearest=nearest_vertices):
+    """`mine` (SculptForge's pure level, its order) -> `theirs` (Blender's, its order): the index in `theirs` of each
+    vertex of `mine`. ValueError (saying why) when the levels cannot be paired."""
+    mine, theirs = np.asarray(mine, dtype=np.float64), np.asarray(theirs, dtype=np.float64)
+    if len(mine) != len(theirs) or len(mine) == 0:
+        raise ValueError("the levels have different numbers of vertices (%d and %d)" % (len(mine), len(theirs)))
+    if len(my_faces) != len(their_faces):
+        raise ValueError("the levels have different numbers of faces (%d and %d)" % (len(my_faces), len(their_faces)))
+    cell = mean_edge_length(theirs, their_faces)
+    if not cell > 1e-12:
+        raise ValueError("the level has no usable size")
+    pair, dist = nearest(mine, theirs)
+    pair = np.asarray(pair, dtype=np.int64)
+    if np.asarray(dist).max() > cell:
+        raise ValueError("a vertex has no counterpart nearby")
+    if len(np.unique(pair)) != len(pair):
+        raise ValueError("two vertices share a counterpart")
+    f = np.asarray(my_faces, dtype=np.int64)
+    mapped = np.where(f == NO_INDEX, NO_INDEX, pair[np.minimum(f, len(pair) - 1)])
+    if not np.array_equal(_face_rows(mapped), _face_rows(their_faces)):
+        raise ValueError("the two subdivisions do not have the same faces")
+    return pair
+
+
+MULTIRES_MAX_FACES = 4000000  # SculptForge's cap on a carried top level (kBlenderMultiresMaxTriangles)
+
+
+def multires_too_big(base_faces, levels):
+    """True when `levels` Catmull-Clark levels of `base_faces` polygons would pass MULTIRES_MAX_FACES (each level
+    makes four times the faces), checked before anything is subdivided."""
+    return levels < 1 or levels > 16 or int(base_faces) * 4 ** int(levels) > MULTIRES_MAX_FACES
+
+
+def multires_target(top, pair):
+    """SculptForge's top level `top` (its order) in Blender's order: row pair[i] is top[i]."""
+    out = np.empty_like(np.asarray(top, dtype=np.float64))
+    out[pair] = top
+    return out
 
 
 # --------------------------------------------------------------------------------------------------
