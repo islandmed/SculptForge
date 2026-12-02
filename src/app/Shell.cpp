@@ -847,6 +847,23 @@ void App::registerShellActions() {
                  this, window_, filters, 2, nullptr, false);
          },
          nullptr, nullptr});
+    add({"file.watch_usd", "Watch USD file...", nullptr,
+         "Open a USD file as Parts and reload them each time the file is saved again (a scene another program keeps saving, a script's "
+         "output). A Part you changed here asks first. Local files only.",
+         "File", "", "",
+         [this] {
+             static const SDL_DialogFileFilter filters[] = {{"USD files", "usda;usd;usdz"}, {"All files", "*"}};
+             sf::dialogs::openFile(
+                 [](void* user, const char* const* files, int) {
+                     wakeMainLoop();
+                     if (files && files[0]) static_cast<App*>(user)->queueFile(FileAction::WatchUsd, files[0]);
+                 },
+                 this, window_, filters, 2, nullptr, false);
+         },
+         nullptr, [this] { return !usdWatch_.active(); }});
+    add({"file.stop_watch_usd", "Stop watching USD file", nullptr,
+         "Leave the watched USD file's Parts as they are: they no longer reload when it is saved.", "File", "", "",
+         [this] { stopUsdWatch(); }, nullptr, [this] { return usdWatch_.active(); }});
     add({"file.export_obj", "Export OBJ...", nullptr, "Save the visible Parts as Wavefront OBJ.", "File", "", "",
          [this] { saveFileDialog(FileAction::SaveObj); }, nullptr, nullptr});
     add({"file.export_lods", "Export LOD Chain...", nullptr, "One GLB per level of detail.", "File", "", "",

@@ -704,6 +704,9 @@ void App::drawPalette_File() {
     drawExportSizeLine();
     drawExportActiveOnly();
     menuAction(*this, "file.import");
+    if (newerMenuRows() || usdWatch_.active()) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+        menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    }
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
     menuAction(*this, "file.export_glb");

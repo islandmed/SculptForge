@@ -113,6 +113,22 @@ sculptforge-cli -c 'open path=bust.sfproj; export_fbx path=bust.fbx lods=3 ratio
 sculptforge-cli -c 'open path=bust.sfproj; export_stl path=bust.stl; export_ply path=bust.ply'
 ```
 
+## Watch a USD file
+
+**File > Watch USD file...** (Classic shows it with Show newer menu rows) opens a `.usda`, `.usd` or `.usdz` file as Parts
+and keeps looking at it. Each time the file is saved again (a Houdini or Solaris scene, a script's output, another
+program's export) the Parts reload, one undo step each, without picking the file again. SculptForge looks at the
+file's time and size about once a second and reads it once it has stopped changing for a moment, so a program that is
+still writing is not read half way. Nothing leaves the computer: no network, no sockets.
+
+- A Part you have not touched since it loaded reloads by itself. A Part you changed here is not replaced without asking:
+  a window lists the Parts changed in both places, **Reload from file** takes the file's version (Undo brings yours back)
+  and **Keep mine** leaves them until the file is saved again.
+- Objects are matched by their name in the file. A new object becomes a new Part; a Part whose object left the file stays.
+- A file that cannot be read (cut off, or saved with an error) changes nothing; the status line says so, and the next save
+  tries again.
+- **File > Stop watching USD file** ends it; the Parts stay. Deleting the watched Parts ends it too.
+
 ## 3D printing
 
 **File > Export STL...** writes every visible Part as one binary STL, ready for a slicer

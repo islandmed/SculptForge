@@ -4287,12 +4287,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (w[1] == "insert") action = App::FileAction::InsertMesh;
         else if (w[1] == "insert_set") action = App::FileAction::InsertSet;
         else if (w[1] == "append") action = App::FileAction::AppendPart;
+        else if (w[1] == "watch_usd") action = App::FileAction::WatchUsd;
         else {
-            error = "'choose_file' takes insert, insert_set or append";
+            error = "'choose_file' takes insert, insert_set, append or watch_usd";
             return false;
         }
         auto file = std::filesystem::path(std::u8string(w[2].begin(), w[2].end()));
-        if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
+        if (action == App::FileAction::WatchUsd) file = std::filesystem::absolute(file); // (relative to the working directory, as copy's destination: the file is staged there)
+        else if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
         const auto u8 = file.lexically_normal().u8string();
         run([this, action, path = std::string(u8.begin(), u8.end())] { app_.queueFile(action, path); });
         break;
