@@ -15,6 +15,8 @@ highlight: Freeze Levels: remesh the base cage and keep the sculpted detail
 highlight: Noise window: procedural or alpha noise with a curve and live preview
 highlight: Watch a USD file
 highlight: Divide levels become a Multires modifier in Blender and back
+highlight: Frozen views to compare angles
+highlight: Watch a USD file (requested by a member)
 title: Auto-masking
 line: Sculpt > Brush > Auto-masking keeps each brush to the surface you want, without painting a mask: back faces, cavities, a face group, the connected surface or the view angle.
 action: guide:sculpting.md#auto-masking
@@ -41,6 +43,12 @@ action: guide:sculpting.md#noise
 - **Voxel Remesh with Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the seam.
 - **Selection Sets after a remesh**: Decimate, Remesh, Dynamic strokes and removed levels clear the sets they leave behind (with a note; Undo brings them back), so projects no longer keep sets sized for an old mesh.
 - **Dynamic topology** takes a knot of small triangles apart a little more readily.
+- **Voxel Remesh** with **Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the
+  seam, so redrawing the mask isn't needed.
+- **Quad Remesh keeps a whole slit seam**: a seam that ends inside a UV island now comes through from end to end, with
+  no stray edges, in the remeshed Part and in Blender (add-on 1.2.1).
+- The **Quick Menu** has the symmetry switches **X**, **Y**, **Z** and **R** under the X-Ray controls. *Requested by a
+  member*
 
 ## Version 0.15.2
 
