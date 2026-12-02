@@ -215,6 +215,25 @@ run_batch() {
     done
 }
 
+# hold-main (~/Work/.sf/hold-main, SF_HOLD_MAIN in tests): sitepush.sh and queue-merge.sh don't move main while it exists. A staging
+# landing takes it for its CI window and lifts it on any exit (retro 40, 11-30: two site pushes moved main while land/1130a and
+# land/1130b ran their CI, and each refused "main moved", a full CI rerun). A hold already there (release.sh --stage, a hand-set
+# one) is left exactly as it is; only our own, still ours when we leave, is lifted.
+HOLD_MAIN=${SF_HOLD_MAIN:-$HOME/Work/.sf/hold-main}
+HOLD_OURS=""
+hold_main_take() { # hold_main_take <sha>
+    [ -d "$(dirname "$HOLD_MAIN")" ] || return 0
+    (set -C; printf 'who: merge-queue.sh staging %s (pid %s)\nwhy: staging CI runs; main must not move until it lands\nsince: %s\n' \
+        "${1:0:8}" "$$" "$(date '+%F %H:%M')" > "$HOLD_MAIN") 2>/dev/null || { echo "   hold-main: already set ($(head -1 "$HOLD_MAIN" 2>/dev/null)); left as it is"; return 0; }
+    HOLD_OURS="who: merge-queue.sh staging ${1:0:8} (pid $$)"
+    trap hold_main_lift EXIT
+    echo "   hold-main: taken for the CI window (lifted when this landing ends)"
+}
+hold_main_lift() {
+    [ -n "$HOLD_OURS" ] && [ "$(head -1 "$HOLD_MAIN" 2>/dev/null)" = "$HOLD_OURS" ] && rm -f "$HOLD_MAIN"
+    HOLD_OURS=""
+}
+
 land_staging() { # land_staging [--with CMD] [REF]
     local with="" ref sha pid="" ci t0 local_rc=0
     if [ "${1:-}" = --with ]; then with=$2; shift 2; fi
@@ -226,6 +245,7 @@ land_staging() { # land_staging [--with CMD] [REF]
     [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
     python3 tools/ci/no_revert.py "origin/main..$sha" ||
         die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
+    hold_main_take "$sha"
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
     git push -q --force origin "$sha:refs/heads/staging"
@@ -282,6 +302,7 @@ land_staging() { # land_staging [--with CMD] [REF]
         die "main moved while staging ran ($(git rev-parse --short origin/main)): merge it in and run again"
     git push -q origin "$sha:refs/heads/main" # a fast-forward: exactly the tree CI passed
     say "main is now ${sha:0:8}"
+    hold_main_lift
 }
 
 case ${1:-} in

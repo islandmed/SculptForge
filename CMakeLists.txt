@@ -1350,6 +1350,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       # scripts/merge-queue.sh run (batch mode) from a linked worktree: merges the PR's checked sha, drops a conflict or a moved head.
       add_test(NAME merge_queue COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/merge_queue_test.sh)
       set_tests_properties(merge_queue PROPERTIES TIMEOUT 120)
+      # scripts/merge-queue.sh staging takes hold-main for its CI window and lifts it (retro 40); someone else's hold stays.
+      add_test(NAME merge_queue_hold COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/merge_queue_hold_test.sh)
+      set_tests_properties(merge_queue_hold PROPERTIES TIMEOUT 120)
       # A members' beta through the whole release step (floor, sums, install check, APKs): tests/release_beta_path_test.sh.
       add_test(NAME release_beta_path COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_beta_path_test.sh)
       set_tests_properties(release_beta_path PROPERTIES TIMEOUT 60)
