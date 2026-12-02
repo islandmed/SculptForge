@@ -547,6 +547,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     record_ = UndoRecord{};
     record_.label = std::move(label);
     record_.layer = layer;
+    autoMaskGroups_.clear();
+    autoMaskStroke_.begin();
     const size_t words = (mesh.vertexCount() + 63) / 64;
     if (touched_.size() != words) {
         touched_.assign(words, 0);
@@ -1347,7 +1349,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         return;
     }
     lastFusable_ = adaptiveDabs && !(!p.accumulate && brushAccumulates(type)) && isPlaneKernelBrush(type) && type != BrushType::Trim && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
-                   !p.frontFacesOnly && !p.visibleOnly && !p.connectedOnly && !p.viewFalloff && !p.contactFacing && !dyntopo.enabled;
+                   !p.frontFacesOnly && !p.visibleOnly && !p.connectedOnly && !p.viewFalloff && !p.contactFacing && !p.autoMask && !dyntopo.enabled;
     if (batching_ && batchable(mesh, type, p, sym)) { // a fused batch's (SculptBatch.cpp)
         pending_.push_back({type, p, sym});
         pendingMesh_ = &mesh;
@@ -1378,6 +1380,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         if (ci + 1 < all.size() && isPlaneKernelBrush(type))
             for (size_t cj = ci + 1; cj < all.size() && !earlyNormals_; ++cj)
                 earlyNormals_ = glm::distance(mp.center, all[cj].point(p.center)) < 2.0f * p.radius;
+        dabCopy_ = ci;
         if (type == BrushType::Vdm) dabVdmSingle(mesh, bvh, mp, m.handedness());
         else dabSingle(mesh, bvh, type, mp);
         earlyNormals_ = false;
@@ -1570,6 +1573,19 @@ bool Sculptor::keepFacing(const Mesh& mesh, const BVH& bvh, const DabParams& p, 
     return true;
 }
 
+bool Sculptor::autoMaskDab(const Mesh& mesh, const DabParams& p, bool facing) {
+    if (!p.autoMask || !p.autoMask->any() || verts_.empty()) return false;
+    if (!facing) facing_.assign(verts_.size(), 1.0f);
+    if (autoMaskGroups_.size() <= dabCopy_) autoMaskGroups_.resize(dabCopy_ + 1, -1);
+    applyAutoMask(mesh, *p.autoMask, p.center, p.viewDir, verts_, facing_, connected_, autoMaskGroups_[dabCopy_], autoMaskStroke_);
+    size_t kept = 0;
+    for (size_t i = 0; i < verts_.size(); ++i)
+        if (facing_[i] > 0.0f) verts_[kept] = verts_[i], facing_[kept++] = facing_[i];
+    verts_.resize(kept);
+    facing_.resize(kept);
+    return true;
+}
+
 void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p) {
     auto clock = std::chrono::steady_clock::now();
     // Alphas and the square Clay Block tip reach into the corners of their square.
@@ -1593,8 +1609,10 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         keepVisibleSurface(mesh, bvh, p, p.radius * reach, verts_);
         if (verts_.empty()) return;
     }
-    const bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
+    bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
     if (p.contactFacing && verts_.empty()) return;
+    facing = autoMaskDab(mesh, p, facing) || facing; // (its weights ride with Contact facing's)
+    if (facing && verts_.empty()) return;
 
     // Trim on a thin Part: the wall behind the skin is protected (keepTrimWalls); on anything else it is the plane it always was.
     bool trimSheet = false;
@@ -2498,6 +2516,7 @@ void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const 
         }
         frameWanted_ = m.identity(); // (the unmirrored pass records lastFrame)
         const DabParams mp = m.identity() ? base : transformed(base, m);
+        dabCopy_ = k;
         dabRecipeSingle(mesh, bvh, recipe, mp, k, m);
     }
     dupWeight_ = 1.0f;
@@ -2555,8 +2574,10 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         verts_.resize(kept);
         if (verts_.empty()) return;
     }
-    const bool facing = p.contactFacing && keepFacing(mesh, bvh, p, useAlpha ? kAlphaReach : 1.0f);
+    bool facing = p.contactFacing && keepFacing(mesh, bvh, p, useAlpha ? kAlphaReach : 1.0f);
     if (p.contactFacing && verts_.empty()) return;
+    facing = autoMaskDab(mesh, p, facing) || facing;
+    if (facing && verts_.empty()) return;
 
     const float rad = p.radius;
     const float s = std::clamp(p.strength, 0.0f, 1.0f) * p.pressure * dupWeight_;
@@ -3067,13 +3088,19 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
         std::unordered_map<uint32_t, float> front;
         if (p.frontFacesOnly) front = grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius);
-        for (uint32_t v : verts_) {
-            float k = 1.0f;
+        if (p.autoMask) { // (each vertex's auto-masking weight, taken once at the press as the rest of the grab's)
+            weights_.assign(verts_.size(), 1.0f);
+            int64_t group = -1; // (the press is the grab's only dab)
+            applyAutoMask(mesh, *p.autoMask, c, view, verts_, weights_, connected_, group, autoMaskStroke_);
+        }
+        for (size_t i = 0; i < verts_.size(); ++i) {
+            const uint32_t v = verts_[i];
+            float k = p.autoMask ? weights_[i] : 1.0f;
             if (p.frontFacesOnly) {
                 const auto it = front.find(v);
-                if (it != front.end()) k = it->second;
-                if (k <= 0.0f) continue;
+                if (it != front.end()) k *= it->second;
             }
+            if (k <= 0.0f) continue;
             float w = brushFalloff(brushDistance(mesh.positions[v], c, view, p.viewFalloff), p.radius, p.focal) *
                       std::clamp(p.strength * 2.0f, 0.0f, 1.0f) * k;
             if (w <= 0.0f) continue;

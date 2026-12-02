@@ -3291,11 +3291,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         p.viewFalloff = uiPrefs_.viewFalloff;
         p.visibleOnly = uiPrefs_.visibleOnly;
         p.frontFacesOnly = frontFacesOnly_;
+        p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
+        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
             &displayedMesh() == &doc_.mesh && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
@@ -3638,6 +3639,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.contactFacing = st.contactFacing;
     p.visibleOnly = st.visibleOnly;
     p.facingAngle = st.facingAngle;
+    p.autoMask = st.autoMask.any() ? &st.autoMask : nullptr;
     p.stampFootprint = stamp || benchStampFootprint_;
     p.focal = st.focal;
     if (!dabView_) { // (the solver's: when its batch is committed)

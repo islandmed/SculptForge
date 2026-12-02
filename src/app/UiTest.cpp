@@ -1007,6 +1007,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.splatTrainTestValue(name); !std::isnan(v)) return v; // splat_training, ...
     if (const double v = app_.renderBridgeTestValue(name); !std::isnan(v)) return v; // render_bridge_state, ...
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
+    if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
     if (name == "voxel_remesh_running") return app_.voxelRemesh_ ? 1.0 : 0.0;
     if (name == "voxel_keep_groups") return app_.voxelKeepGroups_ ? 1.0 : 0.0;
@@ -1967,6 +1968,13 @@ double Demo::query(const std::string& name, bool& known) const {
         const glm::vec3 fwd = app_.camera_.forward();
         size_t n = 0;
         for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.5f && glm::dot(m.normals[v], fwd) > 0.0f;
+        return double(n);
+    }
+    if (name == "masked_steep") { // masked vertices whose normal is more than 50 degrees off the view (auto-mask View angle at 50)
+        const glm::vec3 toward = -app_.camera_.forward();
+        const float cosLimit = std::cos(glm::radians(50.0f)) - 0.01f;
+        size_t n = 0;
+        for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.01f && glm::dot(m.normals[v], toward) < cosLimit;
         return double(n);
     }
     if (name == "mask_blur_passes") return double(app_.maskBlurLastPasses_); // the last Blur click's passes

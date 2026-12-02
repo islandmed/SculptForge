@@ -433,6 +433,7 @@ private:
     int symmetryCopiesDrawn_ = 0; // the cursor and its symmetry dots the last drawSurfaceCursor drew (UI tests: cursor_copies)
     bool invertToggle_ = false;
     bool frontFacesOnly_ = false;
+    AutoMask autoMask_; // Sculpt > Brush > Auto-masking: the brush's own (BrushToolSettings::autoMask, PanelAutoMask.cpp)
     bool pressureStrength_ = true; // the global switches (Preferences > Tablet, the shelf)
     bool pressureSize_ = false;
     // The current brush's own (#122, kept per brush: core/BrushSettings.h): Use global, On or Off.
@@ -504,6 +505,7 @@ private:
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
         bool connectedOnly = false, viewFalloff = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
+        AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
         bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
         uint32_t faceGroupId = 0;
@@ -1788,6 +1790,7 @@ private:
     bool sculptableHot() const; // the cursor is on a landmark dot or crop handle (no brush ring), or placing landmarks
     bool sculptableLandmarkScreen(int i, ImVec2& out) const; // UI tests: where landmark i is drawn
     double sculptableTestValue(const std::string& name);     // NaN for names it doesn't know
+    double autoMaskTestValue(const std::string& name) const; // auto_mask_<kind>: its Strength, -1 when off (NaN: other names)
     std::shared_ptr<struct SculptableUiState> sculptable_;
     // Geometry > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
     void registerFaceGroupBrushActions(); // the Face group brush, New group each stroke, Pick group (PanelFaceGroupBrush.cpp)
@@ -3635,6 +3638,8 @@ private:
     void recipePenPressure(BrushToolSettings& s) const; // the active recipe's own pen pressure (#122) into `s`
     void shippedPenPressure(); // the current brush's own pen pressure, as shipped (or its recipe's)
     void registerPenPressureCommand(); // brush_pen_pressure (#122)
+    void registerAutoMaskCommand();    // brush_auto_mask (PanelAutoMask.cpp)
+    void drawAutoMaskSection();        // Sculpt > Brush > Auto-masking
     void syncAlphaTile();     // the brush's Tile onto the current alpha
     void registerPaintBlendCommand(); // brush_paint_blend
     void registerAlphaOptionsCommand(); // brush_alpha_options (#76) and brush_alpha_pool

@@ -585,14 +585,22 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
     // The brush's alpha shapes the stamp as it does a sculpt dab: on the view plane, turned by alphaUp, reaching its
     // square's corners (the round tip when there is none).
     const bool useAlpha = p.alpha && !p.alpha->empty();
-    for (const SymCopy& mirror : copies(sym)) {
+    const std::vector<SymCopy> all = copies(sym);
+    for (size_t ci = 0; ci < all.size(); ++ci) {
+        const SymCopy& mirror = all[ci];
         const glm::vec3 center = mirror.point(p.center), viewDir = mirror.dir(p.viewDir);
         glm::vec3 aUp = mirror.dir(p.alphaUp);
         aUp -= viewDir * glm::dot(aUp, viewDir);
         aUp = glm::length(aUp) > 1e-6f ? glm::normalize(aUp) : glm::vec3(0, 1, 0);
         const glm::vec3 aRight = glm::cross(aUp, -viewDir) * mirror.handedness(); // (a mirror reflects the stamp)
-        brushRegion(mesh, bvh, center, viewDir, p.radius * (useAlpha ? kAlphaReach : 1.0f), p.connectedOnly, p.viewFalloff, verts_,
-                    connected_, useAlpha && p.stampFootprint);
+        const float reach = p.radius * (useAlpha ? kAlphaReach : 1.0f);
+        brushRegion(mesh, bvh, center, viewDir, reach, p.connectedOnly, p.viewFalloff, verts_, connected_, useAlpha && p.stampFootprint);
+        // Visible surface only and the brush's auto-masking (View angle, Back faces ...) shape a mask stroke as they do a sculpt dab:
+        // from the top view a stroke no longer wraps onto the steep sides of a skull.
+        const DabParams mp = mirror.identity() ? p : transformed(p, mirror);
+        if (p.visibleOnly) keepVisibleSurface(mesh, bvh, mp, reach, verts_);
+        dabCopy_ = ci;
+        const bool autoW = !verts_.empty() && autoMaskDab(mesh, mp, false);
         // New values in parallel; recording and writing them in order.
         weights_.resize(verts_.size());
         poolFor(verts_.size(), [&](size_t b, size_t e) {
@@ -607,7 +615,7 @@ void Sculptor::dabMask(Mesh& mesh, const BVH& bvh, const DabParams& p, Symmetry 
                 } else {
                     f = brushFalloff(brushDistance(mesh.positions[v], center, viewDir, p.viewFalloff), p.radius, p.focal);
                 }
-                const float a = s * f;
+                const float a = s * f * (autoW ? facing_[i] : 1.0f);
                 if (a <= 0.0f) continue;
                 const float m = p.invert ? mask[v] * (1.0f - a) : mask[v] + (1.0f - mask[v]) * a;
                 if (m != mask[v]) weights_[i] = m;
