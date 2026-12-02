@@ -2885,6 +2885,10 @@ constexpr Entry kRussian[] = {
      "ногу, и ступня последует за ней; потяните тело - переместится все существо. Если выключено, "
      "перемещается только сфера, а связи растягиваются."},
     {"Drag places child", "Перетаскивание создает потомка"},
+    {"Child size", "Размер потомка"},
+    {"Child size %.2f", "Размер потомка %.2f"},
+    {"How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+     "Размер новой сферы в радиусах её родителя. Щелчок в режиме «Рисовать» и «Перетаскивание создает потомка» начинают с этого размера."},
     {"Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
      "instead of moving the sphere. Off, hold Ctrl while you drag for the same.",
      "Рисование: перетаскивание на сфере создает новую сферу и отводит ее в сторону (одно движение "

@@ -2662,6 +2662,10 @@ constexpr Entry kSpanish[] = {
     {"Moving a sphere carries everything that grows from it along, keeping its shape: drag a leg and the foot comes too, drag the body and the whole creature moves. Off, only the sphere moves and its links stretch.",
      "Al mover una esfera, todo lo que crece de ella la acompaña y conserva su forma: arrastra una pierna y el pie la sigue; arrastra el cuerpo y se mueve toda la criatura. Desactivado, solo se mueve la esfera y sus enlaces se estiran."},
     {"Drag places child", "Arrastrar coloca hija"},
+    {"Child size", "Tamaño hija"},
+    {"Child size %.2f", "Tamaño hija %.2f"},
+    {"How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+     "Qué tamaño tiene una esfera nueva, en radios de su madre. Un clic de Dibujar y Arrastrar coloca hija parten de este tamaño."},
     {"Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
      "instead of moving the sphere. Off, hold Ctrl while you drag for the same.",
      "Dibujar: arrastrar sobre una esfera hace crecer una esfera nueva y la aleja de ella (un arrastre coloca una "

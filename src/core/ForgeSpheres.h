@@ -84,6 +84,19 @@ bool forgesphereInsert(std::vector<ForgeSphere>& spheres, int child, Symmetry sy
 // root takes its index). The spheres and links stay where they are, so the skin is the same. False for the root.
 bool forgesphereSetRoot(std::vector<ForgeSphere>& spheres, int i);
 
+// Draw's hit-test zone (#167): a press `distPx` (UI pixels) from the centre of a sphere drawn `radiusPx` wide is on its
+// rim (a drag resizes) when it is within the outer band: 15% of the radius, at most 8 px * `uiScale`; a sphere drawn
+// under 16 px * `uiScale` has no rim, so a resize never takes a move. Anywhere else on the sphere a drag moves it.
+bool forgesphereOnRim(float distPx, float radiusPx, float uiScale);
+// The radius of a sphere added as a child (Draw: a click, Drag places child): `size` (the panel's Child size, a
+// fraction of the parent's radius) clamped to kForgeSphereChildSizeMin..Max.
+constexpr float kForgeSphereChildSizeMin = 0.1f, kForgeSphereChildSizeMax = 1.5f, kForgeSphereChildSizeDefault = 0.5f;
+float forgesphereChildRadius(float parentRadius, float size);
+// `n` spheres evenly spaced on the link between `parent` and `child`, their sizes blending from one to the other
+// (the preview Draw shows along a link being placed; not part of the armature, `parent` -1).
+constexpr int kForgeSphereInBetween = 3;
+std::vector<ForgeSphere> forgesphereInBetween(const ForgeSphere& parent, const ForgeSphere& child, int n);
+
 // "x,y,z,radius,parent" per sphere, as a flat array; FromJson drops an armature that doesn't form a tree.
 Json forgespheresToJson(const std::vector<ForgeSphere>& spheres);
 std::vector<ForgeSphere> forgespheresFromJson(const Json& json);

@@ -3009,6 +3009,10 @@ constexpr Entry kFrench[] = {
      "jambe et le pied vient avec, faites glisser le corps et toute la créature se déplace. "
      "Désactivé, seule la sphère se déplace et ses liaisons s'étirent."},
     {"Drag places child", "Glisser place l'enfant"},
+    {"Child size", "Taille enfant"},
+    {"Child size %.2f", "Taille enfant %.2f"},
+    {"How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+     "La taille d'une nouvelle sphère, en rayons de son parent. Un clic de Dessiner et Glisser place l'enfant partent de cette taille."},
     {"Draw: dragging on a sphere grows a new sphere and moves it away from it (one drag places a limb joint) "
      "instead of moving the sphere. Off, hold Ctrl while you drag for the same.",
      "Dessiner: faire glisser sur une sphère en fait pousser une nouvelle et l'éloigne d'elle (un "
