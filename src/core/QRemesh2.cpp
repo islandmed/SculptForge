@@ -569,6 +569,9 @@ Poly extractLattice(const Proxy& p, const Frames& fr, const GridMap& map, float 
                     u = v;
                     if (face.size() > 64) break;
                 }
+                // A walk that ends on a half-edge of the piece before it (not back at its own start) is the leftover of an outside walk
+                // cut at 64: not a face, its closing edge would be made up
+                if (face.size() <= 64 && !(u == u0 && k == k0)) continue; // (a leftover of an outside walk longer than 64: its closing edge would be made up, as a triangle from chin to neck on the starter head)
                 std::unordered_map<uint64_t, int> seen;
                 for (size_t a = 0; a < face.size(); ++a) {
                     const uint64_t key = edgeKey(face[a], face[(a + 1) % face.size()]);

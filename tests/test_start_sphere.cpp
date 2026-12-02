@@ -10,6 +10,7 @@
 #include "core/Commands.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
+#include "core/StarterMeshes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -209,11 +210,36 @@ TEST(start_sphere_move_without_symmetry_moves_one_side_only) {
     }
 }
 
+namespace {
+
+// Adjacent faces turned against each other (normals more than 120 degrees apart) over an edge they share.
+size_t countFolds(const Mesh& m) {
+    std::vector<glm::vec3> n;
+    std::map<std::pair<uint32_t, uint32_t>, std::vector<size_t>> sharing;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        glm::uvec4 f;
+        const int k = m.exportFace(t, f);
+        glm::vec3 sum(0.0f);
+        for (int i = 0; i < k; ++i) {
+            const glm::vec3 a = m.positions[f[i]], b = m.positions[f[(i + 1) % k]];
+            sum += glm::cross(a, b);
+            sharing[{std::min(f[i], f[(i + 1) % k]), std::max(f[i], f[(i + 1) % k])}].push_back(n.size());
+        }
+        n.push_back(glm::normalize(sum));
+    }
+    size_t folds = 0;
+    for (const auto& [e, faces] : sharing)
+        if (faces.size() == 2 && glm::dot(n[faces[0]], n[faces[1]]) < -0.5f) ++folds;
+    return folds;
+}
+
+} // namespace
+
 TEST(start_sphere_invariant_x_symmetry_quad_remesh_does_not_tear) {
     // 0.15.1 (Fenix): new scene (X symmetry is on by default) -> Quad Remesh left a chain of poles and quads 30x the usual
     // edge along the mirror seam, seam vertices pulled inside the ball (21% off the sculpt at 5000 quads, 4% at 10000).
     CommandRegistry reg;
-    for (const double target : {2000.0, 5000.0}) {
+    for (const double target : {2000.0, 5000.0, 10000.0, 20000.0}) {
         Document d;
         d.setMesh(makeStartSphere(), "Sphere"); // (the quad sphere, whatever new_sphere makes)
         const Mesh source = d.mesh;
@@ -231,12 +257,63 @@ TEST(start_sphere_invariant_x_symmetry_quad_remesh_does_not_tear) {
             }
         }
         std::nth_element(len.begin(), len.begin() + std::ptrdiff_t(len.size() / 2), len.end());
-        std::printf("  target %.0f + X symmetry: %zu quads, %zu poles, hausdorff %.3f%%, longest edge %.1fx the median\n", target, q.quads,
-                    q.poles, double(q.hausdorff), double(longest / len[len.size() / 2]));
+        const size_t folds = countFolds(d.mesh);
+        std::printf("  target %.0f + X symmetry: %zu quads, %zu poles, hausdorff %.3f%%, longest edge %.1fx the median, %zu folds\n", target,
+                    q.quads, q.poles, double(q.hausdorff), double(longest / len[len.size() / 2]), folds);
         CHECK(q.triangles == 0);
         CHECK(q.hausdorff < 0.5f);
         CHECK(longest < 10.0f * len[len.size() / 2]);
+        CHECK(folds <= 4); // (0.15.1 at 10000 and 20000: 18 and 37 folds, seam vertices up to 16% off)
         CHECK(closedManifold(d.mesh));
+    }
+}
+
+TEST(start_sphere_invariant_x_symmetry_quad_remesh_keeps_the_head_on_quad_remesh_2) {
+    // The starter head (open at the neck) with X symmetry: the half's outside walks about 165 edges along the plane, and the
+    // lattice walk that cut it at 64 left a piece that was not closed. Its leftover became a triangle from chin to neck 22x the
+    // usual edge, the tear check handed the head to the legacy method (408 poles at 5000 quads against 53 without symmetry, 20
+    // folds at 10000). The head stays on Quad Remesh 2, near the plain run's poles, with no more folds than the torn result had.
+    const StarterMesh* head = findStarterMesh("human-head");
+    CHECK(head != nullptr);
+    if (!head) return;
+    Document d;
+    std::string err;
+    CHECK(loadStarterMesh(*head, d, -1, err));
+    const Mesh source = d.mesh;
+    for (const int target : {5000, 10000}) {
+        QRemeshOptions o;
+        o.targetQuads = target;
+        o.symmetryAxis = 0;
+        Mesh sym;
+        QRemeshStats st;
+        CHECK(qremesh(source, o, sym, err, {}, &st));
+        o.symmetryAxis = -1;
+        Mesh plain;
+        QRemeshStats pst;
+        CHECK(qremesh(source, o, plain, err, {}, &pst));
+        std::vector<float> len;
+        float longest = 0.0f;
+        for (uint32_t t = 0; t < sym.triangleCount(); ++t) {
+            glm::uvec4 f;
+            const int n = sym.exportFace(t, f);
+            for (int k = 0; k < n; ++k) {
+                const float l = glm::length(sym.positions[f[k]] - sym.positions[f[(k + 1) % n]]);
+                len.push_back(l);
+                longest = std::max(longest, l);
+            }
+        }
+        std::nth_element(len.begin(), len.begin() + std::ptrdiff_t(len.size() / 2), len.end());
+        const size_t folds = countFolds(sym);
+        std::printf("  head, target %d + X symmetry: %zu quads, %zu poles (plain %zu), hausdorff %.3f%%, longest edge %.1fx the median, %zu folds (plain %zu), "
+                    "fallback pieces %zu\n",
+                    target, st.quads, st.quality.poles, pst.quality.poles, double(st.quality.hausdorff), double(longest / len[len.size() / 2]), folds,
+                    countFolds(plain), st.fallbackPieces);
+        CHECK(st.fallbackPieces == 0);
+        CHECK(st.triangles == 0);
+        CHECK(st.quality.hausdorff <= pst.quality.hausdorff + 0.1f); // (the head's eyes and mouth sit inside it: 0.78% without symmetry too)
+        CHECK(longest < 5.0f * len[len.size() / 2]);
+        CHECK(st.quality.poles <= pst.quality.poles + pst.quality.poles / 2 + 10);
+        CHECK(folds <= (target == 5000 ? 19u : 16u)); // (main's torn Quad Remesh 2 result: 19 at 5000, 16 at 10000)
     }
 }
 
