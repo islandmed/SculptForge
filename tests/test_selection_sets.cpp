@@ -13,6 +13,7 @@
 #include "core/Project.h"
 #include "core/SelectionSets.h"
 #include "io/UsdIO.h"
+#include "io/Zip.h"
 
 #include <algorithm>
 #include <cmath>
@@ -674,4 +675,112 @@ TEST(stored_masks_roundtrip_merge_flatten_wipe_order) {
     CHECK(setCount(m) == 0);
     CHECK(!m.selectionSets);
     CHECK(run(d, "selection_set_wipe").ok); // nothing left: harmless
+}
+
+// A set is sized for one topology: Decimate (or any op that rebuilds the mesh) clears the sets it no longer fits, with
+// a note and an undo step; the saved project doesn't carry them.
+TEST(selection_sets_cleared_when_the_mesh_changes) {
+    Document d = makeDoc(makeIcosphere(5)); // 10k triangles
+    paintState(d.mesh);
+    CHECK(run(d, "selection_set_store", {{"name", "Big A"}, {"channels", "all"}}).ok);
+    CHECK(run(d, "selection_set_store", {{"name", "Big B"}, {"channels", "mask,morph"}}).ok);
+    CHECK(run(d, "selection_set_morph_target", {{"name", "Big B"}}).ok);
+    CHECK(setCount(d.mesh) == 2);
+    const std::string path = tempPath("sf_stale_sets_big.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    const auto withSets = std::filesystem::file_size(path);
+
+    const CommandResult r = run(d, "decimate", {{"triangles", 200.0}});
+    CHECK(r.ok);
+    CHECK(r.message.find("2 selection sets cleared: the mesh changed") != std::string::npos);
+    CHECK(setCount(d.mesh) == 0 && !d.mesh.selectionSets);
+    const std::string small = tempPath("sf_stale_sets_small.sfproj");
+    CHECK(saveProject(small, d, err));
+    CHECK(std::filesystem::file_size(small) * 10 < withSets);
+    Document back;
+    CHECK(loadProject(small, back, err));
+    CHECK(setCount(back.mesh) == 0);
+
+    // Undo brings the sets (and the target) back with the mesh; redo clears them again.
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(d.mesh) == 2 && d.mesh.selectionSets->morphTarget == "Big B");
+    CHECK(run(d, "redo").ok);
+    CHECK(setCount(d.mesh) == 0);
+    std::filesystem::remove(path);
+    std::filesystem::remove(small);
+}
+
+TEST(selection_sets_survive_levels_but_not_removed_levels) {
+    Document d = makeDoc(makeCube(3));
+    CHECK(run(d, "selection_set_store", {{"name", "Base"}, {"channels", "mask,visibility"}}).ok);
+    CHECK(run(d, "subdiv_divide").ok); // maps between the levels: stays
+    CHECK(setCount(d.mesh) == 1);
+    const CommandResult r = run(d, "subdiv_delete_lower"); // the level it was stored on goes
+    CHECK(r.ok && r.message.find("1 selection set cleared") != std::string::npos);
+    CHECK(setCount(d.mesh) == 0);
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(d.mesh) == 1 && subdivLevelCount(d.mesh) == 2);
+    CHECK(run(d, "redo").ok);
+    CHECK(setCount(d.mesh) == 0);
+}
+
+// A list that holds a set for another mesh (a file from before this) never reaches a saved project, and one that
+// does reach a loaded project is dropped with a note.
+TEST(selection_sets_for_another_mesh_are_not_saved_or_loaded) {
+    Document d = makeDoc(makeIcosphere(3));
+    CHECK(run(d, "selection_set_store", {{"name", "Fits"}, {"channels", "mask"}}).ok);
+    Mesh other = makeIcosphere(5);
+    paintState(other);
+    auto list = std::make_shared<SelectionSetList>(*d.mesh.selectionSets);
+    list->sets.push_back(std::make_shared<const SelectionSet>(captureSelectionSet(other, "Stale", kSetAllChannels)));
+    list->morphTarget = "Stale";
+    d.mesh.selectionSets = list;
+    CHECK(!selectionSetFits(d.mesh, *list->sets[1]));
+    const std::string path = tempPath("sf_stale_sets_guard.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(setCount(back.mesh) == 1 && setNamed(back.mesh, "Fits") && back.mesh.selectionSets->morphTarget.empty());
+    CHECK(back.notice.find("selection set") == std::string::npos);
+
+    // An older file that carries one: swap a set's packed data for one sized for a bigger mesh.
+    std::vector<ZipEntry> entries;
+    CHECK(readStoredZip(path, entries, err));
+    const std::vector<uint8_t> stale = packSelectionSet(*list->sets[1]);
+    bool swapped = false;
+    for (ZipEntry& e : entries)
+        if (e.name == "parts/0/sets/0.bin") {
+            e.external = nullptr;
+            e.externalSize = 0;
+            e.data = stale;
+            swapped = true;
+        }
+    CHECK(swapped);
+    bool patched = false;
+    for (ZipEntry& e : entries)
+        if (e.name == "manifest.json") {
+            std::string manifest(reinterpret_cast<const char*>(e.bytes()), e.size());
+            const size_t file = manifest.find("\"parts/0/sets/0.bin\""); // its descriptor: file, type, components, count
+            const std::string key = "\"count\":";
+            const size_t at = file == std::string::npos ? file : manifest.find(key, file);
+            if (at != std::string::npos) {
+                const size_t from = at + key.size();
+                manifest.replace(from, manifest.find_first_of(",}", from) - from, std::to_string(stale.size()));
+                e.external = nullptr;
+                e.externalSize = 0;
+                e.data.assign(manifest.begin(), manifest.end());
+                patched = true;
+            }
+        }
+    CHECK(patched);
+    const std::string old = tempPath("sf_stale_sets_old.sfproj");
+    CHECK(writeStoredZip(old, entries, 1, err));
+    Document loaded;
+    CHECK(loadProject(old, loaded, err)); // no crash
+    CHECK(setCount(loaded.mesh) == 0);
+    CHECK(loaded.notice.find("1 selection set cleared") != std::string::npos);
+    std::filesystem::remove(path);
+    std::filesystem::remove(old);
 }

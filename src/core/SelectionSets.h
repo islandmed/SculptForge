@@ -122,6 +122,12 @@ void decodeSelectionSet(const SelectionSet& s, uint32_t channels, SelectionSetDa
 bool selectionSetAt(const Mesh& mesh, const SelectionSet& s, uint32_t channels, SelectionSetData& out, std::string& error);
 // True when selectionSetAt can place the set on this mesh.
 bool selectionSetFits(const Mesh& mesh, const SelectionSet& s);
+// Drops the sets that fit no level of the mesh (its topology changed: Decimate, a remesh, Dynamic strokes, removed
+// levels ...), and the Morph target with them when its set goes; sets that still fit stay (a level change maps them).
+// Returns how many went. A set is data sized for one topology: it is never kept for another.
+size_t dropStaleSelectionSets(Mesh& mesh);
+// "2 selection sets cleared: the mesh changed" (+ " (undo restores them)" when `undoable`).
+std::string staleSelectionSetsNote(size_t count, bool undoable);
 
 void combineMask(std::vector<float>& current, const std::vector<float>& other, SetOp op);
 void combineHidden(std::vector<uint8_t>& current, const std::vector<uint8_t>& other, SetOp op);
