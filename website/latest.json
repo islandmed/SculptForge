@@ -1,15 +1,19 @@
 {
-  "version": "0.14.8",
+  "version": "0.15.1",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)",
-    "Bridge sends a model to the other app again on Windows and macOS (#245)"
+    "Arrays: live rings, rows, grids and spirals of a Part",
+    "Morph panel: store a shape, blend back to it",
+    "Fly through the scene with W A S D",
+    "Carve grooves with the Tube tool",
+    "Custom interface colours"
   ],
   "support": {
     "founding": {
-      "taken": 18,
+      "taken": 19,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 5
   }
 }

@@ -3,7 +3,9 @@
 //
 // Tool > Selection Sets: store, restore, rename, delete and combine named snapshots of the active Part's mask,
 // face groups, vertex paint, visibility, UVs and shape; pick one as the Morph brush's target or morph toward it.
-// Every button runs a selection_set_* command (core/SelectionSets.h), so each is one undo step.
+// Every button runs a selection_set_* command (core/SelectionSets.h), so each is one undo step. The list takes several
+// picks (Ctrl+click toggles, Shift+click picks a range); Merge, Flatten, Delete and Wipe work on the picks.
+// Tool > Stored Masks (after Viewport Look) is the same list narrowed to masks: only sets that hold a mask, Store keeps just the mask.
 #include "app/App.h"
 
 #include "app/I18n.h"
@@ -12,6 +14,7 @@
 #include "core/Multires.h"
 #include "core/SelectionSets.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -46,23 +49,37 @@ const char* const kModeArgs[] = {"replace", "union", "intersect", "subtract"};
 
 } // namespace
 
-void App::drawSelectionSetsSection() {
+void App::drawSelectionSetsSection(bool masksOnly) {
+    const char* const area = masksOnly ? "Tool > Stored Masks" : "Tool > Selection Sets";
     const SelectionSetList* list = doc_.mesh.selectionSets.get();
     const float avail = ImGui::GetContentRegionAvail().x, spacing = ImGui::GetStyle().ItemSpacing.x;
     const float half = (avail - spacing) * 0.5f, third = (avail - 2.0f * spacing) / 3.0f;
+    const float quarter = (avail - 3.0f * spacing) * 0.25f;
+    // Stored Masks lists the sets that hold a mask; Selection Sets lists them all.
+    auto listed = [&](const SelectionSet& s) { return !masksOnly || s.has(kSetMask); };
+
+    // Stored masks bring back the mask only, whatever else the set holds.
+    auto restoreSet = [&](const std::string& n) {
+        Args a = {{"name", n}, {"mode", std::string(kModeArgs[setMode_])}};
+        if (masksOnly) a["channels"] = std::string("mask");
+        runCommand("selection_set_restore", a);
+    };
 
     // Store: a name and the channels the new set holds.
     ImGui::SetNextItemWidth(avail - third - spacing);
-    ImGui::InputText("##setname", setNameBuffer_, sizeof setNameBuffer_);
-    ui::HelpText("Set name", nullptr, "Name of the set Store makes; storing again with the same name replaces it.",
-                 "Tool > Selection Sets");
+    ImGui::InputText(masksOnly ? "##maskname" : "##setname", setNameBuffer_, sizeof setNameBuffer_);
+    if (masksOnly)
+        ui::HelpText("Mask name", nullptr, "Name of the stored mask Store makes; storing again with the same name replaces it.", area);
+    else
+        ui::HelpText("Set name", nullptr, "Name of the set Store makes; storing again with the same name replaces it.", area);
     ImGui::SameLine();
-    if (ImGui::Button(tr("Store##selsets"), ImVec2(third, 0))) {
+    if (ImGui::Button(tr(masksOnly ? "Store##stm" : "Store##selsets"), ImVec2(third, 0))) {
         std::string name = setNameBuffer_;
-        if (name.empty()) name = "Set";
-        runCommand("selection_set_store", {{"name", name}, {"channels", channelArg(setChannels_ ? setChannels_ : kSetMask)}});
+        if (name.empty()) name = masksOnly ? "Mask" : "Set";
+        runCommand("selection_set_store", {{"name", name}, {"channels", masksOnly ? std::string("mask") : channelArg(setChannels_ ? setChannels_ : kSetMask)}});
         if (lastCommandOk_) {
             selectedSet_ = name;
+            setPicks_ = {name};
             // Suggest the next name ("Set 1" -> "Set 2").
             const size_t digits = name.find_last_not_of("0123456789");
             int n = digits + 1 < name.size() ? std::atoi(name.c_str() + digits + 1) + 1 : 2;
@@ -70,55 +87,98 @@ void App::drawSelectionSetsSection() {
             std::snprintf(setNameBuffer_, sizeof setNameBuffer_, "%s%d", stem.c_str(), n);
         }
     }
-    ui::HelpText("Store", nullptr,
-                 "Store the checked channels of this Part as a named set (one undo step). Sets restore at any "
-                 "subdivision level and are saved in the project.",
-                 "Tool > Selection Sets");
-    for (size_t i = 0; i < std::size(kToggles); ++i) {
-        if (i % 3) ImGui::SameLine();
-        bool on = (setChannels_ & kToggles[i].bit) != 0;
-        if (ImGui::Checkbox(tr(kToggles[i].label), &on)) setChannels_ = on ? setChannels_ | kToggles[i].bit : setChannels_ & ~kToggles[i].bit;
-        const std::string title(kToggles[i].label, std::strchr(kToggles[i].label, '#'));
-        ui::HelpText(title.c_str(), nullptr, kToggles[i].help, "Tool > Selection Sets");
+    if (masksOnly)
+        ui::HelpText("Store", nullptr,
+                     "Store this Part's mask, soft edges included, as a named mask (one undo step). Stored masks restore at "
+                     "any subdivision level and are saved in the project.",
+                     area);
+    else
+        ui::HelpText("Store", nullptr,
+                     "Store the checked channels of this Part as a named set (one undo step). Sets restore at any "
+                     "subdivision level and are saved in the project.",
+                     area);
+    if (!masksOnly) {
+        for (size_t i = 0; i < std::size(kToggles); ++i) {
+            if (i % 3) ImGui::SameLine();
+            bool on = (setChannels_ & kToggles[i].bit) != 0;
+            if (ImGui::Checkbox(tr(kToggles[i].label), &on)) setChannels_ = on ? setChannels_ | kToggles[i].bit : setChannels_ & ~kToggles[i].bit;
+            const std::string title(kToggles[i].label, std::strchr(kToggles[i].label, '#'));
+            ui::HelpText(title.c_str(), nullptr, kToggles[i].help, area);
+        }
+        if (ImGui::Button(tr("From Visible##selsets"), ImVec2(half, 0))) {
+            runCommand("selection_set_from_visible");
+            if (lastCommandOk_ && doc_.mesh.selectionSets) {
+                selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
+                setPicks_ = {selectedSet_};
+            }
+        }
+        ui::HelpText("From Visible", nullptr, "Quick set: store the faces shown right now (Visible, Visible 2, ...).", area);
+        ImGui::SameLine();
     }
-    if (ImGui::Button(tr("From Visible##selsets"), ImVec2(half, 0))) {
-        runCommand("selection_set_from_visible");
-        if (lastCommandOk_ && doc_.mesh.selectionSets) selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
-    }
-    ui::HelpText("From Visible", nullptr, "Quick set: store the faces shown right now (Visible, Visible 2, ...).",
-                 "Tool > Selection Sets");
-    ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);
-    ImGui::Combo("##setmode", &setMode_, kModes, int(std::size(kModes)));
-    ui::HelpText("Restore mode", nullptr,
-                 "How Restore meets the current mask and visibility: Replace them, or Union, Intersect or Subtract the "
-                 "set's. Combine uses the same mode (not Replace) to make a new set from two.",
-                 "Tool > Selection Sets");
+    ImGui::Combo(masksOnly ? "##maskmode" : "##setmode", &setMode_, kModes, int(std::size(kModes)));
+    if (masksOnly)
+        ui::HelpText("Load mode", nullptr,
+                     "How Restore meets the current mask: Replace it, or Union (the larger of the two), Intersect or "
+                     "Subtract the stored one.",
+                     area);
+    else
+        ui::HelpText("Restore mode", nullptr,
+                     "How Restore meets the current mask and visibility: Replace them, or Union, Intersect or "
+                     "Subtract the set's. Combine uses the same mode (not Replace) to make a new set from two.",
+                     area);
 
     // The sets.
-    if (!list || list->sets.empty()) {
-        ImGui::TextDisabled("%s", tr("No sets yet: Store saves one."));
+    size_t shown = 0;
+    if (list)
+        for (const auto& s : list->sets) shown += listed(*s);
+    if (!shown) {
+        ImGui::TextDisabled("%s", tr(masksOnly ? "No stored masks yet: Store saves the mask." : "No sets yet: Store saves one."));
         return;
     }
-    if (list->find(selectedSet_) < 0) selectedSet_ = list->sets.front()->name;
+    // The picks: only sets that still exist and are listed, the primary one among them.
+    std::vector<std::string> order; // names as listed
+    for (const auto& s : list->sets)
+        if (listed(*s)) order.push_back(s->name);
+    auto isListed = [&](const std::string& n) { return std::find(order.begin(), order.end(), n) != order.end(); };
+    setPicks_.erase(std::remove_if(setPicks_.begin(), setPicks_.end(), [&](const std::string& n) { return !isListed(n); }),
+                    setPicks_.end());
+    if (!isListed(selectedSet_)) selectedSet_ = setPicks_.empty() ? order.front() : setPicks_.back();
+    if (std::find(setPicks_.begin(), setPicks_.end(), selectedSet_) == setPicks_.end()) setPicks_.push_back(selectedSet_);
+    auto picked = [&](const std::string& n) { return std::find(setPicks_.begin(), setPicks_.end(), n) != setPicks_.end(); };
+
     const float rowH = ImGui::GetTextLineHeightWithSpacing();
-    const int rows = std::min<int>(int(list->sets.size()), 6);
+    const int rows = std::min<int>(int(order.size()), 6);
     std::string clicked;
-    if (ImGui::BeginChild("##setlist", ImVec2(-1, rowH * float(rows) + ImGui::GetStyle().FramePadding.y * 2.0f),
+    if (ImGui::BeginChild(masksOnly ? "##maskslist" : "##setlist", ImVec2(-1, rowH * float(rows) + ImGui::GetStyle().FramePadding.y * 2.0f),
                           ImGuiChildFlags_Borders)) {
         for (size_t i = 0; i < list->sets.size(); ++i) {
             const SelectionSet& s = *list->sets[i];
+            if (!listed(s)) continue;
             const bool fits = selectionSetFits(doc_.mesh, s);
             std::string label = s.name;
             if (s.name == list->morphTarget) label += "  [morph]";
-            label += "##set" + std::to_string(i);
+            label += (masksOnly ? "##mask" : "##set") + std::to_string(i);
             if (!fits) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-            if (ImGui::Selectable(label.c_str(), s.name == selectedSet_, ImGuiSelectableFlags_AllowDoubleClick)) {
-                clicked = s.name;
+            if (ImGui::Selectable(label.c_str(), picked(s.name), ImGuiSelectableFlags_AllowDoubleClick)) {
+                const ImGuiIO& io = ImGui::GetIO();
                 if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                     selectedSet_ = s.name;
-                    runCommand("selection_set_restore", {{"name", s.name}, {"mode", std::string(kModeArgs[setMode_])}});
+                    setPicks_ = {s.name};
+                    restoreSet(s.name);
+                } else if (io.KeyShift) {
+                    // Everything from the primary pick to this row.
+                    const auto a = std::find(order.begin(), order.end(), selectedSet_), b = std::find(order.begin(), order.end(), s.name);
+                    setPicks_.assign(std::min(a, b), std::max(a, b) + 1);
+                } else if (ui::CtrlHeld()) {
+                    if (picked(s.name) && setPicks_.size() > 1) setPicks_.erase(std::find(setPicks_.begin(), setPicks_.end(), s.name));
+                    else if (!picked(s.name)) setPicks_.push_back(s.name);
+                    selectedSet_ = setPicks_.back();
+                } else {
+                    setPicks_ = {s.name};
+                    selectedSet_ = s.name;
                 }
+                clicked = s.name;
             }
             if (!fits) ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) {
@@ -131,71 +191,144 @@ void App::drawSelectionSetsSection() {
         }
     }
     ImGui::EndChild();
-    if (!clicked.empty() && clicked != selectedSet_) {
-        selectedSet_ = clicked;
-        renamingSet_ = false;
-    }
+    if (!clicked.empty()) renamingSet_ = false;
     const int index = list->find(selectedSet_);
     const SelectionSet& sel = *list->sets[size_t(index)];
     const std::string name = sel.name; // (the list may change under the buttons below)
+    std::string picks; // the picks in list order, joined with |
+    for (const std::string& n : order)
+        if (picked(n)) picks += (picks.empty() ? "" : "|") + n;
+    const bool several = setPicks_.size() > 1;
+    const size_t pos = size_t(std::find(order.begin(), order.end(), name) - order.begin());
 
-    if (ImGui::Button(tr("Restore##selsets"), ImVec2(third, 0)))
-        runCommand("selection_set_restore", {{"name", name}, {"mode", std::string(kModeArgs[setMode_])}});
-    ui::HelpText("Restore", nullptr,
-                 "Put the selected set's channels back (not its shape: Morph to Set does that), carried to the current "
-                 "subdivision level. One undo step.",
-                 "Tool > Selection Sets");
+    ImGui::BeginDisabled(several);
+    if (ImGui::Button(tr(masksOnly ? "Restore##stm" : "Restore##selsets"), ImVec2(third, 0)))
+        restoreSet(name);
+    ImGui::EndDisabled();
+    if (masksOnly)
+        ui::HelpText("Restore", nullptr,
+                     "Put the selected stored mask back, carried to the current subdivision level. One undo step.", area);
+    else
+        ui::HelpText("Restore", nullptr,
+                     "Put the selected set's channels back (not its shape: Morph to Set does that), carried to the "
+                     "current subdivision level. One undo step.",
+                     area);
     ImGui::SameLine();
-    if (ImGui::Button(tr("Rename##selsets"), ImVec2(third, 0))) {
+    ImGui::BeginDisabled(several);
+    if (ImGui::Button(tr(masksOnly ? "Rename##stm" : "Rename##selsets"), ImVec2(third, 0))) {
         renamingSet_ = true;
         std::snprintf(setRenameBuffer_, sizeof setRenameBuffer_, "%s", name.c_str());
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button(tr("Delete##selsets"), ImVec2(third, 0))) {
-        runCommand("selection_set_delete", {{"name", name}});
+    if (ImGui::Button(tr(masksOnly ? "Delete##stm" : "Delete##selsets"), ImVec2(third, 0))) {
+        if (several) runCommand("selection_set_wipe", {{"names", picks}});
+        else runCommand("selection_set_delete", {{"name", name}});
+        setPicks_.clear();
         return;
     }
-    ui::HelpText("Delete", nullptr, "Delete the selected set (undo brings it back).", "Tool > Selection Sets");
-    if (renamingSet_) {
+    ui::HelpText("Delete", nullptr, "Delete the selected sets (undo brings them back).", area);
+    if (renamingSet_ && !several) {
         ImGui::SetNextItemWidth(avail - third - spacing);
-        const bool enter = ImGui::InputText("##setrename", setRenameBuffer_, sizeof setRenameBuffer_,
+        const bool enter = ImGui::InputText(masksOnly ? "##maskrename" : "##setrename", setRenameBuffer_, sizeof setRenameBuffer_,
                                             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
         ImGui::SameLine();
-        if (ImGui::Button(tr("OK##setrename"), ImVec2(third, 0)) || enter) {
+        if (ImGui::Button(tr(masksOnly ? "OK##maskrename" : "OK##setrename"), ImVec2(third, 0)) || enter) {
             renamingSet_ = false;
             runCommand("selection_set_rename", {{"name", name}, {"to", std::string(setRenameBuffer_)}});
-            if (lastCommandOk_) selectedSet_ = setRenameBuffer_;
+            if (lastCommandOk_) {
+                selectedSet_ = setRenameBuffer_;
+                setPicks_ = {selectedSet_};
+            }
             return;
         }
     }
 
+    // Order, merge, flatten, wipe.
+    ImGui::BeginDisabled(several || pos == 0);
+    const bool up = ImGui::Button(tr(masksOnly ? "Up##stm" : "Up##selsets"), ImVec2(quarter, 0));
+    ImGui::EndDisabled();
+    if (up) {
+        // One row up among the listed sets (the full list may hold unlisted ones between).
+        runCommand("selection_set_move", {{"name", name}, {"position", double(list->find(order[pos - 1]) + 1)}});
+        return;
+    }
+    ui::HelpText("Up", nullptr, "Move the selected set one place up the list. Order is kept in the project.", area);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(several || pos + 1 >= order.size());
+    const bool down = ImGui::Button(tr(masksOnly ? "Down##stm" : "Down##selsets"), ImVec2(quarter, 0));
+    ImGui::EndDisabled();
+    if (down) {
+        runCommand("selection_set_move", {{"name", name}, {"position", double(list->find(order[pos + 1]) + 1)}});
+        return;
+    }
+    ui::HelpText("Down", nullptr, "Move the selected set one place down the list. Order is kept in the project.", area);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!several);
+    const bool merge = ImGui::Button(tr(masksOnly ? "Merge##stm" : "Merge##selsets"), ImVec2(quarter, 0));
+    ImGui::EndDisabled();
+    if (merge) {
+        runCommand("selection_set_merge", masksOnly ? Args{{"names", picks}, {"channels", std::string("mask")}} : Args{{"names", picks}});
+        if (lastCommandOk_ && doc_.mesh.selectionSets) {
+            selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
+            setPicks_ = {selectedSet_};
+        }
+        return;
+    }
+    ui::HelpText("Merge", nullptr,
+                 "Make a new set from the picked ones (Ctrl+click or Shift+click to pick several): the larger of their "
+                 "masks at every vertex, and the faces any of them shows. The picked sets stay.",
+                 area);
+    ImGui::SameLine();
+    if (ImGui::Button(tr(masksOnly ? "Flatten##stm" : "Flatten##selsets"), ImVec2(quarter, 0))) {
+        runCommand("selection_set_flatten", {{"names", picks}});
+        return;
+    }
+    ui::HelpText("Flatten", nullptr,
+                 "Make the picked sets' masks hard-edged: values from one half up become fully masked, the rest unmasked. "
+                 "Their other channels stay.",
+                 area);
+    if (ImGui::Button(tr(masksOnly ? "Wipe All##stm" : "Wipe All##selsets"), ImVec2(-1, 0))) {
+        runCommand("selection_set_wipe", {{"mask_only", masksOnly}});
+        setPicks_.clear();
+        return;
+    }
+    if (masksOnly)
+        ui::HelpText("Wipe All", nullptr,
+                     "Delete every stored mask (sets that also hold groups, paint, visibility, UVs or a shape stay). One "
+                     "undo step.",
+                     area);
+    else
+        ui::HelpText("Wipe All", nullptr, "Delete every set of this Part. One undo step.", area);
+
     // Combine with another set (by mask and visibility) into a new one.
-    if (list->sets.size() > 1) {
-        if (list->find(combineWith_) < 0 || combineWith_ == name)
-            for (const auto& s : list->sets)
-                if (s->name != name) {
-                    combineWith_ = s->name;
+    if (order.size() > 1 && !several) {
+        if (!isListed(combineWith_) || combineWith_ == name)
+            for (const std::string& n : order)
+                if (n != name) {
+                    combineWith_ = n;
                     break;
                 }
         ImGui::SetNextItemWidth(avail - third - spacing);
-        if (ImGui::BeginCombo("##combinewith", combineWith_.c_str())) {
-            for (const auto& s : list->sets)
-                if (s->name != name && ImGui::Selectable(s->name.c_str(), s->name == combineWith_)) combineWith_ = s->name;
+        if (ImGui::BeginCombo(masksOnly ? "##maskcombinewith" : "##combinewith", combineWith_.c_str())) {
+            for (const std::string& n : order)
+                if (n != name && ImGui::Selectable(n.c_str(), n == combineWith_)) combineWith_ = n;
             ImGui::EndCombo();
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(setMode_ == 0);
-        if (ImGui::Button(tr("Combine##selsets"), ImVec2(third, 0)))
+        if (ImGui::Button(tr(masksOnly ? "Combine##stm" : "Combine##selsets"), ImVec2(third, 0)))
             runCommand("selection_set_combine", {{"a", name}, {"b", combineWith_}, {"op", std::string(kModeArgs[setMode_])}});
         ImGui::EndDisabled();
         ui::HelpText("Combine", nullptr,
                      "Make a new set from the selected one and this one by their mask and visibility, with the mode "
                      "above (Union, Intersect or Subtract).",
-                     "Tool > Selection Sets");
+                     area);
     }
 
+    if (masksOnly) return;
     // The shape: the Morph brush's target, and Morph to Set.
-    if (sel.has(kSetMorph)) {
+    if (sel.has(kSetMorph) && !several) {
         const bool target = list->morphTarget == name;
         if (ImGui::Button(target ? tr("Clear Morph Target##selsets") : tr("Morph Target##selsets"), ImVec2(half, 0))) {
             runCommand("selection_set_morph_target", {{"name", target ? std::string() : name}});
@@ -205,16 +338,16 @@ void App::drawSelectionSetsSection() {
         ui::HelpText("Morph Target", nullptr,
                      "Make this set's shape the Morph brush's target and pick the Morph brush: strokes pull the surface "
                      "back toward the stored shape (Alt pushes away), at any subdivision level.",
-                     "Tool > Selection Sets");
+                     area);
         ImGui::SameLine();
         if (ImGui::Button(tr("Morph to Set##selsets"), ImVec2(half, 0)))
             runCommand("selection_set_morph", {{"name", name}, {"amount", double(morphAmount_)}});
         ui::HelpText("Morph to Set", nullptr,
                      "Move the whole surface toward the set's shape by the amount below, within the mask. One undo step.",
-                     "Tool > Selection Sets");
+                     area);
         ImGui::SetNextItemWidth(-1);
         ui::SliderInside("##morphamount", &morphAmount_, -1.0f, 1.0f, "Amount %.2f");
-    } else {
+    } else if (!several) {
         ImGui::TextDisabled("%s", tr("Store with Shape checked to morph toward a set."));
     }
 }

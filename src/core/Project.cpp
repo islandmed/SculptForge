@@ -943,6 +943,7 @@ struct LoadedPart {
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
     glm::mat4 transform{1.0f};  // Part::transform
+    ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
     AiProvenance ai;            // Part::ai (optional key ai_provenance)
     Mesh mesh;
@@ -1047,6 +1048,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
             st.set("transform", matrixJson(s.transform));
             version.need(8);
         }
+        if (s.array.rule != ArrayRule::None) st.set("array", arraySpecJson(s.array)); // (optional, as shading; core/PartArray.h)
         if (s.data->primitive.any() && primitiveFresh(doc, i)) st.set("primitive", primitiveSpecJson(s.data->primitive.spec())); // (optional)
         int link = -1; // a linked copy (#94): the first Part with its mesh holds it
         for (int k = 0; k < i && link < 0; ++k)
@@ -1299,6 +1301,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.bridgeName = sj["bridge_name"].asString();
             s.qremeshGuides = qremeshGuidesFromJson(sj["qremesh_guides"]);
             if (sj["transform"].isArray()) s.transform = matrixFromJson(sj["transform"]);
+            s.array = arraySpecFromJson(sj["array"]);
             if (PrimitiveSpec spec; primitiveSpecFromJson(sj["primitive"], spec)) s.primitive = spec;
             s.ai = aiProvenanceFromJson(sj["ai_provenance"]);
             if (const Json& lj = sj["link"]; lj.isNumber()) {
@@ -1430,6 +1433,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.parts[0].glass = parts[0].glass;
     doc.parts[0].boolean = parts[0].boolean;
     doc.parts[0].transform = parts[0].transform;
+    doc.parts[0].array = parts[0].array;
     if (parts[0].primitive) setPrimitiveSpec(*doc.parts[0].data, *parts[0].primitive, doc.undo.revision());
     doc.parts[0].ai = parts[0].ai;
     for (size_t i = 1; i < parts.size(); ++i) {
@@ -1441,6 +1445,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             doc.parts[size_t(at)].glass = parts[i].glass;
             doc.parts[size_t(at)].boolean = parts[i].boolean;
             doc.parts[size_t(at)].ai = parts[i].ai;
+            doc.parts[size_t(at)].array = parts[i].array;
             continue;
         }
         BVH* builtI = parts[i].finishBvh();
@@ -1452,6 +1457,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.glass = parts[i].glass;
         s.boolean = parts[i].boolean;
         s.transform = parts[i].transform;
+        s.array = parts[i].array;
         s.ai = parts[i].ai;
         s.data->activeLayer = validLayer(parts[i].activeLayer, s.data->mesh);
         s.data->bridgeName = parts[i].bridgeName;

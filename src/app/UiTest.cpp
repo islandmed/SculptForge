@@ -35,7 +35,7 @@
 //   drag_item_to LABEL TARGET [S] [keep]  left-drag from the item onto the centre of another item (Customize Shelves + Ctrl+Alt held:
 //                            drop a palette widget or button on a shelf)
 //   drag_shelf_items N       Customize Shelves + Ctrl+Alt held: drag every action off the shelves; each must come off (at least N)
-//   wheel_item LABEL X Y      the mouse wheel over the item: X sideways (a trackpad swipe), Y up/down
+//   wheel_item LABEL X Y      the mouse wheel over the item (over its panel when it is scrolled out of view): X sideways (a trackpad swipe), Y up/down
 //   drag_path U0 V0 U1 V1 ... [keep] [S=seconds]   left-drag through the points (fractions of the model's
 //                            on-screen bounds; outside 0..1 is the background) with the held modifiers: a lasso,
 //                            or a rectangle from the first point to the last. keep: leave the button down
@@ -110,16 +110,18 @@
 //                            bar: Alpha, Brush...), kept as NAME, and later the same list: one section in two layouts
 //   expect_status TEXT       the status bar message contains TEXT
 //   expect_help TEXT         the Ctrl-hover help box shown this frame contains TEXT (hold ctrl, then hover)
+//   expect_tooltip TEXT      the plain hover tooltip (no Ctrl; after the hover delay) contains TEXT, e.g. "Size (S)"; polls 5 s.
+//                            expect_tooltip none: no tooltip is shown
 //   clipboard TEXT           put TEXT on the clipboard (to test pasting, e.g. a brush code)
 //   expect_clipboard TEXT    the clipboard contains TEXT (after a copy)
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
 //   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare)
-//   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
+//   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, masked_pos_x / masked_neg_x (masked on each side of X = 0), hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
-//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
+//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_items, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -220,7 +222,8 @@
 //                            saved_views (View > Views), mask_darkness (0-100), mask_colour_custom (1: a picked Mask colour),
 //                            camera_yaw / camera_pitch / camera_roll (degrees),
 //                            camera_up (the view's up vector . world Y), camera_aligned (1 when looking along a world
-//                            axis), camera_distance, camera_pan (target offset);
+//                            axis), camera_distance, camera_pan (target offset), flying (1 in Fly navigation),
+//                            fly_speed (its speed in view lengths a second * 1000), camera_eye_x_mm / camera_eye_z_mm (the eye, rounded to 0.001);
 //                            N may be $NAME or $NAME*K for a value kept by `remember`
 //                            paint_layers (paint layers above Base), active_paint_layer (-1 = Base),
 //                            paint_layers_visible (those that show), active_paint_layer_opacity (0..1; Base 1) /
@@ -249,7 +252,7 @@
 //                            voxel_keep_groups (Keep Face Groups), refresh_dabs (dabs of the last topology refresh drag), refresh_active,
 //                            guide_strength (Guide Strength), retopo_target (Target Quads), guide_strength_on_shelves / target_quads_on_shelves / level_on_shelves, voxel_resolution, voxel_resolution_on_shelves (shelf slots holding its slider), voxel_triangle_estimate (the line under it), voxel_highres_confirm (1 while
 //                            the above-512 confirmation is open),
-//                            qremesh_guides (guide curves on the active Part), qremesh_guide_loops (closed ones),
+//                            qremesh_guides (guide curves on the active Part), fold_guides (the Fold guides among them), fold_strength / fold_width (Tool > Cloth), qremesh_guide_loops (closed ones),
 //                            guides_mode (1 while the QRemesh Guides brush is picked),
 //                            quads (quad pairs in the active Part), quad_percent (quads among its polygons)
 //                            mask_shape (0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle), hide_shape (1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle), cut_polyline_points, held_tile (the shape the left tray's tiles show while Ctrl / Ctrl+Shift is held: same numbers, -1 none)
@@ -414,7 +417,8 @@
 //   mouse_move U V           a plain mouse (not the pen) moves to a point on the model, e.g. the stray mouse
 //                            events Windows Ink sends beside the pen's
 //   click_here [right]       click where the mouse is (the press and the release, no move)
-//   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it
+//   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
+//                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
 //   expect_value size_ring_value (the preview's value: Size px, Falloff -1..1, Intensity 0..1)
 //
 // Touch (Touch.cpp): fingers as SDL sends them, each step a frame.
@@ -468,6 +472,8 @@
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
 //                            glyphs_merged (typed characters taken from other fonts: SF_FALLBACK_FONTS, the system's),
 //                            font_atlas_kpx (the font atlas texture, thousands of pixels)
+//   expect_value silhouette_empty_pct (% of the free area the shown geometry's projected outline leaves empty on its limiting axis; the
+//                            second F aims for ~1), silhouette_clipped_px (px of it outside the free area, 0 = none)
 //   expect_value model_top_clear / model_bottom_clear (px between the model's projected bounding box and the bands
 //                            framing keeps it clear of: the open Library, the Sculpt Timeline strip; < 0: under one),
 //                            camera_shift_y (the lens shift framing set, x1000; + up), left_shelf_width + colour_cell_min (logical px: the left column, its smallest colour cell), left_column_clipped (left shelf
@@ -1075,11 +1081,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "forgesphere_preview") return m.forgespherePreview ? 1.0 : 0.0;
     if (name == "tube_points") return double(m.tube.points.size()); // the active Tube Part's (Tube, PanelTube.cpp)
     if (name == "tube_draw") return app_.tubeDraw_ ? 1.0 : 0.0;
+    if (name == "tube_subtract") return app_.tubeSubtract_ ? 1.0 : 0.0;
     if (name == "insert_mode") return app_.insertType_.empty() ? 0.0 : 1.0; // Append > Insert on the model waits for a drag
     if (name == "tube_selected") return double(app_.tubeSelection());
     if (name == "tube_first_radius_x1000" || name == "tube_last_radius_x1000") // the active Tube Part's ends
         return m.tube.empty() ? -1.0 : 1000.0 * (name[5] == 'f' ? m.tube.points.front() : m.tube.points.back()).radius;
-    if (name == "tube_profile") return double(int(m.tube.profile)); // 0 round, 1 square, 2 triangle, 3 ribbon, 4 rope, 5 braid, 6 sleeve
+    if (name == "tube_profile") return double(int(m.tube.profile)); // 0 round, 1 square, 2 triangle, 3 ribbon, 4 rope, 5 braid, 6 sleeve, 7 star
     if (name == "tube_curve") return m.tube.curve ? 1.0 : 0.0; // the active Part is a Curve Part
     if (name == "tube_straight") return m.tube.straight ? 1.0 : 0.0; // ... a polyline (straight spans)
     if (name == "tube_selected_count") return double(app_.tubeSelectedPoints().size()); // points selected (Shift+click)
@@ -1087,6 +1094,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "tube_line_open") return app_.tubePolyPart_ != 0 ? 1.0 : 0.0; // a polyline being built by clicks
     if (name == "tube_twist") return double(m.tube.twist);
     if (name == "tube_strands") return double(m.tube.strands);
+    if (name == "tube_star_points") return double(m.tube.starPoints);
+    if (name == "tube_corner") return double(m.tube.corner);
     if (name == "tube_roll") return double(m.tube.roll);
     if (name == "tube_spin") return double(m.tube.spin);
     if (name == "tube_spread") return double(m.tube.spread);
@@ -1148,6 +1157,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "connected_only") return app_.uiPrefs_.connectedOnly ? 1.0 : 0.0;
     if (name == "view_falloff") return app_.uiPrefs_.viewFalloff ? 1.0 : 0.0;
     if (name == "contact_facing") return app_.uiPrefs_.contactFacing ? 1.0 : 0.0;
+    if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
     if (name == "invert_twist") return app_.uiPrefs_.invertTwist ? 1.0 : 0.0;
@@ -1260,20 +1270,32 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "look_outline_opacity") return double(std::lround(app_.uiPrefs_.look.outlineOpacity * 100.0f)); // percent
     if (name == "look_outlines") return double(app_.uiPrefs_.look.outlines); // 0 off, 1 subtle, 2 on
     if (name == "look_neutral") return app_.uiPrefs_.look.scheme == "neutral" ? 1.0 : 0.0; // Forge Terminal's Neutral colours
+    if (name == "look_custom") return app_.uiPrefs_.look.custom ? 1.0 : 0.0;                       // Custom colours on
+    if (name == "look_custom_warnings") { // how many of the Custom colours' two AA checks show a warning (0 when it is off)
+        const looks::ContrastReport r = looks::checkContrast(app_.uiPrefs_.look.customColours);
+        return app_.uiPrefs_.look.custom ? double(!r.textOk) + double(!r.accentOk) : 0.0;
+    }
+    if (name == "style_classic_greys") return theme::classicGreys() ? 1.0 : 0.0; // Classic's fixed greys (the Part list well...) in use
+    if (name == "style_panel_bg") return double(int(theme::panelBg.x * 255.0f + 0.5f) << 16 | int(theme::panelBg.y * 255.0f + 0.5f) << 8 | int(theme::panelBg.z * 255.0f + 0.5f)); // what the theme draws
+    if (name == "style_accent") return double(int(theme::accent.x * 255.0f + 0.5f) << 16 | int(theme::accent.y * 255.0f + 0.5f) << 8 | int(theme::accent.z * 255.0f + 0.5f));
     if (name == "look_monochrome") return app_.uiPrefs_.look.scheme == "monochrome" ? 1.0 : 0.0; // Forge Terminal's grey-only colours
     if (name == "style_accent_chroma") { // 0 when the accent has no hue (Monochrome), else the spread of its channels in 0-255
         const ImVec4& a = theme::accent;
         return std::round(std::max({a.x, a.y, a.z}) * 255.0f - std::min({a.x, a.y, a.z}) * 255.0f);
     }
-    if (name == "style_active_contrast" || name == "style_on_contrast" || name == "style_text_contrast" || name == "style_on_text_contrast") { // WCAG ratio x10
+    if (name == "style_active_contrast" || name == "style_on_contrast" || name == "style_text_contrast" || name == "style_on_text_contrast" ||
+        name == "style_text_hover_contrast" || name == "style_danger_text_contrast") { // WCAG ratio x10
         auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
         auto lum = [&](const ImVec4& c) { return 0.2126f * lin(c.x) + 0.7152f * lin(c.y) + 0.0722f * lin(c.z); };
         auto ratio = [&](const ImVec4& a, const ImVec4& b) { return (std::max(lum(a), lum(b)) + 0.05f) / (std::min(lum(a), lum(b)) + 0.05f); };
         const double r = name == "style_active_contrast" ? ratio(theme::accent, theme::button)       // current tool against an idle button
                          : name == "style_on_contrast"   ? ratio(theme::toggleOn, theme::toggleOff) // an on switch against an off one
                          : name == "style_on_text_contrast" ? std::min(ratio(theme::textBright, theme::toggleOn), ratio(theme::textBright, theme::toggleOnHover)) // its label
+                                                         : name == "style_text_hover_contrast" ? ratio(theme::textOnAccent, theme::accentHover) // and on its hover
+                                                         : name == "style_danger_text_contrast" ? ratio(theme::labelOnFill(theme::danger), theme::danger) // the window's Close, hovered
                                                          : ratio(theme::textOnAccent, theme::accent); // the label on the accent fill
-        return std::round(r * 10.0);
+        const bool label = name == "style_text_contrast" || name == "style_text_hover_contrast" || name == "style_danger_text_contrast";
+        return label ? std::floor(r * 10.0) : std::round(r * 10.0); // (a label's 4.46 must not read as 4.5)
     }
     if (name == "look") return double(app_.uiPrefs_.look.look); // 0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint
     if (name == "hover_rings") return double(ui::HoverRingsShown()); // hover and focus rings drawn last frame
@@ -1566,6 +1588,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "part_glass") return double(app_.doc_.activePartInfo().glass.transmission); // 0 = not glass
     if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
     if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
+    if (name == "glass_items") return double(app_.renderer_.glassItemsDrawn());      // ... how many glass draws (an array's copies each)
     if (name == "glass_thickness") return app_.renderer_.glassThickness() ? 1.0 : 0.0; // ... with the thickness tint
     if (name == "glass_refraction") return app_.renderer_.glassRefraction() ? 1.0 : 0.0; // ... bending the scene behind it (the colour copy)
     if (name == "glass_refraction_setting") return app_.renderSettings_.glassRefraction ? 1.0 : 0.0; // (the view's setting, from the preference)
@@ -1799,6 +1822,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;
     if (name == "whats_new_more") return double(app_.whatsNewMore());
+    if (name == "whats_new_button_contrast") return double(app_.whatsNewButtonContrast());
+    if (name == "whats_new_overflow") return double(app_.whatsNewOverflow());
+    if (name == "whats_new_lost_frames") return double(app_.whatsNewLostFrames());
+    if (name == "whats_new_hidden_frames") return double(app_.whatsNewHiddenFrames());
+    if (name == "whats_new_pictures") return double(app_.whatsNewPictures());
+    if (name == "whats_new_pictures_missing") return double(app_.whatsNewPicturesMissing());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
     if (name == "whats_new_contents") return double(app_.guide_.whatsNewContents().size());
     if (name == "whats_new_expanded") return double(app_.guide_.whatsNewExpanded());
@@ -1864,6 +1893,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "linked_parts") return double(app_.doc_.linkCount(app_.doc_.activePart)); // (#94: 1 = not linked)
     if (name == "part_moved") return app_.doc_.activePartInfo().moved() ? 1.0 : 0.0;
+    if (name == "array_items") return double(app_.doc_.activePartInfo().array.items()); // (core/PartArray.h: 1 = no array)
     // Primitive settings (core/PrimitiveKit.h): 1 while the active Part is still exactly the primitive Append made.
     if (name == "primitive_fresh") return primitiveFresh(app_.doc_, app_.doc_.activePart) ? 1.0 : 0.0;
     if (name == "primitive_segments") { // (the check first: after undo it finds the settings the mesh matches)
@@ -1904,6 +1934,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "masked") {
         size_t n = 0;
         for (float v : m.mask) n += v > 0.5f;
+        return double(n);
+    }
+    if (name == "masked_pos_x" || name == "masked_neg_x") { // masked vertices on each side of the X = 0 plane (mask strokes with symmetry)
+        size_t n = 0;
+        for (uint32_t v = 0; v < m.vertexCount() && v < m.mask.size(); ++v)
+            n += m.mask[v] > 0.5f && (name == "masked_pos_x" ? m.positions[v].x > 0.0f : m.positions[v].x < 0.0f);
         return double(n);
     }
     if (name == "masked_far") { // masked vertices whose normal faces away from the camera (the far side of a thin part)
@@ -1980,6 +2016,19 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
+    // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
+    if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
+    if (name == "view_figure_reach") {
+        float reach = 0.0f;
+        for (const glm::vec3& p : app_.viewFigureMesh().positions) reach = std::max(reach, glm::length(p));
+        return double(reach);
+    }
+    // Draw > Camera > Screencast keys: the preference, and how many entries are on screen.
+    if (name == "screencast_keys") return app_.uiPrefs_.screencastKeys ? 1.0 : 0.0;
+    if (name == "screencast_presses") return double(app_.screencast_.presses());
+    if (name == "screencast_entries") return double(app_.screencast_.shown(ImGui::GetTime()).size());
     // Draw > Camera > Corner gizmo (CornerGizmo.cpp): the widget shows (the preference, else by layout); what the corner
     // shows (0 hidden, 1 the axes, 2 the orientation widget); which corner and where the disc is; the dot under the
     // pointer; an eased camera turn running.
@@ -2009,6 +2058,24 @@ double Demo::query(const std::string& name, bool& known) const {
             bottom = std::max(bottom, y);
         }
         return name == "model_top_clear" ? double(top - (c.y + area.y * c.h)) : double(c.y + area.w * c.h - bottom);
+    }
+    // How much of the free area the shown geometry's projected outline leaves empty on its limiting axis, in percent (the
+    // second F aims for about 1); negative when some of it is outside the area. silhouette_clipped_px: how far (px) it reaches out of it, 0 = nothing clipped.
+    if (name == "silhouette_empty_pct" || name == "silhouette_clipped_px") {
+        const auto c = app_.canvasRect();
+        const glm::vec4 area = app_.freeCanvasArea();
+        const glm::mat4 vp = app_.camera_.projection() * app_.camera_.view();
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        app_.forEachShownPoint(-1, [&](const glm::vec3& p) {
+            const glm::vec4 h = vp * glm::vec4(p, 1.0f);
+            if (h.w <= 0.0f) return;
+            const float x = (h.x / h.w * 0.5f + 0.5f) * c.w, y = (0.5f - h.y / h.w * 0.5f) * c.h; // px from the canvas's top left
+            x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+        });
+        if (!(x1 >= x0)) return -1e9;
+        const float ax0 = area.x * c.w, ax1 = area.z * c.w, ay0 = area.y * c.h, ay1 = area.w * c.h;
+        if (name == "silhouette_clipped_px") return double(std::max({ax0 - x0, x1 - ax1, ay0 - y0, y1 - ay1, 0.0f}));
+        return 100.0 * double(std::min(1.0f - (x1 - x0) / (ax1 - ax0), 1.0f - (y1 - y0) / (ay1 - ay0)));
     }
     // Where the scene's bounding-box centre is on the screen, px from the canvas's top-left (the view turned about the
     // pointer: how far it swings).
@@ -2457,6 +2524,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;
     if (name == "camera_target_z") return app_.camera_.target.z;
+    if (name == "camera_eye_x_mm") return std::round(double(app_.camera_.position().x) * 1000.0); // (rounded: a turn about the eye leaves float noise)
+    if (name == "camera_eye_z_mm") return std::round(double(app_.camera_.position().z) * 1000.0);
     if (name == "camera_eye_x") return app_.camera_.position().x; // where the eye is
     if (name == "camera_eye_y") return app_.camera_.position().y;
     if (name == "camera_eye_z") return app_.camera_.position().z;
@@ -2484,6 +2553,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.spaceMouseEcho(e) ? 1.0 : 0.0;
     }
     if (name == "camera_distance") return app_.camera_.distance;
+    if (name == "flying") return app_.flying_ ? 1.0 : 0.0; // Fly navigation on (FlyNav.cpp)
+    if (name == "fly_speed") return std::round(double(app_.flySpeed_) * 1000.0);
     if (name == "camera_shift_y") return std::round(double(app_.camera_.shift.y) * 1000.0);
     if (name == "camera_pan") return glm::length(app_.camera_.target);
     if (name == "weld_count_ready") return app_.weldKey_ == (app_.meshCheckKey() | 1) && app_.weldKeyDistance_ == app_.weldDistance_ ? 1.0 : 0.0; // Merge by Distance's count is in for this Part and distance
@@ -2654,11 +2725,11 @@ enum class StepVerb { None,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
-    Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
+    Orbit, Camera, Zoom, HideUi, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
     PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
-    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
+    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
@@ -2706,7 +2777,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"release", StepVerb::Release},
         {"orbit", StepVerb::Orbit},
         {"camera", StepVerb::Camera},
-        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi},
+        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi}, {"close_popups", StepVerb::ClosePopups},
         {"camera_distance", StepVerb::CameraDistance},
         {"brush_size", StepVerb::BrushSize},
         {"facegroup_pick", StepVerb::FaceGroupPick},
@@ -2759,6 +2830,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"expect_title", StepVerb::ExpectTitle},
         {"expect_status", StepVerb::ExpectStatus},
         {"expect_help", StepVerb::ExpectHelp},
+        {"expect_tooltip", StepVerb::ExpectTooltip},
         {"clipboard", StepVerb::Clipboard},
         {"expect_clipboard", StepVerb::ExpectClipboard},
         {"expect_value", StepVerb::ExpectValue},
@@ -4094,6 +4166,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.1f);
         break;
     }
+    case StepVerb::ClosePopups: { // close_popups: every open pop-up closed as ImGui does for a focus change (an open window draws it again)
+        run([] {
+            ImGui::ClosePopupToLevel(0, false);
+            ImGui::FocusWindow(nullptr);
+        });
+        break; // (no wait: the next step sees the very next frame, where ImGui hides the pop-up)
+    }
     case StepVerb::CameraDistance: { // camera_distance D: the camera this far from its target (extreme zoom)
         if (!need(1)) return false;
         run([this, d = num(1, 4)] { app_.camera_.distance = std::max(float(d), 1e-4f); });
@@ -5042,6 +5121,23 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::ExpectTooltip: {
+        if (!need(1)) return false;
+        const std::string text = restOf(lineText_, 1);
+        steps_.push_back([this, line, text](float t) {
+            if (t == 0.0f) return false; // the frame drawn after the previous step
+            const std::string& shown = ui::TooltipShown();
+            if (text == "none") {
+                if (shown.empty()) return true;
+            } else if (shown.find(text) != std::string::npos) {
+                return true;
+            }
+            if (t > 5.0f) // (the hover delay is frame time too: the tooltip may take a few frames)
+                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"");
+            return t > 5.0f;
+        });
+        break;
+    }
     case StepVerb::Clipboard: {
         if (!need(1)) return false;
         const std::string text = restOf(lineText_, 1);
@@ -5670,7 +5766,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::string label = w[1];
         auto at = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, at](float t) {
-            if (findItem(label, *at)) {
+            bool visible = false;
+            ImVec4 clip;
+            if (findItem(label, *at, &visible, &clip)) {
+                // An item scrolled out of its panel is not under the pointer: the wheel goes over the panel (its clip
+                // rectangle), as a person's would, so a long tray scrolls towards it.
+                if (!visible && clip.z > clip.x && clip.w > clip.y) *at = ImVec2((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
                 mouseMotion(at->x, at->y);
                 return true;
             }
@@ -5711,7 +5812,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::MouseBy: {
         if (!need(2)) return false;
-        run([this, dx = num(1, 0.0f), dy = num(2, 0.0f)] { mouseMotion(app_.mouseX_ + dx, app_.mouseY_ + dy); });
+        run([this, dx = num(1, 0.0f), dy = num(2, 0.0f)] {
+            mouseLook_ = true;
+            if (app_.flying()) mouseMotion(mouse_.x + dx, mouse_.y + dy); // (a flight keeps the app's pointer where it was)
+            else mouseMotion(app_.mouseX_ + dx, app_.mouseY_ + dy);
+            mouseLook_ = false;
+        });
         wait(0.05f);
         break;
     }

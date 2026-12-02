@@ -41,7 +41,7 @@ expect_value hidden > 0
 expect_value triangles == 5120
 
 # Merge by Distance: asks on the unwelded cube with half of it hidden; with Masked only and the mask shown it doesn't.
-run open path=$SCRIPT_DIR/../data/check_mesh_cube.obj
+run open path=$SCRIPT_DIR/../data/check_mesh_cube.obj keep_winding=true
 run hide_rect x0=0 y0=-1 x1=1 y1=1 inside=true
 expect_value hidden > 0
 expect_text 16 points will merge

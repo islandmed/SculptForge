@@ -7,6 +7,7 @@
 #include "core/Json.h"
 #include "core/Multires.h"
 #include "core/PaintLayer.h"
+#include "core/Projection.h"
 #include "core/Sculpt.h"
 #include "io/Zip.h"
 
@@ -875,6 +876,144 @@ bool combineSelectionSets(Document& doc, const std::string& a, const std::string
     return addSelectionSet(doc, std::move(out), std::string("Combine sets (") + setOpName(op) + ")", message);
 }
 
+std::vector<std::string> splitSetNames(const std::string& text) {
+    std::vector<std::string> out;
+    size_t from = 0;
+    while (from <= text.size()) {
+        size_t to = text.find('|', from);
+        if (to == std::string::npos) to = text.size();
+        if (to > from) out.push_back(text.substr(from, to - from));
+        from = to + 1;
+    }
+    return out;
+}
+
+bool moveSelectionSet(Document& doc, const std::string& name, int position, std::string& message) {
+    if (!findSet(doc, name, message)) return false;
+    auto list = editableList(doc.mesh);
+    const int from = list->find(name);
+    const int to = std::clamp(position - 1, 0, int(list->sets.size()) - 1);
+    if (to == from) {
+        message = "Selection set " + quote(name) + " is already at position " + std::to_string(to + 1);
+        return true;
+    }
+    auto moved = std::move(list->sets[size_t(from)]);
+    list->sets.erase(list->sets.begin() + from);
+    list->sets.insert(list->sets.begin() + to, std::move(moved));
+    commitList(doc, std::move(list), "Move set " + name);
+    message = "Moved selection set " + quote(name) + " to position " + std::to_string(to + 1);
+    return true;
+}
+
+bool mergeSelectionSets(Document& doc, const std::vector<std::string>& names, const std::string& into, uint32_t wanted,
+                        std::string& message) {
+    if (names.size() < 2) {
+        message = "Merge needs at least two sets";
+        return false;
+    }
+    std::vector<const SelectionSet*> sets;
+    uint32_t channels = (wanted & (kSetMask | kSetVisibility)) ? wanted & (kSetMask | kSetVisibility) : kSetMask | kSetVisibility;
+    for (const std::string& n : names) {
+        const SelectionSet* s = findSet(doc, n, message);
+        if (!s) return false;
+        sets.push_back(s);
+        channels &= s->channels;
+    }
+    if (!channels) {
+        message = "Sets merge by their mask and visibility, and these don't all share either";
+        return false;
+    }
+    SelectionSetData merged;
+    for (size_t i = 0; i < sets.size(); ++i) {
+        SelectionSetData d;
+        if (!selectionSetAt(doc.mesh, *sets[i], channels, d, message)) return false;
+        if (i == 0) {
+            merged = std::move(d);
+            continue;
+        }
+        if (channels & kSetMask) combineMask(merged.mask, d.mask, SetOp::Union);
+        if (channels & kSetVisibility) combineHidden(merged.hidden, d.hidden, SetOp::Union);
+    }
+    const std::string name = into.empty() ? uniqueSetName(doc.mesh, "Merged") : into;
+    SelectionSet out;
+    if (!makeSelectionSet(name, merged, uint32_t(doc.mesh.vertexCount()), uint32_t(doc.mesh.triangleCount()),
+                          subdivCurrentLevel(doc.mesh), out, message))
+        return false;
+    if (!addSelectionSet(doc, std::move(out), "Merge sets", message)) return false;
+    message += "; merged " + std::to_string(names.size()) + " sets";
+    return true;
+}
+
+bool flattenSelectionSets(Document& doc, const std::vector<std::string>& names, std::string& message) {
+    if (names.empty()) {
+        message = "Name the sets to flatten";
+        return false;
+    }
+    auto list = editableList(doc.mesh);
+    size_t changed = 0;
+    for (const std::string& n : names) {
+        const int i = list->find(n);
+        if (i < 0) {
+            message = "No selection set " + quote(n);
+            return false;
+        }
+        const SelectionSet& s = *list->sets[size_t(i)];
+        if (!s.has(kSetMask)) continue;
+        SelectionSetData d;
+        decodeSelectionSet(s, s.channels, d);
+        bool soft = false;
+        for (float& v : d.mask) {
+            const float hard = v >= 0.5f ? 1.0f : 0.0f;
+            soft |= hard != v;
+            v = hard;
+        }
+        if (!soft) continue;
+        SelectionSet out;
+        if (!makeSelectionSet(s.name, d, s.vertexCount, s.triangleCount, s.level, out, message)) return false;
+        list->sets[size_t(i)] = std::make_shared<const SelectionSet>(std::move(out));
+        ++changed;
+    }
+    if (!changed) {
+        message = "Nothing to flatten: no soft mask edges in those sets";
+        return true;
+    }
+    commitList(doc, std::move(list), "Flatten set masks");
+    message = "Flattened the mask of " + std::to_string(changed) + " selection set" + (changed == 1 ? "" : "s");
+    return true;
+}
+
+bool wipeSelectionSets(Document& doc, const std::vector<std::string>& names, bool maskOnly, std::string& message) {
+    const SelectionSetList* cur = doc.mesh.selectionSets.get();
+    if (!cur || cur->sets.empty()) {
+        message = "This Part has no selection sets";
+        return true;
+    }
+    auto list = editableList(doc.mesh);
+    for (const std::string& n : names)
+        if (list->find(n) < 0) {
+            message = "No selection set " + quote(n);
+            return false;
+        }
+    size_t removed = 0;
+    auto& sets = list->sets;
+    sets.erase(std::remove_if(sets.begin(), sets.end(),
+                              [&](const std::shared_ptr<const SelectionSet>& s) {
+                                  const bool picked = names.empty() || std::find(names.begin(), names.end(), s->name) != names.end();
+                                  const bool kill = picked && (!maskOnly || s->channels == kSetMask);
+                                  removed += kill;
+                                  return kill;
+                              }),
+               sets.end());
+    if (list->find(list->morphTarget) < 0) list->morphTarget.clear();
+    if (!removed) {
+        message = "No selection sets to delete";
+        return true;
+    }
+    commitList(doc, std::move(list), removed == 1 ? "Delete set" : "Delete sets");
+    message = "Deleted " + std::to_string(removed) + " selection set" + (removed == 1 ? "" : "s");
+    return true;
+}
+
 bool morphToSelectionSet(Document& doc, const std::string& name, float amount, std::string& message) {
     const SelectionSet* s = findSet(doc, name, message);
     if (!s) return false;
@@ -987,6 +1126,216 @@ CommandResult result(bool ok, std::string message) { return {ok, std::move(messa
 
 } // namespace
 
+// --- Tool > Morph ---
+
+namespace {
+
+// The active Part's morph target at the mesh's level (null with `error` when there is none or it doesn't fit).
+bool morphTargetShape(const Document& doc, std::vector<glm::vec3>& out, std::string& error) {
+    const SelectionSetList* list = doc.mesh.selectionSets.get();
+    if (!list || list->morphTarget.empty()) {
+        error = "This Part has no morph target (Store Morph Target first)";
+        return false;
+    }
+    const int at = list->find(list->morphTarget);
+    if (at < 0) {
+        error = "This Part has no morph target (Store Morph Target first)";
+        return false;
+    }
+    SelectionSetData d;
+    if (!selectionSetAt(doc.mesh, *list->sets[size_t(at)], kSetMorph, d, error)) return false;
+    out = std::move(d.positions);
+    return out.size() == doc.mesh.vertexCount();
+}
+
+} // namespace
+
+bool storeMorphTarget(Document& doc, std::string& message) {
+    if (doc.mesh.vertexCount() == 0) {
+        message = "This Part has no shape to store";
+        return false;
+    }
+    auto list = editableList(doc.mesh);
+    auto shared = std::make_shared<const SelectionSet>(captureSelectionSet(doc.mesh, kMorphTargetName, kSetMorph));
+    const int at = list->find(kMorphTargetName);
+    if (at >= 0) list->sets[size_t(at)] = std::move(shared);
+    else list->sets.push_back(std::move(shared));
+    list->morphTarget = kMorphTargetName;
+    commitList(doc, std::move(list), "Store morph target");
+    message = "Stored the shape as the morph target (the Morph brush pulls toward it too)";
+    return true;
+}
+
+bool deleteMorphTarget(Document& doc, std::string& message) {
+    const SelectionSetList* list = doc.mesh.selectionSets.get();
+    if (!list || list->morphTarget.empty()) {
+        message = "This Part has no morph target";
+        return false;
+    }
+    const std::string name = list->morphTarget;
+    if (!deleteSelectionSet(doc, name, message)) return false;
+    message = "Deleted the morph target";
+    return true;
+}
+
+bool MorphBlend::begin(Document& doc, const MorphAxes& axes, std::string& error) {
+    active_ = false;
+    verts_.clear();
+    base_.clear();
+    delta_.clear();
+    std::vector<glm::vec3> target;
+    if (!morphTargetShape(doc, target, error)) {
+        if (error.empty()) error = "The morph target doesn't fit this Part's mesh (its topology changed)";
+        return false;
+    }
+    Mesh& m = doc.mesh;
+    layer_ = doc.activeLayer >= 0 && doc.activeLayer < int(m.layers.size()) ? doc.activeLayer : -1;
+    weight_ = m.layerTargetWeight(layer_);
+    if (std::abs(weight_) < 1e-6f) {
+        error = "The active sculpt layer's weight is 0, so its offsets would not show";
+        return false;
+    }
+    const glm::vec3 w(std::clamp(axes.width, 0.0f, 1.0f), std::clamp(axes.height, 0.0f, 1.0f), std::clamp(axes.distance, 0.0f, 1.0f));
+    const std::vector<glm::vec3>& channel = m.layerTarget(layer_);
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        const float k = vertexInfluence(m, v);
+        if (k == 0.0f) continue;
+        const glm::vec3 d = (target[v] - m.positions[v]) * k * w;
+        if (d == glm::vec3(0.0f)) continue;
+        verts_.push_back(v);
+        base_.push_back(channel[v]);
+        delta_.push_back(d);
+    }
+    t_ = 0.0f;
+    active_ = true;
+    return true;
+}
+
+void MorphBlend::set(Document& doc, float t) {
+    if (!active_) return;
+    t = std::clamp(t, 0.0f, 1.0f);
+    Mesh& m = doc.mesh;
+    std::vector<glm::vec3>& channel = m.layerTarget(layer_);
+    const bool layered = !m.layers.empty();
+    for (size_t i = 0; i < verts_.size(); ++i) channel[verts_[i]] = base_[i] + delta_[i] * (layered ? t / weight_ : t);
+    t_ = t;
+    if (verts_.empty()) return;
+    if (layered) m.evaluate(verts_);
+    m.updateNormals(verts_);
+    for (uint32_t v : verts_) m.markDirty(v);
+    if (verts_.size() * 4 > m.vertexCount()) doc.bvh.refitAll(m);
+    else doc.bvh.refit(m, verts_);
+}
+
+bool MorphBlend::commit(Document& doc, std::string& message) {
+    if (!active_) return false;
+    active_ = false;
+    if (t_ == 0.0f || verts_.empty()) {
+        message = verts_.empty() ? "The surface already matches the morph target (or it is all masked)" : "Morph at 0: nothing changed";
+        return true;
+    }
+    UndoRecord r;
+    r.label = "Morph";
+    r.layer = layer_;
+    for (size_t i = 0; i < verts_.size(); ++i) r.positions.add(verts_[i], base_[i]);
+    doc.undo.push(std::move(r));
+    doc.modified = true;
+    char buf[96];
+    std::snprintf(buf, sizeof buf, "Morphed %zu vertices %.0f%% of the way to the morph target", verts_.size(), double(t_) * 100.0);
+    message = buf;
+    return true;
+}
+
+void MorphBlend::cancel(Document& doc) {
+    if (!active_) return;
+    set(doc, 0.0f);
+    active_ = false;
+}
+
+bool applyMorph(Document& doc, float amount, const MorphAxes& axes, std::string& message) {
+    MorphBlend blend;
+    if (!blend.begin(doc, axes, message)) return false;
+    blend.set(doc, amount);
+    return blend.commit(doc, message);
+}
+
+bool projectMorph(Document& doc, float distance, std::string& message) {
+    std::vector<glm::vec3> target;
+    if (!morphTargetShape(doc, target, message)) return false;
+    Mesh& m = doc.mesh;
+    const int layer = doc.activeLayer >= 0 && doc.activeLayer < int(m.layers.size()) ? doc.activeLayer : -1;
+    const float weight = m.layerTargetWeight(layer);
+    if (std::abs(weight) < 1e-6f) {
+        message = "The active sculpt layer's weight is 0, so its offsets would not show";
+        return false;
+    }
+    Mesh source = m; // the stored shape on this Part's own triangles
+    source.positions = target;
+    source.recomputeAllNormals();
+    ProjectOptions opt;
+    opt.distance = std::clamp(distance, 0.0001f, 1.0f);
+    opt.vertexpaint = false;
+    std::vector<glm::vec3> positions;
+    ProjectStats st;
+    if (!computeProjection(m, {&source}, opt, positions, nullptr, st, message)) return false;
+    // Each vertex finds its own nearest point, so on a steep wall or a crease neighbours land far apart (a saw-toothed edge, torn
+    // lines) and some find nothing at all. The pull fades to nothing toward Reach (a vertex that is nearly Reach away barely
+    // moves), then the whole move is smoothed over the neighbours for a few passes (vertices it spreads to keep what the mask
+    // lets through), so the edge of what projects is a slope, not a step (artist-qa 11-30).
+    const size_t nv = m.vertexCount();
+    const float reach = std::max(opt.distance, 1e-6f) * glm::length(m.bounds().extent());
+    std::vector<glm::vec3> move(nv, glm::vec3(0.0f)), next;
+    std::vector<uint8_t> direct(nv, 0);
+    for (uint32_t v = 0; v < nv; ++v) {
+        const glm::vec3 delta = positions[v] - m.positions[v];
+        if (delta == glm::vec3(0.0f)) continue;
+        const float t = std::min(glm::length(delta) / reach, 1.0f);
+        move[v] = delta * (1.0f - t * t * (3.0f - 2.0f * t));
+        direct[v] = 1;
+    }
+    for (int pass = 0; pass < 8; ++pass) {
+        next = move;
+        for (uint32_t v = 0; v < nv; ++v) {
+            if (vertexInfluence(m, v) <= 0.0f) continue;
+            const auto ring = m.neighbors(v);
+            if (ring.empty()) continue;
+            glm::vec3 sum(0.0f);
+            for (uint32_t u : ring) sum += move[u];
+            next[v] = glm::mix(move[v], sum / float(ring.size()), 0.5f);
+        }
+        move.swap(next);
+    }
+    std::vector<uint32_t> changed;
+    for (uint32_t v = 0; v < nv; ++v) {
+        if (!direct[v]) move[v] *= vertexInfluence(m, v);
+        positions[v] = m.positions[v] + move[v];
+        if (positions[v] != m.positions[v]) changed.push_back(v);
+    }
+    if (changed.empty()) {
+        message = "Project Morph: the surface already lies on the morph target (or nothing was within Distance)";
+        return true;
+    }
+    UndoRecord r;
+    r.label = "Project morph";
+    r.layer = layer;
+    std::vector<glm::vec3>& channel = m.layerTarget(layer);
+    for (uint32_t v : changed) {
+        r.positions.add(v, channel[v]);
+        channel[v] += (positions[v] - m.positions[v]) / weight;
+    }
+    if (!m.layers.empty()) m.evaluate(changed);
+    m.recomputeAllNormals();
+    m.markAllDirty();
+    doc.bvh.build(m);
+    doc.undo.push(std::move(r));
+    doc.modified = true;
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "Project Morph: %zu vertices moved onto the morph target%s", changed.size(),
+                  st.missed ? (", " + std::to_string(st.missed) + " found nothing within Distance").c_str() : "");
+    message = buf;
+    return true;
+}
+
 void registerSelectionSetCommands(CommandRegistry& reg) {
     const std::string channelHelp = "Comma-separated channels: mask, facegroups, paint (vertex paint), visibility (hidden "
                                     "faces), uvs, morph (the shape), or all";
@@ -1030,6 +1379,46 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) {
                  std::string msg;
                  const bool ok = deleteSelectionSet(doc, argString(a, "name"), msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_move", "Move a selection set to another place in the Part's list (1 = first).",
+             {{"name", ParamSpec::Type::String, "Set name", true},
+              {"position", ParamSpec::Type::Number, "New position, counted from 1", true}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = moveSelectionSet(doc, argString(a, "name"), int(argNumber(a, "position", 1.0)), msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_merge",
+             "Merge selection sets into a new one: the mask is the per-vertex maximum, the shown faces are united. The "
+             "sources stay.",
+             {{"names", ParamSpec::Type::String, "Two or more set names joined with |", true},
+              {"into", ParamSpec::Type::String, "Name of the new set (default Merged)"},
+              {"channels", ParamSpec::Type::String, "mask, visibility (default: both, where every set holds them)"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 uint32_t channels = 0;
+                 if (!channelsArg(a, "channels", 0, channels, msg)) return result(false, msg);
+                 const bool ok = mergeSelectionSets(doc, splitSetNames(argString(a, "names")), argString(a, "into"), channels, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_flatten",
+             "Flatten the stored masks of selection sets: soft mask edges become hard (0 or 1) in place; other channels "
+             "stay.",
+             {{"names", ParamSpec::Type::String, "Set names joined with |", true}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = flattenSelectionSets(doc, splitSetNames(argString(a, "names")), msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"selection_set_wipe",
+             "Delete several selection sets in one undo step: the named ones, or every set of the active Part when no "
+             "names are given. mask_only keeps the sets that hold more than a mask.",
+             {{"names", ParamSpec::Type::String, "Set names joined with | (default: all)"},
+              {"mask_only", ParamSpec::Type::Bool, "Only delete sets that hold nothing but a mask"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = wipeSelectionSets(doc, splitSetNames(argString(a, "names")), argBool(a, "mask_only", false), msg);
                  return result(ok, msg);
              }});
     reg.add({"selection_set_list", "List the active Part's selection sets with their channels and levels.",
@@ -1146,6 +1535,46 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
                  std::string msg = "Imported " + std::to_string(in.sets.size()) + " selection set" + (in.sets.size() == 1 ? "" : "s");
                  if (fits < in.sets.size()) msg += " (" + std::to_string(in.sets.size() - fits) + " don't fit this Part's mesh)";
                  return result(true, msg);
+             }});
+    reg.add({"morph_store",
+             "Morph panel: store the active Part's shape as its morph target (replaces the old one). The Morph brush and "
+             "morph_apply pull toward it. One undo step; saved in the project.",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = storeMorphTarget(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_delete",
+             "Morph panel: delete the active Part's morph target (undo brings it back).",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = deleteMorphTarget(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_apply",
+             "Morph panel: move the surface amount (0..1) of the way to the Part's morph target, within the mask. "
+             "width, height and distance (0..1, default 1) scale the move along X, Y and Z. One undo step.",
+             {{"amount", ParamSpec::Type::Number, "0..1 (default 1): 0 leaves the surface, 1 puts it on the stored shape"},
+              {"width", ParamSpec::Type::Number, "0..1, the share of the move along X (default 1)"},
+              {"height", ParamSpec::Type::Number, "0..1, the share along Y (default 1)"},
+              {"distance", ParamSpec::Type::Number, "0..1, the share along Z (default 1)"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const MorphAxes axes{float(argNumber(a, "width", 1.0)), float(argNumber(a, "height", 1.0)),
+                                      float(argNumber(a, "distance", 1.0))};
+                 const bool ok = applyMorph(doc, float(argNumber(a, "amount", 1.0)), axes, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_project",
+             "Morph panel (Project Morph): move each vertex onto the nearest point of the morph target's surface within "
+             "distance, so detail sculpted since follows the stored shape. One undo step.",
+             {{"distance", ParamSpec::Type::Number, "How far to search, as a fraction of the bounding box diagonal (default 0.05)"}},
+             [](Document& doc, const Args& a) {
+                 std::string msg;
+                 const bool ok = projectMorph(doc, float(argNumber(a, "distance", 0.05)), msg);
+                 return result(ok, msg);
              }});
 }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.15.0 LANGUAGES C CXX)
+project(SculptForge VERSION 0.15.1 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -102,6 +102,7 @@ add_library(sculptforge_core STATIC
   src/core/SelectionSets.cpp
   src/core/ScreenSelect.cpp
   src/core/Parts.cpp
+  src/core/PartArray.cpp
   src/core/PartGlass.cpp
   src/core/Units.cpp
   src/core/Garment.cpp
@@ -120,6 +121,7 @@ add_library(sculptforge_core STATIC
   src/core/Deform.cpp
   src/core/TransformCommands.cpp
   src/core/Decimate.cpp
+  src/core/ViewFigure.cpp
   src/core/Script.cpp
   src/core/Macro.cpp
   src/core/Pack.cpp
@@ -570,6 +572,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelFaceGroups.cpp
     src/app/PanelFaceGroupBrush.cpp
     src/app/PanelSelectionSets.cpp
+    src/app/PanelMorph.cpp
     src/app/Selection.cpp
     src/app/PanelBrushes.cpp
     src/app/BrushSettingsUi.cpp
@@ -602,6 +605,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelPolygon.cpp
     src/app/Gizmo.cpp
     src/app/CornerGizmo.cpp
+    src/app/ScreencastKeys.cpp
     src/app/PanelBake.cpp
     src/app/FocusDetailApp.cpp
     src/app/PanelRetopo.cpp
@@ -648,6 +652,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Controller.cpp
     src/app/Touch.cpp
     src/app/Input.cpp
+    src/app/FlyNav.cpp
     src/app/RadialMenu.cpp
     src/app/StrokePopup.cpp
     src/render/GL.cpp
@@ -1096,6 +1101,25 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_test(NAME sculptforge_tests_nightly_dyntopo COMMAND sculptforge_tests --nightly dyntopo)
   set_tests_properties(sculptforge_tests_nightly_dyntopo PROPERTIES LABELS nightly_area TIMEOUT 1800
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # Dynamic fold / needle / fan scenes (#244) with every guard, then with each guard off on its own: the per-guard table behind the
+  # fix (one ctest entry each, so none runs past the PC watchdog's 10 min).
+  foreach(guard IN ITEMS "" split needle edge)
+    set(name sculptforge_tests_nightly_dyn_fold)
+    if(NOT guard STREQUAL "")
+      set(name ${name}_no${guard})
+    endif()
+    add_test(NAME ${name} COMMAND sculptforge_tests --nightly dyn_fold_needle_each)
+    set_tests_properties(${name} PROPERTIES LABELS nightly_area TIMEOUT 1200
+                         ENVIRONMENT "SF_DYN_GUARDS_OFF=${guard};TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  endforeach()
+  add_test(NAME sculptforge_tests_nightly_dyn_fold_long COMMAND sculptforge_tests --nightly dyn_fold_needle_long)
+  set_tests_properties(sculptforge_tests_nightly_dyn_fold_long PROPERTIES LABELS nightly_area TIMEOUT 1800
+                       ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  # The painted-head Dynamic row over 8 jittered trajectories, on every OS (#244: another compiler's last-bit differences take other
+  # trajectories, and one of them knotted a fan whose collapses cost seconds a dab on macOS and Windows CI).
+  add_test(NAME sculptforge_tests_nightly_dyn_fold_trajectories COMMAND sculptforge_tests --nightly dyn_fold_needle_head)
+  set_tests_properties(sculptforge_tests_nightly_dyn_fold_trajectories PROPERTIES LABELS nightly_area TIMEOUT 1200
+                       ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
@@ -1104,6 +1128,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
   set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_TUBE_SUBTRACT_BENCH=1: Tube Subtract on 100k, 1M and 5M triangle spheres (tests/test_tube.cpp).
+  add_test(NAME tube_subtract_bench COMMAND sculptforge_tests --nightly nightly_tube_subtract_bench)
+  set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_DECIMATE_AB=1: decimate() with and without its valence cap (tests/test_decimate_valence.cpp).
   add_test(NAME decimate_valence_ab COMMAND sculptforge_tests --nightly nightly_decimate_valence_cap)
   set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
@@ -1116,6 +1143,10 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_executable(sf_fake_ffmpeg tests/tools/fake_ffmpeg.cpp)
   add_dependencies(sculptforge_tests sf_fake_ffmpeg)
   target_compile_definitions(sculptforge_tests PRIVATE SF_FAKE_FFMPEG="$<TARGET_FILE:sf_fake_ffmpeg>")
+  # Every file reader under damaged copies of a good file for N seconds (tests/fuzz/fuzz_parsers.cpp); the nightly
+  # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
+  add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
+  target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)
@@ -1459,6 +1490,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1470,12 +1504,16 @@ if(SCULPTFORGE_BUILD_TESTS)
       get_filename_component(name ${script} NAME_WE)
       sculptforge_ui_test(${name} ${name})
     endforeach()
+    sculptforge_ui_test(fly_nav_1440 fly_nav --size 1440x900) # Fly navigation: the flight's status line
+    sculptforge_ui_test(fly_nav_2880 fly_nav --size 2880x1800)
     sculptforge_ui_test(hover_rings_hook_off_1440 hover_rings_hook_off --size 1440x900) # the rings with the item hook off
     sculptforge_ui_test(hover_rings_hook_off_2880 hover_rings_hook_off --size 2880x1800)
     sculptforge_ui_test(launch_appeal_shots_1440 launch_appeal_shots --size 1440x900) # the launch appeal's look, a/b/c
     sculptforge_ui_test(launch_appeal_shots_2880 launch_appeal_shots --size 2880x1800)
     sculptforge_ui_test(launch_appeal_heroes_1280 launch_appeal_heroes --size 1280x720) # the two pictures in turn + the credit
     sculptforge_ui_test(launch_appeal_heroes_tablet launch_appeal_heroes --size 2560x1600)
+    sculptforge_ui_test(import_winding_1440 import_winding --size 1440x900) # the import's winding fix, its preference and the Find Problems note
+    sculptforge_ui_test(import_winding_2880 import_winding --size 2880x1800)
     sculptforge_ui_test(network_offline_1440 network_offline --size 1440x900) # UI tests' update check: "offline", no network
     sculptforge_ui_test(network_offline_2880 network_offline --size 2880x1800)
     # Quitting while the update check waits on a stalled local server, 10 times (the 50-run check under ASan is
@@ -1487,12 +1525,26 @@ if(SCULPTFORGE_BUILD_TESTS)
                --app ${SF_QUIT_APP} --runs 10 --tls --out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/quit_during_request)
       set_tests_properties(ui_quit_during_request PROPERTIES LABELS ui TIMEOUT 300)
     endif()
+    sculptforge_ui_test(look_custom_colours_1440 look_custom_colours --size 1440x900) # Custom colours' shots
+    sculptforge_ui_test(look_custom_colours_2880 look_custom_colours --size 2880x1800)
+    sculptforge_ui_test(tooltip_shortcut_keys_1440 tooltip_shortcut_keys --size 1440x900) # the key in a tooltip, shots at both sizes
+    sculptforge_ui_test(tooltip_shortcut_keys_2880 tooltip_shortcut_keys --size 2880x1800)
+    sculptforge_ui_test(export_active_part_only_1440 export_active_part_only --size 1440x900) # File > Active Part only, shots at both sizes
+    sculptforge_ui_test(export_active_part_only_2880 export_active_part_only --size 2880x1800)
     sculptforge_ui_test(tab_one_shelf_1440 tab_one_shelf --size 1440x900) # Tab over a shelf hides that shelf only
     sculptforge_ui_test(tab_one_shelf_2880 tab_one_shelf --size 2880x1800)
+    sculptforge_ui_test(tab_shelf_combo_1440 tab_shelf_combo --size 1440x900) # each shelf hides and shows on its own, any combination
+    sculptforge_ui_test(tab_shelf_combo_2880 tab_shelf_combo --size 2880x1800)
     sculptforge_ui_test(split_view_1440 split_view --size 1440x900) # View > Split view: both panes, the divider, the chips
     sculptforge_ui_test(split_view_2880 split_view --size 2880x1800)
+    sculptforge_ui_test(export_fbx_plain_1440 export_fbx_plain --size 1440x900) # File > Export FBX... beside the Unreal export
+    sculptforge_ui_test(export_fbx_plain_2880 export_fbx_plain --size 2880x1800)
+    sculptforge_ui_test(quickmenu_xray_slider_1440 quickmenu_xray_slider --size 1440x900) # the Quick Menu's See-through slider
+    sculptforge_ui_test(quickmenu_xray_slider_2880 quickmenu_xray_slider --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
+    sculptforge_ui_test(screencast_keys_1440 screencast_keys --size 1440x900) # Screencast keys: the stack of pressed keys, text fields hidden
+    sculptforge_ui_test(screencast_keys_2880 screencast_keys --size 2880x1800)
     sculptforge_ui_test(curve_from_edges_1440 curve_from_edges --size 1440x900) # curves part 3: Curve from Edges, Fit Smooth
     sculptforge_ui_test(curve_from_edges_2880 curve_from_edges --size 2880x1800)
     sculptforge_ui_test(color_material_entries_1440 color_material_entries --size 1440x900) # Color > Material rows before any channel is on
@@ -1523,6 +1575,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(parts_numbered_duplicates_2880 parts_numbered_duplicates --size 2880x1800)
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
+    sculptforge_ui_test(visible_surface_only_1440 visible_surface_only --size 1440x900) # Brush > Visible surface only: the row in both setups, on and off
+    sculptforge_ui_test(visible_surface_only_2880 visible_surface_only --size 2880x1800)
     sculptforge_ui_test(gizmo_pick_clarity_1440 gizmo_pick_clarity --size 1440x900)
     sculptforge_ui_test(gizmo_pick_clarity_2880 gizmo_pick_clarity --size 2880x1800)
     sculptforge_ui_test(gizmo_symmetry_sides_1440 gizmo_symmetry_sides --size 1440x900) # X symmetry, pivot on the plane: per side
@@ -1563,6 +1617,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(keep_strokes_editable_checkbox_tablet keep_strokes_editable_checkbox --size 1024x768)
     sculptforge_ui_test(primitives_kit_1440 primitives_kit --size 1440x900) # Parts > Append primitive settings, Solidify
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
+    sculptforge_ui_test(part_array_1440 part_array --size 1440x900) # Parts > Array: radial, linear, grid; Apply, Merge
+    sculptforge_ui_test(part_array_2880 part_array --size 2880x1800)
+    sculptforge_ui_test(glass_array_1440 glass_array --size 1440x900) # an arrayed glass Part: every copy draws as glass
+    sculptforge_ui_test(glass_array_2880 glass_array --size 2880x1800)
     sculptforge_ui_test(primitives_pack_1440 primitives_pack --size 1440x900) # the shape pack: each kind, its icon, its settings
     sculptforge_ui_test(primitives_pack_2880 primitives_pack --size 2880x1800)
     sculptforge_ui_test(append_at_origin_1440 append_at_origin --size 1440x900) # Parts > Append > Place at origin
@@ -1673,6 +1731,17 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(whats_new_since_1440 whats_new_since --size 1440x900)
     sculptforge_ui_test(whats_new_since_2880 whats_new_since --size 2880x1800)
     sculptforge_ui_test(whats_new_since_phone whats_new_since --size 800x1280)
+    # What's New on a fresh install (tests/ui/whats_new_fresh.sfui): words-only cards, a named picture that loads, the label
+    # contrast on the orange, nothing past the window's edge; at the sizes of the owner's video (1366, 1920) and a phone.
+    sculptforge_ui_test(whats_new_fresh_1366 whats_new_fresh --size 1366x768)
+    sculptforge_ui_test(whats_new_fresh_1920 whats_new_fresh --size 1920x1080)
+    sculptforge_ui_test(whats_new_fresh_phone whats_new_fresh --size 800x1280)
+    # The panel's body is opaque from its first frame (tests/ui/whats_new_no_see_through.sfui), at the sizes of the owner's PC.
+    sculptforge_ui_test(whats_new_no_see_through_1366 whats_new_no_see_through --size 1366x768)
+    sculptforge_ui_test(whats_new_no_see_through_1920 whats_new_no_see_through --size 1920x1080)
+    # No frame without the card, even when ImGui hides its pop-up for one (tests/ui/whats_new_no_dropped_frame.sfui).
+    sculptforge_ui_test(whats_new_no_dropped_frame_1366 whats_new_no_dropped_frame --size 1366x768)
+    sculptforge_ui_test(whats_new_no_dropped_frame_1920 whats_new_no_dropped_frame --size 1920x1080)
     sculptforge_ui_test(selection_space_1440 selection_space --size 1440x900)
     sculptforge_ui_test(selection_space_2880 selection_space --size 2880x1800)
     # Preferences > Navigation: hold keys, drag gestures, pen buttons, warnings (tests/ui/nav_bindings.sfui), at the review sizes.
@@ -1830,6 +1899,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)
+    # Tube Subtract: a stroke carved out of the Part with the Boolean, one undo step, closed result (tests/ui/tube_subtract.sfui).
+    sculptforge_ui_test(tube_subtract_1440 tube_subtract --size 1440x900)
+    sculptforge_ui_test(tube_subtract_2880 tube_subtract --size 2880x1800)
     # #215: dragging and resizing points of a long tube (full mesh over 60,000 triangles), undo, drag again (tests/ui/tube_long_drag.sfui).
     sculptforge_ui_test(tube_long_drag_1440 tube_long_drag --size 1440x900)
     sculptforge_ui_test(tube_long_drag_2880 tube_long_drag --size 2880x1800)
@@ -1854,6 +1926,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Sculpt > Brush > Auto-masking (tests/ui/brush_auto_mask.sfui) at 1440 and 2880 px.
     sculptforge_ui_test(brush_auto_mask_1440 brush_auto_mask --size 1440x900)
     sculptforge_ui_test(brush_auto_mask_2880 brush_auto_mask --size 2880x1800)
+    # Fold guides (tests/ui/cloth_fold_guides.sfui): the Fold Guides brush, Delete Last / Clear, strength and width, Classic and SculptForge.
+    sculptforge_ui_test(cloth_fold_guides_1440 cloth_fold_guides --size 1440x900)
+    sculptforge_ui_test(cloth_fold_guides_2880 cloth_fold_guides --size 2880x1800)
     # Drape with wind (tests/ui/cloth_drape_wind.sfui): blown downwind, changed while it runs, Keep in gusts.
     sculptforge_ui_test(cloth_drape_wind_1440 cloth_drape_wind --size 1440x900)
     # Edges mode and creases (tests/ui/edge_select.sfui) at 1440 px of UI, 100% and 200% (#108).

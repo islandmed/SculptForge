@@ -1,0 +1,152 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The ball every new scene starts with is a quad sphere (#212: the triangle icosphere spiked when sculpted):
+// even quads, a closed manifold, a vertex line on X = 0 for symmetry, about as many vertices as the icosphere it
+// replaced. new_sphere subdivisions=N still makes the icosphere. Dynamic topology, Voxel Remesh, Quad Remesh,
+// Subdivide and symmetric strokes all work on it.
+#include "TestHarness.h"
+
+#include "core/Commands.h"
+#include "core/Primitives.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <tuple>
+
+using namespace sf;
+
+namespace {
+
+bool closedManifold(const Mesh& m) {
+    std::map<std::pair<uint32_t, uint32_t>, int> directed;
+    for (const glm::uvec3& t : m.triangles)
+        for (int c = 0; c < 3; ++c) ++directed[{t[c], t[(c + 1) % 3]}];
+    for (const auto& [e, n] : directed)
+        if (n != 1 || directed.count({e.second, e.first}) != 1) return false;
+    return true;
+}
+
+bool finite(const Mesh& m) {
+    for (const glm::vec3& p : m.positions)
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+    return true;
+}
+
+float maxRadiusError(const Mesh& m) {
+    float e = 0.0f;
+    for (const glm::vec3& p : m.positions) e = std::max(e, std::fabs(glm::length(p) - 1.0f));
+    return e;
+}
+
+Document startDoc(CommandRegistry& reg) {
+    Document d;
+    CHECK(reg.execute(d, "new_sphere", {{"quad", true}}).ok);
+    return d;
+}
+
+} // namespace
+
+TEST(start_sphere_is_a_quad_sphere_near_the_old_vertex_count) {
+    CommandRegistry reg;
+    Document d = startDoc(reg);
+    const size_t nv = d.mesh.vertexCount();
+    std::printf("  start sphere: %zu vertices, %zu triangles (icosphere level 6 was 40962 / 81920)\n", nv, d.mesh.triangleCount());
+    CHECK(nv == size_t(6 * kStartSphereCells * kStartSphereCells + 2));
+    CHECK(nv > 40000 && nv < 42000);
+    CHECK(d.mesh.triangleCount() == 12 * size_t(kStartSphereCells) * kStartSphereCells);
+    CHECK(closedManifold(d.mesh));
+    CHECK(maxRadiusError(d.mesh) < 1e-4f);
+    // Every quad is paired (two triangles of one quad), none of the sphere is triangles-only.
+    size_t quads = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        glm::uvec4 f;
+        quads += d.mesh.exportFace(t, f) == 4 ? 1 : 0;
+    }
+    CHECK(quads > 0);
+}
+
+TEST(start_sphere_has_a_vertex_line_on_the_mirror_seam) {
+    CommandRegistry reg;
+    Document d = startDoc(reg);
+    size_t onSeam = 0;
+    for (const glm::vec3& p : d.mesh.positions) {
+        if (std::fabs(p.x) < 1e-6f) ++onSeam;
+    }
+    CHECK(onSeam >= size_t(4 * kStartSphereCells));
+    // The vertex set is X-symmetric.
+    std::map<std::tuple<int, int, int>, int> key;
+    auto q = [](const glm::vec3& p) { return std::make_tuple(int(std::lround(p.x * 1e4f)), int(std::lround(p.y * 1e4f)), int(std::lround(p.z * 1e4f))); };
+    for (const glm::vec3& p : d.mesh.positions) ++key[q(p)];
+    for (const glm::vec3& p : d.mesh.positions) CHECK(key.count(q({-p.x, p.y, p.z})) == 1);
+}
+
+TEST(start_sphere_subdivisions_still_make_the_icosphere) {
+    CommandRegistry reg;
+    Document d;
+    CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    CHECK(d.mesh.triangleCount() == 1280);
+    CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 6.0}}).ok);
+    CHECK(d.mesh.triangleCount() == 81920);
+    CHECK(reg.execute(d, "new_sphere").ok && d.mesh.triangleCount() == 81920); // the default is the icosphere again (0.15.2)
+    CHECK(reg.execute(d, "new_sphere", {{"quad", true}}).ok && d.mesh.triangleCount() == 80688);
+}
+
+TEST(start_sphere_survives_subdivide_remesh_qremesh_and_symmetric_strokes) {
+    CommandRegistry reg;
+    {
+        Document d = startDoc(reg);
+        CHECK(reg.execute(d, "stroke", {{"points", std::string("0.1,0.3,1.2 0.6,0.3,1.2")}, {"brush", std::string("Clay")},
+                                        {"radius", 0.3}, {"strength", 1.0}, {"symmetry", std::string("x")}})
+                  .ok);
+        CHECK(finite(d.mesh) && closedManifold(d.mesh));
+        // The mirrored half moved the same: almost every vertex has an X-mirror partner within 1e-3 (spatial hash, cell 0.01).
+        auto cell = [](float v) { return int(std::floor(v * 100.0f)); };
+        std::map<std::tuple<int, int, int>, std::vector<glm::vec3>> grid;
+        for (const glm::vec3& p : d.mesh.positions) grid[{cell(p.x), cell(p.y), cell(p.z)}].push_back(p);
+        size_t unmatched = 0;
+        for (const glm::vec3& p : d.mesh.positions) {
+            const glm::vec3 m{-p.x, p.y, p.z};
+            bool found = false;
+            for (int dx = -1; dx <= 1 && !found; ++dx)
+                for (int dy = -1; dy <= 1 && !found; ++dy)
+                    for (int dz = -1; dz <= 1 && !found; ++dz) {
+                        auto it = grid.find({cell(m.x) + dx, cell(m.y) + dy, cell(m.z) + dz});
+                        if (it != grid.end())
+                            for (const glm::vec3& o : it->second) found = found || glm::length(o - m) < 1e-3f;
+                    }
+            unmatched += found ? 0 : 1;
+        }
+        std::printf("  symmetric stroke: %zu of %zu vertices without a mirror partner\n", unmatched, d.mesh.vertexCount());
+        // (Overlapping mirrored dabs near the seam differ a little by order on any mesh: the icosphere left 200 of
+        // 40,962 here, this ball 108 of 40,346.)
+        CHECK(unmatched < d.mesh.vertexCount() / 200);
+    }
+    {
+        Document d = startDoc(reg);
+        const size_t before = d.mesh.triangleCount();
+        CHECK(reg.execute(d, "subdivide", {{"levels", 1.0}}).ok);
+        CHECK(d.mesh.triangleCount() == before * 4 && closedManifold(d.mesh) && finite(d.mesh));
+    }
+    {
+        Document d = startDoc(reg);
+        CHECK(reg.execute(d, "remesh", {{"resolution", 96.0}}).ok);
+        CHECK(d.mesh.triangleCount() > 1000 && closedManifold(d.mesh) && finite(d.mesh));
+    }
+    {
+        Document d = startDoc(reg);
+        CHECK(reg.execute(d, "qremesh", {{"target", 2000.0}}).ok);
+        CHECK(d.mesh.triangleCount() > 1000 && closedManifold(d.mesh) && finite(d.mesh));
+    }
+}
+
+TEST(start_sphere_takes_dynamic_topology_strokes) {
+    CommandRegistry reg;
+    Document d = startDoc(reg);
+    CHECK(reg.execute(d, "dyntopo", {{"enabled", true}}).ok);
+    CHECK(reg.execute(d, "stroke", {{"points", std::string("-0.4,0.2,1.2 0.4,0.2,1.2")}, {"brush", std::string("Standard")},
+                                    {"radius", 0.25}, {"strength", 1.0}, {"symmetry", std::string("x")}})
+              .ok);
+    CHECK(finite(d.mesh) && closedManifold(d.mesh));
+}

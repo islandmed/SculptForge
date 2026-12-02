@@ -126,7 +126,10 @@ std::vector<std::string> tierTurnsOn(HwTier tier, const TierBudgets& b);
 // --- Memory guard: steps the tier in effect down when free memory runs low, back up when it recovers ---
 struct TierMemoryGuard {
     int stepDown = 0;      // levels below the detected tier
-    double tightSince = -1.0, roomySince = -1.0, lastChange = -1e9;
+    double tightSince = -1.0, roomySince = -1.0, lastChange = -1e9, holdUntil = -1e9;
+    // Looks at nothing until `seconds` from now: the app's own startup work (the first run's measuring fills memory
+    // that is given back a moment later) is not a computer short of memory. Clears what the guard had counted.
+    void hold(double nowSeconds, double seconds);
     // Free memory now (MB; GPU 0 = unknown). Returns +1 when it stepped down, -1 when it stepped back up, else 0.
     // Tight: under max(1 GB, a tenth of RAM) free (or under 256 MB of free video memory) for 2 s. Roomy: over max(3 GB,
     // a quarter of RAM) for 60 s. At most one change per 10 s; never below Floor (`maxSteps`).

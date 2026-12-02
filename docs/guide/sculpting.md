@@ -233,6 +233,7 @@ are saved with the preferences and the project (custom brushes can turn them on 
 |---|---|
 | **Connected only** | The brush only moves the surface joined to the point under the cursor, within the brush size. Inflate a finger and the next finger stays as it is; Move one leg and the other doesn't follow, however close they are. |
 | **Contact facing** | The surface under the cursor decides what moves. The falloff is measured along the surface, so what the brush only reaches round a fold stays put: brush along the edge of a narrow slot and the opposite wall stays where it is, while the rim under the cursor follows smoothly. Surface turned away from the one under the cursor fades as well: **Facing angle** (180 at first) keeps full strength up to half of it and none past it, so at 180 only surface turned back toward the cursor's (the back of a thin part) fades; lower it to also keep walls and floors at right angles. Smooth forms move exactly as without it, and so do shallow folds that face the way the surface under the cursor does, such as the lids round an eye or the lips: Clay over an eye still smooths over it, with no seam. The cut is for folds deeper than about the brush size, and for surface turned across or against the cursor's. On Micro levels the surface distance is measured on the base mesh, so a slot carved into the micro detail only, shallower than the brush, still needs a lower Facing angle. Move and Grab still reach everything. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
+| **Visible surface only** | The brush moves only the surface you can see. What the model covers along the view stays put: stroke across an eye or the mouth and the inside of the opening, behind the lid or the lips, is left as it is. **Front faces only** can't do this, because the inside of an eye socket faces you too. Off at first, so brushes reach everything inside the brush as before. It works with the sculpt brushes, Brush Lab recipes, Move and Grab, and with Symmetry (the mirrored stroke sees from the mirrored side); Micro levels, VDM stamps, Mask and paint don't use it yet. Each dab only moves surface you can see at that moment: what a stroke uncovers as it goes (a lid pushed aside), the dabs after it can reach. It looks along the view, so it is for the model in front of you, not for other Parts. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
 | **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
 
 Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases in from the mask's edge rather
@@ -334,6 +335,7 @@ Under the tiles a row of three view switches: **X-Ray** (see through the other P
 [Parts](parts.md)), **Cursor** (the brush ring lies on the model under the pointer, turned to the surface; off, it is a
 flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
 **Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
+The **See-through** slider under them is X-Ray's amount, the same one as in [Parts](parts.md); it is grey while X-Ray is off.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or
@@ -576,7 +578,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 
 | Alpha | What it does |
 |---|---|
-| **Round** | The plain round falloff (no alpha). The default. |
+| **Round** (**No alpha** in the picker) | The plain round falloff (no alpha). The default. |
 | **Square** | A square stamp with soft edges. |
 | **Noise** | A noisy stamp for rough, organic texture. |
 | **Pores** | Scattered skin pores of mixed sizes (use with Sub to press them in). |
@@ -911,11 +913,30 @@ running a command while it moves keeps where it got to first.
 The result is a normal Part: sculpt it, or give it thickness with Extract. From a script: `cloth_drape fabric=denim`,
 with wind `cloth_drape fabric=silk wind=6 heading=90 lift=10 gusts=0.5 frames=600`.
 
+## Fold guides
+
+**Fold guides** are curves you draw on a cloth Part to say where its folds go: the **Cloth** brush and **Drape** then
+buckle the fabric along each curve, so the folds run parallel to it, the way a pleat or a crease line would. Open
+**Tool > Cloth > Fold guides** with the cloth Part active:
+
+- **Fold Guides** (the brush button): drag on the cloth to draw a curve (teal, to tell it from the amber Quad Remesh
+  guides). A curve that ends where it started becomes a loop. Symmetry mirrors it; <kbd>Alt</kbd>+click a curve deletes
+  it; pick any brush, or press <kbd>Esc</kbd>, to sculpt again. **Delete Last** and **Clear** remove curves.
+- **Fold strength**: how firmly the cloth folds along the curves. 0 ignores them; 100 pre-creases the fabric there.
+  Stiff fabric (Leather) needs more than Silk.
+- **Fold width**: how far from a curve the pull reaches, as a share of the Part's size. A narrow band makes one
+  crisp fold, a wide one a bundle of folds.
+
+Masks decide where folds can form: masked areas stay pinned, so they never fold. The curves are kept with the Part and
+saved in the project; Quad Remesh ignores them. In the Classic layout **Tool > Cloth** is a newer row: turn on
+**Edit > Preferences > Interface > Show newer menu rows** to see it. From a script: `fold_guide points="x,y,z x,y,z ..." symmetry=x`, then
+`cloth_drape fold_strength=0.8 fold_width=0.05`.
+
 ## Tool > Cloth
 
 Everything cloth in one place: **Tool > Cloth** shows the [Cloth brush](#cloth-brush)'s settings (mode, fabric,
-gravity, reach, steps, soft body, collisions) and [Drape](#drape) (fabric, wind, units per metre, pins, Simulate)
-one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
+gravity, reach, steps, soft body, collisions), the [Fold guides](#fold-guides) and [Drape](#drape) (fabric, wind, units
+per metre, pins, Simulate) one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
 and **Tool > Drape**, not copies: a fabric picked here is the fabric there. **Cloth settings...** under the Cloth
 brush's settings and under Drape opens it. In the Classic layout it is a row added after 0.13.0: turn on
 **Edit > Preferences > Interface > Show newer menu rows** to see it (the SculptForge layout shows it always).

@@ -252,6 +252,39 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
     if (connectedOnly) keepConnected(mesh, center, out, scratch);
 }
 
+// The ray starts this share of the brush radius towards the camera (a vertex is not covered by the facets round itself, nor by a
+// view that is a few degrees off in perspective); a vertex whose normal turns this far from the camera (cosine) is covered without one.
+static constexpr float kVisibleLift = 0.03f, kVisibleFacingAway = 0.3f;
+
+void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
+    const float len = glm::length(p.viewDir);
+    if (verts.empty() || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
+    const glm::vec3 parallel = -p.viewDir / len; // (towards an orthographic camera)
+    const float lift = kVisibleLift * radius;
+    static thread_local std::vector<uint8_t> keepStore;
+    std::vector<uint8_t>& keep = keepStore; // (the workers write the caller's, not their own thread_local)
+    keep.resize(verts.size());
+    poolFor(verts.size(), [&](size_t b, size_t e) {
+        RayHit hit;
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = verts[i];
+            glm::vec3 toward = parallel;
+            if (p.hasEye) {
+                toward = p.eye - mesh.positions[v];
+                const float d = glm::length(toward);
+                toward = d > 1e-9f ? toward / d : parallel;
+            }
+            // (well away from the view: the model's own front covers it; a vertex near the silhouette still gets its ray)
+            if (glm::dot(mesh.normals[v], toward) < -kVisibleFacingAway) keep[i] = 0;
+            else keep[i] = !bvh.raycast(mesh, mesh.positions[v] + toward * lift, toward, hit);
+        }
+    }, 512);
+    size_t n = 0;
+    for (size_t i = 0; i < verts.size(); ++i)
+        if (keep[i]) verts[n++] = verts[i];
+    verts.resize(n);
+}
+
 namespace {
 
 glm::vec3 projectOnPlane(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); }
@@ -1316,7 +1349,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         return;
     }
     lastFusable_ = adaptiveDabs && !(!p.accumulate && brushAccumulates(type)) && isPlaneKernelBrush(type) && type != BrushType::Trim && !(p.alpha && !p.alpha->empty()) && !p.stencil.active() &&
-                   !p.frontFacesOnly && !p.connectedOnly && !p.viewFalloff && !p.contactFacing && !p.autoMask && !dyntopo.enabled;
+                   !p.frontFacesOnly && !p.visibleOnly && !p.connectedOnly && !p.viewFalloff && !p.contactFacing && !p.autoMask && !dyntopo.enabled;
     if (batching_ && batchable(mesh, type, p, sym)) { // a fused batch's (SculptBatch.cpp)
         pending_.push_back({type, p, sym});
         pendingMesh_ = &mesh;
@@ -1570,6 +1603,10 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
 
     if (p.frontFacesOnly) {
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });
+        if (verts_.empty()) return;
+    }
+    if (p.visibleOnly) {
+        keepVisibleSurface(mesh, bvh, p, p.radius * reach, verts_);
         if (verts_.empty()) return;
     }
     bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
@@ -2515,6 +2552,10 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });
         if (verts_.empty()) return;
     }
+    if (p.visibleOnly) {
+        keepVisibleSurface(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_);
+        if (verts_.empty()) return;
+    }
     // A locked Flatten cut never moves a point below its plane (Crisp Flatten only cuts), and once a stroke has cut
     // deep, as much of a dab's sphere lies under the facet as above it: those points leave the region here, before
     // their weights. (A 240 px stroke across a scan, its thin parts cut flat, took half as many dabs, each with 2.5M
@@ -3042,6 +3083,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     for (const SymCopy& m : copies(sym)) {
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
         brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
+        if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
         // Front faces only: what faces away stays, and the surface towards it eases in (a hard cut tore it, on a thin part
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
         std::unordered_map<uint32_t, float> front;
@@ -3218,6 +3260,14 @@ void Sculptor::restoreStroke(Mesh& mesh, BVH& bvh) {
             for (size_t i = 0; i < record_.paintAlpha.indices.size(); ++i)
                 pl->alpha[record_.paintAlpha.indices[i]] = record_.paintAlpha.values[i];
         compositePaint(mesh, ci); // marks dirty: paint-only strokes return before updateNormals marks anything
+    }
+    // Mask laid down by the stroke so far (a Mask stamp re-pressed with the drag; the record keeps each value from before the stroke).
+    if (!record_.mask.empty() && mesh.hasMask()) {
+        const auto& mi = record_.mask.indices;
+        for (size_t i = 0; i < mi.size(); ++i) {
+            mesh.mask[mi[i]] = record_.mask.values[i];
+            mesh.markDirty(mi[i]);
+        }
     }
     if (record_.positions.empty()) return;
     auto& target = mesh.layerTarget(layer_);

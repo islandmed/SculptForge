@@ -36,10 +36,12 @@ struct UiPrefs {
     float uiScale = 0.0f;       // 0 = follow the display (Automatic); 0.7-3.0 otherwise, applied live (UiScale.h)
     DisplayScales uiScaleByDisplay; // the choice per monitor the window has been on (displayScaleKey): wins over uiScale there
     bool libraryAtStartup = true;
+    bool fixImportWinding = true; // opening a model turns mixed triangle windings to one per piece (off: as in the file)
     bool startupSplash = true;  // the logo while a slow start-up runs (read early from ui.json: StartupSplash.h)
     std::string libraryFolder;  // "" = Documents/SculptForge
     bool alphabeticalPalettes = false; // strict A-Z palette bar (default: File, Edit first)
     bool appendAtOrigin = false; // Parts > Append puts the new Part's box centre on 0,0,0 (off: beside the visible model on +X, as always)
+    bool exportActivePartOnly = false; // File > Active Part only: exports write the active Part, not every visible one (GH #184)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
@@ -119,6 +121,8 @@ struct UiPrefs {
     bool viewFalloff = false;
     // Contact facing (DabParams::contactFacing): the surface under the cursor decides what moves; the angle, degrees.
     bool contactFacing = false;
+    // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
+    bool visibleOnly = false;
     float facingAngle = 180.0f;
     // Dynamic topology: how much Smooth remeshes, 0-1 (DyntopoSettings::smoothRemesh; 1 as before).
     float dyntopoSmoothRemesh = 1.0f;
@@ -128,6 +132,8 @@ struct UiPrefs {
     bool showAxes = true;              // Draw > Camera > Axes: the X / Y / Z gizmo in the canvas corner (#31)
     int axisGizmoSize = 1;             // Draw > Camera > Gizmo size: 0 Small, 1 Medium, 2 Large (axisGizmoScale)
     bool showViewFigure = false;       // Draw > Camera > View Figure: a small shaded head that turns with the view
+    int viewFigureKind = 0;            // ... which figure: 0 the head, 1 the skull, 2 the user's model (ViewFigureKind, core/ViewFigure.h)
+    bool screencastKeys = false;       // Draw > Camera > Screencast keys: pressed keys and buttons in a corner of the canvas (ScreencastKeys.h)
     // Draw > Camera > Corner gizmo: what the disc in the corner shows while showAxes is on: -1 by layout (Classic the
     // X / Y / Z axes, SculptForge the orientation widget), 0 the axes, 1 the orientation widget (OrientationWidget.h).
     int cornerWidget = -1;

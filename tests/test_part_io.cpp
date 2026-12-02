@@ -485,6 +485,33 @@ TEST(part_fbx_export_import) {
     std::filesystem::remove(path);
 }
 
+// File > Export FBX... (no LODs): the visible Parts round trip, and the file carries no LOD copies.
+TEST(part_fbx_plain_export_no_lods) {
+    Document doc = makeExportScene();
+    CommandRegistry reg;
+    const std::string plain = tempPath("sf_part_plain.fbx");
+    const std::string withLods = tempPath("sf_part_lods.fbx");
+    CHECK(reg.execute(doc, "export_fbx", {{"path", plain}}).ok);
+    CHECK(reg.execute(doc, "export_fbx", {{"path", withLods}, {"lods", 4.0}}).ok);
+    std::vector<MeshObject> objects;
+    std::string err;
+    CHECK(loadFbx(plain, objects, err) && objects.size() == 2);
+    if (objects.size() == 2) {
+        CHECK(objects[0].name == "Body" && objects[1].name == "Sword");
+        CHECK(objects[0].mesh.triangleCount() == doc.partMesh(0).triangleCount());
+        CHECK(objects[1].mesh.triangleCount() == doc.partMesh(2).triangleCount());
+        CHECK(objects[0].mesh.uvs == doc.partMesh(0).uvs);
+        CHECK(objects[0].mesh.layers.size() == 2);
+    }
+    // No LOD copies: the plain file is smaller than the same scene with a 4-level LOD chain.
+    CHECK(std::filesystem::file_size(plain) < std::filesystem::file_size(withLods));
+    Document back;
+    CHECK(reg.execute(back, "open", {{"path", plain}}).ok);
+    CHECK(back.partCount() == 2);
+    std::filesystem::remove(plain);
+    std::filesystem::remove(withLods);
+}
+
 TEST(part_usd_export_import) {
     Document doc = makeExportScene();
     doc.path = tempPath("Hero.sfproj");
@@ -653,4 +680,76 @@ TEST(part_loaders_survive_malformed_objects) {
     loadGltf(gltf, objects, err);
     std::filesystem::remove(gltf);
     CHECK(true);
+}
+
+// GH #184: only_active=true writes the active Part alone (shown or not); the default still writes every visible Part.
+TEST(part_export_active_part_only) {
+    Document doc = makeExportScene(); // Body and Sword visible, the Eye hidden
+    CommandRegistry reg;
+    std::string err;
+    auto with = [&](const std::string& path, Args extra = {}) {
+        extra["path"] = path;
+        extra["only_active"] = true;
+        return extra;
+    };
+
+    // The Sword (visible) is active: one object each, the Sword's own mesh (a single object loses its name; the triangle
+    // counts tell the Parts apart: the Body and the Eye have others).
+    doc.selectPart(2);
+    const size_t swordTris = doc.partMesh(2).triangleCount();
+    CHECK(swordTris != doc.partMesh(0).triangleCount() && swordTris != doc.partMesh(1).triangleCount());
+    std::vector<MeshObject> objects;
+    const std::string obj = tempPath("sf_part_active.obj");
+    CHECK(reg.execute(doc, "save_obj", with(obj)).ok);
+    CHECK(loadObj(obj, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+    CHECK(reg.execute(doc, "save_obj", {{"path", obj}}).ok); // off: both visible Parts, as always
+    CHECK(loadObj(obj, objects, err) && objects.size() == 2);
+
+    const std::string glb = tempPath("sf_part_active.glb");
+    CHECK(reg.execute(doc, "export_glb", with(glb)).ok);
+    CHECK(loadGltf(glb, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    const std::string fbx = tempPath("sf_part_active.fbx");
+    CHECK(reg.execute(doc, "export_fbx", with(fbx)).ok);
+    CHECK(loadFbx(fbx, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    const std::string usd = tempPath("sf_part_active.usda");
+    CHECK(reg.execute(doc, "export_usd", with(usd)).ok);
+    SplatCloud splats;
+    CHECK(loadUsd(usd, objects, splats, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    Mesh m;
+    const std::string stl = tempPath("sf_part_active.stl");
+    CHECK(reg.execute(doc, "export_stl", with(stl)).ok);
+    CHECK(loadStl(stl, m, err) && m.triangleCount() == swordTris);
+    const std::string ply = tempPath("sf_part_active.ply");
+    CHECK(reg.execute(doc, "export_ply", with(ply)).ok);
+    PlyContent content;
+    CHECK(loadPly(ply, m, splats, content, err) && content == PlyContent::Mesh && m.triangleCount() == swordTris);
+
+    // LOD chain: every level holds the one Part.
+    const std::string lods = tempPath("sf_part_active_lods.glb");
+    CHECK(reg.execute(doc, "export_lods", with(lods, {{"levels", 2.0}})).ok);
+    CHECK(loadGltf(tempPath("sf_part_active_lods_LOD1.glb"), objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() < swordTris);
+
+    // Unreal: one FBX model.
+    CHECK(reg.execute(doc, "export_unreal", {{"folder", tempPath("sf_part_active_unreal")}, {"name", "SM_Active"}, {"lods", 1.0},
+                                             {"only_active", true}}).ok);
+    CHECK(loadFbx(tempPath("sf_part_active_unreal/SM_Active.fbx"), objects, err) && objects.size() == 1);
+
+    // Solo and export keep working together: the soloed Part is the active one.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(reg.execute(doc, "save_obj", {{"path", obj}}).ok);
+    CHECK(loadObj(obj, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == swordTris);
+
+    // The active Part goes out even when hidden (the Eye); a Part with no triangles gives nothing to write.
+    doc.selectPart(1);
+    CHECK(doc.partMesh(1).triangleCount() > 0);
+    CHECK(reg.execute(doc, "save_obj", with(obj)).ok);
+    CHECK(loadObj(obj, objects, err) && objects.size() == 1 && objects[0].mesh.triangleCount() == doc.partMesh(1).triangleCount());
+
+    for (const std::string& p : {obj, glb, fbx, usd, stl, ply, tempPath("sf_part_active_lods_LOD0.glb"),
+                                 tempPath("sf_part_active_lods_LOD1.glb")})
+        std::filesystem::remove(p);
+    std::filesystem::remove_all(tempPath("sf_part_active_unreal"));
 }

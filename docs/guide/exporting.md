@@ -14,7 +14,8 @@ application through the Bridge. To keep everything (Parts, layers, mask, vertex 
 
 ## Export formats at a glance
 
-Exports write every **visible** Part. Hidden Parts are left out. Exporting doesn't rename the document
+Exports write every **visible** Part. Hidden Parts are left out (to write just one Part, see
+[Export one Part](#export-one-part)). Exporting doesn't rename the document
 or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the project.
 
 | Format | Where in the app | Keeps | Use it for |
@@ -22,12 +23,13 @@ or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the proj
 | glTF binary (`.glb`) | **File > Export GLB...** (<kbd>Ctrl</kbd>+<kbd>E</kbd>) | One node per Part, sculpt layers as morph targets, vertex paint as vertex colour, UVs and the painted texture (embedded) | Games, Blender, three.js, web viewers |
 | LOD chain (`.glb` per level) | **File > Export LOD Chain...** | As GLB, one file per level, blend shapes on every level | Game engines |
 | OpenUSD (`.usda`, `.usdz`) | **File > Export USD / USDZ...** | One Mesh prim per Part, quads, layers as UsdSkel blend shapes, vertex paint as `displayColor`, UVs (`primvars:st`) and the painted texture through a preview material (inside a USDZ), a [glass](parts.md#glass-water-and-diamond) Part's index as `ior` (opacity stays 1: set the renderer's transmission from it), loaded splats | Film pipelines, Omniverse, Apple AR Quick Look |
+| FBX (`.fbx`) | **File > Export FBX...** | One model per Part, quads, UVs, layers as blend shapes, the painted texture as a PNG beside it; no LOD copies, so the file stays small | Blender, Maya, Unity, any FBX pipeline |
 | FBX for Unreal (`.fbx`) | **File > Export FBX for Unreal...** | Unreal naming and scale, quads, UVs, LOD group, layers as blend shapes, the painted texture as a PNG beside it | Unreal Engine (by hand) |
 | Wavefront OBJ (`.obj`) | **File > Export OBJ...** | One `o` object per Part, quads, face groups as `g` groups, vertex paint as vertex colour, UVs, the painted texture through a `.mtl` (`map_Kd`) and a PNG beside it. Layers are baked into the current blend | Any 3D app |
 | Bridge file | **File > Bridge > Export Bridge file...** | Quads, face groups, mask, vertex paint, UVs, the painted texture as a PNG beside it | The [Bridge](#exchange-models-through-the-bridge) |
 | STL (`.stl`) | **File > Export STL...** | Geometry only (triangles), visible Parts merged, in millimetres with Z up | [3D printing](#3d-printing) |
 | PLY (`.ply`) | `export_ply` command | Geometry, quads and vertex paint, visible Parts merged | Scan tools, MeshLab, Blender |
-| FBX (general) | `export_fbx` command | One model per Part, quads, UVs, blend shapes, optional LOD groups, the painted texture | Other FBX pipelines |
+| FBX with LODs | `export_fbx` command with `lods` | As FBX, plus LOD groups | Other FBX pipelines |
 
 The GLB, LOD chain and FBX for Unreal exports are also in the **Tool** palette under **Export**, together with
 the LOD and Unreal settings.
@@ -89,6 +91,14 @@ A part keeps the size it was opened with through every export:
 1. Show the Parts you want to export and hide the others (the eye icon in **Tool > Parts**).
 2. Choose the export in the **File** palette and pick a file name.
 3. The status line confirms the export ("Exported ...").
+
+### Export one Part
+
+Tick **File > Import / Export > Active Part only** (Classic shows it with Show newer menu rows) and the OBJ, STL, GLB, LOD chain, USD, FBX, FBX for Unreal and
+Send to Unreal exports write just the active Part (the one selected in **Tool > Parts**), even if it is hidden, instead
+of every visible Part. The choice is remembered, and **Export size** shows the active Part's size while it is on.
+**Solo** and export work together as before. From a script, add `only_active=true` to any `export_*` command, `save_obj`
+or `export_ply`: `export_fbx path=sword.fbx only_active=true`.
 
 A Part with [subdivision levels](subdivision-levels.md) is exported at the level you are on. To write the base
 cage (or any other level) without stepping to it, use `subdiv_export path=base.obj level=1`.

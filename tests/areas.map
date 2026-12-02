@@ -218,6 +218,7 @@ test_cloth                  cloth
 test_garment*               cloth
 test_actions                ui
 test_axis_gizmo             ui
+test_screencast_keys        ui
 test_gizmo_all              ui
 test_shell_layout           ui
 test_shell_quote            ui
@@ -301,6 +302,7 @@ test_micro                  mesh
 test_micro_history          sculpt
 test_micro_mask_grab        mesh
 test_move_front_faces       mesh
+test_visible_surface       sculpt
 test_micro_move_folds       mesh
 test_multires*              mesh
 test_part*                  mesh

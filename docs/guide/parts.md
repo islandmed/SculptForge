@@ -191,7 +191,7 @@ You can also add files as Parts from elsewhere:
 - **See-through**, a slider that appears under the row while X-Ray is on, sets how much X-Ray lets through: 0% is
   solid, 100% a faint ghost, and 70% is the usual X-Ray look. It only changes the view (never the Part or an export),
   brushes, masks and picking work on the visible front surface as always, and it is saved with the project. A
-  reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** has the same slider.
+  reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** and the Quick Menu have the same slider.
 - **Unhide all** shows every Part.
 
 Hidden Parts aren't drawn, can't be selected with <kbd>Alt</kbd>+click, and are left out of exports.
@@ -460,6 +460,7 @@ used.
 | `part_primitive segments=16` | Change a fresh primitive's settings and rebuild it (`rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`, `axis=x|y|z`, `preset=lowpoly` or `dense`; `info=true` reports them) |
 | `part_duplicate` | Copy a Part |
 | `part_duplicate_linked` / `part_make_unique` | A [linked copy](linked-duplicates.md) sharing the mesh / break the link |
+| `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |
 | `part_rename to=Body` | Rename a Part |
 | `part_visibility visible=false` | Show or hide (toggles when `visible` is left out) |

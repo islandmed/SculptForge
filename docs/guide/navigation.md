@@ -65,7 +65,16 @@ the preferences.
 UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**, off until you turn it on)
 adds a small shaded head in the corner that turns with the camera, so you can tell front from back at a glance.
 Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
-axes.
+axes. Under it, **Head**, **Skull** and **Model** choose what the figure is: the head (the default), a skull built into
+SculptForge, or a model of your own. **Use active Part** makes a small copy of the active Part the figure, and **Choose
+OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
+is not changed, and the choice is kept in the preferences.
+
+**Sculpt > Draw & Tablet > Camera > Screencast keys** (off until you turn it on) is for talks and tutorials: the keys you
+press (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> shows as one entry), the mouse buttons (with the modifiers held), the
+scroll wheel and the pen's tip and buttons appear in a small stack at the bottom right of the canvas, stay while held
+and fade a moment after you let go. Nothing you type into a text field is ever shown: while a field has the keyboard the
+keys are not displayed at all (the buttons still are).
 
 Navigation starts only on the canvas. A drag that begins on a shelf, a tray or a palette never moves the
 camera.
@@ -85,7 +94,7 @@ camera.
 | Roll (turn about the view axis) | <kbd>Shift</kbd>+click the background, let go of <kbd>Shift</kbd>, then drag (Maya style: hold <kbd>Alt</kbd>, add <kbd>Ctrl</kbd>, left-drag sideways) |
 | Pan | <kbd>Alt</kbd>+left-drag on the background, <kbd>Alt</kbd>+right-drag, or middle-drag |
 | Zoom | Mouse wheel (toward the middle of the view, or toward the pointer with **Edit > Preferences > Input > Wheel zooms toward the pointer**, on in the Maya style); <kbd>Alt</kbd>+left-drag on the background, then let go of <kbd>Alt</kbd> and keep dragging; <kbd>Ctrl</kbd>+right-drag; <kbd>Ctrl</kbd>+middle-drag; <kbd>Ctrl</kbd>+left-drag on the background when nothing is masked (not with the Classic sculpting keys) |
-| Frame the model | <kbd>F</kbd> (Blender style: <kbd>Home</kbd>), or **Frame** on the right shelf. Classic sculpting keys, several Parts: <kbd>F</kbd> frames the active Part, <kbd>F</kbd> twice quickly frames the whole scene (**Frame scene** can take a key of its own). Press <kbd>F</kbd> again within a second and a half, without moving the view, and the same target is framed with half the margin; a third press goes back to the normal margin |
+| Frame the model | <kbd>F</kbd> (Blender style: <kbd>Home</kbd>), or **Frame** on the right shelf. Classic sculpting keys, several Parts: <kbd>F</kbd> frames the active Part, <kbd>F</kbd> twice quickly frames the whole scene (**Frame scene** can take a key of its own). Press <kbd>F</kbd> again within a second and a half, without moving the view, and the model's outline as you see it from this angle fills the free part of the view edge to edge (about 1% to spare, perspective or orthographic); a third press goes back to the normal margin |
 | Front, right, top view | <kbd>Numpad 1</kbd>, <kbd>Numpad 3</kbd>, <kbd>Numpad 7</kbd>; <kbd>Ctrl</kbd> for the back, left and bottom |
 | Front, side, top or bottom view with the mouse | Click an end of the axis gizmo in the canvas corner, or a dot of the orientation widget (it glides there) |
 | Orthographic on or off | <kbd>Numpad 5</kbd> |
@@ -96,6 +105,7 @@ camera.
 | Frame one Part | <kbd>Shift</kbd>+<kbd>Alt</kbd>+click it, or triple-click another Part (it becomes the active Part) |
 | Sculpt from the background | Turn on **Edit > Preferences > Input > Start strokes off the model**, **View > Lock camera**, or press <kbd>Shift</kbd>+<kbd>L</kbd>: a left-drag that starts beside the model sculpts once it reaches the surface |
 | Move the camera with Space held | Turn on **Edit > Preferences > Input > Hold Space and drag to move the camera**, then hold <kbd>Space</kbd>: left-drag rotates, right- or middle-drag pans, <kbd>Ctrl</kbd>+drag zooms, anywhere on the canvas (on the model too) |
+| Fly through the scene | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> (**Fly**; the key is yours to change in **Edit > Preferences > Navigation**): <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move, <kbd>Q</kbd> / <kbd>E</kbd> go down and up, the mouse looks around, the wheel sets the speed, <kbd>Shift</kbd> is faster, <kbd>Esc</kbd> or a click lands. See *Fly through the scene* below |
 | Hold a key of your own to rotate, pan or zoom | **Edit > Preferences > Navigation**: give **Hold to orbit**, **Hold to pan** and **Hold to zoom** a key each (no key by default). Hold it and drag anywhere on the canvas, with any mouse button or the pen: the view moves and nothing is sculpted. The same panel binds a mouse button plus <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd> to a move, and sets the pen's side buttons |
 
 Zoom drags: drag up to come closer, down to back away. With the Classic sculpting keys (**Edit > Preferences > Input**)
@@ -188,11 +198,11 @@ Android and off on a desktop touch screen; each has its own switch under **Edit 
 |---|---|
 | Tap with two fingers | Undo |
 | Tap with three fingers | Redo |
-| Tap with four fingers | Fullscreen on or off |
+| Tap with four fingers | Fullscreen on or off (on Android, which is always fullscreen: hide or show the panels, a clean canvas) |
 | Drag three fingers up or down | Brush Size: up bigger, down smaller |
 | Drag three fingers left or right | Intensity: right stronger, left weaker |
 
-A tap is short and still: all the fingers land together, stay put and lift within about a third of a second. Fingers
+A tap is short and still: all the fingers land together (within about a quarter of a second), stay put and lift within about a third of a second. Fingers
 that slide, pinch or twist, or rest longer, navigate as before and never undo anything. A hand of five fingers is
 ignored. The three-finger drag locks to up and down or to left and right as soon as it starts, so it changes only
 one of Size and Intensity; the new value shows on screen as you drag. Trackpads keep their own system gestures.
@@ -368,6 +378,30 @@ Turntable, the orbit locks and <kbd>Shift</kbd> snapping work as usual. Turn it 
 
 **Frame last stroke** (no key by default: bind one in **Edit > Preferences > Hotkeys**) moves in on the place you last
 sculpted and keeps the view's angle, for getting back to your work after **Frame** has shown the whole model.
+
+## Fly through the scene
+
+**Fly** turns the camera into a flight: tap its key (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> by default; change it in
+**Edit > Preferences > Navigation**, under View keys) and the keys below move the view, <kbd>Esc</kbd>, a click or the key
+again lands it. Hold the key longer than a tap instead and the flight lasts only while it is down.
+
+| | |
+|---|---|
+| <kbd>W</kbd> / <kbd>S</kbd> | forward and back, the way the view looks |
+| <kbd>A</kbd> / <kbd>D</kbd> | left and right |
+| <kbd>E</kbd> / <kbd>Q</kbd> | up and down (the world's vertical) |
+| Mouse | look around: the view turns about the eye, which stays where it is (**Mouse orbit speed** in **Edit > Preferences > Input** scales it) |
+| Wheel | the flying speed (the status bar shows it); it does not zoom while you fly |
+| <kbd>Shift</kbd> | four times faster while held |
+
+The keys are by position on the keyboard, so they work on any layout, and they are the flight's alone only while you fly:
+before and after, <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, <kbd>D</kbd>, <kbd>Q</kbd> and <kbd>E</kbd> do whatever your key style gives
+them, and a shortcut with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> (Save, Undo...) lands the flight and then runs, as picking a brush or a tool
+does. A flight does not sculpt: a click lands it instead. The speed scales with the view (a close view flies slowly, a far one quickly) and is kept until you quit.
+
+When you land, the point in the middle of the view becomes the new centre: orbiting turns about the surface you are looking at,
+or, looking at nothing, about the point the same distance ahead. Fly needs the perspective view: with **Orthographic** on
+(<kbd>Numpad 5</kbd>) it does not start and says so in the status bar.
 
 ## Not yet
 

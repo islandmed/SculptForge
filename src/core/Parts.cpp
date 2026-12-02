@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Parts.h"
+#include "core/PartArray.h"
 
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
@@ -263,19 +264,25 @@ PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, floa
     return r;
 }
 
-Mesh mergedVisibleMesh(const Document& doc) {
-    if (doc.partCount() == 1) return placedMesh(doc.mesh, doc.parts[0].transform);
+Mesh mergedVisibleMesh(const Document& doc, bool activeOnly) {
+    if (doc.partCount() == 1 && !doc.parts[0].array.active()) return placedMesh(doc.mesh, doc.parts[0].transform);
+    const auto shown = [&](int i) { return activeOnly ? i == doc.activePart : doc.partCount() == 1 || doc.parts[size_t(i)].visible; };
+    noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::deque<Mesh> placed;
     std::vector<const Mesh*> meshes;
     for (int i = 0; i < doc.partCount(); ++i)
-        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount())
+        if (shown(i) && doc.partMesh(i).triangleCount()) {
             meshes.push_back(&partPlacedMesh(doc, i, placed.emplace_back()));
+            // Its array's copies (core/PartArray.h) are written as the geometry they show.
+            for (const glm::mat4& m : partArrayCopies(doc, i)) meshes.push_back(&placed.emplace_back(placedMesh(doc.partMesh(i), m)));
+        }
     if (meshes.empty()) return Mesh();
     if (meshes.size() == 1) return *meshes.front();
     return mergeMeshes(meshes);
 }
 
-std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances) {
+std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances, bool activeOnly) {
+    noteArrayExport(doc); // (copies past the triangle limit aren't written: the message says so)
     std::vector<MeshObjectRef> out;
     std::vector<const PartData*> data; // by object, for instanceOf
     auto add = [&](int i, const std::string& name) {
@@ -294,13 +301,36 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
         data.push_back(p.data.get());
         out.push_back(std::move(o));
     };
+    // A Part's array (core/PartArray.h): each copy is an object after it, "<name> 2", "<name> 3"... (an instance of
+    // the Part's mesh when `instances`, else a placed copy).
+    auto addCopies = [&](int i, const std::string& name) {
+        const std::vector<glm::mat4> copies = partArrayCopies(doc, i);
+        const int source = int(out.size()) - 1;
+        for (size_t k = 0; k < copies.size(); ++k) {
+            MeshObjectRef o{name + " " + std::to_string(k + 2), &doc.partMesh(i)};
+            o.ai = doc.parts[size_t(i)].ai;
+            if (instances) {
+                o.transform = copies[k];
+                o.instanceOf = out[size_t(source)].instanceOf >= 0 ? out[size_t(source)].instanceOf : source;
+            } else {
+                o.owned = std::make_shared<const Mesh>(placedMesh(doc.partMesh(i), copies[k]));
+                o.mesh = o.owned.get();
+            }
+            data.push_back(doc.parts[size_t(i)].data.get());
+            out.push_back(std::move(o));
+        }
+    };
     if (doc.partCount() == 1) {
         if (doc.mesh.triangleCount() == 0) return {};
         add(0, doc.assetName());
+        addCopies(0, doc.assetName());
         return out;
     }
     for (int i = 0; i < doc.partCount(); ++i)
-        if (doc.parts[size_t(i)].visible && doc.partMesh(i).triangleCount()) add(i, doc.parts[size_t(i)].name);
+        if ((activeOnly ? i == doc.activePart : doc.parts[size_t(i)].visible) && doc.partMesh(i).triangleCount()) {
+            add(i, doc.parts[size_t(i)].name);
+            addCopies(i, doc.parts[size_t(i)].name);
+        }
     return out;
 }
 
@@ -393,11 +423,17 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
     const bool visible = doc.parts[size_t(index)].visible;
     const uint32_t folder = doc.parts[size_t(index)].folder;
     const glm::mat4 place = doc.parts[size_t(index)].transform;
+    const Shading shading = doc.parts[size_t(index)].shading;
+    const PartGlass glass = doc.parts[size_t(index)].glass; // (a piece of a glass Part is glass)
+    const AiProvenance ai = doc.parts[size_t(index)].ai;
     for (size_t k = 0; k < pieces.size(); ++k) {
         const int at = doc.addPart(std::move(pieces[k]), base + " " + std::to_string(k + 1), false, index + 1 + int(k));
         doc.parts[size_t(at)].visible = visible;
         doc.parts[size_t(at)].folder = folder;
         doc.parts[size_t(at)].transform = place;
+        doc.parts[size_t(at)].shading = shading;
+        doc.parts[size_t(at)].glass = glass;
+        doc.parts[size_t(at)].ai = ai;
     }
     doc.selectPart(index + 1);
     doc.removePart(index);
@@ -809,6 +845,7 @@ void registerPartCommands(CommandRegistry& reg) {
              {{"type", T::String, "'sphere' (default), 'cube', 'plane', 'cylinder', 'cone', 'torus', 'capsule', 'pipe', 'icosphere', 'quadsphere', or the shape pack: 'roundedbox', 'roundedcylinder', 'dome', 'bowl', 'egg', 'taperedbox', 'prism', 'star', 'gear', 'arch', 'stairs', 'ibeam', 'angle', 'channel', 'thread', 'coil', 'knot', 'link'.", false},
               {"path", T::String, "Model file to append instead of a primitive (.obj, .glb, .fbx, .ply, .stl, .usd...).", false},
               {"unit", T::String, "Unit of the numbers in an STL, OBJ or PLY file (mm, cm, m, in), as open's.", false},
+              {"keep_winding", T::Bool, "A model file: keep its triangle winding as it is (open's keep_winding).", false},
               {"name", T::String, "Name for the new Part.", false},
               {"size", T::Number, "Primitive size relative to the largest visible Part (0.05-2). Default 0.35.", false},
               {"low_poly", T::Bool, "The low-poly cage for Polygon mode (12 segments, 1 ring, fan caps; a 1-cell cube) instead of the dense sculpting mesh. Default false.", false},
@@ -838,6 +875,7 @@ void registerPartCommands(CommandRegistry& reg) {
                      const std::string path = argString(a, "path");
                      Args openArgs{{"path", path}};
                      if (a.contains("unit")) openArgs["unit"] = argString(a, "unit");
+                     if (a.contains("keep_winding")) openArgs["keep_winding"] = argBool(a, "keep_winding", false);
                      CommandResult r = CommandRegistry().execute(scratch, "open", openArgs);
                      if (!r.ok) return r;
                      if (scratch.partCount() == 1) {

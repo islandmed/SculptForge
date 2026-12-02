@@ -3,6 +3,7 @@
 //
 // Fill Holes (see CloseHoles.h).
 #include "core/CloseHoles.h"
+#include "core/MeshCheck.h"
 
 #include "core/Commands.h"
 #include "core/Document.h"
@@ -498,15 +499,18 @@ void registerCloseHolesCommands(CommandRegistry& registry) {
              CloseHolesStats s;
              std::string error;
              if (!closeHoles(m, o, s, error)) return {false, error};
-             if (s.holes == 0) return {true, "Fill Holes: the Part has no holes"};
+             // Pits in the surface that are triangles wound the wrong way aren't holes: say so (not on a huge mesh: the check costs).
+             const std::string pits = doc.mesh.triangleCount() <= 20000000 ? flippedHint(countFlipped(doc.mesh)) : std::string();
+             const std::string pitsNote = pits.empty() ? pits : ". " + pits;
+             if (s.holes == 0) return {true, "Fill Holes: the Part has no holes" + pitsNote};
              if (s.filled == 0)
                  return {true, "Fill Holes: " + std::to_string(s.holes) + " hole" + (s.holes == 1 ? "" : "s") +
-                                   ", none small enough to close (max_edges)"};
+                                   ", none small enough to close (max_edges)" + pitsNote};
              doc.replaceMeshUndoable(std::move(m), "Fill Holes");
              std::string msg = "Fill Holes: closed " + std::to_string(s.filled) + " hole" + (s.filled == 1 ? "" : "s") +
                                " (+" + std::to_string(s.triangles) + " triangles)";
              if (s.skipped) msg += ", left " + std::to_string(s.skipped) + " bigger one" + (s.skipped == 1 ? "" : "s");
-             return {true, msg};
+             return {true, msg + pitsNote};
          }});
 }
 

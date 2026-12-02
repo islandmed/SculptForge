@@ -64,15 +64,17 @@ PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, floa
 
 // The visible Parts merged into one mesh (for exporters that write a single
 // mesh), where they are in the scene. With one Part this is a copy of it, whether shown or not.
-Mesh mergedVisibleMesh(const Document& doc);
+// `activeOnly` ("Active Part only" in File, `only_active` in scripts): just the active Part (and its array), shown or not.
+Mesh mergedVisibleMesh(const Document& doc, bool activeOnly = false);
 
 // The visible Parts that have triangles, in list order and named after
 // them, for exporters that write one object per Part. With a single Part
 // it is that one (shown or not) named doc.assetName(), so one-object exports
 // stay as they were. Moved Parts (linked copies, #94) come as placed copies, unless `instances`: then each
 // object refers to its Part's mesh as is, with the Part's transform, and linked copies name the first object
-// with their mesh (MeshObjectRef::instanceOf).
-std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances = false);
+// with their mesh (MeshObjectRef::instanceOf). `activeOnly`: only the active Part (and its array copies), shown or
+// not: the exports' "Active Part only".
+std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances = false, bool activeOnly = false);
 
 // Replaces the scene with one Part per object (the first one active), named
 // after the objects. A single object, or an unnamed one, is named

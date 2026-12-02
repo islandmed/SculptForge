@@ -35,8 +35,7 @@ have. The **Part** list shows the level of every Part that has them ("Level 3/5"
 can step back down at any time.
 
 - **Quads stay quads.** A mesh with quads is divided with Catmull-Clark subdivision: each quad becomes four
-  quads, and a triangle among them becomes three quads. A mesh of triangles only (a sphere from **New Sphere**,
-  a scan) is divided with Loop subdivision: each triangle becomes four.
+  quads, and a triangle among them becomes three quads. A mesh of triangles only (a scan, an icosphere) is divided with Loop subdivision: each triangle becomes four.
 - **Smooth** (next to Add Level) smooths the new level, rounding off the shape. Turn it off to
   divide flat: the new level keeps the hard edges and flat faces of the one below, for hard-surface pieces.
 - Add Level always adds the level on top. If you are at a lower level it steps to the highest first.

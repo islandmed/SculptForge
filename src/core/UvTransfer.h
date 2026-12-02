@@ -7,6 +7,9 @@
 // the closest point of *that island* alone, so a face next to a seam never reads the island across it (no
 // bleed), and the seams of the result are the old island borders, not a band of edges around them. Marked
 // seams (Mesh::uvFlags) are carried the same way. A quad stays one face: its two halves share an island.
+// A short seam that ends inside an island (a slit: the surface goes on round its tip, so the island is one) is
+// carried too: a face near a slit reads only the triangles close to its own along the surface (not across the
+// slit), so a row of new edges is a UV split (and a marked seam where the old one was marked).
 // Without a painted texture only; a Part with one gets Auto UVs and a projected texture (core/TextureTransfer.h).
 #pragma once
 

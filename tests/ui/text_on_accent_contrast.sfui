@@ -1,0 +1,86 @@
+# The label on the accent fill (textOnAccent: Got it, Unwrap, Become a member, the active mode and shelf buttons, key
+# badges) reads 4.5:1 (WCAG AA, ratio x10 floors to 45) on the fill and on its hover, in every look and colour scheme.
+# The pair is checked in the theme, not per call site: each button draws these two tokens.
+run new_sphere subdivisions=3
+
+run ui_look look=classic layout=classic
+wait 0.2
+expect_value look == 0
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45   # the window's Close, hovered (the red fill)
+
+run ui_look look=forge scheme=neutral layout=sculptforge
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=monochrome
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=tokyo_night
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=catppuccin_mocha
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=gruvbox_dark
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=nord
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=rose_pine
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=kanagawa
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=forge scheme=everforest
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=phosphor phosphor=green
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=phosphor phosphor=amber
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+run ui_look look=blueprint
+wait 0.2
+expect_value style_text_contrast >= 45
+expect_value style_text_hover_contrast >= 45
+expect_value style_danger_text_contrast >= 45
+
+# Back to the default look.
+run ui_look look=forge scheme=neutral
