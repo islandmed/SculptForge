@@ -1088,8 +1088,27 @@ TEST(self_update_mac_real_install) {
     CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::Counting);
     CHECK(readPending(s.note, p) && rollback(p, s.note, error));
     CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
-    // A bundle changed after signing (its executable, here) is refused by the real codesign: the install leaves
-    // everything as it was.
+}
+
+// A bundle changed after signing (its executable, here) is refused by the real codesign: the install leaves everything
+// as it was. (Its own case: each disk image round trip is ~40-100 s on a hosted mac runner, and one case holding both
+// went over the 150 s per-test budget on a slow one, 12-02.)
+TEST(self_update_mac_real_install_tampered) {
+    MacSandbox s("sf_self_update_mac_real_tampered");
+    std::error_code ec;
+    fs::remove_all(s.install.target, ec);
+    makeProbeBundle(s.install.target, "old version");
+    const fs::path src = s.dir / "image-src";
+    makeProbeBundle(src / "SculptForge.app", "new version");
+    Download d;
+    d.staged = stagingPath(s.install, "99.0.0");
+    d.ok = true;
+    MacTools tools;
+    tools.run = spawnTool;
+    tools.signature = macBundleSignature;
+    tools.runningIdentifier = "app.sculptforge.probe";
+    const auto marker = [&](const std::string& bundle) { return readAll(fs::path(bundle) / "Contents" / "Resources" / "marker.txt"); };
+    std::string error;
     const fs::path srcExe = src / "SculptForge.app" / "Contents" / "MacOS" / "sculptforge";
     const std::string sealedExe = readAll(srcExe);
     std::ofstream(srcExe, std::ios::binary | std::ios::app) << "tampered";
