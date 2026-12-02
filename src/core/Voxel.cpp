@@ -1944,6 +1944,25 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (!step(0.1f)) return {};
     std::vector<uint8_t> solid = solidifyShellPolled(grid, 0.5f, 1, true, {&stepFn, 0.1f, 0.25f}, stopped);
     if (stopped) return {};
+    if (open) {
+        // A torn or scanned Part (cracks and loose flaps no cap closes, wider than the one cell the wall closing seals) lets
+        // the flood fill in: the outside reaches the inside and only a pocket of it stays solid (a face, not the whole head).
+        // Widen the closing until the solid stops growing by more than a few percent a step: a leak closing makes it many
+        // times bigger, a sealed one grows about 1% per cell (measured on a torn scan: x9 at the step that closes the leak,
+        // then +1%). Only open Parts: a closed one has no leak, and a wider closing would seal its real creases.
+        constexpr int kMaxClose = 6;
+        constexpr double kStillGrowing = 1.04;
+        auto count = [](const std::vector<uint8_t>& v) { return size_t(std::count(v.begin(), v.end(), uint8_t(1))); };
+        size_t have = count(solid);
+        for (int r = 2; r <= kMaxClose && have > 0; ++r) {
+            std::vector<uint8_t> wider = solidifyShellPolled(grid, 0.5f, r, true, {&stepFn, 0.1f, 0.25f}, stopped);
+            if (stopped) return {};
+            const size_t more = count(wider);
+            if (double(more) <= double(have) * kStillGrowing) break; // (the previous one stands: nothing more leaked)
+            solid = std::move(wider);
+            have = more;
+        }
+    }
     std::vector<float>().swap(grid.values);
     if (!step(0.25f)) return {};
     if (open) {
