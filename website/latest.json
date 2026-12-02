@@ -1,14 +1,19 @@
 {
-  "version": "0.15.2",
+  "version": "0.15.3",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "New scenes start with the classic sphere again (Quad Sphere under Parts > Append)"
+    "Per-brush auto-masking",
+    "Freeze Levels: remesh the base cage and keep the sculpted detail",
+    "Noise window: procedural or alpha noise with a curve and live preview",
+    "Watch a USD file",
+    "Divide levels become a Multires modifier in Blender and back"
   ],
   "support": {
     "founding": {
       "taken": 20,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 3
   }
 }
