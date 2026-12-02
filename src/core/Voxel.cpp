@@ -1852,6 +1852,19 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
     notes->creaseTriangles = e.triangles;
 }
 
+// The surface nets of a very ragged Part can leave a few open edges where sealed gaps touch (cells of several pieces): a remesh is
+// a closed solid, so they are capped here, plainly (no new points beyond the caps' own, the voxels have smoothed everything).
+void sealResidualHoles(Mesh& out) {
+    if (out.triangleCount() == 0 || !hasOpenEdges(out)) return;
+    CloseHolesOptions plain;
+    plain.refine = false;
+    plain.newGroup = false;
+    CloseHolesStats stats;
+    std::string ignored;
+    closeHoles(out, plain, stats, ignored);
+    out.recomputeAllNormals();
+}
+
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
                      bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
     VoxelGrid grid;
@@ -1927,6 +1940,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
         const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
         if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+        if (open) sealResidualHoles(out);
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
         transferRemeshPaint(source, out);
@@ -1944,6 +1958,25 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (!step(0.1f)) return {};
     std::vector<uint8_t> solid = solidifyShellPolled(grid, 0.5f, 1, true, {&stepFn, 0.1f, 0.25f}, stopped);
     if (stopped) return {};
+    if (open) {
+        // A torn or scanned Part (cracks and loose flaps no cap closes, wider than the one cell the wall closing seals) lets
+        // the flood fill in: the outside reaches the inside and only a pocket of it stays solid (a face, not the whole head).
+        // Widen the closing until the solid stops growing by more than a few percent a step: a leak closing makes it many
+        // times bigger, a sealed one grows about 1% per cell (measured on a torn scan: x9 at the step that closes the leak,
+        // then +1%). Only open Parts: a closed one has no leak, and a wider closing would seal its real creases.
+        constexpr int kMaxClose = 6;
+        constexpr double kStillGrowing = 1.04;
+        auto count = [](const std::vector<uint8_t>& v) { return size_t(std::count(v.begin(), v.end(), uint8_t(1))); };
+        size_t have = count(solid);
+        for (int r = 2; r <= kMaxClose && have > 0; ++r) {
+            std::vector<uint8_t> wider = solidifyShellPolled(grid, 0.5f, r, true, {&stepFn, 0.1f, 0.25f}, stopped);
+            if (stopped) return {};
+            const size_t more = count(wider);
+            if (double(more) <= double(have) * kStillGrowing) break; // (the previous one stands: nothing more leaked)
+            solid = std::move(wider);
+            have = more;
+        }
+    }
     std::vector<float>().swap(grid.values);
     if (!step(0.25f)) return {};
     if (open) {
@@ -1984,6 +2017,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     // under a voxel wide can leave one-voxel pieces of its own.)
     const bool rims = sealedOpened > 0 || creases.splitCells > 0;
     if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+    if (open) sealResidualHoles(out);
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";
     if (!step(0.9f)) return {};
     // Mask and vertex paint follow the nearest original vertex; hidden flags and UVs don't survive a rebuild (everything
