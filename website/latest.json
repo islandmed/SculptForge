@@ -1,19 +1,14 @@
 {
-  "version": "0.15.1",
+  "version": "0.15.2",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Arrays: live rings, rows, grids and spirals of a Part",
-    "Morph panel: store a shape, blend back to it",
-    "Fly through the scene with W A S D",
-    "Carve grooves with the Tube tool",
-    "Custom interface colours"
+    "New scenes start with the classic sphere again (Quad Sphere under Parts > Append)"
   ],
   "support": {
     "founding": {
       "taken": 19,
       "limit": 100
-    },
-    "member_requests_this_release": 5
+    }
   }
 }
