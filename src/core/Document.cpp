@@ -3,6 +3,7 @@
 #include "core/Document.h"
 
 #include "core/Multires.h"
+#include "core/SelectionSets.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -570,6 +571,8 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH
     bvh = BVH();
     mesh = std::move(m);
     mesh.topologyDirty = true;
+    // The sets stored for the old topology go (the step's old mesh keeps them: undo brings them back).
+    if (const size_t stale = dropStaleSelectionSets(mesh)) addNotice(staleSelectionSetsNote(stale, true));
     try {
         if (tree && tree->nodeCount()) bvh = std::move(*tree);
         else bvh.build(mesh);

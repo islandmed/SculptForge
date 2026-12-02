@@ -11,6 +11,7 @@
 #include "core/Multires.h"
 #include "core/PathStroke.h"
 #include "core/Primitives.h"
+#include "core/SelectionSets.h"
 #include "core/Texture.h"
 #include "core/ThreadPool.h"
 
@@ -1267,4 +1268,23 @@ TEST(nightly_dyntopo_uv_invariants_painted_head_stays_as_clean_as_an_unpainted_o
     };
     std::printf("  folded edges, medians: %zu without UVs, %zu with\n", median(plainFolds), median(paintedFolds));
     CHECK(median(paintedFolds) <= 6 * median(plainFolds) + 40); // (heavy simplification under head-sized brushes: the seams keep some triangles)
+}
+
+// Selection Sets stored before a Dynamic stroke are sized for the old mesh: the stroke clears them, undo brings them back.
+TEST(dyntopo_stroke_clears_selection_sets_and_undo_restores) {
+    Document d = sphereDoc(2);
+    std::string msg;
+    CHECK(storeSelectionSet(d, "Before", kSetMask | kSetVisibility, msg));
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->sets.size() == 1);
+    d.sculptor.dyntopo.detail = 0.8f;
+    CHECK(d.sculptor.beginStroke(d.mesh, "Standard"));
+    for (int i = 0; i < 6; ++i) CHECK(dabToward(d, glm::vec3(0.1f * float(i), 0.2f, 3.0f), 0.35f, BrushType::Standard, Symmetry{false, false, false}));
+    d.undo.push(d.sculptor.endStroke());
+    CHECK(!d.sculptor.droppedSetsNote.empty());
+    CHECK(!d.mesh.selectionSets);
+    CommandRegistry reg;
+    CHECK(reg.execute(d, "undo", {}).ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->sets.size() == 1 && selectionSetFits(d.mesh, *d.mesh.selectionSets->sets[0]));
+    CHECK(reg.execute(d, "redo", {}).ok);
+    CHECK(!d.mesh.selectionSets);
 }

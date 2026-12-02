@@ -7,6 +7,7 @@
 #include "core/BVH.h"
 #include "core/Document.h"
 #include "core/PaintLayer.h"
+#include "core/SelectionSets.h"
 
 #include <algorithm>
 #include <atomic>
@@ -2794,6 +2795,7 @@ bool runUndoable(Document& doc, const std::string& label, Op op, std::string& me
     const bool hadStack = bool(rec->stack);
     const int fromLevel = subdivCurrentLevel(mesh);
     if (!hadStack && plainLevel < 0) return false;
+    const std::shared_ptr<const SelectionSetList> setsBefore = mesh.selectionSets;
     if (!op(mesh, message, &doc.bvh)) return false;
     if (!hadStack) rec->plain = mesh.multires->levels[size_t(plainLevel)].data;
     else if (!mesh.multires) rec->plain = rec->stack->levels[size_t(fromLevel)].data; // the level that remained
@@ -2801,6 +2803,12 @@ bool runUndoable(Document& doc, const std::string& label, Op op, std::string& me
     UndoRecord r;
     r.label = label;
     r.subdiv = std::move(rec);
+    // Removed levels take the sets stored on them (the rest still map between the levels left).
+    if (const size_t stale = dropStaleSelectionSets(mesh)) {
+        r.sets = std::make_unique<SelectionSetsUndo>();
+        r.sets->list = setsBefore;
+        message += ". " + staleSelectionSetsNote(stale, true);
+    }
     doc.undo.push(std::move(r));
     if (doc.activeLayer >= int(mesh.layers.size())) doc.activeLayer = -1;
     return true;

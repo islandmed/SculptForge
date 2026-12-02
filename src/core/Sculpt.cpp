@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Sculpt.h"
 #include "core/QuickRemesh.h"
+#include "core/SelectionSets.h"
 #include "core/SculptKernel.h"
 
 #include "core/AtomicRef.h"
@@ -1230,6 +1231,7 @@ void Sculptor::flushDraft(Mesh& mesh, const BVH& bvh) {
 }
 
 UndoRecord Sculptor::endStroke() {
+    droppedSetsNote.clear();
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
     batching_ = false;
@@ -1247,6 +1249,13 @@ UndoRecord Sculptor::endStroke() {
             clearBits(masked_, topo->vertexSlots);
             clearBits(colored_, topo->vertexSlots);
             record_.topology = std::move(topo);
+            // A stroke that added or removed vertices outgrew the sets stored before it (undo brings them back).
+            const std::shared_ptr<const SelectionSetList> setsBefore = mesh.selectionSets;
+            if (const size_t stale = dropStaleSelectionSets(mesh)) {
+                record_.sets = std::make_unique<SelectionSetsUndo>();
+                record_.sets->list = setsBefore;
+                droppedSetsNote = staleSelectionSetsNote(stale, true);
+            }
         }
     }
     if (microBase_ == 1 && microMesh_) microRaiseBulge(*microMesh_); // (the base moved under it)
