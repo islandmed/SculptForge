@@ -1,0 +1,44 @@
+# Sculpt > Brush > Auto-masking: each kind's checkbox, its Strength and Curve while on (Cavity's Invert, View angle's
+# Limit angle), kept per brush (a brush not used yet starts with none; coming back brings them back), and the
+# brush_auto_mask command. What each kind does to the surface: tests/test_auto_mask.cpp.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+key f
+click "Standard##brush.standard"
+click "Brush##palette.brush"
+click "Brush/##totray"
+wait 0.3
+click "Auto-masking##brush.auto_masking"
+expect "Back faces##automask.backface"
+expect_not "##automask_strength"
+expect_value auto_mask_backface == -1
+click "Back faces##automask.backface"
+expect_value auto_mask_backface == 100
+expect "##automask_strength"
+expect "##automask_curve"
+click "Cavity##automask.cavity"
+expect_value auto_mask_cavity == 100
+click "Invert##automask.cavity_invert"
+expect_value auto_mask_cavity_invert == 1
+click "View angle##automask.view_angle"
+expect "##automask_limit"
+wait_idle 10
+shot brush_auto_mask
+# Kept per brush: Clay starts with none, Standard keeps its own.
+click "Clay##brush.clay"
+wait 0.1
+expect_value auto_mask_backface == -1
+expect_value auto_mask_cavity == -1
+click "Standard##brush.standard"
+wait 0.1
+expect_value auto_mask_backface == 100
+expect_value auto_mask_cavity_invert == 1
+# The command: a kind named turns it on, Strength in percent; on=false turns it off.
+run brush_auto_mask kind=face_group strength=40
+expect_value auto_mask_face_group == 40
+run brush_auto_mask kind=backface on=false
+expect_value auto_mask_backface == -1
+# A stroke with three kinds on sculpts what they let through (the sphere faces the view: some of it moves).
+drag 0.48 0.48 0.56 0.52
+wait_idle 10
+expect_value undo_steps >= 1

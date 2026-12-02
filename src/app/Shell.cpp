@@ -542,6 +542,10 @@ void App::registerShellActions() {
          "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
          "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "
          "radii behind the surface under the cursor. Turn on Connected only too to keep it to one piece.");
+    flag("draw.visible_surface", "Visible surface only", nullptr, "Brush", "", &uiPrefs_.visibleOnly,
+         "A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth "
+         "behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside "
+         "the brush. Saved with the preferences, the project and brush files.");
     flag("draw.contact_facing", "Contact facing", nullptr, "Brush", "", &uiPrefs_.contactFacing,
          "The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall "
          "of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing "
@@ -616,6 +620,9 @@ void App::registerShellActions() {
             "Remove nothing: press the shaded side of a line, or everything outside a lasso or rectangle, flat onto "
             "the shape's outline, through the whole Part (#102). Hard-surface planes and clean silhouettes; the mask "
             "holds parts back.");
+    cutMode("cut.split", "Split", 4,
+            "Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a "
+            "new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.");
     flag("draw.pressure_strength", "Pressure > Strength", nullptr, "Draw > Tablet", "", &pressureStrength_,
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,
@@ -840,6 +847,23 @@ void App::registerShellActions() {
                  this, window_, filters, 2, nullptr, false);
          },
          nullptr, nullptr});
+    add({"file.watch_usd", "Watch USD file...", nullptr,
+         "Open a USD file as Parts and reload them each time the file is saved again (a scene another program keeps saving, a script's "
+         "output). A Part you changed here asks first. Local files only.",
+         "File", "", "",
+         [this] {
+             static const SDL_DialogFileFilter filters[] = {{"USD files", "usda;usd;usdz"}, {"All files", "*"}};
+             sf::dialogs::openFile(
+                 [](void* user, const char* const* files, int) {
+                     wakeMainLoop();
+                     if (files && files[0]) static_cast<App*>(user)->queueFile(FileAction::WatchUsd, files[0]);
+                 },
+                 this, window_, filters, 2, nullptr, false);
+         },
+         nullptr, [this] { return !usdWatch_.active(); }});
+    add({"file.stop_watch_usd", "Stop watching USD file", nullptr,
+         "Leave the watched USD file's Parts as they are: they no longer reload when it is saved.", "File", "", "",
+         [this] { stopUsdWatch(); }, nullptr, [this] { return usdWatch_.active(); }});
     add({"file.export_obj", "Export OBJ...", nullptr, "Save the visible Parts as Wavefront OBJ.", "File", "", "",
          [this] { saveFileDialog(FileAction::SaveObj); }, nullptr, nullptr});
     add({"file.export_lods", "Export LOD Chain...", nullptr, "One GLB per level of detail.", "File", "", "",
@@ -1215,7 +1239,9 @@ glm::vec4 App::freeCanvasArea() const {
     return glm::vec4(0.0f, (top - c.y) / c.h, 1.0f, (bottom - c.y) / c.h);
 }
 
-void App::frameView(const AABB& box) { camera_.frame(box, freeCanvasArea(), 1.1f); }
+void App::frameView(const AABB& box, bool tight) {
+    camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+}
 
 // Every point the view shows, in world space: the corners of each shown Part's triangles that are not hidden (its array's
 // copies too), and a box round the splats. `part` >= 0: that Part alone.
@@ -1250,6 +1276,27 @@ bool App::frameSilhouette(int part) {
     Camera::SilhouetteFit fit(camera_, freeCanvasArea());
     forEachShownPoint(part, [&fit](const glm::vec3& p) { fit.add(p); });
     return fit.apply(camera_);
+}
+
+void App::frameShown(int part, bool tight) {
+    glm::vec3 centre;
+    float radius;
+    doc_.shownSphere(part, centre, radius);
+    if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) { // the splats' main body too
+        const AABB s = doc_.splats.bounds(0.9f);
+        if (s.valid()) {
+            if (radius < 0.0f) centre = s.center(), radius = 0.0f;
+            for (int c = 0; c < 8; ++c)
+                radius = std::max(radius, glm::length(glm::vec3(c & 1 ? s.max.x : s.min.x, c & 2 ? s.max.y : s.min.y,
+                                                                c & 4 ? s.max.z : s.min.z) - centre));
+        }
+    }
+    if (radius < 0.0f) { // nothing shown (everything hidden): the old fit, so F still goes somewhere
+        frameView(part < 0 ? sceneBounds() : doc_.partBounds(part), tight);
+        return;
+    }
+    camera_.frameSphere(centre, radius, freeCanvasArea(),
+                         tight ? Camera::kTightShownMargin : Camera::kShownMargin);
 }
 
 void App::canvasRay(float x, float y, glm::vec3& origin, glm::vec3& dir) const {
@@ -3037,11 +3084,16 @@ void App::drawShelfHandles() {
             ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const bool horizontal = k == kShelfTop || k == kShelfBottom;
-            const float pill = 5.0f * s, along = horizontal ? r.w : r.h;
-            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y : r.y + r.h - pill)
-                                        : ImVec2(k == kShelfLeft ? r.x : r.x + r.w - pill, r.y);
+            // A bright pill on a dark halo, a few px in from the edge: grey on the dark canvas read as part of the tray's resize bar
+            // beside it (artist-qa).
+            const float pill = 5.0f * s, gap = 4.0f * s, along = horizontal ? r.w : r.h;
+            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y + gap : r.y + r.h - pill - gap)
+                                        : ImVec2(k == kShelfLeft ? r.x + gap : r.x + r.w - pill - gap, r.y);
             const ImVec2 b(a.x + (horizontal ? along : pill), a.y + (horizontal ? pill : along));
-            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.55f), theme::rounding(2.0f * s));
+            const float halo = 2.0f * s;
+            dl->AddRectFilled(ImVec2(a.x - halo, a.y - halo), ImVec2(b.x + halo, b.y + halo), theme::u32(theme::shellBg, 0.8f),
+                              theme::rounding(3.0f * s));
+            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textBright, hot ? 1.0f : 0.85f), theme::rounding(2.0f * s));
         }
         ImGui::End();
     }
@@ -3842,20 +3894,33 @@ void App::drawDynamicOffer() {
             ImGui::CloseCurrentPopup();
         } else {
             const int n = subdivLevelCount(doc_.mesh);
-            ImGui::Text(n == 1 ? tr("This drops %d subdivision level. %s keeps the level shown as one plain mesh.")
-                               : tr("This drops %d subdivision levels. %s keeps the level shown as one plain mesh."),
-                        n, tr(levelsOperation_.c_str()));
-            ImGui::TextDisabled("%s", tr("Undo brings the levels back."));
+            const char* op = tr(levelsOperation_.c_str());
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
+            ImGui::Text(n == 1 ? tr("This Part has %d subdivision level, and %s works on one plain mesh.")
+                               : tr("This Part has %d subdivision levels, and %s works on one plain mesh."),
+                        n, op);
+            // What each button does (areas/mesh.md 11-30: the old single button dropped the levels under a Freeze label).
+            ImGui::TextDisabled("%s", tr("With Freeze Levels and Proceed, the detail is kept: Unfreeze Levels puts it back on new levels afterwards."));
+            ImGui::TextDisabled(tr("With Proceed, %s works on the level shown and the levels go (Undo brings them back)."), op);
+            ImGui::PopTextWrapPos();
             bool ask = !uiPrefs_.confirmRemeshLevels;
             if (ImGui::Checkbox(tr("Don't ask again##remesh_levels"), &ask)) uiPrefs_.confirmRemeshLevels = !ask;
             ImGui::Spacing();
-            if (ImGui::Button(tr("Freeze Levels and Proceed"))) {
+            const auto go = [this](bool freeze) {
                 ImGui::CloseCurrentPopup();
-                levelsConfirmed_ = true;
                 levelsCancelled_ = nullptr;
-                if (std::function<void()> proceed = std::exchange(levelsProceed_, nullptr)) proceed();
+                std::function<void()> proceed = std::exchange(levelsProceed_, nullptr);
+                if (freeze) {
+                    runCommand("subdiv_freeze_detail");
+                    if (!lastCommandOk_) return;
+                }
+                levelsConfirmed_ = true;
+                if (proceed) proceed();
                 levelsConfirmed_ = false;
-            }
+            };
+            if (ImGui::Button(tr("Freeze Levels and Proceed"))) go(true);
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Proceed##remesh_levels"))) go(false);
             ImGui::SameLine();
             if (ImGui::Button(tr("Cancel##remesh_levels")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 levelsProceed_ = nullptr;

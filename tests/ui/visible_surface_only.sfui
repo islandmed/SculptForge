@@ -1,0 +1,27 @@
+# Brush > Visible surface only (a member report, 0.15.0: brushes reach the hidden inside of the eyes and the mouth). The row is
+# off at first and sits in the Brush palette; Classic keeps its older rows until Show newer menu rows is on.
+# What it keeps from moving is checked on a head in tests/test_visible_surface.cpp; here the checkbox is the control: it turns on and off, and a stroke with it on is a valid mesh.
+run ui_look look=classic layout=classic
+wait 0.3
+run new_sphere subdivisions=5
+camera 0 0
+key f
+run brush_use name="Clay Strip"
+brush_size 150
+click "Brush##palette.brush"
+expect_not "Visible surface only##draw.visible_surface"
+expect_value visible_surface_only == 0
+run ui_look look=classic layout=classic newer_rows=true
+wait 0.3
+# (the palette stays open from the first look)
+expect "Visible surface only##draw.visible_surface"
+shot classic_row
+click "Visible surface only##draw.visible_surface"
+expect_value visible_surface_only == 1
+stroke 0.4 0.3 0.4 0.7
+stroke 0.6 0.7 0.6 0.3
+expect_mesh_valid
+shot on
+# (the action, as the command palette and the Streamlined layout reach it)
+action draw.visible_surface
+expect_value visible_surface_only == 0

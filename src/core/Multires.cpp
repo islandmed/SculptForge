@@ -7,6 +7,8 @@
 #include "core/BVH.h"
 #include "core/Document.h"
 #include "core/PaintLayer.h"
+#include "core/Projection.h"
+#include "core/SurfaceQuery.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1236,6 +1238,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     std::shared_ptr<PaintTexture> texture = mesh.texture;
     std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets; // (the Part's, not a level's)
     const PartFrame partFrame = mesh.frame; // (the Part's, not a level's)
+    std::shared_ptr<const FrozenLevels> frozen = mesh.frozen; // (the Part's)
     const bool toTexture = mesh.paintToTexture;
     const SubdivLevel& wantLevel = stack->levels[size_t(level)];
     const std::shared_ptr<Mesh> want = wantLevel.data;
@@ -1288,6 +1291,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     mesh.texture = std::move(texture);
     mesh.selectionSets = std::move(selectionSets);
     mesh.frame = partFrame;
+    mesh.frozen = std::move(frozen);
     mesh.paintToTexture = toTexture;
     if (!taken) {
         mesh.rebuildTopology();
@@ -2146,6 +2150,182 @@ Mesh subdivLevelMesh(const Mesh& mesh, int level) {
     return m;
 }
 
+namespace {
+bool unfreezeInto(Mesh& mesh, const FrozenLevels& frozen, float distance, std::string& error, size_t* missed);
+} // namespace
+
+bool subdivUnfreeze(Mesh& mesh, float distance, std::string& error, size_t* missed) {
+    const std::shared_ptr<const FrozenLevels> fr = mesh.frozen;
+    if (!fr || !fr->top || fr->top->triangleCount() == 0) {
+        error = "This Part has no frozen levels";
+        return false;
+    }
+    if (mesh.micro) {
+        error = "This Part has a micro level: Bake it down or delete it (Tool > Geometry > Micro) before changing subdivision levels";
+        return false;
+    }
+    Mesh work = mesh; // (the Part stays as it was if anything below fails)
+    if (!unfreezeInto(work, *fr, distance, error, missed)) return false;
+    mesh = std::move(work);
+    return true;
+}
+
+namespace {
+// Teeth (artist-qa 12-01): on a crease wall of the kept surface, neighbouring points of the new level can land on different
+// facets (one down the wall, the next on the rim), so the projected surface folds into spikes the sculpt never had (0 -> 49
+// folded edges, a point 69 degrees off its neighbours where the sculpt's worst was 29). A point whose normal turns more than
+// 45 degrees from its neighbours', or on an edge whose two triangles face more than 120 degrees apart, takes the mean of its
+// neighbours' offsets, a few rounds; real detail stays (the sculpt is below that).
+void relaxProjectedTeeth(const Mesh& mesh, std::vector<glm::vec3>& positions) {
+    const size_t nv = positions.size(), nt = mesh.triangleCount();
+    const float minCos = std::cos(glm::radians(45.0f));
+    // The triangle pairs across each edge, once.
+    std::vector<std::pair<uint64_t, uint32_t>> edges;
+    edges.reserve(nt * 3);
+    for (uint32_t t = 0; t < nt; ++t)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = mesh.triangles[t][k], b = mesh.triangles[t][(k + 1) % 3];
+            edges.emplace_back(uint64_t(std::min(a, b)) << 32 | std::max(a, b), t);
+        }
+    std::sort(edges.begin(), edges.end());
+    std::vector<glm::uvec2> pairs;
+    for (size_t i = 0; i + 1 < edges.size(); ++i)
+        if (edges[i].first == edges[i + 1].first) pairs.emplace_back(edges[i].second, edges[i + 1].second);
+    std::vector<glm::vec3> normals(nv), faces(nt), offsets(nv);
+    std::vector<uint8_t> marked(nv);
+    std::vector<uint32_t> bad;
+    for (int round = 0; round < 12; ++round) {
+        std::fill(normals.begin(), normals.end(), glm::vec3(0.0f));
+        std::fill(marked.begin(), marked.end(), uint8_t(0));
+        for (size_t t = 0; t < nt; ++t) {
+            const glm::uvec3 f = mesh.triangles[t];
+            const glm::vec3 n = glm::cross(positions[f.y] - positions[f.x], positions[f.z] - positions[f.x]);
+            normals[f.x] += n, normals[f.y] += n, normals[f.z] += n;
+            faces[t] = glm::dot(n, n) > 0.0f ? glm::normalize(n) : n;
+        }
+        for (glm::vec3& n : normals) n = glm::dot(n, n) > 0.0f ? glm::normalize(n) : n;
+        for (const glm::uvec2& p : pairs)
+            if (glm::dot(faces[p.x], faces[p.y]) < -0.5f)
+                for (uint32_t t : {p.x, p.y})
+                    for (int k = 0; k < 3; ++k) marked[mesh.triangles[t][k]] = 1;
+        bad.clear();
+        for (uint32_t v = 0; v < nv; ++v) {
+            glm::vec3 mean(0.0f);
+            for (uint32_t u : mesh.neighbors(v)) mean += normals[u];
+            if (marked[v] || (glm::dot(mean, mean) > 0.0f && glm::dot(normals[v], glm::normalize(mean)) < minCos)) bad.push_back(v);
+        }
+        if (bad.empty()) return;
+        for (size_t v = 0; v < nv; ++v) offsets[v] = positions[v] - mesh.positions[v];
+        for (uint32_t v : bad) {
+            glm::vec3 sum(0.0f);
+            int n = 0;
+            for (uint32_t u : mesh.neighbors(v)) sum += offsets[u], ++n;
+            if (n) positions[v] = mesh.positions[v] + sum / float(n);
+        }
+    }
+}
+
+bool unfreezeInto(Mesh& mesh, const FrozenLevels& frozen, float distance, std::string& error, size_t* missed) {
+    const FrozenLevels* fr = &frozen;
+    // Levels added while frozen: the lowest one is the base.
+    if (mesh.multires && ((mesh.multires->current > 0 && !subdivSetLevel(mesh, 0, error)) || !subdivDeleteHigher(mesh, error)))
+        return false;
+    // Divide until the top level is about as dense as the kept one (Divide's memory limit stops it). A mesh already as fine
+    // (a fine remesh) gets no level: a divide would make it 4x denser than the detail it carries (artist-qa 12-01: 331K).
+    const size_t want = fr->top->triangleCount() * 3 / 4;
+    for (int k = 0; mesh.triangleCount() < want && k < 12; ++k) {
+        std::string why;
+        if (!subdivDivide(mesh, fr->smooth, why)) {
+            if (k == 0) {
+                error = why;
+                return false;
+            }
+            break;
+        }
+    }
+    // The kept surface, projected along the new top level's normals (mask and hidden faces don't hold points back).
+    std::vector<float> mask;
+    std::vector<uint8_t> hidden;
+    mask.swap(mesh.mask);
+    hidden.swap(mesh.hidden);
+    ProjectOptions opt;
+    opt.distance = std::clamp(distance, 1e-4f, 1.0f);
+    std::vector<glm::vec3> positions, colors;
+    const bool paint = fr->top->hasColors() && mesh.paintLayers.empty();
+    ProjectStats stats;
+    // The Part moved since (Gizmo, Mirror: its frame follows): the kept surfaces move with it.
+    const Mesh* source = fr->top.get();
+    const std::vector<glm::vec3>* reference = fr->reference.get();
+    Mesh moved;
+    std::vector<glm::vec3> movedReference;
+    if (mesh.frame != fr->frame && std::abs(glm::determinant(fr->frame.axes)) * fr->frame.scale > 1e-12f) {
+        const glm::mat3 from = fr->frame.axes * fr->frame.scale, to = mesh.frame.axes * mesh.frame.scale;
+        const glm::mat3 map = to * glm::inverse(from);
+        const auto place = [&](const std::vector<glm::vec3>& in, std::vector<glm::vec3>& out) {
+            out.reserve(in.size());
+            for (const glm::vec3& p : in) out.push_back(mesh.frame.origin + map * (p - fr->frame.origin));
+        };
+        moved.triangles = source->triangles;
+        moved.colors = source->colors;
+        place(source->positions, moved.positions);
+        source = &moved;
+        if (reference) {
+            place(*reference, movedReference);
+            reference = &movedReference;
+        }
+    }
+    bool ok = true;
+    if (reference) { // each point goes where the nearest point of the old smooth surface had its detail
+        TriangleBVH tree;
+        tree.build(*reference, source->triangles);
+        const float reach = opt.distance * glm::length(mesh.bounds().extent());
+        const size_t nv = mesh.vertexCount();
+        const bool withColors = paint && source->colors.size() == source->vertexCount();
+        positions = mesh.positions;
+        if (withColors) colors = mesh.hasColors() ? mesh.colors : std::vector<glm::vec3>(nv, glm::vec3(1.0f));
+        std::atomic<size_t> lost{0};
+        parallelFor(nv, [&](size_t b, size_t e) {
+            size_t n = 0;
+            for (size_t v = b; v < e; ++v) {
+                SurfaceHit hit;
+                if (!tree.closestPoint(mesh.positions[v], reach, hit)) {
+                    ++n;
+                    continue;
+                }
+                // The same place on the kept top level's triangle: the old surface, found through the smooth ones.
+                const glm::uvec3 t = source->triangles[hit.prim];
+                glm::vec3 p(0.0f), c(0.0f);
+                for (int k = 0; k < 3; ++k) {
+                    p += hit.bary[k] * source->positions[t[k]];
+                    if (withColors) c += hit.bary[k] * source->colors[t[k]];
+                }
+                positions[v] = p;
+                if (withColors) colors[v] = c;
+            }
+            lost += n;
+        });
+        stats.missed = lost;
+        if (!withColors) colors.clear();
+    } else {
+        ok = computeProjection(mesh, {source}, opt, positions, paint ? &colors : nullptr, stats, error);
+    }
+    mask.swap(mesh.mask);
+    hidden.swap(mesh.hidden);
+    if (!ok) return false;
+    relaxProjectedTeeth(mesh, positions);
+    std::vector<glm::vec3>& shape = baseChannel(mesh);
+    for (size_t v = 0; v < shape.size(); ++v) shape[v] += positions[v] - mesh.positions[v];
+    if (!mesh.layers.empty()) mesh.evaluateAll();
+    if (paint && colors.size() == mesh.vertexCount()) mesh.colors = std::move(colors);
+    mesh.recomputeAllNormals();
+    mesh.markAllDirty();
+    if (mesh.multires) subdivCommit(mesh); // the lower levels follow the detail
+    mesh.frozen.reset();
+    if (missed) *missed = stats.missed;
+    return true;
+}
+} // namespace
+
 // --- Project files ---
 
 std::shared_ptr<const SubdivTopology> rebuildSubdivTopology(const std::vector<glm::uvec3>& coarseTriangles,
@@ -2755,6 +2935,7 @@ size_t SubdivUndo::bytes() const {
 
 void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh) {
     subdivCommit(mesh);
+    if (r.swapFrozen) std::swap(mesh.frozen, r.frozen); // (the steps below keep the mesh's)
     const SubdivLevel leaving = mesh.multires ? mesh.multires->levels[size_t(mesh.multires->current)] : SubdivLevel{};
     std::shared_ptr<SubdivLevelCache> cache = mesh.multires ? mesh.multires->cache : nullptr;
     std::swap(mesh.multires, r.stack);
@@ -2763,18 +2944,23 @@ void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh) {
         enterLevel(mesh, mesh.multires->current, &bvh, &leaving);
         return;
     } else if (r.plain) {
+        // No levels on either side (Unfreeze onto a mesh already as fine as the frozen top): the record takes this mesh.
+        std::shared_ptr<Mesh> other = r.stack ? nullptr : leanShared(mesh);
         std::shared_ptr<PaintTexture> texture = mesh.texture;
         std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets;
         const bool toTexture = mesh.paintToTexture;
         const PartFrame partFrame = mesh.frame;
+        std::shared_ptr<const FrozenLevels> frozen = mesh.frozen;
         mesh = leanCopy(*r.plain);
         mesh.texture = std::move(texture);
         mesh.selectionSets = std::move(selectionSets);
         mesh.frame = partFrame;
+        mesh.frozen = std::move(frozen);
         mesh.paintToTexture = toTexture;
         mesh.rebuildTopology();
         mesh.recomputeAllNormals();
         if (hasPaintLayers(mesh)) compositePaintAll(mesh);
+        if (other) r.plain = std::move(other);
     }
     mesh.topologyDirty = true;
     bvh.build(mesh);
@@ -2785,18 +2971,24 @@ namespace {
 // Runs a level operation on the active Part as one undo step that swaps the level stack back.
 // `plainLevel`: for operations that can start without levels, the level of the new stack that holds the mesh
 // as it was (it is the undo's `plain` mesh, shared rather than copied).
+// kPlainCopy: the operation changes the plain mesh it starts from (Unfreeze), so the undo keeps a copy of it.
+constexpr int kPlainCopy = -2;
 template <class Op>
 bool runUndoable(Document& doc, const std::string& label, Op op, std::string& message, int plainLevel = -1) {
     Mesh& mesh = doc.mesh;
     subdivCommit(mesh);
     auto rec = std::make_unique<SubdivUndo>();
     rec->stack = mesh.multires; // holding it makes the operation copy what it changes
+    rec->frozen = mesh.frozen;
     const bool hadStack = bool(rec->stack);
     const int fromLevel = subdivCurrentLevel(mesh);
-    if (!hadStack && plainLevel < 0) return false;
+    if (!hadStack && plainLevel == -1) return false;
+    if (!hadStack && plainLevel == kPlainCopy) rec->plain = leanShared(mesh);
     if (!op(mesh, message, &doc.bvh)) return false;
-    if (!hadStack) rec->plain = mesh.multires->levels[size_t(plainLevel)].data;
-    else if (!mesh.multires) rec->plain = rec->stack->levels[size_t(fromLevel)].data; // the level that remained
+    if (!hadStack && plainLevel >= 0) rec->plain = mesh.multires->levels[size_t(plainLevel)].data;
+    else if (hadStack && !mesh.multires) // the level that remained (the one shown, or `plainLevel`)
+        rec->plain = rec->stack->levels[size_t(plainLevel >= 0 ? plainLevel : fromLevel)].data;
+    rec->swapFrozen = rec->frozen != mesh.frozen;
     doc.bvhDirty = false;
     UndoRecord r;
     r.label = label;
@@ -2869,6 +3061,65 @@ bool freezeLevelsUndoable(Document& doc, std::string& message) {
         msg = "Froze Level " + std::to_string(level) + " of " + std::to_string(levels) + ": " + levelSummary(m);
         return true;
     }, message);
+}
+
+bool freezeDetailUndoable(Document& doc, std::string& message) {
+    if (doc.mesh.frozen) {
+        message = "This Part's levels are frozen already: Unfreeze Levels first";
+        return false;
+    }
+    if (!doc.mesh.multires) {
+        message = "This Part has no subdivision levels";
+        return false;
+    }
+    return runUndoable(doc, "Freeze Levels", [&](Mesh& m, std::string& msg, BVH* bvh) {
+        if (m.micro) {
+            msg = "This Part has a micro level: Bake it down or delete it (Tool > Geometry > Micro) before changing subdivision levels";
+            return false;
+        }
+        auto fr = std::make_shared<FrozenLevels>();
+        fr->levels = subdivLevelCount(m);
+        fr->smooth = m.multires->levels[1].topo->smooth;
+        {
+            const Mesh top = subdivLevelMesh(m, fr->levels - 1);
+            auto kept = std::make_shared<Mesh>();
+            kept->positions = top.positions;
+            kept->triangles = top.triangles;
+            if (top.hasColors()) kept->colors = top.colors;
+            fr->top = std::move(kept);
+        }
+        fr->frame = m.frame;
+        const int shown = m.multires->current + 1;
+        if (shown < fr->levels) {
+            auto reference = std::make_shared<std::vector<glm::vec3>>(m.positions);
+            if (subdivMapVertices(m, shown - 1, fr->levels - 1, *reference, glm::vec3(0.0f), true) &&
+                reference->size() == fr->top->vertexCount())
+                fr->reference = std::move(reference);
+        }
+        if (m.multires->current + 1 < int(m.multires->levels.size()) && !subdivDeleteHigher(m, msg)) return false;
+        if (m.multires && m.multires->current > 0 && !subdivDeleteLower(m, msg)) return false;
+        m.frozen = std::move(fr);
+        msg = "Froze " + std::to_string(m.frozen->levels) + " levels: Level " + std::to_string(shown) + " (" +
+              std::to_string(m.triangleCount()) + " triangles) is a plain mesh to edit, then Unfreeze Levels puts the detail back";
+        return true;
+    }, message);
+}
+
+bool unfreezeUndoable(Document& doc, float distance, std::string& message) {
+    if (!doc.mesh.frozen) {
+        message = "This Part has no frozen levels";
+        return false;
+    }
+    return runUndoable(doc, "Unfreeze Levels", [&](Mesh& m, std::string& msg, BVH* bvh) {
+        size_t missed = 0;
+        if (!subdivUnfreeze(m, distance, msg, &missed)) return false;
+        if (bvh) bvh->build(m);
+        msg = (m.multires ? "Unfroze the levels: " + levelSummary(m)
+                          : "Unfroze the levels: the mesh was already as fine as the frozen top level, so the detail went onto "
+                            "it without new levels (" + std::to_string(m.triangleCount()) + " triangles)") +
+              (missed ? ", " + std::to_string(missed) + " points found no detail nearby (new forms stay smooth)" : std::string());
+        return true;
+    }, message, kPlainCopy);
 }
 
 bool reconstructUndoable(Document& doc, std::string& message) {

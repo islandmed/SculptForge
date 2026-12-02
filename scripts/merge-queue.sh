@@ -137,8 +137,14 @@ run_serial() {
     done
 }
 
+BATCH_WT=""
+batch_cleanup() { # the batch's temporary worktree never outlives the script (die, set -e, a signal)
+    [ -z "$BATCH_WT" ] || git worktree remove --force "$BATCH_WT" >/dev/null 2>&1 || true
+    BATCH_WT=""
+}
+
 run_batch() {
-    local prs=() merged=() pr head base branch ci
+    local prs=() merged=() pr head sha oid base branch ci
     mapfile -t prs < <(queued)
     [ ${#prs[@]} -gt 0 ] || { echo "queue is empty"; return 0; }
     git fetch -q origin main
@@ -147,15 +153,27 @@ run_batch() {
     say "batch $branch on main ${base:0:7}: ${prs[*]}"
     local wt
     wt=$(mktemp -d)
+    BATCH_WT=$wt
+    trap batch_cleanup EXIT
     git worktree add -q --detach "$wt" "$base"
     for pr in "${prs[@]}"; do
         if ! checks_green "$pr"; then
             drop "$pr" "Its own checks are not green."
             continue
         fi
-        head=$(gh pr view "$pr" -R "$REPO" --json headRefName -q .headRefName)
-        git fetch -q origin "$head"
-        if git -C "$wt" merge -q --no-ff --no-edit -m "Merge $head (#$pr)" FETCH_HEAD >/dev/null 2>&1; then
+        # The commit the checks ran on, and the commit we merge, must be one: fetch the PR's own ref (a fork's branch name isn't on
+        # origin) and resolve it HERE: FETCH_HEAD is per worktree, so the batch worktree below has none (12-01: nothing merged).
+        head="" oid=""
+        read -r head oid < <(gh pr view "$pr" -R "$REPO" --json headRefName,headRefOid -q '"\(.headRefName) \(.headRefOid)"') || true
+        if [ -z "$oid" ] || ! git fetch -q origin "refs/pull/$pr/head" || ! sha=$(git rev-parse -q --verify FETCH_HEAD^{commit}); then
+            drop "$pr" "Its head could not be fetched."
+            continue
+        fi
+        if [ "$sha" != "$oid" ]; then
+            drop "$pr" "Its head moved after its checks ran."
+            continue
+        fi
+        if git -C "$wt" merge -q --no-ff --no-edit -m "Merge $head (#$pr)" "$sha" >/dev/null 2>&1; then
             if out=$(cd "$wt" && python3 tools/ci/no_revert.py "$base..HEAD"); then
                 merged+=("$pr")
             else
@@ -164,16 +182,16 @@ run_batch() {
                 drop "$pr" "It throws away changes from main (tools/ci/no_revert.py): $(echo "$out" | head -3 | tr '\n' ' ')"
             fi
         else
-            git -C "$wt" merge --abort
+            if git -C "$wt" rev-parse -q --verify MERGE_HEAD >/dev/null; then git -C "$wt" merge --abort || git -C "$wt" reset -q --hard HEAD; fi
             drop "$pr" "It conflicts with main or with a PR ahead of it in the queue."
         fi
     done
     if [ ${#merged[@]} -eq 0 ]; then
-        git worktree remove --force "$wt"
+        batch_cleanup
         return 0
     fi
     git -C "$wt" push -q origin "HEAD:refs/heads/$branch"
-    git worktree remove --force "$wt"
+    batch_cleanup
     ci=$(wait_ci "$branch")
     [ "$ci" != unknown ] || die "CI on $branch: the run's state could not be read (gh errors, above); it is not red. The branch stays: look at the run, then run again"
     if [ "$ci" != success ]; then

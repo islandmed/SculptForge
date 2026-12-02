@@ -10,8 +10,8 @@
 //           length; Snap to Surface: onto the sphere under the pointer; Move Branch: what grows from it comes along)
 //   Scale - drag a sphere up/right to grow it, down/left to shrink it
 //   Alt+click a sphere deletes it with everything growing from it. Symmetry mirrors every edit.
-// Pointer only (#8): Drag places child makes a Draw drag grow a new sphere and move it away from its parent
-// (Ctrl+drag does it once), the last sphere clicked or added is selected (Delete Selected, Insert Between, Set as
+// Pointer only (#8): Drag places child makes a Draw drag grow a new sphere (Child size) and move it away from its
+// parent, with faint in-between spheres along the link (Ctrl+drag does it once), the last sphere clicked or added is selected (Delete Selected, Insert Between, Set as
 // Root), and a right click on a sphere opens a menu with the same three.
 // Dragging the background navigates as usual. Every drag is one undo step (the Part's mesh, which carries
 // the armature, is replaced once at release); the panel's buttons run the Forge Sphere_* commands. While dragging,
@@ -165,6 +165,11 @@ void App::drawForgeSpheresContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "forgesphere.snap", ImVec2(-1, 0));
     ui::ActionButton(*this, "forgesphere.branch", ImVec2(full, 0));
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##zschild", &forgesphereChildSize_, kForgeSphereChildSizeMin, kForgeSphereChildSizeMax, tr("Child size %.2f"));
+    ui::HelpText("Child size", nullptr,
+                 "How big a new sphere is, in its parent's radii. A Draw click and Drag places child start from this size.",
+                 kForgeSpheresPath);
     ui::ActionButton(*this, "forgesphere.delete_selected", ImVec2(full, 0));
     ui::ActionButton(*this, "forgesphere.insert_selected", ImVec2(half, 0));
     ImGui::SameLine();
@@ -219,10 +224,7 @@ bool App::forgesphereNearRim(int i, float x, float y) const {
     const float wpp = worldPerPixel(z.center);
     if (!partProject(z.center, c) || wpp <= 0.0f) return false;
     const float r = z.radius / wpp; // the outline the overlay draws
-    // A thin band, none on a sphere drawn small: most of a sphere moves it, so a resize never takes a move.
-    if (r < 16.0f * uiScale_) return false;
-    const float band = std::min(0.15f * r, 8.0f * uiScale_);
-    return std::hypot(x - c.x, y - c.y) >= r - band;
+    return forgesphereOnRim(std::hypot(x - c.x, y - c.y), r, uiScale_);
 }
 
 bool App::forgesphereMouseDown(float x, float y, SDL_Keymod mod) {
@@ -312,18 +314,19 @@ void App::forgesphereDragTo(float x, float y) {
             n = glm::normalize(closest - glm::normalize(dir) * std::sqrt(z.radius * z.radius - off * off) - z.center);
         const glm::vec3 c = z.center + n * z.radius;
         if (d.place) {
-            // Half the parent's size, starting on its surface and following the cursor in the plane through
+            // Child size (half the parent's by default), starting on its surface and following the cursor in the plane through
             // that point facing the camera.
             glm::vec3 o2, dir2;
             partRay(x, y, o2, dir2);
             const glm::vec3 at = planeHit(o2, dir2, c, glm::normalize(partCamera().forward()));
-            forgesphereAdd(s, d.sphere, at, 0.5f * z.radius, symmetry_, &d.added);
+            forgesphereAdd(s, d.sphere, at, forgesphereChildRadius(z.radius, forgesphereChildSize_), symmetry_, &d.added);
             status_ = "Forge Spheres: new sphere, " + std::to_string(glm::distance(at, z.center) / z.radius).substr(0, 4) +
                       " parent radii out";
             break;
         }
         const float wpp = worldPerPixel(c);
-        const float r = moved > 3.0f * uiScale_ && wpp > 0.0f ? std::max(moved * wpp, 0.02f * z.radius) : 0.5f * z.radius;
+        const float r = moved > 3.0f * uiScale_ && wpp > 0.0f ? std::max(moved * wpp, 0.02f * z.radius)
+                                                                                          : forgesphereChildRadius(z.radius, forgesphereChildSize_);
         forgesphereAdd(s, d.sphere, c, r, symmetry_, &d.added);
         status_ = "Forge Spheres: new sphere, radius " + std::to_string(r).substr(0, 5);
         break;
@@ -569,6 +572,18 @@ void App::drawForgeSphereOverlay() {
             dl->AddRectFilled(ImVec2(at.x - 4.0f * s, at.y - 2.0f * s), ImVec2(at.x + size.x + 4.0f * s, at.y + size.y + 2.0f * s),
                               IM_COL32(20, 22, 26, 200), 3.0f * s);
             dl->AddText(at, IM_COL32(220, 235, 255, 255), tag);
+        }
+    }
+    // Drag places child: faint spheres along the link being placed, the sizes the limb will have between its joints.
+    if (dragging && zsDrag_.place && zsDrag_.added > 0 && size_t(zsDrag_.added) < doc_.mesh.forgespheres.size()) {
+        const std::vector<ForgeSphere>& all = doc_.mesh.forgespheres;
+        for (size_t k = size_t(zsDrag_.added); k < all.size(); ++k) { // the new sphere and its mirror copies
+            if (all[k].parent < 0 || size_t(all[k].parent) >= all.size()) continue;
+            for (const ForgeSphere& b : forgesphereInBetween(all[size_t(all[k].parent)], all[k], kForgeSphereInBetween)) {
+                ImVec2 m;
+                const float wpp = worldPerPixel(b.center);
+                if (partProject(b.center, m) && wpp > 0.0f) dl->AddCircle(m, b.radius / wpp, IM_COL32(120, 200, 255, 110), 40, 1.5f * s);
+            }
         }
     }
     dl->PopClipRect();

@@ -86,7 +86,7 @@ the ones you will use most:
 
 | Area | Command | Key parameters |
 |---|---|---|
-| Scene | `new_sphere` | none: the quad sphere every new scene starts with; `subdivisions` (0 to 8) makes a triangle icosphere instead |
+| Scene | `new_sphere` | `subdivisions` (0 to 8, default 6); `quad=true` makes a quad sphere instead of the triangle icosphere |
 | Scene | `new_plane` | `resolution` (cells per side, default 128) |
 | Files | `open` | `path`: models, projects, splats, Bridge files |
 | Files | `save_project` | `path` (default: the current project) |

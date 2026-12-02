@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/AlphaOptions.h"
+#include "core/AutoMask.h"
 #include "core/Json.h"
 #include "core/PaintLayer.h"
 #include "core/PenPressure.h"
@@ -36,6 +37,8 @@ struct BrushToolSettings {
     // Pen pressure > Size / Strength for this brush (#122): Use global (Preferences > Tablet), On or Off.
     PenPressure pressureSize = PenPressure::Global;
     PenPressure pressureStrength = PenPressure::Global;
+    // Sculpt > Brush > Auto-masking (core/AutoMask.h): the brush's own; a brush not used yet starts with none.
+    AutoMask autoMask;
     // Accumulate: on (the default) a stroke piles up where it crosses itself; off, a vertex moves at most as far as one dab
     // moves it within a stroke (DabParams::accumulate). Only the brushes that build on the surface have it (brushAccumulates).
     bool accumulate = true;

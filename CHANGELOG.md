@@ -6,6 +6,166 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-01
+
+### Changed
+- **Start sphere** (#212): `new_sphere` makes the classic icosphere again (as before 0.15.1); `new_sphere quad=true`
+  makes the quad sphere, which **Parts > Append > Quad Sphere** also adds. Quad Remesh with X symmetry on the quad
+  sphere left a chain of poles and stretched quads along the X = 0 seam (reported on 0.15.1).
+
+## [0.15.1] - 2026-12-01
+
+### Added
+- **Active Part only** (File > Import / Export): OBJ, STL, GLB, LOD chain, USD, FBX and the Unreal exports write only
+  the active Part, shown or not; remembered between sessions, off by default. Scripts: `only_active=true` on
+  `save_obj`, `export_glb`, `export_usd`, `export_fbx`, `export_stl`, `export_ply`, `export_lods` and `export_unreal`.
+  Requested by @HG4Science.
+- **File > Export FBX...**: a plain FBX of the visible Parts (one model per Part, quads, UVs, layers as blend shapes,
+  the painted texture as a PNG beside it) without LOD copies; the Unreal export keeps its LOD chain. Also in the Quick
+  Menu search. Requested by Fenix.
+- **Fold guides** (Tool > Cloth > Fold guides, `fold_guide`): draw curves on a cloth Part with the Fold Guides brush
+  (a curve that ends where it started is a loop; symmetry mirrors it; Alt+click deletes one) and the Cloth brush and
+  Drape buckle the fabric along them, folds running parallel to each curve. **Fold strength** sets how firmly (0
+  ignores the curves) and **Fold width** how far from a curve it reaches; masked areas stay pinned and never fold. The
+  curves are saved with the Part and ignored by Quad Remesh. The `cloth_drape` command takes fold_strength and
+  fold_width. Set up on a dense cloth stays quick (the curves are looked up through a grid) and Face guides keep the
+  Part's Fold guides.
+- **Custom colours** (Preferences > Interface > Look): an accent, a panel background and a text colour of your own in
+  place of the look's scheme, in every look (Classic included) and both layouts. The shelves, buttons, borders and
+  hovers are worked out from the panel and the text. A contrast check warns when text on the panel is below WCAG AA
+  (4.5:1) or the accent below 3:1, and changes nothing. **Reset colours** returns to Neutral's three. Saved in the
+  preferences (`look.custom` in ui.json); the `ui_look` command takes `custom`, `accent`, `panel` and `text`.
+- **Quad start sphere** (#212, @SonicBlue555): the ball every new scene starts with (first launch, File > New Sphere,
+  Library > Sphere, `new_sphere` in the CLI and MCP) is a cube-projected quad sphere, 82 cells per side (40,346
+  vertices, about as many as the 40,962 of the triangle icosphere it replaces), with a vertex line on the X = 0 mirror
+  seam. `new_sphere subdivisions=N` still makes the triangle icosphere. Closes #212.
+- **Morph panel** (Tool > Morph): Store Morph Target and Delete Morph Target (per Part, saved in the project, one undo
+  step each), a live Morph slider from the current shape (0) to the stored one (1), Width / Height / Distance sliders
+  for the share of the move along X / Y / Z, Apply, and Project Morph (each vertex onto the stored shape's surface
+  within Reach). The target is the one the Morph brush pulls toward, apart from sculpt layers. Commands `morph_store`,
+  `morph_delete`, `morph_apply` and `morph_project` for scripts and the AI assistant.
+- **Arrays** (Tool > Parts > Array): copies of the active Part placed by a rule, Radial (count, axis, span, radius,
+  centre), Linear (count, offset), Grid (X, Y, Z counts and spacing) or Spiral (count, axis, turns, rise, radius), up
+  to 1024 items. The copies are drawn from the Part's own mesh, so sculpting it changes them all and they cost almost
+  no memory. Apply turns them into linked Parts, Merge into one mesh, Remove takes them away; each change is one undo
+  step. Saved in projects (older versions open the Part alone); exports write the copies (glTF, GLB and USD as
+  instances). A glass Part's copies draw as glass too (up to 64, fewer for a dense Part; the rest show solid and the
+  panel says so). Commands `part_array`, `part_array_apply`, `part_array_remove`.
+- **Screencast keys** (Draw > Camera, off by default): a small stack at the bottom right of the canvas shows the key
+  combos (Ctrl+Shift+Z), the mouse buttons with their modifiers, the scroll wheel and the pen's tip and buttons as
+  they are pressed; each stays while held and fades a moment after. Keys typed into a text field are never shown.
+  Saved in the preferences.
+- **Each shelf on its own** (#169, ebarranco on Discord): Tab over a shelf hides that shelf alone, and Tab over a
+  second one hides that too, so any combination of the four can be closed (they are saved with the layout). A small
+  tab sits on the canvas edge where each hidden shelf was: click or tap it, or press Tab over it, to bring just that
+  shelf back; pen and touch need no keyboard. **Edit > Preferences > Saving & Layouts** has a Shelves checkbox for
+  each one (also bindable to a key in Preferences > Hotkeys). Tab over the canvas is as before: it brings back what
+  was hidden, or hides all the shelves and trays.
+- **Stored Masks** (Tool > Stored Masks): a small list of the Part's masks. Store keeps just the mask, Restore loads
+  it (Replace, Union, Intersect or Subtract), Merge makes a new mask from the picked ones (the larger value at every
+  vertex), Flatten makes soft edges hard, Up and Down reorder, Delete and Wipe All remove. Ctrl+click and Shift+click
+  pick several. It is the Selection Sets list narrowed to masks, so the masks are saved in the project, work at any
+  subdivision level and never touch face groups.
+- **Selection Sets** (Tool > Selection Sets) take several picks too, and gain Merge, Flatten, Up, Down and Wipe All.
+  New commands `selection_set_move`, `selection_set_merge`, `selection_set_flatten` and `selection_set_wipe` for
+  scripts, the CLI and MCP.
+- **Shortcut keys in tooltips** (thanks to DorienG on Discord): hovering a control that has a key shows it after its
+  name, "Size (S)", for the Size, Intensity, Falloff and Colour intensity sliders and every toolbar, shelf and panel
+  button. The key is read when the tooltip is drawn, so a rebind in Preferences > Hotkeys or the Classic sculpting
+  keys, Blender or Maya setups show their own key; a control with no key shows its name without parentheses. The key
+  text is not translated.
+- **Star** tube profile and **Corner** for Square (Tool > Tube > Shape): a star-shaped cross-section with 3 to 12
+  points (`tube_set profile=star star_points=`), and a square whose corners are rounded from sharp (0) to a circle (1)
+  (`corner=`). Both turn with the curve like the other profiles, mirror exactly with symmetry X, and are saved with
+  the project.
+- **Tube Subtract** (Tool > Tube > Result): each stroke is subtracted from the active Part with the exact Boolean, so
+  a tube lying on the surface cuts a groove as deep as its radius and one running through cuts a channel. The view
+  previews the cut while you draw, one undo step takes it back, and the faces the cut leaves get a face group of their
+  own. `tube_new subtract=true` does the same from the Console and scripts.
+- **View Figure choices** (Draw > Camera > View Figure): the small figure in the corner is the head (as before, the
+  default), a skull built into SculptForge, or a model of yours, the active Part or an .obj file (**Use active Part**,
+  **Choose OBJ...**), decimated to at most 4000 triangles and fitted to the corner (the Part itself is not touched).
+  The choice is saved in the preferences; a model is kept as a small .obj in the user folder.
+- **Fly** navigation (Ctrl+Shift+F, rebindable in Preferences > Navigation > View keys): W A S D fly along the view, Q
+  / E down and up, the mouse turns the view about the eye, the wheel sets the speed, Shift is four times faster. Tap
+  the key to start and press it again, Esc or click to land, or hold it to fly only while it is down. The keys are the
+  flight's alone while flying, by position on the keyboard (any layout). Landing makes the surface in the middle of
+  the view the orbit centre. Perspective view only: with Orthographic on it says so and stays off.
+- **Visible surface only** (Sculpt > Brush): a brush skips what the model covers along the view (the inside of an eye
+  socket or the mouth behind the lips, the far wall of a deep fold), with Symmetry too. Off at first; saved with the
+  preferences, the project and brush files. Reported on Discord.
+- **Mask strokes** (Ctrl+drag on the model) follow the brush's stroke type: **Drag Stamp** masks one stamp sized by
+  the drag, **Slide Stamp** one stamp of the brush Size, with symmetry, as **Spray** and **Lazy Stroke** already did.
+  The brush's alpha (and its angle options) now shapes the mask, not only a round tip. Ctrl+drag that starts off the
+  model still draws the mask rectangle. On a Micro level the stamp types work but the alpha does not shape the mask
+  yet (round tip). In the alpha picker the plain round tip is labelled **No alpha** (and found by searching "no
+  alpha").
+- **See-through slider in the Quick Menu**: X-Ray's amount (0 solid to 100 a faint ghost) right under the X-Ray
+  button, the same setting as the Parts panel's slider (grey while X-Ray is off). Requested by Fenix.
+
+### Changed
+- **Developer tooling**: more automatic checks on every change and every night: the macOS build now runs a set of
+  interface tests and keeps their screenshots, the Mac updater's replace, rollback and quarantine steps are tested
+  with the real system tools, and each night every file reader is tried against thousands of damaged files under
+  memory-error checkers.
+- **Frame, edge to edge on a second press**: F (Blender style: Home) pressed again within 1.5 s with the view where
+  the first press left it now fits the outline of what is shown, as it looks from this angle (perspective or
+  orthographic), to the free area of the view, with about 1% to spare, instead of halving the margin round the
+  bounding sphere. A third press goes back to the normal frame.
+- **Build tooling**: Android signature checks of two release tags can run at the same time without cancelling each
+  other, and the release script starts one new check when the last one was cancelled.
+- **Tool > Geometry** now puts Symmetry (Make Symmetric and Mirror) right under Levels, so a flip no longer needs a
+  scroll to the bottom of the long tray. Every control is still there, in the same groups.
+- What's New is drawn in the frame the UI library hides its pop-up, and its body is solid from the first frame; a
+  brief blink of the whole UI on some Windows first starts is still being traced.
+- **Build tooling**: the release script checks What's New and the highlights for unbacked performance figures before
+  it stages, and regenerating the CJK UI fonts gives identical files unless the glyph set changed.
+
+### Fixed
+- **Android four-finger tap** did nothing (the app already fills an Android screen, so Fullscreen had nothing to
+  change): it now toggles Clean view, the 3D view alone, and a second tap brings the panels back. Four fingers may
+  land up to a quarter of a second apart (was 0.15 s) and still count as a tap.
+- Dynamic topology on a dense, painted head could grow one vertex into a hub of thousands of spokes (a long sliver
+  split again and again, each split giving its apex one more spoke, or a dense patch collapsed onto one vertex), and
+  every later operation walked that fan: a single Clay or Smooth dab took 3 to 100 seconds on some machines. A split,
+  a collapse and a sliver flip no longer grow one vertex past 16 triangles; the other passes reshape the sliver
+  instead. On 24 painted-head trajectories the slowest dab went from 18 s to 0.15 s and no fan grew past 16 (#244).
+  Reported by @cheteron (#244).
+- **Speckled holes in imported models**: a model file whose triangles were wound against their neighbours (or whole
+  pieces inside out) showed the background through the surface, and Find problems counted them as inverted triangles.
+  Opening or appending an OBJ, glTF, FBX, USD, PLY or STL now turns each connected piece to one winding, closed pieces
+  facing outward, as Find problems > Flipped triangles > Fix does (the status line says "Turned N triangles to face
+  outward"). Each object is handled on its own: nothing is merged across Parts, no vertex is added or removed. Off in
+  Preferences > Interface > Fix triangle winding on import, or `keep_winding` on the open, open_obj and part_append
+  commands. **Extract** now winds the patch it copies one way too, so a model that was already open with flipped
+  triangles gives a shell without pits, and **Fill Holes** and **Find Problems** say when the pits you see are flipped
+  triangles (Fill Holes can't close those; **Flipped triangles > Fix** turns them). Reported by Fenix.
+- Quad Remesh lost a short seam that ends inside a UV island (3 edges on the side of a rounded cube, joined to the
+  seam round the top): the surface goes on round its tip, so the island stayed one and the new faces on both sides of
+  it read the same lip. The remeshed Part (and Blender's **Carry seams and UV maps**, per UV map) now reads each new
+  face from its own side of the slit, so a row of new edges is a seam and the UVs are split across it; faces over the
+  slit no longer take UVs from both sides (#246). The Blender add-on is version 1.2.0. Reported by @maxyui77.
+- **Split Groups** and **Split Parts** keep the Part's glass and shading on every piece (they came out as ordinary
+  Parts).
+- **Labels on the accent colour**: white text on the light orange of the Classic look was about 2.5:1; the label on
+  the accent fill and its hover now reads at least 4.5:1 (WCAG AA) in every look, colour scheme and light or dark
+  theme, and the window's Close button when hovered.
+- Repeating Voxel Remesh on an unchanged Part (10 to 20 times) slowly smoothed away sharp creases and changed the
+  whole wireframe each time, because the voxel grid was laid out from the Part's own bounds, which differ a little
+  after every remesh. The grid is now fixed in space (the voxel size on a fixed step (within 1% of what you asked),
+  its corner a whole number of voxels), and a new point that lands within a quarter voxel of a point of a surface that
+  is itself a remesh result keeps that point, so the surface settles instead of drifting (after 20 passes on a deeply
+  creased test sphere: mean drift from the first remesh 0.068 to 0.005 voxel, crease depth lost 0.64 to 0.23 voxel,
+  every point kept by the last pass) (#240). Reported by @nino3thd.
+- What's New cards of a release with no pictures drew a row of placeholder tiles; they are now words alone, and the
+  card is only as tall as they need. The check on the picture files (`ui_whats_new_fresh`) fails when a picture a card
+  names does not load.
+- The Read more and Try it buttons on the orange had white labels at about 2:1 contrast in the Classic look; the label
+  is now whichever of near-black and white reads better on the button and its hover (4.5:1 or better in every look).
+- "Memory is tight" showed in the status bar on a blank scene right after a first start: the memory guard counted the
+  first run's own measuring as a computer short of memory. It now waits for the measuring and 20 seconds after it;
+  real memory pressure after that still steps the tier down.
+
 ## [0.15.0] - 2026-11-30
 
 ### Added

@@ -199,6 +199,7 @@ shot straight-line
 
 # --- Shift+click the background, let go of Shift, drag: roll the view about its axis ---
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 expect_value camera_roll == 0
 hold shift
 drag_path 1.5 0.2 1.5 0.2 keep
@@ -209,6 +210,7 @@ release
 expect_value camera_roll != 0
 shot rolled
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 
 # --- Preferences > Input: the SculptForge style brings back 1-0 brushes, I = Falloff (#117), Ctrl+drag zoom ---
 click "Preferences##palette.preferences"
@@ -236,6 +238,7 @@ hold none
 # The SculptForge style keeps its own direction: dragging down zooms out.
 expect_value camera_distance > $d1
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 click "Preferences##palette.preferences"
 click "Classic sculpting keys##input.style_classic"
 expect_value input_style == 0

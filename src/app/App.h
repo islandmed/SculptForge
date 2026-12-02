@@ -45,6 +45,7 @@
 #include "core/Parts.h"
 #include "core/Document.h"
 #include "core/Deform.h"
+#include "core/Noise.h"
 #include "core/Drape.h"
 #include "core/Garment.h"
 #include "core/DiscordPresence.h"
@@ -79,6 +80,7 @@
 #include "core/Texture.h"
 #include "io/ArExport.h"
 #include "io/MayaBridge.h"
+#include "io/UsdWatch.h"
 #include "link/MayaLink.h"
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
@@ -230,7 +232,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -431,6 +433,7 @@ private:
     int symmetryCopiesDrawn_ = 0; // the cursor and its symmetry dots the last drawSurfaceCursor drew (UI tests: cursor_copies)
     bool invertToggle_ = false;
     bool frontFacesOnly_ = false;
+    AutoMask autoMask_; // Sculpt > Brush > Auto-masking: the brush's own (BrushToolSettings::autoMask, PanelAutoMask.cpp)
     bool pressureStrength_ = true; // the global switches (Preferences > Tablet, the shelf)
     bool pressureSize_ = false;
     // The current brush's own (#122, kept per brush: core/BrushSettings.h): Use global, On or Off.
@@ -500,8 +503,9 @@ private:
         bool accumulate = true; // Accumulate (accumulate_): off, a stroke does not pile up over itself
         bool smoothGroupBorders = false; // Smooth moves face group borders only (smoothGroupBorders_, #81)
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
-        bool connectedOnly = false, viewFalloff = false, contactFacing = false; // the falloff options (Brush palette)
+        bool connectedOnly = false, viewFalloff = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
+        AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
         bool faceGroup = false; // a Face group stroke: faceGroupId is the group (invert: it gives its border back)
         uint32_t faceGroupId = 0;
@@ -877,7 +881,8 @@ private:
     uint32_t activePartInfoId() const;
     void labelAiUndo(uint32_t part, size_t undoCountBefore, uint64_t revisionBefore); // "AI: " on the new undo steps
     bool aiApplyView(const Args& args, std::string& error); // view_set's preset / yaw / elevation / frame / zoom / ortho
-    bool aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error);
+    bool aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error,
+                      const RenderSettings* settings = nullptr); // settings: as the screen has them (Frozen views); null: the agent's
     Json aiLiveTool(const std::string& name, const Args& args, bool& ok); // viewport_image, view_set, ...
     // Brush Lab (AI brush designer)
     std::shared_ptr<StudioSignInJob> signInJob_; // Preferences > AI > Studio sign-in, while it runs
@@ -1088,7 +1093,7 @@ private:
     void drawCutOverlay();
     void drawCutSection();
     bool maskFrontFacesOnly_ = false; // Lasso Mask / Rectangle: only vertices facing the viewer (#91.3)
-    int cutMode_ = 0;         // 0 Away, 1 In, 2 Add, 3 Clip (core/Cut.h)
+    int cutMode_ = 0;         // 0 Away, 1 In, 2 Add, 3 Clip, 4 Split (core/Cut.h)
     float cutDepth_ = 0.1f;   // In / Add: fraction of the Part's size
     std::vector<ImVec2> cutPolyline_; // window pixels of the Polyline being placed
     // Screen selections (Selection.cpp): the rectangle or lasso dragged for
@@ -1213,6 +1218,9 @@ private:
     void loadBrushCurves();
     void drawPressureCurveEditor(const char* id, float width);
     int curveDragPoint_ = -1;
+    // The curve graph both curve editors draw (Precision.cpp): x left to right, y bottom to top, 0..1; drag a point,
+    // double-click to add one, right-click to remove one. `changed` while a point moves, `done` when an edit ends.
+    void drawCurveGraph(PressurePoints& curve, float width, float height, int& dragPoint, bool& changed, bool& done);
     Spray spray_;
     float sprayScatter_ = 1.0f;          // jitter radius as a fraction of brush size
     glm::vec2 dragAnchor_{0.0f};         // DragRect: where the click landed (window pixels)
@@ -1377,6 +1385,11 @@ private:
     void referenceMouseUp();
     bool referenceKey(SDL_Keycode key, SDL_Keymod mod);
     bool referenceUiValue(const std::string& name, double& out); // (reference_render_r renders)
+    // Frozen views (ReferenceImages.cpp; core/Reference.h): View > Frozen views stamps the view as a flat picture down
+    // the canvas edge. Session only: never in doc_.references, so Adjust, projects and renders never see them.
+    void stampView();
+    void drawFrozenViewsSection(); // View palette
+    std::vector<ReferenceImage> viewStamps_;
     bool takeReferenceDrop(const std::string& path); // an image dropped while the section shows becomes a reference
     void openReferenceDialog(int kind);              // 0 add images, 1 the front of a pair, 2 its side
     static void SDLCALL onReferenceChosen(void* userdata, const char* const* files, int filter);
@@ -1777,6 +1790,7 @@ private:
     bool sculptableHot() const; // the cursor is on a landmark dot or crop handle (no brush ring), or placing landmarks
     bool sculptableLandmarkScreen(int i, ImVec2& out) const; // UI tests: where landmark i is drawn
     double sculptableTestValue(const std::string& name);     // NaN for names it doesn't know
+    double autoMaskTestValue(const std::string& name) const; // auto_mask_<kind>: its Strength, -1 when off (NaN: other names)
     std::shared_ptr<struct SculptableUiState> sculptable_;
     // Geometry > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
     void registerFaceGroupBrushActions(); // the Face group brush, New group each stroke, Pick group (PanelFaceGroupBrush.cpp)
@@ -2041,6 +2055,7 @@ private:
     bool forgesphereNearRim(int i, float x, float y) const; // (x, y) on sphere i's rim band (Draw: a drag resizes)
     float worldPerPixel(const glm::vec3& at) const;       // world size of one canvas pixel at `at`'s depth
     ForgeSphereMode forgesphereMode_ = ForgeSphereMode::Draw;
+    float forgesphereChildSize_ = 0.5f; // (kForgeSphereChildSizeDefault)  Draw: a new sphere's radius, in its parent's radii
     bool forgespherePlaceChild_ = false; // Draw: the drag moves the new sphere away from its parent (Ctrl does it too)
     bool forgesphereSnap_ = false;      // Move: a moved sphere's centre lands on the sphere under the pointer
     bool forgesphereBranch_ = false;    // Move: what grows from a moved sphere comes along
@@ -2238,6 +2253,13 @@ private:
     bool blenderAutoReceive_ = true;   // load whatever Blender sends while SculptForge runs
     int64_t blenderSeenRevision_ = -1; // revision last loaded (or present at start, which is not loaded)
     Uint64 blenderLastPollNs_ = 0, blenderLastBeatNs_ = 0;
+    // File > Watch USD file (PanelUsdWatch.cpp, io/UsdWatch.h): the file's Parts reload when it is saved again.
+    void watchUsdFile(const std::string& path);
+    void stopUsdWatch();
+    void pollUsdWatch();
+    void drawUsdWatchConfirm();
+    UsdWatch usdWatch_;
+    Uint64 usdWatchPollNs_ = 0;
     // Maya bridge (PanelMaya.cpp, io/MayaBridge.h, #42): off until the user picks an exchange folder
     // (uiPrefs_.mayaFolder); with Get automatically on, that one folder's manifest is checked every 250 ms.
     // Live (uiPrefs_.mayaLive): the Parts a stroke or edit changed go to Maya by themselves once the scene has
@@ -2620,7 +2642,10 @@ public:
     // The part of the canvas no band covers (the open Library, the Sculpt Timeline strip), as fractions of the
     // canvas from its top left (x0, y0, x1, y1): what framing fits the model into.
     glm::vec4 freeCanvasArea() const;
-    void frameView(const AABB& box); // camera_.frame into freeCanvasArea()
+    void frameView(const AABB& box, bool tight = false); // camera_.frame into freeCanvasArea()
+    // F: the sphere round what is shown (hidden Parts and hidden triangles left out: Solo, Isolate, hide by mask or lasso) of
+    // Part `part`, or of the whole scene with part < 0, fitted into freeCanvasArea() with a 7% border (tight: half of it).
+    void frameShown(int part = -1, bool tight = false);
     void forEachShownPoint(int part, const std::function<void(const glm::vec3&)>& fn) const;
     bool frameSilhouette(int part = -1); // the second F: the shown geometry's projected outline fills the free area
     ShellGeometry shellGeometry() const; // every shell region for the current window (console rect, trays...)
@@ -2817,10 +2842,11 @@ private:
     void drawGameExportContents();
     void drawVisibilitySection();
     // Tool > Selection Sets (PanelSelectionSets.cpp).
-    void drawSelectionSetsSection();
+    void drawSelectionSetsSection(bool masksOnly = false); // masksOnly: Masking > Stored Masks
     char setNameBuffer_[64] = "Set 1";
     uint32_t setChannels_ = 1 | 2 | 8; // kSetMask | kSetFace groups | kSetVisibility (core/SelectionSets.h)
     std::string selectedSet_, combineWith_;
+    std::vector<std::string> setPicks_; // the list's picks (Ctrl/Shift+click), selectedSet_ among them
     int setMode_ = 0; // Replace, Union, Intersect, Subtract
     float morphAmount_ = 1.0f;
     bool renamingSet_ = false;
@@ -2932,6 +2958,34 @@ private:
         bool uniform = true;
     } deformSize_;
     void drawDeformSize();
+    // Reshape > Noise (PanelNoise.cpp, core/Noise.h): Make Noise opens the Noise window; while it is open with Preview on,
+    // a copy of the active Part with the noise is drawn in its place (nothing changes until Apply). The copy is made
+    // again when the Part changes (undo revision, Part, vertex count) and its noise again when a setting changes.
+    struct NoiseUi {
+        bool open = false;
+        bool preview = true;
+        NoiseSettings settings;        // what the window shows
+        NoiseSettings target;          // what the preview is to show (settings, once a slow preview's slider is let go)
+        std::shared_ptr<const BrushAlpha> alpha; // the Alpha type's alpha, loaded once for the preview
+        std::unique_ptr<Mesh> shown;   // the preview, drawn in place of the active Part
+        uint64_t revision = ~uint64_t(0);
+        uint32_t part = 0;
+        size_t vertices = 0;
+        NoiseSettings shownSettings;   // what `shown` has
+        bool fresh = true;             // `shown` has no noise yet (just copied)
+        double ms = 0.0;               // how long the last preview update took (above kNoiseLiveMs: on release only)
+        std::string note;              // why there is no preview, or what the last action did
+        int curveDrag = -1;
+        char presetName[64] = "";
+        std::string preset;            // the preset picked last (its name)
+    } noise_;
+    static constexpr uint32_t kNoisePreviewKey = 0xFFFFFF02u; // its renderer slot (after the Boolean and Tube previews')
+    void drawNoiseSection();
+    void drawNoiseWindow();
+    void updateNoisePreview();   // syncScene: the preview copy and its noise up to date (or dropped)
+    Mesh* noisePreviewMesh();    // ... while it stands in for the active Part, else null
+    void noiseRun(const char* command, Args extra = {});
+    std::string noisePresetFolder() const; // <user library>/Noise (empty without a user library)
     void deformStackRefresh();           // undo the preview if it is still the last step, then preview again
     bool deformStackUndoPreview();       // undo it if it is the last step; false when there was none (or it is stale)
     void deformStackRun(const std::vector<DeformStep>& steps); // as one undo step (the preview, or an apply)
@@ -3586,6 +3640,8 @@ private:
     void recipePenPressure(BrushToolSettings& s) const; // the active recipe's own pen pressure (#122) into `s`
     void shippedPenPressure(); // the current brush's own pen pressure, as shipped (or its recipe's)
     void registerPenPressureCommand(); // brush_pen_pressure (#122)
+    void registerAutoMaskCommand();    // brush_auto_mask (PanelAutoMask.cpp)
+    void drawAutoMaskSection();        // Sculpt > Brush > Auto-masking
     void syncAlphaTile();     // the brush's Tile onto the current alpha
     void registerPaintBlendCommand(); // brush_paint_blend
     void registerAlphaOptionsCommand(); // brush_alpha_options (#76) and brush_alpha_pool

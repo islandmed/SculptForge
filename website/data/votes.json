@@ -48,6 +48,16 @@
      "shipped": ""
     },
     {
+     "slug": "brush-accumulate-on-off",
+     "anchor": "vote-brush-accumulate-on-off",
+     "title": "Brush Accumulate on/off",
+     "line": "Turn it off so a stroke does not pile up over itself.",
+     "where": "Brush settings",
+     "votes": 2,
+     "status": "shipped",
+     "shipped": "0.15.0"
+    },
+    {
      "slug": "smooth-peaks-brush",
      "anchor": "vote-smooth-peaks-brush",
      "title": "Smooth-peaks brush",
@@ -56,16 +66,6 @@
      "votes": 2,
      "status": "shipped",
      "shipped": "0.12.7"
-    },
-    {
-     "slug": "brush-accumulate-on-off",
-     "anchor": "vote-brush-accumulate-on-off",
-     "title": "Brush Accumulate on/off",
-     "line": "Turn it off so a stroke does not pile up over itself.",
-     "where": "Brush settings",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.15.0"
     },
     {
      "slug": "wood-detail-brush-pack",
@@ -316,31 +316,11 @@
      "shipped": ""
     },
     {
-     "slug": "mesh-array",
-     "anchor": "vote-mesh-array",
-     "title": "Mesh array",
-     "line": "Repeat and chain copies of a Part without merging: offset, scale, rotate and pivot per stage, mirror and align options, an on/off pattern, a live preview, then bake it to a mesh.",
-     "where": "Tool > Parts",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "primitive-blockout-kit",
      "anchor": "vote-primitive-blockout-kit",
      "title": "Primitive blockout kit",
      "line": "Cylinder, capsule, cone and torus, click to place, then merge.",
      "where": "Create menu",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "morph-panel",
-     "anchor": "vote-morph-panel",
-     "title": "Morph panel",
-     "line": "Store, Delete, Apply and Accumulate morphs, separate from Sculpt layers.",
-     "where": "New Morph panel",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -364,6 +344,16 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
+    },
+    {
+     "slug": "mesh-array",
+     "anchor": "vote-mesh-array",
+     "title": "Mesh array",
+     "line": "Repeat and chain copies of a Part without merging: offset, scale, rotate and pivot per stage, mirror and align options, an on/off pattern, a live preview, then bake it to a mesh.",
+     "where": "Tool > Parts",
+     "votes": 1,
+     "status": "shipped",
+     "shipped": "0.15.1"
     },
     {
      "slug": "save-a-project-with-only-some-parts",
@@ -394,6 +384,16 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.15.0"
+    },
+    {
+     "slug": "morph-panel",
+     "anchor": "vote-morph-panel",
+     "title": "Morph panel",
+     "line": "Store, Delete, Apply and Accumulate morphs, separate from Sculpt layers.",
+     "where": "New Morph panel",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
     }
    ]
   },
@@ -420,16 +420,6 @@
    "slug": "curves-tubes",
    "ideas": [
     {
-     "slug": "tube-that-subtracts",
-     "anchor": "vote-tube-that-subtracts",
-     "title": "Tube that subtracts",
-     "line": "Carve a tube stroke into the surface like a boolean subtract.",
-     "where": "Tool > Tube",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "tube-profiles",
      "anchor": "vote-tube-profiles",
      "title": "Tube profiles",
@@ -438,6 +428,16 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.12.2"
+    },
+    {
+     "slug": "tube-that-subtracts",
+     "anchor": "vote-tube-that-subtracts",
+     "title": "Tube that subtracts",
+     "line": "Carve a tube stroke into the surface like a boolean subtract.",
+     "where": "Tool > Tube",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
     }
    ]
   },
@@ -521,16 +521,6 @@
      "shipped": ""
     },
     {
-     "slug": "view-figure-choices",
-     "anchor": "vote-view-figure-choices",
-     "title": "View Figure choices",
-     "line": "A built-in skull plus your own model as the corner figure.",
-     "where": "Draw > Camera > View Figure",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "turntable-video-export",
      "anchor": "vote-turntable-video-export",
      "title": "Turntable video export",
@@ -581,6 +571,16 @@
      "shipped": "0.14.0"
     },
     {
+     "slug": "view-figure-choices",
+     "anchor": "vote-view-figure-choices",
+     "title": "View Figure choices",
+     "line": "A built-in skull plus your own model as the corner figure.",
+     "where": "Draw > Camera > View Figure",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
+    },
+    {
      "slug": "reference-image-board",
      "anchor": "vote-reference-image-board",
      "title": "Reference image board",
@@ -628,31 +628,11 @@
      "shipped": ""
     },
     {
-     "slug": "screencast-overlay",
-     "anchor": "vote-screencast-overlay",
-     "title": "Screencast overlay",
-     "line": "Show pressed keys and mouse buttons for talks and tutorials.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "touch-navigation-on-desktop",
      "anchor": "vote-touch-navigation-on-desktop",
      "title": "Touch navigation on desktop",
      "line": "Pen sculpts, fingers orbit, pan and zoom, with an option to lock touch.",
      "where": "Preferences > Input",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "custom-interface-colours",
-     "anchor": "vote-custom-interface-colours",
-     "title": "Custom interface colours",
-     "line": "Pick your own accent and panel colours.",
-     "where": "Preferences > Interface",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -746,6 +726,26 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.12.5"
+    },
+    {
+     "slug": "screencast-overlay",
+     "anchor": "vote-screencast-overlay",
+     "title": "Screencast overlay",
+     "line": "Show pressed keys and mouse buttons for talks and tutorials.",
+     "where": "View menu",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
+    },
+    {
+     "slug": "custom-interface-colours",
+     "anchor": "vote-custom-interface-colours",
+     "title": "Custom interface colours",
+     "line": "Pick your own accent and panel colours.",
+     "where": "Preferences > Interface",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
     },
     {
      "slug": "separate-pan-keys",
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-12-01T08:38:08Z"
+ "updated": "2026-12-01T22:08:20Z"
 }

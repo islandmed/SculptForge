@@ -31,7 +31,7 @@ interface and keep your changes. The pictures show the default look and layout.
 Press <kbd>Tab</kbd> to hide the shelves and trays for a bigger canvas, and again to bring them back. The
 menu bar stays, so every function is still one click away. With the cursor over a shelf, <kbd>Tab</kbd> hides
 only that shelf (the trays and the other shelves stay); do the same over a second or third one to close any
-combination. A small tab appears on the canvas edge where each hidden shelf was: click or tap it (or press
+combination. A small bright tab with a dark outline appears just inside the canvas edge where each hidden shelf was: click or tap it (or press
 <kbd>Tab</kbd> over it) to bring back just that shelf, no keyboard needed. <kbd>Tab</kbd> over the canvas brings back
 what you hid, or hides everything. **Edit > Preferences > Saving & Layouts** has a **Shelves** checkbox for each shelf too.
 Which shelves are hidden is saved with your layout.

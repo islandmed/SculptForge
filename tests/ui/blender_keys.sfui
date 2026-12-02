@@ -14,6 +14,7 @@ key numpad3
 expect_value camera_yaw == 90
 expect_value camera_ortho == 1
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 
 # --- Preferences > Input: three styles ---
 click "Preferences##palette.preferences"
@@ -35,6 +36,7 @@ expect_shortcut view.wireframe Shift+Z
 expect_shortcut ui.picker.material
 wait 2.0 # (Frame again within 1.5 s of the F above would be the tight second press)
 key home
+zoom 0.56 # (Frame fits tight now: the old border)
 
 # --- Blender 4.2+ sculpt-mode brush letters (SculptForge's nearest brush) ---
 key s
@@ -107,6 +109,7 @@ hold none
 expect_value camera_yaw != $y0
 expect_value masked == 0
 key home
+zoom 0.56 # (Frame fits tight now: the old border)
 # Preferences > Input > Emulate 3 Button Mouse: Alt+left-drag turns the view on the model too.
 click "Preferences##palette.preferences"      # (Input is still open from the top of the script)
 click "Emulate 3 Button Mouse##input.emulate_3_button"
@@ -130,6 +133,7 @@ hold none
 expect_value moved == 0
 expect_value camera_pan != $p0
 key home
+zoom 0.56 # (Frame fits tight now: the old border)
 
 # --- The middle button: orbit, Shift pans, Ctrl zooms (up: in) ---
 remember camera_yaw y1
@@ -150,6 +154,7 @@ remember camera_distance d2
 key numpadminus
 expect_value camera_distance > $d2
 key home
+zoom 0.56 # (Frame fits tight now: the old border)
 
 # --- The numpad: axis views (orthographic until turned), 5, 9, . ---
 key numpad1
@@ -184,6 +189,7 @@ expect_value camera_aligned == 1
 expect_value camera_ortho == 1
 key numpad.
 key home
+zoom 0.56 # (Frame fits tight now: the old border)
 
 # --- M: the Mask brush (a drag masks, Ctrl+drag unmasks; M again goes back), Alt+M clears, Ctrl+I inverts ---
 key m
@@ -298,6 +304,7 @@ click "Emulate Numpad"
 key 1
 expect_value camera_pitch == -90
 key home
+zoom 0.56 # (Frame fits tight now: the old border)
 
 # --- Controls (F1): the style row, the import button and Blender's gestures ---
 key f1

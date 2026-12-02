@@ -3,7 +3,7 @@
 //
 // Cut (#101, #91; core/Cut.h): the Cut shapes sit in the Ctrl+Shift brush picker next to Select Rectangle and
 // Select Lasso. Ctrl+Shift+drag a line, lasso or rectangle (Alt turns a line round); Cut Polyline places points
-// with Ctrl+Shift+click. Tool > Cut picks the mode (Away, In, Add, Clip) and the depth. Each cut is one "cut" command
+// with Ctrl+Shift+click. Tool > Cut picks the mode (Away, In, Add, Clip, Split) and the depth. Each cut is one "cut" command
 // with the shape in normalised device coordinates and the current view, mirrored by the symmetry.
 #include "app/App.h"
 #include "app/I18n.h"
@@ -18,7 +18,7 @@ namespace {
 
 constexpr float kCloseRadiusPx = 9.0f; // a Polyline click this close to its first point closes it
 
-const char* modeName(int mode) { return mode == 1 ? "in" : mode == 2 ? "add" : mode == 3 ? "clip" : "away"; }
+const char* modeName(int mode) { return mode == 1 ? "in" : mode == 2 ? "add" : mode == 3 ? "clip" : mode == 4 ? "split" : "away"; }
 
 // Which side of a -> b a line (or the first segment of an open polyline) cuts: the left in NDC (y up), which is the
 // left on the screen too; `flip` takes the right.
@@ -206,7 +206,8 @@ void App::drawCutSection() {
     ui::Segmented(*this, {"cut.line", "cut.lasso"}); // two rows: the names fit a narrow tray
     ui::Segmented(*this, {"cut.rect", "cut.circle", "cut.polyline"});
     if (hideShape_ == SelectShape::CutCircle) drawCircleOptions("cut");
-    ui::Segmented(*this, {"cut.away", "cut.in", "cut.add", "cut.clip"});
+    ui::Segmented(*this, {"cut.away", "cut.in", "cut.add"});
+    ui::Segmented(*this, {"cut.clip", "cut.split"});
     if (cutMode_ == 1 || cutMode_ == 2) {
         ImGui::SetNextItemWidth(-1);
         ui::SliderInside("##cutdepth", &cutDepth_, 0.01f, 1.0f, tr("Depth %.2f"));

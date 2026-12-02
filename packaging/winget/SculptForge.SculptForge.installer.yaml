@@ -1,12 +1,12 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: SculptForge.SculptForge
-PackageVersion: 0.15.0
+PackageVersion: 0.15.2
 InstallerType: nullsoft
 Scope: machine
-ReleaseDate: 2026-12-01
+ReleaseDate: 2026-12-02
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/islandmed/SculptForge/releases/download/v0.15.0/SculptForge-0.15.0-windows-x86_64.exe
-  InstallerSha256: 52DA01B1A3D73F4E8644623F9E025F560417310BAF7FFD27E1592ADFE6B4C8E2
+  InstallerUrl: https://github.com/islandmed/SculptForge/releases/download/v0.15.2/SculptForge-0.15.2-windows-x86_64.exe
+  InstallerSha256: 33FA13FBD9420206EF52FCDB2352B0909883747321758FCCA5F4B4F444AAE632
 ManifestType: installer
 ManifestVersion: 1.6.0

@@ -18,6 +18,8 @@ from cavities, peaks, face groups, vertex paint, the direction the surface faces
   so a soft mask edge blends sculpting into the protected area.
 - Masks belong to a Part: each Part has its own mask.
 - Masks are saved in projects (`.sfproj`) and in Bridge files, so they survive a round trip through the Bridge.
+- To keep several masks and bring them back later, merge them or reorder them, use **Tool > Stored Masks**
+  ([Selection sets and morph targets](selection-sets.md)).
 - Masking is not a layer and isn't affected by sculpt layers: a mask stroke always works on the model itself.
 - Mask strokes and mask commands are undoable like any other change.
 

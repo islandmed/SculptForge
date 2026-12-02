@@ -409,11 +409,24 @@ void App::drawPalette_Brush() {
     ImGui::SameLine();
     ui::Checkbox("View falloff##draw.view_falloff", &uiPrefs_.viewFalloff);
     ui::HelpAction(*this, "draw.view_falloff");
-    if (newerMenuRows() || uiPrefs_.contactFacing) { // (a row after 0.13.0: Classic keeps its old rows unless asked)
+    const bool facingRow = newerMenuRows() || uiPrefs_.contactFacing; // (a row after 0.13.0: Classic keeps its old rows unless asked)
+    const bool visibleRow = newerMenuRows() || uiPrefs_.visibleOnly;  // (a row after 0.15.0, the same)
+    float facingEdge = 0.0f; // where Contact facing's box and label end on screen
+    if (facingRow) {
         ui::Checkbox("Contact facing##draw.contact_facing", &uiPrefs_.contactFacing);
+        facingEdge = ImGui::GetItemRectMax().x;
         ui::HelpAction(*this, "draw.contact_facing");
-        if (uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
     }
+    if (visibleRow) { // (beside Contact facing when the tray is wide enough, else on its own line: the tray keeps its length)
+        const char* label = tr("Visible surface only");
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float need = ImGui::CalcTextSize(label).x + ImGui::GetFrameHeight() + st.ItemInnerSpacing.x + st.ItemSpacing.x;
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        if (facingRow && facingEdge + need <= right) ImGui::SameLine();
+        ui::Checkbox("Visible surface only##draw.visible_surface", &uiPrefs_.visibleOnly);
+        ui::HelpAction(*this, "draw.visible_surface");
+    }
+    if (facingRow && uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
     if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
         ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
         ui::HelpAction(*this, "draw.accumulate");
@@ -441,6 +454,10 @@ void App::drawPalette_Brush() {
                 pendingRename_.clear();
             }
         }
+    }
+    if (subpalette("brush.auto_masking", "Auto-masking")) {
+        tray::Section section;
+        drawAutoMaskSection(); // PanelAutoMask.cpp
     }
     if (subpalette("brush.cloth_options", "Cloth")) {
         tray::Section section;
@@ -691,6 +708,9 @@ void App::drawPalette_File() {
     drawExportSizeLine();
     drawExportActiveOnly();
     menuAction(*this, "file.import");
+    if (newerMenuRows() || usdWatch_.active()) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+        menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    }
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
     menuAction(*this, "file.export_glb");
@@ -926,6 +946,7 @@ void App::drawPalette_Render() {
     drawViewsSection();
     drawSplitViewSection(); // View > Split view (SplitView.cpp)
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
+    drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
     actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
@@ -1190,6 +1211,10 @@ void App::drawPalette_Tool() {
     if (subpalette("tool.morph", "Morph")) {
         tray::Section section;
         drawMorphSection();
+    }
+    if (subpalette("tool.stored_masks", "Stored Masks")) {
+        tray::Section section;
+        drawSelectionSetsSection(true);
     }
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (or while a Scatter is still live). Last,
     // so the rows above sit in the same place in both looks.
