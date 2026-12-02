@@ -66,3 +66,11 @@ Any Android phone or tablet, after the release that carries them (also a Windows
 - Drag **three fingers up and down**: the brush Size changes (the readout shows it) and the view does not move. **Left and right**: the Intensity. Does a slightly crooked drag change only one of them?
 - Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
 - If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
+
+# Testers: Windows, pen on a display tablet: Alt+drag, then let go of Alt (Wacom, Huion, XP-Pen, Ugee)
+For a member's report (0.15.2): Alt+pen drag, release Alt while the pen keeps touching, then drag to zoom: it stops and restarts. We can't reproduce it without a tablet, so we need what your pen does. Say which pen and driver, and whether Windows Ink is on in the driver's settings.
+- Press the keyboard's Alt, touch the pen to the empty background and drag a little (pan), let go of Alt, keep dragging up and down (zoom). Smooth, or does the view stall and jump? Does it happen on every try?
+- The same with a plain pen drag (rotate), no Alt: does it ever stall? And with the mouse instead of the pen?
+- The same with **Draw > Camera** Screencast keys off, and with the pen's side buttons set to "Disabled" in the driver.
+- If it stalls: **Help > Copy log to clipboard** right afterwards and send it, with your Windows version and driver version.
+- Does a key mapped to **F** (Frame) on the tablet or pen, or your finger resting on F, come into it? Try without touching F at all during the drag, and say if an express key sends F.
