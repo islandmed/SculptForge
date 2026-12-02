@@ -1426,6 +1426,11 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
             const size_t firstPrimTri = m.triangles.size();
             std::vector<glm::uvec2> faceTris; // per face: its first triangle and how many (selection sets)
             for (double c : counts->nums) {
+                // (compared as a double first: a face count like 4e38 wrapped `cursor + n` past the check and looped for ever)
+                if (!(c <= double(indices->nums.size() - cursor))) {
+                    error = "Mesh " + p.path + " has fewer indices than its face counts need";
+                    return false;
+                }
                 const size_t n = size_t(std::max(0.0, c));
                 if (cursor + n > indices->nums.size()) {
                     error = "Mesh " + p.path + " has fewer indices than its face counts need";

@@ -17,6 +17,7 @@
 #include "core/BakeImage.h"
 #include "core/Document.h"
 #include "core/Image.h"
+#include "core/PaintLayer.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/Splats.h"
@@ -78,7 +79,21 @@ bool seedFrom(const std::string& path, Bytes& seed, const std::function<bool(std
     return !seed.empty();
 }
 
-Mesh seedMesh() { return makeIcosphere(2); }
+// A small mesh with vertex paint and two paint layers, so the GLB / USD / PLY seeds carry the layer attributes their readers parse.
+Mesh seedMesh() {
+    Mesh m = makeIcosphere(2);
+    m.colors.assign(m.vertexCount(), glm::vec3(0.5f));
+    addPaintLayer(m, "Dirt");
+    addPaintLayer(m, "Tint");
+    for (size_t k = 0; k < m.paintLayers.size(); ++k)
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            m.paintLayers[k].color[v] = glm::vec3(float(v % 7) / 7.0f, float(k) * 0.5f, 0.25f);
+            m.paintLayers[k].alpha[v] = float(v % 3) * 0.5f;
+        }
+    m.paintLayers[1].blend = BlendMode::Multiply;
+    compositePaintAll(m);
+    return m;
+}
 
 std::vector<Reader> readers() {
     std::vector<Reader> r;
