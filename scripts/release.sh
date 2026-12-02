@@ -149,8 +149,9 @@ fi
 # set by hand (no "who: release.sh" line) is never replaced or lifted here. SF_HOLD_MAIN overrides the path (tests).
 HOLD_MAIN=${SF_HOLD_MAIN:-$HOME/Work/.sf/hold-main}
 hold_is_release() { grep -q '^who: release.sh' "$HOLD_MAIN" 2>/dev/null; }
+hold_is_queue() { grep -q '^who: merge-queue.sh staging' "$HOLD_MAIN" 2>/dev/null; } # a landing's CI-window hold: the stage takes it over
 hold_main_set() {
-    if [ -e "$HOLD_MAIN" ] && ! hold_is_release; then
+    if [ -e "$HOLD_MAIN" ] && ! hold_is_release && ! hold_is_queue; then
         echo "   hold-main: already set by hand ($(head -1 "$HOLD_MAIN" 2>/dev/null)); left as it is, lift it yourself after the promote" >&2
         return 0
     fi
