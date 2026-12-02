@@ -879,7 +879,8 @@ private:
     uint32_t activePartInfoId() const;
     void labelAiUndo(uint32_t part, size_t undoCountBefore, uint64_t revisionBefore); // "AI: " on the new undo steps
     bool aiApplyView(const Args& args, std::string& error); // view_set's preset / yaw / elevation / frame / zoom / ortho
-    bool aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error);
+    bool aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error,
+                      const RenderSettings* settings = nullptr); // settings: as the screen has them (Frozen views); null: the agent's
     Json aiLiveTool(const std::string& name, const Args& args, bool& ok); // viewport_image, view_set, ...
     // Brush Lab (AI brush designer)
     std::shared_ptr<StudioSignInJob> signInJob_; // Preferences > AI > Studio sign-in, while it runs
@@ -1382,6 +1383,11 @@ private:
     void referenceMouseUp();
     bool referenceKey(SDL_Keycode key, SDL_Keymod mod);
     bool referenceUiValue(const std::string& name, double& out); // (reference_render_r renders)
+    // Frozen views (ReferenceImages.cpp; core/Reference.h): View > Frozen views stamps the view as a flat picture down
+    // the canvas edge. Session only: never in doc_.references, so Adjust, projects and renders never see them.
+    void stampView();
+    void drawFrozenViewsSection(); // View palette
+    std::vector<ReferenceImage> viewStamps_;
     bool takeReferenceDrop(const std::string& path); // an image dropped while the section shows becomes a reference
     void openReferenceDialog(int kind);              // 0 add images, 1 the front of a pair, 2 its side
     static void SDLCALL onReferenceChosen(void* userdata, const char* const* files, int filter);

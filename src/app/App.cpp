@@ -4112,7 +4112,15 @@ Mesh& App::displayedMesh() {
 }
 
 void App::syncScene() {
-    renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
+    if (viewStamps_.empty()) {
+        renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
+    } else { // + View > Frozen views (the canvas edge's stack, laid out for this frame's canvas)
+        const CanvasRect c = canvasRect();
+        layoutViewStamps(viewStamps_, c.h > 1.0f ? c.w / c.h : 1.0f);
+        std::vector<ReferenceImage> all = doc_.references;
+        all.insert(all.end(), viewStamps_.begin(), viewStamps_.end());
+        renderer_.setReferences(all);
+    }
     if (solverBusy()) return; // the solver thread is changing the mesh: the GPU keeps what it has (AsyncStroke.cpp)
     updateFloorHeight();
     // Fill layers: Mesh Maps bakes started and landed (live after sculpting), and a painted mask's tiles evaluated.
