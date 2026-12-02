@@ -1852,6 +1852,19 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
     notes->creaseTriangles = e.triangles;
 }
 
+// The surface nets of a very ragged Part can leave a few open edges where sealed gaps touch (cells of several pieces): a remesh is
+// a closed solid, so they are capped here, plainly (no new points beyond the caps' own, the voxels have smoothed everything).
+void sealResidualHoles(Mesh& out) {
+    if (out.triangleCount() == 0 || !hasOpenEdges(out)) return;
+    CloseHolesOptions plain;
+    plain.refine = false;
+    plain.newGroup = false;
+    CloseHolesStats stats;
+    std::string ignored;
+    closeHoles(out, plain, stats, ignored);
+    out.recomputeAllNormals();
+}
+
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
                      bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
     VoxelGrid grid;
@@ -1927,6 +1940,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
         const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
         if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+        if (open) sealResidualHoles(out);
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
         transferRemeshPaint(source, out);
@@ -2003,6 +2017,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     // under a voxel wide can leave one-voxel pieces of its own.)
     const bool rims = sealedOpened > 0 || creases.splitCells > 0;
     if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+    if (open) sealResidualHoles(out);
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";
     if (!step(0.9f)) return {};
     // Mask and vertex paint follow the nearest original vertex; hidden flags and UVs don't survive a rebuild (everything

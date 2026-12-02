@@ -114,6 +114,7 @@ TEST(voxel_remesh_invariant_torn_scan_comes_out_whole) {
             setVoxelSparseAbove(kVoxelDenseMax);
             CHECK_MSG(out.triangleCount() > 0, what + "no surface: " + error);
             if (!out.triangleCount()) continue;
+            CHECK_MSG(!hasOpenBoundary(out), what + "the remesh has open edges");
             const double ratio = signedVolume(out) / sphere;
             CHECK_MSG(ratio > 0.9 && ratio < 1.25, what + "volume " + std::to_string(ratio) + " of the sphere's");
             const AABB box = out.bounds();
