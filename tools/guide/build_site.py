@@ -6,6 +6,12 @@
     python3 tools/guide/build_site.py            # write website/guide
     python3 tools/guide/build_site.py --check    # also fail on broken links, images or characters
     python3 tools/guide/build_site.py --out DIR  # write somewhere else (tests)
+    python3 tools/guide/build_site.py --docs-ref REF  # which docs/guide to publish (below)
+
+The site publishes the guide of the last release, not of main: docs/guide is read at --docs-ref REF (default: the newest
+stable tag reachable from HEAD) with `git archive`, never by checking REF out, and docs/guide/ERRATA.txt names the few
+files whose worktree version goes live before the next tag. `--docs-ref WORKTREE` builds the checked-out docs (a local
+preview; release.sh's bump, whose commit is the tag). No stable tag (a sandbox, a shallow clone) means WORKTREE.
 
 Standard library only. It understands the same Markdown subset as the in-app reader (src/core/Guide.cpp):
 one "# Title", "##"/"###" headings, paragraphs with **bold**, *italic*, `code`, <kbd>keys</kbd> and links,
@@ -13,16 +19,22 @@ one "# Title", "##"/"###" headings, paragraphs with **bold**, *italic*, `code`, 
 their own line and "---" rules. The pages use website/style.css and website/motion.js.
 """
 import argparse
+import atexit
 import html
 import json
 import pathlib
 import re
 import shutil
 import struct
+import subprocess
 import sys
+import tarfile
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SRC = ROOT / "docs" / "guide"
+WT_SRC = ROOT / "docs" / "guide"
+SRC = WT_SRC  # the docs being published: main() points it at the --docs-ref copy
+ERRATA = "ERRATA.txt"
 SITE = "https://sculptforge.app/"
 # Chapters that were renamed: the old page stays as a small redirect so links from elsewhere keep working.
 REDIRECTS: dict[str, str] = {}
@@ -929,6 +941,76 @@ def write_home(page: "WhatsNewPage", check_only: bool) -> bool:
     return True
 
 # ---------------------------------------------------------------------------
+# Which docs are published: the last release's (git archive of a tag) plus the errata, or the worktree's
+# ---------------------------------------------------------------------------
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True)
+
+
+def stable_tag() -> str:
+    """The newest stable release tag reachable from HEAD, or "" (no git checkout of ROOT, no tags: a sandbox, a shallow clone)."""
+    top = _git("rev-parse", "--show-toplevel")
+    if top.returncode or pathlib.Path(top.stdout.decode().strip()).resolve() != ROOT:
+        return ""
+    d = _git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--exclude", "*-*")
+    return d.stdout.decode().strip() if d.returncode == 0 else ""
+
+
+def errata_paths() -> list:
+    """docs/guide/ERRATA.txt: one guide path per line ("installing.md  # reason") whose worktree version is published before the
+    next tag. Every path must be a file in the worktree's docs/guide."""
+    f = WT_SRC / ERRATA
+    if not f.is_file():
+        return []
+    paths = []
+    for n, line in enumerate(f.read_text(encoding="utf-8").split("\n"), 1):
+        p = line.split("#", 1)[0].strip()
+        if not p:
+            continue
+        rel = pathlib.PurePosixPath(p)
+        if rel.is_absolute() or ".." in rel.parts or p == ERRATA or not (WT_SRC / p).is_file():
+            sys.exit(f"docs/guide/{ERRATA}:{n}: {p}: not a file in docs/guide")
+        paths.append(p)
+    return paths
+
+
+def docs_at(ref: str) -> pathlib.Path:
+    """docs/guide as of REF in a temporary folder (removed at exit), with the errata's worktree files laid over it."""
+    errata = errata_paths()
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="guide-docs-"))
+    atexit.register(shutil.rmtree, tmp, True)
+    proc = subprocess.Popen(["git", "-C", str(ROOT), "archive", ref, "docs/guide"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+        for m in tar:
+            if m.name.startswith("/") or ".." in pathlib.PurePosixPath(m.name).parts or not (m.isreg() or m.isdir()):
+                sys.exit(f"git archive {ref}: unexpected entry {m.name}")
+            tar.extract(m, tmp)
+    err = proc.stderr.read().decode()
+    if proc.wait():
+        sys.exit(f"git archive {ref} docs/guide failed: {err.strip()}")
+    src = tmp / "docs" / "guide"
+    for p in errata:
+        (src / p).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(WT_SRC / p, src / p)
+    return src
+
+
+def resolve_docs(ref):
+    """(the docs/guide folder to publish, a one-word label). REF None = the newest stable tag, WORKTREE = the checkout."""
+    if ref is None:
+        ref = stable_tag()
+        if not ref:
+            print("build_site: no stable release tag reachable here: publishing the worktree's docs/guide", file=sys.stderr)
+            return WT_SRC, "WORKTREE"
+    if ref == "WORKTREE":
+        errata_paths()  # a bad ERRATA.txt is an error in any mode
+        return WT_SRC, "WORKTREE"
+    return docs_at(ref), ref
+
+
+# ---------------------------------------------------------------------------
 # The book
 # ---------------------------------------------------------------------------
 
@@ -1354,6 +1436,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "website" / "guide")
     ap.add_argument("--check", action="store_true", help="fail on broken links, missing images or bad characters")
+    ap.add_argument("--docs-ref", metavar="REF", default=None,
+                    help="publish docs/guide as of this git ref (default: the newest stable tag); WORKTREE = the checked-out docs")
     ap.add_argument("--supporters", action="store_true", help="only write website/supporters.html (the site deploy)")
     ap.add_argument("--app-credits", action="store_true",
                     help="copy website/members-live.json into the app's compiled copies (founding.json, docs/supporters.txt)")
@@ -1374,10 +1458,16 @@ def main() -> int:
             print("website/support.html: the Founding Members thanks line is missing or out of date: run tools/guide/build_site.py",
                   file=sys.stderr)
             return 1
+    global SRC
+    SRC, label = resolve_docs(args.docs_ref)
     index, chapters = load_book()
     wn = next((c for _, c in chapters if isinstance(c, WhatsNewPage)), None)
     if args.check:
         problems = check(index, chapters)
+        if SRC != WT_SRC:  # the docs on main are linted too, though only the release's (and the errata) go live
+            published, SRC = SRC, WT_SRC
+            problems += [f"docs/guide (worktree): {p}" for p in check(*load_book())]
+            SRC = published
         if wn and args.out.resolve() == (ROOT / "website" / "guide").resolve() and not write_home(wn, True):
             problems.append("website/index.html: the What's New area is out of date with whats-new.md: run tools/guide/build_site.py")
         for p in problems:
@@ -1420,7 +1510,7 @@ def main() -> int:
         (ROOT / "website" / "sitemap.xml").write_text(
             '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             + "".join(f"  <url><loc>{html.escape(u)}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
-    print(f"wrote {len(pages)} pages and {len(list(images.glob('*')))} images to {out}")
+    print(f"wrote {len(pages)} pages from the docs at {label} and {len(list(images.glob('*')))} images to {out}")
     return 0
 
 
