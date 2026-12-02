@@ -1040,7 +1040,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         }
         if (p.sizeIndex == 0 && p.results.empty()) {
             if (libraryBrowser_.open()) libraryBrowser_.toggle(); // the canvas clear (it opens at start-up)
-            if (!p.vsync) SDL_GL_SetSwapInterval(0);
+            if (!p.vsync) SDL_GL_SetSwapInterval(0), benchSwapOff_ = true;
             p.gpu = std::string(reinterpret_cast<const char*>(gl::GetString(GL_RENDERER))) + ", OpenGL " +
                     reinterpret_cast<const char*>(gl::GetString(GL_VERSION));
             p.hardware = describeHardware();
@@ -1337,7 +1337,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         break;
     }
     case Stage::Finish: {
-        if (!p.vsync) SDL_GL_SetSwapInterval(App::presentInterval());
+        if (!p.vsync) SDL_GL_SetSwapInterval(App::presentInterval()), benchSwapOff_ = false;
         if (p.writer.running()) {
             if (!p.writer.finish()) p.error += (p.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + p.writer.error();
         }

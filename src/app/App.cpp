@@ -4,6 +4,7 @@
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
+#include "core/PresentPacer.h"
 #include "core/ExitWatchdog.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
@@ -568,19 +569,41 @@ static DwmFlushFn dwmFlushFn() {
     }();
     return fn;
 }
+static PresentPacer& presentPacer() {
+    static PresentPacer pacer;
+    return pacer;
+}
 #endif
 
 int App::presentInterval() {
 #ifdef _WIN32
     static const bool vsync = std::getenv("SF_PRESENT_VSYNC") != nullptr;
-    if (!vsync && dwmFlushFn()) return 0;
+    if (!vsync && dwmFlushFn() && presentPacer().paced(double(SDL_GetTicksNS()) * 1e-9)) return 0;
 #endif
     return 1;
 }
 
 void App::presentPacing() {
 #ifdef _WIN32
-    if (presentInterval() == 0) dwmFlushFn()();
+    if (benchSwapOff_) return; // Help > Benchmark and a take with vsync off measure the frame itself: no wait in it
+    static bool applied = true; // (the swap interval is 0 and the flush paces)
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    const bool want = presentInterval() == 0;
+    if (want != applied) {
+        applied = want;
+        SDL_GL_SetSwapInterval(want ? 0 : 1);
+        if (want) SDL_Log("Frame pacing by the desktop's composition again (%.1f s)", now);
+    }
+    if (!want) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    const long hr = dwmFlushFn()();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (presentPacer().noteFlush(hr >= 0, ms, now)) {
+        applied = false;
+        SDL_GL_SetSwapInterval(1);
+        SDL_Log("The desktop's composition does not pace this window (%.1f s, DwmFlush %s, %.2f ms): the driver's vertical sync again for %.0f s",
+                now, hr >= 0 ? "returned at once" : "failed", ms, PresentPacer::kRetrySeconds);
+    }
 #endif
 }
 

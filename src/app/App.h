@@ -3203,6 +3203,7 @@ private:
     void revealMainWindow(); // after the first frame
     void presentPacing();  // after each swap: Windows waits for the desktop's composition (App.cpp)
     static int presentInterval(); // the main window's swap interval: 0 with that wait, else 1
+    bool benchSwapOff_ = false; // a benchmark or take with vsync off runs: no pacing wait (presentPacing)
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
