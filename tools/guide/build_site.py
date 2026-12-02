@@ -21,6 +21,7 @@ their own line and "---" rules. The pages use website/style.css and website/moti
 import argparse
 import atexit
 import html
+import io
 import json
 import pathlib
 import re
@@ -981,15 +982,16 @@ def docs_at(ref: str) -> pathlib.Path:
     errata = errata_paths()
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="guide-docs-"))
     atexit.register(shutil.rmtree, tmp, True)
-    proc = subprocess.Popen(["git", "-C", str(ROOT), "archive", ref, "docs/guide"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+    # The whole archive first, then the tar: reading it as a stream stopped at the end-of-archive marker, and git, still writing
+    # the tar's padding into a full pipe, never exited (Windows' small pipe buffer; the Packages job hung 12-02).
+    proc = subprocess.run(["git", "-C", str(ROOT), "archive", ref, "docs/guide"], capture_output=True)
+    if proc.returncode:
+        sys.exit(f"git archive {ref} docs/guide failed: {proc.stderr.decode().strip()}")
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as tar:
         for m in tar:
             if m.name.startswith("/") or ".." in pathlib.PurePosixPath(m.name).parts or not (m.isreg() or m.isdir()):
                 sys.exit(f"git archive {ref}: unexpected entry {m.name}")
             tar.extract(m, tmp)
-    err = proc.stderr.read().decode()
-    if proc.wait():
-        sys.exit(f"git archive {ref} docs/guide failed: {err.strip()}")
     src = tmp / "docs" / "guide"
     for p in errata:
         (src / p).parent.mkdir(parents=True, exist_ok=True)
