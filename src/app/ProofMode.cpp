@@ -1330,7 +1330,7 @@ void App::proofBeforeSwap(int fbW, int fbH) {
         break;
     }
     case Stage::Finish: {
-        if (!p.vsync) SDL_GL_SetSwapInterval(1);
+        if (!p.vsync) SDL_GL_SetSwapInterval(App::presentInterval());
         if (p.writer.running()) {
             if (!p.writer.finish()) p.error += (p.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + p.writer.error();
         }

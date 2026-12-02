@@ -211,7 +211,7 @@ void App::takeBeforeSwap(int fbW, int fbH) {
     // The end: the video closed, the CSV written, a summary, and the app quits.
     t.stage = Stage::Done;
     strokeProbe_ = nullptr;
-    if (!t.vsync) SDL_GL_SetSwapInterval(1);
+    if (!t.vsync) SDL_GL_SetSwapInterval(App::presentInterval());
     if (t.writer.running() && !t.writer.finish()) t.error += (t.error.empty() ? "" : "; ") + std::string("the video couldn't be written: ") + t.writer.error();
     {
         std::ofstream csv(std::filesystem::path(std::u8string(t.csvPath.begin(), t.csvPath.end())));

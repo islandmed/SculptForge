@@ -290,8 +290,7 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     SDL_GL_MakeCurrent(window_, glContext_);
-    // SF_SWAP_INTERVAL=0|1|2: the main window's swap interval (a start-up glitch hunt on a 240 Hz display: whether the present timing matters)
-    SDL_GL_SetSwapInterval(std::getenv("SF_SWAP_INTERVAL") ? std::clamp(std::atoi(std::getenv("SF_SWAP_INTERVAL")), 0, 4) : 1);
+    SDL_GL_SetSwapInterval(presentInterval());
     timer.step("window, GL context");
     splashCheckpoint();
 
@@ -556,30 +555,33 @@ void App::splashCheckpoint() {
     makeMainContextCurrent(true);
 }
 
-// Start-up blink hunt (Windows, 240 Hz display + vsync): with SF_SWAP_INTERVAL=0 the whole-UI blink was gone in six starts of six. These
-// two switches (both off by default) put a pace back: DwmFlush waits for the desktop's next composition (what a windowed
-// vsync should wait for), a limit sleeps to n frames a second.
-void App::presentPacing() {
-    static const bool dwmFlush = std::getenv("SF_PRESENT_DWMFLUSH") != nullptr;
-    static const int limitHz = std::getenv("SF_FRAME_LIMIT_HZ") ? std::clamp(std::atoi(std::getenv("SF_FRAME_LIMIT_HZ")), 0, 1000) : 0;
+// Windows (a 240 Hz display, two monitors): with the driver's vertical sync as the swap's wait, the whole UI blinked off for a
+// frame at start-up in most starts (the 3D view alone on the screen; nothing wrong in the frame the app drew). Waiting for the
+// desktop's own composition instead (swap interval 0, then DwmFlush) was clean in six starts of six; SF_PRESENT_VSYNC=1 keeps
+// the driver's wait. Elsewhere, and where dwmapi has no DwmFlush, the swap interval stays 1.
 #ifdef _WIN32
-    if (dwmFlush) {
-        using DwmFlushFn = long(__stdcall*)();
-        static const DwmFlushFn flush = [] {
-            SDL_SharedObject* lib = SDL_LoadObject("dwmapi.dll");
-            return lib ? reinterpret_cast<DwmFlushFn>(SDL_LoadFunction(lib, "DwmFlush")) : nullptr;
-        }();
-        if (flush) flush();
-    }
-#else
-    (void)dwmFlush;
+using DwmFlushFn = long(__stdcall*)();
+static DwmFlushFn dwmFlushFn() {
+    static const DwmFlushFn fn = [] {
+        SDL_SharedObject* lib = SDL_LoadObject("dwmapi.dll");
+        return lib ? reinterpret_cast<DwmFlushFn>(SDL_LoadFunction(lib, "DwmFlush")) : nullptr;
+    }();
+    return fn;
+}
 #endif
-    if (limitHz > 0) {
-        static uint64_t next = 0;
-        const uint64_t step = 1000000000ull / uint64_t(limitHz), now = SDL_GetTicksNS();
-        if (now < next) SDL_DelayPrecise(next - now);
-        next = std::max(next, now) + step;
-    }
+
+int App::presentInterval() {
+#ifdef _WIN32
+    static const bool vsync = std::getenv("SF_PRESENT_VSYNC") != nullptr;
+    if (!vsync && dwmFlushFn()) return 0;
+#endif
+    return 1;
+}
+
+void App::presentPacing() {
+#ifdef _WIN32
+    if (presentInterval() == 0) dwmFlushFn()();
+#endif
 }
 
 void App::revealMainWindow() {
@@ -1771,11 +1773,7 @@ int App::run() {
         // (the input lag doesn't grow): the last frame's GPU work is done before this one is shown.
         waitLastFrame();
         SDL_GL_SwapWindow(window_);
-        // SF_PRESENT_FINISH=1: wait for the GPU right after the swap, so the next frame's drawing never overlaps the present
-        // (a start-up glitch hunt: one frame of the 3D view without the UI on Windows)
-        static const bool presentFinish = std::getenv("SF_PRESENT_FINISH") != nullptr;
-        if (presentFinish) gl::Finish();
-        presentPacing(); // SF_PRESENT_DWMFLUSH=1, SF_FRAME_LIMIT_HZ=n (the same hunt: what replaces the swap's own wait at interval 0)
+        presentPacing();
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl::Flush(); // (to the GPU now: an offscreen swap sends nothing)

@@ -1,6 +1,7 @@
 ---
-changed: Four switches for tracing a one-frame blink of the whole UI at start-up on Windows: SF_SWAP_INTERVAL=0|1|2 (the main window's swap interval) and SF_PRESENT_FINISH=1 (wait for the GPU right after each swap), SF_PRESENT_DWMFLUSH=1 (Windows: wait for the desktop's next composition after each swap) and SF_FRAME_LIMIT_HZ=n (sleep to n frames a second). All are off by default; nothing changes for anyone who does not set them.
+fixed: On Windows with a fast display (240 Hz, two screens) the whole UI could blink off for one frame, the 3D view alone on screen, in the first seconds after the app starts. The window now waits for the desktop's own composition after each frame instead of the graphics driver's vertical sync (SF_PRESENT_VSYNC=1 brings the old wait back).
 testers:
-  - Windows with a 240 Hz display: start the app six times with and six times without SF_PRESENT_FINISH=1 (then with SF_SWAP_INTERVAL=0 alone, with SF_SWAP_INTERVAL=0 and SF_PRESENT_DWMFLUSH=1, and with SF_SWAP_INTERVAL=0 and SF_FRAME_LIMIT_HZ=240), watch the first 10 seconds with a 60 fps capture and count the frames where the 3D view shows alone.
+  - Windows, a 144 Hz or faster display, ideally with a second screen: start the app six times and watch the first 10 seconds with a 60 fps capture; count the frames where the 3D view shows alone (none expected). Then start with SF_PRESENT_VSYNC=1: the blink may come back.
+  - Any Windows: orbit and sculpt for a minute; the motion is as smooth as before, and the fan and CPU use at idle are unchanged.
 ---
-Diagnostic only (the blink shows in desktop captures with no sign in the draw data or the back buffer).
+Found with sfwin captures: the blink was in 5 of 6 starts with the driver's vsync, and none in 6 of 6 with swap interval 0 plus DwmFlush (swap interval 0 alone: 3 of 6; a 60 Hz limit: 0 of 6; a 240 Hz limit: 2 of 6). The frame the app drew was always complete (SF_UI_PROBE=1: the UI is in the back buffer). DwmFlush is loaded at run time (no new link dependency).
