@@ -1271,7 +1271,7 @@ TEST(nightly_dyntopo_uv_invariants_painted_head_stays_as_clean_as_an_unpainted_o
 }
 
 // Selection Sets stored before a Dynamic stroke are sized for the old mesh: the stroke clears them, undo brings them back.
-TEST(dyntopo_stroke_clears_selection_sets_and_undo_restores) {
+TEST(dyntopo_stroke_invariant_clears_selection_sets_and_undo_restores) {
     Document d = sphereDoc(2);
     std::string msg;
     CHECK(storeSelectionSet(d, "Before", kSetMask | kSetVisibility, msg));

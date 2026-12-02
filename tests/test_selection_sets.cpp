@@ -679,7 +679,7 @@ TEST(stored_masks_roundtrip_merge_flatten_wipe_order) {
 
 // A set is sized for one topology: Decimate (or any op that rebuilds the mesh) clears the sets it no longer fits, with
 // a note and an undo step; the saved project doesn't carry them.
-TEST(selection_sets_cleared_when_the_mesh_changes) {
+TEST(selection_sets_invariant_cleared_when_the_mesh_changes) {
     Document d = makeDoc(makeIcosphere(5)); // 10k triangles
     paintState(d.mesh);
     CHECK(run(d, "selection_set_store", {{"name", "Big A"}, {"channels", "all"}}).ok);
@@ -711,7 +711,7 @@ TEST(selection_sets_cleared_when_the_mesh_changes) {
     std::filesystem::remove(small);
 }
 
-TEST(selection_sets_survive_levels_but_not_removed_levels) {
+TEST(selection_sets_invariant_survive_levels_but_not_removed_levels) {
     Document d = makeDoc(makeCube(3));
     CHECK(run(d, "selection_set_store", {{"name", "Base"}, {"channels", "mask,visibility"}}).ok);
     CHECK(run(d, "subdiv_divide").ok); // maps between the levels: stays
@@ -727,7 +727,7 @@ TEST(selection_sets_survive_levels_but_not_removed_levels) {
 
 // A list that holds a set for another mesh (a file from before this) never reaches a saved project, and one that
 // does reach a loaded project is dropped with a note.
-TEST(selection_sets_for_another_mesh_are_not_saved_or_loaded) {
+TEST(selection_sets_invariant_for_another_mesh_are_not_saved_or_loaded) {
     Document d = makeDoc(makeIcosphere(3));
     CHECK(run(d, "selection_set_store", {{"name", "Fits"}, {"channels", "mask"}}).ok);
     Mesh other = makeIcosphere(5);
@@ -783,4 +783,32 @@ TEST(selection_sets_for_another_mesh_are_not_saved_or_loaded) {
     CHECK(loaded.notice.find("1 selection set cleared") != std::string::npos);
     std::filesystem::remove(path);
     std::filesystem::remove(old);
+}
+
+// The invariant behind all of it: whatever rebuilds the mesh, no set the Part holds is sized for another mesh, and
+// undo / redo keep it true.
+TEST(selection_sets_invariant_every_set_fits_after_any_topology_change) {
+    auto allFit = [](const Mesh& m) {
+        if (!m.selectionSets) return true;
+        for (const auto& s : m.selectionSets->sets)
+            if (!selectionSetFits(m, *s)) return false;
+        return m.selectionSets->morphTarget.empty() || m.selectionSets->find(m.selectionSets->morphTarget) >= 0;
+    };
+    const std::vector<std::pair<std::string, Args>> ops = {
+        {"decimate", {{"ratio", 0.4}}}, {"remesh", {{"resolution", 24.0}}}, {"subdivide", {}}, {"mirror", {}}};
+    for (const auto& [op, args] : ops) {
+        Document d = makeDoc(makeIcosphere(3));
+        paintState(d.mesh);
+        CHECK(run(d, "selection_set_store", {{"name", "A"}, {"channels", "all"}}).ok);
+        CHECK(run(d, "selection_set_morph_target", {{"name", "A"}}).ok);
+        const CommandResult r = registry().execute(d, op, args);
+        if (!r.ok) std::printf("  (%s unavailable here: %s)\n", op.c_str(), r.message.c_str());
+        CHECK(allFit(d.mesh));
+        if (r.ok && d.undo.canUndo()) {
+            CHECK(run(d, "undo").ok);
+            CHECK(allFit(d.mesh));
+            CHECK(run(d, "redo").ok);
+            CHECK(allFit(d.mesh));
+        }
+    }
 }
