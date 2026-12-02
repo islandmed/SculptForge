@@ -624,6 +624,14 @@ void App::initActions() {
         [this] { return subdivCurrentLevel(doc_.mesh) + 1 < subdivLevelCount(doc_.mesh); });
     add("geometry.reconstruct", "Rebuild Lower Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_reconstruct"); },
         nullptr, "subdiv_reconstruct", nullptr, [this] { return subdivCurrentLevel(doc_.mesh) == 0; });
+    add("geometry.freeze", "Freeze Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_freeze_detail"); }, nullptr,
+        "subdiv_freeze_detail", nullptr, [this] { return subdivLevelCount(doc_.mesh) > 0 && !doc_.mesh.frozen; },
+        "Keep the sculpted detail aside and turn the level shown into a plain mesh (step to Level 1 for the base cage), so "
+        "you can remesh it or edit its polygons. Unfreeze Levels then adds levels again and puts the detail back on them.");
+    add("geometry.unfreeze", "Unfreeze Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_unfreeze"); }, nullptr,
+        "subdiv_unfreeze", nullptr, [this] { return bool(doc_.mesh.frozen); },
+        "Add levels to the edited base until it is as fine as before Freeze Levels, and put the frozen detail back on "
+        "them (the lower levels follow). New forms far from the old surface stay smooth.");
     // Micro-displacement levels (Tool > Geometry > Micro; core/Micro.h).
     add("geometry.micro_divide", "Add Micro", "Tool > Geometry", nullptr,
         [this] { runCommand("micro_divide", {{"level", double(microSlider_)}}); }, ICON_LC_GRID_3X3, "micro_divide", nullptr,

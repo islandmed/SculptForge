@@ -3894,20 +3894,33 @@ void App::drawDynamicOffer() {
             ImGui::CloseCurrentPopup();
         } else {
             const int n = subdivLevelCount(doc_.mesh);
-            ImGui::Text(n == 1 ? tr("This drops %d subdivision level. %s keeps the level shown as one plain mesh.")
-                               : tr("This drops %d subdivision levels. %s keeps the level shown as one plain mesh."),
-                        n, tr(levelsOperation_.c_str()));
-            ImGui::TextDisabled("%s", tr("Undo brings the levels back."));
+            const char* op = tr(levelsOperation_.c_str());
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
+            ImGui::Text(n == 1 ? tr("This Part has %d subdivision level, and %s works on one plain mesh.")
+                               : tr("This Part has %d subdivision levels, and %s works on one plain mesh."),
+                        n, op);
+            // What each button does (areas/mesh.md 11-30: the old single button dropped the levels under a Freeze label).
+            ImGui::TextDisabled("%s", tr("With Freeze Levels and Proceed, the detail is kept: Unfreeze Levels puts it back on new levels afterwards."));
+            ImGui::TextDisabled(tr("With Proceed, %s works on the level shown and the levels go (Undo brings them back)."), op);
+            ImGui::PopTextWrapPos();
             bool ask = !uiPrefs_.confirmRemeshLevels;
             if (ImGui::Checkbox(tr("Don't ask again##remesh_levels"), &ask)) uiPrefs_.confirmRemeshLevels = !ask;
             ImGui::Spacing();
-            if (ImGui::Button(tr("Freeze Levels and Proceed"))) {
+            const auto go = [this](bool freeze) {
                 ImGui::CloseCurrentPopup();
-                levelsConfirmed_ = true;
                 levelsCancelled_ = nullptr;
-                if (std::function<void()> proceed = std::exchange(levelsProceed_, nullptr)) proceed();
+                std::function<void()> proceed = std::exchange(levelsProceed_, nullptr);
+                if (freeze) {
+                    runCommand("subdiv_freeze_detail");
+                    if (!lastCommandOk_) return;
+                }
+                levelsConfirmed_ = true;
+                if (proceed) proceed();
                 levelsConfirmed_ = false;
-            }
+            };
+            if (ImGui::Button(tr("Freeze Levels and Proceed"))) go(true);
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Proceed##remesh_levels"))) go(false);
             ImGui::SameLine();
             if (ImGui::Button(tr("Cancel##remesh_levels")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 levelsProceed_ = nullptr;

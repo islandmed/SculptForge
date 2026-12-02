@@ -1923,6 +1923,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # #173's levels prompt before a remesh or decimate (tests/ui/levels_confirm.sfui).
     sculptforge_ui_test(levels_confirm_1440 levels_confirm --size 1440x900)
     sculptforge_ui_test(levels_confirm_2880 levels_confirm --size 2880x1800)
+    # Freeze Levels / Unfreeze Levels and the prompt's Freeze Levels and Proceed (tests/ui/levels_freeze.sfui).
+    sculptforge_ui_test(levels_freeze_1440 levels_freeze --size 1440x900)
+    sculptforge_ui_test(levels_freeze_2880 levels_freeze --size 2880x1800)
     # The same prompt before Mirror, Make Symmetric, Delete Masked, Split and Merge by Distance, and its Preferences switch.
     sculptforge_ui_test(levels_confirm_ops_1440 levels_confirm_ops --size 1440x900)
     sculptforge_ui_test(levels_confirm_ops_2880 levels_confirm_ops --size 2880x1800)
