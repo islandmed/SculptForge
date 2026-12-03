@@ -59,7 +59,7 @@ description.
 |---|---|---|
 | **Direction** | normal, inflate, view, stroke | Which way the surface moves: out of the surface, outward in every direction, toward the camera, or along the stroke. |
 | **Depth** | -1 to 1 | Adds material (positive) or carves it away (negative). |
-| **Plane** | none, clay, flatten, fill, scrape | Planar behaviour: flat-topped clay layers, levelling, raising only low spots, or cutting only high spots. |
+| **Plane** | none, clay, flatten, fill, scrape | Planar behaviour: flat-topped clay layers, levelling, raising only low spots, or cutting only high spots. Invert swaps scrape and fill. |
 | **Plane amount** | 0 to 1 | Strength of the plane behaviour. |
 | **Pinch** | -1 to 1 | Pulls the surface toward the stroke for crisp creases (negative spreads it apart). |
 | **Drag** | 0 to 1 | Smears the surface along the stroke, like a palette knife. |

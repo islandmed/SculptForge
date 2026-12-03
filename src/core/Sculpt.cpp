@@ -2593,6 +2593,11 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
     const float rad = p.radius;
     const float s = std::clamp(p.strength, 0.0f, 1.0f) * p.pressure * dupWeight_;
     const float sign = p.invert ? -1.0f : 1.0f;
+    // Invert swaps Scrape and Fill (the same plane, the same pull: the other side of it moves).
+    const BrushRecipe::Plane planeKind = !p.invert ? r.plane
+        : r.plane == BrushRecipe::Plane::Scrape ? BrushRecipe::Plane::Fill
+        : r.plane == BrushRecipe::Plane::Fill   ? BrushRecipe::Plane::Scrape
+                                                : r.plane;
 
     // Per-vertex weight: tip shape, cavity mask and pattern.
     weights_.resize(verts_.size());
@@ -2879,7 +2884,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         if (crispMax) {
             // The vertex goes the strongest pull's share of the way from where this stroke found it: what is
             // missing of it (h is what is left of that height).
-            const bool side = r.plane == BrushRecipe::Plane::Flatten || (r.plane == BrushRecipe::Plane::Fill) == (h0 < 0.0f);
+            const bool side = r.plane == BrushRecipe::Plane::Flatten || (planeKind == BrushRecipe::Plane::Fill) == (h0 < 0.0f);
             const float want = side ? std::clamp(planePull * f * fill * r.planeAmount, 0.0f, 1.0f) : 0.0f;
             const float done = crispDone_[v];
             if (want > done) {
@@ -2894,7 +2899,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
                 }
             }
         } else
-        switch (r.plane) {
+        switch (planeKind) {
         case BrushRecipe::Plane::Clay: {
             float k;
             const glm::vec3 planePoint = PlaneKernel::clayPlaneAt(areaCenter, areaNormal, p.center, sign, rad * 0.06f * s, k);
