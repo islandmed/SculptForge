@@ -8,11 +8,13 @@ expect_value gizmo_mode == 4
 key numpad1
 wait 0.3
 
-# Front: X and Y rings are edge-on.
+# Front: X and Y rings are edge-on. The end of their faint line is no handle: nothing is lit while the hint shows.
 gizmo_hover edge_x
+expect_value gizmo_hover == 0
 expect_status X ring is edge-on: use Rotate (R) or turn the view
 shot hint-front-x
 gizmo_hover edge_y
+expect_value gizmo_hover == 0
 expect_status Y ring is edge-on: use Rotate (R) or turn the view
 
 # The handles themselves still answer there: the facing ring and the arrows are not hints.
@@ -25,8 +27,10 @@ expect_value gizmo_hover == 1
 key numpad7
 wait 0.3
 gizmo_hover edge_z
+expect_value gizmo_hover == 0
 expect_status Z ring is edge-on: use Rotate (R) or turn the view
 gizmo_hover edge_x
+expect_value gizmo_hover == 0
 expect_status X ring is edge-on: use Rotate (R) or turn the view
 
 # Perspective says the same (a Front view is exactly edge-on there too).
@@ -35,3 +39,9 @@ key numpad5
 expect_value camera_ortho == 0
 gizmo_hover edge_x
 expect_status X ring is edge-on: use Rotate (R) or turn the view
+expect_value gizmo_hover == 0
+
+# Off the line's end the hint goes (nothing says so on an arrow or the facing ring).
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+expect_status_not edge-on

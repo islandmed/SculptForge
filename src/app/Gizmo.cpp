@@ -1033,7 +1033,7 @@ void App::drawGizmo() {
     int edgeOn = -1;
     ImVec2 centre0;
     if (gizmo_.mode == GizmoMode::All && drag_ == Drag::None && overCanvas && !ctrlDown(inputMods(false)) &&
-        (gizmo_.hover == H::None || isRotate(gizmo_.hover)) && gizmoProject(gizmo_.pivot, centre0) &&
+        gizmo_.hover == H::None && gizmoProject(gizmo_.pivot, centre0) &&
         std::sqrt(dist2(mouse, centre0)) < ga::kTabs * kRadiusPx * uiScale_) // (near the gizmo only: the screen is built per call)
         edgeOn = ga::fadedRingAt(gizmoAllScreen(), glm::vec2(mouse.x, mouse.y));
     const char* edgeOnText = edgeOn == 0   ? tr("X ring is edge-on: use Rotate (R) or turn the view")
@@ -1041,6 +1041,10 @@ void App::drawGizmo() {
                              : edgeOn == 2 ? tr("Z ring is edge-on: use Rotate (R) or turn the view")
                                            : nullptr;
     if (edgeOnText && edgeOn != gizmo_.edgeOnHint) status_ = edgeOnText; // (the status bar is short: the text also shows by the pointer)
+    else if (!edgeOnText && gizmo_.edgeOnHint >= 0 && (status_ == tr("X ring is edge-on: use Rotate (R) or turn the view") ||
+                                                       status_ == tr("Y ring is edge-on: use Rotate (R) or turn the view") ||
+                                                       status_ == tr("Z ring is edge-on: use Rotate (R) or turn the view")))
+        status_.clear(); // (moved off the line's end: the hint goes with it)
     gizmo_.edgeOnHint = edgeOn;
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
     const CanvasRect cr = canvasRect();
