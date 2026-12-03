@@ -9,12 +9,14 @@
 #include "core/Uv.h"
 
 #include <algorithm>
+#include <cstring>
 #include <atomic>
 #include <cmath>
 #include <mutex>
 #include <numeric>
 #include <sstream>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace sf {
 
@@ -601,6 +603,61 @@ size_t weldOpenPoints(Mesh& mesh) {
     return merged;
 }
 
+// Loosened fins whose rim no cap can close: the copies of their edge's points on an open edge go back onto the point they were
+// copied from (the same spot, bit for bit), so the fin sits on the edge again as the file had it and no crack shows along the
+// surface. Only points on open edges move. Returns how many points went.
+size_t rejoinLooseRims(Mesh& mesh) {
+    const std::vector<OpenEdge> open = openEdges(mesh);
+    if (open.empty()) return 0;
+    std::vector<uint8_t> onOpen(mesh.vertexCount(), 0), used(mesh.vertexCount(), 0);
+    for (const OpenEdge& e : open) onOpen[e.a] = onOpen[e.b] = 1;
+    for (const glm::uvec3& t : mesh.triangles)
+        for (int k = 0; k < 3; ++k) used[t[k]] = 1;
+    struct Key {
+        uint32_t x, y, z;
+        bool operator==(const Key& o) const { return x == o.x && y == o.y && z == o.z; }
+    };
+    struct KeyHash {
+        size_t operator()(const Key& k) const { return size_t(k.x * 73856093u ^ k.y * 19349663u ^ k.z * 83492791u); }
+    };
+    auto keyOf = [&](uint32_t v) {
+        Key k;
+        std::memcpy(&k, &mesh.positions[v], sizeof k);
+        return k;
+    };
+    std::unordered_map<Key, std::vector<uint32_t>, KeyHash> spots; // spot -> the used points there (ascending)
+    for (uint32_t v = 0; v < mesh.vertexCount(); ++v)
+        if (used[v]) spots[keyOf(v)].push_back(v);
+    // An open edge whose two points both have a twin on their spot, and the twins are the ends of an edge the Part has: it is a
+    // copy of that edge (the fin was loosened from it), so its points go back to the twins. Any other open edge (a hole of the
+    // file's own, a cap's rim) stays as it is.
+    std::unordered_set<uint64_t> edges;
+    for (const glm::uvec3& t : mesh.triangles)
+        for (int k = 0; k < 3; ++k) edges.insert(undirectedKey(t[k], t[(k + 1) % 3]));
+    UnionFind same(mesh.vertexCount());
+    for (const OpenEdge& e : open) {
+        bool joined = false;
+        for (uint32_t ua : spots[keyOf(e.a)]) {
+            if (ua == e.a) continue;
+            for (uint32_t ub : spots[keyOf(e.b)])
+                if (ub != e.b && ua != ub && edges.count(undirectedKey(ua, ub)) && !joined) {
+                    same.unite(e.a, ua);
+                    same.unite(e.b, ub);
+                    joined = true;
+                }
+        }
+    }
+    std::vector<uint32_t> target(mesh.vertexCount());
+    size_t merged = 0;
+    for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
+        target[v] = same.find(v);
+        merged += target[v] != v;
+    }
+    if (!merged) return 0;
+    mesh = remapped(mesh, target);
+    return merged;
+}
+
 // Rotates triangle t's corners (and what is kept per corner) left by r.
 void rotateTriangle(Mesh& m, uint32_t t, int r) {
     if (r == 0) return;
@@ -780,10 +837,25 @@ std::vector<uint8_t> piecesOf(const Mesh& mesh, size_t first) {
 
 bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options) {
     stats = {};
-    stats.found = checkMesh(mesh).count[int(MeshIssue::Holes)];
+    const MeshReport first0 = checkMesh(mesh);
+    stats.found = first0.count[int(MeshIssue::Holes)];
+    stats.nonManifoldLeft = first0.count[int(MeshIssue::NonManifold)];
     if (!stats.found) return false;
     Mesh work = mesh;
     bool changed = false;
+    // 0. Non-manifold edges (a scan's or a generated model's doubled skin): a hole whose rim runs along one is not a loop
+    // a cap can follow. The Non-manifold fix loosens the extra triangles (nothing is deleted), then each piece is wound
+    // one way again (the loosened fins come out with their own winding); the caps below then see simple rims.
+    if (options.splitNonManifold && first0.count[int(MeshIssue::NonManifold)]) {
+        Mesh w;
+        size_t n = 0;
+        if (fixMesh(work, MeshIssue::NonManifold, w, n) && n) {
+            stats.split = n;
+            stats.rewound = orientWinding(w);
+            work = std::move(w);
+            changed = true;
+        }
+    }
     // (A step that makes another kind of problem, a weld that folds triangles over each other, is not taken.)
     auto others = [](const Mesh& x) {
         const MeshReport r = checkMesh(x);
@@ -870,12 +942,16 @@ bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOpt
     // (Capping one of two loops that touch can leave the other as two: never more holes than before.)
     if (!changed) {
         stats.left = stats.found;
+        stats.loose = std::min(stats.loose, stats.left);
+        stats.other = stats.left - stats.loose;
         return false;
     }
     const size_t after = checkMesh(m).count[int(MeshIssue::Holes)];
-    if (after >= stats.found && !stats.welded && !stats.sewn && !stats.stray) {
+    if (after >= stats.found && !stats.welded && !stats.sewn && !stats.stray && !stats.split) {
         stats.closed = 0;
         stats.left = stats.found;
+        stats.loose = std::min(stats.loose, stats.left);
+        stats.other = stats.left - stats.loose;
         return false;
     }
     // 4. A piece the caps closed may be wound inside out (an open piece has no inside): turn it outward.
@@ -900,8 +976,38 @@ bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOpt
             }
         }
     }
+    // 5. A fin the split loosened and no cap could close would leave its open rim lying on the surface (a thin crack): it is joined
+    // to its edge again, as the file had it. Then the winding once more (the caps joined pieces the split had wound on their own).
+    if (stats.split) {
+        Mesh joined = m;
+        if (const size_t n = rejoinLooseRims(joined)) {
+            joined.rebuildTopology();
+            Mesh once; // (a fin lying on its host's triangles comes out as a repeat of them)
+            size_t repeats = 0;
+            if (fixMesh(joined, MeshIssue::Duplicate, once, repeats) && repeats) joined = std::move(once);
+            stats.rejoined = n;
+            m = std::move(joined);
+        }
+        stats.rewound += orientWinding(m);
+    }
     const MeshReport now = checkMesh(m);
     stats.left = now.count[int(MeshIssue::Holes)];
+    stats.nonManifoldLeft = now.count[int(MeshIssue::NonManifold)];
+    if (stats.split) { // the fix without the split, when it leaves fewer holes (loosening fins opens their rims too)
+        HoleFixOptions plain = options;
+        plain.splitNonManifold = false;
+        Mesh other;
+        HoleFixStats otherStats;
+        const bool took = fixHoles(mesh, other, otherStats, plain);
+        // (holes and flipped triangles are what shows on the surface: a fin joined back can't always be wound with its host)
+        const size_t flippedHere = now.count[int(MeshIssue::Flipped)];
+        const size_t flippedPlain = checkMesh(took ? other : mesh).count[int(MeshIssue::Flipped)];
+        if (otherStats.left + flippedPlain < stats.left + flippedHere) {
+            stats = otherStats;
+            if (took) out = std::move(other);
+            return took;
+        }
+    }
     if (stats.loose > stats.left) stats.loose = stats.left;
     stats.other = stats.left - stats.loose;
     out = std::move(m);
@@ -914,6 +1020,9 @@ std::string holeFixSummary(const HoleFixStats& s) {
     if (s.closed) msg = "Closed " + plural(s.closed, "hole", "holes");
     std::string extra;
     auto add = [&](const std::string& part) { extra += (extra.empty() ? "" : ", ") + part; };
+    if (s.split) add("split " + plural(s.split, "non-manifold edge", "non-manifold edges") + " so their holes can be capped" +
+                     (s.rewound ? ", turned " + plural(s.rewound, "triangle", "triangles") + " to match their neighbours" : std::string()));
+    if (s.rejoined) add("left the fins no cap could close attached to their edges (" + plural(s.rejoined, "point", "points") + ")");
     if (s.sewn) add("sewed " + plural(s.sewn, "crack", "cracks"));
     if (s.welded) add("merged " + plural(s.welded, "doubled point", "doubled points"));
     if (s.stray) add("removed " + plural(s.stray, "loose triangle", "loose triangles"));
@@ -922,8 +1031,13 @@ std::string holeFixSummary(const HoleFixStats& s) {
     if (s.left) {
         std::string why;
         if (s.loose) why += plural(s.loose, "is the edge of a loose sheet or fin", "are the edges of loose sheets or fins") + " (a cap would lie on other triangles)";
-        if (s.other) why += (why.empty() ? "" : "; ") + plural(s.other, "runs", "run") + " along non-manifold edges or is not a closed loop (Fix non-manifold edges first)";
+        if (s.other)
+            why += (why.empty() ? "" : "; ") +
+                   (s.nonManifoldLeft ? plural(s.other, "runs", "run") + " along non-manifold edges or is not a closed loop (Fix non-manifold edges first)"
+                                      : plural(s.other, "has", "have") + " a rim that is pinched or tangled, not one closed loop");
         msg += (msg.empty() ? "" : ". ") + plural(s.left, "hole", "holes") + " couldn't be closed" + (why.empty() ? "" : ": " + why);
+        // (a torn or layered model: the sheets are the file's own; a Voxel Remesh builds one closed surface from them)
+        if (s.loose) msg += ". Voxel Remesh turns a model made of loose sheets into one closed surface";
     }
     return msg;
 }
@@ -1039,7 +1153,9 @@ bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed) {
     }
     case MeshIssue::Holes: {
         HoleFixStats stats;
-        if (!fixHoles(mesh, out, stats)) return false;
+        HoleFixOptions options;
+        options.splitNonManifold = true;
+        if (!fixHoles(mesh, out, stats, options)) return false;
         fixed = stats.closed;
         return true;
     }
@@ -1250,7 +1366,9 @@ void registerMeshCheckCommands(CommandRegistry& reg) {
                      changed = fixMeshAll(doc.mesh, out, fixed, &left);
                  } else if (name == "holes") { // the status says how many couldn't close and why
                      HoleFixStats h;
-                     if (!fixHoles(doc.mesh, out, h)) {
+                     HoleFixOptions options;
+                     options.splitNonManifold = true;
+                     if (!fixHoles(doc.mesh, out, h, options)) {
                          const std::string why = holeFixSummary(h);
                          return {false, h.found ? "Nothing fixed: " + why : "Nothing to fix"};
                      }

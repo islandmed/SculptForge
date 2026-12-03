@@ -78,6 +78,9 @@ bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed);
 struct HoleFixStats {
     size_t found = 0;    // holes before (as checkMesh counts them)
     size_t closed = 0;   // loops capped
+    size_t split = 0;    // non-manifold edges loosened first (HoleFixOptions::splitNonManifold)
+    size_t rejoined = 0; // points of loosened fins that no cap could close, joined back onto their edge (no open rim left on the surface)
+    size_t rewound = 0;  // triangles turned to match their neighbours after that
     size_t sewn = 0;     // T-junction cracks sewn
     size_t welded = 0;   // doubled points merged
     size_t turned = 0;   // triangles turned outward (pieces the caps closed that were inside out)
@@ -85,11 +88,13 @@ struct HoleFixStats {
     size_t loose = 0;    // loops left open: a cap would lie on other triangles (a loose sheet, a fin, a doubled surface)
     size_t other = 0;    // holes left whose rim is not a closed loop (it runs along non-manifold edges)
     size_t left = 0;     // holes after
+    size_t nonManifoldLeft = 0; // non-manifold edges after (what the status can still point at)
 };
 struct HoleFixOptions {
     bool refine = true;   // the caps are split and curved to the surface around them (false: plain triangulation)
     bool newGroup = true; // the caps get a face group of their own
     bool dropStray = false; // delete loose single triangles (all three edges open: a cap could only repeat them) first
+    bool splitNonManifold = false; // (Find Problems > Holes > Fix: true) loosen the extra triangles of non-manifold edges first (a hole along one can't be capped otherwise)
 };
 bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options = {});
 // "Closed 20 holes (sewed 3 cracks); 2 couldn't be closed: ..." ("" when there were none).
