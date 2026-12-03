@@ -257,16 +257,20 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
 // view that is a few degrees off in perspective); a vertex whose normal turns this far from the camera (cosine) is covered without one.
 static constexpr float kVisibleLift = 0.03f, kVisibleFacingAway = 0.3f;
 
+bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius) {
+    if (glm::dot(mesh.normals[v], toward) < -kVisibleFacingAway) return false; // (well away from the view: the model's own front covers it)
+    RayHit hit;
+    return !bvh.raycast(mesh, mesh.positions[v] + toward * (kVisibleLift * radius), toward, hit);
+}
+
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
     const float len = glm::length(p.viewDir);
     if (verts.empty() || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
     const glm::vec3 parallel = -p.viewDir / len; // (towards an orthographic camera)
-    const float lift = kVisibleLift * radius;
     static thread_local std::vector<uint8_t> keepStore;
     std::vector<uint8_t>& keep = keepStore; // (the workers write the caller's, not their own thread_local)
     keep.resize(verts.size());
     poolFor(verts.size(), [&](size_t b, size_t e) {
-        RayHit hit;
         for (size_t i = b; i < e; ++i) {
             const uint32_t v = verts[i];
             glm::vec3 toward = parallel;
@@ -275,9 +279,7 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
                 const float d = glm::length(toward);
                 toward = d > 1e-9f ? toward / d : parallel;
             }
-            // (well away from the view: the model's own front covers it; a vertex near the silhouette still gets its ray)
-            if (glm::dot(mesh.normals[v], toward) < -kVisibleFacingAway) keep[i] = 0;
-            else keep[i] = !bvh.raycast(mesh, mesh.positions[v] + toward * lift, toward, hit);
+            keep[i] = visibleAlong(mesh, bvh, v, toward, radius); // (a vertex near the silhouette still gets its ray)
         }
     }, 512);
     size_t n = 0;
