@@ -858,30 +858,47 @@ bool orientBySolid(const Mesh& mesh, const glm::vec3& origin, float cell, const 
                    Mesh& oriented) {
     // Two samples out along the normal and two back from the centre: the solid's edge is within a sample of the source, so a
     // wall faced the right way has outside in front and solid behind; one with solid in front and outside behind is turned.
-    // A plate thinner than about four samples has outside on both sides and keeps its winding.
-    constexpr float kReach = 2.0f;
+    // A plate has outside on both sides and keeps its winding. The wall of a thin hollow's cavity faces into the solid too (the
+    // outside never reaches the cavity) with the outside behind it, but the hollow's outer wall lies between: a triangle with the
+    // source behind it within kBehind samples keeps its winding.
+    constexpr float kReach = 2.0f, kBehind = 3.0f;
     const auto& P = mesh.positions;
-    std::vector<uint8_t> turn(mesh.triangles.size(), 0);
-    std::atomic<size_t> turned{0};
-    poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
-        size_t here = 0;
-        for (size_t t = b; t < e; ++t) {
-            const glm::uvec3 tri = mesh.triangles[t];
-            const glm::vec3 m = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
-            const float l = glm::length(m);
-            if (!(l > 0.0f)) continue;
-            const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f, step = m / l * (kReach * cell);
-            auto at = [&](const glm::vec3& p) { return solidAt(glm::ivec3(glm::round((p - origin) / cell))); };
-            if (at(c + step) == 1 && at(c - step) == 0) turn[t] = 1, ++here;
+    std::vector<uint32_t> candidates;
+    {
+        std::vector<uint8_t> turn(mesh.triangles.size(), 0);
+        poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
+            for (size_t t = b; t < e; ++t) {
+                const glm::uvec3 tri = mesh.triangles[t];
+                const glm::vec3 m = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
+                const float l = glm::length(m);
+                if (!(l > 0.0f)) continue;
+                const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f, step = m / l * (kReach * cell);
+                auto at = [&](const glm::vec3& p) { return solidAt(glm::ivec3(glm::round((p - origin) / cell))); };
+                if (at(c + step) == 1 && at(c - step) == 0) turn[t] = 1;
+            }
+        }, 1 << 14);
+        for (uint32_t t = 0; t < uint32_t(turn.size()); ++t)
+            if (turn[t]) candidates.push_back(t);
+    }
+    if (candidates.empty()) return false;
+    TriangleBVH bvh;
+    bvh.build(mesh.positions, mesh.triangles);
+    std::vector<uint8_t> keep(candidates.size(), 0);
+    poolFor(candidates.size(), [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) {
+            const glm::uvec3 tri = mesh.triangles[candidates[k]];
+            const glm::vec3 n = glm::normalize(glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]));
+            const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f;
+            SurfaceHit hit;
+            keep[k] = bvh.raycast(c - n * (0.01f * cell), -n, kBehind * cell, hit) ? 1 : 0;
         }
-        turned.fetch_add(here, std::memory_order_relaxed);
-    }, 1 << 14);
-    if (turned.load() == 0) return false;
+    }, 1 << 12);
     oriented.positions = mesh.positions;
     oriented.triangles = mesh.triangles;
-    for (size_t t = 0; t < turn.size(); ++t)
-        if (turn[t]) std::swap(oriented.triangles[t].y, oriented.triangles[t].z);
-    return true;
+    bool turned = false;
+    for (size_t k = 0; k < candidates.size(); ++k)
+        if (!keep[k]) std::swap(oriented.triangles[candidates[k]].y, oriented.triangles[candidates[k]].z), turned = true;
+    return turned;
 }
 
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {

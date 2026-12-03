@@ -172,6 +172,33 @@ TEST(voxel_remesh_invariant_flipped_patches_stay_smooth) {
     }
 }
 
+// A hollow ball (an inner wall facing into its cavity, 1.5 voxels in from the outer one) keeps its outer surface: the cavity's wall
+// is the right way round, though it faces into the solid (the cavity is never reached by the outside) with the outside 2 voxels
+// behind it. Turning it would put the surface on the cavity's wall, a voxel and a half inside.
+TEST(voxel_remesh_invariant_thin_hollow_shell_keeps_its_outside) {
+    const int resolution = 140;
+    const float cell = 2.0f * kRadius / float(resolution);
+    Mesh shell = tornSphere(0, 0.0f);
+    const Mesh inner = tornSphere(0, 0.0f);
+    const uint32_t base = uint32_t(shell.positions.size());
+    for (const glm::vec3& p : inner.positions) shell.positions.push_back(p * ((kRadius - 1.5f * cell) / kRadius));
+    for (const glm::uvec3& t : inner.triangles) shell.triangles.push_back(glm::uvec3(t.x, t.z, t.y) + base); // (facing the cavity)
+    shell.rebuildTopology();
+    for (int res : {resolution, -resolution}) {
+        if (res < 0) setVoxelSparseAbove(50);
+        std::string error;
+        const Mesh out = voxelRemesh(shell, resolution, &error);
+        setVoxelSparseAbove(kVoxelDenseMax);
+        CHECK_MSG(out.triangleCount() > 0, "no surface: " + error);
+        if (!out.triangleCount()) continue;
+        double off = 0.0;
+        for (const glm::vec3& p : out.positions) off += (glm::length(p) - kRadius) / cell;
+        off /= double(out.positions.size());
+        std::printf("  hollow ball, res %d: the surface %.3f voxels off the outer wall\n", res, off);
+        CHECK_MSG(std::abs(off) < 0.15, "res " + std::to_string(res) + ": the surface sits " + std::to_string(off) + " voxels off the outer wall");
+    }
+}
+
 // The remesh of a torn sphere is the whole sphere (its volume, its extent), not a pocket of it and not a refusal.
 TEST(voxel_remesh_invariant_torn_scan_comes_out_whole) {
     const double sphere = 4.0 / 3.0 * 3.14159265 * kRadius * kRadius * kRadius;
