@@ -1702,11 +1702,17 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
         // its cells and each repair left a valence-3/5 vertex on the seam (a sphere went
         // from 8 poles to 140 at 5k quads with X symmetry). Keeping the field tangent to
         // the seam for kSymmetryBand quads inward moves the singularities out of the
-        // boundary layer, and the mirrored half welds into the clean layout (8 poles on a
-        // sphere at 2k-10k). Scoped to the symmetry cut: every other feature line already
-        // carries the direction it must keep.
+        // boundary layer. Five quads keeps a sphere at 12/20 poles (5k/10k), from 140/88,
+        // and the starter head at 68/94 against 53/62 without symmetry; wider (8-10) is
+        // cleaner on a sphere but pushes the head's poles up, so it stays at five.
+        // Scoped to the symmetry cut: every other feature line already carries the
+        // direction it must keep.
         if (axis >= 0) {
-            constexpr float kSymmetryBand = 10.0f; // quads from the seam
+            // A fixed number of quads would shrink with density relative to the half's radius, so the
+            // band grows as sqrt(quads): 5 quads at a 5k target, 7 at 10k, 10 at 20k. The floor keeps
+            // the head's seam at its plain-run quality; the cap keeps the band from covering the half.
+            const float kSymmetryBand = tune("SF_QR2_SEAMBAND",
+                std::clamp(5.0f * std::sqrt(float(wantQuads) / 2500.0f), 5.0f, 12.0f));
             auto onPlane = [&](uint32_t v) { return std::abs(smooth.P[v][axis]) < 0.05f * h0; };
             std::vector<std::pair<uint32_t, uint32_t>> seamEdges;
             for (uint32_t c = 0; c < smooth.opp.size(); ++c) {
