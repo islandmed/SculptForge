@@ -110,8 +110,8 @@ TEST(ai_consent_targets_name_what_where_and_who_pays) {
     AiSettings trellis = s;
     trellis.hfModel = "trellis-2";
     trellis.hfModelChosen = true;
-    trellis.hfToken = ""; // no token: Hunyuan3D 2.1 runs instead, so that is what is named
-    if (trellis.resolvedHfToken().empty()) CHECK(generateTarget(trellis, false).id == "hf-tencent");
+    trellis.hfToken = ""; // no token: it stops before sending (no Hunyuan3D switch), so the target stays TRELLIS.2's
+    if (trellis.resolvedHfToken().empty()) CHECK(generateTarget(trellis, false).id == "hf-microsoft");
     trellis.hfToken = "hf_test";
     CHECK(generateTarget(trellis, false).id == "hf-microsoft");
     AiSettings sf3d = s;

@@ -5342,7 +5342,7 @@ void App::drawImageTo3D() {
             hint(note.c_str()); // (the chosen Space is switched off: this one runs instead)
         if (ai::hunyuanModel(aiSettings_.hfModel)) hint(tr(ai::kHunyuanLicenceNote));
         if (aiSettings_.hfModel == "trellis-2" && !hasToken)
-            hint(tr("TRELLIS.2 needs a Hugging Face PRO token; without one, Hunyuan3D 2.1 runs instead."));
+            hint(tr("TRELLIS.2 needs a Hugging Face PRO token; without one it stops and asks you to pick another model."));
         ImGui::InputText(tr("HF token"), hfToken_, sizeof hfToken_, ImGuiInputTextFlags_Password);
         hint(tr(hasToken
                  ? "Runs on Hugging Face's shared GPUs with your account's free daily allowance."
