@@ -170,7 +170,7 @@ When the allowance runs out you see "Hugging Face's free GPU time is used up for
 it to refill, or pick another model.
 
 > **Warning:** The Hunyuan3D models are under the Tencent Hunyuan Community License, which does not cover use
-> in the European Union, the United Kingdom or South Korea. If you work there, choose TRELLIS.2 (free token),
+> in the European Union, the United Kingdom or South Korea. If you work there, choose TRELLIS.2 with a Hugging Face PRO token (without one it falls back to Hunyuan3D 2.1),
 > Stable Fast 3D or a paid service. Each model has its own licence; read it before using results commercially.
 
 ### Recommended models
@@ -318,7 +318,7 @@ The same services are available as commands, in the console, `sculptforge-cli`, 
 # free, no token (Hunyuan3D 2.1 on Hugging Face, the default)
 sculptforge-cli -c 'image_to_3d path=hero.png; export_glb path=hero.glb'
 
-# TRELLIS.2, best detail, with a free Hugging Face token (without one, Hunyuan3D 2.1 runs and says so)
+# TRELLIS.2, best detail, with a Hugging Face PRO token (without one, Hunyuan3D 2.1 runs and says so)
 HF_TOKEN=hf_... sculptforge-cli -c 'image_to_3d path=hero.png model=trellis-2; export_glb path=hero.glb'
 
 # keep a flat background plane the service made (removed by default; remove_flat_background does it later)
