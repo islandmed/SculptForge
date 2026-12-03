@@ -382,6 +382,15 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                         "remesh would be full of holes; the Part is unchanged. Close it first (Tool > Geometry > Fill Holes)");
     }
 
+    // The side of a flipped triangle read the right way round (as voxelRemesh's dense grid; Voxel.cpp orientBySolid).
+    Mesh oriented;
+    const bool turned = orientBySolid(mesh, origin, cell, [&](const glm::ivec3& p) {
+        if (!g.inGrid(p)) return -1;
+        const int64_t k = g.find(p.x, p.y, p.z);
+        return k < 0 ? (g.out[g.brickOf(p.x, p.y, p.z)] ? 0 : 1) : (flags[size_t(k)] & kSolid) ? 1 : 0;
+    }, oriented);
+    const Mesh& sided = turned ? oriented : mesh;
+
     // 3. Exact distance within the band, per stored brick, from the triangles that reach it (in index order, as
     // insideDistanceField's slabs).
     std::vector<float> dist2(stored, band * band);
@@ -479,7 +488,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
             if (!(flags[i] & kSolid)) inside = false;
             else if (!((flags[i] & kNearOutside) || sealed) || nearest[i] < 0) inside = true;
             else {
-                const glm::uvec3 tri = mesh.triangles[size_t(nearest[i])];
+                const glm::uvec3 tri = sided.triangles[size_t(nearest[i])];
                 const glm::vec3 nrm = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
                 const glm::vec3 p = origin + glm::vec3(s) * cell;
                 const glm::vec3 onSurface = closestOnTriangle(p, P[tri.x], P[tri.y], P[tri.z]);
@@ -490,10 +499,10 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                 if (buried) { // (a gap's far wall is within kHug of the probe and has the sample on its outer side too)
                     const int64_t k = g.find(probe.x, probe.y, probe.z);
                     if (k >= 0 && nearest[size_t(k)] >= 0 && dist2[size_t(k)] < kHug * kHug) {
-                        const glm::uvec3 t = mesh.triangles[size_t(nearest[size_t(k)])];
+                        const glm::uvec3 t = sided.triangles[size_t(nearest[size_t(k)])];
                         const glm::vec3 m = glm::cross(P[t.y] - P[t.x], P[t.z] - P[t.x]);
                         const float l = glm::length(m);
-                        if (l > 0.0f && glm::dot(m / l, nrm / len) < kBack && sideOfTriangle(mesh, uint32_t(nearest[size_t(k)]), p) > 0.0f) {
+                        if (l > 0.0f && glm::dot(m / l, nrm / len) < kBack && sideOfTriangle(sided, uint32_t(nearest[size_t(k)]), p) > 0.0f) {
                             const glm::vec3 d = probeAt - closestOnTriangle(probeAt, P[t.x], P[t.y], P[t.z]);
                             const float e = glm::length(d) / cell;
                             if ((glm::dot(d, m) > 0.0f ? kProbe + e : kProbe - e) >= kGap) buried = false;
@@ -533,7 +542,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                 if (in > kT) continue;
                 // (only when the nearest triangle of the source says it is outside too; a thin fin or wire of the source itself is inside it
                 // and stays)
-                if (sideOfTriangle(mesh, uint32_t(nearest[i]), origin + glm::vec3(p) * cell) > 0.0f) out.push_back(i);
+                if (sideOfTriangle(sided, uint32_t(nearest[i]), origin + glm::vec3(p) * cell) > 0.0f) out.push_back(i);
             }
         }, 256);
         for (auto& v : flips) {
@@ -751,7 +760,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
     taubinSmooth(m, 2);
     m.recomputeAllNormals();
     if (snap) {
-        const bool rebuilt = snapVoxelCreases(m, mesh, origin, cell, g.dims, [&](const glm::ivec3& s) {
+        const bool rebuilt = snapVoxelCreases(m, sided, origin, cell, g.dims, [&](const glm::ivec3& s) {
             const int64_t i = g.find(s.x, s.y, s.z);
             return i < 0 ? int32_t(-1) : nearest[size_t(i)];
         }, creases);

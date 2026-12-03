@@ -31,6 +31,12 @@ struct CreaseReport {
 // Which side of triangle `t` the point `p` is on, by the triangle's own plane at the point on it nearest to `p`: > 0 outside
 // (the side its normal points to), < 0 inside.
 float sideOfTriangle(const Mesh& mesh, uint32_t t, const glm::vec3& p);
+// A scan's flipped patches (triangles facing into the solid with the outside right behind them) turned around, so the sign
+// test reads their side the right way; without it the surface there follows the voxels (stair steps, Fenix 0.15.4).
+// `solidAt` (grid sample, any): 1 solid, 0 outside, -1 off the grid. Fills `oriented` (positions and triangles) and returns
+// true only when a triangle was turned.
+bool orientBySolid(const Mesh& mesh, const glm::vec3& origin, float cell, const std::function<int(const glm::ivec3&)>& solidAt,
+                   Mesh& oriented);
 bool voxelCreaseSnap();
 bool snapVoxelCreases(Mesh& m, const Mesh& source, const glm::vec3& origin, float cell, const glm::ivec3& dims,
                       const std::function<int32_t(const glm::ivec3&)>& nearestAt, CreaseReport* report = nullptr);

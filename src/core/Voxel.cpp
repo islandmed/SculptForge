@@ -854,6 +854,36 @@ float sideOfTriangle(const Mesh& mesh, uint32_t t, const glm::vec3& p) {
     return glm::dot(p - closestOnTriangle(p, P[tri.x], P[tri.y], P[tri.z]), nrm);
 }
 
+bool orientBySolid(const Mesh& mesh, const glm::vec3& origin, float cell, const std::function<int(const glm::ivec3&)>& solidAt,
+                   Mesh& oriented) {
+    // Two samples out along the normal and two back from the centre: the solid's edge is within a sample of the source, so a
+    // wall faced the right way has outside in front and solid behind; one with solid in front and outside behind is turned.
+    // A plate thinner than about four samples has outside on both sides and keeps its winding.
+    constexpr float kReach = 2.0f;
+    const auto& P = mesh.positions;
+    std::vector<uint8_t> turn(mesh.triangles.size(), 0);
+    std::atomic<size_t> turned{0};
+    poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
+        size_t here = 0;
+        for (size_t t = b; t < e; ++t) {
+            const glm::uvec3 tri = mesh.triangles[t];
+            const glm::vec3 m = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
+            const float l = glm::length(m);
+            if (!(l > 0.0f)) continue;
+            const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f, step = m / l * (kReach * cell);
+            auto at = [&](const glm::vec3& p) { return solidAt(glm::ivec3(glm::round((p - origin) / cell))); };
+            if (at(c + step) == 1 && at(c - step) == 0) turn[t] = 1, ++here;
+        }
+        turned.fetch_add(here, std::memory_order_relaxed);
+    }, 1 << 14);
+    if (turned.load() == 0) return false;
+    oriented.positions = mesh.positions;
+    oriented.triangles = mesh.triangles;
+    for (size_t t = 0; t < turn.size(); ++t)
+        if (turn[t]) std::swap(oriented.triangles[t].y, oriented.triangles[t].z);
+    return true;
+}
+
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {
     if (!box.valid()) return false;
     resolution = std::max(resolution, 4);
@@ -1996,10 +2026,15 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         }
     }
     // Mesh the signed distance to the original surface (positive inside), not the blocky occupancy: the result
-    // lands on the original surface with no voxel terracing.
+    // lands on the original surface with no voxel terracing. The side of a flipped triangle is read the right way round.
+    Mesh oriented;
+    const bool turned = orientBySolid(mesh, grid.origin, grid.cell, [&](const glm::ivec3& s) {
+        return glm::all(glm::greaterThanEqual(s, glm::ivec3(0))) && glm::all(glm::lessThan(s, grid.dims)) ? int(solid[grid.index(s.x, s.y, s.z)]) : -1;
+    }, oriented);
+    const Mesh& sided = turned ? oriented : mesh;
     std::vector<int32_t> nearest;
     size_t sealedOpened = 0;
-    const std::vector<float> field = insideDistanceFieldPolled(mesh, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
+    const std::vector<float> field = insideDistanceFieldPolled(sided, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
                                                                g_creaseSnap ? &nearest : nullptr, &sealedOpened);
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
@@ -2007,7 +2042,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     Mesh out = meshFromFieldPolled(grid, field, 0.0f, 2, {&stepFn, 0.6f, 0.85f}, stopped, &creases.splitCells);
     if (stopped) return {};
     if (g_creaseSnap) {
-        if (snapCreases(out, mesh, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
+        if (snapCreases(out, sided, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
             out.rebuildTopology();
         out.recomputeAllNormals();
         noteFineCreases(mesh, resolution, creases, notes);
