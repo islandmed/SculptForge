@@ -180,6 +180,24 @@ void AutoMask::applyJson(const Json& j) {
     clamp();
 }
 
+FacingWeight::FacingWeight(const AutoMask& am)
+    : back(am.channel[AutoMask::Backface]), angle(am.channel[AutoMask::ViewAngle]),
+      viewLo(std::cos(glm::radians(am.viewAngle))), viewHi(std::cos(glm::radians(am.viewAngle * 0.5f))) {
+    backOn = back.on && back.strength > 0.0f;
+    angleOn = angle.on && angle.strength > 0.0f;
+}
+
+float FacingWeight::operator()(float c) const {
+    const auto shaped = [](const AutoMaskChannel& ch, float raw) {
+        if (ch.curve != 1.0f && raw > 0.0f && raw < 1.0f) raw = std::pow(raw, ch.curve);
+        return 1.0f - ch.strength * (1.0f - raw);
+    };
+    float w = 1.0f;
+    if (backOn) w *= shaped(back, smooth01(0.0f, 0.1f, c));
+    if (angleOn) w *= shaped(angle, smooth01(viewLo, viewHi, c));
+    return w;
+}
+
 void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center, const glm::vec3& viewDir,
                    std::span<const uint32_t> verts, std::span<float> out, ConnectedScratch& scratch, int64_t& strokeGroup,
                    AutoMaskStroke& stroke) {
@@ -233,7 +251,7 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
             if (stroke.fresh[i]) stroke.touchedNormal.push_back(verts[i]);
     }
     if (normals && on(AutoMask::Cavity)) readCavity(mesh, verts, stroke);
-    const float viewLo = std::cos(glm::radians(am.viewAngle)), viewHi = std::cos(glm::radians(am.viewAngle * 0.5f));
+    const FacingWeight facing(am);
     const auto shaped = [&](AutoMask::Kind k, float raw) {
         const AutoMaskChannel& c = am.channel[k];
         if (c.curve != 1.0f && raw > 0.0f && raw < 1.0f) raw = std::pow(raw, c.curve);
@@ -245,8 +263,7 @@ void applyAutoMask(const Mesh& mesh, const AutoMask& am, const glm::vec3& center
             float w = 1.0f;
             if (byNormal) {
                 const float c = glm::dot(unpackNormal(stroke.normal[v]), toView);
-                if (on(AutoMask::Backface)) w *= shaped(AutoMask::Backface, smooth01(0.0f, 0.1f, c));
-                if (on(AutoMask::ViewAngle)) w *= shaped(AutoMask::ViewAngle, smooth01(viewLo, viewHi, c));
+                w *= facing(c);
             }
             if (normals && on(AutoMask::Cavity)) {
                 const float read = stroke.cavity[v];

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Masking.h"
 
+#include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/Json.h"
 #include "core/Micro.h"
 #include "core/MicroHistory.h"
 #include "core/Noise.h"
@@ -519,37 +521,69 @@ bool maskBorder(Mesh& mesh, int rings, bool facegroups, bool soft, float strengt
 
 namespace {
 
-// Vertex v, or one of its mirror images, projects inside the shape.
-bool inShape(const Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape,
-             const std::vector<SymCopy>& mirrors, uint32_t v, const glm::mat4* invViewProj = nullptr) {
-    // With `invViewProj` (Front faces only), the point's normal must face the viewer: against the view ray
-    // through it, which works for perspective and orthographic views alike.
-    auto facing = [&](const glm::vec3& n, glm::vec2 ndc) {
-        if (!invViewProj || v >= mesh.normals.size()) return true;
-        const glm::vec4 a = *invViewProj * glm::vec4(ndc, -1.0f, 1.0f), b = *invViewProj * glm::vec4(ndc, 1.0f, 1.0f);
-        return glm::dot(n, glm::vec3(b) / b.w - glm::vec3(a) / a.w) < 0.0f;
-    };
-    glm::vec2 ndc;
+// Where Visible surface only's ray starts, as a share of the model's size: a brush of 5% of it (kVisibleLift of that, in core/Sculpt.cpp).
+constexpr float kVisibleRadiusShare = 0.05f;
+
+// Vertex v, or one of its mirror images, projects inside the shape: the largest weight (0..1) any of them gets from the
+// filter (1 when it has none), 0 outside. The facing tests (Front faces only, Back faces, View angle) use the view ray
+// through the point, which works for perspective and orthographic views alike; Visible surface only casts it at the mesh.
+float shapeWeight(const Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, const std::vector<SymCopy>& mirrors,
+                  uint32_t v, const glm::mat4* inv, const ShapeFilter* f, const FacingWeight* facingWeight, float lift) {
     const glm::vec3 n = v < mesh.normals.size() ? mesh.normals[v] : glm::vec3(0.0f);
-    if (projectToNdc(viewProj, mesh.positions[v], ndc) && shape.contains(ndc) && facing(n, ndc)) return true;
+    auto weigh = [&](const glm::vec3& point, const glm::vec3& normal, const SymCopy* copy) {
+        glm::vec2 ndc;
+        if (!projectToNdc(viewProj, point, ndc) || !shape.contains(ndc)) return 0.0f;
+        if (!inv || v >= mesh.normals.size()) return 1.0f;
+        const glm::vec4 a = *inv * glm::vec4(ndc, -1.0f, 1.0f), b = *inv * glm::vec4(ndc, 1.0f, 1.0f);
+        const glm::vec3 ray = glm::vec3(b) / b.w - glm::vec3(a) / a.w;
+        const float len = glm::length(ray);
+        if (len < 1e-12f) return 1.0f;
+        const glm::vec3 toward = -ray / len; // from the surface to the viewer
+        const float c = glm::dot(normal, toward);
+        if (f->frontFacesOnly && c <= 0.0f) return 0.0f;
+        const float w = facingWeight->operator()(c);
+        if (w <= 0.0f || !f->visibleOnly || !f->bvh) return w;
+        // (a mirror image's viewer sees the vertex from the mirrored side: the ray in the vertex's own space)
+        return visibleAlong(mesh, *f->bvh, v, copy ? copy->inverseDir(toward) : toward, lift) ? w : 0.0f;
+    };
+    float best = weigh(mesh.positions[v], n, nullptr);
     for (const SymCopy& m : mirrors)
-        if (!m.identity() && projectToNdc(viewProj, m.point(mesh.positions[v]), ndc) && shape.contains(ndc) &&
-            facing(m.dir(n), ndc))
-            return true;
-    return false;
+        if (!m.identity()) best = std::max(best, weigh(m.point(mesh.positions[v]), m.dir(n), &m));
+    return best;
 }
 
 } // namespace
 
 bool maskInShape(Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, float strength, bool unmask,
-                 const std::vector<SymCopy>& mirrors, bool frontFacesOnly) {
+                 const std::vector<SymCopy>& mirrors, const ShapeFilter& filter) {
     if (mesh.vertexCount() == 0 || !shape.valid()) return false;
     const float s = std::clamp(strength, 0.0f, 1.0f);
     const glm::mat4 inv = glm::inverse(viewProj);
+    const FacingWeight facing(filter.autoMask);
+    const bool filtered = filter.frontFacesOnly || facing.any() || (filter.visibleOnly && filter.bvh);
+    const float lift = kVisibleRadiusShare * glm::length(mesh.bounds().extent());
+    // (with a filter, every vertex's weight first, in parallel: Visible surface only is a ray each)
+    std::vector<float> weight;
+    if (filtered) {
+        weight.assign(mesh.vertexCount(), 0.0f);
+        poolFor(mesh.vertexCount(), [&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v)
+                weight[v] = shapeWeight(mesh, viewProj, shape, mirrors, uint32_t(v), &inv, &filter, &facing, lift);
+        }, 4096);
+    }
     return maskPass(mesh, [&](const std::vector<float>& m, uint32_t v) {
-        if (!inShape(mesh, viewProj, shape, mirrors, v, frontFacesOnly ? &inv : nullptr)) return m[v];
-        return unmask ? m[v] * (1.0f - s) : m[v] + (1.0f - m[v]) * s;
+        const float w = filtered ? weight[v] : shapeWeight(mesh, viewProj, shape, mirrors, v, nullptr, nullptr, nullptr, 0.0f);
+        if (w <= 0.0f) return m[v];
+        const float k = s * w;
+        return unmask ? m[v] * (1.0f - k) : m[v] + (1.0f - m[v]) * k;
     });
+}
+
+bool maskInShape(Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, float strength, bool unmask,
+                 const std::vector<SymCopy>& mirrors, bool frontFacesOnly) {
+    ShapeFilter filter;
+    filter.frontFacesOnly = frontFacesOnly;
+    return maskInShape(mesh, viewProj, shape, strength, unmask, mirrors, filter);
 }
 
 bool shapeCoversMesh(const Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape,
@@ -557,7 +591,9 @@ bool shapeCoversMesh(const Mesh& mesh, const glm::mat4& viewProj, const ScreenPo
     if (!shape.valid()) return false;
     const bool anyHidden = mesh.hasHidden();
     for (uint32_t v = 0; v < uint32_t(mesh.vertexCount()); ++v)
-        if (!(anyHidden && mesh.vertexHidden(v)) && inShape(mesh, viewProj, shape, mirrors, v)) return true;
+        if (!(anyHidden && mesh.vertexHidden(v)) &&
+            shapeWeight(mesh, viewProj, shape, mirrors, v, nullptr, nullptr, nullptr, 0.0f) > 0.0f)
+            return true;
     return false;
 }
 
@@ -1001,6 +1037,15 @@ void registerMaskingCommands(CommandRegistry& registry) {
                                "Only vertices facing the viewer: the far side of the model, and folds turned away, "
                                "are left as they are (#91.3). Default false.",
                                false};
+    const ParamSpec backFaces{"auto_mask", T::String,
+                              "Optional JSON of the Mask brush's Auto-masking kinds the shape honours, as Sculpt > Brush > "
+                              "Auto-masking holds them: {\"backface\":{\"strength\":1},\"view_angle\":{\"limit\":60}} (Back faces "
+                              "and View angle; strength 0-1, curve 0.25-4). Default none: the shape masks straight through.",
+                              false};
+    const ParamSpec visibleOnly{"visible_only", T::Bool,
+                                "Visible surface only: skip what another part of the model covers along the view (the far side, "
+                                "the inside of an eye). Default false.",
+                                false};
     auto selection = [&registry](std::string name, std::string description, std::vector<ParamSpec> params,
                                  std::function<bool(const Args&, std::vector<glm::vec2>&, std::string&)> shape) {
         registry.add(
@@ -1022,10 +1067,21 @@ void registerMaskingCommands(CommandRegistry& registry) {
                      doc.modified = true;
                      return {true, "Clear Mask"};
                  }
+                 ShapeFilter filter;
+                 filter.frontFacesOnly = argBool(a, "front_faces_only", false);
+                 if (const std::string json = argString(a, "auto_mask"); !json.empty()) {
+                     Json parsed;
+                     if (!Json::parse(json, parsed, error)) return {false, "auto_mask: " + error};
+                     filter.autoMask.applyJson(parsed);
+                 }
+                 if (argBool(a, "visible_only", false)) {
+                     doc.syncBvh();
+                     filter.visibleOnly = true;
+                     filter.bvh = &doc.bvh;
+                 }
                  const std::string label = unmask ? "Unmask" : "Mask";
                  UndoRecord record = UndoRecord::captureMask(doc.mesh, label);
-                 if (!maskInShape(doc.mesh, vp, polygon, float(argNumber(a, "strength", 1.0)), unmask, mirrors,
-                                  argBool(a, "front_faces_only", false)))
+                 if (!maskInShape(doc.mesh, vp, polygon, float(argNumber(a, "strength", 1.0)), unmask, mirrors, filter))
                      return {true, label + ": mask unchanged"};
                  doc.undo.push(std::move(record));
                  doc.modified = true;
@@ -1046,7 +1102,9 @@ void registerMaskingCommands(CommandRegistry& registry) {
          viewProj,
          symmetry,
          clearOutside,
-         frontFaces},
+         frontFaces,
+         backFaces,
+         visibleOnly},
         [](const Args& a, std::vector<glm::vec2>& points, std::string&) {
             const float x0 = float(argNumber(a, "x0", -1)), y0 = float(argNumber(a, "y0", -1));
             const float x1 = float(argNumber(a, "x1", 1)), y1 = float(argNumber(a, "y1", 1));
@@ -1064,7 +1122,9 @@ void registerMaskingCommands(CommandRegistry& registry) {
          viewProj,
          symmetry,
          clearOutside,
-         frontFaces},
+         frontFaces,
+         backFaces,
+         visibleOnly},
         lassoArg);
 }
 

@@ -91,6 +91,11 @@ Turn on **Front faces only** (under the shape buttons, shown for Lasso Mask, Rec
 faces you: the far side of the model and folds turned away from you are left as they are. It follows the mirror
 image too when symmetry is on.
 
+The shapes also follow what you ticked for the brush: with **Back faces** or **View angle** on under Sculpt > Brush >
+Auto-masking, they hold back the surface turned away from you the way a stroke does, and with **Visible surface only** on
+(Sculpt > Brush) they skip what another part of the model covers. With all three off, a shape masks straight through the
+model.
+
 The cursor turns into a small cross while <kbd>Ctrl</kbd> is held, since the brush size doesn't matter for a
 selection.
 
