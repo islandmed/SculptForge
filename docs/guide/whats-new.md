@@ -9,7 +9,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 
 ```features
 date: 2026-12-03
-tagline: Fixes asked for by the community: holes close on scans, Voxel Remesh seals torn models, mask shapes follow auto-masking and Brush Lab Scrape and Fill follow Invert.
+tagline: Holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community.
 highlight: Holes > Fix closes far more holes on scans and generated models
 highlight: Voxel Remesh seals torn and scanned models
 highlight: Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)
