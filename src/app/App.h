@@ -903,6 +903,7 @@ private:
     std::vector<ChatLine> chatLog_; // what the panel shows
     char chatInput_[1024] = "";
     bool refineCurrent_ = true;
+    std::string refinedFrom_; // the brush the pending request refines (its reply never replaces it: ai::nameForReply)
     struct BrushReply {
         ai::BrushSuggestion suggestion;
         std::string raw;

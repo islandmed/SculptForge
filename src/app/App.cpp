@@ -4697,6 +4697,7 @@ void App::sendBrushRequest(const std::string& text) {
     const bool noKey = aiSettings_.provider == ai::AiSettings::Provider::Anthropic && aiSettings_.resolvedKey().empty();
     if (ai::aiEnabled() && !noKey && !askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [this, text] { sendBrushRequest(text); }))
         return; // the first-use notice: nothing sent before Allow
+    refinedFrom_ = refineCurrent_ && activeRecipe() ? activeRecipe()->name : std::string();
     chat_.push_back(ai::composeUserMessage(text, refineCurrent_ ? activeRecipe() : nullptr));
     chatLog_.push_back({ChatLine::Kind::User, text});
     scrollChat_ = true;
@@ -4724,6 +4725,7 @@ void App::pollBrushRequest() {
     }
     chat_.push_back({ai::ChatMessage::Role::Assistant, reply.raw, reply.suggestion.reply});
     flushBrushEdits();
+    reply.suggestion.recipe.name = ai::nameForReply(doc_.brushes, reply.suggestion.recipe.name, refinedFrom_); // (never over the artist's own brush)
     doc_.activeBrush = doc_.addBrush(reply.suggestion.recipe);
     chatLog_.push_back({ChatLine::Kind::Assistant, "[" + reply.suggestion.recipe.name + "]  " + reply.suggestion.reply});
     status_ = "Brush '" + reply.suggestion.recipe.name + "' is ready - try it on the model";
