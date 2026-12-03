@@ -49,6 +49,10 @@ With **Refine the selected brush** ticked, your next message changes the active 
 creating a new one: "sharper", "less buildup", "make the scales smaller". The model sees the current recipe and
 your conversation so far. **Clear chat** starts a new conversation.
 
+Brush Lab never replaces a brush of yours. When the reply to a refine comes back under the same name, it is saved
+as a copy called "NAME (refined)" and the original stays as it was (refining the copy again updates the copy). A new
+brush whose name is already taken gets a number: "NAME (2)".
+
 ### Tune a brush with sliders
 
 Open the **Recipe** section of Brush Lab to see every value of the active custom brush. The same editor
