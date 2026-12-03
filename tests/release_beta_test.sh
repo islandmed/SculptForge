@@ -20,6 +20,12 @@ trap 'rm -rf "$S"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 quiet() { "$@" >"$S/out.log" 2>&1 || { cat "$S/out.log" >&2; fail "$*"; }; }
 
+# CI checks out with filter: blob:none, and the sandbox clone below (--shared) cannot fetch what is missing: the guide is built from
+# the last release's tag (build_site.py --docs-ref), whose pages a branch editing the guide changed. Read them here first, where the
+# promisor remote can fetch them (a branch that edits a guide page was red on "invalid object" for it).
+tag=$(git -C "$ROOT" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' HEAD 2>/dev/null) &&
+    git -C "$ROOT" archive "$tag" docs/guide >/dev/null 2>&1 || true
+
 # --- the sandbox -----------------------------------------------------------------------------------------------------
 git clone -q --shared --no-checkout "$ROOT" "$S/repo"
 cd "$S/repo"
