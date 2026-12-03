@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.3:</strong> per-brush auto-masking, Freeze Levels, a Noise window, USD files that stay in step and Multires in Blender, plus many fixes asked for by the community (<a href="https://sculptforge.app/guide/sculpting.md#auto-masking">how it works</a>)
+  <strong>New in 0.15.4:</strong> holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community (<a href="https://sculptforge.app/guide/geometry.md#find-problems">how it works</a>)
 </p>
 
 <p align="center">

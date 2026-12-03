@@ -6,6 +6,45 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-03
+
+### Changed
+- **Gizmo All mode**: resting the pointer on the end of a ring seen edge-on (the faint line, not pickable) shows "X
+  ring is edge-on: use Rotate (R) or turn the view" in the status bar (per axis, translated), and the guide's Gizmo
+  page explains it.
+- The website's user guide shows the text of the latest release; pages for features still to ship appear with the
+  release that brings them. Wording fixes that can't wait (installation help) are published at once.
+- User guide, Generate 3D: the licence warning and the command-line example now say TRELLIS.2 needs a Hugging Face PRO
+  token, and that without one it stops and asks you to pick another model.
+- **Generate 3D with TRELLIS.2**: without a Hugging Face PRO token, TRELLIS.2 no longer switches to Hunyuan3D 2.1 on
+  its own. It stops before anything is sent and says "TRELLIS.2 needs a Hugging Face PRO token (Edit > Preferences >
+  AI). Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D." The same goes when its free Space asks for more GPU
+  time than the account has. A model runs only if you pick it, which matters where the Hunyuan3D licence doesn't apply
+  (EU, UK, South Korea).
+
+### Fixed
+- A Ctrl-drag mask rectangle (and Lasso Mask, Circle Mask) masked straight through the model, ignoring **Back faces**,
+  **View angle** and **Visible surface only** from the brush. Now it honours them when they are ticked; with all off
+  it masks through as before.
+- **Holes > Fix on scanned or layered models**: holes whose rim ran along a non-manifold edge (extra triangles
+  standing on an edge, a doubled skin) were left open with "Fix non-manifold edges first". The Holes Fix now loosens
+  those triangles itself (nothing is deleted), turns each piece to one winding, then caps every clean rim, and puts a
+  fin no cap can close back on its edge (no crack along the surface); on a 1.8M-triangle scan 16,005 holes close
+  instead of 2,444. The status also counts the holes left open consistently and says when a rim is pinched or tangled,
+  and that a Voxel Remesh builds one closed surface from loose sheets. Reported by Fenix.
+- **Brush Lab recipes with a Scrape or Fill plane now follow Invert** (Alt, the pen's eraser end): an inverted Scrape
+  fills the low spots and an inverted Fill scrapes the high ones, as the built-in brushes flip. Before, an inverted
+  Scrape brush kept cutting only the high spots and never filled. Reported by a member.
+- **Generate 3D with TRELLIS.2 (free Hugging Face preset)**: the Space changed its interface and every TRELLIS.2 job
+  failed with "no endpoint". Generate 3D now uses the Space's new single call. The Space now also asks for a GPU slot
+  longer than a free Hugging Face account may have; then Generate 3D says so and asks you to pick another model (no
+  more "GPU time is used up" for it). The TRELLIS.2 entry now says it needs a Hugging Face PRO token, so nobody picks
+  it expecting free.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps that Fill Holes can't close (an
+  imported scan, a generated model) came out as a lumpy core of itself (only the middle repaired) or was refused at
+  the default Resolution. The remesh now widens the closing of the gaps until the cracks are sealed, on every
+  Resolution, so one Voxel Remesh gives the whole surface. A closed Part is remeshed as before. Reported by Fenix.
+
 ## [0.15.3] - 2026-12-02
 
 ### Added

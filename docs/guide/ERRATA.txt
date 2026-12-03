@@ -1,3 +1,2 @@
 # Guide files whose worktree text goes live before the next release tag (tools/guide/build_site.py overlays them on the
 # last tag's docs). One path under docs/guide per line, "path  # reason". scripts/release.sh empties this at the bump.
-installing.md  # why software centres show a third-party notice, and how to check a download (live since f0b2e0799)

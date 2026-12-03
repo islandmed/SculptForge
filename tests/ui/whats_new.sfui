@@ -56,7 +56,7 @@ expect_value whats_new_open == 0
 expect_value guide_open == 1
 expect_guide whats-new.md
 expect_text "Version 0.15.4"
-expect_text "Fixes asked for by the community: holes close on scans, Voxel Remesh seals torn models, mask shapes follow auto-masking and Brush Lab Scrape and Fill follow Invert."
+expect_text "Holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community."
 expect_text "Version 0.15.3"
 expect_text "Per-brush auto-masking, Freeze Levels, a Noise window, USD files that stay in step and Multires in Blender, plus many fixes asked for by the community."
 expect_text "Version 0.15.2"
