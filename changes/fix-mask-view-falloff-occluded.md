@@ -6,4 +6,3 @@ testers:
   - Any OS: load a head, Clay or the Mask brush, tick View falloff and Back faces, look from the top and Ctrl-drag over the crown; nothing under the chin or on the chest is masked. Untick Back faces: it reaches through as before.
   - SculptForge input style, nothing masked: Ctrl-drag on the background zooms and a note names Rectangle Mask and the Classic sculpting keys; it shows once per session.
 ---
-Reply for the reporter is in REPORT.md.
