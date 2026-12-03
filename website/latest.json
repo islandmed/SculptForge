@@ -1,19 +1,19 @@
 {
-  "version": "0.15.3",
+  "version": "0.15.4",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Per-brush auto-masking",
-    "Freeze Levels: remesh the base cage and keep the sculpted detail",
-    "Noise window: procedural or alpha noise with a curve and live preview",
-    "Watch a USD file",
-    "Divide levels become a Multires modifier in Blender and back"
+    "Holes > Fix closes far more holes on scans and generated models",
+    "Voxel Remesh seals torn and scanned models",
+    "Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)",
+    "Brush Lab Scrape and Fill recipes follow Invert",
+    "TRELLIS.2 asks for a Hugging Face PRO token instead of switching models"
   ],
   "support": {
     "founding": {
       "taken": 21,
       "limit": 100
     },
-    "member_requests_this_release": 3
+    "member_requests_this_release": 1
   }
 }
