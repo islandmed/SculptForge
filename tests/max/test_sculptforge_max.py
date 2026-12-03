@@ -272,6 +272,29 @@ def test_format(sm):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_macro_script(sm):
+    """The macro text survives paths with quotes and backslashes: undo MAXScript's string escapes, run the Python."""
+    import re
+    for folder in ("C:/Users/Artist/Documents/SculptForge", "C:/Users/O'Brien/SculptForge", 'D:/say "hi"/x',
+                   "C:\\Users\\a\\b", "C:/Users/Jos\u00e9/\u30c4\u30fc\u30eb", "x'; import os; os.remove('y')#"):
+        text = sm.macro_script(folder, "send_to_sculptforge")
+        m = re.fullmatch(r'python\.Execute "((?:[^"\\]|\\.)*)"', text)
+        check(m is not None, "macro: one MAXScript string for %r (%s)" % (folder, text))
+        if not m:
+            continue
+        code = re.sub(r"\\(.)", r"\1", m.group(1))  # MAXScript: \\ -> \, \" -> "
+        called, saved = [], list(sys.path)
+        stub = types.ModuleType("sculptforge_max")
+        stub.send_to_sculptforge = lambda: called.append(sys.path[0])
+        sys.modules["sculptforge_max"] = stub
+        try:
+            exec(code, {})
+        finally:
+            sys.modules["sculptforge_max"] = sm
+            sys.path[:] = saved
+        check(called == [folder], "macro: the folder arrives intact in sys.path for %r (got %r)" % (folder, called))
+
+
 def run_scene(sm, tmp, cli):
     folder = os.path.join(tmp, "exchange")
     os.makedirs(folder)
@@ -395,6 +418,7 @@ def main():
     args = ap.parse_args()
     import sculptforge_max as sm
     test_format(sm)
+    test_macro_script(sm)
     tmp = tempfile.mkdtemp()
     try:
         run_scene(sm, tmp, args.cli)

@@ -661,6 +661,15 @@ def _script_folder():
     return os.path.dirname(os.path.abspath(str(path))).replace("\\", "/") if path else ""
 
 
+def macro_script(folder, function):
+    """The MAXScript of one macro: python.Execute "<code>". The folder goes into the Python as a string literal
+    (json.dumps: any quote, backslash or non-ASCII character), and the whole code into the MAXScript string with
+    \\ and \" escaped, so a path like C:/Users/O'Brien can't break the macro."""
+    code = ("import sys; p = %s; sys.path.insert(0, p) if p not in sys.path else None; import sculptforge_max; "
+            "sculptforge_max.%s()") % (json.dumps(folder), function)
+    return 'python.Execute "%s"' % code.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def install():
     """Adds the macros (Customize > Toolbars > category SculptForge, to drag onto a toolbar) and a SculptForge menu."""
     rt = _rt()
@@ -668,22 +677,23 @@ def install():
     if not here or not os.path.isfile(os.path.join(here, "sculptforge_max.py")):
         _say("install: choose sculptforge_max.py", True)
         return
-    for name, label, function in _MACROS:  # (forward slashes: a backslash is an escape in MAXScript strings)
-        code = ("import sys; sys.path.insert(0, '%s') if '%s' not in sys.path else None; import sculptforge_max; "
-                "sculptforge_max.%s()") % (here, here, function)
-        rt.macros.new(MENU, name, label, label, 'python.Execute "%s"' % code)
+    for name, label, function in _MACROS:
+        rt.macros.new(MENU, name, label, label, macro_script(here, function))
     items = "".join('sub.addItem (mm.createActionItem "%s" "%s") -1\n' % (name, MENU) for name, _, _ in _MACROS)
-    rt.execute('''(
-        local mm = menuMan
-        local old = mm.findMenu "%s"
-        if old != undefined do mm.unRegisterMenu old
-        local sub = mm.createMenu "%s"
-        %s
-        local bar = mm.getMainMenuBar()
-        bar.addItem (mm.createSubMenuItem "%s" sub) (bar.numItems() + 1)
-        mm.updateMenuBar()
-    )''' % (MENU, MENU, items, MENU))
-    _say("installed: SculptForge menu and macros (category SculptForge)")
+    try:  # menuMan is the legacy menu API: where it is gone, the macros above are still there to drag onto a toolbar
+        rt.execute('''(
+            local mm = menuMan
+            local old = mm.findMenu "%s"
+            if old != undefined do mm.unRegisterMenu old
+            local sub = mm.createMenu "%s"
+            %s
+            local bar = mm.getMainMenuBar()
+            bar.addItem (mm.createSubMenuItem "%s" sub) (bar.numItems() + 1)
+            mm.updateMenuBar()
+        )''' % (MENU, MENU, items, MENU))
+        _say("installed: SculptForge menu and macros (category SculptForge)")
+    except Exception as e:
+        _say("installed the macros (category SculptForge); no menu: %s" % e)
 
 
 if __name__ == "__main__":  # Scripting > Run Script

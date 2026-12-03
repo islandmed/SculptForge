@@ -85,3 +85,4 @@ The new SculptForge script for 3ds Max sends meshes to SculptForge and gets them
 - Add a new Part in SculptForge (Add > Sphere) and send again: a new Editable Poly with that name should appear in the scene.
 - Turn **SculptForge > Watch SculptForge** off, send from SculptForge: nothing should change until you choose **Get from SculptForge**.
 - Try a mesh of a few hundred thousand triangles: how long does Send and Get take in 3ds Max (the script is Python)? Tell us the triangle count and the time.
+- Also tell us which 3ds Max version you used. The SculptForge menu is made with `menuMan`, the legacy menu API: on 3ds Max 2025 and newer, say whether the menu appears; if not, the four macros (category SculptForge) should still be in Customize > Customize User Interface > Toolbars, and the Listener says "installed the macros ...; no menu". Put the script in a folder whose path has an apostrophe (for example `C:\Users\O'Brien\SculptForge`) and check the macros still run.
