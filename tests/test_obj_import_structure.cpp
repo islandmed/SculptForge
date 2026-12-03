@@ -233,7 +233,9 @@ TEST(obj_import_holes_fix_splits_non_manifold_edges_only_when_asked) {
     CHECK(count(a, MeshIssue::NonManifold) > 0); // untouched: as before
     HoleFixStats on;
     Mesh b;
-    CHECK(fixHoles(m, b, on));
+    HoleFixOptions split;
+    split.splitNonManifold = true;
+    CHECK(fixHoles(m, b, on, split));
     CHECK(on.split > 0);
     CHECK(count(b, MeshIssue::NonManifold) <= f.fins);
     CHECK(on.closed >= as.closed);
@@ -255,7 +257,9 @@ TEST(obj_import_holes_fix_never_ends_with_more_holes_than_it_found) {
         Mesh outPlain;
         HoleFixStats stPlain;
         fixHoles(m, outPlain, stPlain, off);
-        const bool changed = fixHoles(m, out, st);
+        HoleFixOptions split;
+        split.splitNonManifold = true;
+        const bool changed = fixHoles(m, out, st, split);
         CHECK(st.left <= holes);
         CHECK(st.left <= stPlain.left); // never more holes than the fix without the split leaves
         if (changed) CHECK(count(out, MeshIssue::Flipped) <= flippedBefore); // the caps leave no triangle against its neighbours

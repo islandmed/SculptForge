@@ -1892,7 +1892,6 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
             HoleFixOptions o;
             o.refine = false;
             o.newGroup = false;
-            o.splitNonManifold = false; // (the surface nets' own edges: as before)
             HoleFixStats stats;
             Mesh closed;
             if (fixHoles(again, closed, stats, o) && !hasOpenEdges(closed)) capped = std::move(closed);

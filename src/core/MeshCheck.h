@@ -94,7 +94,7 @@ struct HoleFixOptions {
     bool refine = true;   // the caps are split and curved to the surface around them (false: plain triangulation)
     bool newGroup = true; // the caps get a face group of their own
     bool dropStray = false; // delete loose single triangles (all three edges open: a cap could only repeat them) first
-    bool splitNonManifold = true; // loosen the extra triangles of non-manifold edges first (a hole along one can't be capped otherwise)
+    bool splitNonManifold = false; // (Find Problems > Holes > Fix: true) loosen the extra triangles of non-manifold edges first (a hole along one can't be capped otherwise)
 };
 bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options = {});
 // "Closed 20 holes (sewed 3 cracks); 2 couldn't be closed: ..." ("" when there were none).

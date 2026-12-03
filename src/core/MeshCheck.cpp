@@ -1153,7 +1153,9 @@ bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed) {
     }
     case MeshIssue::Holes: {
         HoleFixStats stats;
-        if (!fixHoles(mesh, out, stats)) return false;
+        HoleFixOptions options;
+        options.splitNonManifold = true;
+        if (!fixHoles(mesh, out, stats, options)) return false;
         fixed = stats.closed;
         return true;
     }
@@ -1364,7 +1366,9 @@ void registerMeshCheckCommands(CommandRegistry& reg) {
                      changed = fixMeshAll(doc.mesh, out, fixed, &left);
                  } else if (name == "holes") { // the status says how many couldn't close and why
                      HoleFixStats h;
-                     if (!fixHoles(doc.mesh, out, h)) {
+                     HoleFixOptions options;
+                     options.splitNonManifold = true;
+                     if (!fixHoles(doc.mesh, out, h, options)) {
                          const std::string why = holeFixSummary(h);
                          return {false, h.found ? "Nothing fixed: " + why : "Nothing to fix"};
                      }
