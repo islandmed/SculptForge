@@ -8,6 +8,7 @@ testers:
   - Any OS: Voxel Remesh a clean sculpt: the same result as before.
 ---
 Voxel.cpp orientBySolid (dense path and VoxelSparse.cpp brick grid): a triangle with the solid two samples in front of it and the
-outside two samples behind is flipped, and the sign test reads it turned around. Before, such a triangle on the outer wall counted
+outside two samples behind is flipped (unless the source lies behind it within 3 samples: a thin hollow's cavity wall), and the
+sign test reads it turned around. Before, such a triangle on the outer wall counted
 as a surface buried in the solid, so every sample next to it was inside and the surface fell onto the voxels' edge. Torn scans
 showed it after 0.15.4, which remeshes them whole (they were refused before); a closed Part with flipped patches had the same steps.
