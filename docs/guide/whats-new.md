@@ -5,6 +5,28 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.4
+
+```features
+date: 2026-12-03
+tagline: Fixes asked for by the community: holes close on scans, Voxel Remesh seals torn models, mask shapes follow auto-masking and Brush Lab Scrape and Fill follow Invert.
+highlight: Holes > Fix closes far more holes on scans and generated models
+highlight: Voxel Remesh seals torn and scanned models
+highlight: Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)
+highlight: Brush Lab Scrape and Fill recipes follow Invert
+highlight: TRELLIS.2 asks for a Hugging Face PRO token instead of switching models
+title: Holes close on scans
+line: Tool > Geometry > Find Problems > Holes > Fix loosens extra triangles standing on an edge first, so many more holes close on scanned and generated models.
+action: guide:geometry.md#find-problems
+```
+
+- **Find Problems > Holes > Fix** also handles holes beside extra triangles standing on an edge (scans and generated models): it loosens those triangles first (nothing is deleted), so many more holes close, and the status says which holes stay open and why. Reported by Fenix.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps now comes out whole at every Resolution, not as a lumpy core. Reported by Fenix.
+- **Mask shapes follow Back faces, View angle and Visible surface only**: a <kbd>Ctrl</kbd>-drag rectangle, Lasso Mask or Circle Mask no longer masks through the model when you ticked them. Requested by a member.
+- **Brush Lab recipes with a Scrape or Fill plane follow Invert** (Alt, or the pen's eraser end): an inverted Scrape fills the low spots, an inverted Fill scrapes the high ones. Reported by Fenix.
+- **Gizmo, All mode**: rest the pointer on the end of a ring seen edge-on and the status bar says to use **Rotate** (R) or turn the view a little. Reported by Fenix.
+- **Generate 3D with TRELLIS.2**: works with the Space's new interface; without a Hugging Face PRO token it stops and asks you to pick another model, instead of running Hunyuan3D 2.1 on its own.
+
 ## Version 0.15.3
 
 ```features
