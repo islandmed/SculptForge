@@ -3,7 +3,7 @@
 //
 // Generate 3D on the free Hugging Face Spaces: what each preset sends and how it reads the reply, against the Spaces'
 // recorded /config and replies (tests/data/hf_spaces, 11-11), in both the old and the current input layouts. No network.
-// Hunyuan3D's shape_generation grew from 2 inputs to 13 and TRELLIS.2's image_to_3d takes 15: presets name the slots they
+// Hunyuan3D's shape_generation grew from 2 inputs to 13 and TRELLIS.2's generate_glb takes 17: presets name the slots they
 // fill (image, prompt) and everything else takes the Space's own defaults, so a reordered or longer signature still works.
 #include "TestHarness.h"
 
@@ -135,22 +135,45 @@ TEST(hf_spaces_hunyuan_text_to_3d) {
 }
 
 TEST(hf_spaces_trellis_current_signature) {
+    // 12-02: image_to_3d + extract_glb became one generate_glb (image, seed, resolution, 3 x 4 sampler sliders, decimation, texture size).
     const Json config = fixture("config-microsoft-trellis-2.json");
     const HfPreset* p = preset("trellis-2");
-    CHECK(p != nullptr && p->steps.size() == 4);
+    CHECK(p != nullptr && p->steps.size() == 3);
     Json data;
     std::string err;
     CHECK(inputsFor(config, *p, 0, {}, {}, data, err) && data.size() == 0); // start_session
     CHECK(inputsFor(config, *p, 1, {}, {}, data, err));                     // preprocess_image: image -> image
     CHECK(data.size() == 1 && data[0]["path"].asString() == "/tmp/gradio/up/input.png");
     const Json preprocessed = parsed(R"({"path":"/tmp/gradio/pre/image.png","orig_name":"image.png"})");
-    CHECK(inputsFor(config, *p, 2, {}, preprocessed, data, err)); // image_to_3d: image + 14 parameters
-    CHECK(data.size() == 15 && data[0]["path"].asString() == "/tmp/gradio/pre/image.png");
+    CHECK(inputsFor(config, *p, 2, {}, preprocessed, data, err)); // generate_glb: image + 16 parameters, one call
+    CHECK(data.size() == 17 && data[0]["path"].asString() == "/tmp/gradio/pre/image.png");
     CHECK(int(data[1].asNumber()) == 0 && data[2].asString() == "1024");       // seed, resolution
     CHECK(data[3].asNumber() == 7.5 && data[4].asNumber() == 0.7 && int(data[5].asNumber()) == 12 && data[6].asNumber() == 5.0);
-    CHECK(data[8].asNumber() == 0.5 && data[9].asNumber() == 12 && data[10].asNumber() == 3.0 && data[11].asNumber() == 1.0 && data[14].asNumber() == 3.0);
-    CHECK(inputsFor(config, *p, 3, {}, {}, data, err)); // extract_glb: state + decimation + texture size
-    CHECK(data.size() == 3 && data[0].isNull() && int(data[1].asNumber()) == 300000 && int(data[2].asNumber()) == 2048);
+    CHECK(data[7].asNumber() == 7.5 && data[8].asNumber() == 0.5 && data[9].asNumber() == 12 && data[10].asNumber() == 3.0);
+    CHECK(data[11].asNumber() == 1.0 && data[12].asNumber() == 0.0 && data[13].asNumber() == 12 && data[14].asNumber() == 3.0);
+    CHECK(int(data[15].asNumber()) == 300000 && int(data[16].asNumber()) == 2048); // decimation target, texture size
+}
+
+TEST(hf_spaces_trellis_reply_gives_the_glb) {
+    // generate_glb's only output is a download button holding the GLB (reply-microsoft-trellis-2.json).
+    const Json config = fixture("config-microsoft-trellis-2.json");
+    std::vector<Json> outs;
+    std::string failure;
+    CHECK(gradioCompleted(fixture("reply-microsoft-trellis-2.json"), outs, failure) && outs.size() == 1);
+    const std::string base = "https://microsoft-trellis-2.hf.space";
+    const std::string url = gradioModelUrl(config, "generate_glb", outs, base);
+    CHECK(url.rfind(base + "/gradio_api/file=/tmp/gradio/", 0) == 0 && url.ends_with("sample.glb"));
+}
+
+TEST(hf_spaces_trellis_gpu_slot_limit_in_plain_words) {
+    // Recorded 12-02 from microsoft-trellis-2 generate_glb with no token: it asks for 360 s of GPU.
+    const Json message = parsed(R"({"msg":"process_completed","success":false,"output":{"error":"The requested GPU duration (360s) is larger than the maximum allowed. Subscribe to Hugging Face PRO to allow GPU tasks up to 40 min - https://huggingface.co/subscribe/pro?from=ZeroGPU","duration":10,"visible":true,"title":"ZeroGPU illegal duration"}})");
+    std::vector<Json> outs;
+    std::string error;
+    CHECK(!gradioCompleted(message, outs, error));
+    CHECK(gradioNeedsPro(error) && error.find("Hunyuan3D 2.1") != std::string::npos);
+    CHECK(error.find("free GPU time is used up") == std::string::npos); // not the quota text
+    CHECK(!gradioSpaceUnavailable(error) && !gradioNeedsPro("You have exceeded your ZeroGPU quota"));
 }
 
 TEST(hf_spaces_old_signature_still_works) {
@@ -190,8 +213,7 @@ TEST(hf_spaces_reordered_signature_finds_prompt_and_image) {
     // TRELLIS.2 reordered: the image and the state still go where they belong.
     const Json trellis = reversed(fixture("config-microsoft-trellis-2.json"));
     const Json pre = parsed(R"({"path":"/tmp/gradio/pre/image.png"})");
-    CHECK(inputsFor(trellis, *preset("trellis-2"), 2, {}, pre, data, err) && data.size() == 15 && data[14]["path"].asString() == "/tmp/gradio/pre/image.png");
-    CHECK(inputsFor(trellis, *preset("trellis-2"), 3, {}, {}, data, err) && data.size() == 3 && data[2].isNull());
+    CHECK(inputsFor(trellis, *preset("trellis-2"), 2, {}, pre, data, err) && data.size() == 17 && data[16]["path"].asString() == "/tmp/gradio/pre/image.png");
 }
 
 TEST(hf_spaces_missing_slot_says_so) {
