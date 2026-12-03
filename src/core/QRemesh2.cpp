@@ -1697,6 +1697,50 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             smooth.P.swap(next);
         }
         sframes.build(smooth);
+        // A symmetry cut is an open boundary, and the field tends to put its singularities
+        // right next to it. There the lattice degenerates: the extraction repaired 5-6% of
+        // its cells and each repair left a valence-3/5 vertex on the seam (a sphere went
+        // from 8 poles to 140 at 5k quads with X symmetry). Keeping the field tangent to
+        // the seam for kSymmetryBand quads inward moves the singularities out of the
+        // boundary layer, and the mirrored half welds into the clean layout (8 poles on a
+        // sphere at 2k-10k). Scoped to the symmetry cut: every other feature line already
+        // carries the direction it must keep.
+        if (axis >= 0) {
+            constexpr float kSymmetryBand = 10.0f; // quads from the seam
+            auto onPlane = [&](uint32_t v) { return std::abs(smooth.P[v][axis]) < 0.05f * h0; };
+            std::vector<std::pair<uint32_t, uint32_t>> seamEdges;
+            for (uint32_t c = 0; c < smooth.opp.size(); ++c) {
+                if (smooth.opp[c] != kNone) continue;
+                const uint32_t t = c / 3, a = smooth.T[t][c % 3], b = smooth.T[t][(c % 3 + 1) % 3];
+                if (onPlane(a) && onPlane(b)) seamEdges.push_back({a, b});
+            }
+            if (!seamEdges.empty()) {
+                fs.fixedAngle.assign(smooth.T.size(), std::numeric_limits<float>::quiet_NaN());
+                for (uint32_t t = 0; t < smooth.T.size(); ++t) {
+                    // A guide on this triangle is the user's direction: leave it alone.
+                    if (t < fs.guideAngle.size() && !std::isnan(fs.guideAngle[t]) && fs.guideWeight[t] > 0.0f) continue;
+                    const glm::uvec3 tri = smooth.T[t];
+                    const vec3 c = (smooth.P[tri.x] + smooth.P[tri.y] + smooth.P[tri.z]) / 3.0f;
+                    if (std::abs(c[axis]) > kSymmetryBand * h0) continue;
+                    float bestD = 1e30f;
+                    vec3 bestDir(0.0f);
+                    for (auto [a, b] : seamEdges) {
+                        const vec3 e = smooth.P[b] - smooth.P[a];
+                        const float ee = glm::dot(e, e);
+                        const float u = ee > 0.0f ? glm::clamp(glm::dot(c - smooth.P[a], e) / ee, 0.0f, 1.0f) : 0.0f;
+                        const vec3 q = smooth.P[a] + e * u;
+                        const float d = glm::dot(c - q, c - q);
+                        if (d < bestD) bestD = d, bestDir = e;
+                    }
+                    const vec3 n = sframes.n[t];
+                    vec3 dir = bestDir - n * glm::dot(n, bestDir);
+                    if (glm::dot(dir, dir) > 1e-20f) {
+                        dir = glm::normalize(dir);
+                        fs.fixedAngle[t] = std::atan2(glm::dot(dir, sframes.e2[t]), glm::dot(dir, sframes.e1[t]));
+                    }
+                }
+            }
+        }
         const Curvature scurv = computeCurvature(smooth, sframes, tune("SF_QR2_SCURV", 0.5f) * curvRadius);
         if (!solveCrossField(smooth, sframes, scurv, fs, field, isCancelled)) return false;
         // Sharp tips where the field put a singularity of index 2/4 or more (one no quad vertex can be): the field points

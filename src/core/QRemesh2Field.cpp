@@ -159,6 +159,11 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
         }
         if (best > 0.0f && t < p.fixedDir.size() && glm::dot(p.fixedDir[t], p.fixedDir[t]) > 0.0f)
             z[t] = std::polar(1.0, 4.0 * double(angleIn(f, t, p.fixedDir[t]))); // a guide: its smooth tangent
+        // A hard direction from the caller (a band along a symmetry boundary): fixed like a feature.
+        if (t < s.fixedAngle.size() && !std::isnan(s.fixedAngle[t])) {
+            z[t] = std::polar(1.0, 4.0 * double(s.fixedAngle[t]));
+            best = 1.0f;
+        }
         if (best > 0.0f) {
             fixed[t] = 1;
             continue;

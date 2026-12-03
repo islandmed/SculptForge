@@ -264,6 +264,9 @@ TEST(start_sphere_invariant_x_symmetry_quad_remesh_does_not_tear) {
         CHECK(q.hausdorff < 0.5f);
         CHECK(longest < 10.0f * len[len.size() / 2]);
         CHECK(folds <= 4); // (0.15.1 at 10000 and 20000: 18 and 37 folds, seam vertices up to 16% off)
+        // The seam must not collect poles: the band keeps the sphere's eight at 2k-10k, and
+        // 20k stays far below the 427 it had before (48 with the band).
+        CHECK(q.poles <= size_t(target >= 20000.0 ? 60 : 16));
         CHECK(closedManifold(d.mesh));
     }
 }
