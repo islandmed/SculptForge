@@ -107,7 +107,7 @@ With <kbd>Ctrl</kbd> held, clicks and drags on the empty background act on the w
 |---|---|
 | <kbd>Ctrl</kbd> + click the background | Invert the mask |
 | <kbd>Ctrl</kbd> + drag on the background | Draw a mask rectangle (Mask Pen; Lasso Mask draws a lasso): what it covers is masked, mirrored by the symmetry. A shape that covers none of the model clears the mask. |
-| <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)) |
+| <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys, or with **Rectangle Mask** picked (hold <kbd>Ctrl</kbd> for the picker), it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)). The first time a drag zooms, a note says so |
 
 On the model, a <kbd>Ctrl</kbd> + click that doesn't drag works on the mask's edges, whichever
 mask shape is picked:

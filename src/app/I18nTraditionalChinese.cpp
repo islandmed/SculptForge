@@ -1784,6 +1784,8 @@ constexpr Entry kTraditionalChinese[] = {
      "每個 UV 島一個面群組：相鄰且無 UV 接縫的三角面屬於同一群組。只重新分組可見部分。需要 UV（工具 > 紋理影像 > 自動 UV "
      "可產生）。"},
     {"Classic sculpting keys", "經典雕刻按鍵"},
+    {"Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle.",
+     "沒有遮罩時，在背景上按住 Ctrl 拖曳可縮放。使用 Rectangle Mask（工具 > 遮罩）或經典雕刻按鍵（偏好設定 > 輸入）可繪製遮罩矩形。"},
     {"The classic sculpting keys and gestures: I is Colour intensity, 9 saves a snapshot, the number keys don't pick "
      "brushes, and Ctrl+drag on the background only clears the mask.",
      "經典的雕刻按鍵與手勢：I 為色彩強度，9 儲存快照，數字鍵不選取筆刷，在背景上 Ctrl+拖曳只會清除遮罩。"},

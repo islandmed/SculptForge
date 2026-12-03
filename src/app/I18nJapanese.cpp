@@ -2702,6 +2702,8 @@ constexpr Entry kJapanese[] = {
      "UVアイランドごとに1つのフェイスグループ：UVシームなしで接している三角形がグループを共有します。表示されている部分のみが再グループ化されます。UVが必要です（ツール > Texture Image > Auto UVで作成可能）。"},
     {"Classic sculpting keys",
      "クラシックスカルプトキー"},
+    {"Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle.",
+     "マスクがない状態で背景をCtrlドラッグするとズームします。Rectangle Mask（ツール > マスク）またはクラシックスカルプトキー（環境設定 > 入力）で矩形マスクを描画します。"},
     {"The classic sculpting keys and gestures: I is Colour intensity, 9 saves a snapshot, the number keys don't pick brushes, and Ctrl+drag on the background only clears the mask.",
      "クラシックなスカルプトキーとジェスチャー：Iはカラーの強さ、9はスナップショットを保存、数字キーはブラシを選択せず、背景上のCtrl+ドラッグはマスクの解除のみを行います。"},
     {"SculptForge's own keys (the default): 1-9 and 0 pick the first ten brushes, I is Falloff (as is O), U Intensity, and Ctrl+drag on the background zooms when nothing is masked.",

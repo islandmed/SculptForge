@@ -1079,6 +1079,7 @@ private:
     bool maskBorderSoft_ = false;    // ... fading inwards
     float maskCanvasX_ = 0.0f, maskCanvasY_ = 0.0f;
     bool maskCanvasMoved_ = false;
+    bool maskZoomHinted_ = false; // the zoom-instead-of-rectangle note was shown this session
     // Face groups & visibility (PanelFace groups.cpp): Ctrl+Shift click/drag.
     bool facegroupMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
     void facegroupMouseUp();

@@ -963,6 +963,8 @@ constexpr Entry kSpanish[] = {
     // --- Preferences > Input ---
     {"Style", "Estilo"},
     {"Classic sculpting keys", "Teclas clásicas de escultura"},
+    {"Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle.",
+     "Arrastrar con Ctrl en el fondo hace zoom mientras no hay nada enmascarado. Rectangle Mask (Herramienta > Enmascarado) o las Teclas clásicas de escultura (Preferencias > Entrada) dibujan un rectángulo de máscara."},
     {"Blender", "Blender"},
     {"Maya", "Maya"},
     {"SculptForge", "SculptForge"},

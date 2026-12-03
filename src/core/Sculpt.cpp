@@ -263,6 +263,10 @@ bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3&
     return !bvh.raycast(mesh, mesh.positions[v] + toward * (kVisibleLift * radius), toward, hit);
 }
 
+bool dabKeepsVisibleOnly(const DabParams& p) {
+    return p.visibleOnly || (p.viewFalloff && p.autoMask && p.autoMask->channel[AutoMask::Backface].on);
+}
+
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
     const float len = glm::length(p.viewDir);
     if (verts.empty() || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return;
@@ -1616,7 +1620,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });
         if (verts_.empty()) return;
     }
-    if (p.visibleOnly) {
+    if (dabKeepsVisibleOnly(p)) {
         keepVisibleSurface(mesh, bvh, p, p.radius * reach, verts_);
         if (verts_.empty()) return;
     }
@@ -2563,7 +2567,7 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });
         if (verts_.empty()) return;
     }
-    if (p.visibleOnly) {
+    if (dabKeepsVisibleOnly(p)) {
         keepVisibleSurface(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_);
         if (verts_.empty()) return;
     }
