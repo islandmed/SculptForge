@@ -30,8 +30,8 @@ void writeText(const fs::path& p, const std::string& text) {
 } // namespace
 
 TEST(max_manifest_is_its_own_format) {
-    CHECK(folderInbox(kMaxApp, "/x") == fs::path("/x/max_to_sculptforge").string());
-    CHECK(folderOutbox(kMaxApp, "/x") == fs::path("/x/sculptforge_to_max").string());
+    CHECK(fs::path(folderInbox(kMaxApp, "/x")) == fs::path("/x") / "max_to_sculptforge");
+    CHECK(fs::path(folderOutbox(kMaxApp, "/x")) == fs::path("/x") / "sculptforge_to_max");
     const std::string maxText = R"({"format": "sculptforge-max", "version": 1, "revision": 4, "sender": "max",
         "unit": "centimeters", "objects": [{"name": "Box 01", "file": "r4_000.obj"}]})";
     FolderManifest m;
