@@ -2074,6 +2074,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(mesh_check_messy_2880 mesh_check_messy --size 2880x1800) # (200%: the "Not fixed:" line wraps)
     sculptforge_ui_test(mesh_check_import_1440 mesh_check_import --size 1440x900) # Holes > Fix on an import-style mesh; Quad Remesh > Fill Holes First
     sculptforge_ui_test(mesh_check_import_2880 mesh_check_import --size 2880x1800)
+    sculptforge_ui_test(holes_fix_non_manifold_1440 holes_fix_non_manifold --size 1440x900) # Holes > Fix loosens the extra triangles on an edge first, says what stays open
+    sculptforge_ui_test(holes_fix_non_manifold_2880 holes_fix_non_manifold --size 2880x1800)
     sculptforge_ui_test(parts_tools_1024 sizes/parts_tools_1024 --size 1024x768) # (palettes are drop-downs there)
     # The stroke popup on a UI scaled 1.5x: it opens under the cursor and its items are where they're drawn.
     sculptforge_ui_test(stroke_popup_scaled stroke_popup --size 2400x1350)
