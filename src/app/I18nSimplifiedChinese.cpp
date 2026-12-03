@@ -6746,6 +6746,9 @@ constexpr Entry kSimplifiedChinese[] = {
      "皱纹"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "将噪点作为单个撤销步骤添加到活动部件（如果有微细层级，则添加到其微细层级）。预览会关闭：重新开启即可在其上继续叠加。"},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "X环正对侧面：请使用旋转（R）或转动视图"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "Y环正对侧面：请使用旋转（R）或转动视图"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "Z环正对侧面：请使用旋转（R）或转动视图"},
 };
 
 } // namespace

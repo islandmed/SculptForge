@@ -7959,6 +7959,9 @@ constexpr Entry kRussian[] = {
      "Морщины"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "Добавляет шум на активную Часть (на её микроуровень, если он есть) как один шаг отмены. Предпросмотр отключается: включите его снова, чтобы добавить ещё поверх."},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "Кольцо X видно ребром: используйте Вращение (R) или поверните вид"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "Кольцо Y видно ребром: используйте Вращение (R) или поверните вид"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "Кольцо Z видно ребром: используйте Вращение (R) или поверните вид"},
 };
 
 } // namespace

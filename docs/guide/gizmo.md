@@ -43,7 +43,9 @@ can place, turn and size a part without switching modes:
   straight at you (they would sit on the centre); turn the view a little to bring them back.
 - The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move.
 - The **rings** turn about each axis and the **white ring** around them turns in the view, as in Rotate. A ring
-  seen edge-on fades, so the axis lines lying along it stay clear.
+  seen edge-on (the red ring in the Front view) fades to a faint line and cannot be picked, so the axis lines lying
+  along it stay clear; rest the pointer on the end of that line and the status bar tells you so. Turn about that axis
+  with the **Rotate** tool (<kbd>R</kbd>), or turn the view a little.
 - The four **white tabs** on the outside scale evenly: drag right or up to grow, left or down to shrink.
 
 ![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the white even-scale tabs outermost](images/gizmo-all.jpg)
