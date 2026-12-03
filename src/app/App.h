@@ -2298,6 +2298,20 @@ private:
     };
     std::future<MayaLiveResult> mayaLiveJob_;
     int mayaLiveSends_ = 0; // Live sends that wrote something (UI tests: maya_live_sends)
+    // 3ds Max bridge (PanelMax.cpp, io/FolderBridge.h, integrations/max): the Maya bridge's folder design without
+    // Live and the link: off until the user picks an exchange folder (uiPrefs_.maxFolder); with Get automatically
+    // on, that one folder's manifest is checked every 250 ms.
+    void drawMaxMenu();
+    void pollMax();
+    void sendToMax();
+    void receiveFromMax();
+    void chooseMaxFolder();
+    void setMaxFolder(const std::string& folder);
+    void noteMaxInboxSeen(); // what is in the inbox now is old news (a folder chosen, Get automatically on, a manual get)
+    int64_t maxSeenRevision_ = -1;
+    long long maxManifestStamp_ = 0;
+    bool maxInitialised_ = false;
+    Uint64 maxLastPollNs_ = 0;
     // The Maya Live link (link/MayaLink.h, PanelMaya.cpp): off at every start, never remembered as on; turned on
     // only through its warning dialog, off from the top bar's "Live link on" chip. While Maya is connected, a
     // stroke streams the vertices it moves (at most every 100 ms) and each change goes over the link instead of

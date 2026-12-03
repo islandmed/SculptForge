@@ -239,6 +239,9 @@ struct UiPrefs {
     std::string mayaFolder;        // "" = the bridge is off
     bool mayaAutoReceive = false;  // Get automatically (on once a folder is chosen): check its manifest every 250 ms
     bool mayaLive = false;         // Live (opt-in): send the changed Parts by themselves after each stroke
+    // File > 3ds Max: the same, kept in <prefs>/max.json (App::setMaxFolder); no Live.
+    std::string maxFolder;         // "" = the bridge is off
+    bool maxAutoReceive = false;   // Watch (on once a folder is chosen): check its manifest every 250 ms
 };
 
 Json toJson(const UiPrefs& prefs);

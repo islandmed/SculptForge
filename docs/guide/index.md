@@ -83,6 +83,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 35. [Export presets](export-presets.md)
 36. [Working with Blender](blender.md)
 37. [Working with Maya](maya.md)
+    - [Working with 3ds Max](max.md)
 38. [Projects, autosave and Snapshots](projects.md)
 39. [Scripting and automation](scripting.md)
     - [Python scripting](python.md)

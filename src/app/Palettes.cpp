@@ -726,6 +726,7 @@ void App::drawPalette_File() {
     drawBridgeMenu();
     drawBlenderMenu(); // the Blender bridge (PanelBlender.cpp)
     drawMayaMenu(); // the Maya bridge (PanelMaya.cpp)
+    drawMaxMenu(); // the 3ds Max bridge (PanelMax.cpp)
     menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)
     if (uiPrefs_.forgeDeck) menuAction(*this, "file.forge_deck"); // Forge Deck prototype (PanelDeck.cpp): Preferences > Experimental
     ImGui::Separator();

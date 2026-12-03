@@ -272,6 +272,7 @@ add_library(sculptforge_core STATIC
   src/io/BlenderBridge.cpp
   src/io/BlenderMultires.cpp
   src/io/BlenderCommands.cpp
+  src/io/FolderBridge.cpp
   src/io/MayaBridge.cpp
   src/io/MayaCommands.cpp
   src/io/StlIO.cpp
@@ -624,6 +625,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelBlender.cpp
     src/app/PanelUsdWatch.cpp
     src/app/PanelMaya.cpp
+    src/app/PanelMax.cpp
     src/app/PanelPhone.cpp
     src/app/PanelDeck.cpp
     src/app/PanelProject.cpp
@@ -1222,6 +1224,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Maya shelf script (integrations/maya, #42) with a mocked maya.cmds, round-tripped through sculptforge-cli.
     add_test(NAME maya_shelf_script COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/maya/test_sculptforge_maya.py
                                             --cli ${SCULPTFORGE_CLI_RUNNER})
+    # The 3ds Max script (integrations/max) with a mocked pymxs, round-tripped through sculptforge-cli.
+    add_test(NAME max_script COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/max/test_sculptforge_max.py
+                                     --cli ${SCULPTFORGE_CLI_RUNNER})
     # The add-on inside a real Blender, when one is installed (tests/blender/test_in_blender.py).
     find_program(SCULPTFORGE_BLENDER blender)
     if(SCULPTFORGE_BLENDER)

@@ -85,7 +85,7 @@ void auditLive(const std::string& client, const std::string& name, const Args& a
 bool replacesScene(const std::string& name) {
     static const char* const kNames[] = {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere",
                                          "open", "open_obj", "open_project", "calibrate", "bridge_import", "bridge_receive",
-                                         "blender_receive", "maya_receive"};
+                                         "blender_receive", "maya_receive", "max_receive"};
     for (const char* n : kNames)
         if (name == n) return true;
     return false;

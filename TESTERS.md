@@ -74,3 +74,14 @@ For a member's report (0.15.2): Alt+pen drag, release Alt while the pen keeps to
 - The same with **Draw > Camera** Screencast keys off, and with the pen's side buttons set to "Disabled" in the driver.
 - If it stalls: **Help > Copy log to clipboard** right afterwards and send it, with your Windows version and driver version.
 - Does a key mapped to **F** (Frame) on the tablet or pen, or your finger resting on F, come into it? Try without touching F at all during the drag, and say if an express key sends F.
+
+# Testers: 3ds Max bridge (needs 3ds Max 2022 or newer, any OS 3ds Max runs on: Windows)
+The new SculptForge script for 3ds Max sends meshes to SculptForge and gets them back into the same objects. It has never run inside a real 3ds Max (we have none): you are the first, so please say exactly what happened, with the 3ds Max version, and paste the **MAXScript Listener** lines that start with "SculptForge:".
+- Copy `integrations/max/sculptforge_max.py` from the SculptForge repository (or the release's zip) to a folder of your own. In 3ds Max choose **Scripting > Run Script...** and pick it. Does a **SculptForge** menu appear in the menu bar (Send to SculptForge, Get from SculptForge, Watch SculptForge, Exchange folder...)? Are the same four macros listed in **Customize > Customize User Interface > Toolbars**, category SculptForge?
+- In SculptForge choose **File > 3ds Max > Exchange folder...** and pick an empty folder. In 3ds Max choose **SculptForge > Exchange folder...** and pick the same one.
+- Make a Box, convert it to **Editable Poly** (right-click > Convert To), give it UVs, name it "Box 01", select it and choose **SculptForge > Send to SculptForge**. Does it appear in SculptForge within a second, as a Part named "Box 01" with quads, the right way up (3ds Max's Z is up) and the same size?
+- Sculpt it, then **File > 3ds Max > Send to 3ds Max**. Within a second the box in 3ds Max should change shape and keep its position, rotation, parent, material and name. Is it **one** Ctrl+Z (Edit > Undo) to undo it? Are the quads still quads (Edit Poly > faces, not triangles)? Is the shading smooth?
+- Repeat with an **Editable Mesh** node, with an Editable Poly that has a **TurboSmooth** modifier on top (the modifier should stay and the base mesh should change), and with a plain **Box** primitive (it should become an Editable Poly) and a Box with a **Bend** modifier (it should be skipped with a message saying why).
+- Add a new Part in SculptForge (Add > Sphere) and send again: a new Editable Poly with that name should appear in the scene.
+- Turn **SculptForge > Watch SculptForge** off, send from SculptForge: nothing should change until you choose **Get from SculptForge**.
+- Try a mesh of a few hundred thousand triangles: how long does Send and Get take in 3ds Max (the script is Python)? Tell us the triangle count and the time.

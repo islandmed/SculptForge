@@ -7962,6 +7962,23 @@ constexpr Entry kRussian[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "Кольцо X видно ребром: используйте Вращение (R) или поверните вид"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Кольцо Y видно ребром: используйте Вращение (R) или поверните вид"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Кольцо Z видно ребром: используйте Вращение (R) или поверните вид"},
+    // --- PanelMax.cpp, Config.cpp: the 3ds Max bridge (tools/i18n/coverage.py) ---
+    {"Send to 3ds Max",
+     "Отправить в 3ds Max"},
+    {"Get from 3ds Max",
+     "Получить из 3ds Max"},
+    {"Turn the 3ds Max bridge off",
+     "Отключить мост 3ds Max"},
+    {"Needs the SculptForge script in 3ds Max\n(Help > User Guide > Working with 3ds Max).",
+     "Требуется скрипт SculptForge в 3ds Max\n(Справка > Руководство пользователя > Работа с 3ds Max)."},
+    {"Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.",
+     "Отправляет видимые Части в 3ds Max (OBJ с квадами и UVs) через выбранную папку обмена; команда «Получить из SculptForge» в меню SculptForge в 3ds Max загружает их, заменяя исходные объекты по имени."},
+    {"Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its name (undoable) or becomes a new one.",
+     "Загружает то, что 3ds Max отправил в последний раз командой скрипта «Отправить в SculptForge». Каждый объект заменяет Часть с тем же именем (можно отменить) или становится новой."},
+    {"Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends while Get automatically is on.",
+     "Выберите папку, через которую SculptForge и 3ds Max обмениваются мешами (укажите ту же папку в скрипте SculptForge для 3ds Max). SculptForge читает и записывает только в ней: при отправке или получении, а также когда 3ds Max отправляет данные при включённом параметре «Получать автоматически»."},
+    {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
+     "Загружает данные из 3ds Max сразу после поступления: SculptForge проверяет манифест папки обмена каждые 250 ms (только время изменения и размер). Включается после выбора папки; если отключено, используйте «Получить из 3ds Max»."},
 };
 
 } // namespace
