@@ -6744,6 +6744,9 @@ constexpr Entry kTraditionalChinese[] = {
      "皺紋"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "將雜訊作為單一復原步驟加入作用中的部件（若有微細層級，則加入其微細層級）。預覽會關閉：再次開啟即可繼續疊加。"},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "X環正對側面：請使用旋轉（R）或轉動檢視"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "Y環正對側面：請使用旋轉（R）或轉動檢視"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "Z環正對側面：請使用旋轉（R）或轉動檢視"},
 };
 
 } // namespace

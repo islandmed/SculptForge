@@ -37,6 +37,7 @@ constexpr float kPickPx = 8.0f;
 // and their pick distance) up to kRingRimDeg, and the arrow fades within kArrowFadeDeg of the view direction. (Rotate
 // about a faded ring's axis with the Rotate tool, or turn the view a little.)
 constexpr float kRingFadeDeg = 15.0f, kRingRimDeg = 35.0f, kArrowFadeDeg = 12.0f;
+constexpr float kHintMinR = 0.8f; // a faded ring's hint: from here (in rings' radii) to its end
 constexpr float kRimMin = 0.9f; // the rim: ring points this far (in rings' radii) from the centre on screen; the heads end at ~0.8
 
 // The handles, numbered as App::GizmoHandle.
@@ -194,6 +195,39 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
     }
     consider(RotateView, std::abs(r - kViewRing * s.unit));
     return best;
+}
+
+// A faded (edge-on) ring is no handle, but the pointer resting on the end of its faint line (past the arrow heads, where
+// the facing ring crosses it) is told why: its axis, or -1. The caller shows the hint where pick() found nothing or a ring.
+inline int fadedRingAt(const Screen& s, glm::vec2 p) {
+    if (glm::length(p - s.centre) < kHintMinR * s.unit) return -1;
+    int axis = -1;
+    float best = kPickPx * s.scale * 0.75f;
+    for (int i = 0; i < 3; ++i) {
+        const Screen::Axis& a = s.axis[i];
+        if (a.ringPick != Screen::Axis::RingFaded) continue;
+        for (size_t k = 1; k < a.ring.size(); ++k) {
+            const float d = segmentDistance(p, a.ring[k - 1], a.ring[k]);
+            if (d < best) {
+                best = d;
+                axis = i;
+            }
+        }
+    }
+    return axis;
+}
+
+// A point on axis i's faded ring where fadedRingAt says so (UI tests hover it); false when the ring is not faded.
+inline bool fadedRingPoint(const Screen& s, int i, glm::vec2& out) {
+    for (const glm::vec2& p : s.axis[i].ring) {
+        if (glm::length(p - s.centre) < 0.95f * s.unit || fadedRingAt(s, p) != i) continue;
+        const Handle h = pick(s, p);
+        if (h == None || (h >= RotateX && h <= RotateView)) {
+            out = p;
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace gizmo_all

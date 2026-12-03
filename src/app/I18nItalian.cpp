@@ -4416,6 +4416,9 @@ constexpr Entry kItalian[] = {
      "Rughe"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "Aggiunge il rumore alla Parte attiva (al suo livello micro quando ne ha uno) come un unico passaggio di annullamento. Anteprima si disattiva: riattivala per aggiungerne altro sopra."},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "L'anello X è di taglio: usa Ruota (R) o gira la vista"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "L'anello Y è di taglio: usa Ruota (R) o gira la vista"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "L'anello Z è di taglio: usa Ruota (R) o gira la vista"},
 };
 
 } // namespace

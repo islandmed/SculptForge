@@ -1,0 +1,37 @@
+# Transform gizmo, All mode: a ring seen edge-on (the red X ring in the Front view) is a faint line and no handle (Pick
+# clarity, GizmoAll.h); resting the pointer on the end of that line says what to do instead. Fenix on Discord (0.15.3):
+# "the red rotation ring does not display" in the Front view. Shots at 1440 and 2880 (CMakeLists.txt).
+run new_sphere subdivisions=5
+key f
+run gizmo_mode mode=all
+expect_value gizmo_mode == 4
+key numpad1
+wait 0.3
+
+# Front: X and Y rings are edge-on.
+gizmo_hover edge_x
+expect_status X ring is edge-on: use Rotate (R) or turn the view
+shot hint-front-x
+gizmo_hover edge_y
+expect_status Y ring is edge-on: use Rotate (R) or turn the view
+
+# The handles themselves still answer there: the facing ring and the arrows are not hints.
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+
+# Top: X and Z are edge-on.
+key numpad7
+wait 0.3
+gizmo_hover edge_z
+expect_status Z ring is edge-on: use Rotate (R) or turn the view
+gizmo_hover edge_x
+expect_status X ring is edge-on: use Rotate (R) or turn the view
+
+# Perspective says the same (a Front view is exactly edge-on there too).
+key numpad1
+key numpad5
+expect_value camera_ortho == 0
+gizmo_hover edge_x
+expect_status X ring is edge-on: use Rotate (R) or turn the view

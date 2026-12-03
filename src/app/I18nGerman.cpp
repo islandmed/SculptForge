@@ -8086,6 +8086,9 @@ constexpr Entry kGerman[] = {
      "Falten"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "Fügt das Rauschen dem aktiven Teil (dessen Mikro-Ebene, falls vorhanden) als einen Rückgängig-Schritt hinzu. Die Vorschau wird ausgeschaltet: Schalten Sie sie wieder ein, um mehr darüber hinzuzufügen."},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "Der X-Ring steht kantig zur Ansicht: nutze Drehen (R) oder drehe die Ansicht"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "Der Y-Ring steht kantig zur Ansicht: nutze Drehen (R) oder drehe die Ansicht"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "Der Z-Ring steht kantig zur Ansicht: nutze Drehen (R) oder drehe die Ansicht"},
 };
 
 } // namespace

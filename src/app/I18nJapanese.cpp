@@ -7960,6 +7960,9 @@ constexpr Entry kJapanese[] = {
      "しわ"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "アクティブなパーツ（マイクロレベルがある場合はそのレベル）に、1つの取り消しステップとしてノイズを追加します。プレビューはオフになります：さらに重ねて追加するには再度オンにしてください。"},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "Xリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "Yリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "Zリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
 };
 
 } // namespace

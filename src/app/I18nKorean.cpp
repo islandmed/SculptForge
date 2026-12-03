@@ -7100,6 +7100,9 @@ constexpr Entry kKorean[] = {
      "주름"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "활성 파트(마이크로 레벨이 있는 경우 해당 레벨)에 노이즈를 하나의 실행 취소 단계로 추가합니다. 미리보기가 꺼집니다: 위에 더 추가하려면 다시 켜세요."},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "X 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "Y 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "Z 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
 };
 
 } // namespace

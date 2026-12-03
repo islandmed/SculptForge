@@ -8206,6 +8206,9 @@ constexpr Entry kFrench[] = {
      "Rides"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "Ajoute le bruit à la Pièce active (à son niveau micro lorsqu'elle en a un) en une seule étape d'annulation. L'Aperçu se désactive : réactivez-le pour en ajouter davantage par-dessus."},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "L'anneau X est vu de tranche : utilisez Rotation (R) ou tournez la vue"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "L'anneau Y est vu de tranche : utilisez Rotation (R) ou tournez la vue"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "L'anneau Z est vu de tranche : utilisez Rotation (R) ou tournez la vue"},
 };
 
 } // namespace

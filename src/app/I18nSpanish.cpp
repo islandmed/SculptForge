@@ -7239,6 +7239,9 @@ constexpr Entry kSpanish[] = {
      "Arrugas"},
     {"Adds the noise to the active Part (its micro level when it has one) as one undo step. Preview goes off: turn it on again to add more on top.",
      "Añade el ruido a la Pieza activa (su nivel micro cuando tiene uno) como un solo paso de deshacer. La Vista previa se desactiva: actívala de nuevo para añadir más encima."},
+    {"X ring is edge-on: use Rotate (R) or turn the view", "El anillo X está de canto: usa Rotar (R) o gira la vista"},
+    {"Y ring is edge-on: use Rotate (R) or turn the view", "El anillo Y está de canto: usa Rotar (R) o gira la vista"},
+    {"Z ring is edge-on: use Rotate (R) or turn the view", "El anillo Z está de canto: usa Rotar (R) o gira la vista"},
 };
 
 } // namespace

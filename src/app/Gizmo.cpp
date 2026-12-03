@@ -476,6 +476,13 @@ gizmo_all::Screen App::gizmoAllScreen() const {
                       uiScale_);
 }
 
+bool App::gizmoEdgeOnRingScreen(int axis, ImVec2& out) const {
+    glm::vec2 p;
+    if (gizmo_.mode != GizmoMode::All || !ga::fadedRingPoint(gizmoAllScreen(), axis, p)) return false;
+    out = ImVec2(p.x, p.y);
+    return true;
+}
+
 bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
     // Look along the handle for a point where it is the one picked.
     const glm::vec3 c = gizmo_.pivot;
@@ -1022,6 +1029,19 @@ void App::drawGizmo() {
     gizmo_.hover = drag_ == Drag::Gizmo ? gizmo_.handle
                    : drag_ == Drag::None && overCanvas && !ctrlDown(inputMods(false)) ? gizmoHandleAt(mouse.x, mouse.y)
                                                                                  : H::None;
+    // All: a ring seen edge-on is faint and no handle (app/GizmoAll.h); resting on its end says what to do instead.
+    int edgeOn = -1;
+    ImVec2 centre0;
+    if (gizmo_.mode == GizmoMode::All && drag_ == Drag::None && overCanvas && !ctrlDown(inputMods(false)) &&
+        (gizmo_.hover == H::None || isRotate(gizmo_.hover)) && gizmoProject(gizmo_.pivot, centre0) &&
+        std::sqrt(dist2(mouse, centre0)) < ga::kTabs * kRadiusPx * uiScale_) // (near the gizmo only: the screen is built per call)
+        edgeOn = ga::fadedRingAt(gizmoAllScreen(), glm::vec2(mouse.x, mouse.y));
+    const char* edgeOnText = edgeOn == 0   ? tr("X ring is edge-on: use Rotate (R) or turn the view")
+                             : edgeOn == 1 ? tr("Y ring is edge-on: use Rotate (R) or turn the view")
+                             : edgeOn == 2 ? tr("Z ring is edge-on: use Rotate (R) or turn the view")
+                                           : nullptr;
+    if (edgeOnText && edgeOn != gizmo_.edgeOnHint) status_ = edgeOnText; // (the status bar is short: the text also shows by the pointer)
+    gizmo_.edgeOnHint = edgeOn;
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
     const CanvasRect cr = canvasRect();
     dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
@@ -1231,6 +1251,13 @@ void App::drawGizmo() {
         dl->AddRectFilled(ImVec2(at.x - 5 * s, at.y - 3 * s), ImVec2(at.x + size.x + 5 * s, at.y + size.y + 3 * s),
                           IM_COL32(20, 20, 22, 210), 4.0f * s);
         dl->AddText(at, kHot, gizmo_.readout.c_str());
+    }
+    if (edgeOnText) {
+        const ImVec2 at(mouse.x + 16.0f * s, mouse.y + 18.0f * s);
+        const ImVec2 size = ImGui::CalcTextSize(edgeOnText);
+        dl->AddRectFilled(ImVec2(at.x - 5 * s, at.y - 3 * s), ImVec2(at.x + size.x + 5 * s, at.y + size.y + 3 * s),
+                          IM_COL32(20, 20, 22, 210), 4.0f * s);
+        dl->AddText(at, IM_COL32(236, 236, 236, 240), edgeOnText);
     }
     if (gizmo_.pivotOnly && drag_ == Drag::Gizmo) {
         const char* hint = "Moving the gizmo only";

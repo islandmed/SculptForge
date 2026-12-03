@@ -46,7 +46,8 @@
 //                            gizmo only; shift: snapping). HANDLE: move_x move_y move_z plane_yz plane_xz plane_xy
 //                            move_view rotate_x rotate_y rotate_z rotate_view scale_x scale_y scale_z scale_uniform;
 //                            keep: leave the button down (a shot mid-drag), then `release`
-//   gizmo_hover HANDLE       move the mouse onto a Transform gizmo handle (it lights up, for screenshots)
+//   gizmo_hover HANDLE       move the mouse onto a Transform gizmo handle (it lights up, for screenshots); edge_x edge_y edge_z:
+//                            the end of All mode's faint edge-on ring about that axis (the status line says why it is no handle)
 //   stroke_popup_item ITEM [click] [S]  glide onto an item of the open stroke popup (dots drag_stamp slide_stamp spray
 //                            lazy add sub smooth mask select mask_pen mask_lasso mask_rect mask_circle cut_line cut_lasso
 //                            cut_rect cut_circle cut_polyline, or outside: just right of the panel); click: press and let go;
@@ -3783,6 +3784,21 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         int index = -1;
         for (int i = 0; i < int(std::size(kHandles)); ++i)
             if (w[1] == kHandles[i]) index = i + 1;
+        if (verb == "gizmo_hover" && w[1].rfind("edge_", 0) == 0 && w[1].size() == 6 && w[1][5] >= 'x' && w[1][5] <= 'z') {
+            const int axis = w[1][5] - 'x';
+            auto at = std::make_shared<ImVec2>();
+            const std::string name = w[1];
+            steps_.push_back([this, line, axis, at, name](float t) {
+                if (app_.gizmoEdgeOnRingScreen(axis, *at)) {
+                    mouseMotion(at->x, at->y);
+                    return true;
+                }
+                if (t > 1.0f) fail(line, "no faint edge-on ring " + name + " (is All mode on, in a view where that ring is seen edge-on?)");
+                return t > 1.0f;
+            });
+            wait(0.1f);
+            break;
+        }
         if (index < 0) {
             error = "unknown gizmo handle '" + w[1] + "'";
             return false;
