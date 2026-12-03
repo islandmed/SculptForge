@@ -1896,6 +1896,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A free Space that returns no model / switched Text to 3D off (tests/ui/generate_space_refused.sfui).
     sculptforge_ui_test(generate_space_refused_1440 generate_space_refused --size 1440x900)
     sculptforge_ui_test(generate_space_refused_2880 generate_space_refused --size 2880x1800)
+    # TRELLIS.2 without a PRO token stops and asks for another model, never switches (tests/ui/generate_trellis_no_token.sfui).
+    sculptforge_ui_test(generate_trellis_no_token_1440 generate_trellis_no_token --size 1440x900)
+    sculptforge_ui_test(generate_trellis_no_token_2880 generate_trellis_no_token --size 2880x1800)
     # image_to_3d / text_to_3d from a command run on a worker (tests/ui/generate_command_background.sfui).
     sculptforge_ui_test(generate_command_background_1440 generate_command_background --size 1440x900)
     sculptforge_ui_test(generate_command_background_2880 generate_command_background --size 2880x1800)
