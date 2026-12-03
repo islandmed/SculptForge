@@ -14,7 +14,6 @@ shot trellis-no-token-hint
 
 click "Generate 3D/Generate 3D model"
 click "Allow##send"
-click OK
 wait 0.3
 wait_idle 60
 expect_text Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D.
