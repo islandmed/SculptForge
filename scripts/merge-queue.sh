@@ -245,6 +245,13 @@ land_staging() { # land_staging [--with CMD] [REF]
     [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
     python3 tools/ci/no_revert.py "origin/main..$sha" ||
         die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
+    # A CI run already live on staging (another landing, a rerun) would be cancelled by this push's runs, or cancel them
+    # (retro 53, 12-01: a Packages rerun on staging cancelled a landing's CI ~45 min in). Packages on staging is not waited for (below),
+    # so only ci.yml counts. Wait for it; reruns go via ~/Work/.sf/gh-rerun.sh.
+    local live
+    live=$({ gh run list -R "$REPO" --workflow ci.yml --branch staging --status in_progress --json databaseId -q '.[].databaseId'
+             gh run list -R "$REPO" --workflow ci.yml --branch staging --status queued --json databaseId -q '.[].databaseId'; } 2>/dev/null | head -3 | paste -sd' ')
+    [ -z "$live" ] || die "staging has live runs ($live): a push now cancels them or is cancelled; run again when they finish"
     hold_main_take "$sha"
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"

@@ -5,7 +5,8 @@
 # scripts/merge-queue.sh staging holds main for its CI window (ctest merge_queue_hold; retro 40, 11-30: site pushes moved main while
 # two landings ran their CI, and each refused "main moved"). Stand-in gh whose `run view` plays a site push that respects hold-main
 # (as sitepush.sh does), a local bare origin, no network: a free hold is taken and lifted after the landing, so the fake site push
-# waits and the landing goes through; a red CI lifts it too; a hold someone else set is left exactly as it was.
+# waits and the landing goes through; a red CI lifts it too; a hold someone else set is left exactly as it was; a run already live on
+# staging refuses the landing before its push (retro 53).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
@@ -70,4 +71,15 @@ stage three success
 [ $rc = 0 ] && on_main three.txt || { cat "$S/out" >&2; fail "the batch did not land under someone else's hold"; }
 cmp -s "$SF_HOLD_MAIN" "$S/before" || fail "someone else's hold-main was changed or lifted"
 grep -q 'hold-main: already set' "$S/out" || fail "the landing did not say the hold was someone else's"
+rm -f "$SF_HOLD_MAIN"
+
+# 4. a run already live on staging (retro 53: a Packages rerun cancelled a landing's CI): refused before the push, main and hold untouched
+git -C "$S/seed" fetch -q origin main; git -C "$S/seed" checkout -q -B bfour origin/main
+echo four > "$S/seed/four.txt"; git -C "$S/seed" add -A; git -C "$S/seed" commit -qm "batch four"
+echo success > "$Q/ci"; touch "$Q/dispatched"; rm -f "$Q/held"
+rc=0; (cd "$S/seed" && bash scripts/merge-queue.sh staging) > "$S/out" 2>&1 || rc=$?
+[ $rc != 0 ] || fail "landed while staging had a live run"
+on_main four.txt && fail "batch four is on main"
+grep -q 'staging has live runs' "$S/out" || fail "wrong refusal: $(cat "$S/out")"
+[ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main taken by a refused landing"
 echo "merge-queue staging hold: ok"
