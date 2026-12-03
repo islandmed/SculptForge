@@ -511,6 +511,16 @@
    "slug": "view-camera",
    "ideas": [
     {
+     "slug": "silhouette-view",
+     "anchor": "vote-silhouette-view",
+     "title": "Silhouette view",
+     "line": "A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.",
+     "where": "View menu",
+     "votes": 1,
+     "status": "in progress",
+     "shipped": ""
+    },
+    {
      "slug": "frozen-multi-angle-view",
      "anchor": "vote-frozen-multi-angle-view",
      "title": "Frozen multi-angle view",
@@ -528,16 +538,6 @@
      "where": "File > Export",
      "votes": 0,
      "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "silhouette-view",
-     "anchor": "vote-silhouette-view",
-     "title": "Silhouette view",
-     "line": "A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "in progress",
      "shipped": ""
     },
     {
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-12-02T16:08:14Z"
+ "updated": "2026-12-03T02:38:14Z"
 }
