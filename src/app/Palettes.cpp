@@ -189,6 +189,14 @@ void drawOptionRow(App& app, std::initializer_list<const char*> ids) {
 // Section object (constructed right after subpalette() says yes) ends the pass.
 bool g_captureNext = false;
 
+// A header click that closes sections above it (one open at a time) shrinks the tray under the clicked header, which would
+// jump up by the closed height while the pixel scroll stays: the next frame scrolls by the difference to keep it under the cursor.
+struct HeaderAnchor {
+    ImGuiID window = 0;
+    std::string id;
+    float y = 0.0f;
+} g_headerAnchor;
+
 } // namespace
 
 namespace tray {
@@ -297,6 +305,11 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
+    if (g_headerAnchor.window == ImGui::GetCurrentWindow()->ID && g_headerAnchor.id == id) { // the frame after the click
+        const float shift = p.y - g_headerAnchor.y;
+        if (std::fabs(shift) > 0.5f) ImGui::SetScrollY(ImGui::GetScrollY() + shift); // (clamped to [0, ScrollMax] next frame)
+        g_headerAnchor = {};
+    }
     bool clicked = ImGui::InvisibleButton((std::string(title) + "##" + id).c_str(), ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
     ui::MyPanelDragSource(id, true, title);
@@ -363,6 +376,8 @@ bool App::subpalette(const char* id, const char* englishTitle) {
             if (uiPrefs_.oneSubpalette && !(SDL_GetModState() & SDL_KMOD_SHIFT)) {
                 // Close the siblings: sub-palettes that share this one's palette prefix ("tool.").
                 const std::string prefix = std::string(id).substr(0, std::string(id).find('.') + 1);
+                if (std::any_of(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }))
+                    g_headerAnchor = {ImGui::GetCurrentWindow()->ID, id, p.y};
                 open.erase(std::remove_if(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }),
                            open.end());
             }
