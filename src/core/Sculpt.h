@@ -215,6 +215,10 @@ void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, cons
 // goes without a ray. (The BVH is the one the last dab refit; hidden triangles don't cover.) One ray per candidate, in parallel:
 // only with the option on.
 void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts);
+// Whether a dab takes keepVisibleSurface's test: Visible surface only, or View falloff (a cylinder along the view) with Back faces
+// ticked: there the cylinder would take the hidden surface behind the model (the chest under the chin from the top view). View
+// falloff alone still reaches through on purpose.
+bool dabKeepsVisibleOnly(const DabParams& p);
 // keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
 // triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
 bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);

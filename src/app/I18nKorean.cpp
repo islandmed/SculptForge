@@ -974,6 +974,8 @@ constexpr Entry kKorean[] = {
     // --- Preferences > Input ---
     {"Style", "스타일"},
     {"Classic sculpting keys", "클래식 조각 키"},
+    {"Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle.",
+     "마스크된 영역이 없을 때 배경에서 Ctrl-드래그하면 확대/축소됩니다. Rectangle Mask (도구 > 마스킹) 또는 클래식 조각 키 (환경설정 > 입력)로 마스크 사각형을 그립니다."},
     {"Blender", "Blender"},
     {"Maya", "Maya"},
     {"SculptForge", "SculptForge"},

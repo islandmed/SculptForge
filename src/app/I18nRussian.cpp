@@ -1028,6 +1028,8 @@ constexpr Entry kRussian[] = {
     // --- Preferences > Input ---
     {"Style", "Стиль"},
     {"Classic sculpting keys", "Классические клавиши лепки"},
+    {"Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle.",
+     "Перетаскивание с Ctrl по фону масштабирует вид, пока ничего не замаскировано. Rectangle Mask (Инструмент > Маскирование) или Классические клавиши лепки (Настройки > Ввод) рисуют прямоугольник маски."},
     {"Blender", "Blender"},
     {"Maya", "Maya"},
     {"SculptForge", "SculptForge"},

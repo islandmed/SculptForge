@@ -829,6 +829,8 @@ constexpr Entry kPortuguese[] = {
     {"How big the brush tiles on the bottom shelf are. Small leaves the most room for the model.", "O tamanho das fichas de pincéis na estante inferior. Pequeno deixa mais espaço para o modelo."},
     {"Style", "Estilo"},
     {"Classic sculpting keys", "Teclas clássicas de escultura"},
+    {"Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle.",
+     "Arrastar com Ctrl no fundo aplica zoom enquanto nada estiver mascarado. Rectangle Mask (Ferramenta > Mascaramento) ou as Teclas clássicas de escultura (Preferências > Entrada) desenham um retângulo de máscara."},
     {"Blender", "Blender"},
     {"Maya", "Maya"},
     {"SculptForge", "SculptForge"},

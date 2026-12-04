@@ -146,6 +146,10 @@ void App::maskCanvasMove(float x, float y) {
     maskCanvasMoved_ = true;
     if (uiPrefs_.inputStyle == 1 && !anyMasked(doc_.mesh)) {
         drag_ = Drag::Zoom;
+        if (!maskZoomHinted_) { // (once a session: it reads as "the rectangle doesn't work")
+            maskZoomHinted_ = true;
+            toastInViewport(tr("Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle."), 6.0);
+        }
         return;
     }
     // (MaskLasso and MaskRect draw their own shape from the press on: maskSelectMouseDown.)
