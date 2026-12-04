@@ -342,8 +342,8 @@ CommandRegistry::CommandRegistry() {
          }});
 
     add({"remesh",
-         "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even, watertight surface, merging overlapping "
-         "parts and fixing broken scans or generated models. Sculpt layers are baked in. A painted texture is "
+         "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even surface, merging overlapping "
+         "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are baked in. A painted texture is "
          "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
          {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
                                   "Above 512 it can make tens of millions of triangles; it stops with a message when "

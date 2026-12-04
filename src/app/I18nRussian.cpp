@@ -4535,9 +4535,8 @@ constexpr Entry kRussian[] = {
      "Сохраняет видимые Parts как обычный FBX: UV, слои как blend shapes, нарисованная текстура рядом; без LOD."},
     {"Save the Gaussian splats (PLY, glTF or USD).", "Сохранить Gaussian splats (PLY, glTF или USD)."},
     {"Close SculptForge (asks to save changes first).", "Закрыть SculptForge (сначала запрашивает сохранение изменений)."},
-    {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
-     "Перестроить в равномерную герметичную поверхность (как Voxel Remesh): объединяет части, "
-     "исправляет сканы и сгенерированные модели."},
+    {"Rebuild as an even surface: merges parts, fixes scans and generated models. Gaps under about a voxel close; wider gaps stay open, so run Fill Holes first (Solidify for a flat shell).",
+     "Перестроить в равномерную поверхность: объединяет части, исправляет сканы и сгенерированные модели. Зазоры меньше примерно одного вокселя закрываются; более широкие остаются открытыми, поэтому сначала выполните «Заполнить отверстия» (Solidify для плоской оболочки)."},
     {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
      "Перестроить сетку активной Части с разрешением Voxel Remesh в фоновом режиме (по умолчанию включено в раскладке SculptForge, выключено в Classic; переключается через Tool > Remesh > Quick Remesh)."},
     {"Quick Remesh (hold and drag)", "Quick Remesh (удерживайте и перетащите)"},

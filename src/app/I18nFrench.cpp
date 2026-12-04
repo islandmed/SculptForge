@@ -4749,9 +4749,8 @@ constexpr Entry kFrench[] = {
      "Enregistre les Parts visibles en FBX simple : UV, calques en blend shapes, texture peinte à côté ; sans LODs."},
     {"Save the Gaussian splats (PLY, glTF or USD).", "Enregistrer les Gaussian splats (PLY, glTF ou USD)."},
     {"Close SculptForge (asks to save changes first).", "Fermer SculptForge (demande d'abord d'enregistrer les modifications)."},
-    {"Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
-     "Reconstruire en une surface régulière et étanche (comme Voxel Remesh): fusionne les pièces, "
-     "corrige les scans et les modèles générés."},
+    {"Rebuild as an even surface: merges parts, fixes scans and generated models. Gaps under about a voxel close; wider gaps stay open, so run Fill Holes first (Solidify for a flat shell).",
+     "Reconstruire en une surface régulière : fusionne les pièces, corrige les scans et les modèles générés. Les écarts inférieurs à environ un voxel se referment ; les écarts plus larges restent ouverts, donc lancez d'abord Remplir les trous (Solidifier pour une coque plate)."},
     {"Remesh the active Part at the Voxel Remesh resolution, in the background (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it).",
      "Remailler la Pièce active à la résolution de Voxel Remesh, en arrière-plan (activé par défaut dans la disposition SculptForge, désactivé dans Classic; Outil > Remesh > Quick Remesh permet de basculer)."},
     {"Quick Remesh (hold and drag)", "Quick Remesh (maintenir et faire glisser)"},
