@@ -8209,6 +8209,7 @@ constexpr Entry kFrench[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "L'anneau X est vu de tranche : utilisez Rotation (R) ou tournez la vue"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "L'anneau Y est vu de tranche : utilisez Rotation (R) ou tournez la vue"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "L'anneau Z est vu de tranche : utilisez Rotation (R) ou tournez la vue"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La symétrie ne s'applique pas encore en mode Polygone (opérations et déplacements au gizmo)"},
 };
 
 } // namespace

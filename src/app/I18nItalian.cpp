@@ -4422,6 +4422,7 @@ constexpr Entry kItalian[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "L'anello X è di taglio: usa Ruota (R) o gira la vista"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "L'anello Y è di taglio: usa Ruota (R) o gira la vista"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "L'anello Z è di taglio: usa Ruota (R) o gira la vista"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La simmetria non si applica ancora in modalità Poligono (operazioni e spostamenti con il gizmo)"},
 };
 
 } // namespace

@@ -6747,6 +6747,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "X環正對側面：請使用旋轉（R）或轉動檢視"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Y環正對側面：請使用旋轉（R）或轉動檢視"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Z環正對側面：請使用旋轉（R）或轉動檢視"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "對稱暫不適用於多邊形模式（操作和 Gizmo 移動）"},
 };
 
 } // namespace

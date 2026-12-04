@@ -8088,6 +8088,7 @@ constexpr Entry kGerman[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "Der X-Ring steht kantig zur Ansicht: nutze Drehen (R) oder drehe die Ansicht"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Der Y-Ring steht kantig zur Ansicht: nutze Drehen (R) oder drehe die Ansicht"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Der Z-Ring steht kantig zur Ansicht: nutze Drehen (R) oder drehe die Ansicht"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Symmetrie gilt im Polygon-Modus noch nicht (Operationen und Gizmo-Bewegungen)"},
 };
 
 } // namespace

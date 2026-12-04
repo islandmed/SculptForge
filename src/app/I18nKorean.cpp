@@ -7103,6 +7103,7 @@ constexpr Entry kKorean[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "X 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Y 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Z 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "대칭은 아직 폴리곤 모드에서 적용되지 않습니다(작업 및 기즈모 이동)"},
 };
 
 } // namespace

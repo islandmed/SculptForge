@@ -7963,6 +7963,7 @@ constexpr Entry kJapanese[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "Xリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Yリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Zリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "対称はまだポリゴンモードでは適用されません（操作とギズモでの移動）"},
 };
 
 } // namespace

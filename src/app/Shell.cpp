@@ -449,7 +449,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
 void App::registerShellActions() {
     auto add = [this](Action a) { actions_.add(std::move(a)); };
     auto flag = [this](std::string id, std::string label, const char* icon, std::string palette, std::string shortcut,
-                       bool* value, std::string description) {
+                       bool* value, std::string description, std::function<bool()> enabled = nullptr) {
         Action a;
         a.id = std::move(id);
         a.label = std::move(label);
@@ -459,6 +459,7 @@ void App::registerShellActions() {
         a.description = std::move(description);
         a.run = [value] { *value = !*value; };
         a.checked = [value] { return *value; };
+        a.enabled = std::move(enabled);
         actions_.add(std::move(a));
     };
 
@@ -627,13 +628,15 @@ void App::registerShellActions() {
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,
          "Pen pressure scales the brush size.");
-    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).");
-    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).");
-    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).");
+    // Polygon mode's operations and gizmo moves don't read symmetry (yet): the toggles grey out there (ui::HelpAction says why).
+    const auto symmetryApplies = [this] { return !polyMode_; };
+    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).", symmetryApplies);
+    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).", symmetryApplies);
+    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).", symmetryApplies);
     flag("transform.symmetry_radial", "R", nullptr, "Transform", "", &symmetry_.radialEnabled,
-         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
+         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).", symmetryApplies);
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
-         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
+         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.", symmetryApplies);
     add({"transform.set_local_axes", "Set local axes from gizmo", nullptr,
          "Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it "
          "(Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror "

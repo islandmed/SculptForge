@@ -7962,6 +7962,7 @@ constexpr Entry kRussian[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "Кольцо X видно ребром: используйте Вращение (R) или поверните вид"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Кольцо Y видно ребром: используйте Вращение (R) или поверните вид"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Кольцо Z видно ребром: используйте Вращение (R) или поверните вид"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Симметрия пока не работает в режиме полигонов (операции и перемещения гизмо)"},
 };
 
 } // namespace

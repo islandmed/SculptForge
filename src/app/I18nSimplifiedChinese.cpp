@@ -6749,6 +6749,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "X环正对侧面：请使用旋转（R）或转动视图"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Y环正对侧面：请使用旋转（R）或转动视图"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Z环正对侧面：请使用旋转（R）或转动视图"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "对称暂不适用于多边形模式（操作和 Gizmo 移动）"},
 };
 
 } // namespace
