@@ -1506,7 +1506,7 @@ scoop_push() {
 # Step winget: the three manifests of packaging/winget at X.Y.Z (tools/release/winget_manifest.py), then to microsoft/winget-pkgs
 # through our fork (a sparse blobless clone under $WINGET_DIR, a normal git push so the global push guard runs; never the
 # contents API). While $WINGET_PR is open, its branch gets one commit that replaces the version directory and the PR is
-# retitled; once it merged, every release is a PR of its own (branch sculptforge-X.Y.Z from upstream master). It never fails
+# retitled; once it merged, every release is a PR of its own (branch sculptforge-X.Y.Z from the synced fork's master). It never fails
 # the release: an error prints "winget: why" + the manual command, and step status lists it. SF_WINGET_DRY=1 renders into
 # $WINGET_DIR/dry/X.Y.Z, diffs against packaging/winget and changes nothing anywhere.
 WINGET_PR=464465
@@ -1514,7 +1514,6 @@ WINGET_PKGS=microsoft/winget-pkgs
 WINGET_DIR=${SF_WINGET_DIR:-$HOME/Work/.sf/winget}
 WINGET_PATH=manifests/s/SculptForge/SculptForge
 WINGET_FORK_URL=${WINGET_FORK_URL:-https://github.com/$AUTHOR_NAME/winget-pkgs.git}
-WINGET_UPSTREAM_URL=${WINGET_UPSTREAM_URL:-https://github.com/$WINGET_PKGS.git}
 WINGET_WHY=
 step_winget() {
     local rc=0 state_file="$WINGET_DIR/status-$V.txt"
@@ -1610,9 +1609,12 @@ winget_new_pr() {
         -q ".[] | select(.title == \"$title\") | .number" 2>/dev/null | head -1) || n=
     if [ -n "$n" ]; then WINGET_STATE_TEXT="winget-pkgs#$n is the PR for $V"; return 0; fi
     winget_clone || return 1
-    git -C "$d" remote get-url upstream >/dev/null 2>&1 || git -C "$d" remote add upstream "$WINGET_UPSTREAM_URL"
-    gitp -C "$d" fetch -q --depth 1 --filter=blob:none upstream master && git -C "$d" checkout -q -f -B "$b" FETCH_HEAD ||
-        { WINGET_WHY="can't fetch master of $WINGET_PKGS"; return 1; }
+    # branch from the FORK's master after syncing it, never from upstream: a push from upstream's tip would carry its
+    # third-party commits and the global push guard scans those as ours. Depth 2 keeps HEAD~1 present for the guard.
+    gh repo sync "$AUTHOR_NAME/winget-pkgs" -b master >/dev/null 2>&1 ||
+        { WINGET_WHY="gh repo sync $AUTHOR_NAME/winget-pkgs -b master failed (the fork diverged?)"; return 1; }
+    gitp -C "$d" fetch -q --depth 2 --filter=blob:none origin master && git -C "$d" checkout -q -f -B "$b" FETCH_HEAD ||
+        { WINGET_WHY="can't fetch master of the fork $AUTHOR_NAME/winget-pkgs"; return 1; }
     if ! git -C "$d" ls-remote --exit-code origin "refs/heads/$b" >/dev/null 2>&1; then
         (cd "$d" && mkdir -p "$WINGET_PATH/$V" && cp "$1"/*.yaml "$WINGET_PATH/$V/" && git add "$WINGET_PATH" &&
             commit -m "New version: $title" && gitp push -q origin "HEAD:refs/heads/$b") ||
