@@ -409,7 +409,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kHdriFile, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -912,6 +912,20 @@ void App::initActions() {
         "Choose the folder SculptForge and Maya exchange meshes through (pick the same one in Maya's shelf script). "
         "SculptForge reads and writes only there: when you send or get, and when Maya sends while Get "
         "automatically is on.");
+    // 3ds Max bridge (PanelMax.cpp, integrations/max): the same exchange folder design, off until a folder is chosen.
+    add("file.send_max", "Send to 3ds Max", "File > 3ds Max", nullptr, [this] { sendToMax(); }, ICON_LC_SEND, "max_send",
+        nullptr, nullptr,
+        "Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from "
+        "SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.");
+    add("file.receive_max", "Get from 3ds Max", "File > 3ds Max", nullptr, [this] { receiveFromMax(); }, nullptr,
+        "max_receive", nullptr, nullptr,
+        "Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its "
+        "name (undoable) or becomes a new one.");
+    add("file.max_folder", "Exchange folder...", "File > 3ds Max", nullptr, [this] { chooseMaxFolder(); },
+        ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's "
+        "SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends "
+        "while Get automatically is on.");
     add("brush.paste", "Paste brush", "Brush", "Ctrl+V", [this] { pasteBrush(); }, ICON_LC_CLIPBOARD_PASTE, nullptr, nullptr,
         nullptr, "Add the brush on the clipboard: a brush code someone shared, or the text of a .sfbrush file.");
     // Per-brush settings (#78, BrushSettingsUi.cpp).
@@ -1391,6 +1405,8 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     defaults.mayaFolder = uiPrefs_.mayaFolder; // (maya.json, not ui.json)
     defaults.mayaAutoReceive = uiPrefs_.mayaAutoReceive;
     defaults.mayaLive = uiPrefs_.mayaLive;
+    defaults.maxFolder = uiPrefs_.maxFolder; // (max.json, not ui.json)
+    defaults.maxAutoReceive = uiPrefs_.maxAutoReceive;
     uiPrefs_ = defaults;
     actions_.clearOverrides();
     resetRadialMenus();
@@ -1759,6 +1775,12 @@ void App::addHdriDialog() { // Material > Viewport Shading > Add HDRI...: the fi
 void App::chooseMayaFolder() { // the only way the Maya bridge gets a folder: the user picks it (PanelMaya.cpp)
     const std::string start = uiPrefs_.mayaFolder;
     sf::dialogs::openFolder(onUiFileChosen, &g_requests[kMayaFolder], window_, start.empty() ? nullptr : start.c_str(),
+                             false);
+}
+
+void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: the user picks it (PanelMax.cpp)
+    const std::string start = uiPrefs_.maxFolder;
+    sf::dialogs::openFolder(onUiFileChosen, &g_requests[kMaxFolder], window_, start.empty() ? nullptr : start.c_str(),
                              false);
 }
 
@@ -2160,6 +2182,8 @@ void App::drawHelpConsoleUi() {
                 exportRadialMenu(radialEdit_.exportMenu, path);
             } else if (kind == kMayaFolder) {
                 setMayaFolder(path);
+            } else if (kind == kMaxFolder) {
+                setMaxFolder(path);
             } else if (kind == kHdriFile) {
                 runCommand("add_hdri", {{"path", path}});
             } else if (kind == kRunScript) {

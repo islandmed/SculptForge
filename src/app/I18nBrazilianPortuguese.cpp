@@ -4422,6 +4422,23 @@ constexpr Entry kPortuguese[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "O anel X está de lado: use Rotacionar (R) ou gire a vista"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "O anel Y está de lado: use Rotacionar (R) ou gire a vista"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "O anel Z está de lado: use Rotacionar (R) ou gire a vista"},
+    // --- PanelMax.cpp, Config.cpp: the 3ds Max bridge (tools/i18n/coverage.py) ---
+    {"Send to 3ds Max",
+     "Enviar para o 3ds Max"},
+    {"Get from 3ds Max",
+     "Receber do 3ds Max"},
+    {"Turn the 3ds Max bridge off",
+     "Desativar a ponte com o 3ds Max"},
+    {"Needs the SculptForge script in 3ds Max\n(Help > User Guide > Working with 3ds Max).",
+     "Requer o script do SculptForge no 3ds Max\n(Ajuda > Guia do Usuário > Trabalhando com o 3ds Max)."},
+    {"Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.",
+     "Envia as Partes visíveis para o 3ds Max (OBJ com quads e UVs) pela pasta de troca escolhida; Obter do SculptForge no menu SculptForge do 3ds Max as carrega, substituindo por nome os objetos de origem."},
+    {"Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its name (undoable) or becomes a new one.",
+     "Carrega o último envio do 3ds Max feito com Enviar para o SculptForge do script. Cada objeto substitui a Parte com o mesmo nome (pode ser desfeito) ou se torna uma nova."},
+    {"Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends while Get automatically is on.",
+     "Escolha a pasta pela qual o SculptForge e o 3ds Max trocam malhas (escolha a mesma no script do SculptForge no 3ds Max). O SculptForge lê e grava apenas lá: quando você envia ou obtém, e quando o 3ds Max envia enquanto Obter automaticamente está ativado."},
+    {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
+     "Carrega o que o 3ds Max envia assim que chega: o SculptForge verifica o manifesto da pasta de troca a cada 250 ms (apenas data de modificação e tamanho). Ativado assim que você escolhe a pasta; desativado: use Obter do 3ds Max."},
 };
 
 } // namespace

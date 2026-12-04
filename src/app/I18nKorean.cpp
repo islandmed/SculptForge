@@ -7103,6 +7103,23 @@ constexpr Entry kKorean[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "X 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Y 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Z 링이 옆면으로 보입니다: 회전(R)을 쓰거나 뷰를 돌리세요"},
+    // --- PanelMax.cpp, Config.cpp: the 3ds Max bridge (tools/i18n/coverage.py) ---
+    {"Send to 3ds Max",
+     "3ds Max로 보내기"},
+    {"Get from 3ds Max",
+     "3ds Max에서 가져오기"},
+    {"Turn the 3ds Max bridge off",
+     "3ds Max 브리지 끄기"},
+    {"Needs the SculptForge script in 3ds Max\n(Help > User Guide > Working with 3ds Max).",
+     "3ds Max에 SculptForge 스크립트가 필요합니다\n(도움말 > 사용자 가이드 > 3ds Max와 함께 작업하기)."},
+    {"Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.",
+     "선택한 교환 폴더를 통해 보이는 파트를 3ds Max로 보냅니다(쿼드 및 UVs 포함 OBJ). 3ds Max의 SculptForge 메뉴에서 'SculptForge에서 가져오기'를 실행하면 해당 파트를 불러와 원래 오브젝트를 이름 기준으로 교체합니다."},
+    {"Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its name (undoable) or becomes a new one.",
+     "3ds Max가 스크립트의 'SculptForge로 보내기'로 마지막에 보낸 항목을 불러옵니다. 각 오브젝트는 같은 이름의 파트를 교체하거나(실행 취소 가능) 새 파트가 됩니다."},
+    {"Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends while Get automatically is on.",
+     "SculptForge와 3ds Max가 메시를 교환할 폴더를 선택하세요(3ds Max의 SculptForge 스크립트에서도 같은 폴더를 선택하세요). SculptForge는 이 폴더에서만 읽고 씁니다. 보내거나 가져올 때, 그리고 '자동으로 가져오기'가 켜진 상태에서 3ds Max가 보낼 때 동작합니다."},
+    {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
+     "3ds Max가 보낸 항목을 도착하자마자 불러옵니다. SculptForge는 250 ms마다 교환 폴더의 매니페스트(수정 시간과 크기만)를 확인합니다. 폴더를 선택하면 켜지며, 꺼져 있으면 '3ds Max에서 가져오기'를 사용하세요."},
 };
 
 } // namespace

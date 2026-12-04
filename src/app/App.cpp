@@ -747,6 +747,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollBlender(); // (demo recordings leave the user's Blender bridge alone)
         pollUsdWatch(); // (PanelUsdWatch.cpp)
         pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
+        pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
         pollPhone();
         pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
@@ -1577,6 +1578,7 @@ int App::run() {
             pollBlender();
             pollUsdWatch();
             pollMaya();
+            pollMax();
             pollPhone();
             pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();

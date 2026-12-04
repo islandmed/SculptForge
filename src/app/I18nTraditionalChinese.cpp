@@ -6747,6 +6747,23 @@ constexpr Entry kTraditionalChinese[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "X環正對側面：請使用旋轉（R）或轉動檢視"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Y環正對側面：請使用旋轉（R）或轉動檢視"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Z環正對側面：請使用旋轉（R）或轉動檢視"},
+    // --- PanelMax.cpp, Config.cpp: the 3ds Max bridge (tools/i18n/coverage.py) ---
+    {"Send to 3ds Max",
+     "傳送到 3ds Max"},
+    {"Get from 3ds Max",
+     "從 3ds Max 取得"},
+    {"Turn the 3ds Max bridge off",
+     "關閉 3ds Max 橋接"},
+    {"Needs the SculptForge script in 3ds Max\n(Help > User Guide > Working with 3ds Max).",
+     "需要在 3ds Max 中安裝 SculptForge 腳本\n（說明 > 使用者指南 > 搭配 3ds Max 使用）。"},
+    {"Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.",
+     "透過您選擇的交換資料夾將可見部件傳送至 3ds Max（含四邊面與 UVs 的 OBJ）；在 3ds Max 的 SculptForge 選單中使用「從 SculptForge 取得」即可載入，並依名稱取代原始物件。"},
+    {"Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its name (undoable) or becomes a new one.",
+     "載入 3ds Max 上次透過腳本的「傳送至 SculptForge」傳送的內容。每個物件會取代同名的部件（可復原），或建立為新部件。"},
+    {"Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends while Get automatically is on.",
+     "選擇 SculptForge 與 3ds Max 交換網格的資料夾（請在 3ds Max 的 SculptForge 腳本中選擇同一個資料夾）。SculptForge 只會在該處讀寫：包含傳送、取得，以及在開啟「自動取得」的情況下 3ds Max 傳送資料時。"},
+    {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
+     "3ds Max 一傳送便立即載入：SculptForge 每 250 ms 檢查一次交換資料夾的資訊清單（僅檢查修改時間與大小）。選擇資料夾後即自動開啟；關閉時請使用「從 3ds Max 取得」。"},
 };
 
 } // namespace

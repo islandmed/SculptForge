@@ -23,7 +23,8 @@ texture as a PNG beside the model or embedded), `ArExport` (the phone-friendly G
 |---|---|
 | `BridgeIO`, `BridgeProtocol.h`, `BridgeCommands` | Bridge files and the shared Bridge folder; layout in [docs/bridge-format.md](../../docs/bridge-format.md) |
 | `BlenderBridge`, `BlenderCommands` | The Blender add-on's exchange, through a per-user folder and manifests; see [docs/blender.md](../../docs/blender.md) and [addons](../../addons/README.md) |
-| `MayaBridge`, `MayaCommands` | The Maya shelf script's exchange through one folder you pick; see [integrations/maya](../../integrations/maya/README.md) |
+| `FolderBridge` | The folder protocol shared by the Maya and 3ds Max bridges: manifest, OBJ files, strict reading (`FolderApp` per partner) |
+| `MayaBridge`, `MayaCommands` | The Maya shelf script's exchange through one folder you pick (Live on top of `FolderBridge`); the commands register `maya_*` and `max_*`; see [integrations/maya](../../integrations/maya/README.md) and [integrations/max](../../integrations/max/README.md) |
 
 Neither bridge opens a port: each side writes files and polls the other's manifest. Live updates for Maya are in
 [src/link](../link/README.md).

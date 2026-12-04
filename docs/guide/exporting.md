@@ -282,10 +282,16 @@ all carry Parts, UVs and quads both ways.
 To sculpt Maya meshes in SculptForge and send them back into the same objects, use the SculptForge shelf for
 Maya and **File > Maya**: see [Working with Maya](maya.md).
 
+## 3ds Max
+
+The same for 3ds Max: the SculptForge script for 3ds Max and **File > 3ds Max**, see
+[Working with 3ds Max](max.md).
+
 ## See also
 
 - [Working with Blender](blender.md): the Blender add-on
 - [Working with Maya](maya.md): the Maya shelf script
+- [Working with 3ds Max](max.md): the 3ds Max script
 - [Projects, autosave and snapshots](projects.md): save everything, not just the mesh
 - [Parts](parts.md): which Parts are exported
 - [Layers and blend shapes](layers.md): what becomes morph targets

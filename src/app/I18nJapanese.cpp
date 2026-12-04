@@ -7963,6 +7963,23 @@ constexpr Entry kJapanese[] = {
     {"X ring is edge-on: use Rotate (R) or turn the view", "Xリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
     {"Y ring is edge-on: use Rotate (R) or turn the view", "Yリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
     {"Z ring is edge-on: use Rotate (R) or turn the view", "Zリングは真横から見えています：回転（R）を使うか、ビューを回してください"},
+    // --- PanelMax.cpp, Config.cpp: the 3ds Max bridge (tools/i18n/coverage.py) ---
+    {"Send to 3ds Max",
+     "3ds Maxへ送信"},
+    {"Get from 3ds Max",
+     "3ds Maxから取得"},
+    {"Turn the 3ds Max bridge off",
+     "3ds Maxブリッジをオフにする"},
+    {"Needs the SculptForge script in 3ds Max\n(Help > User Guide > Working with 3ds Max).",
+     "3ds Max 側に SculptForge スクリプトが必要です\n（ヘルプ > ユーザーガイド > 3ds Max との連携）。"},
+    {"Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.",
+     "選択した交換フォルダ経由で、表示中のパーツを 3ds Max に送信します（四角ポリゴンと UVs 付き OBJ）。3ds Max の SculptForge メニューにある「SculptForge から取得」で読み込むと、元のオブジェクトが名前で置き換えられます。"},
+    {"Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its name (undoable) or becomes a new one.",
+     "3ds Max がスクリプトの「SculptForge に送信」で最後に送信した内容を読み込みます。各オブジェクトは同名のパーツを置き換えるか（元に戻せます）、新しいパーツになります。"},
+    {"Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends while Get automatically is on.",
+     "SculptForge と 3ds Max がメッシュを交換するフォルダを選択します（3ds Max の SculptForge スクリプトでも同じフォルダを選択してください）。SculptForge が読み書きするのはこのフォルダのみです（送受信時、および「自動取得」がオンの状態で 3ds Max が送信したとき）。"},
+    {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
+     "3ds Max から送信されたらすぐに読み込みます。SculptForge は 250 ms ごとに交換フォルダのマニフェストを確認します（更新日時とサイズのみ）。フォルダを選択するとオンになります。オフのときは「3ds Max から取得」を使用してください。"},
 };
 
 } // namespace
