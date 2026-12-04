@@ -7259,6 +7259,7 @@ constexpr Entry kSpanish[] = {
      "Elige la carpeta mediante la que SculptForge y 3ds Max intercambian mallas (elige la misma en el script de SculptForge en 3ds Max). SculptForge lee y escribe solo ahí: al enviar u obtener, y cuando 3ds Max envía mientras Obtener automáticamente está activado."},
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Carga lo que envía 3ds Max en cuanto llega: SculptForge comprueba el manifiesto de la carpeta de intercambio cada 250 ms (solo su fecha de modificación y tamaño). Se activa al elegir la carpeta; desactivado: usa Obtener de 3ds Max."},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La simetría aún no se aplica en el modo Polígono (operaciones y movimientos con el gizmo)"},
 };
 
 } // namespace

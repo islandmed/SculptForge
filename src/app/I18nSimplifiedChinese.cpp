@@ -6766,6 +6766,7 @@ constexpr Entry kSimplifiedChinese[] = {
      "选择 SculptForge 与 3ds Max 交换网格的文件夹（在 3ds Max 的 SculptForge 脚本中选择同一个文件夹）。SculptForge 仅在此处读写：发送或获取时，以及在开启“自动获取”时 3ds Max 发送内容时。"},
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "3ds Max 一发送即立即加载：SculptForge 每 250 ms 检查一次交换文件夹的清单（仅检查修改时间和大小）。选择文件夹后即开启；关闭时请使用“从 3ds Max 获取”。"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "对称暂不适用于多边形模式（操作和 Gizmo 移动）"},
 };
 
 } // namespace

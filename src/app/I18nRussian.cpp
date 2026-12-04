@@ -7979,6 +7979,7 @@ constexpr Entry kRussian[] = {
      "Выберите папку, через которую SculptForge и 3ds Max обмениваются мешами (укажите ту же папку в скрипте SculptForge для 3ds Max). SculptForge читает и записывает только в ней: при отправке или получении, а также когда 3ds Max отправляет данные при включённом параметре «Получать автоматически»."},
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Загружает данные из 3ds Max сразу после поступления: SculptForge проверяет манифест папки обмена каждые 250 ms (только время изменения и размер). Включается после выбора папки; если отключено, используйте «Получить из 3ds Max»."},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Симметрия пока не работает в режиме полигонов (операции и перемещения гизмо)"},
 };
 
 } // namespace

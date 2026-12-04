@@ -7980,6 +7980,7 @@ constexpr Entry kJapanese[] = {
      "SculptForge と 3ds Max がメッシュを交換するフォルダを選択します（3ds Max の SculptForge スクリプトでも同じフォルダを選択してください）。SculptForge が読み書きするのはこのフォルダのみです（送受信時、および「自動取得」がオンの状態で 3ds Max が送信したとき）。"},
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "3ds Max から送信されたらすぐに読み込みます。SculptForge は 250 ms ごとに交換フォルダのマニフェストを確認します（更新日時とサイズのみ）。フォルダを選択するとオンになります。オフのときは「3ds Max から取得」を使用してください。"},
+    {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "対称はまだポリゴンモードでは適用されません（操作とギズモでの移動）"},
 };
 
 } // namespace
