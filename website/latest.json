@@ -1,19 +1,19 @@
 {
-  "version": "0.15.4",
+  "version": "0.15.5",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Holes > Fix closes far more holes on scans and generated models",
-    "Voxel Remesh seals torn and scanned models",
-    "Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)",
-    "Brush Lab Scrape and Fill recipes follow Invert",
-    "TRELLIS.2 asks for a Hugging Face PRO token instead of switching models"
+    "A two-way 3ds Max bridge (requested by a member)",
+    "Voxel Remesh is smooth on scans with flipped faces",
+    "Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)",
+    "Mask with View falloff and Back faces skips covered surface",
+    "Brush Lab never overwrites your brush"
   ],
   "support": {
     "founding": {
       "taken": 22,
       "limit": 100
     },
-    "member_requests_this_release": 1
+    "member_requests_this_release": 3
   }
 }
