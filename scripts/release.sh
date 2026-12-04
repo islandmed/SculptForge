@@ -1583,7 +1583,8 @@ winget_clone() {
 winget_replace() {
     local d="$WINGET_DIR/fork" want="New package: SculptForge.SculptForge version $V" old
     winget_clone || return 1
-    gitp -C "$d" fetch -q --depth 1 origin "$WINGET_BRANCH" && git -C "$d" checkout -q -f -B "$WINGET_BRANCH" FETCH_HEAD ||
+    gitp -C "$d" fetch -q --depth 1 origin "+refs/heads/$WINGET_BRANCH:refs/remotes/origin/$WINGET_BRANCH" &&
+        git -C "$d" checkout -q -f -B "$WINGET_BRANCH" "refs/remotes/origin/$WINGET_BRANCH" ||
         { WINGET_WHY="can't fetch $WINGET_BRANCH from the fork"; return 1; }
     old=$(cd "$d/$WINGET_PATH" 2>/dev/null && ls | paste -sd, -) || old=
     if [ "$old" = "$V" ] && diff -rq "$1" "$d/$WINGET_PATH/$V" >/dev/null; then
@@ -1610,10 +1611,14 @@ winget_new_pr() {
     if [ -n "$n" ]; then WINGET_STATE_TEXT="winget-pkgs#$n is the PR for $V"; return 0; fi
     winget_clone || return 1
     # branch from the FORK's master after syncing it, never from upstream: a push from upstream's tip would carry its
-    # third-party commits and the global push guard scans those as ours. Depth 2 keeps HEAD~1 present for the guard.
+    # third-party commits and the global push guard scans those as ours. The fetch writes refs/remotes/origin/master
+    # itself (the clone's refspec may track only one branch, and a stale tracking ref makes every commit master gained
+    # since look new, with the shallow boundary's parent looking like a whole-tree add): the push range is then our
+    # commit alone. Depth 2 keeps HEAD~1 present for the guard.
     gh repo sync "$AUTHOR_NAME/winget-pkgs" -b master >/dev/null 2>&1 ||
         { WINGET_WHY="gh repo sync $AUTHOR_NAME/winget-pkgs -b master failed (the fork diverged?)"; return 1; }
-    gitp -C "$d" fetch -q --depth 2 --filter=blob:none origin master && git -C "$d" checkout -q -f -B "$b" FETCH_HEAD ||
+    gitp -C "$d" fetch -q --depth 2 --filter=blob:none origin +refs/heads/master:refs/remotes/origin/master &&
+        git -C "$d" checkout -q -f -B "$b" refs/remotes/origin/master ||
         { WINGET_WHY="can't fetch master of the fork $AUTHOR_NAME/winget-pkgs"; return 1; }
     if ! git -C "$d" ls-remote --exit-code origin "refs/heads/$b" >/dev/null 2>&1; then
         (cd "$d" && mkdir -p "$WINGET_PATH/$V" && cp "$1"/*.yaml "$WINGET_PATH/$V/" && git add "$WINGET_PATH" &&

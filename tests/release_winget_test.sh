@@ -107,8 +107,26 @@ while read -r old new ref; do
 done
 SH
 chmod +x "$S/fork.git/hooks/pre-receive"
+# A second stand-in, client side like the real guard: a pre-push hook (installed into the clone by a template dir) scans
+# `git log -p` of what the push adds beyond the remote-tracking refs for a word planted in an older third-party commit.
+# The clone tracks only the first PR's branch (as the real one does), so a stale origin/master or a shallow boundary
+# parent would put that commit in the range.
+mkdir -p "$S/tpl/hooks"
+cat > "$S/tpl/hooks/pre-push" <<'SH'
+#!/bin/bash
+while read -r lref lsha rref rsha; do
+    [ "$lsha" = 0000000000000000000000000000000000000000 ] && continue
+    if git log -p "$lsha" --not --remotes | grep -q PLANTEDWORD; then
+        echo "stand-in pre-push guard: PLANTEDWORD in the pushed range of $rref" >&2; exit 1
+    fi
+done
+SH
+chmod +x "$S/tpl/hooks/pre-push"
+rm -rf "$S/wg/fork"; GIT_TEMPLATE_DIR=$S/tpl winget_clone
+git -C "$S/wg/fork" config remote.origin.fetch '+refs/heads/sculptforge-0.9.2:refs/remotes/origin/sculptforge-0.9.2'
 git clone -q "$S/up.git" "$S/uplag" 2>/dev/null
 for i in 1 2; do mkdir -p "$S/uplag/manifests/t/Third$i"; echo $i > "$S/uplag/manifests/t/Third$i/a.yaml"
+    [ $i = 1 ] && echo PLANTEDWORD >> "$S/uplag/manifests/t/Third$i/a.yaml"
     (cd "$S/uplag" && git add -A && $G commit -q -m "third party $i"); done
 git -C "$S/uplag" push -q origin HEAD:master; rm -rf "$S/uplag"
 setv 9.9.10; setpr MERGED "New package: SculptForge.SculptForge version 9.9.9"; : > "$GH_LOG"
