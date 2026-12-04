@@ -22,6 +22,10 @@ std::string handleMcpMessage(const CommandRegistry& registry, Document& doc, con
 // Every command as an MCP tool definition (name, description, inputSchema), as tools/list sends them.
 Json mcpToolList(const CommandRegistry& registry);
 
+// The same tools as `sculptforge-cli --schema` prints: mcpToolList() with each inputSchema as `input_schema` (what the
+// LLM APIs take) and no outputSchema. One tool table for both, so the two can't drift.
+std::string mcpSchemaJson(const CommandRegistry& registry);
+
 // One registry command through the studio policy and the audit log, exactly as if the agent called it alone (tools/call,
 // and each command of a batch, cli/McpBatch.h). `arguments` is the call's JSON arguments object.
 CommandResult callRegistryTool(const CommandRegistry& registry, Document& doc, const std::string& name, const Json& arguments,

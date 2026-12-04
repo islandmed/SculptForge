@@ -286,6 +286,19 @@ std::string handleMcpMessage(const CommandRegistry& registry, Document& doc, con
 
 Json mcpToolList(const CommandRegistry& registry) { return toolList(registry)["tools"]; }
 
+std::string mcpSchemaJson(const CommandRegistry& registry) {
+    const Json list = mcpToolList(registry); // (named: items() must not outlive its Json)
+    Json out = Json::array();
+    for (const Json& t : list.items()) {
+        Json tool = Json::object();
+        tool.set("name", t["name"]);
+        tool.set("description", t["description"]);
+        tool.set("input_schema", t["inputSchema"]);
+        out.push(tool);
+    }
+    return out.dump();
+}
+
 namespace {
 
 // One request waiting for, or running on, the worker.
