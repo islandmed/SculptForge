@@ -5,6 +5,21 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.5
+
+```features
+date: 2026-12-04
+tagline: A two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community.
+highlight: A two-way 3ds Max bridge (requested by a member)
+highlight: Voxel Remesh is smooth on scans with flipped faces
+highlight: Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)
+highlight: Mask with View falloff and Back faces skips covered surface
+highlight: Brush Lab never overwrites your brush
+title: 3ds Max bridge
+line: File > 3ds Max sends your sculpt back into the same 3ds Max objects; transform, material and modifiers stay.
+action: guide:max.md
+```
+
 ## Version 0.15.4
 
 ```features
