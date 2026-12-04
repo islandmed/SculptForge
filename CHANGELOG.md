@@ -6,6 +6,46 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-04
+
+### Added
+- **3ds Max bridge**: `integrations/max/sculptforge_max.py` (one Python file, pymxs, 3ds Max 2022 or newer: a
+  SculptForge menu and macros to send the selected meshes, get what SculptForge sends back, and watch for it) and
+  **File > 3ds Max** (Send to 3ds Max, Get from 3ds Max, Get automatically, Exchange folder...). The Maya bridge's
+  folder design: one folder chosen in both apps, OBJ files with quads and UVs and a strictly checked manifest, no
+  ports, nothing in the folder is run, off until a folder is chosen. Each object replaces the mesh of the Max node of
+  the same name (transform, parent, material and modifiers stay; the whole Get is one undo step), new objects become
+  Editable Polys; 3ds Max's Z-up is turned to Y-up and back. Commands `max_send` / `max_receive`. The folder protocol
+  is now shared with the Maya bridge (`io/FolderBridge`), unchanged for Maya. Guide: Working with 3ds Max.
+
+### Changed
+- In the SculptForge input style, the first **Ctrl**+drag on the background that zooms (nothing masked) shows a note
+  that **Rectangle Mask** or the Classic sculpting keys draw a mask rectangle.
+- **Polygon mode and symmetry**: Polygon's operations and gizmo moves of a selection don't read symmetry, so the
+  top-bar X / Y / Z, R and Local toggles used to do nothing there without saying so. They are now greyed out in
+  Polygon mode, with the tooltip "Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", and work
+  again when you leave it (their on / off state is kept). The guide's Polygon page says so. Reported by rand_gogh.
+- Voxel Remesh and Quick Remesh help and the guide no longer say they always seal an open Part: gaps under about a
+  voxel close, wider gaps stay open, so run **Fill Holes** (or **Solidify** for a flat shell) first.
+
+### Fixed
+- Brush Lab with **Refine the selected brush** ticked could overwrite the selected brush (a Scraper) when the reply
+  used its name, losing the original. The reply is now stored as "NAME (refined)" (a number for any other taken name)
+  and the original stays; the MCP brush_ai command does the same.
+- The Mask brush and the sculpt brushes with **View falloff** and **Back faces** both on took every vertex in the
+  brush's cylinder through the model, including surface hidden behind it; they now skip what other surface covers
+  along the view, the **Visible surface only** test. View falloff alone still reaches through.
+- **Quad Remesh with symmetry no longer leaves a chain of poles along the mirror seam.** On a quad sphere the seam
+  kept a row of valence-3/5 vertices (140 poles at 5k quads where the sphere needs 8), and a real model's centreline
+  showed pinched quads. Thanks @SonicBlue555.
+- Opening a tray section below an open one (Parts, then Garments or Geometry) no longer scrolls the tray past the
+  section you clicked. Its header stays where you clicked it, or at the top of the tray when the closed section above
+  was longer than the scroll. Shift+click is unchanged.
+- **Voxel Remesh of a scan with flipped faces**: where a scanned or generated model has patches of faces turned inside
+  out (common on torn scans), the remesh came out in square stair steps over those patches instead of following the
+  surface, worse at higher Resolutions. The remesh now reads those faces the right way round, so the whole surface
+  comes out smooth. Reported by Fenix.
+
 ## [0.15.4] - 2026-12-03
 
 ### Changed

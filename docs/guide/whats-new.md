@@ -15,10 +15,22 @@ highlight: Voxel Remesh is smooth on scans with flipped faces
 highlight: Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)
 highlight: Mask with View falloff and Back faces skips covered surface
 highlight: Brush Lab never overwrites your brush
+highlight: A two-way 3ds Max bridge (requested by a member) (requested by a member)
 title: 3ds Max bridge
 line: File > 3ds Max sends your sculpt back into the same 3ds Max objects; transform, material and modifiers stay.
 action: guide:max.md
 ```
+
+- **3ds Max bridge**: sculpt your 3ds Max meshes in SculptForge and send them back into the same objects. Choose
+  **File > 3ds Max > Exchange folder...** (and the same folder in the SculptForge script in 3ds Max), send from Max,
+  sculpt, then **File > 3ds Max > Send to 3ds Max**. Requested by a member. *Requested by a member*
+- **Brush Lab never overwrites your brush**: a refine that comes back under the same name is saved as "NAME
+  (refined)", and a new brush with a taken name gets a number. *Requested by a member*
+- **Mask brush with View falloff**: with **Back faces** ticked, a mask stroke no longer reaches the surface the model
+  covers (the chest under the chin from the top view). **Ctrl**+drag on the background says it zooms while nothing is
+  masked.
+- **Polygon mode**: the symmetry toggles (X, Y, Z, R, Local) are greyed out while Polygon mode is on, and their
+  tooltip says why: polygon operations and moves with the gizmo don't mirror yet.
 
 ## Version 0.15.4
 
