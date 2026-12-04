@@ -72,7 +72,7 @@ multiplies the triangle count by four and rounds off the shape slightly.
 
 ## Voxel remesh
 
-**Tool > Remesh > Voxel Remesh** rebuilds the active Part as an even, watertight surface.
+**Tool > Remesh > Voxel Remesh** rebuilds the active Part as an even surface. An open Part is sealed where its gaps are under about a voxel; wider gaps stay open, so run **Tool > Geometry > Fill Holes** first (or **Solidify** under **Tool > Parts** for a flat, single-sided shell).
 Use it to:
 
 - fuse overlapping pieces into one surface (append a sphere, overlap it, merge, remesh);
@@ -159,7 +159,7 @@ To remesh several Parts into one, first combine them with **Merge visible...** o
 ### Quick Remesh
 
 Remesh as you sculpt, without going to the palette (#121). On by default in the SculptForge layout; in the Classic layout tick
-**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). Then:
+**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). It is a Voxel Remesh at the palette's Resolution, so an open Part is sealed only where its gaps are under about a voxel; run **Fill Holes** first for wider ones. Then:
 
 - press <kbd>Shift</kbd>+<kbd>R</kbd>, or
 - hold <kbd>N</kbd> and click or drag on the background (anywhere off the model).

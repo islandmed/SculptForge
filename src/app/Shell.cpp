@@ -883,7 +883,7 @@ void App::registerShellActions() {
     add({"file.quit", "Quit", ICON_LC_LOG_OUT, "Close SculptForge (asks to save changes first).", "File", "Ctrl+Q", "",
          [this] { requestQuit(); }, nullptr, nullptr});
     add({"geometry.remesh", "Voxel Remesh", nullptr,
-         "Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
+         "Rebuild as an even surface: merges parts, fixes scans and generated models. Gaps under about a voxel close; wider gaps stay open, so run Fill Holes first (Solidify for a flat shell).",
          "Tool > Remesh", "", "remesh",
          [this] { startVoxelRemesh(); }, nullptr, [this] { return !voxelRemesh_; }});
     // Quick Remesh (#121): Shift+R, and N held while clicking or dragging on the background (quickRemeshDragDown).
