@@ -501,7 +501,7 @@ asyncio.run(main())
 ```
 
 For plain function calling with any model API, `sculptforge-cli --schema` prints every tool as JSON
-(`name`, `description`, `input_schema`: the Claude API takes it as it is). APIs limit how many tools one request
+(`name`, `description`, `input_schema`: the Claude API takes it as it is), the same tools as the MCP server lists. APIs limit how many tools one request
 may carry, so pick the ones the job needs. This helper turns them into function definitions and runs each call in
 one SculptForge session (through `--mcp`, so the scene is kept between calls):
 

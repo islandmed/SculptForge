@@ -394,6 +394,28 @@ TEST(ai_link_attach_end_to_end) {
 }
 #endif
 
+TEST(mcp_schema_cli_matches_tools_list) {
+    // `sculptforge-cli --schema` is built from the tools/list table (gh: viewport_image and view_closeup were missing).
+    CommandRegistry registry;
+    const Json list = mcpToolList(registry);
+    Json schema;
+    std::string error;
+    CHECK(Json::parse(mcpSchemaJson(registry), schema, error));
+    CHECK(schema.items().size() == list.items().size());
+    std::set<std::string> names;
+    for (size_t i = 0; i < list.items().size() && i < schema.items().size(); ++i) {
+        const Json &a = list.items()[i], &b = schema.items()[i];
+        names.insert(b["name"].asString());
+        CHECK(a["name"].asString() == b["name"].asString());
+        CHECK(a["description"].asString() == b["description"].asString());
+        CHECK(a["inputSchema"].dump() == b["input_schema"].dump()); // same parameters, same required list
+        CHECK(!b.has("outputSchema"));
+    }
+    for (const char* want : {"viewport_image", "view_closeup", "batch", "mesh_info"}) CHECK(names.count(want) == 1);
+    for (const std::string& n : names) CHECK(n.rfind("plugin_", 0) != 0); // hidden from agents everywhere
+    for (const char* hidden : {"pack_install", "pack_remove", "pack_enable", "pack_disable"}) CHECK(names.count(hidden) == 0);
+}
+
 TEST(mcp_headless_list_keeps_history_tools) {
     // Only the live list drops them (mcp_attach above): the headless server still offers batch and checkpoints.
     CommandRegistry registry;
