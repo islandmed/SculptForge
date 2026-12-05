@@ -36,6 +36,12 @@ struct BooleanPreviewResult {
     // rim[i]: the result vertex; its neighbours rimNb[rimStart[i] .. rimStart[i+1]); the places all of them had at the run.
     std::vector<uint32_t> rim, rimStart, rimNb;
     std::vector<glm::vec3> rimP0, rimNbP0;
+    // The rest of the cut's surface (walls, floor) takes part of its nearest rim vertex's move, less the farther it is
+    // along the surface (to nothing at the farthest of its piece), else the walls shear into streaks between the moved
+    // rim and the still floor. wall[i]: result vertex, wallRim[i]: its rim index, wallWeight[i]: 1 .. 0.
+    std::vector<uint32_t> wall, wallRim;
+    std::vector<float> wallWeight;
+    std::vector<glm::vec3> wallP0;
 };
 
 struct BooleanPreviewState {

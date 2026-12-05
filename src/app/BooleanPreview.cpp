@@ -20,6 +20,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
+#include <queue>
 
 namespace sf {
 
@@ -108,6 +110,77 @@ void rimMap(BooleanPreviewResult& r, const std::vector<uint32_t>& baseTo) {
         r.rimNbP0.push_back(out.positions[edges[i].second]);
     }
     r.rimStart.push_back(uint32_t(r.rimNb.size()));
+    if (r.rim.empty()) return;
+
+    // The walls: the unmapped vertices reached from the rim over edges between unmapped vertices, by distance along them.
+    const uint32_t n = uint32_t(out.positions.size()), kNone = BooleanPreviewResult::kNoVertex;
+    std::vector<uint32_t> rimOf(n, kNone);
+    for (uint32_t i = 0; i < uint32_t(r.rim.size()); ++i) rimOf[r.rim[i]] = i;
+    std::vector<std::pair<uint32_t, uint32_t>> links; // both directions, between unmapped vertices
+    for (const glm::uvec3& t : out.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            if (!mapped[a] && !mapped[b] && a != b) {
+                links.emplace_back(a, b);
+                links.emplace_back(b, a);
+            }
+        }
+    std::sort(links.begin(), links.end());
+    links.erase(std::unique(links.begin(), links.end()), links.end());
+    std::vector<uint32_t> first(n + 1, 0);
+    for (const auto& l : links) ++first[l.first + 1];
+    for (uint32_t v = 0; v < n; ++v) first[v + 1] += first[v];
+    std::vector<float> dist(n, std::numeric_limits<float>::max());
+    std::vector<uint32_t> src(n, kNone), piece(n, kNone); // (piece: a flood over the same links)
+    using Item = std::pair<float, uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> todo;
+    for (uint32_t i = 0; i < uint32_t(r.rim.size()); ++i) {
+        dist[r.rim[i]] = 0.0f;
+        src[r.rim[i]] = i;
+        todo.emplace(0.0f, r.rim[i]);
+    }
+    while (!todo.empty()) {
+        const auto [d, v] = todo.top();
+        todo.pop();
+        if (d > dist[v]) continue;
+        for (uint32_t k = first[v]; k < first[v + 1]; ++k) {
+            const uint32_t w = links[k].second;
+            const float nd = d + glm::length(out.positions[w] - out.positions[v]);
+            if (nd < dist[w]) {
+                dist[w] = nd;
+                src[w] = src[v];
+                todo.emplace(nd, w);
+            }
+        }
+    }
+    std::vector<float> reach; // the farthest vertex of each piece
+    std::vector<uint32_t> stack;
+    for (uint32_t s = 0; s < n; ++s) {
+        if (src[s] == kNone || piece[s] != kNone) continue;
+        const uint32_t id = uint32_t(reach.size());
+        reach.push_back(0.0f);
+        piece[s] = id;
+        stack.push_back(s);
+        while (!stack.empty()) {
+            const uint32_t v = stack.back();
+            stack.pop_back();
+            reach[id] = std::max(reach[id], dist[v]);
+            for (uint32_t k = first[v]; k < first[v + 1]; ++k)
+                if (piece[links[k].second] == kNone) {
+                    piece[links[k].second] = id;
+                    stack.push_back(links[k].second);
+                }
+        }
+    }
+    for (uint32_t v = 0; v < n; ++v) {
+        if (src[v] == kNone || rimOf[v] != kNone || reach[piece[v]] <= 0.0f) continue;
+        const float w = 1.0f - dist[v] / reach[piece[v]];
+        if (w <= 0.0f) continue;
+        r.wall.push_back(v);
+        r.wallRim.push_back(src[v]);
+        r.wallWeight.push_back(w);
+        r.wallP0.push_back(out.positions[v]);
+    }
 }
 
 // Copies the base vertices a stroke moved (its dirty marks: the base isn't uploaded while the result stands in for it,
@@ -140,14 +213,22 @@ void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transf
             out.markDirty(o);
         }
     }
-    // The rim follows the mean move of its neighbours (a pass costs the rim, not the base).
+    // The rim follows the mean move of its neighbours, the walls part of its (a pass costs those, not the base).
+    std::vector<glm::vec3> move(r.rim.size());
     for (size_t i = 0; i < r.rim.size(); ++i) {
         glm::vec3 d(0.0f);
         for (uint32_t k = r.rimStart[i]; k < r.rimStart[i + 1]; ++k) d += out.positions[r.rimNb[k]] - r.rimNbP0[k];
-        const glm::vec3 p = r.rimP0[i] + d / float(r.rimStart[i + 1] - r.rimStart[i]);
+        move[i] = d / float(r.rimStart[i + 1] - r.rimStart[i]);
+        const glm::vec3 p = r.rimP0[i] + move[i];
         if (out.positions[r.rim[i]] == p) continue;
         out.positions[r.rim[i]] = p;
         out.markDirty(r.rim[i]);
+    }
+    for (size_t i = 0; i < r.wall.size(); ++i) {
+        const glm::vec3 p = r.wallP0[i] + move[r.wallRim[i]] * r.wallWeight[i];
+        if (out.positions[r.wall[i]] == p) continue;
+        out.positions[r.wall[i]] = p;
+        out.markDirty(r.wall[i]);
     }
 }
 
