@@ -35,6 +35,16 @@ struct Patch {
     std::vector<std::array<uint32_t, 3>> tris;
     size_t fixed = 0;
     std::vector<std::vector<dvec3>> ring;
+    // Loop vertices the Part already joins by an edge (across a thin neck of the hole): a patch edge there would make an edge of
+    // four triangles. `id` holds the loop vertices' Part indices.
+    std::vector<uint32_t> id;
+    const std::unordered_set<uint64_t>* joined = nullptr;
+    bool blocked(uint32_t a, uint32_t b) const {
+        if (!joined || a >= fixed || b >= fixed) return false;
+        const size_t d = a > b ? a - b : b - a;
+        if (d == 1 || d == fixed - 1) return false; // the loop's own edge
+        return joined->count(undirected(id[a], id[b])) != 0;
+    }
 };
 
 // Ear clipping in the plane of the loop, wound like `normal`. False when some step finds no ear (the loop folds
@@ -62,6 +72,7 @@ bool earClip(Patch& patch, const dvec3& normal) {
             const uint32_t a = poly[(i + m - 1) % m], b = poly[i], c = poly[(i + 1) % m];
             const double area = orient(a, b, c);
             if (area <= 1e-14 * (glm::dot(q[c] - q[a], q[c] - q[a]) + 1e-30)) continue; // reflex or flat
+            if (m > 3 && patch.blocked(a, c)) continue; // (a, c) is an edge of the Part already
             bool empty = true;
             for (size_t j = 0; j < m && empty; ++j) {
                 const uint32_t v = poly[j];
@@ -180,7 +191,7 @@ void flipPass(Patch& patch) {
         const int k2 = cornerOf(T2, b);
         if (k2 < 0 || T2[(k2 + 1) % 3] != a) continue;
         const uint32_t d = T2[(k2 + 2) % 3];
-        if (c == d || edges.count(undirected(c, d))) continue;
+        if (c == d || edges.count(undirected(c, d)) || patch.blocked(c, d)) continue;
         if (angle(c, a, b) + angle(d, b, a) <= 3.14159265358979 + 1e-9) continue;
         const dvec3 nOld = glm::cross(patch.p[b] - patch.p[a], patch.p[c] - patch.p[a]) +
                            glm::cross(patch.p[a] - patch.p[b], patch.p[d] - patch.p[b]);
@@ -339,26 +350,63 @@ void buildPatch(Patch& patch, bool refine) {
 
 } // namespace
 
-std::vector<std::vector<uint32_t>> boundaryLoops(const Mesh& mesh) {
-    std::unordered_map<uint64_t, uint32_t> count;
-    count.reserve(mesh.triangleCount() * 3);
+std::vector<std::vector<uint32_t>> boundaryLoops(const Mesh& mesh, BoundaryInfo* info) {
+    // An open edge is an edge of exactly one triangle, whichever way that triangle is wound: a Part with triangles turned
+    // the other way here and there (a shell made from an image) must not lose its holes to them (0.15.5: "no holes").
+    struct Use {
+        uint32_t n = 0, from = 0, to = 0; // triangles on the edge; the first one's direction
+    };
+    std::unordered_map<uint64_t, Use> uses;
+    uses.reserve(mesh.triangleCount() * 3 / 2 + 16);
     for (const glm::uvec3& t : mesh.triangles)
-        for (int k = 0; k < 3; ++k) count[directed(t[k], t[(k + 1) % 3])] += 1;
-    std::unordered_map<uint32_t, std::vector<uint32_t>> out; // a -> b for every open edge a -> b
-    for (const auto& [key, c] : count) {
-        const uint32_t a = uint32_t(key >> 32), b = uint32_t(key);
-        if (c == 1 && a != b && !count.count(directed(b, a))) out[a].push_back(b);
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            if (a == b) continue;
+            Use& u = uses[undirected(a, b)];
+            if (u.n++ == 0) u.from = a, u.to = b;
+        }
+    struct Step {
+        uint32_t to;
+        bool along; // the edge's triangle runs from this vertex to `to`
+    };
+    std::unordered_map<uint32_t, std::vector<Step>> out;
+    size_t openEdges = 0, nonManifold = 0;
+    for (const auto& [key, u] : uses) {
+        if (u.n > 2) ++nonManifold;
+        if (u.n != 1) continue;
+        out[u.from].push_back({u.to, true});
+        out[u.to].push_back({u.from, false});
+        ++openEdges;
     }
-    for (auto& [a, list] : out) std::sort(list.begin(), list.end()); // (the same loops on every run)
+    for (auto& [a, list] : out)
+        std::sort(list.begin(), list.end(), [](const Step& x, const Step& y) { return x.to < y.to; }); // (the same loops on every run)
     std::vector<uint32_t> starts;
     for (const auto& [a, list] : out) starts.push_back(a);
     std::sort(starts.begin(), starts.end());
+    // Takes an open edge out of vertex `v` (the way the triangles run first, so a consistent Part walks as it always did).
+    auto take = [&](uint32_t v, Step& step) {
+        std::vector<Step>& list = out[v];
+        size_t at = 0;
+        while (at < list.size() && !list[at].along) ++at;
+        if (at == list.size()) at = 0;
+        step = list[at];
+        list.erase(list.begin() + std::ptrdiff_t(at));
+        std::vector<Step>& back = out[step.to];
+        for (size_t i = 0; i < back.size(); ++i)
+            if (back[i].to == v) {
+                back.erase(back.begin() + std::ptrdiff_t(i));
+                break;
+            }
+    };
     std::vector<std::vector<uint32_t>> loops;
+    size_t looped = 0;
     for (uint32_t start : starts) {
         while (!out[start].empty()) {
             std::vector<uint32_t> loop{start};
-            uint32_t cur = out[start].front();
-            out[start].erase(out[start].begin());
+            Step step{};
+            take(start, step);
+            int votes = step.along ? 1 : -1; // how many of the loop's edges the walk follows the triangles along
+            uint32_t cur = step.to;
             bool closed = false;
             while (true) {
                 if (cur == start) {
@@ -366,14 +414,35 @@ std::vector<std::vector<uint32_t>> boundaryLoops(const Mesh& mesh) {
                     break;
                 }
                 loop.push_back(cur);
-                auto it = out.find(cur);
-                if (it == out.end() || it->second.empty()) break; // an open chain (non-manifold edges cut it)
-                const uint32_t next = it->second.front();
-                it->second.erase(it->second.begin());
-                cur = next;
+                if (out[cur].empty()) break; // an open chain (a non-manifold edge cut it)
+                take(cur, step);
+                votes += step.along ? 1 : -1;
+                cur = step.to;
             }
-            if (closed && loop.size() >= 3) loops.push_back(std::move(loop));
+            if (!closed) continue;
+            looped += loop.size();
+            // The patch is wound against the triangles around it: walk the loop the way most of them run.
+            if (votes < 0) std::reverse(loop.begin() + 1, loop.end());
+            // Two holes pinched together at a point make one walk through it twice: cut it there, so every loop is simple.
+            std::vector<uint32_t> stack;
+            std::unordered_map<uint32_t, size_t> at;
+            for (uint32_t v : loop) {
+                if (auto it = at.find(v); it != at.end()) {
+                    std::vector<uint32_t> inner(stack.begin() + std::ptrdiff_t(it->second), stack.end());
+                    for (size_t i = it->second + 1; i < stack.size(); ++i) at.erase(stack[i]);
+                    stack.resize(it->second + 1);
+                    if (inner.size() >= 3) loops.push_back(std::move(inner));
+                    continue;
+                }
+                at[v] = stack.size();
+                stack.push_back(v);
+            }
+            if (stack.size() >= 3) loops.push_back(std::move(stack));
         }
+    }
+    if (info) {
+        info->openEdges = openEdges > looped ? openEdges - looped : 0;
+        info->nonManifoldEdges = nonManifold;
     }
     return loops;
 }
@@ -384,8 +453,11 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
         error = "Fill Holes: the Part is empty";
         return false;
     }
-    const std::vector<std::vector<uint32_t>> loops = boundaryLoops(mesh);
+    BoundaryInfo info;
+    const std::vector<std::vector<uint32_t>> loops = boundaryLoops(mesh, &info);
     stats.holes = loops.size();
+    stats.openEdges = info.openEdges;
+    stats.nonManifoldEdges = info.nonManifoldEdges;
     if (loops.empty()) return true;
     const size_t nv0 = mesh.vertexCount(), nt0 = mesh.triangleCount();
     std::vector<glm::vec3> newPositions;
@@ -408,6 +480,15 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
             r.erase(std::unique(r.begin(), r.end()), r.end());
         }
     }
+    // Pairs of loop vertices the Part joins by an edge.
+    std::unordered_set<uint64_t> joined;
+    {
+        std::unordered_set<uint32_t> onLoop;
+        for (const std::vector<uint32_t>& loop : loops) onLoop.insert(loop.begin(), loop.end());
+        for (const glm::uvec3& t : mesh.triangles)
+            for (int k = 0; k < 3; ++k)
+                if (onLoop.count(t[k]) && onLoop.count(t[(k + 1) % 3])) joined.insert(undirected(t[k], t[(k + 1) % 3]));
+    }
     for (const std::vector<uint32_t>& loop : loops) {
         if (options.maxEdges && loop.size() > options.maxEdges) {
             ++stats.skipped;
@@ -418,6 +499,8 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
         patch.fixed = loop.size();
         std::vector<uint32_t> global(loop.rbegin(), loop.rend());
         for (uint32_t v : global) patch.p.push_back(dvec3(mesh.positions[v]));
+        patch.id = global;
+        patch.joined = &joined;
         if (options.refine)
             for (uint32_t v : global) {
                 patch.ring.emplace_back();
@@ -502,14 +585,24 @@ void registerCloseHolesCommands(CommandRegistry& registry) {
              // Pits in the surface that are triangles wound the wrong way aren't holes: say so (not on a huge mesh: the check costs).
              const std::string pits = doc.mesh.triangleCount() <= 20000000 ? flippedHint(countFlipped(doc.mesh)) : std::string();
              const std::string pitsNote = pits.empty() ? pits : ". " + pits;
-             if (s.holes == 0) return {true, "Fill Holes: the Part has no holes" + pitsNote};
+             // Edges of more than two triangles cut the walk round a hole: say so, never "no holes" for a Part that has open edges.
+             const std::string tangled =
+                 s.nonManifoldEdges == 0 ? std::string()
+                                         : std::to_string(s.nonManifoldEdges) + (s.nonManifoldEdges == 1 ? " edge is" : " edges are") +
+                                               " shared by more than two triangles (Find Problems > Non-manifold edges > Fix loosens them)";
+             if (s.holes == 0) {
+                 if (s.openEdges == 0 && tangled.empty()) return {true, "Fill Holes: the Part has no holes" + pitsNote};
+                 return {true, "Fill Holes: no hole to close; " + (tangled.empty() ? std::to_string(s.openEdges) + " open edges form no loop" : tangled) +
+                                   pitsNote};
+             }
              if (s.filled == 0)
                  return {true, "Fill Holes: " + std::to_string(s.holes) + " hole" + (s.holes == 1 ? "" : "s") +
                                    ", none small enough to close (max_edges)" + pitsNote};
              doc.replaceMeshUndoable(std::move(m), "Fill Holes");
              std::string msg = "Fill Holes: closed " + std::to_string(s.filled) + " hole" + (s.filled == 1 ? "" : "s") +
                                " (+" + std::to_string(s.triangles) + " triangles)";
-             if (s.skipped) msg += ", left " + std::to_string(s.skipped) + " bigger one" + (s.skipped == 1 ? "" : "s");
+             if (s.skipped) msg += ", left " + std::to_string(s.skipped) + " bigger one" + (s.skipped == 1 ? "" : "s") + " (max_edges)";
+             if (s.openEdges) msg += "; " + std::to_string(s.openEdges) + " open edges left, no loop through them" + (tangled.empty() ? "" : ": " + tangled);
              return {true, msg + pitsNote};
          }});
 }

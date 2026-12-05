@@ -171,7 +171,7 @@ Double-click a tile to open it (you are asked about unsaved changes first). In t
 | `save_project path=work/dragon.sfproj` | Save the project (without `path`, to the current project) |
 | `open_project path=work/dragon.sfproj` | Open a project (`open` also recognises `.sfproj`) |
 | `open path=scan.obj` | Open a model, splat capture or project |
-| `new_sphere` / `new_plane resolution=128` | Start a new scene (the sphere is a quad sphere) |
+| `new_sphere` / `new_plane resolution=128` | Start a new scene (`quad=true`: a quad sphere) |
 | `new_starter_mesh name=human-head` | Start from a starter mesh (`levels=0` for the bare base cage) |
 
 Projects saved by `sculptforge-cli` or Python open in the app too. For the file layout, see

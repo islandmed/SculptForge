@@ -42,6 +42,7 @@
 "marks_media_self_test": 0.1,
 "marks_self_test": 0.1,
 "maya_shelf_script": 0.6,
+"max_script": 0.6,
 "mcp_server_json_self_test": 0.0,
 "mcpb_bundle": 3.4,
 "mcpb_self_test": 0.1,

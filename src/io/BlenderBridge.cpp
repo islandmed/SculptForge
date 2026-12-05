@@ -4,6 +4,7 @@
 
 #include "core/BrushLibrary.h"
 #include "core/Json.h"
+#include "io/BlenderMultires.h"
 #include "io/BridgeProtocol.h"
 #include "io/BridgeIO.h"
 #include "io/PlyIO.h"
@@ -219,6 +220,16 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
             error = "Bridge manifest names a bad file: \"" + b.shapes + "\"";
             return false;
         }
+        const Json& mr = o["multires"];
+        if (mr.isObject()) {
+            b.levels = int(mr["levels"].asNumber(0));
+            b.levelsTop = mr["top"].asString();
+            b.levelsPure = mr["pure"].asString();
+            if (b.levels < 0 || b.levels > 16 || (b.levels > 0 && (!plainFileName(b.levelsTop) || !plainFileName(b.levelsPure)))) {
+                error = "Bridge manifest has a bad multires entry for \"" + b.name + "\"";
+                return false;
+            }
+        }
         if (!parseMatrix(o, b.name, b.hasMatrix, b.matrix, error)) return false;
         m.objects.push_back(std::move(b));
     }
@@ -259,6 +270,9 @@ std::string writeBridgeManifest(const BridgeManifest& m) {
         s += i ? ",\n    {" : "\n    {";
         s += "\"name\": " + jsonQuote(o.name) + ", \"file\": " + jsonQuote(o.file);
         if (!o.shapes.empty()) s += ", \"shapes\": " + jsonQuote(o.shapes);
+        if (o.levels > 0)
+            s += ", \"multires\": {\"levels\": " + std::to_string(o.levels) + ", \"top\": " + jsonQuote(o.levelsTop) +
+                 ", \"pure\": " + jsonQuote(o.levelsPure) + "}";
         if (o.hasMatrix) s += ", \"matrix_world\": " + matrixRows(o.matrix);
         s += "}";
     }
@@ -448,6 +462,21 @@ bool blenderReceive(const std::string& root, std::vector<MeshObject>& out, Bridg
             else
                 setLayersFromShapes(obj.mesh, shapes, b.hasMatrix ? glm::dmat3(blenderMatrixToSculptForge(b.matrix)) : glm::dmat3(1.0));
         }
+        if (b.levels > 0) {
+            // Divide levels from a Multires modifier: the Bridge above is its base, these are its top level and the same
+            // without displacement. Without a pairing the object arrives as the base alone.
+            Mesh top, pure;
+            std::string lerr;
+            bool ok = loadBridge(pathUtf8(utf8Path(inbox) / utf8Path(b.levelsTop)), top, lerr) &&
+                      loadBridge(pathUtf8(utf8Path(inbox) / utf8Path(b.levelsPure)), pure, lerr);
+            if (ok && b.hasMatrix) {
+                const glm::dmat4 t = blenderMatrixToSculptForge(b.matrix);
+                for (Mesh* level : {&top, &pure})
+                    for (glm::vec3& p : level->positions) p = glm::vec3(t * glm::dvec4(glm::dvec3(p), 1.0));
+            }
+            if (ok) ok = blenderMultiresToMesh(obj.mesh, top, pure, b.levels, lerr);
+            if (!ok) warnings += "; " + obj.name + ": Multires levels skipped (" + lerr + ")";
+        }
         objects.push_back(std::move(obj));
     }
     size_t triangles = 0;
@@ -495,6 +524,7 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
 #endif
     const std::string prefix = "r" + std::to_string(m.revision) + "_";
     std::vector<std::string> names;
+    std::string notes;
     for (size_t k = 0; k < objects.size(); ++k) {
         // Blender's names for duplicates: Name, Name.001, Name.002...
         const std::string wanted = objects[k].name.empty() ? "Object" : objects[k].name;
@@ -515,7 +545,21 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
         std::string err;
         const Mesh& sent = *objects[k].mesh;
         bool ok;
-        if (sent.layers.empty()) {
+        BlenderMultires multires;
+        std::string why;
+        if (blenderMultiresFromMesh(sent, multires, why)) {
+            // Divide levels: the base is the object, the top level and its smooth twin ride along for the Multires modifier.
+            const std::string stem = prefix + std::string(file, std::strlen(file) - 4);
+            b.levels = multires.levels;
+            b.levelsTop = stem + ".top" + bridgefile::kExt;
+            b.levelsPure = stem + ".pure" + bridgefile::kExt;
+            BridgeWriteOptions oq;
+            oq.quads = true;
+            o.quads = multires.base.hasQuads();
+            ok = saveBridge(pathUtf8(outbox / utf8Path(b.file)), multires.base, name, err, o) &&
+                 saveBridge(pathUtf8(outbox / utf8Path(b.levelsTop)), multires.top, name, err, oq) &&
+                 saveBridge(pathUtf8(outbox / utf8Path(b.levelsPure)), multires.pure, name, err, oq);
+        } else if (sent.layers.empty()) {
             ok = saveBridge(pathUtf8(outbox / utf8Path(b.file)), sent, name, err, o);
         } else {
             // Sculpt layers go as shape keys: the Bridge holds the base shape, the shapes file the offsets.
@@ -531,6 +575,7 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
             message = "Cannot send \"" + name + "\" to Blender: " + err;
             return false;
         }
+        if (!why.empty()) notes += "; " + name + ": Divide levels not sent as Multires (" + why + ")";
         m.objects.push_back(std::move(b));
     }
     if (sendSplats) {
@@ -561,7 +606,7 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
     }
     message = "Sent " + std::to_string(objects.size()) + (objects.size() == 1 ? " object" : " objects") +
               (sendSplats ? " and " + std::to_string(splats->size()) + " Gaussian splats" : std::string()) +
-              " to Blender: press Receive in Blender's SculptForge panel if it doesn't update by itself";
+              " to Blender: press Receive in Blender's SculptForge panel if it doesn't update by itself" + notes;
     if (sentNames) *sentNames = std::move(names);
     if (revision) *revision = m.revision;
     return true;

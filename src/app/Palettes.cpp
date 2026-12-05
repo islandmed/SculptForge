@@ -189,6 +189,14 @@ void drawOptionRow(App& app, std::initializer_list<const char*> ids) {
 // Section object (constructed right after subpalette() says yes) ends the pass.
 bool g_captureNext = false;
 
+// A header click that closes sections above it (one open at a time) shrinks the tray under the clicked header, which would
+// jump up by the closed height while the pixel scroll stays: the next frame scrolls by the difference to keep it under the cursor.
+struct HeaderAnchor {
+    ImGuiID window = 0;
+    std::string id;
+    float y = 0.0f;
+} g_headerAnchor;
+
 } // namespace
 
 namespace tray {
@@ -297,6 +305,11 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
+    if (g_headerAnchor.window == ImGui::GetCurrentWindow()->ID && g_headerAnchor.id == id) { // the frame after the click
+        const float shift = p.y - g_headerAnchor.y;
+        if (std::fabs(shift) > 0.5f) ImGui::SetScrollY(ImGui::GetScrollY() + shift); // (clamped to [0, ScrollMax] next frame)
+        g_headerAnchor = {};
+    }
     bool clicked = ImGui::InvisibleButton((std::string(title) + "##" + id).c_str(), ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
     ui::MyPanelDragSource(id, true, title);
@@ -363,6 +376,8 @@ bool App::subpalette(const char* id, const char* englishTitle) {
             if (uiPrefs_.oneSubpalette && !(SDL_GetModState() & SDL_KMOD_SHIFT)) {
                 // Close the siblings: sub-palettes that share this one's palette prefix ("tool.").
                 const std::string prefix = std::string(id).substr(0, std::string(id).find('.') + 1);
+                if (std::any_of(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }))
+                    g_headerAnchor = {ImGui::GetCurrentWindow()->ID, id, p.y};
                 open.erase(std::remove_if(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }),
                            open.end());
             }
@@ -454,6 +469,10 @@ void App::drawPalette_Brush() {
                 pendingRename_.clear();
             }
         }
+    }
+    if (subpalette("brush.auto_masking", "Auto-masking")) {
+        tray::Section section;
+        drawAutoMaskSection(); // PanelAutoMask.cpp
     }
     if (subpalette("brush.cloth_options", "Cloth")) {
         tray::Section section;
@@ -704,6 +723,9 @@ void App::drawPalette_File() {
     drawExportSizeLine();
     drawExportActiveOnly();
     menuAction(*this, "file.import");
+    if (newerMenuRows() || usdWatch_.active()) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+        menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    }
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
     menuAction(*this, "file.export_glb");
@@ -719,6 +741,7 @@ void App::drawPalette_File() {
     drawBridgeMenu();
     drawBlenderMenu(); // the Blender bridge (PanelBlender.cpp)
     drawMayaMenu(); // the Maya bridge (PanelMaya.cpp)
+    drawMaxMenu(); // the 3ds Max bridge (PanelMax.cpp)
     menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)
     if (uiPrefs_.forgeDeck) menuAction(*this, "file.forge_deck"); // Forge Deck prototype (PanelDeck.cpp): Preferences > Experimental
     ImGui::Separator();
@@ -939,6 +962,7 @@ void App::drawPalette_Render() {
     drawViewsSection();
     drawSplitViewSection(); // View > Split view (SplitView.cpp)
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
+    drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
     actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)

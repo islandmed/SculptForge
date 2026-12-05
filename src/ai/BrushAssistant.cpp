@@ -12,6 +12,7 @@
 #include "core/BrushLibrary.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <chrono>
@@ -305,6 +306,30 @@ ChatMessage composeUserMessage(const std::string& request, const BrushRecipe* cu
     else
         m.text = request;
     return m;
+}
+
+std::string nameForReply(const std::vector<BrushRecipe>& brushes, const std::string& name, const std::string& refinedFrom) {
+    const auto taken = [&](const std::string& n) {
+        for (const BrushRecipe& b : brushes)
+            if (b.name == n) return true;
+        return false;
+    };
+    constexpr const char* kRefined = " (refined)";
+    const auto endsRefined = [&](const std::string& n) {
+        const size_t k = std::strlen(kRefined);
+        return n.size() > k && n.compare(n.size() - k, k, kRefined) == 0;
+    };
+    if (!taken(name)) return name;
+    if (!refinedFrom.empty() && name == refinedFrom && endsRefined(name)) return name; // (our own copy: updated in place)
+    std::string base = name;
+    if (!refinedFrom.empty() && name == refinedFrom) {
+        base += kRefined;
+        if (!taken(base) || endsRefined(base)) return base;
+    }
+    for (int i = 2;; ++i) {
+        std::string n = base + " (" + std::to_string(i) + ")";
+        if (!taken(n)) return n;
+    }
 }
 
 std::string requestUrl(const AiSettings& s) { return s.endpoint; }

@@ -91,6 +91,11 @@ Turn on **Front faces only** (under the shape buttons, shown for Lasso Mask, Rec
 faces you: the far side of the model and folds turned away from you are left as they are. It follows the mirror
 image too when symmetry is on.
 
+The shapes also follow what you ticked for the brush: with **Back faces** or **View angle** on under Sculpt > Brush >
+Auto-masking, they hold back the surface turned away from you the way a stroke does, and with **Visible surface only** on
+(Sculpt > Brush) they skip what another part of the model covers. With all three off, a shape masks straight through the
+model.
+
 The cursor turns into a small cross while <kbd>Ctrl</kbd> is held, since the brush size doesn't matter for a
 selection.
 
@@ -102,7 +107,7 @@ With <kbd>Ctrl</kbd> held, clicks and drags on the empty background act on the w
 |---|---|
 | <kbd>Ctrl</kbd> + click the background | Invert the mask |
 | <kbd>Ctrl</kbd> + drag on the background | Draw a mask rectangle (Mask Pen; Lasso Mask draws a lasso): what it covers is masked, mirrored by the symmetry. A shape that covers none of the model clears the mask. |
-| <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)) |
+| <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys, or with **Rectangle Mask** picked (hold <kbd>Ctrl</kbd> for the picker), it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)). The first time a drag zooms, a note says so |
 
 On the model, a <kbd>Ctrl</kbd> + click that doesn't drag works on the mask's edges, whichever
 mask shape is picked:

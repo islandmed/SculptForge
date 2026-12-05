@@ -522,6 +522,8 @@ struct MicroUndo::Pack {
 // --- Undoable document operations ---
 bool microDivideUndoable(Document& doc, int level, std::string& message);
 bool microDeleteUndoable(Document& doc, std::string& message);
+// An undo step holding every grid tile (whole-surface edits: micro_noise, noise_apply).
+std::unique_ptr<MicroUndo> microCaptureAll(const Mesh& m);
 
 // micro_divide, micro_delete, micro_info, micro_bake, micro_export_displacement, micro_noise.
 void registerMicroCommands(CommandRegistry& registry);

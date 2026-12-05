@@ -1589,12 +1589,12 @@ bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3&
                 const float l = glm::dot(d, d);
                 if (l >= splitLen2_ && l > len2(u, end) * 1.0001f) return false;
             }
-    // No fan: the merged vertex's triangles (both ends' less the shared ones) stay within kMaxValence, unless an end was past it
+    // No fan: the merged vertex's triangles (both ends' less the shared ones) stay within kMaxCollapseValence, unless an end was past it
     // already and this does not make it worse (a hub the collapses grew, each one walking the whole fan: seconds a dab, #244).
     if (!guardOff("valence")) {
         const size_t tk = m.vertexTriangles(keep).size(), td = m.vertexTriangles(drop).size();
         const size_t merged = tk + td - size_t(2 * n);
-        if (merged > kMaxValence && merged > std::max(tk, td)) return false;
+        if (merged > kMaxCollapseValence && merged > std::max(tk, td)) return false;
     }
     const float minArea = 1e-4f * target_ * target_;
     for (uint32_t v : {keep, drop})

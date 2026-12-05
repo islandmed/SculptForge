@@ -149,8 +149,9 @@ fi
 # set by hand (no "who: release.sh" line) is never replaced or lifted here. SF_HOLD_MAIN overrides the path (tests).
 HOLD_MAIN=${SF_HOLD_MAIN:-$HOME/Work/.sf/hold-main}
 hold_is_release() { grep -q '^who: release.sh' "$HOLD_MAIN" 2>/dev/null; }
+hold_is_queue() { grep -q '^who: merge-queue.sh staging' "$HOLD_MAIN" 2>/dev/null; } # a landing's CI-window hold: the stage takes it over
 hold_main_set() {
-    if [ -e "$HOLD_MAIN" ] && ! hold_is_release; then
+    if [ -e "$HOLD_MAIN" ] && ! hold_is_release && ! hold_is_queue; then
         echo "   hold-main: already set by hand ($(head -1 "$HOLD_MAIN" 2>/dev/null)); left as it is, lift it yourself after the promote" >&2
         return 0
     fi
@@ -454,7 +455,7 @@ words_ok() {
 # guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
 guide_ok() {
     local out
-    out=$(python3 tools/guide/build_site.py --check --out "$work/guide-check" 2>&1) ||
+    out=$(python3 tools/guide/build_site.py --check --docs-ref WORKTREE --out "$work/guide-check" 2>&1) ||
         die "the guide check fails (CI's guide_site test would): $(grep -v '^wrote ' <<<"$out" | head -5)" "fix docs/guide (what-new tagline: the headline and up to 2 short items, no 'X: verb' colon chains), commit, push main"
     rm -rf "$work/guide-check"
 }
@@ -722,8 +723,12 @@ PY
     # The app's compiled credits (Help > About, the card's fallback count) from the site's live copy, which the
     # onboarding script keeps current between releases (website/members-live.json; no file: left as they are).
     python3 tools/guide/build_site.py --app-credits >/dev/null || die "build_site.py --app-credits failed" "fix website/members-live.json, $(resume bump)"
-    python3 tools/guide/build_site.py >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
+    # The site's guide is the last tag's docs (build_site.py --docs-ref, default); this commit becomes that tag, so it is built from
+    # the worktree, and the errata (ERRATA.txt: guide files published early) are in the tag now, so the list is emptied.
+    [ ! -f docs/guide/ERRATA.txt ] || sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
+    python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
     [ -n "$PRE" ] || card_ok || die "website/index.html has no 'new in $V' card after build_site.py" "$card_fix"
+    [ ! -f docs/guide/ERRATA.txt ] || git add docs/guide/ERRATA.txt
     git add CMakeLists.txt CITATION.cff packaging/rez/package.py packaging/linux/org.sculptforge.SculptForge.metainfo.xml CHANGELOG.md website/index.html docs/guide/whats-new.md
     git add website/founding.json docs/supporters.txt
     [ ! -f README.md ] || git add README.md # build_site.py rewrites its "New in" line (a sparse test checkout has no README)
@@ -874,7 +879,7 @@ step_check() {
     grep -q "^project(SculptForge VERSION ${BASE//./\\.}[ )]" CMakeLists.txt || die "CMakeLists.txt is not at $BASE" "$bump"
     prerelease_is "$PRE" || die "CMakeLists.txt's SCULPTFORGE_PRERELEASE is not \"$PRE\"" "$bump"
     if [ -n "$PRE" ]; then
-        python3 tools/guide/build_site.py >/dev/null
+        python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
         [ -z "$(git status --porcelain -- website/guide website/index.html)" ] ||
             die "website/guide is not rebuilt from docs/guide, or the home page changed (a beta leaves it alone)" "$bump"
         if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then
@@ -890,7 +895,8 @@ step_check() {
     grep -qF "<release version=\"$V\"" packaging/linux/org.sculptforge.SculptForge.metainfo.xml || die "metainfo has no <release version=\"$V\">" "$bump"
     grep -qx "version: $V" CITATION.cff || die "CITATION.cff is not at $V" "$bump"
     grep -qx "version = \"$V\"" packaging/rez/package.py || die "packaging/rez/package.py is not at $V" "$bump"
-    python3 tools/guide/build_site.py >/dev/null
+    ! grep -qv '^[[:space:]]*\(#\|$\)' docs/guide/ERRATA.txt 2>/dev/null || die "docs/guide/ERRATA.txt still lists files (they are in the tag now)" "$bump"
+    python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
     [ -z "$(git status --porcelain -- website/guide)" ] || die "website/guide is not rebuilt from docs/guide" "$bump"
     if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then
         die "$T already tags $(git rev-list -n1 "$T"), not main's $(git rev-parse --short HEAD)" "if that is the release, continue: $(resume release); if not, pick the next version"
@@ -1500,7 +1506,7 @@ scoop_push() {
 # Step winget: the three manifests of packaging/winget at X.Y.Z (tools/release/winget_manifest.py), then to microsoft/winget-pkgs
 # through our fork (a sparse blobless clone under $WINGET_DIR, a normal git push so the global push guard runs; never the
 # contents API). While $WINGET_PR is open, its branch gets one commit that replaces the version directory and the PR is
-# retitled; once it merged, every release is a PR of its own (branch sculptforge-X.Y.Z from upstream master). It never fails
+# retitled; once it merged, every release is a PR of its own (branch sculptforge-X.Y.Z from the synced fork's master). It never fails
 # the release: an error prints "winget: why" + the manual command, and step status lists it. SF_WINGET_DRY=1 renders into
 # $WINGET_DIR/dry/X.Y.Z, diffs against packaging/winget and changes nothing anywhere.
 WINGET_PR=464465
@@ -1508,7 +1514,6 @@ WINGET_PKGS=microsoft/winget-pkgs
 WINGET_DIR=${SF_WINGET_DIR:-$HOME/Work/.sf/winget}
 WINGET_PATH=manifests/s/SculptForge/SculptForge
 WINGET_FORK_URL=${WINGET_FORK_URL:-https://github.com/$AUTHOR_NAME/winget-pkgs.git}
-WINGET_UPSTREAM_URL=${WINGET_UPSTREAM_URL:-https://github.com/$WINGET_PKGS.git}
 WINGET_WHY=
 step_winget() {
     local rc=0 state_file="$WINGET_DIR/status-$V.txt"
@@ -1578,7 +1583,8 @@ winget_clone() {
 winget_replace() {
     local d="$WINGET_DIR/fork" want="New package: SculptForge.SculptForge version $V" old
     winget_clone || return 1
-    gitp -C "$d" fetch -q --depth 1 origin "$WINGET_BRANCH" && git -C "$d" checkout -q -f -B "$WINGET_BRANCH" FETCH_HEAD ||
+    gitp -C "$d" fetch -q --depth 1 origin "+refs/heads/$WINGET_BRANCH:refs/remotes/origin/$WINGET_BRANCH" &&
+        git -C "$d" checkout -q -f -B "$WINGET_BRANCH" "refs/remotes/origin/$WINGET_BRANCH" ||
         { WINGET_WHY="can't fetch $WINGET_BRANCH from the fork"; return 1; }
     old=$(cd "$d/$WINGET_PATH" 2>/dev/null && ls | paste -sd, -) || old=
     if [ "$old" = "$V" ] && diff -rq "$1" "$d/$WINGET_PATH/$V" >/dev/null; then
@@ -1604,9 +1610,16 @@ winget_new_pr() {
         -q ".[] | select(.title == \"$title\") | .number" 2>/dev/null | head -1) || n=
     if [ -n "$n" ]; then WINGET_STATE_TEXT="winget-pkgs#$n is the PR for $V"; return 0; fi
     winget_clone || return 1
-    git -C "$d" remote get-url upstream >/dev/null 2>&1 || git -C "$d" remote add upstream "$WINGET_UPSTREAM_URL"
-    gitp -C "$d" fetch -q --depth 1 --filter=blob:none upstream master && git -C "$d" checkout -q -f -B "$b" FETCH_HEAD ||
-        { WINGET_WHY="can't fetch master of $WINGET_PKGS"; return 1; }
+    # branch from the FORK's master after syncing it, never from upstream: a push from upstream's tip would carry its
+    # third-party commits and the global push guard scans those as ours. The fetch writes refs/remotes/origin/master
+    # itself (the clone's refspec may track only one branch, and a stale tracking ref makes every commit master gained
+    # since look new, with the shallow boundary's parent looking like a whole-tree add): the push range is then our
+    # commit alone. Depth 2 keeps HEAD~1 present for the guard.
+    gh repo sync "$AUTHOR_NAME/winget-pkgs" -b master >/dev/null 2>&1 ||
+        { WINGET_WHY="gh repo sync $AUTHOR_NAME/winget-pkgs -b master failed (the fork diverged?)"; return 1; }
+    gitp -C "$d" fetch -q --depth 2 --filter=blob:none origin +refs/heads/master:refs/remotes/origin/master &&
+        git -C "$d" checkout -q -f -B "$b" refs/remotes/origin/master ||
+        { WINGET_WHY="can't fetch master of the fork $AUTHOR_NAME/winget-pkgs"; return 1; }
     if ! git -C "$d" ls-remote --exit-code origin "refs/heads/$b" >/dev/null 2>&1; then
         (cd "$d" && mkdir -p "$WINGET_PATH/$V" && cp "$1"/*.yaml "$WINGET_PATH/$V/" && git add "$WINGET_PATH" &&
             commit -m "New version: $title" && gitp push -q origin "HEAD:refs/heads/$b") ||

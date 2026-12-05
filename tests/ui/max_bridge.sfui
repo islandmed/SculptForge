@@ -1,0 +1,77 @@
+# The 3ds Max bridge (File > 3ds Max): off until an exchange folder is chosen (here: what the native folder dialog
+# would answer). Then Get automatically is on: what was in the folder waits for Get from 3ds Max, a second send from
+# 3ds Max replaces the Part by name by itself (undoable) and adds the new object, and Send to 3ds Max writes the
+# Parts back. The sends are staged from tests/ui/data/max into a folder in the working directory.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+copy data/max/send1 sf_ui_max/max_to_sculptforge
+
+# The menu: File > 3ds Max, with Ctrl-hover help on its items; off until a folder is chosen.
+click "File##palette.file"
+hover "3ds Max"
+wait 0.2
+expect "Send to 3ds Max##file.send_max"
+expect "Get from 3ds Max##file.receive_max"
+expect "Exchange folder...##file.max_folder"
+expect_text Off: choose an exchange folder first.
+shot menu_off
+hold ctrl
+hover "Send to 3ds Max##file.send_max"
+expect_help "exchange folder"
+hover "Exchange folder...##file.max_folder"
+expect_help "only there"
+hold none
+
+# What File > 3ds Max > Exchange folder's dialog answers: what was already there waits for Get from 3ds Max.
+choose_file max_folder sf_ui_max
+wait 0.3
+expect_status "3ds Max exchange folder:"
+expect_value parts == 1
+hover "3ds Max"
+wait 0.2
+expect_text Folder:
+shot menu_on
+click "Get from 3ds Max##file.receive_max"
+expect_status "Received 1 object from 3ds Max"
+expect_value parts == 1
+expect_text Box1
+expect_value quads > 0
+shot received
+
+# Get automatically: the next send from 3ds Max loads by itself.
+copy data/max/send2 sf_ui_max/max_to_sculptforge
+wait 0.3
+expect_status "Received 2 objects from 3ds Max"
+expect_value parts == 2
+expect_text Box2
+expect_value can_undo == 1
+shot updated
+
+# Send to 3ds Max: both Parts, under their names.
+click "File##palette.file"
+hover "3ds Max"
+wait 0.2
+click "Send to 3ds Max##file.send_max"
+expect_status "Sent 2 objects to 3ds Max"
+
+# Get automatically off: the next send waits for Get; the bridge off.
+click "File##palette.file"
+hover "3ds Max"
+wait 0.2
+click "Get automatically##max"
+copy data/max/send1 sf_ui_max/max_to_sculptforge
+wait 0.3
+expect_no_text Received 1 object from 3ds Max
+expect_value parts == 2
+click "File##palette.file"
+hover "3ds Max"
+wait 0.2
+click "Turn the 3ds Max bridge off##max"
+wait 0.2
+expect_status "3ds Max bridge off"
+
+# Both receives are undo steps: the update, then the first one (which replaced the fresh sphere).
+key ctrl+z
+expect_value can_undo == 1
+key ctrl+z
+expect_value can_undo == 0

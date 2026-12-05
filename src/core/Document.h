@@ -64,6 +64,12 @@ struct PartData {
 // history (its PartData, shared with its linked copies). The active Part is "checked out" into Document::mesh /
 // bvh / undo, so every tool and command keeps working on the active one; its PartData holds only the key until
 // a Part with other data is selected.
+// A Boolean blend radius that came from outside (a project file, a command, the UI): finite, 0 or more, at most
+// kMaxBooleanBlend (far beyond any scene: the Boolean itself also caps a blend at the operands' bounding diagonal, so no
+// value asks for more work than the meshes hold). NaN and negatives are 0 (sharp).
+inline constexpr double kMaxBooleanBlend = 1.0e6;
+inline float cleanBooleanBlend(double v) { return v > 0.0 ? float(std::min(v, kMaxBooleanBlend)) : 0.0f; }
+
 struct Part {
     uint32_t id = 0; // stable for the session (renderer slots, UI selection)
     std::string name;
@@ -74,6 +80,9 @@ struct Part {
     Shading shading = Shading::Default; // per-Part override of the scene's shading
     PartGlass glass; // glass, water or diamond (core/PartGlass.h); transmission 0 = an ordinary Part
     PartBoolean boolean = PartBoolean::None; // its part in the scene's Boolean
+    // The Boolean's blend where this Part meets what the Parts above it made (core/BooleanBlend.h): the radius of
+    // the soft fillet in scene units, 0 = sharp. Saved in projects.
+    float booleanBlend = 0.0f;
     uint32_t folder = 0;                // the PartFolder it's in (its id), 0 = none
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
@@ -313,6 +322,10 @@ struct Document {
     AABB visibleBounds() const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
+    // The smallest sphere round (about: centred on the bounds' middle) what is SHOWN of Part `i`, or of every visible Part
+    // with i < 0: hidden triangles (Isolate, hide by mask or lasso) and hidden Parts leave it out. radius < 0 = nothing shown.
+    // This is what Frame fits to the view.
+    void shownSphere(int i, glm::vec3& centre, float& radius) const;
     // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
     // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
     // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).

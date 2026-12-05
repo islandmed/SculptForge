@@ -233,12 +233,38 @@ are saved with the preferences and the project (custom brushes can turn them on 
 |---|---|
 | **Connected only** | The brush only moves the surface joined to the point under the cursor, within the brush size. Inflate a finger and the next finger stays as it is; Move one leg and the other doesn't follow, however close they are. |
 | **Contact facing** | The surface under the cursor decides what moves. The falloff is measured along the surface, so what the brush only reaches round a fold stays put: brush along the edge of a narrow slot and the opposite wall stays where it is, while the rim under the cursor follows smoothly. Surface turned away from the one under the cursor fades as well: **Facing angle** (180 at first) keeps full strength up to half of it and none past it, so at 180 only surface turned back toward the cursor's (the back of a thin part) fades; lower it to also keep walls and floors at right angles. Smooth forms move exactly as without it, and so do shallow folds that face the way the surface under the cursor does, such as the lids round an eye or the lips: Clay over an eye still smooths over it, with no seam. The cut is for folds deeper than about the brush size, and for surface turned across or against the cursor's. On Micro levels the surface distance is measured on the base mesh, so a slot carved into the micro detail only, shallower than the brush, still needs a lower Facing angle. Move and Grab still reach everything. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
-| **Visible surface only** | The brush moves only the surface you can see. What the model covers along the view stays put: stroke across an eye or the mouth and the inside of the opening, behind the lid or the lips, is left as it is. **Front faces only** can't do this, because the inside of an eye socket faces you too. Off at first, so brushes reach everything inside the brush as before. It works with the sculpt brushes, Brush Lab recipes, Move and Grab, and with Symmetry (the mirrored stroke sees from the mirrored side); Micro levels, VDM stamps, Mask and paint don't use it yet. Each dab only moves surface you can see at that moment: what a stroke uncovers as it goes (a lid pushed aside), the dabs after it can reach. It looks along the view, so it is for the model in front of you, not for other Parts. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
-| **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
+| **Visible surface only** | The brush moves only the surface you can see. What the model covers along the view stays put: stroke across an eye or the mouth and the inside of the opening, behind the lid or the lips, is left as it is. **Front faces only** can't do this, because the inside of an eye socket faces you too. Off at first, so brushes reach everything inside the brush as before. It works with the sculpt brushes, Brush Lab recipes, Move and Grab, and with Symmetry (the mirrored stroke sees from the mirrored side); Micro levels, VDM stamps and paint don't use it yet. The Mask brush takes it too: a mask stroke from the top view leaves what the model covers. Each dab only moves surface you can see at that moment: what a stroke uncovers as it goes (a lid pushed aside), the dabs after it can reach. It costs more on dense meshes with a big brush. It looks along the view, so it is for the model in front of you, not for other Parts. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
+| **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. With **Back faces** ticked, the Mask brush and the sculpt brushes also skip what the model covers along the view (the chest under the chin, seen from the top), as **Visible surface only** does; without it they reach through. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
 
 Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases in from the mask's edge rather
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
+
+### Auto-masking
+
+**Sculpt > Brush > Auto-masking** holds back part of the surface for the brush you are using, dab by dab, without
+painting a mask. Each brush keeps its own (as its size and alpha), so Clay can keep to cavities while Move ignores
+them; **Save Brush Settings** keeps them for the next start. Tick a kind to turn it on:
+
+| Kind | What the brush moves |
+|---|---|
+| **Back faces** | Only surface that faces you: the far side of a thin part or the inside of a shell stays put. |
+| **Cavity** | Only the cavities: creases, folds, pits. **Invert** turns it round: only ridges and peaks, for wear on edges. |
+| **Face group** | Only the face group where the stroke begins: one panel of a garment, one armour plate, even when the stroke runs over its border. |
+| **Connected surface** | Only the surface joined to the point under the cursor within the brush: the next finger or a separate piece inside the brush stays put. |
+| **View angle** | Full strength where the surface faces you, fading out as it turns away, none from **Limit angle** on. |
+
+Each kind that is on has a **Strength** (100 holds back everything it masks, 50 half of it) and a **Curve**:
+above 1 only what the kind fully lets through moves much (Face group's border holds still, Cavity keeps to the
+deepest), below 1 what it partly lets through moves more. Kinds combine: Back faces and Cavity together work the
+cavities you can see. A painted mask still applies on top. Back faces, View angle and Cavity read the surface as the
+stroke first reaches it, so what the stroke itself builds or carves doesn't change what it lets through until the next
+stroke; Cavity's reading is softened over a couple of edges around each vertex, so a stroke over sharp creases stays smooth.
+
+Auto-masking works with the sculpt brushes, custom brushes, Move and the Mask brush: with **View angle** on, a mask stroke from the top view stays on what faces you instead of wrapping onto the steep sides of a head. It does not apply on Micro levels, to the
+VDM stamp, the Kelvinlet brushes or Paint yet. With a kind on, a stroke takes the exact path a masked stroke takes,
+so a very big brush can be a little slower. Cavity with **Invert** raises the ridges beside creases and so deepens them: on a light mesh the crease walls show their
+triangles as a fine sawtooth. Divide the Part once or twice first for clean edges.
 
 ### Accumulate
 
@@ -298,7 +324,7 @@ make it **Always** (no key needed, handy with a pen) or **Never**.
 ## The Quick Menu
 
 Press <kbd>Space</kbd> for the Quick Menu under the cursor: the Brush, Stroke, Alpha and Material tiles,
-Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry, and (in the Classic
+Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint and Rgb, and (in the Classic
 and the SculptForge layout alike) a last row with **Quick Remesh**, **Quad Remesh** and **Remove Hidden**, so a remesh
 mid-sculpt is one right click away (see [Quick Remesh](geometry.md#quick-remesh)). The **Quick Remesh** button works even
 where the Quick Remesh keys are off (the Classic default). Hold
@@ -310,6 +336,8 @@ Under the tiles a row of three view switches: **X-Ray** (see through the other P
 flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
 **Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
 The **See-through** slider under them is X-Ray's amount, the same one as in [Parts](parts.md); it is grey while X-Ray is off.
+Below it the symmetry switches **X**, **Y**, **Z** and **R** (radial): the same switches as the toolbar's, so turning
+X symmetry off for a stroke is one right click and one click, and the keys shown in their tooltips are the same.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or
@@ -420,6 +448,41 @@ a new stack, **Apply Selected** keeps only the selected step, and **Reset** take
 The mask holds what it covers and hidden faces stay. For scripts and the AI: `deform_stack ops="bend 45 y soft; twist
 90 y; taper -30 y"`, or one step at a time with `deform_bend amount=45 axes=y soft=true direction=90`.
 
+### Noise
+
+**Tool > Reshape > Noise > Make Noise** opens the **Noise** window: noise over the whole active Part, set while you
+watch it on the model. Nothing changes until **Apply**: the preview is not an undo step and is never saved or exported.
+
+| Type | What it makes |
+|---|---|
+| **Bumps** | Soft rolling bumps. |
+| **Ridges** | Sharp creases between soft hollows: wrinkles, veins, cracked earth. |
+| **Cells** | Rounded cells: pebbles, scales, hammered metal (a negative **Strength** turns them into dents). |
+| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). |
+
+**Scale** is how many features fit across the Part (higher is finer), **Strength** the largest offset in percent of
+the Part's size (below 0 bumps become dents), and **Detail** adds layers of finer noise on top. **Seed** picks
+another pattern with the same settings, and **Symmetric** makes both sides of X = 0 the same.
+
+The **Curve** shapes the noise: its value (left to right) becomes the height (bottom to top), and the middle line is
+no change. Flatten the top for plateaus, or the bottom to keep only the pits. Drag a point, double-click to add one
+(up to 5), right-click a point to remove it; **Straight** sets it back.
+
+**Mask Magnify** says what the mask does: at 0 masked areas stay as they are (as with brushes), at 1 the mask is
+ignored, above 1 the noise is that many times stronger where it is masked, so you can paint where the noise goes
+deeper. **Mask by noise** masks the Part by the noise (high is masked, added to the mask it has) and **Unmask by
+noise** takes mask away where the noise is high: mask by **Cells**, for example, then sculpt between the cells.
+
+**Apply** adds the noise as one undo step. On a Part with a micro level the noise goes onto the micro level, at full
+micro resolution, and **Mask by noise** sets the micro level's own mask. The preview follows each change as you drag
+while it is quick, and when you let go of the slider on heavy Parts; on very dense Parts (over 8 million vertices, or
+a streamed micro level) there is no preview: Apply, then undo to compare.
+
+**Presets** has starting points (**Fine Pores**, **Wrinkles**, **Rough Stone**, **Pebbles**, **Hammered**) and the
+presets you saved: type a name and **Save preset**, and it is kept in the Library's **Noise** folder as a `.sfnoise`
+file. For scripts and the AI: `noise_apply type=ridges scale=60 strength=0.25 detail=3`, and `mask_by_noise` with the
+same settings (`unmask=true` to unmask); `curve="0,0;0.5,0.8;1,1"` sets the curve.
+
 ## Strokes
 
 The stroke type decides how cursor movement becomes brush dabs. Choose it from the **Stroke** tile on the left
@@ -470,7 +533,7 @@ The keys are the ones your input style (**Edit > Preferences > Input > Style**) 
 **Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask** and **Circle Mask** turn Mask on with that
 shape, **Cut Line**, **Cut Lasso**, **Cut Rect**, **Cut Circle** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
 then masks or cuts with it, no keys held (with a mask shape, <kbd>Ctrl</kbd>+drag unmasks; **Tool > Cut** still sets
-Away, In, Add or Clip).
+Away, In, Add, Clip or Split).
 
 The label next to the brush cursor names the shape. Pick it again to go back to sculpting.
 

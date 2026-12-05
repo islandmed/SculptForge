@@ -6,6 +6,197 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-04
+
+### Added
+- **3ds Max bridge**: `integrations/max/sculptforge_max.py` (one Python file, pymxs, 3ds Max 2022 or newer: a
+  SculptForge menu and macros to send the selected meshes, get what SculptForge sends back, and watch for it) and
+  **File > 3ds Max** (Send to 3ds Max, Get from 3ds Max, Get automatically, Exchange folder...). The Maya bridge's
+  folder design: one folder chosen in both apps, OBJ files with quads and UVs and a strictly checked manifest, no
+  ports, nothing in the folder is run, off until a folder is chosen. Each object replaces the mesh of the Max node of
+  the same name (transform, parent, material and modifiers stay; the whole Get is one undo step), new objects become
+  Editable Polys; 3ds Max's Z-up is turned to Y-up and back. Commands `max_send` / `max_receive`. The folder protocol
+  is now shared with the Maya bridge (`io/FolderBridge`), unchanged for Maya. Guide: Working with 3ds Max.
+
+### Changed
+- In the SculptForge input style, the first **Ctrl**+drag on the background that zooms (nothing masked) shows a note
+  that **Rectangle Mask** or the Classic sculpting keys draw a mask rectangle.
+- **Polygon mode and symmetry**: Polygon's operations and gizmo moves of a selection don't read symmetry, so the
+  top-bar X / Y / Z, R and Local toggles used to do nothing there without saying so. They are now greyed out in
+  Polygon mode, with the tooltip "Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", and work
+  again when you leave it (their on / off state is kept). The guide's Polygon page says so. Reported by rand_gogh.
+- Voxel Remesh and Quick Remesh help and the guide no longer say they always seal an open Part: gaps under about a
+  voxel close, wider gaps stay open, so run **Fill Holes** (or **Solidify** for a flat shell) first.
+
+### Fixed
+- Brush Lab with **Refine the selected brush** ticked could overwrite the selected brush (a Scraper) when the reply
+  used its name, losing the original. The reply is now stored as "NAME (refined)" (a number for any other taken name)
+  and the original stays; the MCP brush_ai command does the same.
+- The Mask brush and the sculpt brushes with **View falloff** and **Back faces** both on took every vertex in the
+  brush's cylinder through the model, including surface hidden behind it; they now skip what other surface covers
+  along the view, the **Visible surface only** test. View falloff alone still reaches through.
+- **Quad Remesh with symmetry no longer leaves a chain of poles along the mirror seam.** On a quad sphere the seam
+  kept a row of valence-3/5 vertices (140 poles at 5k quads where the sphere needs 8), and a real model's centreline
+  showed pinched quads. Thanks @SonicBlue555.
+- Opening a tray section below an open one (Parts, then Garments or Geometry) no longer scrolls the tray past the
+  section you clicked. Its header stays where you clicked it, or at the top of the tray when the closed section above
+  was longer than the scroll. Shift+click is unchanged.
+- **Voxel Remesh of a scan with flipped faces**: where a scanned or generated model has patches of faces turned inside
+  out (common on torn scans), the remesh came out in square stair steps over those patches instead of following the
+  surface, worse at higher Resolutions. The remesh now reads those faces the right way round, so the whole surface
+  comes out smooth. Reported by Fenix.
+
+## [0.15.4] - 2026-12-03
+
+### Changed
+- **Gizmo All mode**: resting the pointer on the end of a ring seen edge-on (the faint line, not pickable) shows "X
+  ring is edge-on: use Rotate (R) or turn the view" in the status bar (per axis, translated), and the guide's Gizmo
+  page explains it.
+- The website's user guide shows the text of the latest release; pages for features still to ship appear with the
+  release that brings them. Wording fixes that can't wait (installation help) are published at once.
+- User guide, Generate 3D: the licence warning and the command-line example now say TRELLIS.2 needs a Hugging Face PRO
+  token, and that without one it stops and asks you to pick another model.
+- **Generate 3D with TRELLIS.2**: without a Hugging Face PRO token, TRELLIS.2 no longer switches to Hunyuan3D 2.1 on
+  its own. It stops before anything is sent and says "TRELLIS.2 needs a Hugging Face PRO token (Edit > Preferences >
+  AI). Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D." The same goes when its free Space asks for more GPU
+  time than the account has. A model runs only if you pick it, which matters where the Hunyuan3D licence doesn't apply
+  (EU, UK, South Korea).
+
+### Fixed
+- A Ctrl-drag mask rectangle (and Lasso Mask, Circle Mask) masked straight through the model, ignoring **Back faces**,
+  **View angle** and **Visible surface only** from the brush. Now it honours them when they are ticked; with all off
+  it masks through as before.
+- **Holes > Fix on scanned or layered models**: holes whose rim ran along a non-manifold edge (extra triangles
+  standing on an edge, a doubled skin) were left open with "Fix non-manifold edges first". The Holes Fix now loosens
+  those triangles itself (nothing is deleted), turns each piece to one winding, then caps every clean rim, and puts a
+  fin no cap can close back on its edge (no crack along the surface); on a 1.8M-triangle scan 16,005 holes close
+  instead of 2,444. The status also counts the holes left open consistently and says when a rim is pinched or tangled,
+  and that a Voxel Remesh builds one closed surface from loose sheets. Reported by Fenix.
+- **Brush Lab recipes with a Scrape or Fill plane now follow Invert** (Alt, the pen's eraser end): an inverted Scrape
+  fills the low spots and an inverted Fill scrapes the high ones, as the built-in brushes flip. Before, an inverted
+  Scrape brush kept cutting only the high spots and never filled. Reported by a member.
+- **Generate 3D with TRELLIS.2 (free Hugging Face preset)**: the Space changed its interface and every TRELLIS.2 job
+  failed with "no endpoint". Generate 3D now uses the Space's new single call. The Space now also asks for a GPU slot
+  longer than a free Hugging Face account may have; then Generate 3D says so and asks you to pick another model (no
+  more "GPU time is used up" for it). The TRELLIS.2 entry now says it needs a Hugging Face PRO token, so nobody picks
+  it expecting free.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps that Fill Holes can't close (an
+  imported scan, a generated model) came out as a lumpy core of itself (only the middle repaired) or was refused at
+  the default Resolution. The remesh now widens the closing of the gaps until the cracks are sealed, on every
+  Resolution, so one Voxel Remesh gives the whole surface. A closed Part is remeshed as before. Reported by Fenix.
+
+## [0.15.3] - 2026-12-02
+
+### Added
+- **Auto-masking** (Sculpt > Brush > Auto-masking; requested by foirgairwolf on Discord): per brush, Back faces,
+  Cavity (Invert: ridges and peaks), Face group, Connected surface and View angle (Limit angle), each with its own
+  Strength and Curve; they combine with each other and the painted mask. Kept with the brush's settings (Save Brush
+  Settings), on the sculpt brushes, custom brushes and Move; scripts and the AI use `brush_auto_mask`. The Mask brush
+  takes them too (a mask stroke from the top view with View angle on stays on what faces you; reported by _wacom), and
+  Visible surface only.
+- **Forge Spheres** **Child size** (Tool > Forge Spheres, 0.10 to 1.50 of the parent's radius, 0.50 as before) sets
+  the size of a sphere added by a Draw click or by Drag places child; while Drag places child (or Ctrl+drag) places a
+  sphere, faint circles along its link show the in-between spheres, their sizes blending from the parent's to the new
+  one's.
+- **Freeze Levels** and **Unfreeze Levels** (Tool > Geometry, Levels; `subdiv_freeze_detail`, `subdiv_unfreeze`):
+  Freeze keeps the top level's detail aside and leaves the level shown (Level 1 for the base cage) as a plain mesh, so
+  Voxel Remesh, Quad Remesh and polygon edits can change its topology; Unfreeze adds levels until the top is about as
+  fine as before and projects the detail back (vertex paint too), the lower levels following it. New forms far from
+  the old surface stay smooth. Each is one undo step; projects keep a frozen Part.
+- **Frozen views** (View > Frozen views): **Stamp view** freezes the current view as a flat picture down the canvas
+  edge; turn and stamp up to four, the oldest goes. Pictures only (at most 640 px on a side, about 2 MB of graphics
+  memory at most each, no mesh memory), not editable, never in renders, exports or saved projects. **Clear all**
+  removes them.
+- **Noise window** (Tool > Reshape > Noise > Make Noise): procedural noise (Bumps, Ridges, Cells) or an alpha tiled
+  over the surface from three sides, with Scale, Strength (negative for dents), Detail, Seed, Symmetric and a curve
+  that shapes it. The active Part previews it as you set it, with nothing changed until **Apply** (one undo step; on a
+  micro level at full micro resolution). **Mask by noise** and **Unmask by noise**; **Mask Magnify** sets what the
+  mask does (holds, ignored, or stronger noise where masked). Built-in presets and your own, saved as `.sfnoise` in
+  the Library's Noise folder. Commands `noise_apply` and `mask_by_noise` for scripts and the AI.
+- **Watch USD file** (File > Watch USD file..., Classic: with Show newer menu rows): opens a `.usda`, `.usd` or
+  `.usdz` file as Parts and reloads them when the file is saved again (its time and size are looked at once a second;
+  the change is read once it has stopped changing for a moment; local files only). Each Part reloads as one undo step;
+  a Part changed here is not replaced until you choose Reload from file or Keep mine. New objects become new Parts.
+  File > Stop watching USD file ends it.
+- **Fill Holes First** (Quad Remesh, `qremesh fill_holes=true`): caps the Part's open holes as Find Problems > Holes >
+  Fix does, and removes loose single triangles, before remeshing, so the quads come out watertight. Voxel Remesh uses
+  the same sewing before it seals an open Part, so cracks no longer stop it. Without the option, Quad Remesh on an
+  open Part says so in the status. Reported by Fenix.
+- **Symmetry switches in the Quick Menu**: X, Y, Z and R (radial) in a row under the See-through slider, the same
+  switches as the toolbar's (one state, one undo behaviour, the same key hints), so symmetry can be turned off under
+  the pointer. Requested by Fenix.
+- **Divide levels through the Blender bridge**: a Part with smooth Catmull-Clark Divide levels is sent as its base
+  mesh plus the top level, and the add-on rebuilds a **Multires** modifier with the same number of levels and the top
+  level's shape; a Multires modifier in Blender comes back as Divide levels the same way. The two programs number a
+  subdivided mesh differently, so they pair the vertices by position and use the result only when both subdivisions
+  have the same faces (otherwise the base or the current level goes as before, and the status line says why). Lower
+  levels follow from the top one in each program (Blender samples its top level). Add-on and SculptForge
+  (docs/blender.md, Blender guide).
+- **Split mode for Cut** (Tool > Cut, `cut` with `mode=split`): the faces the shape's outline crosses are split along
+  it and what lies inside the shape (the left of a line) gets a new Face group, one for each group it crosses. Nothing
+  is removed and the Part stays closed.
+
+### Changed
+- **Frame** (F, Frame Part, Frame scene) fits the visible geometry only: hidden Parts and hidden triangles (Isolate,
+  Solo, hide by mask or lasso) are left out, so an isolated region is framed by itself. The view is fitted to the
+  sphere round what is shown, with a 7% border, instead of the bounds' box diagonal with 10%: the model fills more of
+  the view. Requested by _wacom.
+- The question before Voxel Remesh, Quad Remesh, Decimate and the other one-mesh tools on a Part with levels says what
+  each button does: both work on the level shown; **Freeze Levels and Proceed** now keeps the detail (Unfreeze Levels
+  puts it back afterwards), and the new **Proceed** drops the levels, as the old button did.
+- **Developer tooling**: the merge queue's batch run now merges exactly the commit each pull request's checks ran on,
+  drops a pull request whose head moved, and always cleans up its temporary worktree; a new test runs a whole batch
+  against a local origin.
+- Nothing a user sees: UI-test hooks only (`pen_drag ... release` lets go of Alt mid-drag, `view_trace zoom`,
+  `key_repeat`), with tests that pin the zoom after an Alt release over pen streams and that a held F (key repeat) is
+  one Frame press.
+
+### Fixed
+- **Dynamic topology** takes a knot of small triangles apart a little more readily: two neighbouring vertices that
+  already have 11 or 12 triangles each may be merged (up to 32 at the merged vertex, was 16), so a brush stroke clears
+  more of such a cluster than 0.15.1 did, with no hub that slows the stroke (part of #244)
+- **Find Problems > Holes > Fix** closed nothing on some imported meshes. A crack between triangles (a point on a
+  neighbour's edge) was "capped" with a flat sliver the check then threw away, a seam of doubled points was capped
+  twice, two holes pinched at a point or a hole with a thin neck gave a cap on an edge that was taken already, and a
+  piece wound inside out as a whole (an open piece has no inside to tell) had every cap refused. Fix now sews the
+  cracks (the neighbour's triangle is split at the point), merges doubled points on the open edges, cuts pinched holes
+  apart, keeps cap edges off edges the Part has, and turns a piece the caps closed that is inside out. The status says
+  how many holes stayed open and why (the edge of a loose triangle or sheet: a cap would only repeat it). Reported by
+  Fenix.
+- Voxel Remesh with Keep Masked on a mesh that Dynamic topology had refined next to the mask left spiky fans and knots
+  along the seam (and again after a small change to the mesh, until the mask was redrawn). The mask's edge sat in
+  triangles several times finer than the new polygons, with in-between mask values that no longer followed the
+  surface. Those values are now smoothed over a new polygon before the kept triangles are chosen, the new surface is
+  refined towards a finer kept edge (the surface itself stays where it was), and the cut is made close to that edge,
+  so the strip is a row of even triangles. On a sphere with a soft wavy mask and Dynamic strokes along its edge at
+  Resolution 96, the seam's most-connected vertex has 12 edges (was 18), 55 seam triangles fold (was 192) and 5 are
+  thin (was 315). Reported by @cheteron (#244).
+- **Quad Remesh with X symmetry on an open model** (the starter head, a bust): the outline of the cut half was traced
+  in pieces and the leftover piece was closed with a made-up triangle 20 times the usual edge, which tore the layout
+  along the mirror seam. The model now stays on Quad Remesh 2 with about as many poles as without symmetry (50 against
+  53 on the head at Target 5000, it was 408 after the fallback) and no stretched quads.
+- Quad Remesh kept only the middle of a seam that ends inside a UV island (a 3-edge seam down the side of a rounded
+  cube: about 40% of its length, both ends missing, plus a short stray branch, and the second UV map distorted beside
+  it). The new faces near a slit read only their own side of it, and a corner beyond the slit is held on its lip, so
+  the seam now covers the whole slit, with no branches, and every UV map follows (#246). The Blender add-on is version
+  1.2.1. Reported by @maxyui77.
+- **Quad Remesh with X symmetry on a quad sphere** (#212, reported on 0.15.1): a result with quads about 35 times the
+  usual edge across the mirror seam (Target 5000 on the 82-cell quad sphere) is now detected in symmetric runs (quads
+  over 30 times the usual edge) and the piece is remeshed with the legacy method instead. Runs without symmetry, and
+  the starter heads, are untouched.
+- **Selection Sets kept for an old mesh** inflated projects: sets (and the Morph target) stored before Decimate,
+  Remesh, Quad Remesh, a Dynamic stroke or Remove Below/Above stayed in the file, so a 3,350-triangle sculpt saved at
+  24 MB, and Save Visible Parts As wrote them too. Those operations now clear the sets that no longer fit the mesh
+  (status line note, one undo step), saving skips any set that doesn't fit, and loading an older project drops them
+  with a note. Thanks _wacom on Discord.
+
+## [0.15.2] - 2026-12-01
+
+### Changed
+- **Start sphere** (#212): `new_sphere` makes the classic icosphere again (as before 0.15.1); `new_sphere quad=true`
+  makes the quad sphere, which **Parts > Append > Quad Sphere** also adds. Quad Remesh with X symmetry on the quad
+  sphere left a chain of poles and stretched quads along the X = 0 seam (reported on 0.15.1).
+
 ## [0.15.1] - 2026-12-01
 
 ### Added

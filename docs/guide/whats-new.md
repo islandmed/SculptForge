@@ -5,6 +5,113 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.5
+
+```features
+date: 2026-12-04
+tagline: A two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community.
+highlight: A two-way 3ds Max bridge (requested by a member)
+highlight: Voxel Remesh is smooth on scans with flipped faces
+highlight: Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)
+highlight: Mask with View falloff and Back faces skips covered surface
+highlight: Brush Lab never overwrites your brush
+highlight: A two-way 3ds Max bridge (requested by a member) (requested by a member)
+title: 3ds Max bridge
+line: File > 3ds Max sends your sculpt back into the same 3ds Max objects; transform, material and modifiers stay.
+action: guide:max.md
+```
+
+- **3ds Max bridge**: sculpt your 3ds Max meshes in SculptForge and send them back into the same objects. Choose
+  **File > 3ds Max > Exchange folder...** (and the same folder in the SculptForge script in 3ds Max), send from Max,
+  sculpt, then **File > 3ds Max > Send to 3ds Max**. Requested by a member. *Requested by a member*
+- **Brush Lab never overwrites your brush**: a refine that comes back under the same name is saved as "NAME
+  (refined)", and a new brush with a taken name gets a number. *Requested by a member*
+- **Mask brush with View falloff**: with **Back faces** ticked, a mask stroke no longer reaches the surface the model
+  covers (the chest under the chin from the top view). **Ctrl**+drag on the background says it zooms while nothing is
+  masked.
+- **Polygon mode**: the symmetry toggles (X, Y, Z, R, Local) are greyed out while Polygon mode is on, and their
+  tooltip says why: polygon operations and moves with the gizmo don't mirror yet.
+
+## Version 0.15.4
+
+```features
+date: 2026-12-03
+tagline: Holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community.
+highlight: Holes > Fix closes far more holes on scans and generated models
+highlight: Voxel Remesh seals torn and scanned models
+highlight: Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)
+highlight: Brush Lab Scrape and Fill recipes follow Invert
+highlight: TRELLIS.2 asks for a Hugging Face PRO token instead of switching models
+title: Holes close on scans
+line: Tool > Geometry > Find Problems > Holes > Fix loosens extra triangles standing on an edge first, so many more holes close on scanned and generated models.
+action: guide:geometry.md#find-problems
+```
+
+- **Find Problems > Holes > Fix** also handles holes beside extra triangles standing on an edge (scans and generated models): it loosens those triangles first (nothing is deleted), so many more holes close, and the status says which holes stay open and why. Reported by Fenix.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps now comes out whole at every Resolution, not as a lumpy core. Reported by Fenix.
+- **Mask shapes follow Back faces, View angle and Visible surface only**: a <kbd>Ctrl</kbd>-drag rectangle, Lasso Mask or Circle Mask no longer masks through the model when you ticked them. Requested by a member.
+- **Brush Lab recipes with a Scrape or Fill plane follow Invert** (Alt, or the pen's eraser end): an inverted Scrape fills the low spots, an inverted Fill scrapes the high ones. Reported by Fenix.
+- **Gizmo, All mode**: rest the pointer on the end of a ring seen edge-on and the status bar says to use **Rotate** (R) or turn the view a little. Reported by Fenix.
+- **Generate 3D with TRELLIS.2**: works with the Space's new interface; without a Hugging Face PRO token it stops and asks you to pick another model, instead of running Hunyuan3D 2.1 on its own.
+
+## Version 0.15.3
+
+```features
+date: 2026-12-02
+tagline: Per-brush auto-masking, Freeze Levels, a Noise window, USD files that stay in step and Multires in Blender, plus many fixes asked for by the community.
+highlight: Per-brush auto-masking
+highlight: Freeze Levels: remesh the base cage and keep the sculpted detail
+highlight: Noise window: procedural or alpha noise with a curve and live preview
+highlight: Watch a USD file
+highlight: Divide levels become a Multires modifier in Blender and back
+highlight: Frozen views to compare angles
+highlight: Watch a USD file (requested by a member)
+title: Auto-masking
+line: Sculpt > Brush > Auto-masking keeps each brush to the surface you want, without painting a mask: back faces, cavities, a face group, the connected surface or the view angle.
+action: guide:sculpting.md#auto-masking
+title: Freeze Levels
+line: Tool > Geometry > Freeze Levels lets you remesh or edit the base of a Part with levels; Unfreeze Levels puts the sculpted detail back.
+action: guide:subdivision-levels.md#freeze-levels-change-the-base-keep-the-detail
+title: Noise window
+line: Tool > Reshape > Noise > Make Noise adds Bumps, Ridges, Cells or a tiled alpha over the Part, with a curve and a live preview until Apply.
+action: guide:sculpting.md#noise
+```
+
+- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by _wacom.
+- **Freeze Levels**: change the base of a Part with subdivision levels (remesh it, edit its polygons) and **Unfreeze Levels** puts the sculpted detail back on new levels (**Tool > Geometry**, Levels).
+- **Noise** (**Tool > Reshape > Noise > Make Noise**): Bumps, Ridges, Cells or a tiled alpha over the whole Part, with a curve, a live preview that changes nothing until **Apply**, **Mask** and **Unmask by noise**, and presets you can save in the Library. Works on micro levels too.
+- **Watch a USD file** (**File > Watch USD file...**): opens a USD file as Parts and reloads them each time the file is saved again, so a scene from another program stays in step while you sculpt. A Part you changed here asks first.
+- **Divide levels in Blender**: send a Part with Divide levels to Blender and it arrives with a **Multires** modifier of the same number of levels; a Multires modifier's levels come back as Divide levels.
+- **Frozen views** (**View > Frozen views > Stamp view**): freeze the current view as a picture at the edge of the canvas, turn the model and stamp again to compare angles side by side.
+- **Cut > Split** (**Tool > Cut**): draw a line or a shape and the faces it crosses are cut along it; what lies inside becomes a new Face group. Nothing is removed.
+- **Symmetry in the Quick Menu**: X, Y, Z and R under the X-Ray controls. Requested by Fenix.
+- **Forge Spheres**: a **Child size** slider sets how big a new sphere is, and **Drag places child** shows faint in-between spheres along the link as you place it.
+- **Frame (F)** fits only what you can see: hidden Parts, Solo, Isolate and hidden areas no longer count, and the model fills the view with a smaller border.
+- **Holes close on imported scenes**: **Find Problems > Holes > Fix** now closes the small gaps an imported mesh has and says how many could not be closed and why.
+- **Quad Remesh with symmetry no longer tears** on the quad sphere or the starter heads, and **a whole slit seam** comes through from end to end (Blender add-on 1.2.1). Reported by @maxyui77.
+- **Voxel Remesh with Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the seam.
+- **Selection Sets after a remesh**: Decimate, Remesh, Dynamic strokes and removed levels clear the sets they leave behind (with a note; Undo brings them back), so projects no longer keep sets sized for an old mesh.
+- **Dynamic topology** takes a knot of small triangles apart a little more readily.
+- **Voxel Remesh** with **Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the
+  seam, so redrawing the mask isn't needed.
+- **Quad Remesh keeps a whole slit seam**: a seam that ends inside a UV island now comes through from end to end, with
+  no stray edges, in the remeshed Part and in Blender (add-on 1.2.1).
+- The **Quick Menu** has the symmetry switches **X**, **Y**, **Z** and **R** under the X-Ray controls. *Requested by a
+  member*
+
+## Version 0.15.2
+
+```features
+date: 2026-12-01
+tagline: New scenes start with the classic sphere again.
+highlight: New scenes start with the classic sphere again (Quad Sphere under Parts > Append)
+title: The classic sphere is back
+line: New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.
+action: guide:parts.md
+```
+
+- **New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.** Quad Remesh with X symmetry on 0.15.1's quad start sphere left poles and stretched quads along the mirror seam. Reported by Fenix.
+
 ## Version 0.15.1
 
 ```features

@@ -56,6 +56,8 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "d
 # Struct tables whose fields are shown through tr(): table name -> field indices (a nested {...} field: each literal).
 # Strings tr() gets from a variable the search can't follow: the code that picks them, then the strings.
 DYNAMIC = {
+    "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
+                                               "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
     "Tablet.cpp pressureStatus": ["Pressure: no pen seen yet", "Pressure: on", "Pressure: not detected",
                                   "Pressure: touch the tablet to check"],
@@ -82,7 +84,7 @@ DYNAMIC = {
         "Reads %s (outside the project folder and the files you picked)", "Saves over the project",
         "Replaces the scene: your unsaved changes would be lost"],
     "ai/ImageTo3DService.cpp hfPresets, falModels labels and kHunyuanLicenceNote (App::drawImageTo3D)": [
-        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs token)",
+        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)",
         "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "Hunyuan3D 2 (Tencent) - free",
         "Stable Fast 3D (Stability AI) - free, quick and simple", "TRELLIS.2 (Microsoft) - detailed, open model",
         "Hunyuan3D 3.1 Pro (Tencent)", "Hunyuan3D 3.1 Rapid (Tencent) - fast", "Meshy 6", "Rodin 2.5 (Hyper3D)",
@@ -100,7 +102,7 @@ DYNAMIC = {
         "The most photographic look.",
         "Shared GPUs with a daily allowance: no key, no account.",
         "The fastest free one; works from text too.",
-        "The best free detail; needs a free Hugging Face token.",
+        "The best detail; needs a Hugging Face PRO token.",
         "Switched off", "May be slow to start"],
     "ai/AiPolicy.h kPrivacyLine (PanelAi.cpp)": [
         "Your art is never uploaded or used for training. AI features run only when you use them and can be turned off."],

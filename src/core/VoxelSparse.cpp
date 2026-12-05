@@ -231,103 +231,101 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                 if (const int64_t k = g.find(s.x, s.y, s.z); k >= 0) flags[size_t(k)] |= kShell;
             }
     }
-    morph(g, flags, [](uint8_t f) { return (f & kShell) != 0; }, [](size_t) { return false; }, kWall, 1, true);
-    {
-        // Brick by brick: a stored brick fills from its samples next to the outside; a brick that gains outside samples
-        // on a face wakes the brick beyond it (a uniform one is then all outside: nothing in it blocks).
-        auto outsideAt = [&](const glm::ivec3& p) {
-            if (!g.inGrid(p)) return true;
-            const int64_t i = g.find(p.x, p.y, p.z);
-            return i < 0 ? g.out[g.brickOf(p.x, p.y, p.z)] != 0 : (flags[size_t(i)] & kOutside) != 0;
-        };
-        std::vector<uint32_t> queue;
-        std::vector<uint8_t> queued(bricks, 0); // the faces (bit k: across dirs[k]) a woken brick looks across
-        auto wake = [&](size_t b, uint8_t faces) {
-            if (!queued[b]) queue.push_back(uint32_t(b));
-            queued[b] |= faces;
-        };
-        for (int z = 0; z < g.bd.z; ++z)
-            for (int y = 0; y < g.bd.y; ++y)
-                for (int x = 0; x < g.bd.x; ++x)
-                    if (x == 0 || y == 0 || z == 0 || x == g.bd.x - 1 || y == g.bd.y - 1 || z == g.bd.z - 1) {
-                        const size_t b = g.brick(x, y, z);
-                        if (g.slot[b] < 0) g.out[b] = 1;
-                        wake(b, 0x3f);
+    // (closeRadius: the wall closes gaps of up to 2 * closeRadius cells; the solid is eroded by as many.)
+    auto solidify = [&](int closeRadius) {
+        morph(g, flags, [](uint8_t f) { return (f & kShell) != 0; }, [](size_t) { return false; }, kWall, closeRadius, true);
+        {
+            // Brick by brick: a stored brick fills from its samples next to the outside; a brick that gains outside samples
+            // on a face wakes the brick beyond it (a uniform one is then all outside: nothing in it blocks).
+            auto outsideAt = [&](const glm::ivec3& p) {
+                if (!g.inGrid(p)) return true;
+                const int64_t i = g.find(p.x, p.y, p.z);
+                return i < 0 ? g.out[g.brickOf(p.x, p.y, p.z)] != 0 : (flags[size_t(i)] & kOutside) != 0;
+            };
+            std::vector<uint32_t> queue;
+            std::vector<uint8_t> queued(bricks, 0); // the faces (bit k: across dirs[k]) a woken brick looks across
+            auto wake = [&](size_t b, uint8_t faces) {
+                if (!queued[b]) queue.push_back(uint32_t(b));
+                queued[b] |= faces;
+            };
+            for (int z = 0; z < g.bd.z; ++z)
+                for (int y = 0; y < g.bd.y; ++y)
+                    for (int x = 0; x < g.bd.x; ++x)
+                        if (x == 0 || y == 0 || z == 0 || x == g.bd.x - 1 || y == g.bd.y - 1 || z == g.bd.z - 1) {
+                            const size_t b = g.brick(x, y, z);
+                            if (g.slot[b] < 0) g.out[b] = 1;
+                            wake(b, 0x3f);
+                        }
+            const glm::ivec3 dirs[6] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+            std::vector<uint16_t> stack;
+            while (!queue.empty()) {
+                const size_t b = queue.back();
+                queue.pop_back();
+                const uint8_t faces = std::exchange(queued[b], uint8_t(0));
+                const glm::ivec3 bc(int(b % size_t(g.bd.x)), int((b / size_t(g.bd.x)) % size_t(g.bd.y)), int(b / (size_t(g.bd.x) * size_t(g.bd.y))));
+                const int32_t s = g.slot[b];
+                bool face[6] = {};
+                if (s < 0) {
+                    for (bool& f : face) f = true;
+                } else {
+                    uint8_t* f = &flags[size_t(s) * kB3];
+                    const glm::ivec3 base = bc * kB;
+                    const bool edge = glm::any(glm::greaterThan(base + kB, g.dims)); // (part of it is off the grid)
+                    auto open = [&](int l) {
+                        return !(f[l] & (kWall | kOutside)) && (!edge || g.inGrid(base + glm::ivec3(l & 7, (l >> 3) & 7, l >> 6)));
+                    };
+                    auto claim = [&](int l) {
+                        f[l] |= kOutside;
+                        stack.push_back(uint16_t(l));
+                        const int x = l & 7, y = (l >> 3) & 7, z = l >> 6;
+                        face[0] |= x == 0, face[1] |= x == 7, face[2] |= y == 0, face[3] |= y == 7, face[4] |= z == 0, face[5] |= z == 7;
+                    };
+                    // The brick's own outside is closed (filled when it last ran), so new outside only comes in across the
+                    // faces whose neighbour gained some: each sample on them looks at the sample beyond. On the grid's far
+                    // edge the face is the last sample on the grid, whose neighbour beyond is off it (outside).
+                    const glm::ivec3 last = glm::min(g.dims - 1 - base, glm::ivec3(kB - 1));
+                    for (int k = 0; k < 6; ++k) {
+                        if (!(faces & (1 << k))) continue;
+                        const int axis = k / 2, u = (axis + 1) % 3, v = (axis + 2) % 3;
+                        for (int j = 0; j < kB * kB; ++j) {
+                            glm::ivec3 c(0);
+                            c[axis] = (k & 1) ? last[axis] : 0;
+                            c[u] = j & 7;
+                            c[v] = j >> 3;
+                            if (c[u] > last[u] || c[v] > last[v]) continue;
+                            const int l = Bricks::local(c.x, c.y, c.z);
+                            if (open(l) && outsideAt(base + c + dirs[k])) claim(l);
+                        }
                     }
-        const glm::ivec3 dirs[6] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
-        std::vector<uint16_t> stack;
-        while (!queue.empty()) {
-            const size_t b = queue.back();
-            queue.pop_back();
-            const uint8_t faces = std::exchange(queued[b], uint8_t(0));
-            const glm::ivec3 bc(int(b % size_t(g.bd.x)), int((b / size_t(g.bd.x)) % size_t(g.bd.y)), int(b / (size_t(g.bd.x) * size_t(g.bd.y))));
-            const int32_t s = g.slot[b];
-            bool face[6] = {};
-            if (s < 0) {
-                for (bool& f : face) f = true;
-            } else {
-                uint8_t* f = &flags[size_t(s) * kB3];
-                const glm::ivec3 base = bc * kB;
-                const bool edge = glm::any(glm::greaterThan(base + kB, g.dims)); // (part of it is off the grid)
-                auto open = [&](int l) {
-                    return !(f[l] & (kWall | kOutside)) && (!edge || g.inGrid(base + glm::ivec3(l & 7, (l >> 3) & 7, l >> 6)));
-                };
-                auto claim = [&](int l) {
-                    f[l] |= kOutside;
-                    stack.push_back(uint16_t(l));
-                    const int x = l & 7, y = (l >> 3) & 7, z = l >> 6;
-                    face[0] |= x == 0, face[1] |= x == 7, face[2] |= y == 0, face[3] |= y == 7, face[4] |= z == 0, face[5] |= z == 7;
-                };
-                // The brick's own outside is closed (filled when it last ran), so new outside only comes in across the
-                // faces whose neighbour gained some: each sample on them looks at the sample beyond. On the grid's far
-                // edge the face is the last sample on the grid, whose neighbour beyond is off it (outside).
-                const glm::ivec3 last = glm::min(g.dims - 1 - base, glm::ivec3(kB - 1));
+                    while (!stack.empty()) {
+                        const int l = stack.back();
+                        stack.pop_back();
+                        const int x = l & 7, y = (l >> 3) & 7, z = l >> 6;
+                        if (x > 0 && open(l - 1)) claim(l - 1);
+                        if (x < 7 && open(l + 1)) claim(l + 1);
+                        if (y > 0 && open(l - 8)) claim(l - 8);
+                        if (y < 7 && open(l + 8)) claim(l + 8);
+                        if (z > 0 && open(l - 64)) claim(l - 64);
+                        if (z < 7 && open(l + 64)) claim(l + 64);
+                    }
+                }
                 for (int k = 0; k < 6; ++k) {
-                    if (!(faces & (1 << k))) continue;
-                    const int axis = k / 2, u = (axis + 1) % 3, v = (axis + 2) % 3;
-                    for (int j = 0; j < kB * kB; ++j) {
-                        glm::ivec3 c(0);
-                        c[axis] = (k & 1) ? last[axis] : 0;
-                        c[u] = j & 7;
-                        c[v] = j >> 3;
-                        if (c[u] > last[u] || c[v] > last[v]) continue;
-                        const int l = Bricks::local(c.x, c.y, c.z);
-                        if (open(l) && outsideAt(base + c + dirs[k])) claim(l);
+                    if (!face[k]) continue;
+                    const glm::ivec3 n = bc + dirs[k];
+                    if (glm::any(glm::lessThan(n, glm::ivec3(0))) || glm::any(glm::greaterThanEqual(n, g.bd))) continue;
+                    const size_t nb = g.brick(n.x, n.y, n.z);
+                    if (g.slot[nb] >= 0) wake(nb, uint8_t(1 << (k ^ 1))); // (its face towards this brick)
+                    else if (!g.out[nb]) {
+                        g.out[nb] = 1;
+                        wake(nb, 0x3f);
                     }
-                }
-                while (!stack.empty()) {
-                    const int l = stack.back();
-                    stack.pop_back();
-                    const int x = l & 7, y = (l >> 3) & 7, z = l >> 6;
-                    if (x > 0 && open(l - 1)) claim(l - 1);
-                    if (x < 7 && open(l + 1)) claim(l + 1);
-                    if (y > 0 && open(l - 8)) claim(l - 8);
-                    if (y < 7 && open(l + 8)) claim(l + 8);
-                    if (z > 0 && open(l - 64)) claim(l - 64);
-                    if (z < 7 && open(l + 64)) claim(l + 64);
-                }
-            }
-            for (int k = 0; k < 6; ++k) {
-                if (!face[k]) continue;
-                const glm::ivec3 n = bc + dirs[k];
-                if (glm::any(glm::lessThan(n, glm::ivec3(0))) || glm::any(glm::greaterThanEqual(n, g.bd))) continue;
-                const size_t nb = g.brick(n.x, n.y, n.z);
-                if (g.slot[nb] >= 0) wake(nb, uint8_t(1 << (k ^ 1))); // (its face towards this brick)
-                else if (!g.out[nb]) {
-                    g.out[nb] = 1;
-                    wake(nb, 0x3f);
                 }
             }
         }
-    }
-    // Solid: not outside, eroded by the cell the wall added.
-    morph(g, flags, [](uint8_t f) { return !(f & kOutside); }, [&](size_t b) { return !g.out[b]; }, kSolid, 1, false);
-    if (!step(0.25f)) return {};
-    if (checkClosed) { // as voxelRemesh's check on the dense grid
-        double volume = 0.0;
-        for (const glm::uvec3& t : mesh.triangles)
-            volume += glm::dot(glm::dvec3(P[t.x]), glm::cross(glm::dvec3(P[t.y]), glm::dvec3(P[t.z])));
-        const double cells = std::abs(volume) / 6.0 / (double(cell) * cell * cell);
+        morph(g, flags, [](uint8_t f) { return !(f & kOutside); }, [&](size_t b) { return !g.out[b]; }, kSolid, closeRadius, false);
+    };
+    // The solid's size in samples.
+    auto insideCount = [&] {
         std::vector<double> part((g.at.size() + 255) / 256, 0.0);
         poolFor(g.at.size(), [&](size_t b0, size_t b1) {
             double n = 0.0;
@@ -345,10 +343,53 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                     const glm::ivec3 n = glm::min(g.dims - glm::ivec3(x, y, z) * kB, glm::ivec3(kB));
                     inside += double(n.x) * n.y * n.z;
                 }
+        return inside;
+    };
+    solidify(1);
+    if (checkClosed) {
+        // A torn or scanned Part (cracks and loose flaps no cap closes, wider than the one cell the wall closing seals) lets the
+        // flood fill in and only a pocket of the inside stays solid: widen the closing until the solid stops growing by more than
+        // a few percent a step (as voxelRemesh's dense path; a closed Part has no leak and keeps one cell).
+        auto reset = [&] { // (back to the shell alone: nothing outside, no wall, no solid)
+            for (uint8_t& f : flags) f &= kShell;
+            std::fill(g.out.begin(), g.out.end(), uint8_t(0));
+        };
+        double have = insideCount();
+        int radius = 1, inFlags = 1;
+        for (int r = 2; r <= 6 && have > 0.0; ++r) {
+            reset();
+            solidify(r);
+            inFlags = r;
+            const double more = insideCount();
+            if (more <= have * 1.04) break; // (the previous radius stands: nothing more leaked)
+            have = more;
+            radius = r;
+        }
+        if (inFlags != radius) { // (the last try was turned down)
+            reset();
+            solidify(radius);
+        }
+    }
+    if (!step(0.25f)) return {};
+    if (checkClosed) { // as voxelRemesh's check on the dense grid
+        double volume = 0.0;
+        for (const glm::uvec3& t : mesh.triangles)
+            volume += glm::dot(glm::dvec3(P[t.x]), glm::cross(glm::dvec3(P[t.y]), glm::dvec3(P[t.z])));
+        const double cells = std::abs(volume) / 6.0 / (double(cell) * cell * cell);
+        const double inside = insideCount();
         if (cells > 64.0 && inside < 0.5 * cells)
             return fail("Remesh: the Part has open borders that couldn't be capped, so it isn't a closed solid and the "
                         "remesh would be full of holes; the Part is unchanged. Close it first (Tool > Geometry > Fill Holes)");
     }
+
+    // The side of a flipped triangle read the right way round (as voxelRemesh's dense grid; Voxel.cpp orientBySolid).
+    Mesh oriented;
+    const bool turned = orientBySolid(mesh, origin, cell, [&](const glm::ivec3& p) {
+        if (!g.inGrid(p)) return -1;
+        const int64_t k = g.find(p.x, p.y, p.z);
+        return k < 0 ? (g.out[g.brickOf(p.x, p.y, p.z)] ? 0 : 1) : (flags[size_t(k)] & kSolid) ? 1 : 0;
+    }, oriented);
+    const Mesh& sided = turned ? oriented : mesh;
 
     // 3. Exact distance within the band, per stored brick, from the triangles that reach it (in index order, as
     // insideDistanceField's slabs).
@@ -447,7 +488,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
             if (!(flags[i] & kSolid)) inside = false;
             else if (!((flags[i] & kNearOutside) || sealed) || nearest[i] < 0) inside = true;
             else {
-                const glm::uvec3 tri = mesh.triangles[size_t(nearest[i])];
+                const glm::uvec3 tri = sided.triangles[size_t(nearest[i])];
                 const glm::vec3 nrm = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
                 const glm::vec3 p = origin + glm::vec3(s) * cell;
                 const glm::vec3 onSurface = closestOnTriangle(p, P[tri.x], P[tri.y], P[tri.z]);
@@ -458,10 +499,10 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                 if (buried) { // (a gap's far wall is within kHug of the probe and has the sample on its outer side too)
                     const int64_t k = g.find(probe.x, probe.y, probe.z);
                     if (k >= 0 && nearest[size_t(k)] >= 0 && dist2[size_t(k)] < kHug * kHug) {
-                        const glm::uvec3 t = mesh.triangles[size_t(nearest[size_t(k)])];
+                        const glm::uvec3 t = sided.triangles[size_t(nearest[size_t(k)])];
                         const glm::vec3 m = glm::cross(P[t.y] - P[t.x], P[t.z] - P[t.x]);
                         const float l = glm::length(m);
-                        if (l > 0.0f && glm::dot(m / l, nrm / len) < kBack && sideOfTriangle(mesh, uint32_t(nearest[size_t(k)]), p) > 0.0f) {
+                        if (l > 0.0f && glm::dot(m / l, nrm / len) < kBack && sideOfTriangle(sided, uint32_t(nearest[size_t(k)]), p) > 0.0f) {
                             const glm::vec3 d = probeAt - closestOnTriangle(probeAt, P[t.x], P[t.y], P[t.z]);
                             const float e = glm::length(d) / cell;
                             if ((glm::dot(d, m) > 0.0f ? kProbe + e : kProbe - e) >= kGap) buried = false;
@@ -501,7 +542,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                 if (in > kT) continue;
                 // (only when the nearest triangle of the source says it is outside too; a thin fin or wire of the source itself is inside it
                 // and stays)
-                if (sideOfTriangle(mesh, uint32_t(nearest[i]), origin + glm::vec3(p) * cell) > 0.0f) out.push_back(i);
+                if (sideOfTriangle(sided, uint32_t(nearest[i]), origin + glm::vec3(p) * cell) > 0.0f) out.push_back(i);
             }
         }, 256);
         for (auto& v : flips) {
@@ -719,7 +760,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
     taubinSmooth(m, 2);
     m.recomputeAllNormals();
     if (snap) {
-        const bool rebuilt = snapVoxelCreases(m, mesh, origin, cell, g.dims, [&](const glm::ivec3& s) {
+        const bool rebuilt = snapVoxelCreases(m, sided, origin, cell, g.dims, [&](const glm::ivec3& s) {
             const int64_t i = g.find(s.x, s.y, s.z);
             return i < 0 ? int32_t(-1) : nearest[size_t(i)];
         }, creases);

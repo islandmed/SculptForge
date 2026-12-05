@@ -1,0 +1,88 @@
+# Alt+pen drag, then let go of Alt while the pen keeps dragging: the pan turns into a zoom (Classic sculpting keys).
+# Discord (0.15.2, a pen on a display tablet): after the release the zoom stopped and restarted. The view must move a
+# steady amount every pen sample, in one direction, to the end (view_trace zoom), with the system saying Alt is up
+# and with each driver's extra mouse events. Not reproduced here with any of these streams: this pins the behaviour.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+snapshot
+
+pen_stream ink
+camera 0 0
+os_mods none events_only
+remember camera_distance d0
+pen_move 0.12 0.3
+view_trace on
+hold alt
+pen_drag 0.12 0.3 0.12 0.7 release 0.8
+hold none
+view_trace off
+view_trace zoom 2.5
+expect_value camera_distance != $d0
+expect_value moved == 0
+pen_stream ink
+key f
+
+pen_stream ink
+camera 0 0
+os_mods none events_only
+remember camera_distance d0
+pen_move 0.12 0.3
+view_trace on
+hold alt
+pen_drag 0.12 0.3 0.12 0.7 stray 0.6 0.9 release 0.8
+hold none
+view_trace off
+view_trace zoom 2.5
+expect_value camera_distance != $d0
+expect_value moved == 0
+pen_stream ink
+key f
+
+pen_stream huion
+camera 0 0
+os_mods none events_only
+remember camera_distance d0
+pen_move 0.12 0.3
+view_trace on
+hold alt
+pen_drag 0.12 0.3 0.12 0.7 release 0.8
+hold none
+view_trace off
+view_trace zoom 2.5
+expect_value camera_distance != $d0
+expect_value moved == 0
+pen_stream ink
+key f
+
+pen_stream kde_pointer
+camera 0 0
+os_mods none events_only
+remember camera_distance d0
+pen_move 0.12 0.3
+view_trace on
+hold alt
+pen_drag 0.12 0.3 0.12 0.7 release 0.8
+hold none
+view_trace off
+view_trace zoom 2.5
+expect_value camera_distance != $d0
+expect_value moved == 0
+pen_stream ink
+key f
+
+pen_stream kde_sparse
+camera 0 0
+os_mods none events_only
+remember camera_distance d0
+pen_move 0.12 0.3
+view_trace on
+hold alt
+pen_drag 0.12 0.3 0.12 0.7 release 0.8
+hold none
+view_trace off
+view_trace zoom 2.5
+expect_value camera_distance != $d0
+expect_value moved == 0
+pen_stream ink
+key f
+os_mods off

@@ -1,0 +1,32 @@
+# Make Boolean Mesh with a blend runs on a worker (App::booleanMake_): the Boolean row shows its progress and a Cancel, and a
+# cancelled run leaves the Parts as they are (no new Part, the sources still shown, the Boolean marks kept). Two Parts of
+# about 80k triangles each: the blend outlasts the few frames between the click and the Cancel. Then the same blend left to
+# finish makes its Part.
+run new_cube
+click "Parts/Append"
+click "Sphere"
+expect_value parts == 2
+run transform translate=-0.3,0,0
+run subdivide levels=1
+run part_select index=0
+run subdivide levels=1
+run part_boolean index=0 mode=add
+run part_select index=1
+run part_boolean index=1 mode=add blend=0.2
+expect_value boolean_parts == 2
+click "Make Boolean Mesh"
+expect_value boolean_make_running == 1
+expect_text "Cancel"
+click "Cancel##booleanmake"
+expect_value boolean_make_running == 0
+expect_value parts == 2
+expect_value boolean_parts == 2
+wait_real 3
+expect_value parts == 2
+# (the same blend, left alone)
+click "Make Boolean Mesh"
+wait_value parts == 3 120
+expect_value boolean_make_running == 0
+expect_value open_edges == 0
+key ctrl+z
+expect_value parts == 2

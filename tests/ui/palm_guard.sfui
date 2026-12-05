@@ -6,6 +6,7 @@ snapshot
 finger_nav off
 palm_guard on 1 2
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 
 # Pen near the model: a finger stroke and a two-finger pinch are ignored.
@@ -23,6 +24,7 @@ expect_value touch_fingers == 0
 touch_pinch 0.5 0.5 2 0 0 0 trackpad
 expect_value camera_distance < $d0*0.55
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 remember camera_distance d0
 

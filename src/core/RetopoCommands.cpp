@@ -5,6 +5,7 @@
 // core/Projection.h). The app runs QRemesh on a worker thread and applies the result with applyQRemesh.
 #include "core/Commands.h"
 #include "core/KeepMasked.h"
+#include "core/MeshCheck.h"
 #include "core/Projection.h"
 #include "core/QRemesh.h"
 #include "core/TextureTransfer.h"
@@ -124,7 +125,11 @@ void registerRetopoCommands(CommandRegistry& reg) {
                                             "kitbash) first become one closed surface, so the quads have no faces "
                                             "inside. Default false.", false},
               {"keep_masked", T::Bool, "Keep masked: masked areas keep their triangles exactly as a fixed piece; the "
-                                       "rest is remeshed and joined to them watertight. Default false.", false}},
+                                       "rest is remeshed and joined to them watertight. Default false.", false},
+              {"fill_holes", T::Bool, "Fill Holes First: cap the Part's open holes (cracks sewn, doubled points merged, "
+                                       "caps that follow the surface) before remeshing, so the quads come out clean and "
+                                       "watertight. The status says what it could not close. Ignored with keep_masked. "
+                                       "Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.triangleCount() == 0) return {false, "Quad Remesh: the Part is empty"};
                  const std::vector<uint8_t> keep =
@@ -156,15 +161,32 @@ void registerRetopoCommands(CommandRegistry& reg) {
                  Mesh out;
                  std::string err, keepNote;
                  QRemeshStats st;
+                 // Fill Holes First: remeshing and the notes read the closed copy; the Part itself is replaced by the result.
+                 Mesh closed;
+                 std::string holesNote;
+                 if (!keeping) {
+                     if (argBool(a, "fill_holes", false)) {
+                         HoleFixOptions ho;
+                         ho.newGroup = false;
+                         ho.refine = false; // (the quads resample the cap; a faired patch's curvature steps can pit the mirror seam)
+                         ho.dropStray = true;
+                         HoleFixStats hs;
+                         if (fixHoles(doc.mesh, closed, hs, ho)) holesNote = "; Fill Holes First: " + holeFixSummary(hs);
+                         else if (hs.found) holesNote = "; Fill Holes First: " + holeFixSummary(hs);
+                     } else if (hasOpenBoundary(doc.mesh)) {
+                         holesNote = "; the Part has open holes: fill_holes=true closes them first for a closed result";
+                     }
+                 }
+                 const Mesh& source = closed.triangleCount() ? closed : doc.mesh;
                  if (keeping) { // remesh the unmasked part on its own, then put the masked part back beside it
                      if (!qremesh(unmaskedPart(doc.mesh, keep), o, out, err, {}, &st)) return {false, err};
                      Mesh stitched;
                      if (!stitchKeptTriangles(doc.mesh, keep, out, stitched, err, &keepNote)) return {false, "Quad Remesh (Keep masked): " + err};
                      out = std::move(stitched);
-                 } else if (!qremesh(doc.mesh, o, out, err, {}, &st)) return {false, err};
+                 } else if (!qremesh(source, o, out, err, {}, &st)) return {false, err};
                  const bool keepTexture = argBool(a, "keep_texture", true);
-                 const std::string texture = carryTextureNote(doc.mesh, out, keepTexture) + carryUvsNote(doc.mesh, out, keepTexture);
-                 return {true, applyQRemesh(doc, std::move(out), argBool(a, "keep_original", false), st) + texture +
+                 const std::string texture = carryTextureNote(source, out, keepTexture) + carryUvsNote(source, out, keepTexture);
+                 return {true, applyQRemesh(doc, std::move(out), argBool(a, "keep_original", false), st) + holesNote + texture +
                                    (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};
              }});
 

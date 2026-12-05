@@ -590,6 +590,57 @@ TEST(project_material_channels_round_trip_as_format_7) {
     std::filesystem::remove(path);
 }
 
+// A Part's Boolean blend is a radius read from the file: a damaged or hostile one (inf, 1e30, negative, not a number)
+// must not reach the Boolean as it is. It is clamped to finite, 0 or more, at most kMaxBooleanBlend.
+TEST(project_hostile_boolean_blend) {
+    Document doc = makeDoc(makeCube(1));
+    doc.parts[0].booleanBlend = 0.25f;
+    const std::string path = tempPath("sf_project_blend.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    std::vector<ZipEntry> original;
+    CHECK(readStoredZip(path, original, err));
+    {
+        Document back;
+        CHECK(loadProject(path, back, err));
+        CHECK(back.parts[0].booleanBlend == 0.25f);
+    }
+    // The manifest's text with the blend's number replaced by `token` (raw text: JSON has no inf or NaN to write).
+    auto loadWith = [&](const std::string& token, float& out) {
+        CHECK(writeStoredZip(path, original, 1, err));
+        std::vector<ZipEntry> entries = original;
+        for (auto& e : entries) {
+            if (e.name != "manifest.json") continue;
+            std::string text(e.data.begin(), e.data.end());
+            const size_t at = text.find("\"boolean_blend\":");
+            CHECK(at != std::string::npos);
+            if (at == std::string::npos) return false;
+            const size_t from = text.find(':', at) + 1;
+            size_t to = from;
+            while (to < text.size() && text[to] != ',' && text[to] != '}') ++to;
+            text.replace(from, to - from, token);
+            e.data.assign(text.begin(), text.end());
+        }
+        CHECK(writeStoredZip(path, entries, 1, err));
+        Document back;
+        if (!loadProject(path, back, err)) return false; // (a file that does not parse is refused: also fine)
+        out = back.parts[0].booleanBlend;
+        return true;
+    };
+    for (const char* token : {"1e300", "1e999", "-1e999", "1e30", "-1", "-0.5", "0.5", "\"x\"", "null", "NaN", "Infinity"}) {
+        float blend = -1.0f;
+        if (!loadWith(token, blend)) continue;
+        CHECK(std::isfinite(blend));
+        CHECK(blend >= 0.0f);
+        CHECK(blend <= float(kMaxBooleanBlend));
+    }
+    float blend = -1.0f;
+    CHECK(loadWith("1e300", blend) && blend == float(kMaxBooleanBlend));
+    CHECK(loadWith("-1", blend) && blend == 0.0f);
+    CHECK(loadWith("0.5", blend) && blend == 0.5f);
+    std::filesystem::remove(path);
+}
+
 // Edge creases (#108) are an optional blob: values out of range are clamped, a damaged blob (wrong layout, count,
 // size, missing file) is left out with a notice and the project still opens; another form of the key is ignored.
 TEST(project_hostile_edge_creases) {

@@ -413,7 +413,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kHdriFile, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -628,6 +628,14 @@ void App::initActions() {
         [this] { return subdivCurrentLevel(doc_.mesh) + 1 < subdivLevelCount(doc_.mesh); });
     add("geometry.reconstruct", "Rebuild Lower Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_reconstruct"); },
         nullptr, "subdiv_reconstruct", nullptr, [this] { return subdivCurrentLevel(doc_.mesh) == 0; });
+    add("geometry.freeze", "Freeze Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_freeze_detail"); }, nullptr,
+        "subdiv_freeze_detail", nullptr, [this] { return subdivLevelCount(doc_.mesh) > 0 && !doc_.mesh.frozen; },
+        "Keep the sculpted detail aside and turn the level shown into a plain mesh (step to Level 1 for the base cage), so "
+        "you can remesh it or edit its polygons. Unfreeze Levels then adds levels again and puts the detail back on them.");
+    add("geometry.unfreeze", "Unfreeze Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_unfreeze"); }, nullptr,
+        "subdiv_unfreeze", nullptr, [this] { return bool(doc_.mesh.frozen); },
+        "Add levels to the edited base until it is as fine as before Freeze Levels, and put the frozen detail back on "
+        "them (the lower levels follow). New forms far from the old surface stay smooth.");
     // Micro-displacement levels (Tool > Geometry > Micro; core/Micro.h).
     add("geometry.micro_divide", "Add Micro", "Tool > Geometry", nullptr,
         [this] { runCommand("micro_divide", {{"level", double(microSlider_)}}); }, ICON_LC_GRID_3X3, "micro_divide", nullptr,
@@ -908,6 +916,20 @@ void App::initActions() {
         "Choose the folder SculptForge and Maya exchange meshes through (pick the same one in Maya's shelf script). "
         "SculptForge reads and writes only there: when you send or get, and when Maya sends while Get "
         "automatically is on.");
+    // 3ds Max bridge (PanelMax.cpp, integrations/max): the same exchange folder design, off until a folder is chosen.
+    add("file.send_max", "Send to 3ds Max", "File > 3ds Max", nullptr, [this] { sendToMax(); }, ICON_LC_SEND, "max_send",
+        nullptr, nullptr,
+        "Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from "
+        "SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.");
+    add("file.receive_max", "Get from 3ds Max", "File > 3ds Max", nullptr, [this] { receiveFromMax(); }, nullptr,
+        "max_receive", nullptr, nullptr,
+        "Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its "
+        "name (undoable) or becomes a new one.");
+    add("file.max_folder", "Exchange folder...", "File > 3ds Max", nullptr, [this] { chooseMaxFolder(); },
+        ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's "
+        "SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends "
+        "while Get automatically is on.");
     add("brush.paste", "Paste brush", "Brush", "Ctrl+V", [this] { pasteBrush(); }, ICON_LC_CLIPBOARD_PASTE, nullptr, nullptr,
         nullptr, "Add the brush on the clipboard: a brush code someone shared, or the text of a .sfbrush file.");
     // Per-brush settings (#78, BrushSettingsUi.cpp).
@@ -954,7 +976,7 @@ void App::initActions() {
     add("view.frame", "Frame model", "Transform", "F", [this] { frameKeyPress(); }, ICON_LC_SCAN, nullptr, nullptr,
         nullptr, "Fit the whole model in the view. Classic sculpting keys, with several Parts: F frames the active Part, "
         "F twice quickly frames the whole scene.");
-    add("view.frame_scene", "Frame scene", "Transform", "", [this] { frameView(sceneBounds()); }, ICON_LC_SCAN, nullptr, nullptr,
+    add("view.frame_scene", "Frame scene", "Transform", "", [this] { frameShown(); }, ICON_LC_SCAN, nullptr, nullptr,
         nullptr, "Fit every visible Part in the view (bind a key to it: F frames the active Part on the Classic sculpting keys).");
     add("color.pick", "Pick colour", "Color", "C", [this] { pickColorUnderCursor(); }, ICON_LC_PIPETTE, nullptr, nullptr, nullptr,
         "Take the paint colour from the model under the cursor.");
@@ -1387,6 +1409,8 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     defaults.mayaFolder = uiPrefs_.mayaFolder; // (maya.json, not ui.json)
     defaults.mayaAutoReceive = uiPrefs_.mayaAutoReceive;
     defaults.mayaLive = uiPrefs_.mayaLive;
+    defaults.maxFolder = uiPrefs_.maxFolder; // (max.json, not ui.json)
+    defaults.maxAutoReceive = uiPrefs_.maxAutoReceive;
     uiPrefs_ = defaults;
     actions_.clearOverrides();
     resetRadialMenus();
@@ -1755,6 +1779,12 @@ void App::addHdriDialog() { // Material > Viewport Shading > Add HDRI...: the fi
 void App::chooseMayaFolder() { // the only way the Maya bridge gets a folder: the user picks it (PanelMaya.cpp)
     const std::string start = uiPrefs_.mayaFolder;
     sf::dialogs::openFolder(onUiFileChosen, &g_requests[kMayaFolder], window_, start.empty() ? nullptr : start.c_str(),
+                             false);
+}
+
+void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: the user picks it (PanelMax.cpp)
+    const std::string start = uiPrefs_.maxFolder;
+    sf::dialogs::openFolder(onUiFileChosen, &g_requests[kMaxFolder], window_, start.empty() ? nullptr : start.c_str(),
                              false);
 }
 
@@ -2156,6 +2186,8 @@ void App::drawHelpConsoleUi() {
                 exportRadialMenu(radialEdit_.exportMenu, path);
             } else if (kind == kMayaFolder) {
                 setMayaFolder(path);
+            } else if (kind == kMaxFolder) {
+                setMaxFolder(path);
             } else if (kind == kHdriFile) {
                 runCommand("add_hdri", {{"path", path}});
             } else if (kind == kRunScript) {

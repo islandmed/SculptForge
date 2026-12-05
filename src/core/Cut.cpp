@@ -52,6 +52,7 @@ const char* cutModeName(CutMode m) {
     case CutMode::In: return "in";
     case CutMode::Add: return "add";
     case CutMode::Clip: return "clip";
+    case CutMode::Split: return "split";
     }
     return "away";
 }
@@ -70,7 +71,7 @@ bool parseCutShape(const std::string& name, CutShape& out) {
 }
 
 bool parseCutMode(const std::string& name, CutMode& out) {
-    for (CutMode m : {CutMode::Away, CutMode::In, CutMode::Add, CutMode::Clip})
+    for (CutMode m : {CutMode::Away, CutMode::In, CutMode::Add, CutMode::Clip, CutMode::Split})
         if (name == cutModeName(m)) {
             out = m;
             return true;
@@ -199,7 +200,7 @@ struct Cutter {
     double s = 1.0; // orientation of the world -> NDC map
     std::vector<dvec2> r;
     double z0 = 0.0, z1 = 0.0;
-    bool unionMode = false, caps = true;
+    bool unionMode = false, caps = true, splitMode = false; // splitMode: keep every piece, flag the ones inside
 
     // State.
     uint32_t nv = 0, n = 0;
@@ -223,6 +224,7 @@ struct Cutter {
     // Output: triangles as global ids, with the mesh triangle they came from (-1 = prism).
     std::vector<std::array<uint32_t, 3>> outTris;
     std::vector<int64_t> outParent;
+    std::vector<uint8_t> outInside; // splitMode: per output triangle, it lies inside the shape
     std::vector<uint8_t> splitParent; // per mesh triangle: it was cut
     size_t removedTriangles = 0, prismTriangles = 0;
 
@@ -624,13 +626,14 @@ struct Cutter {
             }
             const dvec3 P = ndcOf(ids[reg.cycle[which]]), Q = ndcOf(ids[reg.cycle[(which + 1) % reg.cycle.size()]]);
             const bool inside = glm::dot(glm::cross(rn, Q - P), outward(uint32_t(reg.tags[which]))) < 0;
-            if (inside) continue;
+            if (inside && !splitMode) continue;
             tris.clear();
             earClip(p2, reg.cycle, tris);
             refine(-1, ids, p2, reg.cycle, tris);
             for (const auto& tr : tris) {
                 outTris.push_back({ids[tr[0]], ids[tr[1]], ids[tr[2]]});
                 outParent.push_back(t);
+                if (splitMode) outInside.push_back(inside);
             }
         }
     }
@@ -756,6 +759,7 @@ struct Cutter {
         triSegs.clear();
         outTris.clear();
         outParent.clear();
+        outInside.clear();
         degenerate = false;
         removedTriangles = prismTriangles = 0;
         n = uint32_t(r.size());
@@ -814,12 +818,14 @@ struct Cutter {
         for (uint32_t t = 0; t < nt; ++t) {
             if (splitParent[t]) continue;
             const glm::uvec3 tri = mesh.triangles[t];
-            if (insidePrism((N[tri.x] + N[tri.y] + N[tri.z]) / 3.0)) {
+            const bool inside = insidePrism((N[tri.x] + N[tri.y] + N[tri.z]) / 3.0);
+            if (inside && !splitMode) {
                 ++removedTriangles;
                 continue;
             }
             outTris.push_back({tri.x, tri.y, tri.z});
             outParent.push_back(t);
+            if (splitMode) outInside.push_back(inside);
         }
         if (!caps) return true;
         // Prism faces: split the cut ones; the rest take the status of a neighbour across an uncut edge.
@@ -1001,7 +1007,8 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
     const bool closed = closedMesh(mesh);
     c.plainWalls = plainWalls;
     c.unionMode = mode == CutMode::Add;
-    c.caps = closed;
+    c.splitMode = mode == CutMode::Split;
+    c.caps = closed && !c.splitMode;
     if (c.unionMode && !closed) {
         error = "Cut Add needs a closed (watertight) Part; remesh it first";
         return false;
@@ -1071,7 +1078,7 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
     }
     const double margin = 1e-3 * std::max(zmax - zmin, 1e-6);
     double z0 = zmin - margin, z1 = zmax + margin;
-    if (mode != CutMode::Away) {
+    if (mode == CutMode::In || mode == CutMode::Add) {
         AABB box;
         for (const glm::vec3& p : dm.positions) box.expand(p);
         const double size = double(std::max({box.extent().x, box.extent().y, box.extent().z}));
@@ -1112,7 +1119,7 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
         c.z0 = z0 + jitter(rng) * 1e-3;
         c.z1 = z1 + jitter(rng) * 1e-3;
         if (!c.run()) continue;
-        if (closed)
+        if (closed && !c.splitMode)
             cleanSlivers(c.outTris, c.outParent, c.splitParent, [&](uint32_t g) {
                 return g < c.nv ? dvec3(mesh.positions[g]) : c.unproject(c.pts[g - c.nv].ndc);
             });
@@ -1124,7 +1131,9 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
                     remap[g] = uint32_t(used.size());
                     used.push_back(g);
                 }
-        const bool changed = c.prismTriangles > 0 || c.outTris.size() != mesh.triangleCount() || used.size() != mesh.vertexCount();
+        const bool changed = c.splitMode ? !c.triSegs.empty()
+                                         : c.prismTriangles > 0 || c.outTris.size() != mesh.triangleCount() ||
+                                               used.size() != mesh.vertexCount();
         if (!changed) {
             error = "Cut: the shape misses the Part";
             return false;
@@ -1216,7 +1225,11 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
         }
         m.triangles.resize(ntOut);
         uint32_t capGroup = 0;
-        if (c.prismTriangles > 0) {
+        if (c.splitMode) {
+            for (uint32_t gid : mesh.facegroups) capGroup = std::max(capGroup, gid);
+            capGroup += 1;
+            m.ensureFaceGroups(0);
+        } else if (c.prismTriangles > 0) {
             for (uint32_t gid : mesh.facegroups) capGroup = std::max(capGroup, gid);
             capGroup += 1;
             m.ensureFaceGroups(0);
@@ -1227,6 +1240,7 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
         if (mesh.hasUvs()) m.uvs.assign(ntOut * 3, glm::vec2(0.0f));
         if (mesh.hasUvFlags()) m.uvFlags.assign(ntOut * 3, 0);
         std::vector<uint32_t> newIndex(mesh.triangleCount(), Mesh::kNoQuad);
+        std::unordered_map<uint32_t, uint32_t> insideGroup; // splitMode: source group -> its inside's new group
         for (size_t t = 0; t < ntOut; ++t) {
             const auto& tr = c.outTris[t];
             m.triangles[t] = glm::uvec3(remap[tr[0]], remap[tr[1]], remap[tr[2]]);
@@ -1237,6 +1251,10 @@ bool cutMesh(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm:
             }
             const uint32_t pt = uint32_t(parent);
             if (!m.facegroups.empty()) m.facegroups[t] = mesh.facegroupAt(pt);
+            if (c.splitMode && c.outInside[t]) { // each group the shape crosses gets a new group for its inside
+                const auto it = insideGroup.emplace(m.facegroups[t], capGroup + uint32_t(insideGroup.size()));
+                m.facegroups[t] = it.first->second;
+            }
             if (mesh.hasHidden()) m.hidden[t] = mesh.hidden[pt];
             if (!c.splitParent[pt]) {
                 newIndex[pt] = uint32_t(t);
@@ -1285,12 +1303,13 @@ void registerCutCommands(CommandRegistry& registry) {
          "the view. Modes: away (remove what the shape covers, through the whole Part, and close it with a flat cap), "
          "in (cut a flat-bottomed pocket `depth` deep), add (add the shape extruded `depth` out of the surface), clip "
          "(remove nothing: press what lies on the shaded side of a line, or outside a closed shape, flat onto the "
-         "shape's outline, like a clip brush). The result stays watertight. Coordinates are normalised (-1..1, y up) in the given view; without a view the "
+         "shape's outline, like a clip brush), split (remove nothing: cut the faces along the shape's outline and give "
+         "what lies inside the shape a new face group, per group it crosses). The result stays watertight. Coordinates are normalised (-1..1, y up) in the given view; without a view the "
          "shape is drawn on the Part seen from the front (+Z).",
          {{"shape", T::String, "line, lasso, rect or polyline. Default lasso.", false},
           {"points", T::String, "The shape's points \"x0 y0 x1 y1 ...\": two for a line (or a rect's corners), three or "
                                 "more for a lasso, two or more for a polyline.", true},
-          {"mode", T::String, "away, in, add or clip. Default away.", false},
+          {"mode", T::String, "away, in, add, clip or split. Default away.", false},
           {"depth", T::Number, "In and add: how deep or tall, as a fraction of the Part's size (0.001-4). Default 0.1.", false},
           {"flip", T::Bool, "Line and open polyline: cut the right side instead of the left. Default false.", false},
           {"closed", T::Bool, "Polyline: a closed polygon (cuts its inside) instead of a bent line. Default false.", false},
@@ -1304,7 +1323,7 @@ void registerCutCommands(CommandRegistry& registry) {
              CutShape shape = CutShape::Lasso;
              CutMode mode = CutMode::Away;
              if (!parseCutShape(argString(a, "shape", "lasso"), shape)) return {false, "Cut: shape is line, lasso, rect or polyline"};
-             if (!parseCutMode(argString(a, "mode", "away"), mode)) return {false, "Cut: mode is away, in, add or clip"};
+             if (!parseCutMode(argString(a, "mode", "away"), mode)) return {false, "Cut: mode is away, in, add, clip or split"};
              std::vector<glm::vec2> points;
              {
                  const std::string text = argString(a, "points");
@@ -1434,7 +1453,7 @@ void registerCutCommands(CommandRegistry& registry) {
              if (applied == 0) return {true, lastError}; // (every copy missed)
              const size_t before = doc.mesh.triangleCount();
              doc.replaceMeshUndoable(std::move(current), "Cut");
-             const char* verb = mode == CutMode::Add ? "Cut Add" : mode == CutMode::In ? "Cut In" : "Cut Away";
+             const char* verb = mode == CutMode::Add ? "Cut Add" : mode == CutMode::In ? "Cut In" : mode == CutMode::Split ? "Cut Split" : "Cut Away";
              return {true, std::string(verb) + ": " + std::to_string(before) + " -> " +
                                std::to_string(doc.mesh.triangleCount()) + " triangles"};
          }});

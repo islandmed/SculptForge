@@ -745,10 +745,13 @@ int App::runUiTest(int w, int h, int fps) {
         pollGenerator();
         pollSculptingBase();
         pollBlender(); // (demo recordings leave the user's Blender bridge alone)
+        pollUsdWatch(); // (PanelUsdWatch.cpp)
         pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
+        pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
         pollPhone();
         pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
+        pollMakeBoolean();
         pollDrape(); // (PanelDrape.cpp)
         pollUvEditor();
         pollBake();
@@ -1009,6 +1012,7 @@ int App::runRecording() {
         pollBrushRequest();
         pollUnreal();
         pollAutoUv();
+        pollMakeBoolean();
         pollDrape(); // (PanelDrape.cpp)
         pollUvEditor();
         pollBake();
@@ -1093,7 +1097,7 @@ void wakeMainLoop() {
 bool App::backgroundBusy() const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ ||
+           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
@@ -1574,10 +1578,13 @@ int App::run() {
             pollUnreal();
             pollBridge();
             pollBlender();
+            pollUsdWatch();
             pollMaya();
+            pollMax();
             pollPhone();
             pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
+            pollMakeBoolean();
             pollDrape();
         pollDrape(); // (PanelDrape.cpp)
             pollUvEditor();
@@ -3294,11 +3301,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         p.viewFalloff = uiPrefs_.viewFalloff;
         p.visibleOnly = uiPrefs_.visibleOnly;
         p.frontFacesOnly = frontFacesOnly_;
+        p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
+        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
             &displayedMesh() == &doc_.mesh && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
@@ -3641,6 +3649,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.contactFacing = st.contactFacing;
     p.visibleOnly = st.visibleOnly;
     p.facingAngle = st.facingAngle;
+    p.autoMask = st.autoMask.any() ? &st.autoMask : nullptr;
     p.stampFootprint = stamp || benchStampFootprint_;
     p.focal = st.focal;
     if (!dabView_) { // (the solver's: when its batch is committed)
@@ -3837,8 +3846,11 @@ void App::runCommand(const std::string& name, const Args& args) {
     // synchronous command, as its next steps read the UVs at once.
     // Image / text to 3D waits on a hosted model (seconds to minutes): the same, the window never freezes.
     const bool generates = (name == "image_to_3d" || name == "text_to_3d") && macros_.runDepth == 0 && commands_.find(name);
+    // Make Boolean Mesh with a blend: a worker with progress and Cancel (PanelParts.cpp); a sharp one stays synchronous.
+    const bool makesBlended = name == "make_boolean_mesh" && macros_.runDepth == 0 && booleanMakeBlends();
     CommandResult r = name == "uv_auto" && macros_.runDepth == 0 ? startAutoUvCommand(args)
                       : generates                               ? startGenerateCommand(name, args)
+                      : makesBlended                            ? startMakeBooleanCommand(args)
                                                                 : commands_.execute(doc_, name, withUnit.empty() ? args : withUnit);
     if (perftrace::on()) { // a command that held up the frames (remesh, Add Level, micro, open...)
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - commandStart).count();
@@ -3849,6 +3861,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         }
     }
     status_ = r.message;
+    if (const size_t cleared = r.message.find("cleared: the mesh changed"); r.ok && cleared != std::string::npos) {
+        const size_t dot = r.message.rfind(". ", cleared); // (Selection Sets the new mesh doesn't fit: the status line elides a note this long)
+        toastInViewport(r.message.substr(dot == std::string::npos ? 0 : dot + 2), 5.0);
+    }
     if (name.rfind("uv_", 0) == 0 || name == "texture_create" || name == "texture_delete") uvEditorChanged();
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)
@@ -3907,7 +3923,7 @@ void App::queueFile(FileAction action, std::string path) {
     aiLinkPicked(path); // the user chose it: a connected AI tool may use it without asking (PanelAiLink.cpp)
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
-        action != FileAction::InsertSet && action != FileAction::ViewFigure &&
+        action != FileAction::InsertSet && action != FileAction::ViewFigure && action != FileAction::WatchUsd &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -4100,6 +4116,7 @@ void App::processPendingFiles() {
             else status_ = "View Figure: " + (error.empty() ? std::string("that file could not be read") : error);
             break;
         }
+        case FileAction::WatchUsd: watchUsdFile(f.path); break; // File > Watch USD file... (PanelUsdWatch.cpp)
         case FileAction::Count: break;
         }
     }
@@ -4114,7 +4131,15 @@ Mesh& App::displayedMesh() {
 }
 
 void App::syncScene() {
-    renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
+    if (viewStamps_.empty()) {
+        renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
+    } else { // + View > Frozen views (the canvas edge's stack, laid out for this frame's canvas)
+        const CanvasRect c = canvasRect();
+        layoutViewStamps(viewStamps_, c.h > 1.0f ? c.w / c.h : 1.0f);
+        std::vector<ReferenceImage> all = doc_.references;
+        all.insert(all.end(), viewStamps_.begin(), viewStamps_.end());
+        renderer_.setReferences(all);
+    }
     if (solverBusy()) return; // the solver thread is changing the mesh: the GPU keeps what it has (AsyncStroke.cpp)
     updateFloorHeight();
     // Fill layers: Mesh Maps bakes started and landed (live after sculpting), and a painted mask's tiles evaluated.
@@ -4129,6 +4154,8 @@ void App::syncScene() {
     Mesh* booleanResult = booleanPreviewMesh();
     updateTubeCarvePreview();
     Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
+    updateNoisePreview();
+    Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4151,6 +4178,7 @@ void App::syncScene() {
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
+        if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.
@@ -4173,9 +4201,18 @@ void App::syncScene() {
         scene.back().pbr = renderSettings_.pbr();
         scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
     }
+    if (noisePreview) {
+        const Part& p = doc_.parts[size_t(doc_.activePart)];
+        scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
+                         p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().hideMicro = !renderSettings_.showMicro;
+        scene.back().model = gizmoDrawnTransform(doc_.activePart);
+    }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
-        const bool activeSource = booleanPreviewDrawn(doc_.activePartInfo().id);
+        const uint32_t activeId = doc_.activePartInfo().id;
+        const bool activeSource = booleanPreviewDrawn(activeId) || (boolPreview_ && boolPreview_->rawPart == activeId);
         scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
@@ -4302,6 +4339,7 @@ void App::drawUi() {
         drawDeckWindow();  // File > Forge Deck (PanelDeck.cpp)
         drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
+        drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
     }
@@ -4468,6 +4506,7 @@ void App::drawUi() {
     drawPacksUi();       // pack review, New Pack, macro confirmation and editor (PanelPacks.cpp)
     drawPluginWindow();  // a plugin's parameters, Apply / Add Part, Stop (PanelPlugins.cpp)
     drawMemoryConfirm(); // "Not enough free memory" before a big mesh (MemoryConfirm.cpp)
+    drawUsdWatchConfirm(); // a watched USD file changed under Parts changed here (PanelUsdWatch.cpp)
     drawVoxelHighResConfirm(); // Voxel Remesh above 512: what it will make, once (PanelRetopo.cpp)
     drawAiLink();        // live mode: Approve / Allow dialogs, the "AI connected" badge (PanelAiLink.cpp)
     drawMayaLinkDialog(); // the Maya Live link's warning (PanelMaya.cpp)
@@ -4672,6 +4711,7 @@ void App::sendBrushRequest(const std::string& text) {
     const bool noKey = aiSettings_.provider == ai::AiSettings::Provider::Anthropic && aiSettings_.resolvedKey().empty();
     if (ai::aiEnabled() && !noKey && !askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [this, text] { sendBrushRequest(text); }))
         return; // the first-use notice: nothing sent before Allow
+    refinedFrom_ = refineCurrent_ && activeRecipe() ? activeRecipe()->name : std::string();
     chat_.push_back(ai::composeUserMessage(text, refineCurrent_ ? activeRecipe() : nullptr));
     chatLog_.push_back({ChatLine::Kind::User, text});
     scrollChat_ = true;
@@ -4699,6 +4739,7 @@ void App::pollBrushRequest() {
     }
     chat_.push_back({ai::ChatMessage::Role::Assistant, reply.raw, reply.suggestion.reply});
     flushBrushEdits();
+    reply.suggestion.recipe.name = ai::nameForReply(doc_.brushes, reply.suggestion.recipe.name, refinedFrom_); // (never over the artist's own brush)
     doc_.activeBrush = doc_.addBrush(reply.suggestion.recipe);
     chatLog_.push_back({ChatLine::Kind::Assistant, "[" + reply.suggestion.recipe.name + "]  " + reply.suggestion.reply});
     status_ = "Brush '" + reply.suggestion.recipe.name + "' is ready - try it on the model";
@@ -5317,7 +5358,7 @@ void App::drawImageTo3D() {
             hint(note.c_str()); // (the chosen Space is switched off: this one runs instead)
         if (ai::hunyuanModel(aiSettings_.hfModel)) hint(tr(ai::kHunyuanLicenceNote));
         if (aiSettings_.hfModel == "trellis-2" && !hasToken)
-            hint(tr("TRELLIS.2 needs a free Hugging Face token; without one, Hunyuan3D 2.1 runs instead."));
+            hint(tr("TRELLIS.2 needs a Hugging Face PRO token; without one it stops and asks you to pick another model."));
         ImGui::InputText(tr("HF token"), hfToken_, sizeof hfToken_, ImGuiInputTextFlags_Password);
         hint(tr(hasToken
                  ? "Runs on Hugging Face's shared GPUs with your account's free daily allowance."

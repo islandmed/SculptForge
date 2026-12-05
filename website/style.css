@@ -569,7 +569,8 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0.05em 0.45em; border: 1
 .guide-article h1::after { content: ""; display: block; width: 72px; height: 3px; margin-top: 0.35em; border-radius: 2px; background: var(--section, var(--accent)); }
 .path { white-space: normal; }
 .path > span { display: inline-block; padding: 0 0.6em; border: 1px solid #3a3a44; border-radius: 999px; background: #22222a;
-               color: #fff; font-size: 0.88em; font-weight: 500; line-height: 1.55; white-space: nowrap; }
+               color: #fff; font-size: 0.88em; font-weight: 500; line-height: 1.55; white-space: nowrap; max-width: 100%; }
+@media (max-width: 600px) { .path > span { white-space: normal; } } /* a long pill wraps on phones instead of widening the page */
 .path > i { font-style: normal; color: var(--muted); margin: 0 0.3em; }
 .guide-hero { margin: 0 0 1.4em; }
 .guide-hero img, .guide-hero video { width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--border);

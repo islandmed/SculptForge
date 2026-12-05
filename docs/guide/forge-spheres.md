@@ -73,9 +73,12 @@ you added, moved or scaled.
 
 Everything also works with the pointer alone, without a key held (#8):
 
-- **Drag places child**: with it on, a Draw drag on a sphere makes a new sphere half its size and moves it away
-  from its parent as you drag (instead of moving the sphere), so one drag places the next joint of a limb. With it
-  off, hold <kbd>Ctrl</kbd> while you drag for the same.
+- **Drag places child**: with it on, a Draw drag on a sphere makes a new sphere and moves it away from its parent as
+  you drag (instead of moving the sphere), so one drag places the next joint of a limb; faint circles along the
+  link show the in-between spheres, their sizes blending from the parent's to the new sphere's. With it off, hold
+  <kbd>Ctrl</kbd> while you drag for the same.
+- **Child size** (Tool > Forge Spheres): how big a new sphere is, in its parent's radii (0.50, half its size, as
+  before). A Draw click and Drag places child both start from it; resize any sphere afterwards by dragging its rim.
 - **The selected sphere**: the sphere you last clicked or added is outlined in orange. **Delete Selected** deletes
   it and everything growing from it, **Insert Between** adds a joint halfway to the sphere it grows from, and **Set
   as Root** makes it the root: the armature keeps its shape and links and grows from there, so the skin doesn't

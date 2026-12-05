@@ -8,6 +8,7 @@
 # face groups, for objects with a rotation, a scale, a negative scale (mirrored) and n-gons. CMake runs this
 # when it finds Python 3 with numpy (ctest -R blender_exchange).
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -778,6 +779,161 @@ def test_carry_a_short_seam():
     check(all(seam[e] for e in inside), "slit cube: every UV split is a seam")
 
 
+BEV_HALF, BEV_RADIUS = 1.0, 0.2
+BEV_LINE = BEV_HALF - BEV_RADIUS  # 0.8: the flat part of a side is |c| <= 0.8
+
+
+def bevel_line(k):
+    """The k-th grid line (0..15) of one axis of the 15 x 15 cube: 6 fine rings, 3 big cells, 6 fine rings."""
+    if k <= 6:
+        return -BEV_HALF + k * BEV_RADIUS / 6.0
+    if k <= 9:
+        return -BEV_LINE + (k - 6) * (2.0 * BEV_LINE / 3.0)
+    return BEV_LINE + (k - 9) * BEV_RADIUS / 6.0
+
+
+def bevel_round(q):
+    """Points q on the cube's surface pulled onto the bevelled cube (radius 0.2)."""
+    inner = np.clip(q, -BEV_LINE, BEV_LINE)
+    d = q - inner
+    return inner + BEV_RADIUS * d / np.linalg.norm(d, axis=1)[:, None]
+
+
+def bevel_uv(p, q, right, cap, second):
+    """GH #246 (0.15.2): the bevelled cube's UV map: the flat top is a cap island (+1.5, +0.5); the rest is one island of
+    azimuthal UVs round the bottom, split along the slit (x = 0.8 on the +Y side, |z| <= 0.8) whose right lip moves by a gap
+    that is biggest mid-slit, nothing at both ends, fading out to the right."""
+    if cap:
+        return np.array([p[0] * 0.2 + 1.5, p[1] * 0.2 + 0.5])
+    theta = np.arccos(np.clip(-p[2] / np.linalg.norm(p), -1.0, 1.0))
+    xy = np.linalg.norm(p[:2])
+    uv = (p[:2] / xy if xy > 1e-9 else np.zeros(2)) * 0.15 * theta + 0.5
+    if second:
+        uv = np.array([uv[1], uv[0] * 0.8 + 0.1 * np.sin(6.0 * uv[1])])
+    if right:
+        along = np.sin(np.pi * np.clip((p[2] + BEV_LINE) / (2.0 * BEV_LINE), 0.0, 1.0))
+        across = max(0.0, 1.0 - (p[0] - BEV_LINE) / 0.625)
+        up = np.clip((q[1] - 0.375) / 0.375, 0.0, 1.0)
+        uv[0] += 0.12 * along * across * up
+    return uv
+
+
+def bevel_slit_src(kinds):
+    """`carry_source`'s src for the member's bevelled cube (15 x 15 quads a side): a cap island on top (its border is the top
+    seam) and a slit of 3 edges down the +Y side's flat part along x = 0.8, both ends free inside the island. Also the slit's
+    vertices, bottom to top (positions)."""
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(15)
+    q = np.stack([[bevel_line(int(np.rint((c + 1.0) * 7.5))) for c in co[:, a]] for a in range(3)], axis=1)
+    pos = bevel_round(q)
+    quads = loop_vert.reshape(-1, 4)
+    cap_vert = (np.abs(q[:, 2] - 1.0) < 1e-9) & (np.abs(q[:, 0]) <= BEV_LINE + 1e-9) & (np.abs(q[:, 1]) <= BEV_LINE + 1e-9)
+    cap = cap_vert[quads].all(axis=1)
+    right = q[quads][:, :, 0].max(axis=1) > BEV_LINE + 1e-9
+    layers = {}
+    for kind in kinds:
+        uv = np.zeros((len(loop_vert), 2), dtype=np.float32)
+        for loop in range(len(loop_vert)):
+            poly = loop // 4
+            uv[loop] = bevel_uv(pos[loop_vert[loop]], q[loop_vert[loop]], right[poly], cap[poly], kind == "second")
+        layers[kind] = uv
+    on_slit = (np.abs(q[:, 0] - BEV_LINE) < 1e-9) & (np.abs(q[:, 1] - 1.0) < 1e-9) & (np.abs(q[:, 2]) <= BEV_LINE + 1e-9)
+    seam = np.zeros(len(pairs), dtype=bool)
+    poly_of_edge = {}
+    for loop in range(len(loop_vert)):
+        poly_of_edge.setdefault(int(loop_edge[loop]), []).append(loop // 4)
+    for (v0, v1), e in pairs.items():
+        two = poly_of_edge[e]
+        seam[e] = (on_slit[v0] and on_slit[v1]) or (len(two) == 2 and cap[two[0]] != cap[two[1]])
+    loops = np.concatenate([starts[:, None] + np.array([[0, 1, 2], [0, 2, 3]])[None, k] for k in range(2)])
+    labels, cut, near = exchange.carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers)
+    chain = np.flatnonzero(on_slit)
+    chain = chain[np.argsort(q[chain, 2])]
+    src = {"co": pos, "layers": layers, "labels": labels, "seam_labels": cut, "seam_near": near, "tri_verts": loop_vert[loops],
+           "tri_loops": loops, "tri_poly": np.concatenate([np.arange(len(starts))] * 2)}
+    return src, pos[chain], seam
+
+
+def test_carry_a_slit_to_both_ends():
+    """GH #246 (0.15.2 retest, @maxyui77): the member's bevelled cube with a 3-edge slit down one side (free at both ends
+    inside the island) and two UV maps, carried onto a finer cube of another grid: the new mesh has the slit's seam from end to end
+    (at least 95% of its length), no seam elsewhere but the cap's border, no branch off it, and nothing smeared across it."""
+    src, chain, old_seam = bevel_slit_src(["main", "second"])
+    check(int(old_seam.sum()) == 12 + 3, "bevelled cube: the cap's 12 edges and the slit's 3 are seams (%d)" % int(old_seam.sum()))
+    check(len(set(src["seam_labels"].tolist())) == 2, "bevelled cube: the slit does not split its side (2 pieces)")
+    length = float(np.linalg.norm(np.diff(chain, axis=0), axis=1).sum())
+    co, starts, totals, loop_vert, loop_edge, side, pairs = cube_surface(22)
+    co = bevel_round(co * BEV_HALF)  # (the same surface on a uniform grid of another size)
+    maps, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, len(pairs), None, brute_nearest(src))
+    nxt = exchange.next_loop(starts, totals)
+    edge = float(np.linalg.norm(co[loop_vert[nxt]] - co[loop_vert], axis=1).mean())
+
+    def near_chain(p, tol):
+        for a, b in zip(chain[:-1], chain[1:]):
+            d = b - a
+            t = np.clip(np.dot(p - a, d) / np.dot(d, d), 0.0, 1.0)
+            if np.linalg.norm(p - (a + t * d)) <= tol:
+                return True
+        return False
+
+    segs, stray, degree = [], 0, {}
+    for (v0, v1), e in pairs.items():
+        if not seam[e]:
+            continue
+        a, b = co[v0], co[v1]
+        mid = (a + b) / 2.0
+        if mid[2] > BEV_HALF - 0.04 and abs(max(abs(mid[0]), abs(mid[1])) - BEV_LINE) < 0.75 * edge:
+            continue  # (the cap's border)
+        degree[v0] = degree.get(v0, 0) + 1
+        degree[v1] = degree.get(v1, 0) + 1
+        if near_chain(mid, edge):
+            segs.append((a, b))
+        else:
+            stray += 1
+
+    def to_seg(p, a, b):
+        d = b - a
+        t = np.clip(np.dot(p - a, d) / max(np.dot(d, d), 1e-30), 0.0, 1.0)
+        return float(np.linalg.norm(p - (a + t * d)))
+
+    covered = 0.0
+    for a, b in zip(chain[:-1], chain[1:]):
+        steps = max(1, int(np.ceil(np.linalg.norm(b - a) / (0.25 * edge))))
+        for k in range(steps):
+            p = a + (b - a) * ((k + 0.5) / steps)
+            if any(to_seg(p, sa, sb) <= 0.75 * edge for sa, sb in segs):
+                covered += np.linalg.norm(b - a) / steps
+    ends = (chain[0], chain[-1])
+    branches = sum(1 for d in degree.values() if d >= 3)
+    spurs = sum(1 for v, d in degree.items() if d == 1 and all(np.linalg.norm(co[v] - e) > 2.5 * edge for e in ends))
+    print("  bevelled cube slit: %.2f long, new edge %.3f; %d seam edges cover %.1f%%, stray %d, branch vertices %d, spurs %d"
+          % (length, edge, len(segs), 100.0 * covered / length, stray, branches, spurs))
+    check(covered >= 0.95 * length, "bevelled slit: the seam covers at least 95%% of the slit's length (%.1f%%)" % (100.0 * covered / length))
+    check(stray == 0, "bevelled slit: no seam but the cap's border and the slit's (%d stray)" % stray)
+    check(branches == 0, "bevelled slit: no branch off the slit's chain (%d)" % branches)
+    check(spurs == 0, "bevelled slit: no stub end along the chain (%d)" % spurs)
+    # Along the middle of the slit (the gap is 0.07 or more) every corner next to it has the UV of its own lip (the face's
+    # side) as the UV map gives it, give or take the way a corner beyond the slit is held on the edge: never a gap off.
+    nl = len(loop_vert)
+    face_of = np.repeat(np.arange(len(starts)), totals)
+    mid_x = np.zeros(len(starts))
+    np.add.at(mid_x, face_of, co[loop_vert][:, 0])
+    mid_x /= totals
+    for name in ("main", "second"):
+        worst = 0.0
+        for loop in range(nl):
+            p = co[loop_vert[loop]]
+            if p[1] < BEV_HALF - 0.003 or abs(p[2]) > 0.475 or abs(p[0] - BEV_LINE) > 3.0 * edge:
+                continue
+            q = np.array([p[0], BEV_HALF, p[2]])
+            lip = mid_x[face_of[loop]]
+            err = float(np.linalg.norm(maps[name][loop] - bevel_uv(p, q, lip > BEV_LINE, False, name == "second")))
+            if abs(lip - BEV_LINE) < 0.2 * edge:  # (a face on the slit's line: either lip)
+                err = min(err, float(np.linalg.norm(maps[name][loop] - bevel_uv(p, q, lip <= BEV_LINE, False, name == "second"))))
+            worst = max(worst, err)
+        print("    UV next to the slit (%s): worst %.4f" % (name, worst))
+        check(worst < 0.035, "bevelled slit (%s): every corner next to the slit is on its own lip, never a gap off (worst %.4f)" % (name, worst))
+
+
 def side_uv(p, side):
     """UV of a point of the cube [-1, 1]^3 on side `side` (axis * 2 + positive): planar, an island 1.0 apart from the next."""
     axis = side // 2
@@ -847,6 +1003,117 @@ def test_uv_survives_quad_remesh(tmp, cli):
     check(not any(len(x) == 1 for x in ends.values()), "the remeshed Part is closed")
 
 
+def catmull_clark(co, polys):
+    """One Catmull-Clark step of a closed polygon mesh: (positions, quads), SculptForge's numbering (the vertices,
+    then one per edge, then one per polygon)."""
+    co = np.asarray(co, dtype=np.float64)
+    edges, elist = {}, []
+    for p in polys:
+        for i in range(len(p)):
+            a, b = p[i], p[(i + 1) % len(p)]
+            k = (min(a, b), max(a, b))
+            if k not in edges:
+                edges[k] = len(elist)
+                elist.append(k)
+    ef = [[] for _ in elist]
+    for fi, p in enumerate(polys):
+        for i in range(len(p)):
+            a, b = p[i], p[(i + 1) % len(p)]
+            ef[edges[(min(a, b), max(a, b))]].append(fi)
+    fp = np.array([co[list(p)].mean(axis=0) for p in polys])
+    ep = np.array([(co[a] + co[b] + fp[ef[e][0]] + fp[ef[e][1]]) / 4 for e, (a, b) in enumerate(elist)])
+    vf = [[] for _ in co]
+    ve = [[] for _ in co]
+    for fi, p in enumerate(polys):
+        for v in p:
+            vf[v].append(fi)
+    for e, (a, b) in enumerate(elist):
+        ve[a].append(e)
+        ve[b].append(e)
+    vp = np.zeros_like(co)
+    for v in range(len(co)):
+        n = len(vf[v])
+        r = np.array([(co[elist[e][0]] + co[elist[e][1]]) / 2 for e in ve[v]]).mean(axis=0)
+        vp[v] = (fp[vf[v]].mean(axis=0) + 2 * r + (n - 3) * co[v]) / n
+    nv = len(co)
+    quads = []
+    for fi, p in enumerate(polys):
+        for i in range(len(p)):
+            a, b, z = p[i], p[(i + 1) % len(p)], p[(i - 1) % len(p)]
+            quads.append((a, nv + edges[(min(a, b), max(a, b))], nv + len(elist) + fi, nv + edges[(min(a, z), max(a, z))]))
+    return np.vstack([vp, ep, fp]), quads
+
+
+def test_multires_pairing():
+    cube = np.array([(x, y, z) for z in (-1, 1) for y in (-1, 1) for x in (-1, 1)], dtype=float)
+    polys = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    pure, quads = cube, polys
+    for _ in range(2):
+        pure, quads = catmull_clark(pure, quads)
+    faces = np.array(quads, dtype=np.uint32)
+    # Blender's numbering: a shuffle, and positions a little off (it evaluates the limit surface, not the control mesh).
+    rng = np.random.default_rng(3)
+    order = rng.permutation(len(pure))  # Blender's vertex j is ours order[j]
+    where = np.argsort(order)  # ours i is Blender's where[i]
+    theirs = pure[order] * 0.97 + rng.normal(0, 0.004, pure.shape)
+    their_faces = where[faces.astype(np.int64)].astype(np.uint32)[rng.permutation(len(faces))]
+    pair = exchange.multires_pairing(pure, faces, theirs, their_faces)
+    check(np.array_equal(pair, where), "the pairing finds Blender's numbering of a twice divided cube")
+    top = pure + 0.05 * np.stack([np.sin(4 * pure[:, 1]), np.cos(3 * pure[:, 2]), np.sin(5 * pure[:, 0])], axis=1)
+    check(np.allclose(exchange.multires_target(top, pair)[where], top), "the top level lands in Blender's order")
+    wrong = their_faces.copy()
+    wrong[0] = wrong[1]
+    try:
+        exchange.multires_pairing(pure, faces, theirs, wrong)
+        check(False, "levels with other faces are refused")
+    except ValueError as e:
+        check("same faces" in str(e), "levels with other faces are refused (%s)" % e)
+    try:
+        exchange.multires_pairing(pure, faces, theirs[:-1], their_faces)
+        check(False, "levels with other vertex counts are refused")
+    except ValueError:
+        pass
+    try:
+        exchange.multires_pairing(pure, faces, theirs + 5.0, their_faces)
+        check(False, "levels far apart are refused")
+    except ValueError as e:
+        check("nearby" in str(e), "levels far apart are refused (%s)" % e)
+
+
+def test_multires_manifest_and_size(tmp):
+    base = {"format": exchange.FORMAT, "version": 1, "revision": 1}
+    for field, value in (("top", "../x.Bridge"), ("pure", "/etc/passwd"), ("top", "C:\\x.Bridge"), ("pure", "")):
+        multires = {"levels": 2, "top": "r1_000.top.Bridge", "pure": "r1_000.pure.Bridge"}
+        multires[field] = value
+        folder = os.path.join(tmp, "mr_%s_%d" % (field, len(value)))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "manifest.json"), "w") as f:
+            json.dump(dict(base, objects=[{"name": "A", "file": "r1_000.Bridge", "multires": multires}]), f)
+        try:
+            exchange.read_manifest(folder)
+            check(False, "multires %s %r is refused" % (field, value))
+        except ValueError:
+            pass
+    folder = os.path.join(tmp, "mr_shapes")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "manifest.json"), "w") as f:
+        json.dump(dict(base, objects=[{"name": "A", "file": "a.Bridge", "shapes": "../a.shapes"}]), f)
+    try:
+        exchange.read_manifest(folder)
+        check(False, "a shapes name outside the folder is refused")
+    except ValueError:
+        pass
+    folder = os.path.join(tmp, "mr_ok")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "manifest.json"), "w") as f:
+        json.dump(dict(base, objects=[{"name": "A", "file": "a.Bridge", "shapes": "a.shapes",
+                                       "multires": {"levels": 2, "top": "a.top.Bridge", "pure": "a.pure.Bridge"}}]), f)
+    check(exchange.read_manifest(folder) is not None, "plain multires and shapes names are accepted")
+    check(not exchange.multires_too_big(6, 2) and not exchange.multires_too_big(1000, 5), "small levels pass the size cap")
+    check(exchange.multires_too_big(1000, 6) and exchange.multires_too_big(6, 16) and exchange.multires_too_big(6, 0),
+          "levels past 4 million faces (or 16, or 0) are refused before subdividing")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", help="sculptforge-cli, for the round trip through SculptForge")
@@ -862,6 +1129,9 @@ def main():
         test_carry_invariant_helpers()
         test_carry_over_a_cube()
         test_carry_a_short_seam()
+        test_multires_pairing()
+        test_multires_manifest_and_size(tmp)
+        test_carry_a_slit_to_both_ends()
         if args.cli:
             test_splats_through_sculptforge(tmp, args.cli)
             test_round_trip_through_sculptforge(tmp, args.cli)

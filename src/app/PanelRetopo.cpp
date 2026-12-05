@@ -15,6 +15,7 @@
 
 #include "core/HardwareProfile.h"
 #include "core/KeepMasked.h"
+#include "core/MeshCheck.h"
 #include "core/MemoryGuard.h"
 #include "core/Dyntopo.h"
 #include "core/Texture.h"
@@ -144,6 +145,21 @@ std::vector<uint8_t> keptForRemesh(const Mesh& mesh, bool keepMasked, bool& allM
     return keep;
 }
 
+// Fill Holes First (Quad Remesh): `mesh` becomes its closed self when `close`; otherwise, an open Part gets a hint. Returns the
+// status note ("; ..."), or "" when there was nothing to say.
+std::string closeHolesFirst(Mesh& mesh, bool close) {
+    if (!close) return hasOpenBoundary(mesh) ? "; the Part has open holes: tick Fill Holes First for a closed result" : std::string();
+    HoleFixOptions o;
+    o.newGroup = false; // (the caps join the surface: no face group of their own to steer the quads)
+    o.refine = false;   // (plain triangulation: the quads resample it, and a faired patch's tiny curvature steps pit the mirror seam)
+    o.dropStray = true; // (a loose triangle can't be capped and would only become a piece of its own)
+    HoleFixStats stats;
+    Mesh closed;
+    if (fixHoles(mesh, closed, stats, o)) mesh = std::move(closed);
+    const std::string said = holeFixSummary(stats);
+    return said.empty() ? std::string() : "; Fill Holes First: " + said;
+}
+
 } // namespace
 
 void App::startQRemesh() {
@@ -185,6 +201,7 @@ void App::startQRemesh() {
     if (!o.detectEdges) job->args["detect_edges"] = false;
     if (o.useVertexPaint) job->args["use_vertexpaint"] = true;
     if (o.fuseOverlapping) job->args["fuse_overlapping"] = true;
+    if (retopo_.closeHoles && keep.empty()) job->args["fill_holes"] = true;
     if (o.symmetryAxis >= 0) job->args["symmetry"] = std::string(1, char('x' + o.symmetryAxis));
     if (job->keepOriginal) job->args["keep_original"] = true;
     if (!keep.empty()) job->args["keep_masked"] = true;
@@ -197,7 +214,10 @@ void App::startQRemesh() {
     job->done = promise.get_future();
     std::thread([promise = std::move(promise), source = std::make_shared<Mesh>(doc_.mesh), o, progress = job->progress,
                  cancel = job->cancel, result = job->result, stats = job->stats, error = job->error,
-                 note = job->textureNote, keepTexture, keep = std::move(keep)]() mutable {
+                 note = job->textureNote, keepTexture, keep = std::move(keep), closeHoles = retopo_.closeHoles]() mutable {
+        // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
+        // Masked picks triangles of the Part as it is: no holes are closed then.)
+        std::string holes = keep.empty() ? closeHolesFirst(*source, closeHoles) : std::string();
         // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
         const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
         // Keep Masked: the unmasked part is remeshed on its own, then the masked part is joined back to it.
@@ -212,7 +232,7 @@ void App::startQRemesh() {
             else *error = "Quad Remesh (Keep Masked): " + *error;
         }
         if (ok) {
-            *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
+            *note = holes + carryTextureNote(*source, *result, keepTexture, [&](float f) {
                 progress->store(share + (1.0f - share) * f);
                 return !cancel->load();
             });
@@ -988,6 +1008,10 @@ void App::drawQRemeshContents() {
     ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x); // the right column, inside the section indent
     ImGui::Checkbox(tr("Keep Masked##qremesh"), &retopo_.keepMasked);
     ui::HelpText("Keep Masked", nullptr, kKeepMaskedHelp, kQRemeshPath);
+    ImGui::Checkbox(tr("Fill Holes First"), &retopo_.closeHoles);
+    ui::HelpText("Fill Holes First", nullptr,
+                 "Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.",
+                 kQRemeshPath);
     ImGui::Checkbox(tr("Fuse Overlapping Pieces"), &retopo_.fuseOverlapping);
     ui::HelpText("Fuse Overlapping Pieces", nullptr,
                  "Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed "

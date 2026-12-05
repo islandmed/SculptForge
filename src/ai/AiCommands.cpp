@@ -219,6 +219,7 @@ void addAiFeatureCommands(CommandRegistry& registry, std::function<AiSettings()>
                       std::vector<ChatMessage> history = {composeUserMessage(argString(a, "prompt"), nullptr)};
                       BrushSuggestion r = requestBrush(s, history, nullptr);
                       if (!r.ok) return {false, r.error};
+                      r.recipe.name = nameForReply(doc.brushes, r.recipe.name, {}); // (never over a brush of the artist's)
                       doc.activeBrush = doc.addBrush(r.recipe);
                       return {true, "'" + r.recipe.name + "': " + r.reply};
                   }});

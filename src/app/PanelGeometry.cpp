@@ -88,6 +88,10 @@ void App::drawGeometrySection() {
     ImGui::SameLine();
     ui::ActionButton(*this, "geometry.smt", ImVec2(-1, 0));
     ui::ActionButton(*this, "geometry.reconstruct", ImVec2(-1, 0));
+    // Freeze Levels: edit the base's topology, then Unfreeze puts the detail back (core/Multires.h).
+    ui::ActionButton(*this, "geometry.freeze", ImVec2(half, 0));
+    ImGui::SameLine();
+    ui::ActionButton(*this, "geometry.unfreeze", ImVec2(half, 0));
     // The two that throw levels away come last (each asks first).
     ui::ActionButton(*this, "geometry.del_lower", ImVec2(half, 0));
     ImGui::SameLine();
@@ -98,6 +102,10 @@ void App::drawGeometrySection() {
         std::snprintf(info, sizeof info, "Level %d of %d - base %s, top %s tris", current + 1, levels,
                       triangleCount(subdivLevelTriangles(m, 0)).c_str(),
                       triangleCount(subdivLevelTriangles(m, levels - 1)).c_str());
+        ui::Readout("##levels.info", info);
+    } else if (m.frozen) {
+        char info[96];
+        std::snprintf(info, sizeof info, tr("%d levels frozen (detail kept)"), m.frozen->levels);
         ui::Readout("##levels.info", info);
     } else {
         ui::Readout("##levels.info", tr("No subdivision levels - Add Level adds them"));

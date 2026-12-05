@@ -56,6 +56,7 @@ BrushToolSettings App::liveBrushSettings() const {
     s.alphaOptions = alphaOptions_;
     s.pressureSize = penSize_;
     s.pressureStrength = penStrength_;
+    s.autoMask = autoMask_;
     s.accumulate = accumulate_;
     return s;
 }
@@ -115,6 +116,7 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     alphaOptions_ = s.alphaOptions;
     penSize_ = s.pressureSize;
     penStrength_ = s.pressureStrength;
+    autoMask_ = s.autoMask;
     accumulate_ = s.accumulate;
     // The alpha, loaded only when it differs; one that can't be loaded any more (a moved image) leaves the current.
     const BrushToolSettings live = liveBrushSettings();
@@ -140,6 +142,7 @@ void App::initBrushSettings() {
     registerAlphaOptionsCommand();
     registerAlphaPoolCommand();
     registerPenPressureCommand();
+    registerAutoMaskCommand();
     shippedPenPressure();
     if (!brushSettingsOn_) return;
     std::string err;

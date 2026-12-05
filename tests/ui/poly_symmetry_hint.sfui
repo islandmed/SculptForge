@@ -1,0 +1,24 @@
+# Polygon mode's operations and selection don't read symmetry (yet): the top-bar symmetry toggles grey out there and say
+# why (tooltip), instead of silently doing nothing; they work again the moment the mode is left (rand_gogh).
+run new_sphere subdivisions=1
+expect_value symmetry_enabled == 1
+expect_value symmetry_x == 1
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 1
+click "Polygon##tool.polygon"
+click "Polygon/Polygon mode"
+expect_value poly_mode == 1
+expect_value symmetry_enabled == 0
+hover "X##transform.symmetry_x"
+expect_tooltip "Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)"
+shot poly-symmetry-hint
+# A click on the greyed toggle changes nothing.
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 1
+key escape
+expect_value poly_mode == 0
+expect_value symmetry_enabled == 1
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0

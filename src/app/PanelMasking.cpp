@@ -146,6 +146,10 @@ void App::maskCanvasMove(float x, float y) {
     maskCanvasMoved_ = true;
     if (uiPrefs_.inputStyle == 1 && !anyMasked(doc_.mesh)) {
         drag_ = Drag::Zoom;
+        if (!maskZoomHinted_) { // (once a session: it reads as "the rectangle doesn't work")
+            maskZoomHinted_ = true;
+            toastInViewport(tr("Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle."), 6.0);
+        }
         return;
     }
     // (MaskLasso and MaskRect draw their own shape from the press on: maskSelectMouseDown.)
@@ -182,9 +186,16 @@ void App::maskSelectMouseUp() {
     }
     // Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
     // stroke (#51). A shape that covers none of the model clears the mask instead.
-    runSelection("mask_rect", "mask_lasso",
-                 withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
-                                   {"front_faces_only", maskFrontFacesOnly_}}));
+    Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
+                                  {"front_faces_only", maskFrontFacesOnly_}});
+    // The brush's Back faces, View angle and Visible surface only, when ticked, hold the shape back from the surface behind
+    // what you see, like a stroke; all off, it masks straight through as it always did.
+    AutoMask facing = autoMask_;
+    for (int k = 0; k < AutoMask::Count; ++k)
+        if (k != AutoMask::Backface && k != AutoMask::ViewAngle) facing.channel[k].on = false;
+    if (facing.any()) args["auto_mask"] = facing.toJson().dump();
+    if (uiPrefs_.visibleOnly) args["visible_only"] = true;
+    runSelection("mask_rect", "mask_lasso", args);
 }
 
 App::HeldBrush App::heldBrush() const {

@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "core/CloseHoles.h"
+#include "core/MeshCheck.h"
 #include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
 #include "core/SurfaceNetsCell.h"
@@ -851,6 +852,53 @@ float sideOfTriangle(const Mesh& mesh, uint32_t t, const glm::vec3& p) {
     const glm::uvec3 tri = mesh.triangles[t];
     const glm::vec3 nrm = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
     return glm::dot(p - closestOnTriangle(p, P[tri.x], P[tri.y], P[tri.z]), nrm);
+}
+
+bool orientBySolid(const Mesh& mesh, const glm::vec3& origin, float cell, const std::function<int(const glm::ivec3&)>& solidAt,
+                   Mesh& oriented) {
+    // Two samples out along the normal and two back from the centre: the solid's edge is within a sample of the source, so a
+    // wall faced the right way has outside in front and solid behind; one with solid in front and outside behind is turned.
+    // A plate has outside on both sides and keeps its winding. The wall of a thin hollow's cavity faces into the solid too (the
+    // outside never reaches the cavity) with the outside behind it, but the hollow's outer wall lies between: a triangle with the
+    // source behind it within kBehind samples keeps its winding.
+    constexpr float kReach = 2.0f, kBehind = 3.0f;
+    const auto& P = mesh.positions;
+    std::vector<uint32_t> candidates;
+    {
+        std::vector<uint8_t> turn(mesh.triangles.size(), 0);
+        poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
+            for (size_t t = b; t < e; ++t) {
+                const glm::uvec3 tri = mesh.triangles[t];
+                const glm::vec3 m = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
+                const float l = glm::length(m);
+                if (!(l > 0.0f)) continue;
+                const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f, step = m / l * (kReach * cell);
+                auto at = [&](const glm::vec3& p) { return solidAt(glm::ivec3(glm::round((p - origin) / cell))); };
+                if (at(c + step) == 1 && at(c - step) == 0) turn[t] = 1;
+            }
+        }, 1 << 14);
+        for (uint32_t t = 0; t < uint32_t(turn.size()); ++t)
+            if (turn[t]) candidates.push_back(t);
+    }
+    if (candidates.empty()) return false;
+    TriangleBVH bvh;
+    bvh.build(mesh.positions, mesh.triangles);
+    std::vector<uint8_t> keep(candidates.size(), 0);
+    poolFor(candidates.size(), [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) {
+            const glm::uvec3 tri = mesh.triangles[candidates[k]];
+            const glm::vec3 n = glm::normalize(glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]));
+            const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f;
+            SurfaceHit hit;
+            keep[k] = bvh.raycast(c - n * (0.01f * cell), -n, kBehind * cell, hit) ? 1 : 0;
+        }
+    }, 1 << 12);
+    oriented.positions = mesh.positions;
+    oriented.triangles = mesh.triangles;
+    bool turned = false;
+    for (size_t k = 0; k < candidates.size(); ++k)
+        if (!keep[k]) std::swap(oriented.triangles[candidates[k]].y, oriented.triangles[candidates[k]].z), turned = true;
+    return turned;
 }
 
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {
@@ -1851,6 +1899,19 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
     notes->creaseTriangles = e.triangles;
 }
 
+// The surface nets of a very ragged Part can leave a few open edges where sealed gaps touch (cells of several pieces): a remesh is
+// a closed solid, so they are capped here, plainly (no new points beyond the caps' own, the voxels have smoothed everything).
+void sealResidualHoles(Mesh& out) {
+    if (out.triangleCount() == 0 || !hasOpenEdges(out)) return;
+    CloseHolesOptions plain;
+    plain.refine = false;
+    plain.newGroup = false;
+    CloseHolesStats stats;
+    std::string ignored;
+    closeHoles(out, plain, stats, ignored);
+    out.recomputeAllNormals();
+}
+
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
                      bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
     VoxelGrid grid;
@@ -1861,12 +1922,27 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (open) {
         capped.positions = source.positions;
         capped.triangles = source.triangles;
-        CloseHolesOptions o;
-        o.refine = false; // (the voxels smooth the cap; no new vertices to carry attributes to)
-        o.newGroup = false;
-        CloseHolesStats stats;
+        // The plain caps first, as ever (the voxels smooth them, so no new points). Only when open edges are left (a crack or a
+        // thin neck a cap can't close, a seam of doubled points) the fuller fix runs, from the Part again: cracks sewn, doubled
+        // points merged, caps that avoid the Part's own edges (core/MeshCheck.h). Costs nothing on a Part the caps close.
+        CloseHolesOptions plain;
+        plain.refine = false;
+        plain.newGroup = false;
+        CloseHolesStats ignoredStats;
         std::string ignored;
-        closeHoles(capped, o, stats, ignored);
+        closeHoles(capped, plain, ignoredStats, ignored);
+        if (hasOpenEdges(capped)) {
+            Mesh again;
+            again.positions = source.positions;
+            again.triangles = source.triangles;
+            again.rebuildTopology();
+            HoleFixOptions o;
+            o.refine = false;
+            o.newGroup = false;
+            HoleFixStats stats;
+            Mesh closed;
+            if (fixHoles(again, closed, stats, o) && !hasOpenEdges(closed)) capped = std::move(closed);
+        }
     }
     const Mesh& mesh = open ? capped : source;
     auto step = [&](float f) {
@@ -1911,6 +1987,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
         const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
         if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+        if (open) sealResidualHoles(out);
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
         transferRemeshPaint(source, out);
@@ -1928,6 +2005,25 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (!step(0.1f)) return {};
     std::vector<uint8_t> solid = solidifyShellPolled(grid, 0.5f, 1, true, {&stepFn, 0.1f, 0.25f}, stopped);
     if (stopped) return {};
+    if (open) {
+        // A torn or scanned Part (cracks and loose flaps no cap closes, wider than the one cell the wall closing seals) lets
+        // the flood fill in: the outside reaches the inside and only a pocket of it stays solid (a face, not the whole head).
+        // Widen the closing until the solid stops growing by more than a few percent a step: a leak closing makes it many
+        // times bigger, a sealed one grows about 1% per cell (measured on a torn scan: x9 at the step that closes the leak,
+        // then +1%). Only open Parts: a closed one has no leak, and a wider closing would seal its real creases.
+        constexpr int kMaxClose = 6;
+        constexpr double kStillGrowing = 1.04;
+        auto count = [](const std::vector<uint8_t>& v) { return size_t(std::count(v.begin(), v.end(), uint8_t(1))); };
+        size_t have = count(solid);
+        for (int r = 2; r <= kMaxClose && have > 0; ++r) {
+            std::vector<uint8_t> wider = solidifyShellPolled(grid, 0.5f, r, true, {&stepFn, 0.1f, 0.25f}, stopped);
+            if (stopped) return {};
+            const size_t more = count(wider);
+            if (double(more) <= double(have) * kStillGrowing) break; // (the previous one stands: nothing more leaked)
+            solid = std::move(wider);
+            have = more;
+        }
+    }
     std::vector<float>().swap(grid.values);
     if (!step(0.25f)) return {};
     if (open) {
@@ -1947,10 +2043,15 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         }
     }
     // Mesh the signed distance to the original surface (positive inside), not the blocky occupancy: the result
-    // lands on the original surface with no voxel terracing.
+    // lands on the original surface with no voxel terracing. The side of a flipped triangle is read the right way round.
+    Mesh oriented;
+    const bool turned = orientBySolid(mesh, grid.origin, grid.cell, [&](const glm::ivec3& s) {
+        return glm::all(glm::greaterThanEqual(s, glm::ivec3(0))) && glm::all(glm::lessThan(s, grid.dims)) ? int(solid[grid.index(s.x, s.y, s.z)]) : -1;
+    }, oriented);
+    const Mesh& sided = turned ? oriented : mesh;
     std::vector<int32_t> nearest;
     size_t sealedOpened = 0;
-    const std::vector<float> field = insideDistanceFieldPolled(mesh, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
+    const std::vector<float> field = insideDistanceFieldPolled(sided, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
                                                                g_creaseSnap ? &nearest : nullptr, &sealedOpened);
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
@@ -1958,7 +2059,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     Mesh out = meshFromFieldPolled(grid, field, 0.0f, 2, {&stepFn, 0.6f, 0.85f}, stopped, &creases.splitCells);
     if (stopped) return {};
     if (g_creaseSnap) {
-        if (snapCreases(out, mesh, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
+        if (snapCreases(out, sided, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
             out.rebuildTopology();
         out.recomputeAllNormals();
         noteFineCreases(mesh, resolution, creases, notes);
@@ -1968,6 +2069,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     // under a voxel wide can leave one-voxel pieces of its own.)
     const bool rims = sealedOpened > 0 || creases.splitCells > 0;
     if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+    if (open) sealResidualHoles(out);
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";
     if (!step(0.9f)) return {};
     // Mask and vertex paint follow the nearest original vertex; hidden flags and UVs don't survive a rebuild (everything

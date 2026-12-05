@@ -8,21 +8,21 @@
    "slug": "brushes",
    "ideas": [
     {
-     "slug": "brush-auto-masking",
-     "anchor": "vote-brush-auto-masking",
-     "title": "Brush auto-masking",
-     "line": "Directional, cavity, backface and other auto-masks set per brush.",
-     "where": "Brush settings",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "move-brush-reach-beyond-the-edge",
      "anchor": "vote-move-brush-reach-beyond-the-edge",
      "title": "Move brush reach beyond the edge",
      "line": "A small buffer distance, so the Move brush still grabs the surface when the cursor is just outside the silhouette, instead of you having to rotate the camera.",
      "where": "Move brush",
+     "votes": 2,
+     "status": "open",
+     "shipped": ""
+    },
+    {
+     "slug": "brush-auto-masking",
+     "anchor": "vote-brush-auto-masking",
+     "title": "Brush auto-masking",
+     "line": "Directional, cavity, backface and other auto-masks set per brush.",
+     "where": "Brush settings",
      "votes": 1,
      "status": "open",
      "shipped": ""
@@ -48,6 +48,16 @@
      "shipped": ""
     },
     {
+     "slug": "brush-accumulate-on-off",
+     "anchor": "vote-brush-accumulate-on-off",
+     "title": "Brush Accumulate on/off",
+     "line": "Turn it off so a stroke does not pile up over itself.",
+     "where": "Brush settings",
+     "votes": 2,
+     "status": "shipped",
+     "shipped": "0.15.0"
+    },
+    {
      "slug": "smooth-peaks-brush",
      "anchor": "vote-smooth-peaks-brush",
      "title": "Smooth-peaks brush",
@@ -56,16 +66,6 @@
      "votes": 2,
      "status": "shipped",
      "shipped": "0.12.7"
-    },
-    {
-     "slug": "brush-accumulate-on-off",
-     "anchor": "vote-brush-accumulate-on-off",
-     "title": "Brush Accumulate on/off",
-     "line": "Turn it off so a stroke does not pile up over itself.",
-     "where": "Brush settings",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.15.0"
     },
     {
      "slug": "wood-detail-brush-pack",
@@ -511,6 +511,16 @@
    "slug": "view-camera",
    "ideas": [
     {
+     "slug": "silhouette-view",
+     "anchor": "vote-silhouette-view",
+     "title": "Silhouette view",
+     "line": "A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.",
+     "where": "View menu",
+     "votes": 1,
+     "status": "in progress",
+     "shipped": ""
+    },
+    {
      "slug": "frozen-multi-angle-view",
      "anchor": "vote-frozen-multi-angle-view",
      "title": "Frozen multi-angle view",
@@ -528,16 +538,6 @@
      "where": "File > Export",
      "votes": 0,
      "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "silhouette-view",
-     "anchor": "vote-silhouette-view",
-     "title": "Silhouette view",
-     "line": "A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "in progress",
      "shipped": ""
     },
     {
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-12-01T20:45:15Z"
+ "updated": "2026-12-04T22:38:26Z"
 }
