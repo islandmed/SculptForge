@@ -154,8 +154,10 @@ SystemTotals systemTotals() {
     uint64_t mem = 0;
     size_t len = sizeof mem;
     if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) == 0) t.total = size_t(mem);
+#ifndef SF_IOS // (no swap file on iPadOS: the free-space read would need a privacy-manifest reason and answers nothing)
     struct statfs fs{};
     t.swap = macSwapCeiling(statfs("/", &fs) == 0 ? size_t(fs.f_bavail) * size_t(fs.f_bsize) : 0);
+#endif
 #else
     std::ifstream f("/proc/meminfo");
     std::string key, unit;

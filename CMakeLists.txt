@@ -776,6 +776,9 @@ if(SCULPTFORGE_BUILD_APP)
       set_source_files_properties(packaging/ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     endif()
     target_sources(sculptforge PRIVATE src/app/IosDocumentPicker.mm) # (Open: the system's document picker)
+    # Apple's privacy manifest (App Store upload): no tracking, nothing collected, the two API reasons the code has
+    target_sources(sculptforge PRIVATE packaging/ios/PrivacyInfo.xcprivacy)
+    set_source_files_properties(packaging/ios/PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_source_files_properties(src/app/IosDocumentPicker.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
     target_link_libraries(sculptforge PRIVATE "-framework OpenGLES" "-framework UIKit" "-framework QuartzCore"
                                               "-framework UniformTypeIdentifiers")
