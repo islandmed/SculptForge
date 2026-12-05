@@ -2575,6 +2575,10 @@ private:
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)
+    struct {
+        uint64_t key = 0; // what the range was worked out from (the shown Parts' histories, sizes and places)
+        float max = 1.0f;
+    } blendRange_;        // the Blend slider's range (bounds of every shown Part: not every frame)
     // Make Boolean Mesh with a blend runs on a worker (a blend on two 1M-triangle Parts takes half a minute): the row shows
     // its progress and a Cancel, and a cancel (or a change of the Parts meanwhile) leaves the Parts as they are. A sharp
     // Boolean stays the synchronous command. Like uv_auto, the command returns at once and its result comes later
