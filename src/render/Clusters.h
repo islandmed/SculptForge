@@ -82,7 +82,7 @@ bool clusterProxy(const Mesh& mesh, const UploadOrder& order, uint32_t c, size_t
 // cluster at one level (levels side by side would leave gaps along the seams: a scan's clusters are ragged strips).
 struct CoarseLevels {
     static constexpr int kMaxLevels = 5;
-    double buildMs = 0.0; // (a build on another thread: how long it took, for SF_COARSE_LOG)
+    double buildMs = 0.0, copyMs = 0.0; // (a build on another thread: how long it took, and the copy it started from on the main thread; for SF_COARSE_LOG)
     struct Lod {
         int levels = 0; // 0: none (drawn in full)
         uint32_t first[kMaxLevels] = {}, count[kMaxLevels] = {}; // in `indices`
