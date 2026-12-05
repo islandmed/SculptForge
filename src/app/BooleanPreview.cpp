@@ -80,6 +80,36 @@ std::vector<uint32_t> baseMap(const std::vector<glm::vec3>& base, const Mesh& ou
     return to;
 }
 
+// The rim (BooleanPreviewResult::rim): each result vertex without a base vertex that shares a triangle with one that has.
+void rimMap(BooleanPreviewResult& r, const std::vector<uint32_t>& baseTo) {
+    const Mesh& out = *r.mesh;
+    std::vector<uint8_t> mapped(out.positions.size(), 0);
+    for (uint32_t o : baseTo)
+        if (o != BooleanPreviewResult::kNoVertex) mapped[o] = 1;
+    std::vector<std::pair<uint32_t, uint32_t>> edges; // (unmapped, mapped)
+    for (const glm::uvec3& t : out.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k];
+            if (mapped[a]) continue;
+            for (int j = 1; j < 3; ++j) {
+                const uint32_t b = t[(k + j) % 3];
+                if (mapped[b]) edges.emplace_back(a, b);
+            }
+        }
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    for (size_t i = 0; i < edges.size(); ++i) {
+        if (i == 0 || edges[i].first != edges[i - 1].first) {
+            r.rim.push_back(edges[i].first);
+            r.rimStart.push_back(uint32_t(r.rimNb.size()));
+            r.rimP0.push_back(out.positions[edges[i].first]);
+        }
+        r.rimNb.push_back(edges[i].second);
+        r.rimNbP0.push_back(out.positions[edges[i].second]);
+    }
+    r.rimStart.push_back(uint32_t(r.rimNb.size()));
+}
+
 // Copies the base vertices a stroke moved (its dirty marks: the base isn't uploaded while the result stands in for it,
 // so they hold everything since the result's run) into the result, and marks them for upload.
 void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transform, bool moved) {
@@ -109,6 +139,15 @@ void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transf
             if (normals) out.normals[o] = n;
             out.markDirty(o);
         }
+    }
+    // The rim follows the mean move of its neighbours (a pass costs the rim, not the base).
+    for (size_t i = 0; i < r.rim.size(); ++i) {
+        glm::vec3 d(0.0f);
+        for (uint32_t k = r.rimStart[i]; k < r.rimStart[i + 1]; ++k) d += out.positions[r.rimNb[k]] - r.rimNbP0[k];
+        const glm::vec3 p = r.rimP0[i] + d / float(r.rimStart[i + 1] - r.rimStart[i]);
+        if (out.positions[r.rim[i]] == p) continue;
+        out.positions[r.rim[i]] = p;
+        out.markDirty(r.rim[i]);
     }
 }
 
@@ -226,6 +265,7 @@ void App::updateBooleanPreview() {
             else r.closedBase = baseKey; // (an exact result: every operand was closed)
             if (!basePositions.empty() && !info.voxel && !cancel->load()) {
                 r.baseTo = baseMap(basePositions, *r.mesh);
+                rimMap(r, r.baseTo);
                 r.baseShape = shape;
                 r.baseTransform = place;
                 r.baseSample = std::move(sample);

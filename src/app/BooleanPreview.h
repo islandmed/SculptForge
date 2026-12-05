@@ -31,6 +31,11 @@ struct BooleanPreviewResult {
     uint64_t baseShape = 0; // the base it was built for: id, vertex and triangle counts
     std::vector<glm::uvec3> baseSample; // and some of its triangles (a remesh that kept the counts: no longer the same)
     glm::mat4 baseTransform{1.0f};
+    // The vertices the cut made beside the base's own (its rim: no base vertex has their place) follow the mean move of
+    // their neighbours that have one, else they would stay behind while the stroke moves those and stretch spikes between.
+    // rim[i]: the result vertex; its neighbours rimNb[rimStart[i] .. rimStart[i+1]); the places all of them had at the run.
+    std::vector<uint32_t> rim, rimStart, rimNb;
+    std::vector<glm::vec3> rimP0, rimNbP0;
 };
 
 struct BooleanPreviewState {
