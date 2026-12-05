@@ -1509,6 +1509,11 @@ if(SCULPTFORGE_BUILD_TESTS)
       # SF_NETWORK_GUARD=1 (ai/Http.h): a script that would reach the network ends with exit code 86, so it fails.
       # (ENVIRONMENT_MODIFICATION: a test's own ENVIRONMENT, set below, doesn't replace it.)
       set_tests_properties(ui_${name} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT_MODIFICATION "SF_NETWORK_GUARD=set:1")
+      # splat_train.sfui copies its capture to ui-shots/splat_train/capture and trains there, whatever the test's name: its
+      # size variants running at once would wipe each other's checkpoints ("Good enough - stop" then reads Cancelled or Failed).
+      if(script STREQUAL "splat_train")
+        set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK splat_train_capture_dir)
+      endif()
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
@@ -1740,7 +1745,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(e2e_record_clip PROPERTIES LABELS "ui;e2e" TIMEOUT 300 SKIP_RETURN_CODE 77)
     endif()
     # Splat training (also started by a phone scan) runs the fake Brush / COLMAP / ffmpeg.
-    foreach(t ui_splat_train ui_phone_link)
+    sculptforge_ui_test(splat_train_1440 splat_train --size 1440x900) # the tool prompts and the progress overlay (shots)
+    sculptforge_ui_test(splat_train_2880 splat_train --size 2880x1800)
+    foreach(t ui_splat_train ui_splat_train_1440 ui_splat_train_2880 ui_phone_link)
       if(TEST ${t})
         set_tests_properties(${t} PROPERTIES ENVIRONMENT
           "SCULPTFORGE_BRUSH=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_COLMAP=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_FFMPEG=$<TARGET_FILE:sf_fake_splat_tools>;SF_FAKE_SPLAT_TOOLS=$<TARGET_FILE:sf_fake_splat_tools>")
