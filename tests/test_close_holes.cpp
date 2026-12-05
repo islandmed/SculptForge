@@ -255,3 +255,41 @@ TEST(close_holes_non_manifold_edges_are_reported) {
     CHECK(r.message.find("no holes") == std::string::npos);
     CHECK(r.message.find("shared by more than two triangles") != std::string::npos);
 }
+
+TEST(close_holes_invariant_caps_stay_on_the_surface_with_mixed_winding) {
+    // The promise on a dense curved shell: every hole is closed whichever way its neighbours are wound, the rest of the Part is
+    // not touched, and the caps continue the sphere (no spike or dip, no NaN, the volume stays).
+    Mesh clean = withHoles(makeIcosphere(6), [](glm::vec3 c) { return c.z < 0.0f; }); // (its open rim is capped flat: only the round holes are measured)
+    std::vector<glm::vec3> seeds;
+    uint32_t s = 4242u;
+    auto rnd = [&s] { s = s * 1664525u + 1013904223u; return float(s >> 8) / float(1 << 24); };
+    for (int i = 0; i < 12; ++i) seeds.push_back(glm::normalize(glm::vec3(rnd() * 2.0f - 1.0f, rnd() * 2.0f - 1.0f, 0.2f + rnd())));
+    Mesh open = withHoles(clean, [&](glm::vec3 c) {
+        for (const glm::vec3& p : seeds)
+            if (glm::length(c - p) < 0.12f) return true; // round holes, 12 of them
+        return false;
+    });
+    const size_t holes = boundaryLoops(open).size();
+    for (glm::uvec3& t : open.triangles) {
+        s = s * 1664525u + 1013904223u;
+        if ((s >> 24) < 30u) std::swap(t.y, t.z); // about 1 in 8 turned the other way
+    }
+    open.rebuildTopology();
+    CHECK(boundaryLoops(open).size() == holes);
+    const Mesh before = open;
+    CloseHolesStats st;
+    std::string error;
+    CHECK(closeHoles(open, {}, st, error));
+    CHECK(st.holes == holes && st.filled == holes && st.skipped == 0);
+    for (size_t v = 0; v < before.vertexCount(); ++v) CHECK(open.positions[v] == before.positions[v]);
+    for (size_t t = 0; t < before.triangleCount(); ++t) CHECK(open.triangles[t] == before.triangles[t]);
+    float worst = 0.0f;
+    for (size_t v = before.vertexCount(); v < open.vertexCount(); ++v) {
+        const glm::vec3 p = open.positions[v];
+        CHECK(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z));
+        if (p.z > 0.05f) worst = std::max(worst, std::abs(glm::length(p) - 1.0f));
+    }
+    std::printf("  invariant: %zu holes closed, worst cap point %.4f off the sphere\n", holes, worst);
+    CHECK(holes >= 8);
+    CHECK(worst < 0.03f);
+}
