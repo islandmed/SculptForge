@@ -61,7 +61,9 @@ wait 0.4
 # stays inside the window (his phone video cut the screen's right side off: it was not the app).
 env SF_WHATS_NEW_VERSION 0.15.0
 env SF_WHATS_NEW_SINCE 0.14.4
-member_card appeal starts=2
+# (`member_card none starts=N` sets the start count only: `appeal` also queues the appeal card, which opens at the first idle frame and
+# would then be this version's ask instead of What's New's line: a race with background work. At a real start What's New opens first.)
+member_card none starts=2
 action help.whats_new
 wait 0.6
 expect_value whats_new_cards >= 6
