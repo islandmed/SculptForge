@@ -9,7 +9,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 
 ```features
 date: 2026-12-05
-tagline: Soft blends on Booleans, Booleans that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community.
+tagline: Booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community.
 highlight: Soft blends on Booleans
 highlight: Booleans that keep up with many cutters
 highlight: One window, no second Restore Autosave

@@ -56,7 +56,7 @@ expect_value whats_new_open == 0
 expect_value guide_open == 1
 expect_guide whats-new.md
 expect_text "Version 0.15.6"
-expect_text "Soft blends on Booleans, Booleans that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community."
+expect_text "Booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community."
 expect_text "Version 0.15.5"
 expect_text "A two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community."
 expect_text "Version 0.15.4"
