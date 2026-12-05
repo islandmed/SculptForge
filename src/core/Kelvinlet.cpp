@@ -549,7 +549,7 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
     // A region bigger than kelvinlet.deferMinVertices (from the last move's density): the far field goes to the
     // lattice (gatherKelvinletFar), only the near field's vertices are moved now.
     const float nearReach = s.radius + 0.5f * glm::length(travel);
-    const bool defer = kelvinLastVerts_ > 0 && kelvinLastCut_ > 0.0f && reach > nearReach &&
+    const bool defer = !s.connectedOnly && kelvinLastVerts_ > 0 && kelvinLastCut_ > 0.0f && reach > nearReach &&
                        double(kelvinLastVerts_) * double(reach * reach) / double(kelvinLastCut_ * kelvinLastCut_) >
                            double(kelvinlet.deferMinVertices);
     if (defer) {
@@ -567,6 +567,20 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
         kelvinLastVerts_ = size_t(double(verts_.size()) * double(reach * reach) / double(nearReach * nearReach));
     } else {
         brushVertices(mesh, bvh, mid, reach, verts_);
+        // Connected only: what the grabbed surface is joined to (another shell inside the reach stays put)
+        if (s.connectedOnly && !verts_.empty()) {
+            if (kelvinSeedStroke_ != strokeId_) kelvinSeed_.clear(), kelvinSeedStroke_ = strokeId_;
+            if (kelvinSeed_.size() <= kelvinCopy_) kelvinSeed_.resize(kelvinCopy_ + 1, ~0u);
+            uint32_t& seed = kelvinSeed_[kelvinCopy_];
+            keepConnected(mesh, seed < mesh.vertexCount() ? mesh.positions[seed] : s.center, verts_, connected_);
+            if (seed >= mesh.vertexCount() && !verts_.empty()) { // (the first step: the vertex nearest the grab point)
+                float best = std::numeric_limits<float>::max();
+                for (uint32_t v : verts_) {
+                    const float d = glm::distance(mesh.positions[v], s.center);
+                    if (d < best) best = d, seed = v;
+                }
+            }
+        }
         kelvinLastVerts_ = verts_.size();
     }
     kelvinLastCut_ = reach;
@@ -669,7 +683,9 @@ void Sculptor::kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const Kelvinl
     kelvinOverBudget_ = false;
     dabVerts_.clear();
     dabLeaves_.clear();
+    size_t copy = 0;
     for (const SymCopy& m : copies(sym)) {
+        kelvinCopy_ = copy++;
         if (kelvinNearMask(mesh, bvh, m.point(step.center), step.radius)) continue;
         KelvinletStep ms = step;
         ms.center = m.point(step.center);
@@ -704,6 +720,7 @@ void Sculptor::dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParam
     step.radius = p.radius;
     step.viewDir = p.viewDir;
     step.frontFacesOnly = p.frontFacesOnly;
+    step.connectedOnly = p.connectedOnly;
     step.axis = glm::length(p.viewDir) > 1e-6f ? -glm::normalize(p.viewDir) : glm::vec3(0.0f, 0.0f, 1.0f);
     switch (type) {
     case BrushType::KelvinGrab:

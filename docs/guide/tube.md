@@ -139,6 +139,38 @@ never changed by a bridge.
 Scripts and AI tools use `curve_bridge` (with `curve_a`, `curve_b`, `rows`, `segments`, `thickness`, `flip`,
 `follow_surface`), `curve_bridge_set` and `curve_bridge_bake`.
 
+## Brush along curve: sculpt along a line
+
+**Brush along curve** sculpts with the current brush along a curve on the model: a crease down a seam, a groove
+round a wrist, an inflated vein, a scar, a fold line. Draw the curve on the model first (**Result > Curve**, below,
+or a curve from edges), then select the model again: **Tool > Tube** shows **Brush along curve** whenever the
+selected Part is a mesh and the scene has a Curve or Tube Part.
+
+1. Pick the curve to follow (the newest one is picked to begin with) and a brush, as you would to sculpt: Crease,
+   Inflate, Clay, Smooth, a custom brush.
+2. Press **Apply ... along curve**. Each dab lands on the surface where the curve lies, pressed straight into the
+   surface, so the stroke follows the line exactly from any side and whatever the view.
+
+| Setting | What it does |
+|---|---|
+| **Width** | How wide the brush is, in thicknesses of the curve. A point made thicker or thinner (<kbd>Ctrl</kbd>+drag its dot, or its **Radius**) widens or narrows the stroke there |
+| **Follow thickness** | The brush presses as hard as the curve is thick there, so a curve that thins out fades the stroke |
+| **Invert** | Carve instead of build, as holding <kbd>Alt</kbd> does while sculpting |
+
+The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
+symmetry does that by itself).
+
+**Change the line, the stroke follows.** Move, add or delete the curve's points, then select the model and press
+**Apply ... again**: the last stroke from that curve is put back and the new line is stroked, as one undo step
+(<kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old stroke back). This works for every brush, and as often as you like. It
+only happens while the surface is still exactly as that stroke left it: once you sculpt over it, remesh, or use
+dynamic topology, sculpt layers or a micro level there, the earlier stroke stays and the new one is added on top
+(the status line says so). The link is kept until SculptForge closes; it isn't saved in the project.
+
+From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` (`follow_thickness=true`,
+`invert=true`, `radius=` for a fixed size in scene units, `reapply=false` to add a stroke without putting the last
+one back).
+
 ## Curves: draw first, tube later
 
 Set **Result > Curve** and each stroke becomes a **Curve Part**: a thin guide line you draw on or over the surface
@@ -271,6 +303,7 @@ tube_set straight=false
 tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
 tube_fit tolerance=0.5
+curve_stroke curve="Curve" brush=Crease width=1.5
 edge_select op=loop edge=120
 curve_from_edges radius=0.02
 ```

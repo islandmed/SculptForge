@@ -1,19 +1,18 @@
 {
-  "version": "0.15.5",
+  "version": "0.15.6",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "A two-way 3ds Max bridge (requested by a member)",
-    "Voxel Remesh is smooth on scans with flipped faces",
-    "Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)",
-    "Mask with View falloff and Back faces skips covered surface",
-    "Brush Lab never overwrites your brush"
+    "Soft blends on Booleans",
+    "Booleans that keep up with many cutters",
+    "One window, no second Restore Autosave",
+    "Fill Holes finds the holes in torn shells",
+    "Clean Booleans on touching shapes"
   ],
   "support": {
     "founding": {
       "taken": 22,
       "limit": 100
-    },
-    "member_requests_this_release": 3
+    }
   }
 }

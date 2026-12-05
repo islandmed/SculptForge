@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.5:</strong> a two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community (<a href="https://sculptforge.app/guide/max.md">how it works</a>)
+  <strong>New in 0.15.6:</strong> booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community (<a href="https://sculptforge.app/guide/parts.md#blend-a-soft-seam">how it works</a>)
 </p>
 
 <p align="center">

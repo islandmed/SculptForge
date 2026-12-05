@@ -1,6 +1,8 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/Units.h"
+#include "core/CutterPresets.h"
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
@@ -3016,20 +3018,63 @@ void App::onMouseUp() {
         const float px = std::max(insertPx_, 12.0f * uiScale_);
         const float dist = glm::length(partCamera().position() - insertAt_);
         const float worldPerPx = 2.0f * dist * std::tan(partCamera().fovY * 0.5f) / std::max(canvasRect().h, 1.0f);
-        Args args{{"x", double(insertAt_.x)}, {"y", double(insertAt_.y)},
-                  {"z", double(insertAt_.z)}, {"nx", double(insertNormal_.x)},
-                  {"ny", double(insertNormal_.y)}, {"nz", double(insertNormal_.z)},
-                  {"size", double(2.0f * px * worldPerPx)},
-                  // the drag's direction on screen turns it about the normal
-                  {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
-        args = withSymmetryArgs(std::move(args));
-        if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
-            args[insertMeshKey_] = insertMeshValue_;
-            if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
-            runCommand("insert_mesh", args);
+        if (insertType_ == "cutter") { // a cutter preset or a saved cutter (cutter_preset): the drag spans it
+            glm::vec3 at = insertAt_, normal = insertNormal_;
+            Args cutter{{"keep_active", true}, {"unit", std::string(lengthUnit().id)}};
+            cutter[insertMeshKey_ == "file" ? "file" : "preset"] = insertMeshValue_;
+            if (insertPx_ > 4.0f) {
+                // A drag spans the cutter: its long side (a round one's diameter) runs from where it started to where it ended, on the
+                // tangent plane there, centred on the surface under the middle of the drag.
+                glm::vec3 origin, dir;
+                partRay(mouseX_, mouseY_, origin, dir);
+                const float facing = glm::dot(dir, insertNormal_);
+                const float along = std::abs(facing) > 1e-4f ? glm::dot(insertAt_ - origin, insertNormal_) / facing : -1.0f;
+                glm::vec3 across = along > 0.0f ? origin + dir * along - insertAt_ : glm::vec3(0.0f);
+                across -= insertNormal_ * glm::dot(across, insertNormal_);
+                const float span = glm::length(across);
+                if (span > 1e-6f) {
+                    RayHit middle;
+                    if (pick((insertX_ + mouseX_) * 0.5f, (insertY_ + mouseY_) * 0.5f, middle)) {
+                        at = middle.position;
+                        normal = middle.normal;
+                    } else {
+                        at = insertAt_ + across * 0.5f;
+                    }
+                    const CutterPreset* preset = insertMeshKey_ == "file" ? nullptr : findCutterPreset(insertMeshValue_);
+                    cutter["size"] = double(preset && preset->length > 0.0f ? span / preset->length : span);
+                    cutter["dx"] = double(across.x);
+                    cutter["dy"] = double(across.y);
+                    cutter["dz"] = double(across.z);
+                } else {
+                    cutter["size"] = double(2.0f * px * worldPerPx);
+                }
+            } else if (cutterSize_ > 0.0f) {
+                cutter["size"] = double(cutterSize_);
+            }
+            cutter["x"] = double(at.x);
+            cutter["y"] = double(at.y);
+            cutter["z"] = double(at.z);
+            cutter["nx"] = double(normal.x);
+            cutter["ny"] = double(normal.y);
+            cutter["nz"] = double(normal.z);
+            if (cutterDepth_ > 0.0f) cutter["depth"] = double(cutterDepth_);
+            runCommand("cutter_preset", cutter);
         } else {
-            args["type"] = insertType_;
-            runCommand("insert_primitive", args);
+            Args args{{"x", double(insertAt_.x)}, {"y", double(insertAt_.y)},
+                      {"z", double(insertAt_.z)}, {"nx", double(insertNormal_.x)},
+                      {"ny", double(insertNormal_.y)}, {"nz", double(insertNormal_.z)},
+                      {"size", double(2.0f * px * worldPerPx)},
+                      // the drag's direction on screen turns it about the normal
+                      {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
+            args = withSymmetryArgs(std::move(args));
+            if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
+                args[insertMeshKey_] = insertMeshValue_;
+                if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
+                runCommand("insert_mesh", args);
+            } else {
+                args["type"] = insertType_;
+                runCommand("insert_primitive", args);
+            }
         }
     }
     if (drag_ == Drag::Stroke && !maskClickPending_) steadyCatchUp(); // Steady Stroke: on to the pointer (Precision.cpp)
@@ -3307,6 +3352,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
+        // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
+        if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
+            frontHeldHinted_.set(size_t(strokeBrush_));
+            toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
+        }
         liveMove_ = {};
         if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
@@ -4393,8 +4444,14 @@ void App::drawUi() {
     drawScreencastKeys(); // pressed keys and buttons, off by default (ScreencastKeys.cpp)
     if (drag_ == Drag::Insert) { // the size the insert will get
         insertPx_ = std::hypot(mouse.x - insertX_, mouse.y - insertY_);
-        ImGui::GetForegroundDrawList()->AddCircle(ImVec2(insertX_, insertY_), std::max(insertPx_, 12.0f * uiScale_),
-                                                  theme::u32(theme::accent), 48, 2.0f * uiScale_);
+        if (insertType_ == "cutter") { // a cutter spans the drag: a line with a ring over it
+            ImGui::GetForegroundDrawList()->AddLine(ImVec2(insertX_, insertY_), ImVec2(mouse.x, mouse.y), theme::u32(theme::accent), 2.0f * uiScale_);
+            ImGui::GetForegroundDrawList()->AddCircle(ImVec2((insertX_ + mouse.x) * 0.5f, (insertY_ + mouse.y) * 0.5f), std::max(insertPx_ * 0.5f, 6.0f * uiScale_),
+                                                      theme::u32(theme::accent), 48, 2.0f * uiScale_);
+        } else {
+            ImGui::GetForegroundDrawList()->AddCircle(ImVec2(insertX_, insertY_), std::max(insertPx_, 12.0f * uiScale_),
+                                                      theme::u32(theme::accent), 48, 2.0f * uiScale_);
+        }
     }
     // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
     const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||
@@ -5235,6 +5292,18 @@ void App::drawComfyUi() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.6f, 0.4f, 1));
         ImGui::TextWrapped("%s", comfyWorkflowError_.c_str());
         ImGui::PopStyleColor();
+    }
+    if (!textMode_) { // the picture keeps its proportions; this is the longer side it is sent at
+        int& side = aiSettings_.comfyMaxImageSide;
+        char shown[16];
+        std::snprintf(shown, sizeof shown, "%d px", side);
+        if (ImGui::BeginCombo(tr("Image size"), shown)) {
+            for (const int option : {1024, 1536, 2048}) {
+                std::snprintf(shown, sizeof shown, "%d px", option);
+                if (ImGui::Selectable(shown, side == option)) side = option;
+            }
+            ImGui::EndCombo();
+        }
     }
     hint(tr(textMode_ ? "In ComfyUI use Workflow > Export (API). The node titled sf_prompt gets the description; the "
                      "first mesh it saves is imported. See docs/comfyui.md."

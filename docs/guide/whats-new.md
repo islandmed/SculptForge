@@ -5,6 +5,38 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.6
+
+```features
+date: 2026-12-05
+tagline: Booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community.
+highlight: Soft blends on Booleans
+highlight: Booleans that keep up with many cutters
+highlight: One window, no second Restore Autosave
+highlight: Fill Holes finds the holes in torn shells
+highlight: Clean Booleans on touching shapes
+highlight: Touch screen with a pen: fingers navigate, the pen sculpts
+title: Soft blends on Booleans
+line: The Blend slider under Tool > Parts > Boolean rounds the seam where Parts meet, live in the preview.
+action: guide:parts.md#blend-a-soft-seam
+```
+
+- **Booleans follow you on heavy scenes**: the Boolean preview keeps up with a moved cutter or a stroke on much
+  heavier scenes, many cutters cost little more than one, and on scenes too heavy to follow every move the last result
+  stays while the cutter you drag is drawn over it, so the view never stalls.
+- **Boolean blend**: the **Blend** slider under **Tool > Parts > Boolean** rounds the seam where a Part meets the
+  Parts above it with a soft fillet of that radius; Add fills the crease, Subtract and Intersect round the rim. Live
+  in the preview, applied by Make Boolean Mesh, saved with the Part.
+- **Fingers navigate, pen sculpts**: on a touch screen with a pen, one finger turns the view, two fingers pan, pinch
+  and twist it, a two-finger tap undoes, and the pen sculpts. It starts on once a pen has been used on the computer;
+  **Edit > Preferences > Input > Fingers navigate, pen sculpts** turns it on or off.
+- **Booleans on touching shapes**: a Boolean no longer leaves zero-area triangles where a cutter ends exactly on a
+  ring of vertices, or a peak touches the surface at its vertices.
+- **Fixes from a member's report**: starting SculptForge again brings the open window to the front instead of opening
+  a second copy with a Restore Autosave question; **Tool > Texture Image > Ignore vertex colour** stops the vertex
+  paint from darkening a texture baked from it; Auto UV works on small meshes and dense scans that used to give "no
+  charts".
+
 ## Version 0.15.5
 
 ```features

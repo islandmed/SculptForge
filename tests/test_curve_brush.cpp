@@ -1,0 +1,203 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Brush along curve (src/core/CurveBrush.cpp): the promises on the dense sphere (a carve only cuts, the falloff edge
+// along the whole line is clean, a curve with a mirror copy keeps the model symmetric), re-applying after the points
+// moved gives exactly what a fresh stroke of the new line gives (and is one undo step), a stroke over it since drops
+// the link instead of erasing that work, and the refusals.
+#include "GeomInvariants.h"
+
+#include "core/Commands.h"
+#include "core/CurveBrush.h"
+#include "core/Tube.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+#include <string>
+
+using namespace sf;
+using glm::vec3;
+
+namespace {
+
+// Points on the unit sphere's front (z > 0), an arc from left to right through `lift` above the equator.
+std::string arcOnSphere(float lift, int n = 7, float span = 0.6f) {
+    std::ostringstream s;
+    for (int i = 0; i < n; ++i) {
+        const float a = -span + 2.0f * span * float(i) / float(n - 1);
+        const vec3 p = glm::normalize(vec3(std::sin(a), lift + 0.15f * std::sin(3.0f * a), std::cos(a)));
+        s << (i ? " " : "") << p.x << "," << p.y << "," << p.z;
+    }
+    return s.str();
+}
+
+std::vector<vec3> lineOf(const Document& doc, int curve, float step) {
+    std::vector<vec3> out;
+    for (const TubeSample& s : tubeCenterline(doc.partMesh(curve).tube, step)) out.push_back(s.position);
+    return out;
+}
+
+int addCurve(Document& doc, CommandRegistry& reg, const std::string& points, float radius, bool mirror = false) {
+    Args a{{"points", points}, {"radius", double(radius)}, {"curve", true}};
+    if (mirror) a["symmetry"] = std::string("x");
+    std::vector<uint32_t> ids;
+    for (const Part& p : doc.parts) ids.push_back(p.id);
+    CHECK(reg.execute(doc, "tube_new", a).ok);
+    for (int i = 0; i < doc.partCount(); ++i) // (the new Part goes right after the active one, not at the end)
+        if (std::find(ids.begin(), ids.end(), doc.parts[size_t(i)].id) == ids.end()) return i;
+    return -1;
+}
+
+} // namespace
+
+// A carve (Standard inverted) along a curve on the 1.3M sphere: no vertex rises along its normal, nothing moves
+// beyond the dabs' reach, the falloff ring along the whole line has no spikes, and nothing folds. Prints the time
+// (the cost of one apply or re-apply on a 1M+ mesh: the bench row).
+TEST(curve_brush_invariant_carve_cuts_only_with_a_clean_edge_on_the_dense_sphere) {
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    CommandRegistry reg;
+    const float radius = 0.04f;
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), radius);
+    CHECK(doc.activePart == 0 && curve == 1);
+    const std::vector<vec3> before = doc.mesh.positions, normals = doc.mesh.normals;
+    const auto t0 = std::chrono::steady_clock::now();
+    const CommandResult r = reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Standard")},
+                                                              {"invert", true}, {"strength", 0.6}});
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    CHECK(r.ok);
+    std::printf("  curve_stroke on %zu triangles: %.1f ms (%s)\n", doc.mesh.triangleCount(), ms, r.message.c_str());
+    const float edge = geom::meanEdge(doc.mesh);
+    const float sink = geom::maxSink(before, doc.mesh, normals), rise = geom::maxRise(before, doc.mesh, normals);
+    const std::vector<vec3> centres = lineOf(doc, curve, radius * 0.5f);
+    const float outside = geom::maxMoveOutside(before, doc.mesh, centres, 1.05f * radius);
+    std::printf("  sink %.5f  rise %.6f  outside %.6f (edge %.5f)\n", sink, rise, outside, edge);
+    CHECK(sink > 0.1f * edge);
+    CHECK(rise <= 0.02f * sink);
+    CHECK(outside <= 1e-6f);
+    const geom::EdgeReport e = geom::edgeOutliers(doc.mesh, before, centres, radius, edge);
+    std::printf("  edge ring: %d vertices, worst %.3f, spikes %d\n", e.ring, e.worst, e.spikes);
+    CHECK(e.ring > 100 && e.spikes == 0);
+    CHECK(geom::nonFinite(doc.mesh) == 0 && geom::flippedFaces(before, doc.mesh) == 0);
+    CHECK(ms < 20000.0);
+}
+
+// A curve with a mirror copy strokes both sides: the sphere stays mirror-symmetric in X.
+TEST(curve_brush_invariant_mirror_copy_keeps_symmetry) {
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    CommandRegistry reg;
+    const std::vector<uint32_t> map = geom::mirrorMapX(doc.mesh);
+    // An arc on the right half only (x > 0), the mirror copy on the left.
+    std::ostringstream s;
+    for (int i = 0; i < 6; ++i) {
+        const vec3 p = glm::normalize(vec3(0.25f + 0.08f * float(i), -0.2f + 0.1f * float(i), 1.0f));
+        s << (i ? " " : "") << p.x << "," << p.y << "," << p.z;
+    }
+    const int curve = addCurve(doc, reg, s.str(), 0.035f, true);
+    CHECK(reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Inflate")}, {"strength", 0.5}}).ok);
+    CHECK(geom::maxMove(geom::denseSphereFixture().mesh.positions, doc.mesh) > 1e-3f);
+    const float err = geom::symmetryError(doc.mesh, map);
+    std::printf("  symmetry error %.7f\n", err);
+    CHECK(err < 1e-4f);
+}
+
+// Move a point and apply again: the surface is exactly what a fresh stroke of the moved curve gives on the untouched
+// sphere (the first stroke is put back, every brush, not just additive ones), in one undo step: undo goes back to the
+// first stroke, undo again to the sphere.
+TEST(curve_brush_reapply_after_moving_a_point_equals_a_fresh_stroke) {
+    for (const char* brush : {"Inflate", "Smooth", "Crease"}) {
+        curveBrushForget();
+        Document doc = geom::denseSphere();
+        CommandRegistry reg;
+        const std::vector<vec3> sphere = doc.mesh.positions;
+        const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.04f);
+        const Args stroke{{"curve", double(curve)}, {"brush", std::string(brush)}, {"strength", 0.7}};
+        CHECK(reg.execute(doc, "curve_stroke", stroke).ok);
+        CHECK(curveBrushLinked(doc, curve));
+        const std::vector<vec3> first = doc.mesh.positions;
+        // Move the middle point up (the curve is the active Part while it's edited, as the dots make it).
+        doc.selectPart(curve);
+        TubePoint mid = doc.mesh.tube.points[3];
+        const vec3 moved = glm::normalize(mid.position + vec3(0.0f, 0.12f, 0.0f));
+        std::ostringstream at;
+        at << moved.x << "," << moved.y << "," << moved.z;
+        CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"position", at.str()}}).ok);
+        doc.selectPart(0);
+        const CommandResult again = reg.execute(doc, "curve_stroke", stroke);
+        CHECK(again.ok && again.message.rfind("Re-applied", 0) == 0);
+        const std::vector<vec3> reapplied = doc.mesh.positions;
+        CHECK(geom::maxMove(first, doc.mesh) > 1e-4f); // (the line moved, so did the stroke)
+        CHECK(geom::maxMove(sphere, doc.mesh) > 1e-4f);
+
+        // A fresh sphere stroked with the moved curve.
+        curveBrushForget();
+        Document fresh = geom::denseSphere();
+        const int c2 = addCurve(fresh, reg, arcOnSphere(0.1f), 0.04f);
+        fresh.selectPart(c2);
+        CHECK(reg.execute(fresh, "tube_set_point", {{"index", 3.0}, {"position", at.str()}}).ok);
+        fresh.selectPart(0);
+        CHECK(reg.execute(fresh, "curve_stroke", {{"curve", double(c2)}, {"brush", std::string(brush)}, {"strength", 0.7}}).ok);
+        float diff = 0.0f;
+        for (size_t v = 0; v < reapplied.size(); ++v) diff = std::max(diff, glm::distance(reapplied[v], fresh.mesh.positions[v]));
+        std::printf("  %s: re-applied vs fresh %.8f\n", brush, diff);
+        CHECK(diff < 1e-5f);
+
+        CHECK(reg.execute(doc, "undo").ok);
+        float back = 0.0f;
+        for (size_t v = 0; v < first.size(); ++v) back = std::max(back, glm::distance(doc.mesh.positions[v], first[v]));
+        CHECK(back < 1e-6f);
+        CHECK(reg.execute(doc, "undo").ok);
+        back = 0.0f;
+        for (size_t v = 0; v < sphere.size(); ++v) back = std::max(back, glm::distance(doc.mesh.positions[v], sphere[v]));
+        CHECK(back < 1e-6f);
+    }
+}
+
+// A stroke over the curve's work since: applying again keeps that work (the link is dropped and the message says
+// why) and adds the new stroke on top.
+TEST(curve_brush_stroke_over_it_since_drops_the_link) {
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    CommandRegistry reg;
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.04f);
+    CHECK(reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Inflate")}}).ok);
+    CHECK(reg.execute(doc, "stroke", {{"points", std::string("0,0.1,1.2")}, {"brush", std::string("Clay")}, {"radius", 0.1}}).ok);
+    CHECK(!curveBrushLinked(doc, curve));
+    const std::vector<vec3> was = doc.mesh.positions;
+    const CommandResult r = reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Inflate")}});
+    CHECK(r.ok && r.message.find("stays") != std::string::npos);
+    // Nothing went down: the earlier inflate and the clay are still there, the new one on top.
+    float sank = 0.0f;
+    for (size_t v = 0; v < was.size(); ++v) sank = std::max(sank, -glm::dot(doc.mesh.positions[v] - was[v], glm::normalize(was[v])));
+    CHECK(sank < 1e-4f);
+}
+
+TEST(curve_brush_refusals) {
+    curveBrushForget();
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeIcosphere(4));
+    doc.addPart(makeIcosphere(3), "Other", false);
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.05f);
+    CHECK(!reg.execute(doc, "curve_stroke", {{"curve", std::string("Other")}}).ok); // not a curve
+    CHECK(!reg.execute(doc, "curve_stroke", {{"curve", std::string("Nope")}}).ok);
+    CHECK(!reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Move")}}).ok);
+    CHECK(!reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"strength", 2.0}}).ok);
+    doc.selectPart(curve);
+    CHECK(!reg.execute(doc, "curve_stroke", {{"curve", double(curve)}}).ok); // the curve is the active Part
+    doc.selectPart(0);
+    // A curve far from the surface: nothing to stroke.
+    const int far = addCurve(doc, reg, "5,5,5 6,5,5", 0.05f);
+    CHECK(!reg.execute(doc, "curve_stroke", {{"curve", double(far)}, {"brush", std::string("Inflate")}}).ok);
+    // A very long thin curve is capped, not hung.
+    const int longCurve = addCurve(doc, reg, arcOnSphere(0.0f, 7, 1.4f), 0.0005f);
+    const auto t0 = std::chrono::steady_clock::now();
+    const CommandResult capped = reg.execute(doc, "curve_stroke", {{"curve", double(longCurve)}, {"brush", std::string("Inflate")}, {"width", 40.0}, {"spacing", 0.02}});
+    std::printf("  long thin curve: %s\n", capped.message.c_str());
+    CHECK(capped.ok);
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 10.0);
+}

@@ -99,6 +99,7 @@ struct KelvinletStep {
     float logScale = 0.0f;    // Scale: ln(size factor) this step at the centre (< 0 pinches)
     glm::vec3 viewDir{0.0f, 0.0f, -1.0f};
     bool frontFacesOnly = false;
+    bool connectedOnly = false; // only the surface joined to the one at the centre moves (not another shell in reach)
 };
 
 // kelvinlet_settings: Squash, Sharpness and the Detail Clone options from a script.
