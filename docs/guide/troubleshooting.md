@@ -215,7 +215,7 @@ scaling makes everything too large, go below 100%: the text is built sharp at th
 the scale of the monitor the window is on: on Windows that is **Settings > Display > Scale**, per monitor, and the
 interface follows when you drag the window to another monitor. On Linux under X11 it comes from the desktop's
 font DPI (Xft.dpi); if Automatic looks wrong there, pick a size. On an Android tablet it is the same
-slider; **Edit > Edit > Interface size...** and the **Interface size** row of **Help > Welcome** go straight to it.
+slider; **Interface size...** in the **Edit** section of the **Edit** menu and the **Interface size** row of **Help > Welcome** go straight to it.
 
 ### My layout is gone after a restart
 
