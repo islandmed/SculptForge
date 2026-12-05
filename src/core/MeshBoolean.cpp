@@ -16,13 +16,13 @@
 //
 // Touching input. Where a vertex of one mesh lies on the other's surface, or an edge runs through a vertex or another
 // edge, the nudge puts the crossings a hair from the vertex or the crossing they really are, and the pieces between
-// are zero-area triangles. A run that leaves any (or fails) is repeated with those classified (snapPoints): a crossing
+// are zero-area triangles. So the run classifies those first (snapPoints): a crossing
 // next to a vertex the inputs have on the other surface, or at the same place as another crossing, takes that one's id
 // (`alias`; a vertex of b on one of a's takes a's, `vAlias`), so no sliver is made; the segments that ran around it
 // vanish, a triangle split only along its edges takes the side of its other corners, and so does one that touches the
-// other surface at that vertex only (`touch`). The repeat stands when it is closed and has fewer; the first run's
-// result stands otherwise (a wall that runs along the other mesh's edges with vertices of its own on them still
-// leaves the sliver clean-up all the help).
+// other surface at that vertex only (`touch`). Its closed result stands; only where it fails does a run without the
+// snapping follow (a wall that runs along the other mesh's edges with vertices of its own on them still leaves the
+// sliver clean-up all the help).
 
 #include "core/MeshBoolean.h"
 
@@ -299,6 +299,7 @@ struct Solver {
     double sameTol = 0.0;          // an input crossing this close to a vertex or another crossing is the same place
     bool snapping = false;         // the crossings that are one really are (else snapPoints only looks)
     bool coincident = false;       // the last snapPoints found some
+    bool merged = false;           // the last snapPoints merged a crossing or a vertex (a snapping run that didn't is a plain one)
     std::vector<uint32_t> alias;   // per point: the vertex id it snaps to, or ~0u
     std::vector<uint32_t> vAlias;  // per vertex of b: itself, or the vertex of a it lies on exactly
     std::vector<uint8_t> touch[2]; // per vertex: some crossing snapped to it (it lies on the other surface)
@@ -357,7 +358,7 @@ struct Solver {
         std::iota(vAlias.begin(), vAlias.end(), nv[0]);
         touch[0].assign(nv[0], 0);
         touch[1].assign(nv[1], 0);
-        coincident = false;
+        coincident = merged = false;
         if (!(snapTol > 0.0)) return;
         const double tol2 = sameTol * sameTol;
         // Union-find over crossings [0, np) and the vertices met, which get ids from np on.
@@ -492,6 +493,8 @@ struct Solver {
             if (it != rep.end() && it->second != v) vAlias[v - nv[0]] = it->second;
         }
         for (uint32_t a : alias) coincident = coincident || a != ~0u;
+        merged = coincident;
+        for (uint32_t i = 0; i < nv[1] && !merged; ++i) merged = vAlias[i] != nv[0] + i;
         if (!snapping) { // only looked: nothing is merged
             alias.assign(np, ~0u);
             std::iota(vAlias.begin(), vAlias.end(), nv[0]);
@@ -791,6 +794,7 @@ struct Solver {
     // One attempt with the current decision coordinates; false when degenerate (or `error` is set).
     bool run() {
         degenerate = false;
+        merged = false;
         alias.clear();
         pts.clear();
         outTris.clear();
@@ -960,13 +964,20 @@ struct Solver {
                 st = vstatus[s][v];
             }
             for (uint32_t v = 0; v < nv[s]; ++v) {
-                if (vstatus[s][v] != kUnknown) continue;
+                // (a vertex on the other surface is a side of its own, read only by a triangle with every corner there:
+                // its winding number, a pass over the other mesh, waits until one asks, sideOf)
+                if (vstatus[s][v] != kUnknown || touch[s][v]) continue;
                 int8_t& st = rootStatus[find(v)];
                 if (st == kUnknown) st = winding(1 - s, P[s][v]) > 0.5 ? kIn : kOut;
                 vstatus[s][v] = st;
             }
         }
         trace()("sides");
+        auto sideOf = [&](int s, uint32_t v) {
+            int8_t& st = vstatus[s][v];
+            if (st == kUnknown) st = winding(1 - s, P[s][v]) > 0.5 ? kIn : kOut;
+            return st;
+        };
         // Keep what the operation wants: a outside b (Union, Subtract) or inside (Intersect); b outside a (Union) or
         // inside (Subtract, turned inside out; Intersect).
         const int8_t keepA = op == BooleanOp::Intersect ? kIn : kOut;
@@ -989,7 +1000,7 @@ struct Solver {
                         sv = c;
                         break;
                     }
-                if (vstatus[s][sv] != (s == 0 ? keepA : keepB)) continue;
+                if (sideOf(s, sv) != (s == 0 ? keepA : keepB)) continue;
                 emit({canon(base(s) + tri.x), canon(base(s) + tri.y), canon(base(s) + tri.z)},
                      s == 0 ? int64_t(t) : int64_t(nt[0]) + t);
             }
@@ -1007,7 +1018,7 @@ struct Solver {
                         sv = c;
                         break;
                     }
-                status = vstatus[ps][sv];
+                status = sideOf(ps, sv);
             }
             if (status == (ps == 0 ? keepA : keepB)) emit(p.tri, p.parent);
         }
@@ -1132,19 +1143,19 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
             trace()("check");
         }
     };
-    // The nudge settles most input, and its result stands when it has no zero-area triangle. Where inputs touch it
-    // leaves some (or fails): a second run snaps the crossings that lie on a vertex or on each other, and its result
-    // stands when it is closed and has fewer. (The first one runs again when it was the better of the two.)
-    runPass(false);
-    if ((!ok || flat > 0) && !empty && hardError.empty() && (s.coincident || !ok) && (options.cleanTouching || !ok)) {
-        const bool legacyWorked = ok;
-        const size_t legacyFlat = ok ? flat : ~size_t(0);
+    // Where inputs touch, the nudge leaves zero-area triangles (or fails); snapping the crossings that lie on a vertex or
+    // on each other leaves none, or far fewer (kitbash bench: 1-6 where the plain run left 10-92, never more). So the
+    // snapping run goes first and its closed result stands; where nothing touches it merges nothing and is the plain
+    // run itself. Only when it fails (or snapping took a part away) does the plain run follow, and its answer stands.
+    // One run where it used to take two or three: each reads both meshes whole, however small the place they touch.
+    if (!options.cleanTouching) {
+        runPass(false);
+    } else {
         runPass(true);
-        if (!ok || flat >= legacyFlat || !hardError.empty() || empty) { // (no better: as it was)
+        if (s.merged && !(ok && hardError.empty() && !empty)) {
             hardError.clear();
             empty = false;
-            ok = false;
-            if (legacyWorked) runPass(false);
+            runPass(false);
         }
     }
     if (!hardError.empty()) {
