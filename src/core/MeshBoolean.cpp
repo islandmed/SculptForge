@@ -1351,25 +1351,55 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
 
     // The mesh: every id the triangles use. Unwelded, mesh 1's triangles get their own copies of the seam points.
     const uint32_t first = s.firstPoint(), total = first + uint32_t(s.pts.size());
-    // (vertices in id order: a's first, as a has them, then b's, then the cut's points; marked and placed in parallel)
+    // (vertices in the order the triangles first use them, each with the mesh of that triangle, as a serial scan would
+    // number them: the result's order is part of what later steps, such as Quad Remesh, see. In parallel: each vertex's
+    // first corner, then the first corners counted per block of triangles and numbered from those counts.)
     const size_t slots = size_t(total) * (options.weld ? 1 : 2);
     auto slotOf = [&](size_t t, int k) {
         const uint32_t g = s.outTris[t][size_t(k)];
         return !options.weld && s.outParent[t] >= int64_t(s.nt[0]) && g >= first ? size_t(total) + g : size_t(g);
     };
-    std::unique_ptr<std::atomic<uint8_t>[]> mark(new std::atomic<uint8_t>[slots]());
-    poolFor(s.outTris.size(), [&](size_t b, size_t e) {
+    const size_t nOut = s.outTris.size();
+    std::unique_ptr<std::atomic<uint64_t>[]> firstUse(new std::atomic<uint64_t>[slots]);
+    poolFor(slots, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) firstUse[i].store(~uint64_t(0), std::memory_order_relaxed);
+    }, 1 << 16);
+    poolFor(nOut, [&](size_t b, size_t e) {
         for (size_t t = b; t < e; ++t)
-            for (int k = 0; k < 3; ++k) mark[slotOf(t, k)].store(1, std::memory_order_relaxed);
+            for (int k = 0; k < 3; ++k) {
+                const uint64_t corner = uint64_t(t) * 3 + uint64_t(k);
+                std::atomic<uint64_t>& f = firstUse[slotOf(t, k)];
+                uint64_t seen = f.load(std::memory_order_relaxed);
+                while (corner < seen && !f.compare_exchange_weak(seen, corner, std::memory_order_relaxed)) {}
+            }
     }, 1 << 15);
-    std::vector<uint32_t> remap(slots, ~0u);
-    std::vector<std::pair<uint32_t, int>> used; // (global id, the mesh its copy is for)
-    for (size_t slot = 0; slot < slots; ++slot)
-        if (mark[slot].load(std::memory_order_relaxed)) {
-            remap[slot] = uint32_t(used.size());
-            used.push_back({uint32_t(slot < total ? slot : slot - total), slot < total ? 0 : 1});
+    constexpr size_t kBlock = 1 << 14;
+    const size_t blocks = (nOut + kBlock - 1) / kBlock;
+    std::vector<size_t> startOf(blocks + 1, 0);
+    poolFor(blocks, [&](size_t b, size_t e) {
+        for (size_t c = b; c < e; ++c) {
+            size_t n = 0;
+            for (size_t t = c * kBlock; t < std::min(nOut, (c + 1) * kBlock); ++t)
+                for (int k = 0; k < 3; ++k) n += firstUse[slotOf(t, k)].load(std::memory_order_relaxed) == uint64_t(t) * 3 + uint64_t(k);
+            startOf[c + 1] = n;
         }
-    mark.reset();
+    }, 1);
+    for (size_t c = 0; c < blocks; ++c) startOf[c + 1] += startOf[c];
+    std::vector<uint32_t> remap(slots, ~0u);
+    std::vector<std::pair<uint32_t, int>> used(startOf[blocks]); // (global id, the mesh whose triangle used it first)
+    poolFor(blocks, [&](size_t b, size_t e) {
+        for (size_t c = b; c < e; ++c) {
+            size_t next = startOf[c];
+            for (size_t t = c * kBlock; t < std::min(nOut, (c + 1) * kBlock); ++t)
+                for (int k = 0; k < 3; ++k) {
+                    const size_t slot = slotOf(t, k);
+                    if (firstUse[slot].load(std::memory_order_relaxed) != uint64_t(t) * 3 + uint64_t(k)) continue;
+                    remap[slot] = uint32_t(next);
+                    used[next++] = {s.outTris[t][size_t(k)], s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1};
+                }
+        }
+    }, 1);
+    firstUse.reset();
     Mesh m;
     m.triangles.resize(s.outTris.size());
     poolFor(s.outTris.size(), [&](size_t b, size_t e) {
