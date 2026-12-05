@@ -1,13 +1,13 @@
 {
  "format": "sculptforge-brush-requests",
  "version": 1,
- "updated": "2026-12-02T21:37:10Z",
+ "updated": "2026-12-05T00:07:09Z",
  "source": "https://discord.com/channels/1566592020024266812/1568787293731561483",
  "brushes": [
   {
    "rank": 1,
    "title": "Big Feature Request: Brush Automasking",
-   "votes": 3,
+   "votes": 4,
    "shipped": true,
    "renamed": false,
    "created": "2026-11-08",
