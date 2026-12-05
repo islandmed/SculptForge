@@ -1136,7 +1136,7 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
     // leaves some (or fails): a second run snaps the crossings that lie on a vertex or on each other, and its result
     // stands when it is closed and has fewer. (The first one runs again when it was the better of the two.)
     runPass(false);
-    if ((!ok || flat > 0) && !empty && hardError.empty() && (s.coincident || !ok)) {
+    if ((!ok || flat > 0) && !empty && hardError.empty() && (s.coincident || !ok) && (options.cleanTouching || !ok)) {
         const bool legacyWorked = ok;
         const size_t legacyFlat = ok ? flat : ~size_t(0);
         runPass(true);

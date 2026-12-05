@@ -415,7 +415,9 @@ TEST(nightly_boolean_bench) {
             std::printf("  %-9s %8.1f ms  -> %zu triangles, %zu cut, %d run(s)\n", booleanOpName(op), best, tris,
                         info.cutTriangles, info.attempts);
         }
-        // The preview's path: copies of the shapes, combined (Subtract).
+        // The preview's path: copies of the shapes, combined (Subtract), without the touching-input clean-up.
+        BooleanSceneOptions previewOptions;
+        previewOptions.cleanTouching = false;
         double best = 1e30;
         for (int k = 0; k < 3; ++k) {
             const auto t0 = std::chrono::steady_clock::now();
@@ -427,7 +429,7 @@ TEST(nightly_boolean_bench) {
             ops[1].mode = PartBoolean::Subtract;
             Mesh out;
             std::string error;
-            CHECK(combineOperands(std::move(ops), {}, out, error));
+            CHECK(combineOperands(std::move(ops), previewOptions, out, error));
             best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
         }
         std::printf("  preview   %8.1f ms  (copy + Subtract + topology)\n", best);

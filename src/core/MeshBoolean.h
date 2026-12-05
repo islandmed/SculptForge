@@ -35,6 +35,9 @@ struct BooleanOptions {
     // When the exact path can't run (an operand isn't closed, or intersects itself), use the voxel path instead of
     // failing.
     bool voxelFallback = true;
+    // Where the operands touch exactly (a vertex on the other surface, an edge through a vertex), a second run snaps the
+    // crossings that are one, so no needle triangles are left. Off (a live preview): the first run's result as it is.
+    bool cleanTouching = true;
     int voxelResolution = 256; // the voxel path's cells across the operands' longest side (32-512)
 };
 
