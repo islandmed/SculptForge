@@ -51,6 +51,10 @@ bool makeCutterMesh(std::string_view id, float width, float depth, float length,
 // Turns +Y onto `normal` (any length; zero = +Y) after a turn of `twistDegrees` about +Y.
 glm::mat3 cutterRotation(glm::vec3 normal, float twistDegrees);
 
+// The twist (degrees, for cutterRotation) that lays a cutter's long side (its local Z) along `direction` once it is
+// turned onto `normal`; the part of `direction` out of the surface plane is ignored. 0 when it lies along the normal.
+float cutterTwistToward(glm::vec3 normal, glm::vec3 direction);
+
 // A mesh in a cutter file's frame, scaled so its wider horizontal side is `width` (0 = as it is), turned onto `normal`
 // and moved to `at`. The cutter file's own frame is the bounding box centre.
 Mesh placeCutter(const Mesh& local, const glm::mat3& rotation, glm::vec3 at, float scale);

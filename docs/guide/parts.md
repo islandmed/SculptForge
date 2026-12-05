@@ -308,8 +308,8 @@ normal, so the cut shows at once. If no Part had a Boolean yet, the Part you cli
   Interface > Units** (mm by default; the readout in the status line says, for example, *12 mm x 36 mm, 6 mm deep*).
   **Auto** is 6% of the scene's largest side, and the shape's own depth. **Ctrl**+click a field to type a number; 0 is
   auto again.
-- A **drag** on the model sets the width by its length and turns the cutter about the normal by its direction, which
-  is how you point a slot along a panel.
+- A **drag** on the model spans the cutter: its long side (a round one's diameter) runs from where you pressed to where
+  you let go, centred on the surface under the middle of the drag, which is how you point a slot along a panel.
 - The cutter stays armed so you can place a row of them; <kbd>Esc</kbd> (or picking a brush) stops. The model you cut
   stays the active Part; select a cutter in the list to move it with the **Gizmo**, change its **Blend** or turn it off.
   Each cutter is an ordinary Part: sculpt it, duplicate it, set it to **Add** for a boss instead of a pocket.

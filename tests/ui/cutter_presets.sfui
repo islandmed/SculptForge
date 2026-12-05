@@ -9,7 +9,7 @@ shot menu
 click "Cylinder bore"
 expect_value insert_mode == 1
 expect_status "click or drag on the model"
-# (a short drag: the width is the drag's length; the cube's three-quarter view shows its top and a side)
+# (a short drag: the cutter spans it; the cube's three-quarter view shows its top and a side)
 view_drag 0.34 0.42 0.36 0.42
 wait 0.3
 expect_value parts == 2

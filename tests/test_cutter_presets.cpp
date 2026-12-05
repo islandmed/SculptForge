@@ -177,6 +177,29 @@ TEST(cutter_preset_stands_on_the_surface_point_along_the_normal) {
     CHECK(std::abs(down + 0.3f) < 1e-5f);
 }
 
+TEST(cutter_long_side_lies_along_the_direction_given) {
+    // A drag on the surface: the long side runs along it, whatever the normal; the part of it out of the surface is ignored.
+    const glm::vec3 normals[] = {{0, 1, 0}, {0, 0, 1}, glm::normalize(glm::vec3(1, 1, 0)), glm::normalize(glm::vec3(-0.3f, 0.5f, 0.8f)), {0, -1, 0}};
+    const glm::vec3 dirs[] = {{1, 0, 0}, {0, 0, 1}, {0.7f, 0.1f, -0.7f}, {0, 1, 0}, {-1, 0.4f, 0.2f}};
+    for (const glm::vec3& n : normals)
+        for (const glm::vec3& want : dirs) {
+            glm::vec3 d = want - n * glm::dot(want, n);
+            if (glm::length(d) < 1e-3f) continue;
+            d = glm::normalize(d);
+            Document doc = slab();
+            CHECK(run(doc, "cutter_preset", {{"preset", std::string("groove")}, {"x", 0.0}, {"y", 0.0}, {"z", 0.0}, {"nx", double(n.x)}, {"ny", double(n.y)},
+                                             {"nz", double(n.z)}, {"size", 0.1}, {"dx", double(want.x)}, {"dy", double(want.y)}, {"dz", double(want.z)}}).ok);
+            // The farthest vertex from the middle along d is half the length (0.8 / 2 = 0.4); across it only the half width.
+            float along = 0.0f, across = 0.0f;
+            for (const glm::vec3& p : doc.partMesh(1).positions) {
+                along = std::max(along, std::abs(glm::dot(p, d)));
+                across = std::max(across, std::abs(glm::dot(p, glm::cross(n, d))));
+            }
+            CHECK(std::abs(along - 0.4f) < 1e-4f);
+            CHECK(across < 0.06f);
+        }
+}
+
 TEST(cutter_preset_subtract_takes_its_own_volume_and_stays_closed) {
     // A bore and a slot are prisms: the part under the surface is depth / (depth + overshoot) of the cutter.
     for (const char* id : {"bore", "slot"}) {

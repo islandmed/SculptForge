@@ -190,6 +190,13 @@ glm::mat3 cutterRotation(glm::vec3 normal, float twistDegrees) {
     return rot;
 }
 
+float cutterTwistToward(glm::vec3 normal, glm::vec3 direction) {
+    // In the cutter's frame (before the twist) the direction is R0^T * d; the long side is +Z and a twist t turns it to (sin t, cos t).
+    const glm::vec3 local = glm::transpose(cutterRotation(normal, 0.0f)) * direction;
+    if (!std::isfinite(local.x) || !std::isfinite(local.z) || std::hypot(local.x, local.z) < 1e-8f) return 0.0f;
+    return glm::degrees(std::atan2(local.x, local.z));
+}
+
 Mesh placeCutter(const Mesh& local, const glm::mat3& rotation, glm::vec3 at, float scale) {
     Mesh m = local;
     for (glm::vec3& p : m.positions) p = at + rotation * (p * scale);
@@ -275,6 +282,9 @@ void registerCutterCommands(CommandRegistry& reg) {
               {"depth", T::Number, "How far below the surface, scene units. Default: the preset's own, a multiple of the width.", false},
               {"length", T::Number, "The long side of a slot, pocket or groove, scene units. Default: the preset's own.", false},
               {"twist", T::Number, "Turn about the normal, degrees (default 0).", false},
+              {"dx", T::Number, "Lay the long side along this direction (with dy, dz), instead of twist.", false},
+              {"dy", T::Number, "Direction y for the long side.", false},
+              {"dz", T::Number, "Direction z for the long side.", false},
               {"keep_active", T::Bool, "Leave the Part that was active active (to place several cutters on it in a row). Default false: the new cutter is.", false},
               {"unit", T::String, "mm, cm, m or in: the unit the result's sizes are written in (default mm).", false},
               {"name", T::String, "Name for the new Part (default the preset's).", false}},
@@ -283,7 +293,7 @@ void registerCutterCommands(CommandRegistry& reg) {
                  if (int(!preset.empty()) + int(!file.empty()) != 1) return {false, "Give preset= (see cutter_list) or file="};
                  const CutterPreset* p = preset.empty() ? nullptr : findCutterPreset(preset);
                  if (!preset.empty() && !p) return {false, "Unknown cutter preset '" + preset + "' (cutter_list)"};
-                 for (const char* key : {"x", "y", "z", "nx", "ny", "nz", "size", "depth", "length", "twist"})
+                 for (const char* key : {"x", "y", "z", "nx", "ny", "nz", "size", "depth", "length", "twist", "dx", "dy", "dz"})
                      if (a.contains(key) && !std::isfinite(argNumber(a, key, 0.0))) return {false, std::string(key) + " must be a number"};
                  if (a.contains("size") && !finitePositive(argNumber(a, "size", 0.0))) return {false, "size is above 0 (scene units)"};
                  for (const char* key : {"depth", "length"})
@@ -320,7 +330,10 @@ void registerCutterCommands(CommandRegistry& reg) {
                      dims = {std::min(e.x, e.z), std::max(e.x, e.z), e.y};
                      label = pathToUtf8(pathFromUtf8(file).stem());
                  }
-                 Mesh cutter = placeCutter(local, cutterRotation(normal, float(argNumber(a, "twist", 0.0))), at, 1.0f);
+                 float twist = float(argNumber(a, "twist", 0.0));
+                 if (a.contains("dx") || a.contains("dy") || a.contains("dz")) // its long side along a direction (a drag on the surface)
+                     twist = cutterTwistToward(normal, {float(argNumber(a, "dx", 0.0)), float(argNumber(a, "dy", 0.0)), float(argNumber(a, "dz", 0.0))});
+                 Mesh cutter = placeCutter(local, cutterRotation(normal, twist), at, 1.0f);
                  std::string name = argString(a, "name", label);
                  if (name.empty()) name = label;
 
