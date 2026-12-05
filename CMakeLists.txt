@@ -1494,6 +1494,26 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
+    set(SF_UI_SHARED_DIR_SCRIPTS splat_train) # (see sculptforge_ui_test)
+    function(sf_check_ui_variant_dirs)
+      get_property(scripts GLOBAL PROPERTY SF_UI_SCRIPTS)
+      list(REMOVE_DUPLICATES scripts)
+      foreach(script ${scripts})
+        get_property(entries GLOBAL PROPERTY SF_UI_SCRIPT_TESTS_${script})
+        list(LENGTH entries n)
+        if(n GREATER 1 AND NOT script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
+          file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui lines)
+          foreach(line IN LISTS lines)
+            if(NOT line MATCHES "^[ \t]*#" AND line MATCHES "ui-shots/")
+              message(FATAL_ERROR "tests/ui/${script}.sfui names a fixed ui-shots/ folder (${line}) and runs as ${n} ctest entries "
+                      "(${entries}): they share that folder when ctest runs them at once. Add ${script} to SF_UI_SHARED_DIR_SCRIPTS "
+                      "in CMakeLists.txt (the entries then take turns) or give each its own folder.")
+            endif()
+          endforeach()
+        endif()
+      endforeach()
+    endfunction()
+    cmake_language(DEFER DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} CALL sf_check_ui_variant_dirs)
     function(sculptforge_ui_test name script)
       set(args --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui ${ARGN}
                --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/${name})
@@ -1506,10 +1526,14 @@ if(SCULPTFORGE_BUILD_TESTS)
       # SF_NETWORK_GUARD=1 (ai/Http.h): a script that would reach the network ends with exit code 86, so it fails.
       # (ENVIRONMENT_MODIFICATION: a test's own ENVIRONMENT, set below, doesn't replace it.)
       set_tests_properties(ui_${name} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT_MODIFICATION "SF_NETWORK_GUARD=set:1")
-      # splat_train.sfui copies its capture to ui-shots/splat_train/capture and trains there, whatever the test's name: its
-      # size variants running at once would wipe each other's checkpoints ("Good enough - stop" then reads Cancelled or Failed).
-      if(script STREQUAL "splat_train")
-        set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK splat_train_capture_dir)
+      # A script that names a fixed folder under ui-shots/ (not its test's own ui-out) shares it with its size variants: those
+      # must not run at once (splat_train.sfui's capture: "Good enough - stop" read Cancelled or Failed when two wiped each
+      # other's checkpoints). The scripts listed in SF_UI_SHARED_DIR_SCRIPTS take turns on one RESOURCE_LOCK; the check below
+      # fails the configure for a script with several entries that names such a folder and is not listed.
+      set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPT_TESTS_${script} ui_${name})
+      set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPTS ${script})
+      if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
+        set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
       endif()
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
