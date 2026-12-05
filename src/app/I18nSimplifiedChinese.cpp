@@ -6772,6 +6772,19 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "3ds Max 一发送即立即加载：SculptForge 每 250 ms 检查一次交换文件夹的清单（仅检查修改时间和大小）。选择文件夹后即开启；关闭时请使用“从 3ds Max 获取”。"},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "对称暂不适用于多边形模式（操作和 Gizmo 移动）"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "遮罩插入的部件"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "插入的部件会被遮罩，所以你在它周围雕刻时画笔不会碰到它。清除遮罩(工具 > 遮罩)即可一并雕刻。"},
+    {"Through the model",
+     "穿透模型"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask、Rectangle Mask 和 Circle Mask 与 Mask Pen 一样会跳过视图中被模型遮住的表面: 远侧与开口内部维持原状。关闭时，形状会穿透整个模型。在会话之间保留；光标会显示当前状态。"},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "以你选择的格式保存模型: OBJ、STL、GLB、USD、FBX 等(与 文件 > 导入 / 导出 相同)。"},
+    {"%s left the tray",
+     "%s 已离开工具箱"},
 };
 
 } // namespace

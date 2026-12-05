@@ -1,0 +1,35 @@
+# Append > Insert on the model > Mask the inserted piece (a member request): the piece arrives masked, so you sculpt around
+# it without touching it. Off by default; the choice is kept between sessions. One undo takes piece and mask away.
+run new_sphere subdivisions=4
+key f
+expect_value insert_mask == 0
+expect_value masked == 0
+
+# Default: the piece is not masked.
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value masked == 0
+key ctrl+z
+key escape
+
+# On: only the new piece is masked.
+click "Parts/Append"
+hover "Insert on the model"
+shot insert_mask_menu
+click "Mask the inserted piece##insertmask"
+expect_value insert_mask == 1
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+stroke 0.78 0.45 0.9 0.45
+expect_value masked > 20
+shot insert_masked
+key ctrl+z
+expect_value masked == 0
+key escape
+
+# Kept between sessions.
+restart
+expect_value insert_mask == 1

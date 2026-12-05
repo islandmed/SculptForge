@@ -4446,6 +4446,19 @@ constexpr Entry kItalian[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Carica ciò che invia 3ds Max appena arriva: SculptForge controlla il manifest della cartella di scambio ogni 250 ms (solo data di modifica e dimensione). Attivo appena scegli la cartella; se disattivo, usa Ricevi da 3ds Max."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La simmetria non si applica ancora in modalità Poligono (operazioni e spostamenti con il gizmo)"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "Maschera il pezzo inserito"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "Il pezzo inserito viene mascherato, così i pennelli non lo toccano mentre scolpisci intorno. Cancella la maschera (Strumento > Mascheramento) per scolpirlo."},
+    {"Through the model",
+     "Attraverso il modello"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask e Circle Mask saltano la superficie che il modello copre nella vista, come il Mask Pen: il lato opposto e l'interno di un'apertura restano come sono. Disattivato, una forma attraversa tutto il modello. Viene ricordato tra le sessioni; il cursore indica lo stato."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "Salva il modello nel formato scelto: OBJ, STL, GLB, USD, FBX e altri (come File > Importa / Esporta)."},
+    {"%s left the tray",
+     "%s è uscito dal vassoio"},
 };
 
 } // namespace

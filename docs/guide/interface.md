@@ -233,7 +233,7 @@ turn on **Edit > Preferences > Interface > Palettes strictly A-Z (strict order)*
 | **Script** | File > Script | Console, Run script file, Copy session as script, Clear console |
 | **Splats** | Render > Gaussian Splats | Gaussian splat tools: show, flip, turn, fit, clean floaters, Make sculptable, sculpt to splats, save, clear |
 | **Stroke** | Sculpt > Stroke | The stroke types (Dots, Drag Stamp, Spray, Lazy Stroke) and their settings |
-| **Tool** | Mesh > Parts & Geometry, and the right tray | The active Part with Open, Save and Import, and its sub-palettes in the order you work: Parts, Forge Spheres, Tube, Geometry, Remesh, Reshape, Cut, Layers, Facial Shapes, Masking, Face Groups, Visibility, Selection Sets, Paint Layers, Texture Image, Bake, Export and Viewport Look |
+| **Tool** | Mesh > Parts & Geometry, and the right tray | The active Part with Open, Save, Import and Export (a list of the export formats), and its sub-palettes in the order you work: Parts, Forge Spheres, Tube, Geometry, Remesh, Reshape, Cut, Layers, Facial Shapes, Masking, Face Groups, Visibility, Selection Sets, Paint Layers, Texture Image, Bake, Export and Viewport Look |
 | **Transform** | Sculpt > Symmetry & Gizmo | Draw, Move, Scale and Rotate (the [Gizmo](gizmo.md) with its pivot, axes, options and numeric entry), Symmetry X, Y and Z, Frame, Solo, Wire |
 | **Help** | Help | Controls, User Guide, What's New, Command palette, Website & documentation, Report a problem, Support SculptForge..., About SculptForge |
 
@@ -254,7 +254,9 @@ right tray is open by default and holds the **Tool** palette; the left tray star
 - **Put a palette in a tray**: open it from its menu (or the palette bar) and click the tray icon at the left of its header.
   It goes into the right tray; **Shift**+click the icon to put it in the left tray. You can also drag the icon
   onto a tray.
-- **Take it out again**: click the tray icon in its header inside the tray. The palette returns to its menu.
+- **Take it out again**: click the tray icon in its header inside the tray. The palette returns to its menu, and a note at the
+  bottom of the 3D view ("Material left the tray") has an **Undo** button that puts it back where it was; it goes away by
+  itself after a few seconds.
 - **Collapse it in place**: click its title (or the arrow at the right of the header).
 - **Find it**: a palette that is in a tray shows a tray icon beside its name in its menu (in the palette bar of
   the Classic layout, its name in the accent colour). Clicking the name
@@ -336,6 +338,10 @@ Size and Intensity are sliders with the label inside: drag along them, or double
 <kbd>Ctrl</kbd>+click; a pen's double-tap too) to type a value. This works on every slider and drag number in the
 panels, the top bar and Brush Lab: <kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels, <kbd>Tab</kbd> goes on to the next
 field, and a number past the slider's ends is moved to the end.
+
+To put a slider or drag number back to its default, right-click it and choose **Reset to default**. The menu shows on
+every control that has one standard value (Size, Intensity, Falloff, the preferences and most panel settings), in both
+layouts; a control with no single default, such as one that reads a Part's own setting, has no menu.
 
 ### Left shelf
 

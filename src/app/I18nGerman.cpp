@@ -8110,6 +8110,19 @@ constexpr Entry kGerman[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Lädt Sendungen aus 3ds Max sofort nach Eintreffen: SculptForge prüft das Manifest des Austauschordners alle 250 ms (nur Änderungszeit und Größe). Nach Auswahl des Ordners aktiv; deaktiviert: \"Von 3ds Max abrufen\" verwenden."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Symmetrie gilt im Polygon-Modus noch nicht (Operationen und Gizmo-Bewegungen)"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "Eingefügtes Stück maskieren"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "Das eingefügte Stück wird maskiert, damit die Pinsel es in Ruhe lassen, während du darum herum sculptest. Lösche die Maske (Werkzeug > Maskieren), um es auch zu bearbeiten."},
+    {"Through the model",
+     "Durch das Modell"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask und Circle Mask überspringen die Fläche, die das Modell in der Ansicht verdeckt, wie der Mask Pen: die Rückseite und das Innere einer Öffnung bleiben, wie sie sind. Aus: eine Form geht durch das ganze Modell. Wird zwischen Sitzungen gespeichert; der Cursor zeigt den Zustand."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "Speichert das Modell im gewählten Format: OBJ, STL, GLB, USD, FBX und mehr (wie Datei > Importieren / Exportieren)."},
+    {"%s left the tray",
+     "%s hat die Ablage verlassen"},
 };
 
 } // namespace

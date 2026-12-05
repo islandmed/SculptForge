@@ -8231,6 +8231,19 @@ constexpr Entry kFrench[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Charge ce que 3ds Max envoie dès son arrivée : SculptForge vérifie le manifeste du dossier d'échange toutes les 250 ms (uniquement sa date de modification et sa taille). Activé dès que vous choisissez le dossier ; désactivé : utilisez Récupérer depuis 3ds Max."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La symétrie ne s'applique pas encore en mode Polygone (opérations et déplacements au gizmo)"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "Masquer la pièce insérée"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "La pièce insérée est masquée: les pinceaux n'y touchent pas pendant que vous sculptez autour. Effacez le masque (Outil > Masquage) pour la sculpter aussi."},
+    {"Through the model",
+     "À travers le modèle"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask et Circle Mask ignorent la surface que le modèle recouvre dans la vue, comme le Mask Pen: la face arrière et l'intérieur d'une ouverture restent inchangés. Désactivé, une forme traverse tout le modèle. Conservé entre les sessions; le curseur indique l'état."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "Enregistre le modèle dans le format de votre choix: OBJ, STL, GLB, USD, FBX et d'autres (comme Fichier > Importer / Exporter)."},
+    {"%s left the tray",
+     "%s a quitté le panneau"},
 };
 
 } // namespace

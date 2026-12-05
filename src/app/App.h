@@ -378,6 +378,11 @@ private:
     int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
     double frontFacesTagUntil_ = 0.0; // ImGui time: the cursor tag shows until then, fading over its last half second
     bool frontFacesTagShown_ = false; // the last cursor drawn carried the "Front faces only" tag (UI tests: front_faces_tag)
+    // The mask shapes' cross says whether Visible surface only is on: its tag stays while it is on; off, "Through the model" shows for about 2 s
+    // when the cross appears or the setting changes, then fades (UI tests: mask_shape_tag, 0 none, 1 Visible surface only, 2 Through the model).
+    int maskShapeTag_ = 0;
+    int maskShapeSeen_ = -1;          // the setting as the last cross saw it (-1: no cross yet)
+    double maskShapeTagUntil_ = 0.0;  // ImGui time: the "Through the model" tag shows until then, fading over its last half second
     bool ringShown_ = true;           // the last cursor drawn had its ring (UI tests: cursor_ring)
     void updateTitle();
 
@@ -2736,6 +2741,7 @@ private:
     bool paletteHeader(const char* id, bool inTray, bool right); // false: collapsed
     void drawPaletteBody(const std::string& id);
     void movePaletteToTray(const std::string& id, bool right);
+    void leaveTray(const std::string& id); // a palette taken out of its tray by one click: an Undo note puts it back where it was (Shell.cpp)
     void setTrayOpen(bool right, bool open);
     bool trayShown(bool right) const;
     void removePaletteFromTrays(const std::string& id);
@@ -3137,6 +3143,10 @@ public:
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
     void drawExportActiveOnly(); // File > Import / Export: "Active Part only" (Palettes.cpp)
+    // The Tool panel's Export button: a list of the export formats. The button's action asks for it (exportFormatsRequested_); the Tool panel
+    // opens it under the button, so it stays inside a drop-down palette; asked from elsewhere (search, a shortcut), the root draws it at the pointer.
+    void drawExportFormats();
+    bool exportFormatsRequested_ = false;
     // The active Part's and the visible Parts' bounds for the size readouts (#148): walked again only when the undo
     // revision, the active Part, its vertex count or the Parts and their visibility changed, never every frame.
     struct SizeBounds {
@@ -3612,6 +3622,15 @@ private:
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
+    // A note at the bottom of the 3D view with an Undo button, for a change that is one click and easy to hit by accident (a palette taken out of
+    // its tray): Undo runs `undo` and closes the note; it closes by itself after a while, or when another note replaces it (Config.cpp).
+    void showUndoNote(const std::string& text, std::function<void()> undo, double seconds = 8.0);
+    void drawUndoNote();
+    struct UndoNote {
+        std::string text;
+        double until = 0.0;
+        std::function<void()> undo;
+    } undoNote_;
     void drawViewportToast();
     // Draw > Camera > Screencast keys (ScreencastKeys.cpp): every input event goes through screencastEvent (before the UI sees
     // it), drawScreencastKeys stacks what is pressed in the canvas corner.

@@ -188,13 +188,13 @@ void App::maskSelectMouseUp() {
     // stroke (#51). A shape that covers none of the model clears the mask instead.
     Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
                                   {"front_faces_only", maskFrontFacesOnly_}});
-    // The brush's Back faces, View angle and Visible surface only, when ticked, hold the shape back from the surface behind
-    // what you see, like a stroke; all off, it masks straight through as it always did.
+    // The brush's Back faces and View angle, when ticked, and the shapes' own Visible surface only (Tool > Masking) hold the shape back
+    // from the surface behind what you see, like a stroke; all off, it masks straight through as it always did.
     AutoMask facing = autoMask_;
     for (int k = 0; k < AutoMask::Count; ++k)
         if (k != AutoMask::Backface && k != AutoMask::ViewAngle) facing.channel[k].on = false;
     if (facing.any()) args["auto_mask"] = facing.toJson().dump();
-    if (uiPrefs_.visibleOnly) args["visible_only"] = true;
+    if (uiPrefs_.maskShapeVisibleOnly) args["visible_only"] = true;
     runSelection("mask_rect", "mask_lasso", args);
 }
 
@@ -507,6 +507,12 @@ void App::drawMaskingSection() {
         ui::HelpText("Front faces only", nullptr,
                      tr("Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away "
                         "stay as they are."),
+                     "Tool > Masking");
+        ui::Checkbox("Visible surface only##mask", &uiPrefs_.maskShapeVisibleOnly);
+        ui::HelpText("Visible surface only", nullptr,
+                     tr("Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen "
+                        "does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. "
+                        "Kept between sessions; the cursor says which."),
                      "Tool > Masking");
     } else { // the Mask Pen keeps its own, on unless turned off (a stroke through a thin part left the far side masked)
         ImGui::Checkbox(tr("Front faces only##maskpen"), &uiPrefs_.maskPenFrontFaces);

@@ -4446,6 +4446,19 @@ constexpr Entry kPortuguese[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Carrega o que o 3ds Max envia assim que chega: o SculptForge verifica o manifesto da pasta de troca a cada 250 ms (apenas data de modificação e tamanho). Ativado assim que você escolhe a pasta; desativado: use Obter do 3ds Max."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "A simetria ainda não se aplica no modo Polígono (operações e movimentos com o gizmo)"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "Mascarar a peça inserida"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "A peça inserida fica mascarada, então os pincéis não a tocam enquanto você esculpe ao redor. Limpe a máscara (Ferramenta > Mascaramento) para esculpi-la também."},
+    {"Through the model",
+     "Através do modelo"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask e Circle Mask pulam a superfície que o modelo cobre na vista, como o Mask Pen: o lado oposto e o interior de uma abertura continuam como estão. Desativado, uma forma atravessa todo o modelo. Fica salvo entre sessões; o cursor mostra o estado."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "Salva o modelo no formato que você escolher: OBJ, STL, GLB, USD, FBX e mais (igual a Arquivo > Importar / Exportar)."},
+    {"%s left the tray",
+     "%s saiu da bandeja"},
 };
 
 } // namespace

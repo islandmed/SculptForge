@@ -552,6 +552,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/UiServe.cpp
     src/app/Ui.cpp
     src/app/ItemNotes.cpp
+    src/app/ValueReset.cpp
     src/app/UserGlyphs.cpp
     src/app/Shell.cpp
     src/app/PanelWindows.cpp
@@ -1041,7 +1042,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     target_link_libraries(sculptforge_tests PRIVATE sculptforge_actions)
     target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_ACTIONS SF_TEST_IMGUI)
     target_link_libraries(sculptforge_tests PRIVATE imgui) # tests/test_hooks_off.cpp: a headless ImGui context, the item hook off
-    target_sources(sculptforge_tests PRIVATE src/app/ItemNotes.cpp) # (the item notes the patched ImGui calls, no hook needed)
+    target_sources(sculptforge_tests PRIVATE src/app/ItemNotes.cpp src/app/ValueReset.cpp) # (the item notes the patched ImGui calls, no hook needed; Reset to default's defaults)
   endif()
   if(MSVC)
     target_compile_options(sculptforge_tests PRIVATE /utf-8)
@@ -1521,6 +1522,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/usd_watch(_streamlined)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1532,6 +1538,17 @@ if(SCULPTFORGE_BUILD_TESTS)
       get_filename_component(name ${script} NAME_WE)
       sculptforge_ui_test(${name} ${name})
     endforeach()
+    # Member small asks 12-05: right-click Reset to default, Insert > Mask the inserted piece, mask shapes' Visible surface only, the Tool Export button, the tray Undo note.
+    sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
+    sculptforge_ui_test(slider_reset_2880 slider_reset --size 2880x1800)
+    sculptforge_ui_test(insert_mask_1440 insert_mask --size 1440x900)
+    sculptforge_ui_test(insert_mask_2880 insert_mask --size 2880x1800)
+    sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
+    sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
+    sculptforge_ui_test(tool_export_button_1440 tool_export_button --size 1440x900)
+    sculptforge_ui_test(tool_export_button_2880 tool_export_button --size 2880x1800)
+    sculptforge_ui_test(tray_leave_undo_1440 tray_leave_undo --size 1440x900)
+    sculptforge_ui_test(tray_leave_undo_2880 tray_leave_undo --size 2880x1800)
     sculptforge_ui_test(fly_nav_1440 fly_nav --size 1440x900) # Fly navigation: the flight's status line
     sculptforge_ui_test(fly_nav_2880 fly_nav --size 2880x1800)
     sculptforge_ui_test(hover_rings_hook_off_1440 hover_rings_hook_off --size 1440x900) # the rings with the item hook off

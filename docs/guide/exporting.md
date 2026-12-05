@@ -32,7 +32,8 @@ or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the proj
 | FBX with LODs | `export_fbx` command with `lods` | As FBX, plus LOD groups | Other FBX pipelines |
 
 The GLB, LOD chain and FBX for Unreal exports are also in the **Tool** palette under **Export**, together with
-the LOD and Unreal settings.
+the LOD and Unreal settings. The **Export** button at the top of the Tool palette, beside Open, Save and Import, lists
+the formats above (OBJ, STL, GLB, LOD chain, USD, FBX, FBX for Unreal); each one asks where to save.
 
 "Quads" means the quads the model came in with (or got from Plane, Cube, Subdivide or Voxel Remesh) are written
 as quads, the rest as triangles; see [Quads and triangles](geometry.md#quads-and-triangles). glTF and STL can
