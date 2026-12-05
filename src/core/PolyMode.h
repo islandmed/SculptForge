@@ -58,6 +58,10 @@ struct PolySelection {
     // a topology built for the same mesh elsewhere (Document::edgeSelection's), taken instead of building another.
     const EdgeTopology& sync(const Mesh& mesh, const std::shared_ptr<const EdgeTopology>& reuse = nullptr);
     bool synced(const Mesh& mesh) const;
+    // `topo` has the shape of `mesh` (its triangle and vertex counts; cheap, no key): false after an edit or an undo
+    // changed the mesh and nothing has synced since. The readers below then see no selection instead of reading
+    // `topo` past the mesh's end (a stale topology read out of bounds after an undo, Windows CI 12-05).
+    bool fits(const Mesh& mesh) const;
 
     // Switching what is picked converts the selection: faces -> their points / edges; points or edges -> the faces
     // (edges) all of whose points (edges) are selected.
