@@ -197,6 +197,31 @@ TEST(bridge_invariant_follow_surface_keeps_the_rows_on_the_model) {
     CHECK(onSurface < 0.02f * radius);
 }
 
+TEST(bridge_follow_surface_waits_for_the_release_of_a_drag) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(32));
+    addCurve(doc, reg, "0.9,0.17,0.0 0.0,0.17,0.98", "Low", true);
+    addCurve(doc, reg, "0.0,0.98,0.17 0.17,0.98,0.0", "High", true);
+    CHECK(reg.execute(doc, "curve_bridge", {{"curve_a", std::string("Low")}, {"curve_b", std::string("High")}, {"rows", 4.0}, {"segments", 6.0}, {"follow_surface", true}}).ok);
+    const int s = doc.findPart("Bridge");
+    auto middleRadius = [&] { return glm::length(at(doc.partMesh(doc.findPart("Bridge")), 7, 2, 3)); };
+    const float onSphere = middleRadius();
+    CHECK(onSphere > 0.97f);
+    // Mid-drag the curve moves and the strip follows straight across (cheap); the first refresh after the release puts it on the model.
+    doc.selectPart(doc.findPart("Low"));
+    TubeShape drag = doc.mesh.tube;
+    drag.points[1].position = vec3(0.0f, 0.17f, 0.9f);
+    doc.mesh = tubeMesh(drag, kTubePreviewTriangles);
+    CHECK(bridgeRefresh(doc, true) == 1);
+    CHECK(middleRadius() < onSphere - 0.01f);
+    CHECK(bridgeRefresh(doc, true) == 0); // still dragging, nothing changed: no work
+    CHECK(bridgeRefresh(doc, false) == 1);
+    CHECK(middleRadius() > 0.97f && doc.partMesh(doc.findPart("Bridge")).bridge.surface);
+    CHECK(bridgeRefresh(doc, false) == 0);
+    CHECK(s > 0);
+}
+
 TEST(bridge_follows_curve_edits_undo_redo_and_drags) {
     Document doc;
     CommandRegistry reg;
@@ -372,4 +397,60 @@ TEST(bridge_rebuild_speed) {
     };
     CHECK(time(6, 0) < 30.0);
     CHECK(time(32, 400) < 400.0);
+}
+
+// Opt-in bench (nightly): SF_BRIDGE_BENCH=1 times the densest strip (64 rows x 1000 segments) with Follow surface over a ~1.3M triangle
+// sphere: making it, the rebuild a curve edit causes (what a drag does every frame), and the per-frame check when nothing changed.
+TEST(nightly_bridge_surface_bench) {
+    if (!std::getenv("SF_BRIDGE_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(330));
+    std::printf("  sphere: %zu triangles\n", doc.mesh.triangleCount());
+    auto ring = [&](float lat) {
+        std::string pts;
+        for (int i = 0; i <= 24; ++i) {
+            const float a = glm::radians(-60.0f + 5.0f * float(i));
+            pts += std::to_string(std::cos(glm::radians(lat)) * std::sin(a)) + "," + std::to_string(std::sin(glm::radians(lat))) + "," +
+                   std::to_string(std::cos(glm::radians(lat)) * std::cos(a)) + " ";
+        }
+        return pts;
+    };
+    addCurve(doc, reg, ring(10.0f).c_str(), "Low");
+    addCurve(doc, reg, ring(80.0f).c_str(), "High");
+    for (const bool surface : {false, true}) {
+        auto t0 = std::chrono::steady_clock::now();
+        CHECK(reg.execute(doc, "curve_bridge", {{"curve_a", std::string("Low")}, {"curve_b", std::string("High")}, {"rows", 64.0}, {"segments", 1000.0}, {"follow_surface", surface}}).ok);
+        std::printf("  64 x 1000, follow surface %s: make %.1f ms\n", surface ? "on" : "off", ms(t0));
+    }
+    const int s = doc.findPart("Bridge 2");
+    CHECK(s > 0 && doc.partMesh(s).bridge.surface);
+    auto t0 = std::chrono::steady_clock::now();
+    for (int k = 0; k < 20; ++k) bridgeRefresh(doc);
+    std::printf("  per-frame check, nothing changed (two strips, 65k vertices each): %.3f ms\n", ms(t0) / 20.0);
+    {
+        const BridgeSpec spec = doc.partMesh(s).bridge;
+        const int ia = doc.findPart("Low"), ib = doc.findPart("High");
+        t0 = std::chrono::steady_clock::now();
+        const Mesh m = bridgeBuild(doc, ia, ib, spec);
+        std::printf("  one rebuild (bridgeBuild, 64 x 1000, Follow surface, %zu triangles): %.1f ms\n", m.triangleCount(), ms(t0));
+    }
+    doc.selectPart(doc.findPart("Low"));
+    {   // a drag frame: the curve moves, the strips are built without Follow surface
+        TubeShape drag = doc.mesh.tube;
+        drag.points[4].position = glm::normalize(vec3(0.4f, 0.3f, 0.9f));
+        doc.mesh = tubeMesh(drag, kTubePreviewTriangles);
+        t0 = std::chrono::steady_clock::now();
+        const int built = bridgeRefresh(doc, true);
+        std::printf("  drag frame (%d strips rebuilt, Follow surface left for the release): %.1f ms\n", built, ms(t0));
+        t0 = std::chrono::steady_clock::now();
+        const int full = bridgeRefresh(doc, false);
+        std::printf("  the release (%d strips built in full): %.1f ms\n", full, ms(t0));
+    }
+    t0 = std::chrono::steady_clock::now();
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"position", std::string("0.3,0.3,0.9")}}).ok);
+    std::printf("  curve edit with both strips rebuilt (one with Follow surface): %.1f ms\n", ms(t0));
 }

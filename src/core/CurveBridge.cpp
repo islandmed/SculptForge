@@ -5,12 +5,15 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/SurfaceQuery.h"
+#include "core/ThreadPool.h"
 #include "core/Tube.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
+#include <map>
 #include <set>
 
 namespace sf {
@@ -23,9 +26,16 @@ constexpr size_t kLineSamples = 512; // the curve is walked at about this many s
 
 struct Hasher {
     uint64_t h = 1469598103934665603ull;
-    void bytes(const void* p, size_t n) {
+    void bytes(const void* p, size_t n) { // (64-bit words: the strip is hashed every frame)
         const unsigned char* c = static_cast<const unsigned char*>(p);
-        for (size_t i = 0; i < n; ++i) h = (h ^ c[i]) * 1099511628211ull;
+        size_t i = 0;
+        for (; i + 8 <= n; i += 8) {
+            uint64_t w;
+            std::memcpy(&w, c + i, 8);
+            h = (h ^ w) * 1099511628211ull;
+            h ^= h >> 29;
+        }
+        for (; i < n; ++i) h = (h ^ c[i]) * 1099511628211ull;
     }
     template <class T> void add(const T& v) { bytes(&v, sizeof v); }
 };
@@ -62,46 +72,75 @@ std::vector<int> surfaceParts(const Document& doc) {
     return out;
 }
 
+// One surface Part's triangles in a TriangleBVH (visible faces only) for nearest-point queries: built once, kept while the Part is
+// unchanged (same undo revision, size and sampled positions), so a strip rebuilt after a curve edit pays only for its queries.
+struct SurfaceTree {
+    uint64_t revision = 0, sample = 0;
+    size_t verts = 0, tris = 0;
+    TriangleBVH tree;
+    bool used = false;
+};
+
+uint64_t sampleHash(const Mesh& m) {
+    Hasher h;
+    const size_t n = m.positions.size(), step = std::max<size_t>(1, n / 2048);
+    for (size_t i = 0; i < n; i += step) h.add(m.positions[i]);
+    return h.h;
+}
+
+std::map<const PartData*, SurfaceTree>& surfaceTrees() {
+    static std::map<const PartData*, SurfaceTree> trees;
+    return trees;
+}
+
 // The nearest point of the Parts' surfaces to scene point `p` (any distance); `p` itself when there is none.
-vec3 closestOnSurfaces(Document& doc, const std::vector<int>& parts, const vec3& p) {
-    float best = std::numeric_limits<float>::infinity();
-    vec3 found = p;
-    std::vector<uint32_t> tris;
-    for (const int i : parts) {
-        const Mesh& m = doc.partMesh(i);
-        const Part& o = doc.parts[size_t(i)];
-        const glm::mat4 inv = o.moved() ? glm::inverse(o.transform) : glm::mat4(1.0f);
-        const vec3 q = o.moved() ? vec3(inv * glm::vec4(p, 1.0f)) : p;
-        const AABB box = m.bounds();
-        if (!box.valid()) continue;
-        const float scale = o.moved() ? glm::length(vec3(inv[0])) : 1.0f;
-        const float gap = glm::length(glm::max(glm::max(box.min - q, q - box.max), vec3(0.0f))); // q to the box
-        if (gap > best * scale) continue; // this Part can't be nearer than what is found
-        const float reach = glm::distance(q, box.center()) + glm::length(box.extent());
-        const float rmin = std::max(1e-4f * glm::length(box.extent()), 1e-9f);
-        float r = std::isfinite(best) ? std::max(best * scale, rmin) : rmin;
-        const BVH& bvh = doc.partBvh(i);
-        for (; r <= 2.0f * reach; r *= 2.0f) {
-            bvh.queryTriangles(m, q, r, tris);
-            float local = std::numeric_limits<float>::infinity();
-            vec3 at(0.0f);
-            for (const uint32_t t : tris) {
-                if (!m.hidden.empty() && m.hidden[t]) continue;
-                const glm::uvec3& tri = m.triangles[t];
-                vec3 bary;
-                const vec3 c = closestPointOnTriangle(q, m.positions[tri.x], m.positions[tri.y], m.positions[tri.z], bary);
-                const float d = glm::distance(q, c);
-                if (d < local) local = d, at = c;
+class SurfaceSnapper {
+public:
+    SurfaceSnapper(Document& doc, const std::vector<int>& parts) {
+        auto& trees = surfaceTrees();
+        for (auto& [k, t] : trees) t.used = false;
+        for (const int i : parts) {
+            const Mesh& m = doc.partMesh(i);
+            const PartData* key = doc.parts[size_t(i)].data.get();
+            SurfaceTree& t = trees[key];
+            const uint64_t rev = doc.partUndo(i).revision(), sample = sampleHash(m);
+            if (t.tree.empty() || t.revision != rev || t.sample != sample || t.verts != m.positions.size() || t.tris != m.triangles.size()) {
+                std::vector<glm::uvec3> faces;
+                faces.reserve(m.triangles.size());
+                for (size_t f = 0; f < m.triangles.size(); ++f)
+                    if (m.hidden.empty() || !m.hidden[f]) faces.push_back(m.triangles[f]);
+                t.tree.build(m.positions, std::move(faces));
+                t.revision = rev, t.sample = sample, t.verts = m.positions.size(), t.tris = m.triangles.size();
             }
-            if (!(local <= r)) continue; // (a box touched the sphere, its triangle did not: look wider)
-            const vec3 world = o.moved() ? vec3(o.transform * glm::vec4(at, 1.0f)) : at;
+            t.used = true;
+            const Part& o = doc.parts[size_t(i)];
+            Item item{&t.tree, o.transform, o.moved() ? glm::inverse(o.transform) : glm::mat4(1.0f), o.moved()};
+            items_.push_back(item);
+        }
+        for (auto it = trees.begin(); it != trees.end();) it = it->second.used ? std::next(it) : trees.erase(it); // (Parts gone or no longer surfaces)
+    }
+    vec3 operator()(const vec3& p) const {
+        float best = std::numeric_limits<float>::infinity();
+        vec3 found = p;
+        for (const Item& it : items_) {
+            const vec3 q = it.moved ? vec3(it.inverse * glm::vec4(p, 1.0f)) : p;
+            SurfaceHit hit;
+            if (!it.tree->closestPoint(q, std::numeric_limits<float>::max(), hit)) continue;
+            const vec3 world = it.moved ? vec3(it.transform * glm::vec4(hit.position, 1.0f)) : hit.position;
             const float d = glm::distance(world, p);
             if (d < best) best = d, found = world;
-            break;
         }
+        return found;
     }
-    return found;
-}
+
+private:
+    struct Item {
+        const TriangleBVH* tree;
+        glm::mat4 transform, inverse;
+        bool moved;
+    };
+    std::vector<Item> items_;
+};
 
 uint64_t fingerprintOf(const Document& doc, int ia, int ib, const BridgeSpec& s) {
     Hasher h;
@@ -194,11 +233,12 @@ Mesh bridgeStrip(const std::vector<vec3>& a0, const std::vector<vec3>& b0, const
     std::vector<vec3> grid(top);
     for (int i = 0; i <= R; ++i) {
         const float f = float(i) / float(R);
-        for (size_t j = 0; j < cols; ++j) {
-            const vec3 p = glm::mix(a[j], b[j], f);
-            grid[vi(i, j)] = snap && *snap && i > 0 && i < R ? (*snap)(p) : p;
-        }
+        for (size_t j = 0; j < cols; ++j) grid[vi(i, j)] = glm::mix(a[j], b[j], f);
     }
+    if (snap && *snap && R > 1) // (the nearest-surface queries are independent: on the pool)
+        poolFor(size_t(R - 1) * cols, [&](size_t begin, size_t end) {
+            for (size_t k = begin; k < end; ++k) grid[cols + k] = (*snap)(grid[cols + k]);
+        }, 256, 2);
 
     Mesh m;
     std::vector<uint32_t> groups;
@@ -263,7 +303,7 @@ Mesh bridgeStrip(const std::vector<vec3>& a0, const std::vector<vec3>& b0, const
     return m;
 }
 
-Mesh bridgeBuild(Document& doc, int ia, int ib, const BridgeSpec& spec, std::string* error, int* segmentsOut) {
+Mesh bridgeBuild(Document& doc, int ia, int ib, const BridgeSpec& spec, std::string* error, int* segmentsOut, bool preview) {
     const auto fail = [&](const std::string& why) {
         if (error) *error = why;
         return Mesh();
@@ -281,16 +321,17 @@ Mesh bridgeBuild(Document& doc, int ia, int ib, const BridgeSpec& spec, std::str
         if (spec.reverse) std::reverse(lb.begin(), lb.end());
         const float len = std::max(lineLength(la), lineLength(lb)), width = averageWidth(la, lb);
         const double want = width > 1e-6f * len ? double(len) * double(spec.rows) / double(width) : 64.0;
-        segments = int(std::clamp(std::lround(want), 1l, long(kBridgeMaxSegments)));
+        segments = int(std::clamp(std::round(want), 1.0, double(kBridgeMaxSegments)));
         segments = std::min(segments, int(std::max<size_t>(1, kBridgeMaxQuads / size_t(spec.rows))));
     }
     std::vector<vec3> la = bridgeCurveLine(ca, pa, size_t(segments)), lb = bridgeCurveLine(cb, pb, size_t(segments));
     if (la.empty() || lb.empty()) return fail("Bridge: a curve needs two points that differ");
     if (spec.reverse) std::reverse(lb.begin(), lb.end());
     if (segmentsOut) *segmentsOut = segments;
-    if (!spec.surface) return bridgeStrip(la, lb, spec, error);
+    if (!spec.surface || preview) return bridgeStrip(la, lb, spec, error);
     const std::vector<int> surfaces = surfaceParts(doc);
-    const BridgeSnap snap = [&](const vec3& p) { return closestOnSurfaces(doc, surfaces, p); };
+    const SurfaceSnapper snapper(doc, surfaces);
+    const BridgeSnap snap = [&](const vec3& p) { return snapper(p); };
     return bridgeStrip(la, lb, spec, error, &snap);
 }
 
@@ -364,7 +405,7 @@ CommandResult curveBridgeSet(Document& doc, int i, const BridgeSpec& look) {
     return {true, "Bridge: " + std::to_string(spec.rows) + " rows" + (spec.thickness > 0.0f ? ", thickness " + std::to_string(spec.thickness).substr(0, 5) : ", a sheet") + ", " + std::to_string(faces) + " triangles"};
 }
 
-int bridgeRefresh(Document& doc) {
+int bridgeRefresh(Document& doc, bool dragging) {
     int built = 0;
     std::set<const PartData*> seen; // (linked Parts share one mesh)
     for (int i = 0; i < doc.partCount(); ++i) {
@@ -384,10 +425,11 @@ int bridgeRefresh(Document& doc) {
             continue;
         }
         const uint64_t fp = fingerprintOf(doc, ia, ib, s);
-        if (fp == s.fingerprint) continue;
-        Mesh fresh = bridgeBuild(doc, ia, ib, s);
+        const bool preview = dragging && s.surface; // (built straight across; fingerprint^1 marks that, so the first refresh after the drag builds it in full)
+        if (fp == s.fingerprint || (preview && (fp ^ 1) == s.fingerprint)) continue;
+        Mesh fresh = bridgeBuild(doc, ia, ib, s, nullptr, nullptr, preview);
         if (fresh.triangleCount() == 0) continue; // (a curve of one point for now: the strip waits)
-        seal(fresh, s, fp);
+        seal(fresh, s, preview ? fp ^ 1 : fp);
         const bool active = doc.checkedOut(i);
         Mesh& dst = doc.partMesh(i);
         if (!fresh.selectionSets) fresh.selectionSets = dst.selectionSets;
@@ -490,8 +532,11 @@ void registerCurveBridgeCommands(CommandRegistry& reg) {
         return head;
     };
     auto readLook = [](const Args& a, BridgeSpec s) {
-        s.rows = int(std::lround(argNumber(a, "rows", s.rows)));
-        s.segments = int(std::lround(argNumber(a, "segments", s.segments)));
+        const auto whole = [](double v, int lo, int hi, int fallback) { // (clamped as a double first: lround wraps on a 32-bit long)
+            return std::isfinite(v) ? int(std::clamp(std::round(v), double(lo), double(hi))) : fallback;
+        };
+        s.rows = whole(argNumber(a, "rows", s.rows), 1, kBridgeMaxRows, s.rows);
+        s.segments = whole(argNumber(a, "segments", s.segments), 0, kBridgeMaxSegments, s.segments);
         s.thickness = float(argNumber(a, "thickness", s.thickness));
         s.flip = argBool(a, "flip", s.flip);
         s.surface = argBool(a, "follow_surface", s.surface);

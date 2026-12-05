@@ -43,7 +43,8 @@ bool bridgeCurvesOpposed(const std::vector<glm::vec3>& a, const std::vector<glm:
 
 // The strip for Parts `ia` and `ib` (indices) as the spec says, in scene space; automatic segments are worked out. Empty
 // (with `error`) when either is not a Curve or Tube Part or has no length. `built`: the resolved spec (segments).
-Mesh bridgeBuild(Document& doc, int ia, int ib, const BridgeSpec& spec, std::string* error = nullptr, int* segments = nullptr);
+// `preview`: Follow surface is left out (the rows run straight across), for the frames of a drag.
+Mesh bridgeBuild(Document& doc, int ia, int ib, const BridgeSpec& spec, std::string* error = nullptr, int* segments = nullptr, bool preview = false);
 
 // Adds a bridge Part between Parts `ia` and `ib` (both Curve or Tube Parts, not the same one): one undo step, undo
 // removes the strip. The strip is named "Bridge"; the curves stay as they are and the active Part stays active
@@ -57,7 +58,9 @@ CommandResult curveBridgeSet(Document& doc, int i, const BridgeSpec& look);
 // gone or that were sculpted (they stay as plain Parts; the reason goes to doc.notice). Cheap when nothing changed
 // (it hashes the two curves' points). Returns how many were built. Called after every command and every frame; a
 // strip is not an undo step of its own (undoing the curve edit brings it back as it was).
-int bridgeRefresh(Document& doc);
+// `dragging` (a curve point or the Gizmo is being dragged): a strip with Follow surface is built without it (the nearest
+// surface of a dense model is the one costly part), and built in full by the first refresh after the drag.
+int bridgeRefresh(Document& doc, bool dragging = false);
 
 // The Part keeps the strip as it is and no longer follows its curves (one undo step).
 CommandResult curveBridgeBake(Document& doc, int i);

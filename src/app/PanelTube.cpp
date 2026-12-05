@@ -465,7 +465,7 @@ void App::drawTubeContents() {
 }
 
 void App::pollBridgeStrips() {
-    bridgeRefresh(doc_);
+    bridgeRefresh(doc_, tubeDrag_.point >= 0 || tubeGizmo_.on); // (while a curve point is dragged, Follow surface waits for the release)
     if (!doc_.notice.empty() && doc_.notice.rfind("Bridge", 0) == 0) { // (a strip let go of its curves: say so)
         status_ = doc_.takeNotice();
     }
