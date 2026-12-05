@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_boolean_bench: the scene Boolean (core/PartBoolean.h) on a sculpted base with many cutters, timed the way the app runs it.
-//   sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash] [--runs R] [--csv]
+//   sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash] [--runs R]
 // --base: triangles of the base (a bumpy quad sphere, like a rough sculpt); --cutters: cube, sphere and slot cutters in turn,
 // half sunk into the surface along a spiral (every fifth one adds, the rest subtract); --scene kitbash: a low box with
 // added cylinders and plates and cut slots and holes (hard surface; --base and --cutters size it).
@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--base") baseTris = size_t(std::atof(next()));
-        else if (a == "--cutters") cutters = std::atoi(next());
+        else if (a == "--cutters") cutters = std::max(1, std::atoi(next()));
         else if (a == "--scene") scene = next();
         else if (a == "--runs") runs = std::max(1, std::atoi(next()));
         else {
@@ -224,12 +224,12 @@ int main(int argc, char** argv) {
         t = Clock::now();
         ok &= combineOperands(std::move(c), preview, out, error);
         move.push_back(msSince(t) + gather.back());
-        // A stroke: the base's vertices within 0.1 of a point pushed out a little.
+        // A stroke: the base's vertices within 0.1 of one of its vertices pushed out a little (from the centre).
         c = lightCopy(ops);
-        const glm::vec3 at = glm::normalize(glm::vec3(0.3f, 0.8f, 0.2f + 0.1f * float(r)));
+        const glm::vec3 at = c[0].mesh.positions[(c[0].mesh.positions.size() / 3 + size_t(r) * 101) % c[0].mesh.positions.size()];
         for (glm::vec3& p : c[0].mesh.positions) {
             const float d = glm::length(p - at);
-            if (d < 0.1f) p += glm::normalize(p) * (0.01f * (1.0f - d / 0.1f));
+            if (d < 0.1f && glm::length(p) > 0.0f) p += glm::normalize(p) * (0.01f * (1.0f - d / 0.1f));
         }
         t = Clock::now();
         ok &= combineOperands(std::move(c), preview, out, error);

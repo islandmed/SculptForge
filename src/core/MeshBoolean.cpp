@@ -1148,8 +1148,9 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
     // snapping run goes first and its closed result stands; where nothing touches it merges nothing and is the plain
     // run itself. Only when it fails (or snapping took a part away) does the plain run follow, and its answer stands.
     // One run where it used to take two or three: each reads both meshes whole, however small the place they touch.
-    if (!options.cleanTouching) {
+    if (!options.cleanTouching) { // (the preview: the plain run, and the snapping one only where that fails)
         runPass(false);
+        if (!ok && hardError.empty() && !empty) runPass(true);
     } else {
         runPass(true);
         if (s.merged && !(ok && hardError.empty() && !empty)) {
