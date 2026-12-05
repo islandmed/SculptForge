@@ -162,3 +162,96 @@ TEST(close_holes_big_hole_is_quick) {
     for (const glm::vec3& p : half.positions) lowest = std::min(lowest, p.y);
     CHECK(lowest < -0.5f);
 }
+
+namespace {
+
+// A torn shell like a face made from an image: the front half of a sphere with the borders of random cells cut out
+// (thin shredded gaps that pinch vertices together) and a few triangles doubled (edges with three triangles).
+Mesh shreddedShell(int subdiv, int cells, int doubled) {
+    Mesh m = withHoles(makeIcosphere(subdiv), [](glm::vec3 c) { return c.z < 0.0f; });
+    std::vector<glm::vec3> seeds;
+    uint32_t s = 12345u;
+    auto rnd = [&s] { s = s * 1664525u + 1013904223u; return float(s >> 8) / float(1 << 24); };
+    for (int i = 0; i < cells; ++i) {
+        glm::vec3 p(rnd() * 2.0f - 1.0f, rnd() * 2.0f - 1.0f, rnd());
+        seeds.push_back(glm::normalize(p));
+    }
+    m = withHoles(m, [&](glm::vec3 c) {
+        float d1 = 9.0f, d2 = 9.0f;
+        for (const glm::vec3& p : seeds) {
+            const float d = glm::length(c - p);
+            if (d < d1) d2 = d1, d1 = d;
+            else if (d < d2) d2 = d;
+        }
+        return d2 - d1 < 0.04f;
+    });
+    const size_t n = m.triangleCount();
+    for (int i = 0; i < doubled && n; ++i) m.triangles.push_back(m.triangles[(size_t(i) * 7919u) % n]);
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+} // namespace
+
+TEST(close_holes_shredded_shell_reports_every_hole) {
+    for (int doubled : {0, 40}) {
+        Mesh open = shreddedShell(5, 30, doubled);
+        CloseHolesStats s;
+        std::string error;
+        Mesh m = open;
+        const size_t loops = boundaryLoops(open).size();
+        CHECK(closeHoles(m, {}, s, error));
+        std::printf("  shredded (doubled %d): %zu tris, %zu loops, filled %zu skipped %zu\n", doubled, open.triangleCount(), loops, s.filled, s.skipped);
+        CHECK(loops > 5);
+        CHECK(s.holes == loops);
+        Document d = makeDoc(open);
+        const CommandResult r = registry().execute(d, "close_holes");
+        std::printf("  %s\n", r.message.c_str());
+        CHECK(r.message.find("no holes") == std::string::npos);
+    }
+}
+
+TEST(close_holes_mixed_winding_shell_still_finds_holes) {
+    // A shell made from an image has triangles wound the other way here and there (the pits the check reports). The
+    // boundary walk must not lose a hole to them: 0.15.5 said "the Part has no holes" on such a Part (Fenix).
+    Mesh open = shreddedShell(5, 30, 0);
+    const size_t clean = boundaryLoops(open).size();
+    CHECK(clean > 5);
+    uint32_t s = 99u;
+    for (glm::uvec3& t : open.triangles) {
+        s = s * 1664525u + 1013904223u;
+        if ((s >> 24) < 40u) std::swap(t.y, t.z); // about 1 in 6
+    }
+    open.rebuildTopology();
+    open.recomputeAllNormals();
+    const std::vector<std::vector<uint32_t>> loops = boundaryLoops(open);
+    std::printf("  mixed winding: %zu loops (clean %zu)\n", loops.size(), clean);
+    CHECK(loops.size() >= clean);
+    Document d = makeDoc(open);
+    const CommandResult r = registry().execute(d, "close_holes");
+    std::printf("  %s\n", r.message.c_str());
+    CHECK(r.ok);
+    CHECK(r.message.find("no holes") == std::string::npos);
+    CHECK(r.message.find("closed ") != std::string::npos);
+    // Only what the walk can't follow is left open, and it is said.
+    CloseHolesStats st;
+    std::string error;
+    Mesh m = open;
+    CHECK(closeHoles(m, {}, st, error));
+    CHECK(st.filled == st.holes - st.skipped);
+}
+
+TEST(close_holes_non_manifold_edges_are_reported) {
+    // A sheet doubled on itself (every border edge on four triangles) has no loop to close: say why, not "no holes".
+    Mesh open = withHoles(makeIcosphere(3), [](glm::vec3 c) { return c.z > 0.7f; });
+    const size_t n = open.triangleCount();
+    for (size_t t = 0; t < n; ++t) open.triangles.push_back(open.triangles[t]);
+    open.rebuildTopology();
+    Document d = makeDoc(open);
+    const CommandResult r = registry().execute(d, "close_holes");
+    std::printf("  %s\n", r.message.c_str());
+    CHECK(r.ok);
+    CHECK(r.message.find("no holes") == std::string::npos);
+    CHECK(r.message.find("shared by more than two triangles") != std::string::npos);
+}
