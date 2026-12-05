@@ -541,3 +541,48 @@ TEST(boolean_invariant_coincident_no_degenerate_triangles) {
         }
     }
 }
+
+// Shapes that touch, in one run (MeshBoolean.cpp: the snapping run first): flush plates on a box and cutters ending on a
+// vertex ring of a dense sphere come out closed, with the volume they must have, and with no more needle triangles
+// than the plain run leaves.
+TEST(boolean_invariant_touching_one_run) {
+    // Twelve plates standing on the top face of a dense box, side by side, and twelve slots cut down from it.
+    Mesh box = makeCube(24); // -1..1
+    double volume = 8.0;
+    for (int k = 0; k < 12; ++k) {
+        const float x0 = -0.9f + 0.15f * float(k), x1 = x0 + 0.1f;
+        const BooleanOp op = k % 2 ? BooleanOp::Subtract : BooleanOp::Union;
+        const Mesh cut = op == BooleanOp::Union ? boxAt(1, {x0, 1.0f, -0.5f}, {x1, 1.2f, 0.5f})   // standing on the face
+                                                : boxAt(1, {x0, 0.8f, -0.5f}, {x1, 1.0f, 0.5f}); // ending in it
+        volume += (op == BooleanOp::Union ? 1.0 : -1.0) * 0.1 * 0.2 * 1.0;
+        BooleanOptions plain;
+        plain.cleanTouching = false;
+        Mesh out, ref;
+        std::string error;
+        CHECK(booleanExact(box, cut, op, out, error));
+        CHECK(booleanExact(box, cut, op, ref, error, plain));
+        CHECK(isWatertight(out));
+        CHECK(degenerateTriangles(out) <= degenerateTriangles(ref));
+        box = std::move(out);
+    }
+    CHECK(near(meshVolume(box), volume, 1e-4));
+    // A dense sphere with cutters whose ends lie on its vertex rings.
+    Mesh sphere = makeQuadSphere(48, 2.0f);
+    std::vector<float> rings;
+    for (const glm::vec3& p : sphere.positions)
+        if (p.y > 0.3f && p.y < 0.9f && std::abs(p.x) < 0.02f) rings.push_back(p.y);
+    std::sort(rings.begin(), rings.end());
+    CHECK(!rings.empty());
+    const double before = meshVolume(sphere);
+    Mesh cut = boxAt(2, {-0.2f, rings.front(), -0.2f}, {0.2f, 2.0f, 0.2f});
+    BooleanOptions plain;
+    plain.cleanTouching = false;
+    Mesh out, ref;
+    std::string error;
+    CHECK(booleanExact(sphere, cut, BooleanOp::Subtract, out, error));
+    CHECK(booleanExact(sphere, cut, BooleanOp::Subtract, ref, error, plain));
+    CHECK(isWatertight(out));
+    CHECK(degenerateTriangles(out) <= degenerateTriangles(ref));
+    CHECK(meshVolume(out) < before);
+    CHECK(near(meshVolume(out), meshVolume(ref), 1e-6 * before));
+}
