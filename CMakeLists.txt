@@ -1172,6 +1172,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Adaptive Detail tiles, step 0 (10x scoreboard axis 2): a standalone tile-store prototype's memory, undo ring, page re-resolve and LOD walk on the floor (tests/tools/tiles_probe_bench.cpp).
   add_executable(sf_tiles_probe_bench tests/tools/tiles_probe_bench.cpp)
   target_link_libraries(sf_tiles_probe_bench PRIVATE sculptforge_core)
+  # The scene Boolean on a sculpted base with many cutters: preview per change, Make Boolean Mesh, peak RSS (tests/tools/boolean_bench.cpp).
+  add_executable(sf_boolean_bench tests/tools/boolean_bench.cpp)
+  target_link_libraries(sf_boolean_bench PRIVATE sculptforge_core)
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
