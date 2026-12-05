@@ -410,17 +410,30 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
                 bool done = false;
                 for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f, 1.07f, 0.94f, 1.27f, 0.81f, 1.55f, 0.68f, 0.6f, 1.8f}) {
                     std::vector<BooleanOperand> trial = operands;
-                    bool all = true;
+                    CutterStep trialStep = step;
+                    trialStep.members.clear();
                     for (size_t k : step.members) {
-                        if (!(trial[k].tubeFeature > 0.0f)) continue;
-                        if (step.members.size() == 1) trial[k].mesh = cutter;
-                        all = all && solidifyTube(trial[k].mesh, trial[k].tubeFeature, scale);
+                        if (step.members.size() == 1) trial[k].mesh = cutter; // (stepCutter moved it out)
+                        size_t first = k; // the Symmetry X halves of one tube are one solid (their union is not what the exact Boolean can take)
+                        for (size_t j : trialStep.members)
+                            if (trial[k].tubeFeature > 0.0f && trial[j].tubeFeature > 0.0f && operands[j].partId == operands[k].partId) first = j;
+                        if (first == k) {
+                            trialStep.members.push_back(k);
+                            continue;
+                        }
+                        Mesh& to = trial[first].mesh;
+                        const uint32_t offset = uint32_t(to.positions.size());
+                        to.positions.insert(to.positions.end(), trial[k].mesh.positions.begin(), trial[k].mesh.positions.end());
+                        for (const glm::uvec3& t : trial[k].mesh.triangles) to.triangles.push_back(t + glm::uvec3(offset));
                     }
+                    bool all = true;
+                    for (size_t k : trialStep.members)
+                        if (trial[k].tubeFeature > 0.0f) all = all && solidifyTube(trial[k].mesh, trial[k].tubeFeature, scale);
                     if (!all) continue;
                     Mesh solidCutter;
                     std::vector<uint8_t> noCuts;
                     std::string trialWhy;
-                    if (!stepCutter(trial, step, options, solidCutter, noCuts, trialWhy)) continue;
+                    if (!stepCutter(trial, trialStep, options, solidCutter, noCuts, trialWhy)) continue;
                     BooleanInfo tryInfo;
                     if (!booleanMeshes(current, solidCutter, opFor(step.mode), result, trialWhy, exactOnly, &tryInfo)) {
                         if (tryInfo.cancelled) break;

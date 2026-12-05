@@ -2130,3 +2130,22 @@ TEST(tube_cut_a_folded_tube_of_any_shape_or_place_cuts_the_base_exactly) {
             CHECK(!info.voxel && watertight(result) && result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 2);
         }
 }
+
+TEST(tube_cut_a_folded_mirrored_tube_is_one_solid_and_cuts_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(5, 1.0f);
+    // Symmetry X, the stroke crossing x = 0 and folded: the two sweeps cross each other and themselves.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.98,0.1 -0.1,1,0 0.0,1.0,0.05 0.1,1,0 0.3,0.98,0.1")}, {"radius", 0.14},
+                                        {"profile", std::string("square")}, {"symmetry", std::string("x")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh result;
+    std::string error;
+    BooleanSceneOptions o;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, true), o, result, error, &info));
+    const size_t base = doc.partMesh(0).triangleCount();
+    std::printf("folded mirrored: voxel %d (%s), %zu triangles (base %zu)\n", int(info.voxel), info.exactError.c_str(), result.triangleCount(), base);
+    CHECK(!info.voxel && watertight(result) && result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 2);
+}
