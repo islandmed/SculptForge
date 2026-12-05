@@ -531,7 +531,9 @@ void App::drawSupportUi() {
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::TextDisabled("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // (wraps: it was cut off on a tablet and a phone)
+            ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            ImGui::PopStyleColor();
             if (sheet) {
                 welcomeBodyH_ = ImGui::GetCursorPosY();
                 ImGuiWindow* body = ImGui::GetCurrentWindow();
