@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Store builds only (scripts/android-build.sh --store / --play; Gradle -PsfStore): merged over the main manifest, it removes
+     the INTERNET permission. A store build has no update check (the store updates the app) and the Android build has no other
+     network use, so the app asks for no permissions at all. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>

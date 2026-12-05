@@ -29,6 +29,11 @@ on:
         required: false
         default: ''
         type: string
+      reproducible_check:
+        description: 'Build the F-Droid (store) APK twice from different folders and compare them entry by entry (runs only this job; for a branch: gh workflow run android.yml --ref BRANCH -f reproducible_check=true)'
+        required: false
+        default: false
+        type: boolean
 
 # (a verify_tag run shows its tag in the run list: scripts/release.sh finds that run by this title)
 run-name: ${{ inputs.verify_tag && format('Verify signed APKs of {0}', inputs.verify_tag) || '' }}
@@ -45,7 +50,7 @@ concurrency:
 jobs:
   apk:
     name: APK (${{ matrix.abi }})
-    if: inputs.verify_tag == '' # (a verify_tag run builds nothing)
+    if: inputs.verify_tag == '' && !inputs.reproducible_check # (a verify_tag run builds nothing; nor does a reproducibility check)
     strategy:
       fail-fast: false
       matrix:
@@ -131,6 +136,121 @@ jobs:
           name: sculptforge-android-${{ startsWith(github.ref, 'refs/tags/v') && 'unsigned' || 'test' }}-${{ matrix.abi }}
           path: build-android/${{ matrix.abi }}/*.apk
           retention-days: 14
+
+  # The store builds (docs/design/android-stores.md): the F-Droid APK (--store) and the Google Play bundle (--play), both unsigned and
+  # without INTERNET, update check or payment links. Not on release tags (the train builds the sideload APKs there); the key that
+  # signs the bundle for Play is not in this workflow.
+  store:
+    name: Store builds (F-Droid APK, Play bundle)
+    if: inputs.verify_tag == '' && !inputs.reproducible_check && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install dependencies
+        run: |
+          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ccache ninja-build >/dev/null && break; sleep 20; done
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+      - name: Compiler cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-android-store.${{ github.sha }}
+          restore-keys: ccache-android-store.
+      - name: Gradle dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-android-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}
+          restore-keys: gradle-android-
+      - name: Resolve Gradle dependencies
+        shell: bash
+        run: |
+          command -v gradle >/dev/null || { echo "gradle is not on the runner's PATH" >&2; exit 1; }
+          for pause in 0 30 90; do
+            sleep "$pause"
+            (cd android && gradle --no-daemon -q -I resolve-all.init.gradle sfResolveAll) && exit 0
+          done
+          echo "Gradle dependencies: not resolved after 3 tries" >&2
+          exit 1
+      - name: Build (Play bundle, then F-Droid APK; one native build for both)
+        shell: bash
+        run: |
+          scripts/android-build.sh --play --abi arm64-v8a --abi x86_64 --out build-android/store | tee aab-path.txt
+          scripts/android-build.sh --store --abi arm64-v8a --abi x86_64 --out build-android/store | tee apk-path.txt
+      - name: Compiler cache (save)
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-android-store.${{ github.sha }}
+      - name: Check the store builds
+        shell: bash
+        run: |
+          apk=$(tail -1 apk-path.txt); aab=$(tail -1 aab-path.txt)
+          ls -l "$apk" "$aab"
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          perms=$("$tools"/aapt2 dump permissions "$apk" | tee -a "$GITHUB_STEP_SUMMARY")
+          ! grep -q 'uses-permission' <<<"$perms" # (a store build asks for nothing)
+          "$tools"/aapt2 dump badging "$apk" | grep -E "^package:|^targetSdkVersion|^sdkVersion" | tee -a "$GITHUB_STEP_SUMMARY"
+          unzip -l "$apk" | grep -E 'lib/(arm64-v8a|x86_64)/lib(main|SDL3)\.so' | wc -l | grep -qx 4
+          unzip -l "$apk" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | wc -l | grep -qx 2
+          unzip -l "$aab" | grep -E 'base/lib/(arm64-v8a|x86_64)/lib(main|SDL3)\.so' | wc -l | grep -qx 4
+          # 16 KiB pages (Play, Android 15+): every native library's LOAD segments are 16 KiB aligned
+          for so in build-android/store/jniLibs/*/*.so; do
+            "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | awk -v f="$so" '$1=="LOAD" && $NF!="0x4000" && $NF!="0x10000" {bad=1; print f": "$0} END {exit bad}' 
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sculptforge-android-store
+          path: |
+            build-android/store/*.apk
+            build-android/store/*.aab
+          retention-days: 14
+
+  # F-Droid can only copy our signature onto its own build when both are byte for byte the same. This builds the store APK from two
+  # copies of the tree in different folders (F-Droid builds in its own) and lists every entry that differs. Run it by hand after
+  # changing the build, and before submitting to F-Droid.
+  reproducible:
+    name: Store APK reproducibility (two folders)
+    if: inputs.reproducible_check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install dependencies
+        run: |
+          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ninja-build >/dev/null && break; sleep 20; done
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+      - name: Build twice
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/one/a" "$RUNNER_TEMP/two/deeper/b"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/one/a"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/two/deeper/b"
+          # (git archive has no .git: the build stamp is off in store builds, so the two copies need none)
+          (cd "$RUNNER_TEMP/one/a" && scripts/android-build.sh --store --abi arm64-v8a --out build-android | tail -1 > "$RUNNER_TEMP/one.txt")
+          (cd "$RUNNER_TEMP/two/deeper/b" && scripts/android-build.sh --store --abi arm64-v8a --out build-android | tail -1 > "$RUNNER_TEMP/two.txt")
+      - name: Compare
+        shell: bash
+        run: |
+          python3 - "$RUNNER_TEMP" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import hashlib, sys, zipfile
+          t = sys.argv[1]
+          def entries(txt, root):
+              apk = open(f"{t}/{txt}").read().strip()
+              z = zipfile.ZipFile(f"{root}/{apk}")
+              return {i.filename: hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist() if not i.filename.startswith("META-INF/")}
+          a = entries("one.txt", f"{t}/one/a"); b = entries("two.txt", f"{t}/two/deeper/b")
+          diff = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+          print(f"{len(a)} entries, {len(diff)} differ" + "".join(f"\n  {n}" for n in diff))
+          sys.exit(1 if diff else 0)
+          PY
 
   # Android release builds are signed with a stable key, so an update installs over the previous release build.
   # Runs on `v*` tag refs only (the environment's deployment rule says the same; the `if:` is the second lock), after the
