@@ -248,9 +248,25 @@ jobs:
               return {i.filename: hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist() if not i.filename.startswith("META-INF/")}
           a = entries("one.txt", f"{t}/one/a"); b = entries("two.txt", f"{t}/two/deeper/b")
           diff = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+          import os
+          for n in diff: # (kept for the next step: what differs inside)
+              for tag, txt, root in (("a", "one.txt", f"{t}/one/a"), ("b", "two.txt", f"{t}/two/deeper/b")):
+                  z = zipfile.ZipFile(f"{root}/{open(f'{t}/{txt}').read().strip()}")
+                  if n in z.namelist():
+                      os.makedirs(f"{t}/diff/{tag}/{os.path.dirname(n)}", exist_ok=True)
+                      open(f"{t}/diff/{tag}/{n}", "wb").write(z.read(n))
           print(f"{len(a)} entries, {len(diff)} differ" + "".join(f"\n  {n}" for n in diff))
           sys.exit(1 if diff else 0)
           PY
+      - name: What differs
+        if: failure()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/diff" || exit 0
+          for f in $(cd a && find . -type f); do
+            echo "== $f: $(cmp -l "a/$f" "b/$f" | wc -l) bytes differ"
+            diff <(strings -a "a/$f") <(strings -a "b/$f") | head -40 | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   # Android release builds are signed with a stable key, so an update installs over the previous release build.
   # Runs on `v*` tag refs only (the environment's deployment rule says the same; the `if:` is the second lock), after the
