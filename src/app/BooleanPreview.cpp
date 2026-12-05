@@ -92,6 +92,7 @@ void App::updateBooleanPreview() {
     for (size_t k = 1; k < ops.size(); ++k) p.blended = p.blended || ops[k].blend > 0.0f;
     BooleanSceneOptions o = booleanOptions_;
     o.weld = true;
+    o.cleanTouching = false; // (a few needles in a preview cost nothing; the exact run cleans them)
     o.voxelResolution = 128; // (the preview's fallback: quick)
     o.blendSegments = 4;     // (the fillet: coarser than Make Boolean Mesh's, quick)
     std::vector<uint32_t> ids;

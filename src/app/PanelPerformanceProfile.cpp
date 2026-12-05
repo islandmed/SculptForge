@@ -289,6 +289,8 @@ void App::hardwareProfileFrameEnd() {
         const int hz = displayRefreshHz(window_);
         const PowerSource power = powerSource();
         if (hz != hw.displayHz || power != hw.power) {
+            SDL_Log("Display or power changed (%.1f s): %d Hz -> %d Hz, power %d -> %d; profile applied again", t, hw.displayHz, hz,
+                    int(hw.power), int(power));
             const bool battery = power == PowerSource::Battery, wasBattery = hw.power == PowerSource::Battery;
             hw.displayHz = hz;
             hw.power = power;
@@ -582,6 +584,7 @@ void App::togglePerfTrace() {
                          " (" + hw.glVendor + ", " + gpuKindName(hw.gpuKind) + ", " + std::to_string(hw.vramMB) +
                          " MB) | OpenGL " + hw.glVersion + " | " + hw.cpu + ", " + std::to_string(hw.cpuThreads) +
                          " threads, " + std::to_string(hw.ramMB) + " MB RAM, " + hw.simdBuild + " | " + hw.os;
+    if (!hw.driverEnv.empty()) header += " | " + hw.driverEnv;
     if (hwProfile_)
         header += std::string(" | profile ") + tierName(hwProfile_->profile.tier) + ", " +
                   std::to_string(hwProfile_->tier.targetHz) + " Hz target, display " + std::to_string(hwProfile_->displayHz) + " Hz";

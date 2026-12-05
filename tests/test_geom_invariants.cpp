@@ -48,12 +48,17 @@ const std::map<std::string, const char*> kKnown = {
     {"crisp_flatten_invariant", "fix/crisp-flatten-cut (rises, edge spikes)"},
 };
 
+// Inside a kKnown test (guarded): its reds print as KNOWN RED, not FAILED, so a log read on another platform doesn't
+// take a filed red for a new one (11-29: a macOS run's FAILED lines for Crisp Flatten were filed as a Mac bug; x86 prints
+// the same).
+bool g_inKnown = false;
+
 // A check that says what an artist would see when it fails.
 void expect(bool ok, const char* fmt, ...) {
     ++::sf::test::g_checks;
     if (ok) return;
     ++::sf::test::g_failures;
-    std::printf("  FAILED: ");
+    std::printf(g_inKnown ? "  KNOWN RED: " : "  FAILED: ");
     va_list a;
     va_start(a, fmt);
     std::vprintf(fmt, a);
@@ -64,8 +69,10 @@ void expect(bool ok, const char* fmt, ...) {
 // Runs `body`; a test in kKnown reports its failures as KNOWN (green) and fails once it passes.
 void guarded(const std::string& name, const std::function<void()>& body) {
     const int before = ::sf::test::g_failures;
-    body();
     auto it = kKnown.find(name);
+    g_inKnown = it != kKnown.end();
+    body();
+    g_inKnown = false;
     if (it == kKnown.end()) return;
     if (::sf::test::g_failures > before) {
         std::printf("  KNOWN %s: %d check(s) red, as filed\n", it->second, ::sf::test::g_failures - before);
@@ -640,6 +647,114 @@ void checkKnifeBigStack(float radius) {
         checkKnifeBigStack(0.7f);
     });
     addTest("palette_knife_size200_stack", [] { checkKnifeBigStack(0.95f); }); // (with the vertex-moving drag's run to compare)
+    return true;
+}();
+
+// A Brush Lab recipe that drags (Fenix, 0.15.3: "Sposta Masse", Direction stroke, Depth -0.01, Drag 0.35, Auto smooth 0.15, Hardness 0.3,
+// Spacing 0.1) tore a head into jagged folds round the eye and nose. A recipe's drag, with its own depth along the stroke and its
+// auto smooth, moves masses along without folding: five crossing strokes with X symmetry on a dense sphere, each counted against the
+// mesh before it. No triangle folds over a neighbour, is turned inside out or ends a sliver.
+BrushRecipe moveMassesRecipe() {
+    BrushRecipe r;
+    r.name = "Move Masses";
+    r.direction = BrushRecipe::Direction::Stroke;
+    r.depth = -0.01f, r.drag = 0.35f, r.smooth = 0.15f, r.hardness = 0.30f, r.spacing = 0.10f, r.pressureCurve = 1.0f;
+    r.plane = BrushRecipe::Plane::None;
+    return r;
+}
+// A face-like sphere: a nose ridge and two eye sockets (Gaussian relief), the curved, thin parts where the report's folds sat.
+Document featuredSphere(int level, bool holes = false) {
+    Mesh m = level < 0 ? makeQuadSphere(-level) : makeIcosphere(level); // (negative: a quad sphere of that many cells a side, the app's own sphere)
+    const auto bump = [](const glm::vec3& p, const glm::vec3& c, float w, float h) {
+        return h * std::exp(-glm::dot(p - c, p - c) / (w * w));
+    };
+    for (glm::vec3& p : m.positions) {
+        const glm::vec3 n = glm::normalize(p);
+        const float x = std::abs(n.x);
+        float h = bump(glm::vec3(x, n.y, n.z), glm::vec3(0.0f, -0.05f, 1.0f), 0.12f, 0.22f); // (nose)
+        h += bump(glm::vec3(x, n.y, n.z), glm::vec3(0.3f, 0.25f, 0.92f), 0.1f, -0.1f);       // (eye sockets)
+        h += bump(glm::vec3(x, n.y, n.z), glm::vec3(0.0f, -0.5f, 0.86f), 0.1f, 0.08f);       // (lips)
+        p = n * (1.0f + h);
+    }
+    if (holes) { // (the member's part was "forato": a few small holes on the face, open edges the drag has to cross)
+        const glm::vec3 at[3] = {{0.2f, 0.1f, 0.97f}, {-0.25f, -0.25f, 0.93f}, {0.05f, 0.3f, 0.95f}};
+        std::vector<glm::uvec3> keep;
+        for (const glm::uvec3& t : m.triangles) {
+            const glm::vec3 c = glm::normalize((m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f);
+            bool cut = false;
+            for (const glm::vec3& a : at) cut = cut || glm::distance(c, glm::normalize(a)) < 0.05f;
+            if (!cut) keep.push_back(t);
+        }
+        m.triangles = std::move(keep);
+        m.rebuildTopology();
+    }
+    m.recomputeAllNormals();
+    BVH b;
+    b.build(m);
+    Document d;
+    d.setMesh(std::move(m), "Sculpt", &b);
+    return d;
+}
+void checkMoveMasses(float radius, int level = 0, float strength = 0.5f, bool faceLines = false, bool slide = true, bool holes = false) {
+    const BrushRecipe recipe = moveMassesRecipe();
+    StrokeFixture f;
+    f.radius = radius, f.strength = strength, f.symmetry.x = true;
+    const glm::vec2 lines[5][2] = {{{-0.44f, 0.2f}, {0.04f, -0.1f}}, {{-0.4f, -0.16f}, {0.0f, 0.16f}}, {{-0.18f, 0.3f}, {-0.18f, -0.36f}},
+                                   {{-0.4f, 0.1f}, {0.04f, 0.06f}}, {{-0.34f, -0.2f}, {-0.06f, 0.24f}}};
+    // (the second set: across the nose and the mirror plane, down the ridge along it, through an eye socket and the lips)
+    const glm::vec2 face[5][2] = {{{-0.35f, -0.05f}, {0.35f, -0.05f}}, {{0.02f, 0.4f}, {0.02f, -0.5f}}, {{0.45f, 0.3f}, {0.1f, 0.2f}},
+                                  {{-0.3f, -0.5f}, {0.3f, -0.5f}}, {{0.0f, -0.3f}, {0.3f, 0.3f}}};
+    const float pressure[5] = {1.0f, 0.5f, 0.8f, 1.0f, 0.7f};
+    for (int j = 0; j < 5; ++j) {
+        StrokeFixture::One s;
+        const glm::vec2* ln = faceLines ? face[j] : lines[j];
+        for (int k = 0; k <= 24; ++k) {
+            const glm::vec2 q = glm::mix(ln[0], ln[1], float(k) / 24.0f);
+            s.points.push_back(glm::vec3(q, std::sqrt(std::max(0.0f, 1.0f - glm::dot(q, q)))));
+        }
+        s.p0 = s.p1 = pressure[j];
+        f.strokes.push_back(s);
+    }
+    Document d = level != 0 ? featuredSphere(level, holes) : denseSphere();
+    d.sculptor.dragSlide = slide;
+    const std::vector<glm::vec3> start = d.mesh.positions;
+    std::vector<glm::vec3> before = start;
+    size_t folded = 0, inverted = 0, slivers = 0;
+    replayStrokes(d, &recipe, BrushType::Standard, f, [&](size_t k) {
+        const size_t fo = foldedFaces(before, d.mesh), inv = invertedFaces(before, d.mesh);
+        slivers = 0; // (on the triangles the strokes moved so far)
+        for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+            const glm::uvec3 tr = d.mesh.triangles[t];
+            if (d.mesh.positions[tr.x] != start[tr.x] || d.mesh.positions[tr.y] != start[tr.y] || d.mesh.positions[tr.z] != start[tr.z])
+                slivers += triangleQuality(d.mesh, tr) < 0.2f;
+        }
+        std::printf("  Move Masses level %d radius %.2f stroke %zu: %zu folded, %zu inside out, %zu slivers, moved %.3f\n", level, radius, k + 1, fo, inv, slivers, maxMove(before, d.mesh));
+        expect(nonFinite(d.mesh) == 0, "Move Masses radius %.2f: NaN after stroke %zu", radius, k + 1);
+        folded += fo, inverted += inv;
+        before = d.mesh.positions;
+    });
+    std::printf("  (%zu dabs moved the vertices with the clay)\n", d.sculptor.dragSlideFallbacks);
+    expect(folded == 0 && inverted == 0, "Move Masses radius %.2f: %zu folded, %zu inside out over five strokes (jagged tears)", radius,
+           folded, inverted);
+    expect(slivers <= 100, "Move Masses radius %.2f: %zu slivers (quality under 0.2)", radius, slivers);
+}
+
+[[maybe_unused]] const bool kMoveMassesRegistered = [] {
+    addTest("brushlab_drag_recipe_never_tears", [] {
+        checkMoveMasses(0.2f);
+        checkMoveMasses(0.5f);
+        checkMoveMasses(0.3f, 6);
+        checkMoveMasses(0.15f, 7);
+        checkMoveMasses(0.5f, 6, 1.0f);
+        checkMoveMasses(0.25f, 7, 1.0f);
+        checkMoveMasses(0.3f, 6, 0.5f, true);
+        checkMoveMasses(0.15f, 7, 1.0f, true);
+        checkMoveMasses(0.3f, -105, 0.5f, true);
+        checkMoveMasses(0.3f, -105, 1.0f);
+        checkMoveMasses(0.15f, -105, 1.0f, true);
+        checkMoveMasses(0.3f, 6, 0.5f, true, true, true);
+        checkMoveMasses(0.15f, 7, 1.0f, true, true, true);
+    });
     return true;
 }();
 

@@ -113,20 +113,78 @@ void Camera::pan(float dx, float dy, float viewportHeight) {
 
 void Camera::zoom(float steps) { distance = std::clamp(distance * std::pow(0.88f, steps), 1e-4f, 1e6f); }
 
-void Camera::frame(const AABB& box, const glm::vec4& area) {
+void Camera::frame(const AABB& box, const glm::vec4& area, float pad) {
     if (!box.valid()) return;
-    target = box.center();
-    float radius = std::max(glm::length(box.extent()) * 0.5f, 1e-4f);
+    frameSphere(box.center(), glm::length(box.extent()) * 0.5f, area, pad);
+}
+
+void Camera::frameSphere(const glm::vec3& centre, float radius, const glm::vec4& area, float margin) {
+    target = centre;
+    radius = std::max(radius, 1e-4f);
     // The area's share of the view's height, or of its width if that is the tighter (in heights); the whole view
     // in a landscape window is 1, as before.
     const float x0 = std::clamp(area.x, 0.0f, 1.0f), y0 = std::clamp(area.y, 0.0f, 1.0f);
     const float x1 = std::clamp(area.z, x0, 1.0f), y1 = std::clamp(area.w, y0, 1.0f);
     float fit = std::min(y1 - y0, (x1 - x0) * std::max(aspect, 1e-3f));
-    if (area == glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) fit = 1.0f; // the whole view: exactly as before
+    if (area == glm::vec4(0.0f, 0.0f, 1.0f, 1.0f)) fit = std::min(1.0f, std::max(aspect, 1e-3f)); // the whole view: its height, or its width in a portrait window
     fit = std::max(fit, 0.05f);
     const float half = std::atan(fit * std::tan(fovY * 0.5f));
-    distance = radius / std::sin(half) * 1.1f;
+    distance = radius / std::sin(half) * margin;
     shift = glm::vec2(x0 + x1 - 1.0f, 1.0f - (y0 + y1));
+}
+
+Camera::SilhouetteFit::SilhouetteFit(const Camera& cam, const glm::vec4& area, float margin) {
+    const glm::quat q = cam.orientation();
+    origin_ = cam.target;
+    right_ = q * glm::vec3(1, 0, 0);
+    up_ = q * glm::vec3(0, 1, 0);
+    fwd_ = q * glm::vec3(0, 0, -1);
+    ortho_ = cam.ortho;
+    const float x0 = std::clamp(area.x, 0.0f, 1.0f), y0 = std::clamp(area.y, 0.0f, 1.0f);
+    const float x1 = std::clamp(area.z, x0, 1.0f), y1 = std::clamp(area.w, y0, 1.0f);
+    const float t = std::tan(cam.fovY * 0.5f), keep = 1.0f - std::clamp(margin, 0.0f, 0.2f);
+    a_ = t * std::max(cam.aspect, 1e-3f) * std::max(x1 - x0, 0.05f) * keep;
+    b_ = t * std::max(y1 - y0, 0.05f) * keep;
+    shift_ = glm::vec2(x0 + x1 - 1.0f, 1.0f - (y0 + y1)); // as frame()
+}
+
+void Camera::SilhouetteFit::add(const glm::vec3& p) {
+    const glm::vec3 d = p - origin_;
+    const float x = glm::dot(d, right_), y = glm::dot(d, up_), z = glm::dot(d, fwd_);
+    if (!std::isfinite(x + y + z)) return;
+    any_ = true;
+    maxXm_ = std::max(maxXm_, x - a_ * z);
+    minXp_ = std::min(minXp_, x + a_ * z);
+    maxYm_ = std::max(maxYm_, y - b_ * z);
+    minYp_ = std::min(minYp_, y + b_ * z);
+    minX_ = std::min(minX_, x), maxX_ = std::max(maxX_, x);
+    minY_ = std::min(minY_, y), maxY_ = std::max(maxY_, y);
+    minZ_ = std::min(minZ_, z), maxZ_ = std::max(maxZ_, z);
+}
+
+bool Camera::SilhouetteFit::apply(Camera& cam) const {
+    if (!any_) return false;
+    const float zc = 0.5f * (minZ_ + maxZ_), depth = maxZ_ - minZ_;
+    glm::vec3 at; // the view axis's point at the model's middle depth
+    float dist;
+    if (ortho_) { // the same size at every depth: the outline's own box
+        dist = std::max(0.5f * (maxX_ - minX_) / a_, 0.5f * (maxY_ - minY_) / b_); // (the view is `distance` x a_ half wide)
+        at = origin_ + right_ * (0.5f * (minX_ + maxX_)) + up_ * (0.5f * (minY_ + maxY_)) + fwd_ * zc;
+    } else {
+        // Eye (ex, ey, ez) in the view's axes: every point needs |x - ex| <= a (z - ez) and |y - ey| <= b (z - ez).
+        // Both sides are linear in the eye, so the closest depth that still fits is closed form, and the eye sits
+        // midway in each of the two feasible ranges.
+        float ez = std::min((minXp_ - maxXm_) / (2.0f * a_), (minYp_ - maxYm_) / (2.0f * b_));
+        ez = std::min(ez, minZ_ - std::max(0.02f * depth, 1e-4f)); // never into the model
+        const float ex = 0.5f * (maxXm_ + minXp_), ey = 0.5f * (maxYm_ + minYp_);
+        dist = std::max(zc - ez, 1e-4f);
+        at = origin_ + right_ * ex + up_ * ey + fwd_ * zc; // (the view axis meets the middle depth at (ex, ey))
+    }
+    if (!std::isfinite(dist) || !std::isfinite(at.x + at.y + at.z)) return false;
+    cam.target = at;
+    cam.distance = std::clamp(dist, 1e-4f, 1e6f);
+    cam.shift = shift_;
+    return true;
 }
 
 void Camera::screenRay(float x, float y, float width, float height, glm::vec3& origin, glm::vec3& dir) const {

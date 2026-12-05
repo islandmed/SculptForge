@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sculptforge_bridge"
-version = "1.0.0"
+version = "1.2.1"
 name = "SculptForge Bridge"
 tagline = "Send meshes and Gaussian splats to SculptForge and back"
 maintainer = "SculptForge contributors"

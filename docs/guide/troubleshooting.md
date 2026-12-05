@@ -130,7 +130,7 @@ If no pen is detected or pressure doesn't change:
 | *Hugging Face's free GPU time is used up for now* | The anonymous daily allowance ran out. Add a free token (huggingface.co/settings/tokens, read access) in **HF token** in the Generate 3D window, or set `HF_TOKEN`; or wait for it to refill (about a day); or pick another model |
 | *The Hugging Face Space is asleep or restarting* | The model's demo is starting up. Try again in a minute, or pick another model |
 | Waiting in the queue for a long time | The demos are shared. Try a faster model (Hunyuan3D 2 mini Turbo, Stable Fast 3D) or another time of day |
-| TRELLIS.2 fails without a token | TRELLIS.2 needs a Hugging Face token |
+| TRELLIS.2 fails without a token | TRELLIS.2 needs a Hugging Face PRO token |
 
 ### fal.ai and Meshy
 

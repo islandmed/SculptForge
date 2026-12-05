@@ -23,8 +23,8 @@ key, or use **Edit > Preferences > Hotkeys**. Your changes save themselves. See 
 
 ### Two keys in a row
 
-An action can also take two different keys one after the other, like <kbd>A</kbd> then <kbd>S</kbd>, which gives you
-many more keys to bind. In **Edit > Preferences > Hotkeys** click the small **>>** button at the right of the action's
+An action can also take two keys one after the other, like <kbd>A</kbd> then <kbd>S</kbd>, or one key twice, like
+<kbd>A</kbd> then <kbd>A</kbd>, which gives you many more keys to bind. In **Edit > Preferences > Hotkeys** click the small **>>** button at the right of the action's
 key, then press the first key and the second.
 
 The sequence is added to the action's other keys, and a sequence another action already uses asks first (Replace /
@@ -34,11 +34,12 @@ keys.
 - Press the two keys together (either one first) or one after the other. The second must come within the **Two-key
   window** (**Edit > Preferences > Input**, 0.35 to 1 second, 0.4 by default) of the first; when both are down together
   only the two-key shortcut runs, not the keys' own actions.
-- It has to be a different key: the same key twice is not a sequence.
+- The same key twice (<kbd>A</kbd> then <kbd>A</kbd>) is a double tap: let the key go between the two presses. A key you
+  hold down is one press, and so is its repeat. <kbd>A</kbd> then <kbd>Shift</kbd>+<kbd>A</kbd> is not a sequence.
 - A key that is part of a two-key shortcut and is also bound on its own still works: it waits that window and runs by
   itself when its partner does not come. A key with no shortcut of its own does nothing alone. Keys that are in no
   two-key shortcut run at once. The wait is the Two-key window, so keys you press alone all day answer a little late when they
-  are part of a two-key shortcut: pick other keys for those, or set the window to its shortest.
+  are part of a two-key shortcut (the help of the key in Hotkeys says so): pick other keys for those, or set the window to its shortest.
 - Either key can carry <kbd>Ctrl</kbd>, <kbd>Shift</kbd> or <kbd>Alt</kbd>.
 
 On macOS, <kbd>Cmd</kbd> works wherever a shortcut says <kbd>Ctrl</kbd>, and <kbd>Option</kbd> wherever it says
@@ -133,7 +134,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Action | Keys | What it does |
 |---|---|---|
 | Export GLB... | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export the model as glTF binary, with sculpt layers as blend shapes (morph targets). |
-| New Sphere | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Replace the scene with a new sphere ready for sculpting. |
+| New Sphere | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Replace the scene with a new sphere ready for sculpting (a triangle icosphere; quad=true: a quad sphere). |
 | Open... | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a project (.sfproj), a model (.obj, .glb, .fbx, .stl, .ply, .usd ...) or splats. |
 | Quit | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Close SculptForge (asks to save changes first). |
 | Save | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time. |
@@ -227,6 +228,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Back view | <kbd>Ctrl</kbd>+<kbd>Numpad 1</kbd> | Look at the model from behind (orthographic). |
 | Bottom view | <kbd>Ctrl</kbd>+<kbd>Numpad 7</kbd> | Look up at the model from below (orthographic). |
 | Draw | <kbd>Q</kbd> | Draw mode: brushes sculpt and paint (leaves the Gizmo). |
+| Fly | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys are free outside a flight. |
 | Frame | <kbd>F</kbd> | Fit the whole model in the view. Classic sculpting keys, with several Parts: F frames the active Part, F twice quickly frames the whole scene. |
 | Frame Part | <kbd>Numpad .</kbd> | Fit the active Part in the view (Blender: View Selected; Maya keys: Alt+F). |
 | Front view | <kbd>Numpad 1</kbd> | Look at the model from the front (orthographic). |

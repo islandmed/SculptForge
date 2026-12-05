@@ -47,13 +47,14 @@ case "$1 $2" in
   "pr view") printf '%s\t%s\t%s\n' "$(cat "$st/prstate")" sculptforge-0.9.2 "$(cat "$st/prtitle")" ;;
   "pr edit") while [ $# -gt 0 ]; do [ "$1" = --title ] && printf '%s' "$2" > "$st/prtitle"; shift; done ;;
   "pr list") cat "$st/prlist" 2>/dev/null || true ;;
+  "repo sync") git -C "$UP_GIT" push -q "$FORK_GIT" master:master ;; # gh repo sync: the fork's master = upstream's
   "pr create") echo "https://github.com/microsoft/winget-pkgs/pull/999" ;;
   "api repos/microsoft/winget-pkgs/contents/"*) [ -f "$st/upstream-has" ] ;;
 esac
 SH
 chmod +x "$S/bin/gh"
-export PATH=$S/bin:$PATH GH_LOG=$S/gh.log GH_STATE=$S/state
-export SF_WINGET_DIR=$S/wg WINGET_FORK_URL=file://$S/fork.git WINGET_UPSTREAM_URL=file://$S/up.git
+export PATH=$S/bin:$PATH GH_LOG=$S/gh.log GH_STATE=$S/state UP_GIT=$S/up.git FORK_GIT=$S/fork.git
+export SF_WINGET_DIR=$S/wg WINGET_FORK_URL=file://$S/fork.git
 REPO=pub/app AUTHOR_NAME=islandmed AUTHOR_EMAIL=t@e work=$S/work
 ok() { echo "ok: $*"; }
 die() { echo "DIE: $*"; exit 1; }
@@ -94,13 +95,47 @@ step_winget >/dev/null 2>&1 || fail "second run"
 [ "$(ncommits sculptforge-0.9.2)" = "$n" ] && [ "$(main_head)" = "$m" ] && ! grep -q 'pr edit' "$GH_LOG" || fail "second run changed something"
 git pull -q origin main 2>/dev/null
 
-# 3. the first PR merged: a PR of its own for the next release
+# 3. the first PR merged: a PR of its own for the next release. Upstream merged third-party commits the fork hasn't synced; a
+# stand-in for the global push guard (a pre-receive hook on the fork) refuses any push that carries more than one new commit
+cat > "$S/fork.git/hooks/pre-receive" <<'SH'
+#!/bin/bash
+while read -r old new ref; do
+    case $ref in refs/heads/sculptforge-*) ;; *) continue ;; esac # (gh repo sync is server side: no guard)
+    [ "$new" = 0000000000000000000000000000000000000000 ] && continue
+    n=$(git rev-list --count "$new" --not --all)
+    [ "$n" -le 1 ] || { echo "stand-in guard: $n new commits on $ref (third-party commits?)" >&2; exit 1; }
+done
+SH
+chmod +x "$S/fork.git/hooks/pre-receive"
+# A second stand-in, client side like the real guard: a pre-push hook (installed into the clone by a template dir) scans
+# `git log -p` of what the push adds beyond the remote-tracking refs for a word planted in an older third-party commit.
+# The clone tracks only the first PR's branch (as the real one does), so a stale origin/master or a shallow boundary
+# parent would put that commit in the range.
+mkdir -p "$S/tpl/hooks"
+cat > "$S/tpl/hooks/pre-push" <<'SH'
+#!/bin/bash
+while read -r lref lsha rref rsha; do
+    [ "$lsha" = 0000000000000000000000000000000000000000 ] && continue
+    if git log -p "$lsha" --not --remotes | grep -q PLANTEDWORD; then
+        echo "stand-in pre-push guard: PLANTEDWORD in the pushed range of $rref" >&2; exit 1
+    fi
+done
+SH
+chmod +x "$S/tpl/hooks/pre-push"
+rm -rf "$S/wg/fork"; GIT_TEMPLATE_DIR=$S/tpl winget_clone
+git -C "$S/wg/fork" config remote.origin.fetch '+refs/heads/sculptforge-0.9.2:refs/remotes/origin/sculptforge-0.9.2'
+git clone -q "$S/up.git" "$S/uplag" 2>/dev/null
+for i in 1 2; do mkdir -p "$S/uplag/manifests/t/Third$i"; echo $i > "$S/uplag/manifests/t/Third$i/a.yaml"
+    [ $i = 1 ] && echo PLANTEDWORD >> "$S/uplag/manifests/t/Third$i/a.yaml"
+    (cd "$S/uplag" && git add -A && $G commit -q -m "third party $i"); done
+git -C "$S/uplag" push -q origin HEAD:master; rm -rf "$S/uplag"
 setv 9.9.10; setpr MERGED "New package: SculptForge.SculptForge version 9.9.9"; : > "$GH_LOG"
 out=$(step_winget 2>&1) || fail "merged: $out"
 [ "$(forkbranch sculptforge-9.9.10 | sed -n 1p)" = "New version: SculptForge.SculptForge version 9.9.10" ] || fail "no new branch: $out"
 [ "$(files sculptforge-9.9.10)" = "$WP/0.13.10/a.yaml $WP/9.9.10/SculptForge.SculptForge.installer.yaml $WP/9.9.10/SculptForge.SculptForge.locale.en-US.yaml $WP/9.9.10/SculptForge.SculptForge.yaml" ] ||
     fail "the new branch's files: $(files sculptforge-9.9.10)"
-[ "$(ncommits sculptforge-9.9.10)" = 2 ] || fail "the branch isn't upstream master + one commit: $(forkbranch sculptforge-9.9.10)"
+[ "$(git -C "$S/fork.git" rev-parse sculptforge-9.9.10~1)" = "$(git -C "$S/up.git" rev-parse master)" ] || fail "the branch isn't synced master + one commit: $(forkbranch sculptforge-9.9.10)"
+git -C "$S/fork.git" ls-tree -r --name-only sculptforge-9.9.10 | grep -q 'manifests/t/Third2' || fail "the fork wasn't synced to upstream master"
 grep -q -- '--head islandmed:sculptforge-9.9.10 --base master --title SculptForge.SculptForge version 9.9.10' "$GH_LOG" || fail "pr create: $(cat "$GH_LOG")"
 grep -q 'pull/999' "$S/wg/status-9.9.10.txt" || fail "status: $(cat "$S/wg/status-9.9.10.txt")"
 # a PR for it exists / winget-pkgs has it: no second PR

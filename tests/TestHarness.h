@@ -8,6 +8,8 @@
 
 #include "core/Document.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -79,6 +81,20 @@ inline bool networkTestsOff() {
     return off && std::string(off) == "1";
 }
 
+// The fastest of `repeats` runs of f, in milliseconds. A speed check on shared runners compares two of these (the same
+// work on a size N and 4N input, how it scales) instead of one against a fixed bar: a busy machine slows both runs
+// alike, and the minimum drops the runs another process interrupted.
+template <class F>
+double bestMs(int repeats, F&& f) {
+    double best = 1e300;
+    for (int i = 0; i < repeats; ++i) {
+        const auto t0 = std::chrono::steady_clock::now();
+        f();
+        best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    return best;
+}
+
 inline std::string tempPath(const char* name) { return (std::filesystem::temp_directory_path() / name).string(); }
 
 } // namespace sf::test
@@ -97,6 +113,7 @@ inline std::string tempPath(const char* name) { return (std::filesystem::temp_di
     static ::sf::test::Register reg_##name(#name, name, __FILE__);  \
     static void name()
 
+using sf::test::bestMs;
 using sf::test::makeDoc;
 using sf::test::tempPath;
 using sf::test::timeLimit;

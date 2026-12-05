@@ -1,0 +1,23 @@
+# The viewport never shows through the What's New panel (owner video 11-30, Windows: for a frame of the fade-in the clay
+# sphere's circle showed through the hero and the first cards). The panel's body is opaque from its first frame; the dim
+# behind it, its shadow and its contents fade. SF_WHATS_NEW_AT holds the animation at its first moments: at 0 s (nothing
+# faded in yet) and 0.03 s the pixels where the sphere sits are the panel's dark body, not the sphere (a bright 120+).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+shot wn_before
+expect_value luma@0.43,0.5 > 120
+env SF_WHATS_NEW_AT 0
+action help.whats_new
+wait 0.3
+shot wn_at_0
+expect_value whats_new_open == 1
+expect_value luma@0.43,0.5 < 70
+expect_value luma@0.6,0.4 < 70
+key escape
+wait 0.3
+env SF_WHATS_NEW_AT 0.03
+action help.whats_new
+wait 0.3
+shot wn_at_003
+expect_value luma@0.43,0.5 < 70
+expect_value luma@0.6,0.4 < 70

@@ -168,12 +168,14 @@ struct View {
     bool raking = false;     // a low key light that makes fine relief show (close-ups)
 };
 
-void drawMesh(const Mesh& mesh, const glm::mat4& place, const View& view, int size, std::vector<float>& depth,
-              std::vector<glm::vec3>& color) {
+void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const View& view, int size,
+              std::vector<float>& depth, std::vector<glm::vec3>& color) {
     const glm::vec3 clay(0.78f, 0.74f, 0.70f);
     const glm::vec3 light = view.raking ? glm::normalize(-0.45f * view.forward + 0.8f * view.up + 0.4f * view.right)
                                         : glm::normalize(-view.forward + 0.6f * view.up + 0.5f * view.right); // key light, upper right
-    const bool smooth = mesh.normals.size() == mesh.positions.size();
+    // The Part's own shading, as the viewport draws it: Flat is faceted (each polygon's face normal). Default follows the
+    // scene's Flat setting, which a headless document doesn't have: smooth.
+    const bool smooth = shading != Shading::Flat && mesh.normals.size() == mesh.positions.size();
     const glm::mat3 turn(place);
     const float toPixels = 0.5f * float(size) / view.halfExtent;
     std::vector<glm::vec3> screen(mesh.positions.size()); // x, y in pixels (y down), z = depth toward the viewer
@@ -252,7 +254,7 @@ bool drawPng(const Document& doc, const View& view, int size, std::vector<uint8_
     triangles = 0;
     for (int i = 0; i < doc.partCount(); ++i) {
         if (!doc.parts[size_t(i)].visible) continue;
-        drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, view, size, depth, color);
+        drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, doc.parts[size_t(i)].shading, view, size, depth, color);
         triangles += doc.partMesh(i).triangles.size();
     }
 

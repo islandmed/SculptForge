@@ -36,16 +36,19 @@ struct UiPrefs {
     float uiScale = 0.0f;       // 0 = follow the display (Automatic); 0.7-3.0 otherwise, applied live (UiScale.h)
     DisplayScales uiScaleByDisplay; // the choice per monitor the window has been on (displayScaleKey): wins over uiScale there
     bool libraryAtStartup = true;
+    bool fixImportWinding = true; // opening a model turns mixed triangle windings to one per piece (off: as in the file)
     bool startupSplash = true;  // the logo while a slow start-up runs (read early from ui.json: StartupSplash.h)
     std::string libraryFolder;  // "" = Documents/SculptForge
     bool alphabeticalPalettes = false; // strict A-Z palette bar (default: File, Edit first)
+    bool appendAtOrigin = false; // Parts > Append puts the new Part's box centre on 0,0,0 (off: beside the visible model on +X, as always)
+    bool exportActivePartOnly = false; // File > Active Part only: exports write the active Part, not every visible one (GH #184)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export
     // sizes, Measure), and the unit the numbers in OBJ and PLY files are read in (STL is millimetres by convention).
     std::string lengthUnit = "mm", fileUnit = "m";
-    std::string language = "en"; // Preferences > Interface: the interface language, "en", "es", "zh-TW", "zh-CN" or "ja" (app/I18n.h)
+    std::string language = "en"; // Preferences > Interface: the interface language, "en", "es", "zh-TW", "zh-CN", "ja", "it", "pt-BR", "fr" or "de" (app/I18n.h)
     int cameraNotch = 0;        // keep the UI out of a laptop's camera notch: 0 automatic, 1 always, 2 never
     // View > Orbit lock (rotation): 0 free, about the screen axes; 1 turntable (Y up); 2 about world X only; 3 about
     // world Z only (Camera::orbitAbout). Saved as "orbitLock", and "turntable" for older versions.
@@ -74,6 +77,20 @@ struct UiPrefs {
     bool mayaZoomHorizontal = true;
     bool invertZoom = false;
     bool invertTwist = false; // two-finger twist rolls the view against the fingers (touch and trackpad, Preferences > Input)
+    // Touch screen gestures over the 3D view (Touch.cpp, Preferences > Input), each on its own: a two-finger tap
+    // undoes, a three-finger tap redoes, a four-finger tap toggles fullscreen, three fingers dragging up and down
+    // change the brush Size and left and right the Intensity. On for Android, where touch is the way in; a desktop
+    // touch screen opts in (a stray tap there shouldn't undo).
+#ifdef __ANDROID__
+    static constexpr bool kTouchGesturesDefault = true;
+#else
+    static constexpr bool kTouchGesturesDefault = false;
+#endif
+    bool touchTapUndo = kTouchGesturesDefault;
+    bool touchTapRedo = kTouchGesturesDefault;
+    bool touchTapFullscreen = kTouchGesturesDefault;
+    bool touchDragSize = kTouchGesturesDefault;
+    bool touchDragIntensity = kTouchGesturesDefault;
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for
@@ -99,9 +116,13 @@ struct UiPrefs {
     int alongNormal = 0;
     // Brush falloff options (from the discussions): Connected only, View falloff (App::connectedOnly_ / viewFalloff_).
     bool connectedOnly = false;
+    // Mask Pen (the Ctrl-held mask brush): Front faces only, ON unless the user saved otherwise (App::dabSettings).
+    bool maskPenFrontFaces = true;
     bool viewFalloff = false;
     // Contact facing (DabParams::contactFacing): the surface under the cursor decides what moves; the angle, degrees.
     bool contactFacing = false;
+    // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
+    bool visibleOnly = false;
     float facingAngle = 180.0f;
     // Dynamic topology: how much Smooth remeshes, 0-1 (DyntopoSettings::smoothRemesh; 1 as before).
     float dyntopoSmoothRemesh = 1.0f;
@@ -111,6 +132,8 @@ struct UiPrefs {
     bool showAxes = true;              // Draw > Camera > Axes: the X / Y / Z gizmo in the canvas corner (#31)
     int axisGizmoSize = 1;             // Draw > Camera > Gizmo size: 0 Small, 1 Medium, 2 Large (axisGizmoScale)
     bool showViewFigure = false;       // Draw > Camera > View Figure: a small shaded head that turns with the view
+    int viewFigureKind = 0;            // ... which figure: 0 the head, 1 the skull, 2 the user's model (ViewFigureKind, core/ViewFigure.h)
+    bool screencastKeys = false;       // Draw > Camera > Screencast keys: pressed keys and buttons in a corner of the canvas (ScreencastKeys.h)
     // Draw > Camera > Corner gizmo: what the disc in the corner shows while showAxes is on: -1 by layout (Classic the
     // X / Y / Z axes, SculptForge the orientation widget), 0 the axes, 1 the orientation widget (OrientationWidget.h).
     int cornerWidget = -1;
@@ -160,6 +183,7 @@ struct UiPrefs {
     int antialiasing = 4;       // samples per pixel in the 3D view: 1 (off), 2, 4 or 8
     bool fastNavigation = true; // big scenes draw without antialiasing while the view moves
     int viewResolution = 100;   // the 3D view's resolution, % of the window's (#80): 100, 75 or 50
+    bool glassRefraction = true; // glass Parts bend the scene behind them (one colour copy a frame while one is visible)
     // View > Split view (#171; SplitView.cpp): a second live view of the scene. 0 off, 1 beside (left | right), 2 below
     // (top / bottom). splitLens: each pane's direction, [0] the left / top pane, [1] the right / bottom one: 0 free
     // (perspective, orbits as any view), 1 front, 2 right, 3 top (orthographic, the direction stays put; pan and zoom
@@ -215,6 +239,9 @@ struct UiPrefs {
     std::string mayaFolder;        // "" = the bridge is off
     bool mayaAutoReceive = false;  // Get automatically (on once a folder is chosen): check its manifest every 250 ms
     bool mayaLive = false;         // Live (opt-in): send the changed Parts by themselves after each stroke
+    // File > 3ds Max: the same, kept in <prefs>/max.json (App::setMaxFolder); no Live.
+    std::string maxFolder;         // "" = the bridge is off
+    bool maxAutoReceive = false;   // Watch (on once a folder is chosen): check its manifest every 250 ms
 };
 
 Json toJson(const UiPrefs& prefs);

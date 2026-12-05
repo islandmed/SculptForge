@@ -28,6 +28,18 @@
     reads a secret, has an unpinned `uses:` or shell tracing, saves a cache in a step not limited to main (t0/ runs
     only restore), or can end red (its job must be continue-on-error: the verdict is the summary, a red T0 emails nobody).
   - another workflow that runs on branch pushes would also run for t0/** refs (branches-ignore them).
+  - nightly.yml (the free-runner nightly jobs) runs on anything but its schedule (main only) and a dispatch, reads a
+    secret, can write, has a job without timeout-minutes or over 60, saves a cache from a run not on main, or has shell
+    tracing; ci-status.yml doesn't record its runs (results come through the ci-status branch, never a poll); ci.yml's
+    build job has no timeout-minutes or one over 60.
+  - Android release signing (android.yml): ANDROID_KEYSTORE_B64 / ANDROID_KEY_PASSWORD are read only by the job
+    android-release-sign, which runs in `environment: android-release`, only on `refs/tags/v*` (an `if:` as well), can't
+    write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
+    checks the certificate with scripts/android-verify.sh; android.yml has no pull_request trigger, and a job on every
+    non-tag run asserts the signing job was skipped.
+  - a workflow_dispatch input named *_tag (verify_tag) is in the concurrency group of its workflow and keeps
+    cancel-in-progress false while it is set: dispatches run on ref main, so without it every verify and every main push
+    shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
@@ -40,6 +52,9 @@ MEMBER_ENV = "member-release"
 SIGNING = "secrets.UPDATE_SIGNING_KEY"
 SIGNPATH = "secrets.SIGNPATH_API_TOKEN"
 SIGNING_ENVS = {"release", MEMBER_ENV}
+ANDROID_SECRET = re.compile(r"secrets\.ANDROID_(KEYSTORE_B64|KEY_PASSWORD)\b")
+ANDROID_ENV = "android-release"
+ANDROID_JOB = "android-release-sign"
 SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
@@ -166,6 +181,119 @@ def check_signing(pk):
     return errs
 
 
+JOB_CAP_MINUTES = 60  # free standard runners: a hung job stops here instead of after GitHub's 6 hours (45 until 12-01: the slowest test shard reached 46.5 min; retros row)
+
+
+def job_cap(lines):
+    """A job's timeout-minutes: set, a plain number, at most JOB_CAP_MINUTES."""
+    got = [re.match(r"^    timeout-minutes:\s*(\S+)", l) for l in lines]
+    got = [m.group(1) for m in got if m]
+    if not got:
+        return [f"no timeout-minutes (at most {JOB_CAP_MINUTES})"]
+    if not got[0].isdigit() or int(got[0]) > JOB_CAP_MINUTES:
+        return [f"timeout-minutes {got[0]} (at most {JOB_CAP_MINUTES})"]
+    return []
+
+
+def check_scheduled(name, text):
+    """A scheduled workflow (nightly.yml): runs on its schedule (main, the default branch) or a maintainer's dispatch only,
+    reads no secret, can't write, every job capped (job_cap), caches saved by main's runs only, no shell tracing."""
+    errs = []
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    triggers = set(re.findall(r"^  ([\w-]+):", on, re.M))
+    if triggers - {"schedule", "workflow_dispatch"} or "schedule" not in triggers:
+        errs.append(f"{name}: must run on its schedule and workflow_dispatch only (got {sorted(triggers)}): "
+                    "a schedule runs on main alone, a dispatch is a maintainer's")
+    if "secrets." in text:
+        errs.append(f"{name}: reads a secret")
+    if re.search(r":\s*write\b", text) or not re.search(r"^permissions:\s*\n\s+contents:\s*read\s*$", text, re.M):
+        errs.append(f"{name}: permissions must be contents: read only")
+    for job, lines in jobs(text).items():
+        errs += [f"{name}: job {job}: {e}" for e in job_cap(lines)]
+    for step in re.split(r"\n(?=      - )", text):
+        if re.search(r"actions/cache(/save)?@", step):
+            cond = re.search(r"^\s+(?:- )?if:\s*(.*?)\s*$", step, re.M)
+            if not cond or cond.group(1) != "github.ref == 'refs/heads/main'":
+                errs.append(f"{name}: saves a cache in a step not limited to main (if: github.ref == 'refs/heads/main'; "
+                            "a dispatch on another branch only restores)")
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.search(r"(^|[\s;])set\s+-[a-wyz]*x", line):
+            errs.append(f"{name}:{n}: shell tracing (set -x)")
+    return errs
+
+
+def check_tag_inputs(files):
+    """A workflow_dispatch input named *_tag (verify_tag: the dispatch runs on main, not on the tag, unlike release.yml's `tag`) must be in the concurrency group and out of cancel-in-progress's reach."""
+    errs = []
+    for name, text in files.items():
+        m = re.search(r"^  workflow_dispatch:\s*\n((?:    .*\n|[ \t]*\n|[ \t]*#.*\n)*)", text, re.M)
+        tags = re.findall(r"^      (\w+_tag\w*):", m.group(1), re.M) if m else []
+        if not tags:
+            continue
+        c = re.search(r"^concurrency:\s*\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
+        group = re.search(r"^\s+group:(.*)$", c.group(1), re.M) if c else None
+        cancel = re.search(r"^\s+cancel-in-progress:(.*)$", c.group(1), re.M) if c else None
+        for t in tags:
+            ref = re.compile(r"\binputs\." + t + r"\b")
+            if not group or not ref.search(group.group(1)):
+                errs.append(f"{name}: the concurrency group omits inputs.{t} (dispatches run on main: every one would cancel the others)")
+            if not cancel:
+                errs.append(f"{name}: no cancel-in-progress that is false while inputs.{t} is set")
+            elif not re.search(r"^\s*false\s*(#.*)?$|!\s*" + ref.pattern, cancel.group(1)):
+                errs.append(f"{name}: cancel-in-progress can be true while inputs.{t} is set (a verify run would be cancelled)")
+    return errs
+
+
+def check_android(files):
+    """The permanent Android release key (docs/releasing.md): see the module docstring."""
+    errs = []
+    for name, text in files.items():
+        if name != "android.yml" and re.search(r"\bANDROID_(KEYSTORE_B64|KEY_PASSWORD)\b", text):
+            errs.append(f"{name}: reads the Android release key (only android.yml's {ANDROID_JOB} may)")
+    text = files.get("android.yml")
+    if text is None:
+        return errs
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    if re.search(r"^\s+pull_request(_target)?\s*:", on, re.M):
+        errs.append("android.yml: runs on pull requests (the signing secrets live in this workflow)")
+    if re.search(r"^\s*permissions:\s*write-all\b|^\s+(contents|id-token|actions|packages):\s*write\b", text, re.M):
+        errs.append("android.yml: can write")
+    for job, lines in jobs(text).items():
+        body = "\n".join(lines)
+        if job != ANDROID_JOB:
+            if ANDROID_SECRET.search(body):
+                errs.append(f"android.yml: job {job} reads the Android release key (only {ANDROID_JOB} may)")
+            continue
+        if environment(lines) != ANDROID_ENV:
+            errs.append(f"android.yml: {job} is not in `environment: {ANDROID_ENV}` (the owner's approval, tags v* only)")
+        if not any(re.match(r"^    if:", l) and "refs/tags/v" in l for l in lines):
+            errs.append(f"android.yml: {job} has no job-level `if:` limiting it to refs/tags/v* (the environment rule is not the only lock)")
+        if not ANDROID_SECRET.search(body):
+            errs.append(f"android.yml: {job} does not read the Android release key")
+        if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", body):
+            errs.append(f"android.yml: {job} turns on shell tracing (it would log the password)")
+        if re.search(r"(--ks-pass|--key-pass)[ =]+(?!env:)|-(store|key)pass\b", body):
+            errs.append(f"android.yml: {job} gives apksigner a password that is not `env:` (a command line shows in the process list)")
+        if re.search(r"(echo|printf|cat)\b[^\n]*\$\{?ANDROID_KEY_PASSWORD", body):
+            errs.append(f"android.yml: {job} prints the key password")
+        if re.search(r":\s*write\b", body):
+            errs.append(f"android.yml: {job} can write")
+        cleanup = [b for b in re.split(r"\n(?=\s*- )", body) if re.search(r"^\s*(-\s+)?if:\s*always\(\)", b, re.M) and "rm -f" in b]
+        if not cleanup:
+            errs.append(f"android.yml: {job} has no `if: always()` step deleting the keystore")
+        if "android-verify.sh" not in body:
+            errs.append(f"android.yml: {job} does not check the certificate against the pin (scripts/android-verify.sh)")
+        if "umask 077" not in body:
+            errs.append(f"android.yml: {job} decodes the keystore without umask 077")
+    if ANDROID_JOB not in jobs(text):
+        errs.append(f"android.yml: no job {ANDROID_JOB}")
+    if not any(f"needs.{ANDROID_JOB}.result" in "\n".join(l) and "skipped" in "\n".join(l) for l in jobs(text).values()):
+        errs.append(f"android.yml: no job asserting {ANDROID_JOB} is skipped on runs that are not a release tag")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -199,6 +327,8 @@ def check(files):
                 errs.append(f"{name}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA (the signing action sees the token)")
         if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
+    errs += check_android(files)
+    errs += check_tag_inputs(files)
     pk = files.get("packages.yml")
     if pk is not None:
         errs += check_signing(pk)
@@ -269,6 +399,18 @@ def check(files):
             if name != "t0.yml" and re.search(r"^  push:\s*$", on, re.M) and not re.search(r"^    (branches|tags):", on, re.M) \
                     and "t0/**" not in on:
                 errs.append(f"{name}: runs on every branch push, t0/** too (add branches-ignore: ['t0/**'])")
+    nt = files.get("nightly.yml")
+    if nt is not None:
+        errs += check_scheduled("nightly.yml", nt)
+    ci = files.get("ci.yml")
+    if ci is not None and "build" in jobs(ci):
+        errs += [f"ci.yml: job build: {e}" for e in job_cap(jobs(ci)["build"])]
+    cs = files.get("ci-status.yml")
+    if cs is not None and nt is not None:
+        names = re.search(r"^\s+workflows:\s*\[(.*)\]", cs, re.M)
+        nightly = re.search(r"^name:\s*(.+?)\s*$", nt, re.M)
+        if names and nightly and nightly.group(1) not in [n.strip().strip("'\"") for n in names.group(1).split(",")]:
+            errs.append(f"ci-status.yml: doesn't record '{nightly.group(1)}' runs (their results must reach the ci-status branch, not a poll)")
     rel = files.get("release.yml")
     if rel is None:
         return errs + ["release.yml: missing"]
@@ -469,6 +611,41 @@ jobs:
 """
 
 
+NIGHTLY = """name: Nightly
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - name: Compiler cache (save; main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - run: build/sf_fuzz_parsers --seconds 900
+"""
+CI_STATUS = """on:
+  workflow_run:
+    workflows: [CI, T0, Packages, Release, Nightly]
+"""
+CI_BUILD = """on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - run: true
+"""
+
+
 PYPI = """  pypi:
     needs: [locate, build, verify, publish]
     environment: pypi
@@ -479,6 +656,57 @@ PYPI = """  pypi:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
+"""
+
+
+ANDROID_CONC = """concurrency:
+  group: android-${{ github.ref }}-${{ inputs.verify_tag || 'build' }}
+  cancel-in-progress: ${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }} # (never a verify)
+"""
+ANDROID_DISPATCH = """  workflow_dispatch:
+    inputs:
+      verify_tag:
+        required: false
+        type: string
+"""
+
+
+ANDROID = """on:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  android-release-sign:
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: android-release
+    steps:
+      - name: Sign
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          apksigner sign --ks-pass env:ANDROID_KEY_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD x
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-release.p12"
+      - run: scripts/android-verify.sh signed/*.apk
+  release-sign-skipped:
+    needs: [apk, android-release-sign]
+    if: always() && !startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULT: ${{ needs.android-release-sign.result }}
+        run: '[ "$RESULT" = skipped ]'
 """
 
 
@@ -528,6 +756,37 @@ def self_test():
         "integrations dispatch": ({"release.yml": GOOD, "integrations.yml": INTEGRATIONS.replace(
             "jobs:", "  workflow_dispatch:\njobs:", 1)}, 1),
         "integrations set -x": ({"release.yml": GOOD, "integrations.yml": INTEGRATIONS.replace("run: gh release", "run: set -x; gh release")}, 1),
+        "android good": ({"release.yml": GOOD, "android.yml": ANDROID}, 0),
+        "android no environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("    environment: android-release\n", "")}, 1),
+        "android other environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("environment: android-release", "environment: release")}, 1),
+        "android no tag if": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'\n", "")}, 1),
+        "android on pull requests": ({"release.yml": GOOD, "android.yml": ANDROID.replace("on:\n  push:", "on:\n  pull_request:\n  push:")}, 1),
+        "android on pull_request_target": ({"release.yml": GOOD, "android.yml": ANDROID.replace("on:\n  push:", "on:\n  pull_request_target:\n  push:")}, 1),
+        "android key in another job": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "  apk:\n    runs-on: ubuntu-24.04\n", "  apk:\n    runs-on: ubuntu-24.04\n    env:\n      K: ${{ secrets.ANDROID_KEY_PASSWORD }}\n")}, 1),
+        "android key in another workflow": ({"release.yml": GOOD, "android.yml": ANDROID,
+                                             "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.ANDROID_KEY_PASSWORD }}\n"}, 1),
+        "android password on the command line": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "--ks-pass env:ANDROID_KEY_PASSWORD", "--ks-pass pass:$ANDROID_KEY_PASSWORD")}, 1),
+        "android set -x": ({"release.yml": GOOD, "android.yml": ANDROID.replace("          umask 077\n", "          set -euxo pipefail\n          umask 077\n")}, 1),
+        "android prints the password": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "          umask 077\n", "          umask 077\n          echo $ANDROID_KEY_PASSWORD\n")}, 1),
+        "android keystore kept": ({"release.yml": GOOD, "android.yml": ANDROID.replace("        if: always()\n", "")}, 1),
+        "android no certificate check": ({"release.yml": GOOD, "android.yml": ANDROID.replace("scripts/android-verify.sh", "ls")}, 1),
+        "android no umask": ({"release.yml": GOOD, "android.yml": ANDROID.replace("          umask 077\n", "")}, 1),
+        "android job can write": ({"release.yml": GOOD, "android.yml": ANDROID.replace(
+            "    environment: android-release\n", "    environment: android-release\n    permissions:\n      contents: write\n")}, 1),
+        "android no skipped assertion": ({"release.yml": GOOD, "android.yml": ANDROID.replace("= skipped", "= x")}, 1),
+        "android unpinned": ({"release.yml": GOOD, "android.yml": ANDROID.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")}, 1),
+        "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
+        "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
+            "-${{ inputs.verify_tag || 'build' }}", "")}, 1),
+        "android verify_tag can cancel": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
+            "!inputs.verify_tag && ", "")}, 1),
+        "android verify_tag no concurrency": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1)}, 1),
+        "android verify_tag always cancels": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
+            "${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }}", "true")}, 1),
         "t0 good": ({"release.yml": GOOD, "t0.yml": T0}, 0),
         "t0 on all branches": ({"release.yml": GOOD, "t0.yml": T0.replace("[main, 't0/**']", "['**']")}, 1),
         "t0 dispatch": ({"release.yml": GOOD, "t0.yml": T0.replace("permissions:", "  workflow_dispatch:\npermissions:")}, 1),
@@ -610,6 +869,24 @@ def self_test():
         "workflow_run guarded": ({"release.yml": GOOD, "x.yml": "on:\n  workflow_run:\n    workflows: [CI]\njobs:\n  a:\n    if: github.event.workflow_run.head_repository.full_name == github.repository\n    env:\n      B: ${{ github.event.workflow_run.head_branch }}\n"}, 0),
         "action unpinned": ({"release.yml": GOOD, "x.yml": "on:\n  push:\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n"}, 1),
         "env reader ok": ({"release.yml": GOOD, "x.yml": f"jobs:\n  a:\n    environment: other-env\n    env:\n      T: ${{{{ {TOKEN} }}}}\n"}, 0),
+        "nightly good": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS}, 0),
+        "nightly on pushes": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  push:\n    branches: [main]\n")}, 1),
+        "nightly on pull requests": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  workflow_dispatch:\n", "  pull_request:\n")}, 1),
+        "nightly without its schedule": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("  schedule:\n    - cron: '17 9 * * *'\n", "")}, 1),
+        "nightly secret": ({"release.yml": GOOD, "nightly.yml": NIGHTLY + "        env: { K: '${{ secrets.X }}' }\n"}, 1),
+        "nightly write": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("contents: read", "contents: write")}, 1),
+        "nightly no cap": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("    timeout-minutes: 30\n", "")}, 1),
+        "nightly cap too long": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("timeout-minutes: 30", "timeout-minutes: 120")}, 1),
+        "nightly cap an expression": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("timeout-minutes: 30", "timeout-minutes: ${{ inputs.t }}")}, 1),
+        "nightly saves a cache from any branch": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("        if: github.ref == 'refs/heads/main'\n", "")}, 1),
+        "nightly saves a cache from more than main": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace(
+            "if: github.ref == 'refs/heads/main'", "if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'")}, 1),
+        "nightly cache restore and save": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("cache/restore@", "cache@")}, 1),
+        "nightly set -x": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("run: build/", "run: set -x; build/")}, 1),
+        "nightly not recorded": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS.replace(", Nightly", "")}, 1),
+        "ci build capped": ({"release.yml": GOOD, "ci.yml": CI_BUILD}, 0),
+        "ci build uncapped": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("    timeout-minutes: 45\n", "")}, 1),
+        "ci build cap too long": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("timeout-minutes: 45", "timeout-minutes: 90")}, 1),
     }
     bad = [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
     for b in bad:

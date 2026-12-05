@@ -24,6 +24,31 @@ expect_value forgesphere_selected == 1
 key ctrl+z
 expect_value forgespheres == 1
 
+# Child size (0.5 by default): typed into its slider, a click adds a sphere that fraction of the parent's radius, and
+# Drag places child starts from it too.
+expect_value forgesphere_child_size == 50
+double_click "Forge Spheres/##zschild"
+expect_value typing == 1
+type_here 0.25
+key enter
+expect_value typing == 0
+wait 0.3
+expect_value forgesphere_child_size == 25
+drag_forgesphere 0 rim 0 0 0.05
+expect_value forgesphere_r1 == 0.25
+key ctrl+z
+click "Forge Spheres/Drag places child"
+drag_forgesphere 0 rim 120 0
+expect_value forgesphere_r1 == 0.25
+key ctrl+z
+click "Forge Spheres/Drag places child"
+double_click "Forge Spheres/##zschild"
+type_here 0.5
+key enter
+wait 0.3
+expect_value forgesphere_child_size == 50
+expect_value forgespheres == 1
+
 # On: a drag pulls a new sphere out, at half the parent's size.
 click "Forge Spheres/Drag places child"
 expect_value forgesphere_place_child == 1

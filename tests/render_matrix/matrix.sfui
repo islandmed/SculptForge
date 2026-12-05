@@ -32,6 +32,14 @@ run facegroup_from_mask
 run mask_clear
 render_cell "face groups x small" mode=groups
 
+# --- view shadows and ambient occlusion: the cell draws in the 4x multisample target and compares with the same view without
+# them (a driver whose multisample depth blit copies nothing, 1.0 everywhere with no GL error, would darken nothing).
+# Measured 11-29: 5.1% of the head's box darkened on the laptop's Mesa (M1) and on the PC's (RTX 3060, D3D12); floor 2%.
+run new_head
+wait 0.3
+render_cell "PBR x AO and shadows, multisample depth" mode=pbr occlusion=0.02
+run new_sphere subdivisions=4
+
 # --- textured (a painted texture, core/Texture.h): UVs in a texture buffer, and in a 2D texture past a small GPU's buffer limit
 run new_sphere subdivisions=4
 run uv_auto resolution=1024
@@ -169,6 +177,41 @@ render_cell "Lit Sphere x Micro tiles, close-up" mode=lit target=0,0,1 distance=
 render_cell "flat x Micro tiles, close-up" mode=flat target=0,0,1 distance=0.05
 render_cell "Lit Sphere x Micro tiles" mode=lit
 env SF_MICRO_TILES 0
+
+# --- Glass (core/PartGlass.h): a glass sphere beside a painted one, in each shading; then with no thickness target
+# (SF_GLASS_NO_THICKNESS: the driver that can't make one draws the glass clear, not nothing).
+run new_sphere subdivisions=4
+run part_append type=sphere size=0.6
+run part_glass preset=glass
+wait 0.3
+render_cell "Lit Sphere x glass" mode=lit
+render_cell "PBR x glass" mode=pbr
+render_cell "Lit Sphere x glass, four lights" mode=lit lights=1
+render_cell "PBR x glass, four lights" mode=pbr lights=1
+render_cell "flat x glass" mode=flat
+run part_glass preset=diamond
+render_cell "PBR x diamond" mode=pbr
+# Frosted (slice 2): the refracted scene behind the Part blurred by its roughness (the colour copy's mips).
+run part_glass preset=glass roughness=0.5
+render_cell "PBR x frosted glass" mode=pbr
+render_cell "Lit Sphere x frosted glass" mode=lit
+run part_glass preset=glass
+env SF_GLASS_NO_THICKNESS 1
+render_cell "Lit Sphere x glass, no thickness target" mode=lit
+render_cell "PBR x glass, no thickness target" mode=pbr
+env SF_GLASS_NO_THICKNESS 0
+# A driver that can't copy the frame for the refraction (SF_GLASS_NO_REFRACTION): the scene behind seen straight, not nothing.
+env SF_GLASS_NO_REFRACTION 1
+render_cell "PBR x glass, no refraction copy" mode=pbr
+env SF_GLASS_NO_REFRACTION 0
+# A glass Part with Adaptive Detail levels (slice 2: drawMicro takes the glass pass; slice 1 drew it opaque).
+run micro_divide level=3
+wait 0.3
+render_cell "Lit Sphere x glass, Micro level" mode=lit
+render_cell "PBR x glass, Micro level" mode=pbr
+render_cell "flat x glass, Micro level" mode=flat
+run part_glass preset=glass roughness=0.5
+render_cell "PBR x frosted glass, Micro level" mode=pbr
 
 # What the matrix would have caught (see the PBR x Micro cells on 0.12.15): the same cells all pass here.
 expect_value render_coverage > 0.3

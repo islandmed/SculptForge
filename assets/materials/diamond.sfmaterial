@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "diamond",
+  "name": "Diamond",
+  "description": "Diamond: see-through with an index of 2.42, so the edges mirror the environment strongly and the scene behind bends hard. Fire (dispersion) and caustics are not drawn in the view: the Render Bridge renders those. Needs no texture.",
+  "material": {
+    "transmission": 1.0,
+    "ior": 2.42,
+    "tint": [
+      1,
+      1,
+      1
+    ],
+    "thickness_scale": 1.0,
+    "roughness": 0.0
+  }
+}

@@ -1,0 +1,23 @@
+# What's New is on screen in EVERY frame (owner video 11-30, Windows: one frame, a fraction of a second after it opened,
+# showed the viewport alone, no card and no dim). ImGui hides a pop-up for the frame after it opens again, which anything
+# that closes pop-ups (a focus change, a press) makes happen: the card is drawn on the foreground list in that frame.
+# close_popups closes them as such an event does. whats_new_lost_frames counts the frames the card was not in the frame's
+# draw data (not drawn at all, or drawn into the hidden pop-up's own list); hidden_frames shows the hiding happened (its first frame too).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+action help.whats_new
+wait 1.5
+expect_value whats_new_open == 1
+expect_value whats_new_lost_frames == 0
+close_popups
+wait 0.3
+expect_value whats_new_hidden_frames >= 2
+expect_value whats_new_lost_frames == 0
+close_popups
+wait 0.1
+close_popups
+wait 0.3
+expect_value whats_new_hidden_frames >= 3
+expect_value whats_new_lost_frames == 0
+shot wn_after_reopens
+expect_value luma@0.43,0.5 < 70

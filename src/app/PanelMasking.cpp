@@ -46,6 +46,7 @@ void App::refreshSymmetryPivot() {
     if (key == symmetryPivotKey_) return;
     symmetryPivotKey_ = key;
     symmetry_.pivot = symmetryPivot(doc_.mesh);
+    symmetry_.frame = doc_.mesh.frame.axes;
 }
 
 Args App::withSymmetryArgs(Args args) {
@@ -93,6 +94,25 @@ void App::beginMaskStroke(float x, float y) {
     if (!maskClickPending_) firstDab(x, y);
 }
 
+// Drag Stamp / Slide Stamp with the Mask brush: the same stamp state a sculpt stroke sets up (App.cpp beginStroke), then
+// the stamp follows the drag (dragRectTo / dragDotTo press it into the mask, with symmetry).
+void App::beginMaskStamp(float x, float y) {
+    RayHit hit;
+    if (!pick(x, y, hit)) return;
+    stampJitter_ = alphaJitterAngle(alphaOptions_.jitter, stampSeed_);
+    stampAlpha_ = alphaPool_ && !alphaPool_->empty() ? alphaPool_->pick(stampSeed_) : nullptr; // (one alpha per stamp)
+    stampPressure_.reset();
+    stampPlaced_ = false;
+    slideTurn_.reset();
+    slideKeysAtStart_ = inputMods();
+    if (strokeType_ == StrokeType::DragRect) {
+        dragAnchor_ = glm::vec2(x, y);
+        dragAnchorHit_ = hit.position;
+        return; // the stamp appears once the drag gives it a size
+    }
+    dragDotTo(x, y);
+}
+
 void App::maskClickRelease() {
     maskClickPending_ = false;
     const bool sharpen = strokeInvert_;
@@ -126,6 +146,10 @@ void App::maskCanvasMove(float x, float y) {
     maskCanvasMoved_ = true;
     if (uiPrefs_.inputStyle == 1 && !anyMasked(doc_.mesh)) {
         drag_ = Drag::Zoom;
+        if (!maskZoomHinted_) { // (once a session: it reads as "the rectangle doesn't work")
+            maskZoomHinted_ = true;
+            toastInViewport(tr("Ctrl-drag on the background zooms while nothing is masked. Rectangle Mask (Tool > Masking) or the Classic sculpting keys (Preferences > Input) draw a mask rectangle."), 6.0);
+        }
         return;
     }
     // (MaskLasso and MaskRect draw their own shape from the press on: maskSelectMouseDown.)
@@ -162,9 +186,16 @@ void App::maskSelectMouseUp() {
     }
     // Mask the inside, or unmask it with Alt (Mask Strength sets how much), mirrored by the symmetry like a mask
     // stroke (#51). A shape that covers none of the model clears the mask instead.
-    runSelection("mask_rect", "mask_lasso",
-                 withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
-                                   {"front_faces_only", maskFrontFacesOnly_}}));
+    Args args = withSymmetryArgs({{"unmask", alt}, {"strength", double(maskStrength_)}, {"clear_outside", !alt},
+                                  {"front_faces_only", maskFrontFacesOnly_}});
+    // The brush's Back faces, View angle and Visible surface only, when ticked, hold the shape back from the surface behind
+    // what you see, like a stroke; all off, it masks straight through as it always did.
+    AutoMask facing = autoMask_;
+    for (int k = 0; k < AutoMask::Count; ++k)
+        if (k != AutoMask::Backface && k != AutoMask::ViewAngle) facing.channel[k].on = false;
+    if (facing.any()) args["auto_mask"] = facing.toJson().dump();
+    if (uiPrefs_.visibleOnly) args["visible_only"] = true;
+    runSelection("mask_rect", "mask_lasso", args);
 }
 
 App::HeldBrush App::heldBrush() const {
@@ -476,6 +507,11 @@ void App::drawMaskingSection() {
         ui::HelpText("Front faces only", nullptr,
                      tr("Lasso Mask, Rectangle Mask and Circle Mask mask only what faces you: the far side and folds turned away "
                         "stay as they are."),
+                     "Tool > Masking");
+    } else { // the Mask Pen keeps its own, on unless turned off (a stroke through a thin part left the far side masked)
+        ImGui::Checkbox(tr("Front faces only##maskpen"), &uiPrefs_.maskPenFrontFaces);
+        ui::HelpText("Front faces only", nullptr,
+                     tr("The Mask Pen masks only what faces you: the far side of a thin part stays as it is. Untick it to paint through."),
                      "Tool > Masking");
     }
     ImGui::SetNextItemWidth(-1);

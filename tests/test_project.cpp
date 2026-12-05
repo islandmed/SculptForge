@@ -11,8 +11,11 @@
 #include "core/Texture.h"
 #include "io/Zip.h"
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <cmath>
 #include <filesystem>
+#include <functional>
 
 using namespace sf;
 
@@ -693,4 +696,130 @@ TEST(project_hostile_edge_creases) {
     CHECK(damaged([](Json&) {}, true).find("edge creases") != std::string::npos); // truncated blob
     CHECK(damaged([](Json& mesh) { mesh.set("creases", Json(12.0)); }).find("edge creases") == std::string::npos); // not a blob: ignored
     std::filesystem::remove(path);
+}
+
+// A Part's frame (Mesh::frame): an optional per-Part field, "frame" = {"axes": 9 numbers, "origin": 3, "scale": 1}.
+TEST(project_part_frame_round_trip_and_old_files) {
+    const glm::mat3 turned = glm::mat3_cast(glm::angleAxis(glm::radians(15.0f), glm::vec3(0, 1, 0)) *
+                                            glm::angleAxis(glm::radians(5.0f), glm::vec3(1, 0, 0)));
+    Document doc;
+    doc.setMesh(makeIcosphere(2));
+    doc.mesh.frame.axes = turned;
+    doc.mesh.frame.origin = glm::vec3(1.5f, -2.0f, 0.25f);
+    doc.mesh.frame.scale = 1.75f;
+    const std::string path = tempPath("sf_project_frame.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Json manifest;
+    CHECK(Json::parse(readManifest(path), manifest, err));
+    CHECK(manifest["parts"][0]["frame"]["axes"].size() == 9);
+    CHECK(manifest["parts"][0]["frame"]["origin"].size() == 3);
+    Document back;
+    CHECK(loadProject(path, back, err));
+    for (int c = 0; c < 3; ++c) CHECK(glm::length(back.mesh.frame.axes[c] - turned[c]) < 1e-6f);
+    CHECK(back.mesh.frame.origin == doc.mesh.frame.origin);
+    CHECK(back.mesh.frame.scale == 1.75f);
+
+    // An identity frame writes no field (the file is the same as before the field existed), and a file without it (every older
+    // file) loads with the identity frame.
+    Document plain;
+    plain.setMesh(makeIcosphere(2));
+    const std::string plainPath = tempPath("sf_project_frame_plain.sfproj");
+    CHECK(saveProject(plainPath, plain, err));
+    CHECK(Json::parse(readManifest(plainPath), manifest, err));
+    CHECK(!manifest["parts"][0].has("frame"));
+    Document old;
+    CHECK(loadProject(plainPath, old, err));
+    CHECK(old.mesh.frame.identity());
+    // Only the origin or only the scale moved: still written, still read.
+    Document moved;
+    moved.setMesh(makeIcosphere(2));
+    moved.mesh.frame.origin = glm::vec3(0.0f, 3.0f, 0.0f);
+    CHECK(saveProject(plainPath, moved, err));
+    Document movedBack;
+    CHECK(loadProject(plainPath, movedBack, err));
+    CHECK(movedBack.mesh.frame.origin == moved.mesh.frame.origin && movedBack.mesh.frame.axes == glm::mat3(1.0f));
+
+    // An older reader looks up only the keys it knows, so a Part with an extra key (what "frame" is to it) loads with its mesh.
+    CHECK(editManifest(path, [](Json& j) {
+        Json parts = Json::array();
+        for (size_t i = 0; i < j["parts"].size(); ++i) {
+            Json st = j["parts"][i];
+            st.set("future_part_key", "ignored");
+            parts.push(std::move(st));
+        }
+        j.set("parts", std::move(parts));
+    }));
+    Document tolerant;
+    CHECK(loadProject(path, tolerant, err));
+    CHECK(tolerant.mesh.positions == doc.mesh.positions);
+}
+
+TEST(project_part_frame_reader_takes_only_a_sane_frame) {
+    // Damaged or hand-edited values: the identity frame, never a skewed one (nothing throws, nothing reads past an array).
+    Document doc;
+    doc.setMesh(makeIcosphere(2));
+    doc.mesh.frame.axes = glm::mat3_cast(glm::angleAxis(glm::radians(20.0f), glm::vec3(0, 0, 1)));
+    const std::string path = tempPath("sf_project_frame_bad.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    auto loadWith = [&](const std::function<Json()>& make) {
+        const std::string p = tempPath("sf_project_frame_edit.sfproj");
+        CHECK(saveProject(p, doc, err));
+        CHECK(editManifest(p, [&](Json& j) {
+            Json parts = Json::array();
+            for (size_t i = 0; i < j["parts"].size(); ++i) {
+                Json st = j["parts"][i];
+                st.set("frame", make());
+                parts.push(std::move(st));
+            }
+            j.set("parts", std::move(parts));
+        }));
+        Document d;
+        CHECK(loadProject(p, d, err));
+        return d.mesh.frame;
+    };
+    auto arr = [](std::initializer_list<double> v) {
+        Json a = Json::array();
+        for (double x : v) a.push(x);
+        return a;
+    };
+    auto frame = [&](Json axes, Json origin, Json scale) {
+        Json f = Json::object();
+        f.set("axes", std::move(axes));
+        f.set("origin", std::move(origin));
+        f.set("scale", std::move(scale));
+        return f;
+    };
+    const Json good = arr({1, 0, 0, 0, 1, 0, 0, 0, 1});
+    const Json at = arr({1, 2, 3});
+    // Sanity: a good frame loads as written.
+    CHECK(loadWith([&] { return frame(good, at, Json(2.0)); }).scale == 2.0f);
+    const PartFrame identity;
+    CHECK(loadWith([&] { return frame(arr({}), at, Json(1.0)); }) == identity);                                    // empty axes
+    CHECK(loadWith([&] { return frame(arr({1, 0, 0, 0, 1, 0, 0, 0}), at, Json(1.0)); }) == identity);               // 8 numbers
+    CHECK(loadWith([&] { return frame(arr({1, 0, 0, 0, 1, 0, 0, 0, 1, 0}), at, Json(1.0)); }) == identity);         // 10 numbers
+    CHECK(loadWith([&] { return frame(arr({1, 0, 0, 0, 1, 0, 0, 0, -1}), at, Json(1.0)); }) == identity);           // reflection
+    CHECK(loadWith([&] { return frame(arr({2, 0, 0, 0, 2, 0, 0, 0, 2}), at, Json(1.0)); }) == identity);            // scaled axes
+    CHECK(loadWith([&] { return frame(arr({1, 1, 0, 0, 1, 0, 0, 0, 1}), at, Json(1.0)); }) == identity);            // sheared
+    CHECK(loadWith([&] { return frame(arr({1e30, 0, 0, 0, 1, 0, 0, 0, 1}), at, Json(1.0)); }) == identity);         // huge
+    CHECK(loadWith([&] { return frame(arr({0, 0, 0, 0, 0, 0, 0, 0, 0}), at, Json(1.0)); }) == identity);            // singular
+    CHECK(loadWith([&] { return frame(good, arr({1, 2}), Json(1.0)); }) == identity);                              // short origin
+    CHECK(loadWith([&] { return frame(good, arr({1, 2, 3, 4}), Json(1.0)); }) == identity);                        // long origin
+    CHECK(loadWith([&] { return frame(good, arr({1, 2, 1e30}), Json(1.0)); }) == identity);                        // huge origin
+    CHECK(loadWith([&] { Json o = arr({1, 2}); o.push("three"); return frame(good, o, Json(1.0)); }) == identity); // a string
+    CHECK(loadWith([&] { return frame(good, at, Json(0.0)); }) == identity);                                       // scale 0
+    CHECK(loadWith([&] { return frame(good, at, Json(-2.0)); }) == identity);                                      // negative scale
+    CHECK(loadWith([&] { return frame(good, at, Json(1e30)); }) == identity);                                      // huge scale
+    CHECK(loadWith([&] { return frame(good, at, Json("big")); }) == identity);                                     // not a number
+    CHECK(loadWith([&] { Json f = Json::object(); f.set("axes", good); f.set("origin", at); return f; }) == identity); // no scale
+    CHECK(loadWith([&] { return Json("frame"); }) == identity);                                                    // not an object
+    CHECK(loadWith([&] { return Json(1.0); }) == identity);
+    CHECK(loadWith([&] { return arr({1, 0, 0, 0, 1, 0, 0, 0, 1}); }) == identity);                                 // the old bare array
+    // A good value with a little noise is cleaned up to an exact rotation.
+    const PartFrame noisy = loadWith([&] { return frame(arr({0.9999, 0.0001, 0, -0.0001, 0.9999, 0, 0, 0, 1}), at, Json(1.0)); });
+    const glm::mat3 gram = glm::transpose(noisy.axes) * noisy.axes;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) CHECK(std::abs(gram[i][j] - (i == j ? 1.0f : 0.0f)) < 1e-6f);
+    CHECK(glm::determinant(noisy.axes) > 0.99999f);
 }

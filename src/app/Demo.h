@@ -35,12 +35,13 @@ class App;
 
 class Demo {
 public:
-    using TraceSample = std::array<float, 5>; // view_trace: yaw, pitch (degrees), target x y z (x100)
+    using TraceSample = std::array<float, 6>; // view_trace: yaw, pitch (degrees), target x y z (x100), distance (x10)
     explicit Demo(App& app) : app_(app) {}
 
     static std::vector<std::string> names();
     bool load(const std::string& name, std::string& error);
 
+    void reportIdConflicts(); // (Demo.cpp)
     void update(float dt);   // before the UI is built: plays the timeline
     void drawOverlay();      // inside the ImGui frame: captions and cursor
     bool finished() const { return step_ >= steps_.size(); }
@@ -126,7 +127,7 @@ private:
     double rememberedNumber(int line, const std::string& text, bool* found = nullptr);
     void testClick(int line, const std::string& label, int button, bool doubleClick);
     // phase: 0 press and release, 1 press only (key_down), 2 release only (key_up).
-    void testKey(int line, const std::string& combo, int phase = 0);
+    void testKey(int line, const std::string& combo, int phase = 0, int repeats = 1);
     void testKeyNow(SDL_Keycode key, SDL_Keymod mods);
     double query(const std::string& name, bool& known) const;
     // Modes and the monkey (UiTestModes.cpp): their steps, values and generated cases.
@@ -182,6 +183,7 @@ private:
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
+    std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
     std::vector<int> stepLines_;              // the script line each step came from
     std::vector<std::string> scriptLines_;    // the script's lines, for the report
     std::vector<double> lineSeconds_;         // real seconds spent on each line
@@ -189,6 +191,7 @@ private:
     // The longest real time between two frames since it was last read (UI tests: longest_frame_ms; reading resets it).
     std::chrono::steady_clock::time_point lastFrame_{};
     mutable double longestFrameMs_ = 0.0;
+    mutable std::vector<float> frameMs_;  // every frame's real ms since frame_spike was last read (UI tests: frame_spike)
     int stride_ = 1;
     ImVec2 mouse_{960, 540};
     bool buttonDown_ = false;
@@ -259,10 +262,11 @@ private:
     bool sdlPenMouse_ = true;
     bool huionStream_ = false;
     bool mouseSteps_ = true; // (mouse_steps off: motion events without xrel / yrel)
+    bool mouseLook_ = false; // (mouse_by: the mouse itself moves, in a Fly navigation flight too)
     bool lateRight_ = false, driverRightHeld_ = false; // (right_late)
     bool viewTrace_ = false;             // view_trace on: penMove notes the camera
     std::vector<TraceSample> viewTraceData_;
-    void checkViewTrace(int line, float ratio);
+    void checkViewTrace(int line, float ratio, bool zoomOnly);
     int kdeTick_ = 0;   // pen_stream kde_sparse: pen samples since the pointer last reported
     int kdeStall_ = 0;  // pen_stream kde_stalled: pointer moves still to be sent after a button went down
     int kdeStream_ = 0; // 1: tablet-protocol button and pointer click (pen_stream kde); 2: the pointer click only (kde_pointer); 3: kde_stalled; 4: kde_sparse   // pen_stream kde: the compositor maps the barrel buttons to a right / middle click and moves its own pointer with the pen (#216)

@@ -38,6 +38,9 @@ Polygon mode works on a plain mesh. When a Part can't enter it, the status line 
 | A Forge Sphere or Tube Part | **Make Mesh** or **Bake** it first: Polygon mode needs a mesh |
 | Over 2 million triangles | Quad Remesh it (**Tool > Remesh**) or Decimate it (**Tool > Geometry**) first |
 
+Polygon mode's operations and gizmo moves of a selection don't mirror yet, so the symmetry toggles (**X**, **Y**, **Z**, **R** and **Local**
+in the top bar) are greyed out while the mode is on; their tooltip says so. They keep their setting and work again when you leave.
+
 ## Selecting
 
 **Points**, **Edges** and **Faces** pick what a click selects. A quad is one face; a quad's diagonal is no edge.

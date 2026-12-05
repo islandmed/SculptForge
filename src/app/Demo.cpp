@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/App.h"
+#include "app/ItemNotes.h"
 #include "app/UiServe.h"
 #include "app/Ui.h"
 
@@ -69,7 +70,6 @@ ItemTable& items() {
 } // namespace
 
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData*) {
-    sf::ui::NoteItem(ctx, id, bb.Min, bb.Max); // the hover and focus rings (Ui.cpp)
     ImRect clip = bb;
     // My Panel and the shelves show one control of a section by drawing the section cropped to it (PanelMyPanel.cpp
     // drawPinnedControl, "##pinned.control." and "##pinned.measure." children): what the crop hides is not in the interface,
@@ -112,7 +112,6 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* label, ImGuiItemStatusFlags) {
-    sf::ui::NoteItemLabel(id, label);
     auto it = items().rects.find(id);
     if (!label || it == items().rects.end()) return;
     std::string text(label);
@@ -281,18 +280,38 @@ bool Demo::load(const std::string& name, std::string& error) {
     return true;
 }
 
+// A UI test fails on an ID that two items of one frame share (the popup ImGui shows a person who hovers one: tpqz.draw, 0.14.5).
+// SF_ID_CONFLICTS_LIST=1 (a developer's sweep): list every one in the log and go on.
+void Demo::reportIdConflicts() {
+    const std::vector<std::string> found = ui::TakeIdConflicts();
+    static const bool listOnly = std::getenv("SF_ID_CONFLICTS_LIST") != nullptr;
+    std::string names;
+    for (const std::string& f : found) {
+        if (!idConflictsSeen_.insert(f).second) continue;
+        std::fprintf(stderr, "id conflict: %s\n", f.c_str());
+        names += (names.empty() ? "" : ", ") + f;
+    }
+    if (!names.empty() && !listOnly)
+        fail(step_ < stepLines_.size() ? stepLines_[step_] : 0,
+             "two items share an ID (add ##suffix to one label, or PushID a scope): " + names);
+}
+
 void Demo::update(float dt) {
     clock_ += dt;
     if (ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab"); w && std::getenv("SF_DEMO_TRACE"))
         SDL_Log("t=%.2f step=%zu brushlab=(%.0f,%.0f) mouse=(%.0f,%.0f) down=%d", clock_, step_, w->Pos.x, w->Pos.y, mouse_.x,
                 mouse_.y, int(buttonDown_));
     stride_ = 1;
+    reportIdConflicts();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
     {
         const auto now = std::chrono::steady_clock::now();
-        if (lastFrame_.time_since_epoch().count() != 0)
-            longestFrameMs_ = std::max(longestFrameMs_, std::chrono::duration<double, std::milli>(now - lastFrame_).count());
+        if (lastFrame_.time_since_epoch().count() != 0) {
+            const double ms = std::chrono::duration<double, std::milli>(now - lastFrame_).count();
+            longestFrameMs_ = std::max(longestFrameMs_, ms);
+            if (frameMs_.size() < 100000) frameMs_.push_back(float(ms));
+        }
         // SF_UI_FRAME_LOG=1 (with SF_UI_PROFILE=1): one log line per frame, "uiframe LINE MS", for percentile tables.
         static const bool frameLog = std::getenv("SF_UI_FRAME_LOG") != nullptr;
         if (frameLog && lastFrame_.time_since_epoch().count() != 0)
@@ -336,8 +355,11 @@ void Demo::mouseMotion(float x, float y, SDL_MouseID which) {
     e.motion.which = which;
     e.motion.x = x;
     e.motion.y = y;
-    e.motion.xrel = mouseSteps_ || which == SDL_PEN_MOUSEID ? x - mouse_.x : 0.0f;
-    e.motion.yrel = mouseSteps_ || which == SDL_PEN_MOUSEID ? y - mouse_.y : 0.0f;
+    // (While flying the pointer is captured: only `mouse_by` is the mouse turning the view; the glides onto a button or a
+    // model that other steps make carry no steps, as a real flight's pointer can't be moved there.)
+    const bool steps = (mouseSteps_ && (!app_.flying() || mouseLook_)) || which == SDL_PEN_MOUSEID;
+    e.motion.xrel = steps ? x - mouse_.x : 0.0f;
+    e.motion.yrel = steps ? y - mouse_.y : 0.0f;
     e.motion.state = buttonDown_ ? SDL_BUTTON_LMASK : 0;
     mouse_ = ImVec2(x, y);
     app_.handleEvent(e);

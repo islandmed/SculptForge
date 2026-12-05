@@ -21,7 +21,7 @@
 bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml instead)
     "name": "SculptForge Bridge",
     "author": "SculptForge contributors",
-    "version": (1, 0, 0),
+    "version": (1, 2, 1),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > SculptForge, Object menu, File > Import / Export",
     "description": "Send meshes and Gaussian splats to SculptForge and back, updating the objects in place",
@@ -52,6 +52,9 @@ class _State:
     launched = 0.0       # when this session last started SculptForge (time.time())
     seen = -1            # revision last loaded (or present when the add-on started)
     message = ""         # last result, shown in the panel
+    carried = []         # (seam edges, UV maps, UV maps that could not be carried) carried over by the receive in progress
+    reset = []           # UV maps the receive in progress had to reset (rebuilt mesh, Carry seams and UV maps off)
+    notes = []           # what the send in progress could not carry (Multires levels)
 
 
 state = _State()
@@ -188,6 +191,103 @@ def write_attributes(me, g, loops, corner, face_poly, names):
         sets.data.foreach_set("value", values)
 
 
+def carry_source(me, active):
+    """What a rebuilt mesh can take over from `me` before its geometry goes: its seams and the UV maps other than
+    `active` (the one SculptForge sends; "" when it sends none, then every map is carried). Per map, the pieces of
+    the surface its UVs cut it into (the islands), so a new face can look up its own island only. None when there is
+    nothing to carry."""
+    others = [layer.name for layer in me.uv_layers if layer.name != active]
+    ne, nl, nf, nv = len(me.edges), len(me.loops), len(me.polygons), len(me.vertices)
+    seam = np.zeros(ne, dtype=bool)
+    if ne:
+        try:
+            me.edges.foreach_get("use_seam", seam)
+        except (TypeError, RuntimeError):
+            seam = np.fromiter((e.use_seam for e in me.edges), dtype=bool, count=ne)
+    if not others and not seam.any():
+        return None
+    src = {"co": _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64), "layers": {}, "labels": {}, "seam_labels": None, "seam_near": None,
+           "active": me.uv_layers.active.name if me.uv_layers.active else "",
+           "render": next((layer.name for layer in me.uv_layers if layer.active_render), "")}
+    if not len(me.loops):
+        return src
+    starts = _get(me.polygons, "loop_start", nf, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)  # (loop_total is gone in newer Blenders)
+    me.calc_loop_triangles()
+    nt = len(me.loop_triangles)
+    src["tri_verts"] = _get(me.loop_triangles, "vertices", nt, np.int32, 3)
+    src["tri_loops"] = _get(me.loop_triangles, "loops", nt, np.int32, 3)
+    src["tri_poly"] = _get(me.loop_triangles, "polygon_index", nt, np.int32)
+    src["layers"] = {name: _get(me.uv_layers[name].data, "uv", nl, np.float32, 2) for name in others}
+    src["labels"], src["seam_labels"], src["seam_near"] = exchange.carry_pieces(
+        starts, totals, _get(me.loops, "vertex_index", nl, np.int32), _get(me.loops, "edge_index", nl, np.int32), seam, src["layers"])
+    return src
+
+
+def _nearest_in(src):
+    """`exchange.carry_maps`' nearest(tris, points): the closest of the old triangles `tris` to each point."""
+    from mathutils import bvhtree
+    old, tri_verts = src["co"], src["tri_verts"]
+
+    def nearest(tris, points):
+        tris = np.arange(len(tri_verts)) if tris is None else tris
+        used, compact = np.unique(tri_verts[tris], return_inverse=True)
+        tree = bvhtree.BVHTree.FromPolygons(old[used].tolist(), compact.reshape(-1, 3).tolist())
+        hit = np.zeros((len(points), 3))
+        index = np.zeros(len(points), dtype=np.int64)
+        for i, q in enumerate(points.tolist()):
+            location, _normal, found, _dist = tree.find_nearest(q)
+            if found is None:  # (never for a mesh with triangles)
+                location, found = q, 0
+            hit[i] = location
+            index[i] = found
+        return tris[index], hit
+
+    return nearest
+
+
+def carry_over(me, src, active, sent=False):
+    """Puts the seams and UV maps of `carry_source` on the rebuilt `me` (see exchange.carry_maps); `active` is the
+    UV map to leave active, `sent` that SculptForge sent its UVs (they are in `me` already). Returns (number of
+    seam edges, number of UV maps, names of the UV maps that could not be carried)."""
+    nv, nl, nf, ne = len(me.vertices), len(me.loops), len(me.polygons), len(me.edges)
+    co = _get(me.vertices, "co", nv, np.float32, 3).astype(np.float64)
+    seams, maps, dropped = 0, 0, []
+    if not nl or "tri_verts" not in src or not len(src["tri_verts"]):
+        return seams, maps, list(src["layers"])
+    starts = _get(me.polygons, "loop_start", nf, np.int32)
+    totals = np.diff(np.append(starts, nl)).astype(np.int32)
+    loop_vert = _get(me.loops, "vertex_index", nl, np.int32)
+    loop_edge = _get(me.loops, "edge_index", nl, np.int32)
+    layer = me.uv_layers.get(active) if sent else None
+    sent_uv = _get(layer.data, "uv", nl, np.float32, 2) if layer is not None else None
+    got, seam = exchange.carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, _nearest_in(src))
+    for name, uv in got.items():
+        layer = me.uv_layers.get(name)
+        if layer is None:
+            try:
+                layer = me.uv_layers.new(name=name)
+            except RuntimeError:  # (more UV maps than Blender allows)
+                dropped.append(name)
+                continue
+        layer.data.foreach_set("uv", uv.ravel())
+        maps += 1
+    for name in (active, src.get("active", "")):  # (by name: adding a layer moves the others)
+        if name and me.uv_layers.get(name) is not None:
+            me.uv_layers.active = me.uv_layers[name]
+            break
+    if src.get("render") and me.uv_layers.get(src["render"]) is not None:
+        me.uv_layers[src["render"]].active_render = True
+    if seam is not None:
+        try:
+            me.edges.foreach_set("use_seam", seam)
+        except (TypeError, RuntimeError):
+            for i in np.flatnonzero(seam).tolist():
+                me.edges[i].use_seam = True
+        seams = int(seam.sum())
+    return seams, maps, dropped
+
+
 def update_object(obj, g):
     """Puts a received mesh (world space) into an existing object, keeping its transform, materials and
     modifiers. Returns "updated" (same topology: positions and attributes only) or "rebuilt"."""
@@ -212,9 +312,18 @@ def update_object(obj, g):
             g.faces, g.uvs = exchange.reverse_faces(g.faces, g.uvs)
         if me.shape_keys is not None:
             obj.shape_key_clear()
+        p = prefs()
+        sends_uv = g.uvs is not None
+        keep = names["uv"] if sends_uv else ""  # (SculptForge's map is written below; with none sent, every map is carried)
+        carry = carry_source(me, keep) if p is not None and p.carry_uv_seams else None
+        lost = [layer.name for layer in me.uv_layers if layer.name != keep] if carry is None else []
         loops = set_geometry(me, positions, g.faces)
         corner = np.tile(np.arange(4), (len(g.faces), 1))
         write_attributes(me, g, loops, corner, np.arange(len(g.faces)), names)
+        if carry is not None:
+            state.carried.append(carry_over(me, carry, names["uv"], sends_uv))
+        elif lost:
+            state.reset.extend(lost)
         result = "rebuilt"
     me.update()
     return result
@@ -244,6 +353,165 @@ def apply_shapes(obj, path):
         key.value = max(key.slider_min, min(key.slider_max, weight))
     me.update()
     return len(shapes)
+
+
+# --------------------------------------------------------------------------------------------------
+# Divide levels <-> the Multires modifier (exchange.multires_pairing explains the pairing). Blender keeps one
+# displacement field at the top level (the lower levels it shows are samples of it), so the top level is what is
+# carried exactly, and the modifier gets as many levels as SculptForge's Divide made.
+# --------------------------------------------------------------------------------------------------
+
+
+def multires_modifier(obj):
+    """The object's first Multires modifier with levels, or None."""
+    return next((m for m in obj.modifiers if m.type == "MULTIRES" and m.total_levels > 0 and m.show_viewport), None)
+
+
+def _vertex_nearest(a, b):
+    """exchange.nearest_vertices with a KD tree."""
+    from mathutils import kdtree
+    tree = kdtree.KDTree(len(b))
+    for i, q in enumerate(np.asarray(b).tolist()):
+        tree.insert(q, i)
+    tree.balance()
+    index = np.empty(len(a), dtype=np.int64)
+    dist = np.empty(len(a))
+    for i, q in enumerate(np.asarray(a).tolist()):
+        _co, index[i], dist[i] = tree.find(q)
+    return index, dist
+
+
+@contextlib.contextmanager
+def _active(context, *objects):
+    """The first of `objects` active, all selected, for operators that work on the active object."""
+    with context.temp_override(object=objects[0], active_object=objects[0], selected_objects=list(objects),
+                               selected_editable_objects=list(objects)):
+        yield
+
+
+@contextlib.contextmanager
+def _scratch_object(context, data, name=".sculptforge_multires"):
+    """A temporary object in the scene (the dependency graph only evaluates what the scene holds), removed again
+    with its mesh."""
+    tmp = bpy.data.objects.new(name, data)
+    context.scene.collection.objects.link(tmp)
+    try:
+        yield tmp
+    finally:
+        bpy.data.objects.remove(tmp)
+        if data.users == 0:
+            bpy.data.meshes.remove(data)
+
+
+@contextlib.contextmanager
+def _multires_clone(context, obj, mod):
+    """A copy of `obj` (mesh copied: its displacement comes along) with the modifier `mod` as its only modifier, in
+    the scene, removed again."""
+    clone = obj.copy()
+    clone.data = obj.data.copy()
+    data = clone.data
+    for m in list(clone.modifiers):
+        if m.name != mod.name:
+            clone.modifiers.remove(m)
+    context.scene.collection.objects.link(clone)
+    try:
+        yield clone
+    finally:
+        bpy.data.objects.remove(clone)
+        if data.users == 0:
+            bpy.data.meshes.remove(data)
+
+
+def _evaluated_mesh_arrays(context, obj):
+    """(positions, faces) of `obj` evaluated with its modifiers, object space."""
+    context.view_layer.update()
+    evaluated = obj.evaluated_get(context.evaluated_depsgraph_get())
+    me = evaluated.to_mesh()
+    try:
+        if len(me.polygons) and int(_get(me.polygons, "loop_total", len(me.polygons), np.int32).max()) > 4:
+            raise ValueError("the levels have n-gons")
+        return _get(me.vertices, "co", len(me.vertices), np.float64, 3), mesh_topology(me)[2]
+    finally:
+        evaluated.to_mesh_clear()
+
+
+def multires_arrays(context, obj, mod):
+    """(top, pure) for sending: the object's Multires modifier evaluated at its top level, and the object's base
+    subdivided the same number of levels without displacement; each (positions, faces) in object space."""
+    n = mod.total_levels
+    with _multires_clone(context, obj, mod) as clone:
+        clone.modifiers[mod.name].levels = n
+        top = _evaluated_mesh_arrays(context, clone)
+    # The same mesh without displacement (its edges and faces in the same order, so Blender numbers the subdivided
+    # vertices the same way as in `top`): the levels above the base deleted, then subdivided again.
+    with _multires_clone(context, obj, mod) as clone:
+        clone_mod = clone.modifiers[mod.name]
+        clone_mod.levels = 0
+        with _active(context, clone):
+            bpy.ops.object.multires_higher_levels_delete(modifier=clone_mod.name)
+            for _ in range(n):
+                bpy.ops.object.multires_subdivide(modifier=clone_mod.name, mode="CATMULL_CLARK")
+        clone_mod.levels = n
+        return top, _evaluated_mesh_arrays(context, clone)
+
+
+_MULTIRES_SETTINGS = ("name", "quality", "uv_smooth", "boundary_smooth", "use_creases", "use_custom_normals",
+                      "show_only_control_edges", "show_render", "show_in_editmode")
+
+
+def apply_multires(context, obj, info, folder):
+    """Rebuilds `obj`'s Multires modifier from SculptForge's Divide levels (the manifest entry's "multires"): the
+    modifier gets `levels` levels and the top level's shape. Returns the number of levels; ValueError (saying why)
+    leaves the object without a Multires modifier."""
+    n = int(info.get("levels", 0))
+    if n < 1 or n > 16:
+        raise ValueError("no usable levels")
+    if exchange.multires_too_big(len(obj.data.polygons), n):
+        raise ValueError("%d levels of %d faces is more than %d million faces" % (
+            n, len(obj.data.polygons), exchange.MULTIRES_MAX_FACES // 1000000))
+    for name in (info.get("top"), info.get("pure")):
+        if not exchange.plain_file_name(name):
+            raise ValueError("a bad file name %r" % (name,))
+    top = exchange.read_bridge(os.path.join(folder, info["top"]))
+    pure = exchange.read_bridge(os.path.join(folder, info["pure"]))
+    to_local = np.linalg.inv(np.array(obj.matrix_world, dtype=np.float64))
+    top_co = exchange.transform_points(to_local, top.positions)
+    pure_co = exchange.transform_points(to_local, pure.positions)
+    old = next((m for m in obj.modifiers if m.type == "MULTIRES"), None)
+    index = None if old is None else list(obj.modifiers).index(old)
+    settings = {} if old is None else {k: getattr(old, k) for k in _MULTIRES_SETTINGS if hasattr(old, k)}
+    for m in [m for m in obj.modifiers if m.type == "MULTIRES"]:
+        obj.modifiers.remove(m)
+    mod = obj.modifiers.new(settings.get("name", "Multires"), "MULTIRES")
+    for k, v in settings.items():
+        try:
+            setattr(mod, k, v)
+        except (AttributeError, TypeError, ValueError):
+            pass  # (read-only here, or a value this Blender doesn't know)
+    try:
+        with _active(context, obj):
+            for _ in range(n):
+                bpy.ops.object.multires_subdivide(modifier=mod.name, mode="CATMULL_CLARK")
+        mod.levels = mod.sculpt_levels = mod.render_levels = n
+        # Blender's own numbering of the top level (the object evaluated with its Multires modifier alone).
+        with _multires_clone(context, obj, mod) as clone:
+            blender_pure, blender_faces = _evaluated_mesh_arrays(context, clone)
+            pair = exchange.multires_pairing(pure_co, pure.faces, blender_pure, blender_faces, _vertex_nearest)
+            shape = bpy.data.meshes.new_from_object(clone.evaluated_get(context.evaluated_depsgraph_get()))
+        shape.vertices.foreach_set("co", np.ascontiguousarray(exchange.multires_target(top_co, pair), dtype=np.float32).ravel())
+        shape.update()
+        with _scratch_object(context, shape) as goal, _active(context, obj, goal):
+            result = bpy.ops.object.multires_reshape(modifier=mod.name)
+        if "FINISHED" not in result:
+            raise ValueError("Blender would not reshape the Multires modifier")
+    except (ValueError, RuntimeError):
+        obj.modifiers.remove(mod)
+        raise
+    mod.levels = mod.sculpt_levels = mod.render_levels = n
+    if index is not None and index < len(obj.modifiers) - 1:
+        with _active(context, obj):
+            bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=index)
+    return n
 
 
 def new_object(context, name, g):
@@ -503,6 +771,20 @@ def _write_objects(context, objects, folder, prefix, apply):
         file = "%s%03d%s" % (prefix, k, exchange.EXT)
         exchange.write_bridge(os.path.join(folder, file), obj.name, **arrays)
         entry = {"name": obj.name, "file": file, "matrix_world": [list(row) for row in obj.matrix_world]}
+        mod = None if apply or obj.data.shape_keys is not None else multires_modifier(obj)
+        if mod is not None:
+            # Divide levels: the base is the object above; the top level and its smooth twin ride along.
+            try:
+                top, pure = multires_arrays(context, obj, mod)
+                stem = "%s%03d" % (prefix, k)
+                for tag, (co, faces) in (("top", top), ("pure", pure)):
+                    if mirrored:
+                        faces = exchange.reverse_faces(faces)[0]
+                    exchange.write_bridge(os.path.join(folder, "%s.%s%s" % (stem, tag, exchange.EXT)), obj.name, co, faces)
+                entry["multires"] = {"levels": mod.total_levels, "top": "%s.top%s" % (stem, exchange.EXT),
+                                     "pure": "%s.pure%s" % (stem, exchange.EXT)}
+            except (ValueError, RuntimeError) as e:
+                state.notes.append("%s: Multires levels not sent (%s)" % (obj.name, e))
         # Shape keys travel as sculpt layers (with modifiers applied the mesh is another one: its keys are baked in).
         shapes = [] if apply else shape_key_offsets(obj.data)
         if shapes:
@@ -527,6 +809,7 @@ def send(context):
     first = not os.path.isdir(folder)
     os.makedirs(folder, exist_ok=True)
     prefix = exchange.next_file_prefix(folder)
+    state.notes = []
     try:
         with _object_mode(context, objects):
             entries = _write_objects(context, objects, folder, prefix, apply)
@@ -541,6 +824,11 @@ def send(context):
     exchange.write_manifest(folder, entries, bpy.app.version_string, splat_entries)
     state.sent = True
     count = "%d object%s" % (len(entries), "" if len(entries) == 1 else "s")
+    levels = sum(1 for e in entries if "multires" in e)
+    if levels:
+        count += " (%d with Divide levels as Multires)" % levels
+    if state.notes:
+        count += "; " + "; ".join(state.notes)
     if splat_entries:
         count = ("%s and " % count if entries else "") + "the Gaussian splats \"%s\"" % splat_entries[0]["name"]
         if len(splat_objects) > 1:
@@ -562,6 +850,16 @@ def send(context):
     return "INFO", "Sent %s; starting SculptForge" % count
 
 
+def _receive_multires(context, obj, info, folder, notes):
+    """apply_multires, with what went wrong in `notes`. Returns 1 when the modifier was rebuilt."""
+    try:
+        apply_multires(context, obj, info, folder)
+        return 1
+    except (ValueError, RuntimeError, OSError, KeyError) as e:
+        notes.append("%s: Divide levels not rebuilt as Multires (%s)" % (obj.name, e))
+        return 0
+
+
 def receive(context):
     """Loads what SculptForge sent into the scene. Returns (level, message)."""
     root = exchange_root()
@@ -579,7 +877,7 @@ def receive(context):
     for entry in entries:
         try:
             meshes.append((entry.get("name") or "Object", exchange.read_bridge(os.path.join(folder, entry["file"])),
-                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None))
+                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires")))
         except (OSError, ValueError) as e:
             return "ERROR", "Cannot read %s from SculptForge: %s" % (entry.get("name", "?"), e)
 
@@ -599,22 +897,30 @@ def receive(context):
                 return "ERROR", "SculptForge sent Gaussian splats. %s (this is Blender %s)" % (NEEDS_53, bpy.app.version_string)
             skipped = "; the splats were skipped: %s" % e
     counts = {"updated": 0, "rebuilt": 0, "new": 0}
+    state.carried = []
+    state.reset = []
     disabled = 0
     keys = 0
+    levels = 0
+    levels_note = []
     previous = context.mode
     try:
-        with _object_mode(context, [target(n) for n, _, _ in meshes]):  # back to the previous mode afterwards
-            for name, g, shapes in meshes:
+        with _object_mode(context, [target(n) for n, _, _, _ in meshes]):  # back to the previous mode afterwards
+            for name, g, shapes, multires in meshes:
                 obj = target(name)
                 if obj is None:
                     obj = new_object(context, name, g)
                     counts["new"] += 1
                     if shapes:
                         keys += apply_shapes(obj, shapes)
+                    if multires:
+                        levels += _receive_multires(context, obj, multires, folder, levels_note)
                     continue
                 counts[update_object(obj, g)] += 1
                 if shapes:
                     keys += apply_shapes(obj, shapes)
+                if multires:
+                    levels += _receive_multires(context, obj, multires, folder, levels_note)
                 applied = obj.get(APPLIED_KEY)
                 if applied is not None:  # those modifiers are in the mesh now
                     for m in obj.modifiers:
@@ -641,6 +947,20 @@ def receive(context):
         message += "; turned off %d modifier%s applied when sending" % (disabled, "" if disabled == 1 else "s")
     if keys:
         message += "; %d shape key%s" % (keys, "" if keys == 1 else "s")
+    if levels:
+        message += "; Multires rebuilt on %d object%s" % (levels, "" if levels == 1 else "s")
+    if levels_note:
+        message += "; " + "; ".join(levels_note)
+    if state.carried:
+        message += "; carried %d seam edge%s and %d UV map%s over to the new faces" % (
+            sum(c[0] for c in state.carried), "" if sum(c[0] for c in state.carried) == 1 else "s",
+            sum(c[1] for c in state.carried), "" if sum(c[1] for c in state.carried) == 1 else "s")
+        dropped = [name for c in state.carried for name in c[2]]
+        if dropped:
+            message += "; could not carry the UV map%s %s (Blender's limit on UV maps)" % ("" if len(dropped) == 1 else "s", ", ".join(dropped))
+    if state.reset:
+        message += "; the new faces start without the UV map%s %s (turn on Carry seams and UV maps to keep them)" % (
+            "" if len(state.reset) == 1 else "s", ", ".join(state.reset))
     return "INFO", message
 
 
@@ -819,6 +1139,7 @@ class SCULPTFORGE_PT_panel(bpy.types.Panel):
         if p is not None:
             layout.prop(p, "modifiers", text="Modifiers")
             layout.prop(p, "auto_receive")
+            layout.prop(p, "carry_uv_seams", text="Carry seams and UV maps")
         running = exchange.sculptforge_running(exchange_root(p))
         layout.label(text="SculptForge is running" if running else "SculptForge is not running",
                      icon="CHECKMARK" if running else "INFO")
@@ -862,6 +1183,13 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
         name="Receive automatically",
         description="After a send, load what SculptForge sends back as soon as it arrives (checked once a second)",
         default=True)
+    carry_uv_seams: BoolProperty(
+        name="Carry seams and UV maps over a remesh",
+        description="When SculptForge changes an object's topology (a remesh, Add Level, Subdivide...), copy its seams "
+                    "and its other UV maps onto the new faces from the closest point of the old surface, instead of "
+                    "resetting them. Transferred UVs can stretch, or split across new edges, and a seam follows the "
+                    "new edges only roughly; it adds about 5 s per million face corners to the receive. Off: they are reset",
+        default=False)
     classic_keys: BoolProperty(
         name="Classic sculpting keys in Sculpt Mode",
         description="S / U / O for Size / Intensity / Falloff, B for the brush list, Space for the quick "
@@ -879,6 +1207,7 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
         layout.label(text="Exchange folder: " + exchange_root(self))
         layout.prop(self, "modifiers")
         layout.prop(self, "auto_receive")
+        layout.prop(self, "carry_uv_seams")
         layout.prop(self, "classic_keys")
         if self.classic_keys:
             box = layout.box()

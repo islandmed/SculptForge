@@ -233,11 +233,53 @@ are saved with the preferences and the project (custom brushes can turn them on 
 |---|---|
 | **Connected only** | The brush only moves the surface joined to the point under the cursor, within the brush size. Inflate a finger and the next finger stays as it is; Move one leg and the other doesn't follow, however close they are. |
 | **Contact facing** | The surface under the cursor decides what moves. The falloff is measured along the surface, so what the brush only reaches round a fold stays put: brush along the edge of a narrow slot and the opposite wall stays where it is, while the rim under the cursor follows smoothly. Surface turned away from the one under the cursor fades as well: **Facing angle** (180 at first) keeps full strength up to half of it and none past it, so at 180 only surface turned back toward the cursor's (the back of a thin part) fades; lower it to also keep walls and floors at right angles. Smooth forms move exactly as without it, and so do shallow folds that face the way the surface under the cursor does, such as the lids round an eye or the lips: Clay over an eye still smooths over it, with no seam. The cut is for folds deeper than about the brush size, and for surface turned across or against the cursor's. On Micro levels the surface distance is measured on the base mesh, so a slot carved into the micro detail only, shallower than the brush, still needs a lower Facing angle. Move and Grab still reach everything. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
-| **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
+| **Visible surface only** | The brush moves only the surface you can see. What the model covers along the view stays put: stroke across an eye or the mouth and the inside of the opening, behind the lid or the lips, is left as it is. **Front faces only** can't do this, because the inside of an eye socket faces you too. Off at first, so brushes reach everything inside the brush as before. It works with the sculpt brushes, Brush Lab recipes, Move and Grab, and with Symmetry (the mirrored stroke sees from the mirrored side); Micro levels, VDM stamps and paint don't use it yet. The Mask brush takes it too: a mask stroke from the top view leaves what the model covers. Each dab only moves surface you can see at that moment: what a stroke uncovers as it goes (a lid pushed aside), the dabs after it can reach. It costs more on dense meshes with a big brush. It looks along the view, so it is for the model in front of you, not for other Parts. In the Classic layout this row shows with **Edit > Preferences > Interface > Show newer menu rows**. |
+| **View falloff** | The falloff is measured on screen, across the view, as a cylinder along the view: Move and the grab brushes reach everything inside the brush circle, through the model and out the back. Add **Front faces only** to keep Move to the near side of one piece (a head's back is connected to its front), or **Connected only** to keep it to the piece under the cursor when the model is in separate pieces. The brushes that pull to a plane (Clay, Clay Block, Flatten, Trim) take the plane of the surface under the cursor and reach as deep behind it as the brush is wide: through an ear or a horn, not out the back of a head. The brushes that build or cut along the surface (Standard, Inflate, Crease, Pinch, Sharp Crease, Layer, Nudge) stop about 1.5 to 3 brush radii behind the surface under the cursor, so the far side of the model stays as it is. With **Back faces** ticked, the Mask brush and the sculpt brushes also skip what the model covers along the view (the chest under the chin, seen from the top), as **Visible surface only** does; without it they reach through. | **Tendril** leaves what lies more than about 1.5 radii behind the tip alone, so a pull does not drag front and back together.
 
 Kelvinlet brushes keep their own elastic falloff, and the Gizmo's falloff eases in from the mask's edge rather
 than from a brush centre, so these options don't apply to them. On a 10-million-vertex Part a dab that moves half
 a million vertices takes about 10 ms, and about 16 ms with Connected only.
+
+### Auto-masking
+
+**Sculpt > Brush > Auto-masking** holds back part of the surface for the brush you are using, dab by dab, without
+painting a mask. Each brush keeps its own (as its size and alpha), so Clay can keep to cavities while Move ignores
+them; **Save Brush Settings** keeps them for the next start. Tick a kind to turn it on:
+
+| Kind | What the brush moves |
+|---|---|
+| **Back faces** | Only surface that faces you: the far side of a thin part or the inside of a shell stays put. |
+| **Cavity** | Only the cavities: creases, folds, pits. **Invert** turns it round: only ridges and peaks, for wear on edges. |
+| **Face group** | Only the face group where the stroke begins: one panel of a garment, one armour plate, even when the stroke runs over its border. |
+| **Connected surface** | Only the surface joined to the point under the cursor within the brush: the next finger or a separate piece inside the brush stays put. |
+| **View angle** | Full strength where the surface faces you, fading out as it turns away, none from **Limit angle** on. |
+
+Each kind that is on has a **Strength** (100 holds back everything it masks, 50 half of it) and a **Curve**:
+above 1 only what the kind fully lets through moves much (Face group's border holds still, Cavity keeps to the
+deepest), below 1 what it partly lets through moves more. Kinds combine: Back faces and Cavity together work the
+cavities you can see. A painted mask still applies on top. Back faces, View angle and Cavity read the surface as the
+stroke first reaches it, so what the stroke itself builds or carves doesn't change what it lets through until the next
+stroke; Cavity's reading is softened over a couple of edges around each vertex, so a stroke over sharp creases stays smooth.
+
+Auto-masking works with the sculpt brushes, custom brushes, Move and the Mask brush: with **View angle** on, a mask stroke from the top view stays on what faces you instead of wrapping onto the steep sides of a head. It does not apply on Micro levels, to the
+VDM stamp, the Kelvinlet brushes or Paint yet. With a kind on, a stroke takes the exact path a masked stroke takes,
+so a very big brush can be a little slower. Cavity with **Invert** raises the ridges beside creases and so deepens them: on a light mesh the crease walls show their
+triangles as a fine sawtooth. Divide the Part once or twice first for clean edges.
+
+### Accumulate
+
+**Sculpt > Brush > Accumulate** is each brush's own switch for what a stroke does where it crosses itself or turns
+back. On, the default and how every brush has always worked, the stroke piles up: go over a spot twice and it is raised
+(or cut) about twice as much. Off, a point moves within one stroke at most as far as the strongest single dab moves
+it, so a loop, a crossing or a pass back over the same spot leaves what one dab would. Even a single
+pass is shallower, since its own dabs overlap, so raise **Intensity** to make up for it. Lift the pen and the next
+stroke starts over, so a second stroke still builds on the first.
+
+It is there for the brushes that build on the surface: **Draw**, **Clay**, **Inflate**, **Crease**, **Pinch** and
+**Sharp Crease**. The others have no such switch (the grab brushes follow the stroke, **Smooth** settles
+by itself, **Layer** already stops at one height, **Clay Block** builds its flat slab whole), and neither do custom brushes. The setting belongs to the brush: it
+is remembered per brush and **Save Brush Settings** keeps it. With dynamic topology or on a micro level the brush
+accumulates as before.
 
 ## Modifier keys while sculpting
 
@@ -246,7 +288,7 @@ a million vertices takes about 10 ms, and about 16 ms with Connected only.
 | <kbd>Alt</kbd> | Inverts the brush for this stroke (see the table of brushes). For Move, Tendril, Elastic Tendril and KelvinGrab, which have nothing to invert, it moves the surface along the normal instead (below). |
 | <kbd>Shift</kbd> (before the stroke) | Smooths with the Smooth brush, whatever brush is active, at Smooth's own Intensity (or uses your [Shift brush](#shift-and-ctrl-brushes)). With the Paint brush active, <kbd>Shift</kbd> still smooths the shape. |
 | <kbd>Shift</kbd> (after the stroke started) | Draws a straight line from where you pressed <kbd>Shift</kbd>, snapped to 45 degree steps on screen. Let go of <kbd>Shift</kbd> to carry on freehand. |
-| <kbd>Ctrl</kbd> | Paints a mask instead of sculpting; <kbd>Ctrl</kbd>+<kbd>Alt</kbd> erases it. A <kbd>Ctrl</kbd>+click without dragging blurs the mask (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click sharpens it). See [Masking](masking.md). With a [Ctrl brush](#shift-and-ctrl-brushes) set, <kbd>Ctrl</kbd> on the model sculpts with it instead. |
+| <kbd>Ctrl</kbd> | Paints a mask instead of sculpting; <kbd>Ctrl</kbd>+<kbd>Alt</kbd> erases it. A <kbd>Ctrl</kbd>+click without dragging blurs the mask (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+click sharpens it). The stroke masks only the side facing you (**Tool > Masking > Front faces only**, on by default). See [Masking](masking.md). With a [Ctrl brush](#shift-and-ctrl-brushes) set, <kbd>Ctrl</kbd> on the model sculpts with it instead. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> | Visibility gestures: isolate, hide and show face groups. See [Face Groups and visibility](face-groups.md). |
 
 ### Shift and Ctrl brushes
@@ -282,12 +324,20 @@ make it **Always** (no key needed, handy with a pen) or **Never**.
 ## The Quick Menu
 
 Press <kbd>Space</kbd> for the Quick Menu under the cursor: the Brush, Stroke, Alpha and Material tiles,
-Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint, Rgb and X symmetry, and (in the Classic
+Size, Falloff, Intensity and Colour intensity, Add / Sub, Sculpt / Paint and Rgb, and (in the Classic
 and the SculptForge layout alike) a last row with **Quick Remesh**, **Quad Remesh** and **Remove Hidden**, so a remesh
 mid-sculpt is one right click away (see [Quick Remesh](geometry.md#quick-remesh)). The **Quick Remesh** button works even
 where the Quick Remesh keys are off (the Classic default). Hold
 <kbd>Space</kbd> and let go to close it again (it stays while the pointer is on it), or tap <kbd>Space</kbd> to
 keep it open until you click elsewhere or press <kbd>Esc</kbd>. Clicking a tile opens its picker.
+
+Under the tiles a row of three view switches: **X-Ray** (see through the other Parts to the active one, as in
+[Parts](parts.md)), **Cursor** (the brush ring lies on the model under the pointer, turned to the surface; off, it is a
+flat circle on the screen: the same as **Edit > Preferences > Cursor > Cursor follows surface**) and **PBR** (the PBR view, as
+**Render > Materials > Viewport Shading**; off is the Lit Sphere shading). A lit button is on; click it again to switch off.
+The **See-through** slider under them is X-Ray's amount, the same one as in [Parts](parts.md); it is grey while X-Ray is off.
+Below it the symmetry switches **X**, **Y**, **Z** and **R** (radial): the same switches as the toolbar's, so turning
+X symmetry off for a stroke is one right click and one click, and the keys shown in their tooltips are the same.
 
 A right click on the canvas opens it too: press the right button and let go without moving, beside
 the model or on it, and the Quick Menu stays open at the cursor. A right drag still turns the view (and pans or
@@ -398,6 +448,41 @@ a new stack, **Apply Selected** keeps only the selected step, and **Reset** take
 The mask holds what it covers and hidden faces stay. For scripts and the AI: `deform_stack ops="bend 45 y soft; twist
 90 y; taper -30 y"`, or one step at a time with `deform_bend amount=45 axes=y soft=true direction=90`.
 
+### Noise
+
+**Tool > Reshape > Noise > Make Noise** opens the **Noise** window: noise over the whole active Part, set while you
+watch it on the model. Nothing changes until **Apply**: the preview is not an undo step and is never saved or exported.
+
+| Type | What it makes |
+|---|---|
+| **Bumps** | Soft rolling bumps. |
+| **Ridges** | Sharp creases between soft hollows: wrinkles, veins, cracked earth. |
+| **Cells** | Rounded cells: pebbles, scales, hammered metal (a negative **Strength** turns them into dents). |
+| **Alpha** | An alpha tiled over the surface from three sides, so no side stretches: a built-in pattern, or **The brush's alpha** (load an image as the brush's alpha to use your own). |
+
+**Scale** is how many features fit across the Part (higher is finer), **Strength** the largest offset in percent of
+the Part's size (below 0 bumps become dents), and **Detail** adds layers of finer noise on top. **Seed** picks
+another pattern with the same settings, and **Symmetric** makes both sides of X = 0 the same.
+
+The **Curve** shapes the noise: its value (left to right) becomes the height (bottom to top), and the middle line is
+no change. Flatten the top for plateaus, or the bottom to keep only the pits. Drag a point, double-click to add one
+(up to 5), right-click a point to remove it; **Straight** sets it back.
+
+**Mask Magnify** says what the mask does: at 0 masked areas stay as they are (as with brushes), at 1 the mask is
+ignored, above 1 the noise is that many times stronger where it is masked, so you can paint where the noise goes
+deeper. **Mask by noise** masks the Part by the noise (high is masked, added to the mask it has) and **Unmask by
+noise** takes mask away where the noise is high: mask by **Cells**, for example, then sculpt between the cells.
+
+**Apply** adds the noise as one undo step. On a Part with a micro level the noise goes onto the micro level, at full
+micro resolution, and **Mask by noise** sets the micro level's own mask. The preview follows each change as you drag
+while it is quick, and when you let go of the slider on heavy Parts; on very dense Parts (over 8 million vertices, or
+a streamed micro level) there is no preview: Apply, then undo to compare.
+
+**Presets** has starting points (**Fine Pores**, **Wrinkles**, **Rough Stone**, **Pebbles**, **Hammered**) and the
+presets you saved: type a name and **Save preset**, and it is kept in the Library's **Noise** folder as a `.sfnoise`
+file. For scripts and the AI: `noise_apply type=ridges scale=60 strength=0.25 detail=3`, and `mask_by_noise` with the
+same settings (`unmask=true` to unmask); `curve="0,0;0.5,0.8;1,1"` sets the curve.
+
 ## Strokes
 
 The stroke type decides how cursor movement becomes brush dabs. Choose it from the **Stroke** tile on the left
@@ -440,7 +525,7 @@ the **Stroke** tile on the left shelf. The top row holds the stroke types, then 
 |---|---|---|
 | **Add** / **Sub** | Brushes add to or subtract from the surface (the same switch as Add / Sub on the top shelf). | <kbd>Alt</kbd> (<kbd>Ctrl</kbd> in the Blender and Maya styles) |
 | **Smooth** | Strokes smooth. | <kbd>Shift</kbd> |
-| **Mask** | Strokes paint the mask (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
+| **Mask** | Strokes paint the mask on the side facing you (<kbd>Alt</kbd> or <kbd>Ctrl</kbd> unmasks). | <kbd>Ctrl</kbd> (<kbd>Alt</kbd> in the Blender style, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> in Maya) |
 | **Select** | Strokes draw the selection (hide) shape. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> |
 
 The keys are the ones your input style (**Edit > Preferences > Input > Style**) uses; each tile's corner shows them.
@@ -448,7 +533,7 @@ The keys are the ones your input style (**Edit > Preferences > Input > Style**) 
 **Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask** and **Circle Mask** turn Mask on with that
 shape, **Cut Line**, **Cut Lasso**, **Cut Rect**, **Cut Circle** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
 then masks or cuts with it, no keys held (with a mask shape, <kbd>Ctrl</kbd>+drag unmasks; **Tool > Cut** still sets
-Away, In, Add or Clip).
+Away, In, Add, Clip or Split).
 
 The label next to the brush cursor names the shape. Pick it again to go back to sculpting.
 
@@ -530,7 +615,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 
 | Alpha | What it does |
 |---|---|
-| **Round** | The plain round falloff (no alpha). The default. |
+| **Round** (**No alpha** in the picker) | The plain round falloff (no alpha). The default. |
 | **Square** | A square stamp with soft edges. |
 | **Noise** | A noisy stamp for rough, organic texture. |
 | **Pores** | Scattered skin pores of mixed sizes (use with Sub to press them in). |
@@ -865,11 +950,30 @@ running a command while it moves keeps where it got to first.
 The result is a normal Part: sculpt it, or give it thickness with Extract. From a script: `cloth_drape fabric=denim`,
 with wind `cloth_drape fabric=silk wind=6 heading=90 lift=10 gusts=0.5 frames=600`.
 
+## Fold guides
+
+**Fold guides** are curves you draw on a cloth Part to say where its folds go: the **Cloth** brush and **Drape** then
+buckle the fabric along each curve, so the folds run parallel to it, the way a pleat or a crease line would. Open
+**Tool > Cloth > Fold guides** with the cloth Part active:
+
+- **Fold Guides** (the brush button): drag on the cloth to draw a curve (teal, to tell it from the amber Quad Remesh
+  guides). A curve that ends where it started becomes a loop. Symmetry mirrors it; <kbd>Alt</kbd>+click a curve deletes
+  it; pick any brush, or press <kbd>Esc</kbd>, to sculpt again. **Delete Last** and **Clear** remove curves.
+- **Fold strength**: how firmly the cloth folds along the curves. 0 ignores them; 100 pre-creases the fabric there.
+  Stiff fabric (Leather) needs more than Silk.
+- **Fold width**: how far from a curve the pull reaches, as a share of the Part's size. A narrow band makes one
+  crisp fold, a wide one a bundle of folds.
+
+Masks decide where folds can form: masked areas stay pinned, so they never fold. The curves are kept with the Part and
+saved in the project; Quad Remesh ignores them. In the Classic layout **Tool > Cloth** is a newer row: turn on
+**Edit > Preferences > Interface > Show newer menu rows** to see it. From a script: `fold_guide points="x,y,z x,y,z ..." symmetry=x`, then
+`cloth_drape fold_strength=0.8 fold_width=0.05`.
+
 ## Tool > Cloth
 
 Everything cloth in one place: **Tool > Cloth** shows the [Cloth brush](#cloth-brush)'s settings (mode, fabric,
-gravity, reach, steps, soft body, collisions) and [Drape](#drape) (fabric, wind, units per metre, pins, Simulate)
-one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
+gravity, reach, steps, soft body, collisions), the [Fold guides](#fold-guides) and [Drape](#drape) (fabric, wind, units
+per metre, pins, Simulate) one under the other, with a line on what each part does. They are the same controls as in **Sculpt > Brush > Cloth**
 and **Tool > Drape**, not copies: a fabric picked here is the fabric there. **Cloth settings...** under the Cloth
 brush's settings and under Drape opens it. In the Classic layout it is a row added after 0.13.0: turn on
 **Edit > Preferences > Interface > Show newer menu rows** to see it (the SculptForge layout shows it always).
@@ -944,7 +1048,14 @@ one lands.
 **Local** (next to **R** in **Sculpt > Symmetry & Gizmo > Symmetry**) puts the mirror planes and the radial axis through the
 middle of the active Part (the centre of its bounding box) instead of the world origin. Use it for a Part that
 isn't centred on the origin, such as a button on a jacket or a wheel on a car. The centre follows the Part: it is
-worked out again when you switch Parts or after an edit.
+worked out again when you switch Parts or after an edit. Local also follows the Part's turn: when you rotate the
+whole Part (the Gizmo or `transform`, nothing masked), its mirror planes and radial axis turn with it, so a turned head
+still mirrors onto the right feature. **Reset local axes** (under **Local**) puts the planes back on the world's X, Y and
+Z, as one undo step. Projects save the turn with each Part. For a head that is already turned when it reaches you (imported,
+or saved by an older version), set the planes yourself: in the Gizmo panel leave the orientation on **World**, Alt+drag a rotate ring
+until the gizmo's axes line up with the head (the gizmo turns, the model stays; add Shift to snap to 15 degrees, the quick
+exact way for a head turned by a round number), then click **Set local axes from gizmo** (under **Local**). It is one undo
+step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo to that spot's surface, not to the head.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

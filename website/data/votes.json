@@ -8,12 +8,12 @@
    "slug": "brushes",
    "ideas": [
     {
-     "slug": "brush-accumulate-on-off",
-     "anchor": "vote-brush-accumulate-on-off",
-     "title": "Brush Accumulate on/off",
-     "line": "Turn it off so a stroke does not pile up over itself.",
-     "where": "Brush settings",
-     "votes": 1,
+     "slug": "move-brush-reach-beyond-the-edge",
+     "anchor": "vote-move-brush-reach-beyond-the-edge",
+     "title": "Move brush reach beyond the edge",
+     "line": "A small buffer distance, so the Move brush still grabs the surface when the cursor is just outside the silhouette, instead of you having to rotate the camera.",
+     "where": "Move brush",
+     "votes": 2,
      "status": "open",
      "shipped": ""
     },
@@ -23,16 +23,6 @@
      "title": "Brush auto-masking",
      "line": "Directional, cavity, backface and other auto-masks set per brush.",
      "where": "Brush settings",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "move-brush-reach-beyond-the-edge",
-     "anchor": "vote-move-brush-reach-beyond-the-edge",
-     "title": "Move brush reach beyond the edge",
-     "line": "A small buffer distance, so the Move brush still grabs the surface when the cursor is just outside the silhouette, instead of you having to rotate the camera.",
-     "where": "Move brush",
      "votes": 1,
      "status": "open",
      "shipped": ""
@@ -56,6 +46,16 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
+    },
+    {
+     "slug": "brush-accumulate-on-off",
+     "anchor": "vote-brush-accumulate-on-off",
+     "title": "Brush Accumulate on/off",
+     "line": "Turn it off so a stroke does not pile up over itself.",
+     "where": "Brush settings",
+     "votes": 2,
+     "status": "shipped",
+     "shipped": "0.15.0"
     },
     {
      "slug": "smooth-peaks-brush",
@@ -316,41 +316,11 @@
      "shipped": ""
     },
     {
-     "slug": "mesh-array",
-     "anchor": "vote-mesh-array",
-     "title": "Mesh array",
-     "line": "Repeat and chain copies of a Part without merging: offset, scale, rotate and pivot per stage, mirror and align options, an on/off pattern, a live preview, then bake it to a mesh.",
-     "where": "Tool > Parts",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "primitive-blockout-kit",
      "anchor": "vote-primitive-blockout-kit",
      "title": "Primitive blockout kit",
      "line": "Cylinder, capsule, cone and torus, click to place, then merge.",
      "where": "Create menu",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "new-parts-land-on-the-origin",
-     "anchor": "vote-new-parts-land-on-the-origin",
-     "title": "New Parts land on the origin",
-     "line": "New Parts and tools land exactly on the world origin so symmetry works.",
-     "where": "Parts list and tools",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "morph-panel",
-     "anchor": "vote-morph-panel",
-     "title": "Morph panel",
-     "line": "Store, Delete, Apply and Accumulate morphs, separate from Sculpt layers.",
-     "where": "New Morph panel",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -376,6 +346,16 @@
      "shipped": ""
     },
     {
+     "slug": "mesh-array",
+     "anchor": "vote-mesh-array",
+     "title": "Mesh array",
+     "line": "Repeat and chain copies of a Part without merging: offset, scale, rotate and pivot per stage, mirror and align options, an on/off pattern, a live preview, then bake it to a mesh.",
+     "where": "Tool > Parts",
+     "votes": 1,
+     "status": "shipped",
+     "shipped": "0.15.1"
+    },
+    {
      "slug": "save-a-project-with-only-some-parts",
      "anchor": "vote-save-a-project-with-only-some-parts",
      "title": "Save a project with only some Parts",
@@ -394,6 +374,26 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.12.7"
+    },
+    {
+     "slug": "new-parts-land-on-the-origin",
+     "anchor": "vote-new-parts-land-on-the-origin",
+     "title": "New Parts land on the origin",
+     "line": "New Parts and tools land exactly on the world origin so symmetry works.",
+     "where": "Parts list and tools",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.0"
+    },
+    {
+     "slug": "morph-panel",
+     "anchor": "vote-morph-panel",
+     "title": "Morph panel",
+     "line": "Store, Delete, Apply and Accumulate morphs, separate from Sculpt layers.",
+     "where": "New Morph panel",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
     }
    ]
   },
@@ -420,16 +420,6 @@
    "slug": "curves-tubes",
    "ideas": [
     {
-     "slug": "tube-that-subtracts",
-     "anchor": "vote-tube-that-subtracts",
-     "title": "Tube that subtracts",
-     "line": "Carve a tube stroke into the surface like a boolean subtract.",
-     "where": "Tool > Tube",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "tube-profiles",
      "anchor": "vote-tube-profiles",
      "title": "Tube profiles",
@@ -438,6 +428,16 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.12.2"
+    },
+    {
+     "slug": "tube-that-subtracts",
+     "anchor": "vote-tube-that-subtracts",
+     "title": "Tube that subtracts",
+     "line": "Carve a tube stroke into the surface like a boolean subtract.",
+     "where": "Tool > Tube",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
     }
    ]
   },
@@ -511,21 +511,21 @@
    "slug": "view-camera",
    "ideas": [
     {
+     "slug": "silhouette-view",
+     "anchor": "vote-silhouette-view",
+     "title": "Silhouette view",
+     "line": "A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.",
+     "where": "View menu",
+     "votes": 1,
+     "status": "in progress",
+     "shipped": ""
+    },
+    {
      "slug": "frozen-multi-angle-view",
      "anchor": "vote-frozen-multi-angle-view",
      "title": "Frozen multi-angle view",
      "line": "Stamp the current view onto the canvas as a flat picture to turn the model against.",
      "where": "View menu",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "view-figure-choices",
-     "anchor": "vote-view-figure-choices",
-     "title": "View Figure choices",
-     "line": "A built-in skull plus your own model as the corner figure.",
-     "where": "Draw > Camera > View Figure",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -538,16 +538,6 @@
      "where": "File > Export",
      "votes": 0,
      "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "silhouette-view",
-     "anchor": "vote-silhouette-view",
-     "title": "Silhouette view",
-     "line": "A small window with a flat black outline of the model, with saved camera angles and lens in mm, to judge the shape.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "in progress",
      "shipped": ""
     },
     {
@@ -581,6 +571,16 @@
      "shipped": "0.14.0"
     },
     {
+     "slug": "view-figure-choices",
+     "anchor": "vote-view-figure-choices",
+     "title": "View Figure choices",
+     "line": "A built-in skull plus your own model as the corner figure.",
+     "where": "Draw > Camera > View Figure",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
+    },
+    {
      "slug": "reference-image-board",
      "anchor": "vote-reference-image-board",
      "title": "Reference image board",
@@ -608,16 +608,6 @@
      "shipped": ""
     },
     {
-     "slug": "tab-hides-one-shelf",
-     "anchor": "vote-tab-hides-one-shelf",
-     "title": "Tab hides one shelf",
-     "line": "Tab over a shelf hides only that shelf.",
-     "where": "Shelves",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "hotkeys-in-categories",
      "anchor": "vote-hotkeys-in-categories",
      "title": "Hotkeys in categories",
@@ -638,31 +628,11 @@
      "shipped": ""
     },
     {
-     "slug": "screencast-overlay",
-     "anchor": "vote-screencast-overlay",
-     "title": "Screencast overlay",
-     "line": "Show pressed keys and mouse buttons for talks and tutorials.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
      "slug": "touch-navigation-on-desktop",
      "anchor": "vote-touch-navigation-on-desktop",
      "title": "Touch navigation on desktop",
      "line": "Pen sculpts, fingers orbit, pan and zoom, with an option to lock touch.",
      "where": "Preferences > Input",
-     "votes": 0,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "custom-interface-colours",
-     "anchor": "vote-custom-interface-colours",
-     "title": "Custom interface colours",
-     "line": "Pick your own accent and panel colours.",
-     "where": "Preferences > Interface",
      "votes": 0,
      "status": "open",
      "shipped": ""
@@ -728,6 +698,16 @@
      "shipped": "0.12.7"
     },
     {
+     "slug": "tab-hides-one-shelf",
+     "anchor": "vote-tab-hides-one-shelf",
+     "title": "Tab hides one shelf",
+     "line": "Tab over a shelf hides only that shelf.",
+     "where": "Shelves",
+     "votes": 1,
+     "status": "shipped",
+     "shipped": "0.15.0"
+    },
+    {
      "slug": "multi-key-shortcut-sequences",
      "anchor": "vote-multi-key-shortcut-sequences",
      "title": "Multi-key shortcut sequences",
@@ -746,6 +726,26 @@
      "votes": 0,
      "status": "shipped",
      "shipped": "0.12.5"
+    },
+    {
+     "slug": "screencast-overlay",
+     "anchor": "vote-screencast-overlay",
+     "title": "Screencast overlay",
+     "line": "Show pressed keys and mouse buttons for talks and tutorials.",
+     "where": "View menu",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
+    },
+    {
+     "slug": "custom-interface-colours",
+     "anchor": "vote-custom-interface-colours",
+     "title": "Custom interface colours",
+     "line": "Pick your own accent and panel colours.",
+     "where": "Preferences > Interface",
+     "votes": 0,
+     "status": "shipped",
+     "shipped": "0.15.1"
     },
     {
      "slug": "separate-pan-keys",
@@ -874,5 +874,5 @@
    ]
   }
  ],
- "updated": "2026-11-28T17:38:24Z"
+ "updated": "2026-12-04T22:38:26Z"
 }

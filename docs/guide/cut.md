@@ -32,7 +32,7 @@ The keys are the same in every input style, the [Blender style](shortcuts.md#ble
 
 ## Pick a mode
 
-**Tool > Cut** has four modes:
+**Tool > Cut** has five modes:
 
 | Mode | What it does |
 | --- | --- |
@@ -40,6 +40,7 @@ The keys are the same in every input style, the [Blender style](shortcuts.md#ble
 | **In** | Cuts a flat-bottomed pocket where the shape covers the Part. **Depth** sets how deep, measured from the nearest point under the shape. |
 | **Add** | Adds the shape, extruded towards you by **Depth** and joined to the Part (a boolean union): panels, ridges, buttons, sockets. |
 | **Clip** | Removes nothing. A line presses its shaded side flat onto itself. A lasso, rectangle, circle or closed polyline presses everything outside it onto its outline. Points keep their depth, so you get flat planes and clean silhouettes through the whole Part. The mask holds points back. |
+| **Split** | Removes nothing. The faces the shape's outline crosses are cut along it, and what lies inside the shape (the left of a line, **Alt** for the right) becomes a new Face group, one for each group it crosses. Mark a region with a line or a loop, then hide it, mask it or split it into its own Part. Needs no cap, so the Part stays as closed as it was. |
 
 **Depth** is a share of the Part's size (0.10 = a tenth of its largest side), so it means the same on a small or
 large model.

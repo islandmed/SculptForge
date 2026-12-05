@@ -17,6 +17,7 @@
 #include <IconsLucide.h>
 #include "core/FigurePose.h"
 #include "core/Multires.h"
+#include "app/PrimitiveIcons.h"
 #include "core/PrimitiveKit.h"
 #include "render/GL.h"
 #include "core/Utf8Path.h"
@@ -43,7 +44,7 @@ constexpr Uint64 kPartClickNs = 500000000ull; // a pen pressed longer than this 
 constexpr int kListRows = 6;         // the list scrolls beyond this many Parts
 // The Part list's colours; should become theme tokens (Theme.h).
 // The recessed area behind the rows, a step below panelBg (the Classic look's #1c1c1f; other looks their shelf shade).
-ImVec4 listWell() { return theme::look.id == 0 ? theme::rgb(0x1c1c1f) : theme::shellBg; }
+ImVec4 listWell() { return theme::classicGreys() ? theme::rgb(0x1c1c1f) : theme::shellBg; }
 constexpr ImVec4 kRowSelected = theme::rgb(0xffffff, 0.09f); // the active row: lighter neutral, plus the accent bar
 constexpr ImVec4 kRowHover = theme::rgb(0xffffff, 0.11f);
 constexpr ImVec4 kRowPressed = theme::rgb(0xffffff, 0.14f);
@@ -170,7 +171,7 @@ void App::partClickRelease() {
             runCommand("part_select", {{"index", double(partClickTarget_)}});
             partSelected("Alt+click");
         }
-        if (partClickFrame_) frameView(doc_.partBounds(doc_.activePart)); // Shift+Alt+click: frame it too
+        if (partClickFrame_) frameShown(doc_.activePart); // Shift+Alt+click: frame it too
     }
     partClickTarget_ = -1;
     partClickFrame_ = false;
@@ -645,19 +646,38 @@ void App::drawPartsContents() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("New primitives come as a low-poly cage (12 segments, 1 ring, a 1-cell cube) for Polygon mode; "
                                        "off: the dense sculpting mesh. The settings stay editable below the list until you sculpt."));
+        // Place at origin: the new Part's box centre on 0,0,0, so symmetry works at once (a row after 0.14: Classic keeps its
+        // old rows unless asked; once on, it stays reachable). Covers a file appended through Append > From file too.
+        if (newerMenuRows() || uiPrefs_.appendAtOrigin) {
+            ui::Checkbox(tr("Place at origin"), &uiPrefs_.appendAtOrigin);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("New Parts land with the centre of their box on the world origin (0, 0, 0), so symmetry works at "
+                                           "once; off: beside the visible model, on +X."));
+        }
         ImGui::Separator();
-        const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}};
+        const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}, {"at_origin", uiPrefs_.appendAtOrigin}};
         auto append = [&](const char* type) {
             Args args = lowPoly;
             args["type"] = std::string(type);
             runCommand("part_append", args);
         };
-        if (ImGui::MenuItem(tr("Sphere"))) append("sphere");
-        if (ImGui::MenuItem(tr("Cube"))) append("cube");
-        if (ImGui::MenuItem(tr("Plane"))) append("plane");
-        for (const char* t : {"cylinder", "cone", "torus", "capsule", "pipe", "icosphere", "quadsphere"}) { // #31
-            if (ImGui::MenuItem(tr(primitiveLabel(t)))) append(t);
-        }
+        // Each kind with its outline icon (app/PrimitiveIcons.h) in the menu's icon column: the first ten here, the shape
+        // pack in its sections (Rounded, Hard surface, Curves).
+        const float iconSize = ImGui::GetFontSize();
+        const std::string iconGap(size_t(std::ceil(iconSize / std::max(1.0f, ImGui::CalcTextSize(" ").x))), ' ');
+        auto kind = [&](const std::string& t) {
+            if (ImGui::MenuItemEx(tr(primitiveLabel(t)), iconGap.c_str())) append(t.c_str());
+            const ImVec2 at = ImGui::GetItemRectMin();
+            const float pad = 0.5f * (ImGui::GetItemRectSize().y - iconSize);
+            drawPrimitiveIcon(ImGui::GetWindowDrawList(), ImVec2(at.x, at.y + pad), iconSize, t, ImGui::GetColorU32(ImGuiCol_Text));
+        };
+        const std::vector<PrimitiveGroup>& groups = primitiveGroups();
+        for (const std::string& t : groups.front().types) kind(t); // #31
+        for (size_t g = 1; g < groups.size(); ++g)
+            if (ImGui::BeginMenu(tr(groups[g].label))) {
+                for (const std::string& t : groups[g].types) kind(t);
+                ImGui::EndMenu();
+            }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr("Insert on the model"))) { // #34: drag on the surface to place it
             for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
@@ -876,6 +896,7 @@ void App::drawPartsContents() {
         ui::PinControl("Keep original");
     }
     drawBooleanSection();
+    drawArraySection();
     if (fontSmall_) ImGui::PushFont(fontSmall_);
     ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
     if (fontSmall_) ImGui::PopFont();
@@ -905,7 +926,8 @@ void App::drawPrimitiveSection() {
         runCommand("part_primitive", {{"segments", double(primEdit_.segments)}, {"rings", double(primEdit_.rings)},
                                       {"caps", double(primEdit_.caps)}, {"quad_caps", primEdit_.quadCaps},
                                       {"radius", double(primEdit_.radius)}, {"radius2", double(primEdit_.radius2)},
-                                      {"height", double(primEdit_.height)}});
+                                      {"height", double(primEdit_.height)}, {"count", double(primEdit_.count)},
+                                      {"count2", double(primEdit_.count2)}, {"amount", double(primEdit_.amount)}});
     };
     // The type, then the two presets: the Polygon-mode cage, or the dense sculpting mesh Append makes by default.
     ImGui::AlignTextToFramePadding();
@@ -918,40 +940,62 @@ void App::drawPrimitiveSection() {
     if (ImGui::Button(tr("Dense"), ImVec2(presetW, 0))) runCommand("part_primitive", {{"preset", std::string("dense")}});
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("The dense mesh for sculpting"));
 
-    const bool sphere = spec.type == "sphere" || spec.type == "icosphere";
-    const bool cells = spec.type == "cube" || spec.type == "plane" || spec.type == "quadsphere";
-    ImGui::SetNextItemWidth(-1);
-    tray::SliderInt("##prim_segments", &primEdit_.segments, sphere ? 0 : cells ? 1 : 3, sphere ? 6 : cells ? 256 : 128, tr(c.segmentsLabel));
-    if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    // The kind's own whole numbers first (teeth, sides, turns...), then the mesh's density, then its sizes; two to a
+    // row where there are two.
+    if (c.count) {
+        ImGui::SetNextItemWidth(c.count2 ? half : -1.0f);
+        tray::SliderInt("##prim_count", &primEdit_.count, c.countMin, c.countMax, tr(c.countLabel));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.count2) {
+        if (c.count) ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        tray::SliderInt("##prim_count2", &primEdit_.count2, c.count2Min, c.count2Max, tr(c.count2Label));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
+    if (c.segments) {
+        ImGui::SetNextItemWidth(-1);
+        tray::SliderInt("##prim_segments", &primEdit_.segments, c.segmentsMin, c.segmentsMax, tr(c.segmentsLabel));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
     if (c.rings) {
         ImGui::SetNextItemWidth(c.caps ? half : -1.0f);
-        tray::SliderInt("##prim_rings", &primEdit_.rings, spec.type == "torus" ? 3 : 1, 64, tr("Rings %d"));
+        tray::SliderInt("##prim_rings", &primEdit_.rings, c.ringsMin, c.ringsMax, tr(c.ringsLabel));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.caps) {
         if (c.rings) ImGui::SameLine();
         ImGui::SetNextItemWidth(-1);
-        tray::SliderInt("##prim_caps", &primEdit_.caps, 0, 8, tr("Cap rings %d"));
+        tray::SliderInt("##prim_caps", &primEdit_.caps, c.capsMin, 8, tr("Cap rings %d"));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("0: open ends; 1: a fan; more: rings of quads, then a fan"));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", c.capsMin > 0 ? tr("1: a fan; more: rings of quads, then a fan")
+                                                  : tr("0: open ends; 1: a fan; more: rings of quads, then a fan"));
+    }
+    if (c.quadCaps) {
         if (ui::Checkbox(tr("Quad caps"), &primEdit_.quadCaps)) apply();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Caps as an all-quad grid with no pole (segments become a multiple of 4)"));
     }
+    if (c.amount) {
+        ImGui::SetNextItemWidth(-1);
+        ui::SliderInside("##prim_amount", &primEdit_.amount, c.amountMin, c.amountMax, tr(c.amountLabel));
+        if (ImGui::IsItemDeactivatedAfterEdit()) apply();
+    }
     if (c.radius) {
         ImGui::SetNextItemWidth(c.radius2 ? half : -1.0f);
-        ui::SliderInside("##prim_radius", &primEdit_.radius, 0.02f, 1.0f, tr("Radius %.2f"));
+        ui::SliderInside("##prim_radius", &primEdit_.radius, c.radiusMin, 1.0f, tr(c.radiusLabel));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.radius2) {
         if (c.radius) ImGui::SameLine();
         ImGui::SetNextItemWidth(-1);
-        ui::SliderInside("##prim_radius2", &primEdit_.radius2, 0.0f, 1.0f, tr(c.radius2Label));
+        ui::SliderInside("##prim_radius2", &primEdit_.radius2, c.radius2Min, c.radius2Max, tr(c.radius2Label));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.height) {
         ImGui::SetNextItemWidth(-1);
-        ui::SliderInside("##prim_height", &primEdit_.height, 0.02f, 1.0f, tr("Height %.2f"));
+        ui::SliderInside("##prim_height", &primEdit_.height, c.heightMin, 1.0f, tr(c.heightLabel));
         if (ImGui::IsItemDeactivatedAfterEdit()) apply();
     }
     if (c.axis) { // the shape's axis: up, or along X / Z (a wheel, an eye)
@@ -1212,6 +1256,189 @@ void App::drawBooleanBlendSlider() {
         runCommand("part_boolean", {{"mode", std::string(partBooleanName(active.boolean))}, {"blend", double(active.booleanBlend)}});
 }
 
+Args App::arrayArgs(const ArraySpec& s) const {
+    auto vec = [](const glm::vec3& v) {
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%g,%g,%g", double(v.x), double(v.y), double(v.z));
+        return std::string(buf);
+    };
+    return {{"rule", std::string(arrayRuleName(s.rule))}, {"count", double(s.count)}, {"axis", std::string(1, char('x' + s.axis))},
+            {"center", vec(s.center)}, {"span", double(s.span)}, {"radius", double(s.radius)}, {"offset", vec(s.offset)},
+            {"grid", vec(glm::vec3(s.grid))}, {"spacing", vec(s.spacing)}, {"turns", double(s.turns)}, {"rise", double(s.rise)}};
+}
+
+// Array (core/PartArray.h): the active Part shown as copies placed by a rule, live until Apply. A row added after 0.14:
+// in the Classic layout only with Preferences > Interface > Show newer menu rows. One row (the rule) until there is an
+// array; then its settings, and Apply / Merge / Remove.
+void App::drawArraySection() {
+    if (!newerMenuRows()) return;
+    static constexpr const char* kPath = "Tool > Parts";
+    Part& part = doc_.activePartInfo();
+    if (!arrayLive_) arrayEdit_ = part.array;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float full = ImGui::GetContentRegionAvail().x;
+    const float half = (full - style.ItemSpacing.x) * 0.5f;
+    const float third = (full - 2.0f * style.ItemSpacing.x) / 3.0f;
+    // A slider held: the view follows (outside undo); let go: one part_array step from where it began.
+    bool commit = false;
+    const auto edited = [&] {
+        if (ImGui::IsItemActivated() && !arrayLive_) arrayBefore_ = part.array;
+        if (ImGui::IsItemEdited()) {
+            if (!arrayLive_) arrayBefore_ = part.array;
+            arrayLive_ = true;
+            clampArraySpec(arrayEdit_);
+            part.array = arrayEdit_;
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+    };
+
+    const char* const rules[] = {tr("None##array_rule"), tr("Radial##array_rule"), tr("Linear##array_rule"),
+                                 tr("Grid##array_rule"), tr("Spiral##array_rule")};
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Array"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    const int rule = int(arrayEdit_.rule);
+    if (ImGui::BeginCombo("##array_rule", rules[rule])) {
+        for (int k = 0; k < 5; ++k)
+            if (ImGui::Selectable(rules[k], k == rule) && k != rule) {
+                if (k == 0) runCommand("part_array_remove");
+                else runCommand("part_array", {{"rule", std::string(arrayRuleName(ArrayRule(k)))}});
+            }
+        ImGui::EndCombo();
+    }
+    ui::PinControl("Array");
+    ui::HelpText("Array", nullptr,
+                 "Copies of the active Part placed by a rule: a ring (Radial), a row (Linear), a Grid or a Spiral. They are "
+                 "drawn from the Part's own mesh, so sculpting it changes every copy and they cost almost no memory. Apply "
+                 "makes them linked Parts; Merge makes one mesh of them all. Each change is one undo step.",
+                 kPath);
+    if (arrayEdit_.rule == ArrayRule::None) return;
+
+    const float size = std::max(doc_.partBounds(doc_.activePart).extent().x, 1e-3f);
+    const float speed = size * 0.005f;
+    ArraySpec& e = arrayEdit_;
+    const bool turning = e.rule == ArrayRule::Radial || e.rule == ArrayRule::Spiral;
+    if (e.rule != ArrayRule::Grid) {
+        ImGui::SetNextItemWidth(turning ? half : -1.0f);
+        tray::SliderInt("##array_count", &e.count, 2, 64, tr("Count %d"), ImGuiSliderFlags_Logarithmic);
+        edited();
+        ui::HelpText("Count", nullptr, "How many items, the Part itself included (Ctrl+click to type up to 1024).", kPath);
+    }
+    if (turning) {
+        // The axis it turns about: X, Y or Z, as three small buttons.
+        ImGui::SameLine();
+        const float w = (ImGui::GetContentRegionAvail().x - 2.0f * style.ItemSpacing.x) / 3.0f;
+        for (int a = 0; a < 3; ++a) {
+            if (a) ImGui::SameLine();
+            const bool on = e.axis == a;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+            const char* labels[] = {"X##array_axis", "Y##array_axis", "Z##array_axis"};
+            if (ImGui::Button(labels[a], ImVec2(w, 0)) && !on) {
+                ArraySpec next = e;
+                next.axis = a;
+                runCommand("part_array", arrayArgs(next));
+            }
+            if (on) ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("The axis the copies turn about (through Centre)"));
+        }
+    }
+    switch (e.rule) {
+    case ArrayRule::Radial:
+        ImGui::SetNextItemWidth(half);
+        ui::SliderInside("##array_span", &e.span, 0.0f, 360.0f, tr("Span %.0f\xc2\xb0"));
+        edited();
+        ui::HelpText("Span", nullptr,
+                     "The angle the copies spread over: 360 makes a closed ring; less puts the last copy at the end of it.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat("##array_radius", &e.radius, speed, -100.0f * size, 100.0f * size, tr("Radius %.3f"));
+        edited();
+        ui::HelpText("Radius", nullptr, "Moves the ring's centre away from the Part, so the ring gets wider.", kPath);
+        break;
+    case ArrayRule::Spiral:
+        ImGui::SetNextItemWidth(third);
+        ui::SliderInside("##array_turns", &e.turns, 0.25f, 8.0f, tr("Turns %.2f"));
+        edited();
+        ui::HelpText("Turns", nullptr, "Whole turns from the first item to the last.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(third);
+        ImGui::DragFloat("##array_rise", &e.rise, speed, -1000.0f * size, 1000.0f * size, tr("Rise %.3f"));
+        edited();
+        ui::HelpText("Rise", nullptr, "How far the last item is from the first along the axis.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat("##array_radius", &e.radius, speed, -100.0f * size, 100.0f * size, tr("Radius %.3f"));
+        edited();
+        ui::HelpText("Radius", nullptr, "Moves the spiral's centre away from the Part, so it gets wider.", kPath);
+        break;
+    case ArrayRule::Linear:
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat3("##array_offset", &e.offset.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Offset", nullptr, "From one item to the next: X, Y, Z in scene units.", kPath);
+        break;
+    case ArrayRule::Grid:
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragInt3("##array_grid", &e.grid.x, 0.1f, 1, 64, "%d");
+        edited();
+        ui::HelpText("Grid", nullptr, "Items along X, Y and Z (up to 1024 in all).", kPath);
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat3("##array_spacing", &e.spacing.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Spacing", nullptr, "From one item to the next along X, Y and Z, in scene units.", kPath);
+        break;
+    case ArrayRule::None: break;
+    }
+    if (turning) {
+        ImGui::SetNextItemWidth(full - ui::ButtonWidth(tr("Origin##array_center")) - style.ItemSpacing.x);
+        ImGui::DragFloat3("##array_center", &e.center.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Centre", nullptr, "A point the axis goes through: X, Y, Z in scene units.", kPath);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(e.center == glm::vec3(0.0f));
+        if (ImGui::Button(tr("Origin##array_center"), ImVec2(-1, 0))) {
+            ArraySpec next = e;
+            next.center = glm::vec3(0.0f);
+            runCommand("part_array", arrayArgs(next));
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Put the centre back at the scene origin"));
+    }
+    if (commit) {
+        part.array = arrayBefore_; // (the step goes from where the drag began)
+        arrayLive_ = false;
+        runCommand("part_array", arrayArgs(arrayEdit_));
+    }
+    // Over the copies' triangle limit (core/PartArray.h kMaxArrayTriangles): fewer are shown, and Apply is refused.
+    if (const int shown = partArrayShownItems(doc_, doc_.activePart); shown < part.array.items())
+        ImGui::TextWrapped(tr("Showing %d of %d items: the copies' triangle limit. Lower the count to Apply."), shown,
+                           part.array.items());
+    else if (const int glass = partArrayGlassItems(doc_, doc_.activePart); part.glass.active() && glass < part.array.items())
+        ImGui::TextWrapped(tr("%d of %d copies are drawn as glass; the rest show solid. Lower the count to see them all as glass."), glass,
+                           part.array.items()); // (kMaxArrayGlassItems, kGlassArrayTriangles)
+    // Apply as linked Parts, Merge into one mesh, Remove.
+    if (ImGui::Button(tr("Apply##array"), ImVec2(third, 0))) runCommand("part_array_apply");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("Make the copies Parts: linked to this one (one shared mesh), each where it is shown"));
+    ui::PinControl("Apply##array");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(doc_.linkCount(doc_.activePart) > 1);
+    if (ImGui::Button(tr("Merge##array"), ImVec2(third, 0))) runCommand("part_array_apply", {{"merge", true}});
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr(doc_.linkCount(doc_.activePart) > 1
+                                       ? "This Part shares its mesh with linked Parts: Make Unique first, or Apply"
+                                       : "Merge every copy into this Part's mesh (real geometry: one mesh)"));
+    ui::PinControl("Merge##array");
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Remove##array"), ImVec2(-1, 0))) runCommand("part_array_remove");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("Take the array away (undo brings it back)"));
+    ui::PinControl("Remove##array");
+}
+
 std::string App::partFolderName(uint32_t id) const {
     const int f = doc_.partFolderIndex(id);
     return f >= 0 ? doc_.partFolders[size_t(f)].name : std::string();
@@ -1444,10 +1671,11 @@ void App::drawPartPopups() {
 // the look X-Ray always had. Display only (RenderSettings::xrayOpacity): nothing in the material, the mesh or an export
 // reads it. Shown while X-Ray is on (the panels keep their layout otherwise); a reference image behind the model
 // stays visible while sculpting.
-void App::drawSeeThroughSlider(const char* id) {
-    if (!renderSettings_.xray) return;
+void App::drawSeeThroughSlider(const char* id, bool alwaysShown, float width) {
+    if (!renderSettings_.xray && !alwaysShown) return;
+    ImGui::BeginDisabled(!renderSettings_.xray); // (the Quick Menu keeps its layout: the slider waits, grey, until X-Ray is on)
     float percent = std::round((1.0f - renderSettings_.xrayOpacity) * 100.0f);
-    ImGui::SetNextItemWidth(-1);
+    ImGui::SetNextItemWidth(width);
     if (ui::SliderInside(id, &percent, 0.0f, 100.0f, "See-through %.0f%%"))
         renderSettings_.xrayOpacity = std::clamp(1.0f - percent / 100.0f, kXrayMinOpacity, 1.0f);
     ui::HelpText("See-through", nullptr,
@@ -1455,6 +1683,7 @@ void App::drawSeeThroughSlider(const char* id) {
                  "view, never the Part or an export, and sculpting works on the visible front surface as always. Saved with "
                  "the project; Ctrl+click to type.",
                  "Tool > Parts");
+    ImGui::EndDisabled();
 }
 
 } // namespace sf

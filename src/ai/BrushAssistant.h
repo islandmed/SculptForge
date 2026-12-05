@@ -92,6 +92,11 @@ std::string defaultAiSettingsPath();
 std::string brushSystemPrompt();
 // The user turn to send: the artist's words plus the brush currently being edited.
 ChatMessage composeUserMessage(const std::string& request, const BrushRecipe* current);
+// The name a reply's brush is stored under so it never replaces one the artist has (Document::addBrush replaces by name: a refine
+// that comes back with the refined brush's own name, or a new brush named like an existing one, used to overwrite it). A name that is
+// free stays; a refined brush's own name becomes "<name> (refined)" (refining that copy again keeps updating the copy); any other
+// taken name gets " (2)", " (3)"...
+std::string nameForReply(const std::vector<BrushRecipe>& brushes, const std::string& name, const std::string& refinedFrom);
 
 // Request pieces (exposed for tests).
 std::string requestUrl(const AiSettings& s);

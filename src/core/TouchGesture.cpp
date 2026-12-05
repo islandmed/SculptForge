@@ -51,6 +51,12 @@ bool TouchGesture::move(uint64_t id, glm::vec2 p, TwoFingerStep& step) {
     return true;
 }
 
+glm::vec2 TouchGesture::centroid() const {
+    glm::vec2 sum(0.0f);
+    for (const Finger& f : fingers_) sum += f.p;
+    return fingers_.empty() ? sum : sum / float(fingers_.size());
+}
+
 void TouchGesture::up(uint64_t id) {
     fingers_.erase(std::remove_if(fingers_.begin(), fingers_.end(), [id](const Finger& f) { return f.id == id; }),
                    fingers_.end());
@@ -67,6 +73,79 @@ void TouchGesture::retain(const std::vector<uint64_t>& live) {
 void TouchGesture::clear() {
     fingers_.clear();
     gesture_ = false;
+}
+
+void MultiTap::down(uint64_t id, glm::vec2 p, double now) {
+    if (!finite(p) || !std::isfinite(now)) return;
+    for (const Finger& f : fingers_)
+        if (f.id == id) return;
+    if (fingers_.empty()) {
+        ok_ = true;
+        most_ = 0;
+        startAt_ = now;
+    }
+    if (now - startAt_ > kLandSeconds) ok_ = false; // a finger that came later is not part of a tap
+    fingers_.push_back({id, p});
+    most_ = std::max(most_, int(fingers_.size()));
+    if (most_ > kMaxTapFingers) ok_ = false;
+}
+
+void MultiTap::move(uint64_t id, glm::vec2 p) {
+    if (!finite(p)) return;
+    for (const Finger& f : fingers_)
+        if (f.id == id && glm::length(p - f.start) > slop) ok_ = false;
+}
+
+int MultiTap::up(uint64_t id, double now) {
+    const auto it = std::find_if(fingers_.begin(), fingers_.end(), [id](const Finger& f) { return f.id == id; });
+    if (it == fingers_.end()) return 0;
+    fingers_.erase(it);
+    if (!fingers_.empty()) return 0;
+    const bool tap = ok_ && most_ >= 2 && std::isfinite(now) && now - startAt_ <= kTapSeconds;
+    const int n = tap ? most_ : 0;
+    clear();
+    return n;
+}
+
+void MultiTap::retain(const std::vector<uint64_t>& live) {
+    const size_t before = fingers_.size();
+    fingers_.erase(std::remove_if(fingers_.begin(), fingers_.end(),
+                                  [&](const Finger& f) { return std::find(live.begin(), live.end(), f.id) == live.end(); }),
+                   fingers_.end());
+    if (fingers_.size() != before) ok_ = false;
+    if (fingers_.empty()) clear();
+}
+
+void MultiTap::clear() {
+    fingers_.clear();
+    ok_ = false;
+    most_ = 0;
+}
+
+bool BrushDrag::update(glm::vec2 c) {
+    if (!finite(c)) return axis_ != Axis::None;
+    if (axis_ == Axis::None) {
+        const glm::vec2 d = c - origin_;
+        if (glm::length(d) <= slop) return false;
+        axis_ = std::abs(d.y) >= std::abs(d.x) ? Axis::Size : Axis::Intensity;
+        origin_ = c; // (counts from here: no jump)
+    }
+    along_ = axis_ == Axis::Size ? origin_.y - c.y : c.x - origin_.x;
+    return true;
+}
+
+TouchTapAction touchTapAction(int fingers, bool handheld) {
+    switch (fingers) {
+    case 2: return TouchTapAction::Undo;
+    case 3: return TouchTapAction::Redo;
+    case 4: return handheld ? TouchTapAction::CleanView : TouchTapAction::Fullscreen;
+    default: return TouchTapAction::None;
+    }
+}
+
+float touchIntensityDrag(float start, float dx, float fullPx) {
+    if (!std::isfinite(start) || !std::isfinite(dx) || !(fullPx > 0.0f)) return std::clamp(std::isfinite(start) ? start : 0.5f, 0.0f, 1.0f);
+    return std::clamp(start + dx / fullPx, 0.0f, 1.0f);
 }
 
 float pinchZoomSteps(float scale) {

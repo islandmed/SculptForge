@@ -200,8 +200,8 @@ void App::startGenerator() {
     auto promise = std::make_shared<std::promise<std::vector<GeneratedCandidate>>>();
     pendingGenerator_ = promise->get_future();
     const AiProvenance provenance = ai::generateProvenance(settings, textMode_); // (the same for every candidate of this run)
-    std::thread([promise, settings, in = refImagePath_, text = textMode_ ? std::string(textPrompt_) : std::string(), stem,
-                 progress = candidateProgress_, done = candidatesDone_, dropBackdrop = removeBackground_, provenance] {
+    httpWorkers_.start([promise, settings, in = refImagePath_, text = textMode_ ? std::string(textPrompt_) : std::string(), stem,
+                        progress = candidateProgress_, done = candidatesDone_, dropBackdrop = removeBackground_, provenance] {
         const int n = int(progress.size());
         std::vector<GeneratedCandidate> out(static_cast<size_t>(n));
         // One candidate: generated, opened into one piece, its flat background dropped, pictured.
@@ -245,7 +245,7 @@ void App::startGenerator() {
                     silhouetteDifference(out[size_t(i)].silhouette, out[size_t(j)].silhouette) < kSameOutline)
                     out[size_t(i)].sameAs = j;
         promise->set_value(std::move(out));
-    }).detach();
+    });
 }
 
 CommandResult App::startGenerateCommand(const std::string& name, const Args& args) {

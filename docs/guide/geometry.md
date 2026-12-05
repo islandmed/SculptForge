@@ -15,8 +15,8 @@ All of them work on the **active Part** and, except the LOD preview, are undoabl
 <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
 
 In **Tool > Geometry** they are grouped by what you do: **Levels** (see [Subdivision levels](subdivision-levels.md)),
-**Micro Detail**, **Resolution** (Decimate, Quad Remesh, Subdivide), **Cleanup** (Fill Holes) and **Symmetry**
-(Make Symmetric).
+**Symmetry** (Make Symmetric, Mirror), **Edges**, **Micro Detail**, **Resolution** (Decimate, Quad Remesh,
+Subdivide) and **Cleanup** (Fill Holes).
 
 ## At a glance
 
@@ -72,7 +72,7 @@ multiplies the triangle count by four and rounds off the shape slightly.
 
 ## Voxel remesh
 
-**Tool > Remesh > Voxel Remesh** rebuilds the active Part as an even, watertight surface.
+**Tool > Remesh > Voxel Remesh** rebuilds the active Part as an even surface. An open Part is sealed where its gaps are under about a voxel; wider gaps stay open, so run **Tool > Geometry > Fill Holes** first (or **Solidify** under **Tool > Parts** for a flat, single-sided shell).
 Use it to:
 
 - fuse overlapping pieces into one surface (append a sphere, overlap it, merge, remesh);
@@ -92,6 +92,12 @@ crease narrower than about two voxels can't be held at that Resolution: when a r
 creases, the status line starts *Resolution 384 keeps fine creases (about 1.1M triangles)*. Undo, set that
 Resolution and remesh again to keep them. The hint only appears when that Resolution fits in the free memory, once per
 Part and Resolution in a session, and not when you have already raised the Resolution above the default.
+
+The voxels sit on a fixed grid in the Part's own space, the same for the same Resolution, so remeshing again
+without changing anything gives the same wireframe and the same creases instead of slowly smoothing them; after a
+stroke, only the area it touched is rebuilt. (Detail finer than a voxel is still
+rounded to the grid: raise the Resolution for finer work.) The voxel size is rounded to a fixed step, so a
+Resolution can give voxels up to 1% finer or coarser than the slider says.
 
 512 is safe on an 8 GB computer: a 28M-triangle scan remeshes at 512 in about 8 s (14 s on 4 cores) into about
 760,000 triangles; a round 2M-triangle sculpt, which fills its box, in about 3 s (5 s on 4 cores) into about 2.5
@@ -136,9 +142,12 @@ What happens to your data:
   progress bar and **Cancel**. Off: the texture is dropped. See [Texture painting](texture-painting.md#uvs-and-geometry).
 - Separate pieces that don't touch stay separate pieces; overlapping ones are merged.
 - The new surface is made of even quads (the original's quads are rebuilt, not kept).
-- **Keep Masked** (off by default): masked areas keep their triangles exactly, detail included, and only the rest
-  is remeshed. The new surface is joined to the masked area along the mask's edge by a narrow strip of triangles,
-  so the model stays closed. A triangle counts as masked when all three of its corners are at least half masked.
+- **Keep Masked** (off by default): masked areas stay exactly where they are, detail included, and only the rest
+  is remeshed, right up to the mask's edge. The new surface is joined to the masked area along the mask's edge by a
+  narrow strip of triangles, so the model stays closed. On a sparse mesh the masked triangles along the edge are
+  split (their surface stays exactly where it was) down to the new polygons' size, and with a finely detailed mask
+  at a low Resolution the new surface's edge is split down to the mask's spacing, so the strip is even either way,
+  with no fans of long triangles. A triangle counts as masked when all three of its corners are at least half masked.
   A ragged mask edge is tidied by itself (#67): where it touches itself the corner triangles are remeshed, masked
   spots smaller than the new polygons are remeshed with the rest, and narrow gaps between masked areas are kept;
   the status line says when it did. If it still can't be joined, the status line says what to change (blur or grow
@@ -150,7 +159,7 @@ To remesh several Parts into one, first combine them with **Merge visible...** o
 ### Quick Remesh
 
 Remesh as you sculpt, without going to the palette (#121). On by default in the SculptForge layout; in the Classic layout tick
-**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). Then:
+**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). It is a Voxel Remesh at the palette's Resolution, so an open Part is sealed only where its gaps are under about a voxel; run **Fill Holes** first for wider ones. Then:
 
 - press <kbd>Shift</kbd>+<kbd>R</kbd>, or
 - hold <kbd>N</kbd> and click or drag on the background (anywhere off the model).
@@ -185,8 +194,11 @@ with subdivision levels can't be refreshed (the status bar says so; <kbd>N</kbd>
 surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is
 remeshed in the background. Strokes that don't stretch anything, and masking or painting, never remesh.
 
-Sculpting never waits for it. It skips Parts with subdivision levels, sculpt layers or a painted texture (Keep
-Texture), where a remesh would bake or drop them; use the button or <kbd>Shift</kbd>+<kbd>R</kbd> there.
+Sculpting never waits for it. A Part with a painted texture keeps it (**Keep Texture** carries it to the new surface in
+the background, as the button does). A Part with subdivision levels asks first, in the same dialog as the Remesh button
+(**Freeze Levels and Proceed**, and Undo brings the levels back); **Cancel** leaves the Part alone and the status bar
+says why, once. A Part with sculpt layers is skipped, since a remesh would bake them into the shape; use the button or
+<kbd>Shift</kbd>+<kbd>R</kbd> there.
 
 ## Quad Remesh
 
@@ -249,6 +261,12 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 surface still facing outward. Face Groups, vertex paint, UVs and layers come along; subdivision levels are removed
 (undo restores them). `mirror pivot=center` flips it in place about its own centre instead.
 
+Beside the axes, **This Part** (the default) flips only the active Part and **Visible Parts** flips every shown Part about
+the same plane, so a head's Eyes turn with it and stay in their sockets (one undo step puts them all back). When the
+Part has linked copies, shares a folder with another Part, or has another Part inside it, a hint under the choice says
+so. Linked copies flip with their mesh and keep their place in the scene; a hidden Part stays put. Scripts use
+`mirror parts=active` (the default), `visible` or `all`.
+
 ## Merge by Distance
 
 **Tool > Geometry > Merge by Distance** merges the points of the active Part that are closer together than the
@@ -274,7 +292,7 @@ changes only what that row names, as one undo step.
 | Row | What it is | What Fix does |
 |---|---|---|
 | **Non-manifold edges** | Edges shared by three or more triangles (a fin, a wall inside the mesh, two solids touching along an edge) | Pulls the edge apart; nothing is deleted. Solids that only touch come apart closed; a fin or wall comes loose, which leaves its edge open (a hole) |
-| **Holes** | Open boundary loops | Caps each with a patch, as [Fill Holes](#fill-holes) does. The edge of a loose fin or sheet isn't capped (the cap would lie on it) |
+| **Holes** | Open boundary loops | Caps each with a patch, as [Fill Holes](#fill-holes) does, after sewing what only looks like a hole: extra triangles standing on an edge (non-manifold edges: they are loosened first, nothing is deleted, so the holes beside them have a clean rim), a point on a neighbour's edge (a crack, the neighbour's triangle is split there), doubled points along an open seam (merged), and holes pinched together at a point (cut apart). A piece the caps close that turns out to be inside out is turned the right way out. The edge of a loose triangle or sheet isn't capped (the cap would only repeat it); the status line says how many holes stayed open and why |
 | **Duplicate triangles** | Triangles on the same three points as another, either way round | Deletes the copies |
 | **Degenerate triangles** | Triangles that use one point twice | Deletes them |
 | **Zero-area triangles** | Three different points in one line (a sliver) | Collapses each one's shortest edge |

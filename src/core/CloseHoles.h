@@ -30,11 +30,19 @@ struct CloseHolesStats {
     size_t filled = 0;    // loops capped
     size_t skipped = 0;   // loops over maxEdges, or through a vertex shared by two loops in a way that can't be capped
     size_t triangles = 0; // triangles added
+    size_t openEdges = 0;        // open edges no loop could be walked through (a non-manifold edge cuts the walk)
+    size_t nonManifoldEdges = 0; // edges of more than two triangles (never part of a loop)
 };
 
-// The boundary loops of `mesh`: each a closed list of vertices v0 v1 ... with the mesh's edges vi -> vi+1 open
-// (no triangle on their other side). Edges used by more than two triangles are left out.
-std::vector<std::vector<uint32_t>> boundaryLoops(const Mesh& mesh);
+struct BoundaryInfo {
+    size_t openEdges = 0;        // open edges left out of the loops
+    size_t nonManifoldEdges = 0; // edges of more than two triangles
+};
+
+// The boundary loops of `mesh`: each a closed list of vertices v0 v1 ... of edges that have one triangle, walked the way
+// most of those triangles run (a Part with some triangles wound the other way still finds every loop). Edges used by more
+// than two triangles are left out; `info` counts what that leaves.
+std::vector<std::vector<uint32_t>> boundaryLoops(const Mesh& mesh, BoundaryInfo* info = nullptr);
 
 // Caps the holes of `mesh` in place. Returns false with `error` when the mesh can't be changed (empty).
 bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& stats, std::string& error);

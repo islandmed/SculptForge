@@ -1,0 +1,33 @@
+# Find Problems > Holes > Fix on a mesh as an import leaves it (Fenix, 0.15.0: Fix all fixed the rest and Holes > Fix closed
+# nothing): a sphere with missing triangles and fans of triangles, and cracks where a point sits on a neighbour's edge. The
+# Holes Fix closes every one (cracks sewn, not capped flat). Fill Holes First does the same ahead of a Quad Remesh.
+run open_obj path=$SCRIPT_DIR/../data/check_mesh_import.obj
+click "Geometry##tool.geometry"
+click "Check##mesh_check"
+expect_text Holes
+shot before
+click "Fix all##mesh_fix"
+expect_text Holes
+click "Fix##mesh_fix_holes"
+expect_status Closed 15 holes (sewed 6 cracks)
+expect_no_text Not fixed:
+shot after-holes-fix
+# 200% (the 2880 run's shot is 1440 px of UI): the rows and the note fit the tray. Shots only.
+ui_scale 200
+wait 0.3
+shot after-holes-fix-200
+ui_scale 100
+key ctrl+z
+# Quad Remesh: Fill Holes First makes the result watertight; the box is off by default.
+expect "QRemesh/Fill Holes First"
+hold ctrl
+hover "QRemesh/Fill Holes First"
+expect_help "clean and watertight"
+hold none
+click "QRemesh/Fill Holes First"
+click "QRemesh/Quad Remesh"
+wait_idle 180
+expect_status Fill Holes First: Closed
+expect_value open_edges == 0
+click "Frame##view.frame"
+shot quad-remesh-closed

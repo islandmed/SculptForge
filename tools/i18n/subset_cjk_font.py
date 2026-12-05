@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the three CJK UI fonts, Noto Sans CJK (SIL OFL) cut down to the characters each table uses plus CJK
+"""Writes the four CJK UI fonts, Noto Sans CJK (SIL OFL) cut down to the characters each table uses plus CJK
 punctuation, so the binary carries a few hundred KB, not 16 MB:
   assets/fonts/NotoSansTC-UI.otf  Noto Sans CJK TC, for src/app/I18nTraditionalChinese.cpp (Taiwan glyph shapes)
   assets/fonts/NotoSansSC-UI.otf  Noto Sans CJK SC, for src/app/I18nSimplifiedChinese.cpp (mainland glyph shapes)
   assets/fonts/NotoSansJP-UI.otf  Noto Sans CJK JP, for src/app/I18nJapanese.cpp (Japanese glyph shapes: kana + kanji)
+  assets/fonts/NotoSansKR-UI.otf  Noto Sans CJK KR, for src/app/I18nKorean.cpp (Hangul syllables)
 
 Run it after changing a table; the test i18n_cjk_table_fits_the_font lists what a font is missing.
 
@@ -23,6 +24,7 @@ FONTS = [
     ("Noto Sans CJK TC", "src/app/I18nTraditionalChinese.cpp", "assets/fonts/NotoSansTC-UI.otf", "繁體中文"),
     ("Noto Sans CJK SC", "src/app/I18nSimplifiedChinese.cpp", "assets/fonts/NotoSansSC-UI.otf", "简体中文"),
     ("Noto Sans CJK JP", "src/app/I18nJapanese.cpp", "assets/fonts/NotoSansJP-UI.otf", "日本語"),
+    ("Noto Sans CJK KR", "src/app/I18nKorean.cpp", "assets/fonts/NotoSansKR-UI.otf", "한국어"),
 ]
 # Always kept: CJK and full-width punctuation the translations (and future edits) reach for.
 PUNCTUATION = "，。、：；！？（）「」『』《》〈〉【】－～…·—％／＋〜・ー"
@@ -66,6 +68,7 @@ def write_subset(source, face, chars, out):
     sub.populate(unicodes=[ord(c) for c in chars])
     sub.subset(font)
     font.flavor = None
+    font.recalcTimestamp = False  # keep head.modified from the source: a regen is byte-identical unless the glyph set changed (retro 18)
     font.save(out)
     print(f"{out.relative_to(ROOT)}: {len(chars)} characters, {out.stat().st_size // 1024} KB")
 

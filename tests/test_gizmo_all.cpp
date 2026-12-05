@@ -193,6 +193,30 @@ bool nearOther(const Screen& s, glm::vec2 p, Handle self) {
 
 } // namespace
 
+TEST(gizmo_all_edge_on_ring_end_is_a_hint_not_a_handle) {
+    // A ring seen edge-on is a faint line, no handle; the end of that line, past the arrow heads, is where the app says why.
+    // Nothing is lit there (the facing ring's crossing included), and the hint names the right axis.
+    int hints = 0;
+    for (float scale : {1.0f, 2.0f})
+        for (const View& v : clarityViews(scale)) {
+            const Screen s = v.screen();
+            for (int i = 0; i < 3; ++i) {
+                glm::vec2 p;
+                const bool faded = s.axis[i].ringPick == Screen::Axis::RingFaded;
+                if (!faded) continue;
+                if (fadedRingPoint(s, i, p)) {
+                    ++hints;
+                    CHECK(fadedRingAt(s, p) == i);
+                    CHECK(pick(s, p) == None);
+                }
+                // Near the centre (the arrows' place) and far outside there is no hint.
+                CHECK(fadedRingAt(s, s.centre) < 0);
+                CHECK(fadedRingAt(s, s.centre + glm::vec2(1.3f * s.unit, 0.0f)) < 0);
+            }
+        }
+    CHECK(hints > 0);
+}
+
 TEST(gizmo_all_pick_clarity_edge_on_rings_and_arrows_at_the_viewer_step_back) {
     int faded = 0, rims = 0, fadedArrows = 0;
     for (float scale : {1.0f, 2.0f})
@@ -212,7 +236,9 @@ TEST(gizmo_all_pick_clarity_edge_on_rings_and_arrows_at_the_viewer_step_back) {
                     if (a.ringPick == Screen::Axis::RingRim && glm::length(a.ring[k] - s.centre) < kRimMin * s.unit - kPickPx * s.scale)
                         CHECK(!ringHit);
                     // No point of a visible ring picks anything else where nothing else is near.
-                    if (a.ringPick != Screen::Axis::RingFaded && ringPointPicks(s, a, a.ring[k]) && !nearOther(s, a.ring[k], Handle(RotateX + i)))
+                    // (the end of a faint edge-on ring is no handle: its hint shows there, fadedRingAt)
+                    if (a.ringPick != Screen::Axis::RingFaded && ringPointPicks(s, a, a.ring[k]) && fadedRingAt(s, a.ring[k]) < 0 &&
+                        !nearOther(s, a.ring[k], Handle(RotateX + i)))
                         CHECK(ringHit);
                 }
                 if (a.ringPick == Screen::Axis::RingFaded) ++faded;

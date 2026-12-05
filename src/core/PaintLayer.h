@@ -59,6 +59,20 @@ bool parseBlendMode(const std::string& text, BlendMode& mode);
 // Photoshop blend of `source` over `backdrop`, both display (sRGB) colours in 0..1.
 glm::vec3 blendColors(BlendMode mode, const glm::vec3& backdrop, const glm::vec3& source);
 
+// The Paint brush's blend mode (saved with the brush): the layer modes, then Erase (the Alt stroke: paint back to white,
+// a layer's coverage away). The ids are the layer modes' plus "erase".
+constexpr uint8_t kBrushBlendErase = uint8_t(kBlendModeCount);
+constexpr int kBrushBlendCount = kBlendModeCount + 1;
+const char* brushBlendId(uint8_t blend);    // "normal", ..., "difference", "erase"
+const char* brushBlendLabel(uint8_t blend); // "Normal", ..., "Difference", "Erase"
+bool parseBrushBlend(const std::string& text, uint8_t& out);
+
+// What a dab lays at a vertex or texel whose own colour is `backdrop` (linear RGB) with coverage `backdropAlpha` (1 on Base
+// and on plain paint), for paint of `color`: the layer maths (blendColors, in display space) where there is something to blend
+// with, the plain colour where there is not (a transparent layer). Normal returns `color` untouched. The caller mixes it in by
+// the dab's weight, exactly as it mixes a plain colour.
+glm::vec3 blendedPaintColor(BlendMode mode, const glm::vec3& backdrop, float backdropAlpha, const glm::vec3& color);
+
 struct PaintLayer {
     std::string name;
     std::vector<glm::vec3> color; // per vertex, linear RGB (meaningful where alpha > 0)
@@ -86,8 +100,10 @@ bool paintLayerEditable(const Mesh& mesh, int layer);
 // the Paint brush always did; on a layer it lays paint over the layer's own
 // coverage ("source over"). `erase` paints Base back to white and erases a
 // layer's coverage (Alt with the Paint brush). Does nothing on a locked layer.
+// `mode` is the brush's blend mode (blendedPaintColor against the colour already there; Normal as it always was).
 // The caller records undo first (Sculptor::recordColor or capturePaintTarget).
-void paintVertex(Mesh& mesh, uint32_t v, const glm::vec3& color, float w, bool erase = false);
+void paintVertex(Mesh& mesh, uint32_t v, const glm::vec3& color, float w, bool erase = false,
+                 BlendMode mode = BlendMode::Normal);
 
 // --- Stack edits (callers push undo records; see Undo.h PaintStackUndo) ---
 // Inserts a transparent layer above `above` (-1 = Base; default: the top) and makes it active.

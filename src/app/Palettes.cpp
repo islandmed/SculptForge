@@ -116,11 +116,11 @@ namespace {
 
 // The hairline under each sub-palette header: opaque, a clear step above panelBg so the closed list reads as rows.
 // Should become a theme token (Theme.h).
-ImU32 sectionRule() { return theme::look.id == 0 ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
+ImU32 sectionRule() { return theme::classicGreys() ? IM_COL32(54, 54, 60, 255) : theme::u32(theme::sectionRule); }
 constexpr float kSectionHeaderH = 22.0f; // sub-palette header height, unscaled
 constexpr float kSectionInset = 8.0f;    // header titles and section content start this far in, unscaled
 // Check marks in the palettes: the text colour, so a column of options doesn't read as a row of accents.
-ImVec4 checkMark() { return theme::look.id == 0 ? theme::rgb(0xd8d8d8) : theme::text; }
+ImVec4 checkMark() { return theme::classicGreys() ? theme::rgb(0xd8d8d8) : theme::text; }
 
 // Phosphor's rules: a run of box-drawing lines from x0 to x1 on the text's centre line, in the current font.
 void asciiRule(ImDrawList* dl, float x0, float x1, float y, ImU32 col) {
@@ -188,6 +188,14 @@ void drawOptionRow(App& app, std::initializer_list<const char*> ids) {
 // App::drawMyPanelSection runs a palette body with its items skipped and lets one section through: that section's
 // Section object (constructed right after subpalette() says yes) ends the pass.
 bool g_captureNext = false;
+
+// A header click that closes sections above it (one open at a time) shrinks the tray under the clicked header, which would
+// jump up by the closed height while the pixel scroll stays: the next frame scrolls by the difference to keep it under the cursor.
+struct HeaderAnchor {
+    ImGuiID window = 0;
+    std::string id;
+    float y = 0.0f;
+} g_headerAnchor;
 
 } // namespace
 
@@ -297,6 +305,11 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
+    if (g_headerAnchor.window == ImGui::GetCurrentWindow()->ID && g_headerAnchor.id == id) { // the frame after the click
+        const float shift = p.y - g_headerAnchor.y;
+        if (std::fabs(shift) > 0.5f) ImGui::SetScrollY(ImGui::GetScrollY() + shift); // (clamped to [0, ScrollMax] next frame)
+        g_headerAnchor = {};
+    }
     bool clicked = ImGui::InvisibleButton((std::string(title) + "##" + id).c_str(), ImVec2(w, h));
     const bool hovered = ImGui::IsItemHovered();
     ui::MyPanelDragSource(id, true, title);
@@ -363,6 +376,8 @@ bool App::subpalette(const char* id, const char* englishTitle) {
             if (uiPrefs_.oneSubpalette && !(SDL_GetModState() & SDL_KMOD_SHIFT)) {
                 // Close the siblings: sub-palettes that share this one's palette prefix ("tool.").
                 const std::string prefix = std::string(id).substr(0, std::string(id).find('.') + 1);
+                if (std::any_of(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }))
+                    g_headerAnchor = {ImGui::GetCurrentWindow()->ID, id, p.y};
                 open.erase(std::remove_if(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }),
                            open.end());
             }
@@ -409,10 +424,27 @@ void App::drawPalette_Brush() {
     ImGui::SameLine();
     ui::Checkbox("View falloff##draw.view_falloff", &uiPrefs_.viewFalloff);
     ui::HelpAction(*this, "draw.view_falloff");
-    if (newerMenuRows() || uiPrefs_.contactFacing) { // (a row after 0.13.0: Classic keeps its old rows unless asked)
+    const bool facingRow = newerMenuRows() || uiPrefs_.contactFacing; // (a row after 0.13.0: Classic keeps its old rows unless asked)
+    const bool visibleRow = newerMenuRows() || uiPrefs_.visibleOnly;  // (a row after 0.15.0, the same)
+    float facingEdge = 0.0f; // where Contact facing's box and label end on screen
+    if (facingRow) {
         ui::Checkbox("Contact facing##draw.contact_facing", &uiPrefs_.contactFacing);
+        facingEdge = ImGui::GetItemRectMax().x;
         ui::HelpAction(*this, "draw.contact_facing");
-        if (uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
+    }
+    if (visibleRow) { // (beside Contact facing when the tray is wide enough, else on its own line: the tray keeps its length)
+        const char* label = tr("Visible surface only");
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float need = ImGui::CalcTextSize(label).x + ImGui::GetFrameHeight() + st.ItemInnerSpacing.x + st.ItemSpacing.x;
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        if (facingRow && facingEdge + need <= right) ImGui::SameLine();
+        ui::Checkbox("Visible surface only##draw.visible_surface", &uiPrefs_.visibleOnly);
+        ui::HelpAction(*this, "draw.visible_surface");
+    }
+    if (facingRow && uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
+    if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
+        ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);
+        ui::HelpAction(*this, "draw.accumulate");
     }
     ImGui::Checkbox(tr("Smooth keeps volume##smooth_keep_volume"), &smoothKeepVolume_);
     ui::HelpText("Smooth keeps volume", nullptr,
@@ -437,6 +469,10 @@ void App::drawPalette_Brush() {
                 pendingRename_.clear();
             }
         }
+    }
+    if (subpalette("brush.auto_masking", "Auto-masking")) {
+        tray::Section section;
+        drawAutoMaskSection(); // PanelAutoMask.cpp
     }
     if (subpalette("brush.cloth_options", "Cloth")) {
         tray::Section section;
@@ -466,12 +502,23 @@ void App::drawPalette_Draw() {
         ImGui::SetNextItemWidth(-1);
         float rgb = rgbIntensity_ * 100.0f;
         if (ui::SliderInside("##rgbintensity", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-        ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
+        ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
     }
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##paintblend", (std::string(tr("Blend")) + ": " + brushBlendLabel(paintBlend_)).c_str())) {
+        for (int m = 0; m < kBrushBlendCount; ++m)
+            if (ImGui::Selectable(brushBlendLabel(uint8_t(m)), paintBlend_ == m) && paintBlend_ != m)
+                runCommand("brush_paint_blend", {{"mode", std::string(brushBlendId(uint8_t(m)))}});
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Blend", nullptr,
+                 "How painted colour mixes with the colour already there, with the paint layers' maths (Multiply, Screen, "
+                 "Overlay, ...); Erase paints back to white. Each brush keeps its own.",
+                 "Draw");
     ImGui::SetNextItemWidth(-1);
     float focal = focalShift_ * 100.0f;
     if (ui::SliderInside("##focalshift", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-    ui::HelpText("Falloff", "O",
+    ui::HelpTextKey(*this, "Falloff", "ui.focal_popup",
                  "The brush falloff: below 0 a broad, hard tip, above 0 a soft point. The brush cursor's inner ring shows "
                  "where the brush works at half strength.",
                  "Draw");
@@ -555,8 +602,18 @@ void App::drawPalette_Draw() {
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
                      "Draw > Camera");
+        // What the figure is: the head, a built-in skull, or a model of yours (the active Part or an .obj file, kept small).
+        segmented(*this, {"view.figure_head", "view.figure_skull", "view.figure_model"});
+        ui::ActionButton(*this, "view.figure_from_part", ImVec2(-1, 0));
+        ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
+        ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
+        ui::HelpText("Screencast keys", nullptr,
+                     "For talks and tutorials: show the keys, mouse buttons and pen buttons you press in a small stack at the "
+                     "bottom right of the canvas, each fading a moment after you let go. Off by default. Nothing you type "
+                     "into a text field is ever shown.",
+                     "Draw > Camera");
     }
     // Tablet: the same Pressure > Strength / Size toggles as the top shelf (not checkboxes), and the pen state as
     // a hint line.
@@ -573,12 +630,12 @@ void App::drawPalette_Draw() {
 
 void App::drawPalette_Edit() {
     const std::string undoText = doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
-    const std::string redoText = doc_.undo.canRedo() ? std::string(tr("Redo")) + " " + doc_.undo.redoLabel() : std::string(tr("Redo"));
+    const std::string redoText = doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
     ImGui::BeginDisabled(!doc_.undo.canUndo());
     if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), "Ctrl+Z")) runCommand("undo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.undo");
-    ImGui::BeginDisabled(!doc_.undo.canRedo());
+    ImGui::BeginDisabled(!doc_.canRedo());
     if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), "Ctrl+Shift+Z")) runCommand("redo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.redo");
@@ -618,7 +675,7 @@ const App::SizeBounds& App::sizeBounds() {
 // File > Import / Export (#148): the size the exports write, in the Units preference, and the unit STL, OBJ and PLY
 // numbers are written in (the unit-less file the scene was opened from, else each format's convention).
 void App::drawExportSizeLine() {
-    const AABB b = sizeBounds().visible;
+    const AABB b = uiPrefs_.exportActivePartOnly ? sizeBounds().part : sizeBounds().visible;
     if (!b.valid()) return;
     ImGui::TextDisabled("%s", (std::string(tr("Export size")) + ": " + formatSize(b.extent(), lengthUnit())).c_str());
     const LengthUnit* stl = unitForScale(doc_.unitlessExportScale("stl"));
@@ -630,6 +687,18 @@ void App::drawExportSizeLine() {
                              std::string(obj ? obj->id : "custom units") + from +
                              ", glTF and USD metres, FBX centimetres. Units: Preferences > Interface.";
     ui::HelpText("Export size", nullptr, help.c_str(), "File");
+}
+
+// File > Import / Export > Active Part only (GH #184): OBJ, STL, glTF, LOD chain, USD, FBX and the Unreal export write the
+// active Part alone, shown or not; off (the default): every visible Part, as always. Saved with the preferences.
+// A row after 0.14: Classic keeps its File menu as it was unless asked (Show newer menu rows); once on, it stays reachable.
+void App::drawExportActiveOnly() {
+    if (!newerMenuRows() && !uiPrefs_.exportActivePartOnly) return;
+    ui::Checkbox(tr("Active Part only"), &uiPrefs_.exportActivePartOnly);
+    ui::HelpText("Active Part only", nullptr,
+                 "Exports write only the active Part (even if it is hidden), not every visible Part.",
+                 "File");
+    ui::PinControl("Active Part only");
 }
 
 void App::drawPalette_File() {
@@ -652,12 +721,17 @@ void App::drawPalette_File() {
     drawFileMenuProjectItems(); // Open Recent, Save, Save As, autosave
     tray::GroupLabel(*this, "Import / Export");
     drawExportSizeLine();
+    drawExportActiveOnly();
     menuAction(*this, "file.import");
+    if (newerMenuRows() || usdWatch_.active()) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+        menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    }
     menuAction(*this, "file.export_obj");
     menuAction(*this, "file.export_stl");
     menuAction(*this, "file.export_glb");
     menuAction(*this, "file.export_lods");
     menuAction(*this, "file.export_usd");
+    menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
     menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
@@ -667,6 +741,7 @@ void App::drawPalette_File() {
     drawBridgeMenu();
     drawBlenderMenu(); // the Blender bridge (PanelBlender.cpp)
     drawMayaMenu(); // the Maya bridge (PanelMaya.cpp)
+    drawMaxMenu(); // the 3ds Max bridge (PanelMax.cpp)
     menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)
     if (uiPrefs_.forgeDeck) menuAction(*this, "file.forge_deck"); // Forge Deck prototype (PanelDeck.cpp): Preferences > Experimental
     ImGui::Separator();
@@ -749,6 +824,15 @@ void App::drawPalette_Preferences() {
         for (int i = 1; i <= 3; ++i) {
             ImGui::SameLine();
             ui::ActionButton(*this, ("ui.preset." + std::to_string(i)).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.4f, 0));
+        }
+        // Each shelf on its own, any combination (Tab over a shelf hides it; its tab on the canvas edge brings it back).
+        ImGui::TextDisabled("%s", tr("Shelves"));
+        for (const char* id : {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"}) {
+            const Action* a = actions().find(id);
+            if (!a) continue;
+            bool on = a->checked && a->checked();
+            if (ImGui::Checkbox((std::string(tr(a->label.c_str())) + "##" + id).c_str(), &on) && a->run) a->run();
+            ui::HelpAction(*this, id);
         }
     }
     if (subpalette("preferences.interface", "Interface")) {
@@ -878,6 +962,7 @@ void App::drawPalette_Render() {
     drawViewsSection();
     drawSplitViewSection(); // View > Split view (SplitView.cpp)
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
+    drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
     actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
@@ -1138,6 +1223,15 @@ void App::drawPalette_Tool() {
         ui::HelpText("Material colour", nullptr, "Colour of the Studio material (the clay colour).", "Tool > Viewport Look");
         drawShadingControls();
     }
+    // After Viewport Look so a section that grew the palette never pushes the older ones out of view (the detached Tool window).
+    if (subpalette("tool.morph", "Morph")) {
+        tray::Section section;
+        drawMorphSection();
+    }
+    if (subpalette("tool.stored_masks", "Stored Masks")) {
+        tray::Section section;
+        drawSelectionSetsSection(true);
+    }
     // Added after 0.13.0: in the Classic layout only with Show newer menu rows (or while a Scatter is still live). Last,
     // so the rows above sit in the same place in both looks.
     if ((newerMenuRows() || scatterRevision_) && subpalette("tool.scatter", "Scatter")) {
@@ -1151,6 +1245,10 @@ void App::drawPalette_Tool() {
 // Radial symmetry (#63): the toggle with Local, then the count and the axis.
 void App::drawRadialSymmetryControls() {
     segmented(*this, {"transform.symmetry_radial", "transform.symmetry_local"});
+    if (symmetry_.local) {
+        actionRow(*this, {"transform.set_local_axes"});
+        actionRow(*this, {"transform.reset_local_axes"});
+    }
     ImGui::BeginDisabled(!symmetry_.radialEnabled);
     ImGui::SetNextItemWidth(-FLT_MIN);
     tray::SliderInt("##radialcount", &symmetry_.radial, 2, Symmetry::kMaxRadial, tr("Radial Copies %d"));

@@ -158,7 +158,7 @@ size_t paintDab(Sculptor& sculptor, Mesh& mesh, const BVH& bvh, const DabParams&
                 c = glm::vec3(st);
             }
             sculptor.recordColor(mesh, v);
-            paintVertex(mesh, v, c, w, p.invert); // Alt paints Base back to white, erases a layer
+            paintVertex(mesh, v, c, w, p.invert, p.paintBlend); // Alt paints Base back to white, erases a layer
             ++changed;
         }
         sculptor.timings.vertices += verts.size();
@@ -599,12 +599,14 @@ void registerPaintCommands(CommandRegistry& registry) {
     registry.add({"export_ply",
                   "Export the visible Parts as one binary PLY mesh with vertex colours (vertex paint), for scan tools, MeshLab, Blender. "
                   "In metres, or the units of the STL/OBJ/PLY the scene was opened from.",
-                  {{"path", T::String, "Output .ply path (UTF-8).", true}},
+                  {{"path", T::String, "Output .ply path (UTF-8).", true},
+                   {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
                   [](Document& doc, const Args& a) -> CommandResult {
                       const std::string path = argString(a, "path");
                       std::string err;
-                      Mesh merged; // no copy for a single Part
-                      const Mesh& mesh = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+                      Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+                      const Mesh& mesh = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh
+                                         : (merged = mergedVisibleMesh(doc, argBool(a, "only_active", false)));
                       if (mesh.triangleCount() == 0) return {false, "Nothing visible to export"};
                       if (!savePlyMesh(path, mesh, err, doc.unitlessExportScale("ply"))) return {false, err};
                       return {true, "Exported " + path + (mesh.hasColors() ? " (with vertex paint)" : "")};

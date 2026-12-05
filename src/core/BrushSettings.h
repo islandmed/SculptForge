@@ -4,12 +4,14 @@
 // Per-brush settings (#78): each brush keeps its own Size, Intensity, Falloff, Colour intensity, stroke and
 // alpha. Picking another brush remembers the one left and brings back what the picked one had this session (or what
 // Save Brush Settings stored for it, <app data>/brush-settings.json); a brush not used yet takes the current values,
-// so nothing jumps the first time. Reset Brush to Default puts back the shipped values. Pen pressure (#122) is the
-// exception to "nothing jumps": a brush not used yet starts with its own (grab brushes: Size off).
+// so nothing jumps the first time. Reset Brush to Default puts back the shipped values. Pen pressure (#122) and Accumulate are
+// the exception to "nothing jumps": a brush not used yet starts with its own (grab brushes: Size off; Accumulate on).
 #pragma once
 
 #include "core/AlphaOptions.h"
+#include "core/AutoMask.h"
 #include "core/Json.h"
+#include "core/PaintLayer.h"
 #include "core/PenPressure.h"
 #include "core/Stroke.h"
 
@@ -23,6 +25,7 @@ struct BrushToolSettings {
     float strength = 0.5f;      // Intensity, 0..1
     float focal = 0.0f;         // Falloff, -1..1
     float rgbIntensity = 1.0f;  // paint strength, 0..1
+    uint8_t paintBlend = 0;     // how paint mixes with the colour there: a BlendMode, or kBrushBlendErase (Normal = 0)
     StrokeType stroke = StrokeType::Dots;
     float sprayScatter = 1.0f;  // Spray's scatter (fraction of the brush size)
     float lazyRadius = 40.0f;   // LazyMouse's string (pixels)
@@ -34,6 +37,11 @@ struct BrushToolSettings {
     // Pen pressure > Size / Strength for this brush (#122): Use global (Preferences > Tablet), On or Off.
     PenPressure pressureSize = PenPressure::Global;
     PenPressure pressureStrength = PenPressure::Global;
+    // Sculpt > Brush > Auto-masking (core/AutoMask.h): the brush's own; a brush not used yet starts with none.
+    AutoMask autoMask;
+    // Accumulate: on (the default) a stroke piles up where it crosses itself; off, a vertex moves at most as far as one dab
+    // moves it within a stroke (DabParams::accumulate). Only the brushes that build on the surface have it (brushAccumulates).
+    bool accumulate = true;
 
     bool operator==(const BrushToolSettings&) const = default;
     void clamp();
@@ -76,6 +84,8 @@ public:
 
 private:
     std::map<std::string, BrushToolSettings> session_, saved_;
+    BrushToolSettings lastSolid_; // the live values the last brush other than Smooth left
+    bool hasLastSolid_ = false;
 };
 
 } // namespace sf

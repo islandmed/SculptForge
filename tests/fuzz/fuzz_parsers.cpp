@@ -1,0 +1,379 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// sf_fuzz_parsers: a time-boxed mutation fuzz of every file reader a user can hand a file from elsewhere (project, PNG,
+// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP). Each reader gets a good file written by our own writer as the
+// seed, then thousands of damaged copies (bit flips, hostile integers, cut and spliced bytes, absurd numbers in text):
+// every one must be read or refused, never crash, hang or allocate wildly. Built with the tests; the
+// nightly Sanitizers job (.github/workflows/nightly.yml) builds it with ASan + UBSan + _GLIBCXX_ASSERTIONS, where a
+// bad read stops the run. The in-tree fuzz tests (tests/test_malformed_files.cpp and others) keep the known cases.
+//
+//   sf_fuzz_parsers [--seconds N] [--seed S] [--out DIR] [--only NAME]   N seconds over all readers (default 60)
+//   sf_fuzz_parsers --replay FILE --only NAME                             one input again, e.g. a saved crash
+//
+// Before each input is read it is written to DIR/current-<reader>.<ext> (and removed after the run), so a crash or a
+// sanitizer report leaves the input that caused it behind for the job's artifact. A reader that takes over 30 s on
+// one input is reported as a hang (exit 3). The member key reader joins the list when it lands.
+#include "core/BakeImage.h"
+#include "core/Document.h"
+#include "core/Image.h"
+#include "core/Primitives.h"
+#include "core/Project.h"
+#include "core/Splats.h"
+#include "io/FbxIO.h"
+#include "io/GltfIO.h"
+#include "io/ObjIO.h"
+#include "io/PlyIO.h"
+#include "io/StlIO.h"
+#include "io/UsdIO.h"
+#include "io/Zip.h"
+
+#include <atomic>
+#include <chrono>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <random>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace sf;
+namespace fs = std::filesystem;
+
+namespace {
+
+using Bytes = std::string;
+
+struct Reader {
+    const char* name;
+    const char* ext;
+    bool text; // also gets the number mutations
+    std::function<bool(const std::string& path, Bytes& seed)> makeSeed;
+    std::function<void(const std::string& path)> read;
+};
+
+Bytes readAll(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return Bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+void writeAll(const std::string& path, const Bytes& b) {
+    std::ofstream(path, std::ios::binary).write(b.data(), std::streamsize(b.size()));
+}
+
+// A seed from a writer: it writes `path`, the bytes are read back.
+bool seedFrom(const std::string& path, Bytes& seed, const std::function<bool(std::string&)>& write) {
+    std::string err;
+    if (!write(err)) {
+        std::fprintf(stderr, "seed %s: %s\n", path.c_str(), err.c_str());
+        return false;
+    }
+    seed = readAll(path);
+    return !seed.empty();
+}
+
+Mesh seedMesh() { return makeIcosphere(2); }
+
+std::vector<Reader> readers() {
+    std::vector<Reader> r;
+    r.push_back({"project", "sfproj", false,
+                 [](const std::string& p, Bytes& s) {
+                     Document d;
+                     d.setMesh(seedMesh());
+                     return seedFrom(p, s, [&](std::string& e) { return saveProject(p, d, e); });
+                 },
+                 [](const std::string& p) {
+                     Document d;
+                     std::string e;
+                     loadProject(p, d, e);
+                     Image thumb;
+                     loadProjectThumbnail(p, thumb, e);
+                 }});
+    r.push_back({"zip", "zip", false,
+                 [](const std::string& p, Bytes& s) {
+                     std::vector<ZipEntry> entries(2);
+                     entries[0].name = "a.json";
+                     entries[0].data.assign(40, uint8_t('{'));
+                     entries[1].name = "b.bin";
+                     entries[1].data.assign(300, uint8_t(7));
+                     return seedFrom(p, s, [&](std::string& e) { return writeStoredZip(p, entries, 64, e); });
+                 },
+                 [](const std::string& p) {
+                     std::vector<ZipEntry> entries;
+                     std::vector<ZipFileEntry> index;
+                     std::string e;
+                     readStoredZip(p, entries, e);
+                     readStoredZipIndex(p, index, e);
+                 }});
+    r.push_back({"png", "png", false,
+                 [](const std::string& p, Bytes& s) {
+                     Image img;
+                     img.width = img.height = 8;
+                     img.rgba.resize(8 * 8 * 4);
+                     for (size_t i = 0; i < img.rgba.size(); ++i) img.rgba[i] = uint8_t(i * 13);
+                     return seedFrom(p, s, [&](std::string& e) { return img.savePng(p, e); });
+                 },
+                 [](const std::string& p) {
+                     const Bytes b = readAll(p);
+                     Image img;
+                     std::string e;
+                     Image::decode(reinterpret_cast<const unsigned char*>(b.data()), b.size(), img, e);
+                     int w = 0, h = 0, c = 0;
+                     Image::dimensions(reinterpret_cast<const unsigned char*>(b.data()), b.size(), w, h);
+                     std::vector<uint16_t> px;
+                     decodePng16(reinterpret_cast<const uint8_t*>(b.data()), b.size(), w, h, c, px, e);
+                 }});
+    r.push_back({"exr", "exr", false,
+                 [](const std::string& p, Bytes& s) {
+                     std::vector<float> px(4 * 4 * 3, 0.25f);
+                     return seedFrom(p, s, [&](std::string& e) { return saveExr(p, 4, 4, 3, px, e); });
+                 },
+                 [](const std::string& p) {
+                     int w = 0, h = 0, c = 0;
+                     std::vector<float> px;
+                     std::string e;
+                     probeExr(p, w, h, e);
+                     loadExr(p, w, h, c, px, e, int64_t(1) << 22);
+                 }});
+    r.push_back({"glb", "glb", true,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return saveGlb(p, seedMesh(), "Seed", e); });
+                 },
+                 [](const std::string& p) {
+                     Mesh m;
+                     SplatCloud splats;
+                     std::string e;
+                     loadGltf(p, m, e, &splats);
+                 }});
+    r.push_back({"obj", "obj", true,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return saveObj(p, seedMesh(), e); });
+                 },
+                 [](const std::string& p) {
+                     std::vector<MeshObject> objects;
+                     std::string e;
+                     loadObj(p, objects, e);
+                 }});
+    r.push_back({"ply", "ply", true,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return savePlyMesh(p, seedMesh(), e); });
+                 },
+                 [](const std::string& p) {
+                     Mesh m;
+                     SplatCloud splats;
+                     PlyContent content;
+                     std::string e;
+                     loadPly(p, m, splats, content, e);
+                 }});
+    r.push_back({"splat_ply", "ply", false,
+                 [](const std::string& p, Bytes& s) {
+                     SplatCloud c;
+                     c.resize(16, 1);
+                     for (size_t i = 0; i < c.size(); ++i) c.positions[i] = glm::vec3(float(i), 0.0f, 1.0f);
+                     return seedFrom(p, s, [&](std::string& e) { return saveSplatPly(p, c, e); });
+                 },
+                 [](const std::string& p) {
+                     Mesh m;
+                     SplatCloud splats;
+                     PlyContent content;
+                     std::string e;
+                     loadPly(p, m, splats, content, e);
+                 }});
+    r.push_back({"stl", "stl", false,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return saveStl(p, seedMesh(), e); });
+                 },
+                 [](const std::string& p) {
+                     Mesh m;
+                     std::string e;
+                     loadStl(p, m, e);
+                 }});
+    r.push_back({"fbx", "fbx", false,
+                 [](const std::string& p, Bytes& s) {
+                     const Mesh m = seedMesh();
+                     return seedFrom(p, s, [&](std::string& e) { return saveFbx(p, "Seed", {&m}, FbxExportOptions{}, e); });
+                 },
+                 [](const std::string& p) {
+                     std::vector<MeshObject> objects;
+                     std::string e;
+                     loadFbx(p, objects, e);
+                 }});
+    for (const char* ext : {"usda", "usdz"})
+        r.push_back({ext, ext, std::strcmp(ext, "usda") == 0,
+                     [](const std::string& p, Bytes& s) {
+                         const Mesh m = seedMesh();
+                         return seedFrom(p, s, [&](std::string& e) { return saveUsd(p, &m, nullptr, "Seed", e); });
+                     },
+                     [](const std::string& p) {
+                         std::vector<MeshObject> objects;
+                         SplatCloud splats;
+                         std::string e, warnings;
+                         loadUsd(p, objects, splats, e, &warnings);
+                     }});
+    return r;
+}
+
+// --- Mutations ---
+
+const int64_t kInts[] = {0, 1, -1, 2, 255, 256, 65535, 65536, INT_MAX, INT_MIN, int64_t(UINT_MAX), int64_t(1) << 31,
+                         int64_t(1) << 32, INT64_MAX, INT64_MIN, 0x7fffffffffffLL};
+const char* kNumbers[] = {"-1", "0", "4294967295", "4294967296", "2147483648", "-2147483649", "99999999999999999999",
+                          "1e308", "-1e308", "1e-320", "nan", "inf", "-0", "0x10", "1e9999", "3.4e38", "18446744073709551616"};
+
+void mutateOnce(Bytes& b, std::mt19937_64& rng, bool text) {
+    auto pick = [&](size_t n) { return n ? size_t(rng() % n) : size_t(0); };
+    const int kinds = text ? 9 : 8;
+    switch (int(rng() % uint64_t(kinds))) {
+    case 0: // a bit
+        if (!b.empty()) b[pick(b.size())] ^= char(1u << (rng() % 8));
+        break;
+    case 1: // a byte
+        if (!b.empty()) b[pick(b.size())] = char(rng() % 256);
+        break;
+    case 2: { // a hostile integer, 1, 2, 4 or 8 bytes, little or big endian
+        if (b.empty()) break;
+        const int64_t v = kInts[pick(std::size(kInts))];
+        const size_t width = size_t(1) << (rng() % 4), at = pick(b.size());
+        const bool big = rng() & 1;
+        for (size_t i = 0; i < width && at + i < b.size(); ++i)
+            b[at + i] = char(uint64_t(v) >> (8 * (big ? width - 1 - i : i)));
+        break;
+    }
+    case 3: // cut the end off
+        b.resize(pick(b.size() + 1));
+        break;
+    case 4: { // cut a piece out
+        if (b.empty()) break;
+        const size_t at = pick(b.size()), n = std::min(b.size() - at, size_t(1 + rng() % 64));
+        b.erase(at, n);
+        break;
+    }
+    case 5: { // a piece repeated
+        if (b.empty() || b.size() > (size_t(8) << 20)) break;
+        const size_t at = pick(b.size()), n = std::min(b.size() - at, size_t(1 + rng() % 256));
+        b.insert(pick(b.size() + 1), b.substr(at, n));
+        break;
+    }
+    case 6: { // random bytes in
+        Bytes junk(1 + rng() % 32, '\0');
+        for (char& c : junk) c = char(rng() % 256);
+        b.insert(pick(b.size() + 1), junk);
+        break;
+    }
+    case 7: { // a piece copied over another place
+        if (b.size() < 2) break;
+        const size_t from = pick(b.size()), to = pick(b.size()), n = std::min({b.size() - from, b.size() - to, size_t(1 + rng() % 64)});
+        std::memmove(&b[to], &b[from], n);
+        break;
+    }
+    default: { // text: a number replaced by an absurd one
+        size_t at = pick(b.size()), tries = 0;
+        while (tries++ < 64 && at < b.size() && !(b[at] >= '0' && b[at] <= '9')) at = pick(b.size());
+        if (at >= b.size() || !(b[at] >= '0' && b[at] <= '9')) break;
+        size_t start = at, end = at;
+        while (start > 0 && ((b[start - 1] >= '0' && b[start - 1] <= '9') || b[start - 1] == '.' || b[start - 1] == '-')) --start;
+        while (end < b.size() && ((b[end] >= '0' && b[end] <= '9') || b[end] == '.' || b[end] == 'e')) ++end;
+        b.replace(start, end - start, kNumbers[pick(std::size(kNumbers))]);
+        break;
+    }
+    }
+}
+
+// The watchdog: an input that one reader takes over kHangSeconds on is a hang.
+constexpr int kHangSeconds = 30;
+std::atomic<int64_t> gStartedMs{0};
+std::atomic<bool> gDone{false};
+const char* gCurrent = "";
+std::string gCurrentPath;
+
+int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void watchdog() {
+    while (!gDone.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        const int64_t started = gStartedMs.load();
+        if (started && nowMs() - started > kHangSeconds * 1000) {
+            std::fprintf(stderr, "HANG: reader %s spent over %d s on %s (the input is kept)\n", gCurrent, kHangSeconds,
+                         gCurrentPath.c_str());
+            std::fflush(stderr);
+            std::_Exit(3);
+        }
+    }
+}
+
+const char* arg(int argc, char** argv, const char* name, const char* fallback) {
+    for (int i = 1; i + 1 < argc; ++i)
+        if (std::strcmp(argv[i], name) == 0) return argv[i + 1];
+    return fallback;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const double seconds = std::atof(arg(argc, argv, "--seconds", "60"));
+    const uint64_t seed = std::strtoull(arg(argc, argv, "--seed", "0"), nullptr, 10);
+    const std::string only = arg(argc, argv, "--only", "");
+    const std::string replay = arg(argc, argv, "--replay", "");
+    const fs::path out = arg(argc, argv, "--out", (fs::temp_directory_path() / "sf_fuzz_parsers").string().c_str());
+    std::error_code ec;
+    fs::create_directories(out, ec);
+    std::vector<Reader> list = readers();
+    if (!only.empty()) std::erase_if(list, [&](const Reader& r) { return only != r.name; });
+    if (list.empty()) {
+        std::fprintf(stderr, "no reader named '%s'\n", only.c_str());
+        return 2;
+    }
+    if (!replay.empty()) {
+        list[0].read(replay);
+        std::printf("replay %s through %s: read or refused, no crash\n", replay.c_str(), list[0].name);
+        return 0;
+    }
+    std::thread dog(watchdog);
+    const double share = seconds / double(list.size());
+    int bad = 0;
+    std::printf("fuzz: %zu readers, %.0f s each, seed %llu\n", list.size(), share, static_cast<unsigned long long>(seed));
+    for (const Reader& r : list) {
+        const std::string seedPath = (out / (std::string("seed-") + r.name + "." + r.ext)).string();
+        Bytes good;
+        if (!r.makeSeed(seedPath, good)) {
+            std::printf("  %-10s NO SEED (its writer failed)\n", r.name);
+            ++bad;
+            continue;
+        }
+        std::mt19937_64 rng(seed ^ std::hash<std::string>{}(r.name));
+        gCurrent = r.name;
+        gCurrentPath = (out / (std::string("current-") + r.name + "." + r.ext)).string();
+        const int64_t end = nowMs() + int64_t(share * 1000.0);
+        long cases = 0;
+        int64_t slowest = 0;
+        r.read(seedPath); // the good file itself first
+        while (nowMs() < end) {
+            Bytes b = good;
+            const int n = 1 + int(rng() % 8);
+            for (int i = 0; i < n; ++i) mutateOnce(b, rng, r.text);
+            writeAll(gCurrentPath, b);
+            const int64_t t0 = nowMs();
+            gStartedMs = t0;
+            r.read(gCurrentPath);
+            gStartedMs = 0;
+            slowest = std::max(slowest, nowMs() - t0);
+            ++cases;
+        }
+        fs::remove(gCurrentPath, ec);
+        fs::remove(seedPath, ec);
+        std::printf("  %-10s %7ld damaged files, slowest %lld ms\n", r.name, cases, static_cast<long long>(slowest));
+        std::fflush(stdout);
+    }
+    gDone = true;
+    dog.join();
+    std::printf("fuzz: %s\n", bad ? "a seed could not be written" : "every damaged file was read or refused");
+    return bad ? 1 : 0;
+}

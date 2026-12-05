@@ -13,6 +13,16 @@
 // or dropped by which side of the other mesh's triangle it lies on, read off at one of its segments. Triangles with
 // no segment take the side of their vertices, which spreads along the edges no segment crosses; a piece the other
 // mesh never touches is inside or outside by its winding number.
+//
+// Touching input. Where a vertex of one mesh lies on the other's surface, or an edge runs through a vertex or another
+// edge, the nudge puts the crossings a hair from the vertex or the crossing they really are, and the pieces between
+// are zero-area triangles. A run that leaves any (or fails) is repeated with those classified (snapPoints): a crossing
+// next to a vertex the inputs have on the other surface, or at the same place as another crossing, takes that one's id
+// (`alias`; a vertex of b on one of a's takes a's, `vAlias`), so no sliver is made; the segments that ran around it
+// vanish, a triangle split only along its edges takes the side of its other corners, and so does one that touches the
+// other surface at that vertex only (`touch`). The repeat stands when it is closed and has fewer; the first run's
+// result stands otherwise (a wall that runs along the other mesh's edges with vertices of its own on them still
+// leaves the sliver clean-up all the help).
 
 #include "core/MeshBoolean.h"
 
@@ -286,6 +296,13 @@ struct Solver {
     BooleanOp op = BooleanOp::Union;
     std::atomic<bool> degenerate{false};
     std::atomic<bool> selfCross{false};
+    double snapTol = 0.0;          // crossings are looked at for snapping this close to an edge of the other mesh
+    double sameTol = 0.0;          // an input crossing this close to a vertex or another crossing is the same place
+    bool snapping = false;         // the crossings that are one really are (else snapPoints only looks)
+    bool coincident = false;       // the last snapPoints found some
+    std::vector<uint32_t> alias;   // per point: the vertex id it snaps to, or ~0u
+    std::vector<uint32_t> vAlias;  // per vertex of b: itself, or the vertex of a it lies on exactly
+    std::vector<uint8_t> touch[2]; // per vertex: some crossing snapped to it (it lies on the other surface)
 
     // Results of a run.
     std::vector<XPt> pts;                        // id = nv[0] + nv[1] + i
@@ -297,6 +314,193 @@ struct Solver {
 
     uint32_t base(int s) const { return s == 0 ? 0 : nv[0]; }
     uint32_t firstPoint() const { return nv[0] + nv[1]; }
+    uint32_t canon(uint32_t g) const {
+        if (alias.empty()) return g;
+        if (g < nv[0]) return g;
+        if (g < firstPoint()) return vAlias[g - nv[0]];
+        const uint32_t a = alias[g - firstPoint()];
+        return a == ~0u ? g : a;
+    }
+    const dvec3& vertexPos(uint32_t g) const { return g < nv[0] ? W[0][g] : W[1][g - nv[0]]; }
+
+    // Where crossing x falls on the inputs as they are (no nudge): the edge's end that lies on the other triangle's
+    // plane, or where the edge meets the plane; (1e300) for an edge that lies in the plane (it meets it nowhere in
+    // particular).
+    dvec3 inputCrossing(const XPt& x) const {
+        const int s = x.key.side;
+        const glm::uvec3 t = M[1 - s]->triangles[x.key.t];
+        const dvec3 &a = W[1 - s][t.x], &b = W[1 - s][t.y], &c = W[1 - s][t.z];
+        const dvec3 &p = W[s][x.key.u], &q = W[s][x.key.v];
+        const double so = orient3(a, b, c, p), sv = orient3(a, b, c, q);
+        if (std::abs(so) <= orientBound(a, b, c, p) && std::abs(sv) <= orientBound(a, b, c, q)) return dvec3(1e300);
+        return p + (q - p) * std::clamp(so / (so - sv), 0.0, 1.0);
+    }
+    static double distToSegment(const dvec3& p, const dvec3& a, const dvec3& b) {
+        const dvec3 ab = b - a;
+        const double l2 = glm::dot(ab, ab);
+        const double t = l2 > 0.0 ? std::clamp(glm::dot(p - a, ab) / l2, 0.0, 1.0) : 0.0;
+        return glm::length(p - (a + ab * t));
+    }
+    static double distToPlane(const dvec3& p, const dvec3& a, const dvec3& b, const dvec3& c) {
+        const dvec3 n = glm::cross(b - a, c - a);
+        const double l = glm::length(n);
+        return l > 0.0 ? std::abs(glm::dot(p - a, n)) / l : 1e300;
+    }
+
+    // Where the surfaces touch, the nudge leaves crossings a hair from the vertex, or the crossing, they really are.
+    // A crossing near (snapTol) a vertex that the inputs have on its edge or its triangle (to sameTol), or at the same
+    // place as another crossing on the inputs, is one with it and takes one id: a vertex of a, else one of b, else the
+    // first crossing. Marks the vertices crossings merged into. (Only a crossing near an edge of the triangle it lies
+    // in can meet another one.)
+    void snapPoints() {
+        const size_t np = pts.size();
+        alias.assign(np, ~0u);
+        vAlias.resize(nv[1]);
+        std::iota(vAlias.begin(), vAlias.end(), nv[0]);
+        touch[0].assign(nv[0], 0);
+        touch[1].assign(nv[1], 0);
+        coincident = false;
+        if (!(snapTol > 0.0)) return;
+        const double tol2 = sameTol * sameTol;
+        // Union-find over crossings [0, np) and the vertices met, which get ids from np on.
+        std::vector<uint32_t> up(np);
+        std::iota(up.begin(), up.end(), 0u);
+        std::unordered_map<uint32_t, uint32_t> vertexNode;
+        std::vector<uint32_t> nodeVertex;
+        auto find = [&](uint32_t x) {
+            while (up[x] != x) x = up[x] = up[up[x]];
+            return x;
+        };
+        auto unite = [&](uint32_t x, uint32_t y) {
+            x = find(x);
+            y = find(y);
+            if (x != y) up[std::max(x, y)] = std::min(x, y); // (vertex nodes come last: the lowest node is the root)
+        };
+        auto nodeOf = [&](uint32_t vertex) {
+            auto [it, fresh] = vertexNode.emplace(vertex, uint32_t(np + nodeVertex.size()));
+            if (fresh) {
+                nodeVertex.push_back(vertex);
+                up.push_back(it->second);
+            }
+            return it->second;
+        };
+        std::vector<dvec3> q(np);
+        std::vector<uint32_t> nearEdge;
+        // The vertices a crossing could be one with: the corners of its triangle, the ends of its edge.
+        auto candidates = [&](const XPt& x, uint32_t (&cand)[5]) {
+            int n = 0;
+            if (x.key.side == 0) { // a's edge through a triangle of b
+                cand[n++] = x.key.u;
+                cand[n++] = x.key.v;
+                const glm::uvec3 t = M[1]->triangles[x.key.t];
+                for (uint32_t c : {t.x, t.y, t.z}) cand[n++] = nv[0] + c;
+            } else { // b's edge through a triangle of a
+                const glm::uvec3 t = M[0]->triangles[x.key.t];
+                for (uint32_t c : {t.x, t.y, t.z}) cand[n++] = c;
+                cand[n++] = nv[0] + x.key.u;
+                cand[n++] = nv[0] + x.key.v;
+            }
+            return n;
+        };
+        // Pass 1: the vertices the inputs have on the other surface (to sameTol), seen from the crossings next to them.
+        for (size_t i = 0; i < np; ++i) {
+            const XPt& x = pts[i];
+            q[i] = inputCrossing(x);
+            const dvec3 qn = outPos(firstPoint() + uint32_t(i)); // (where the nudge put it)
+            uint32_t cand[5];
+            const int n = candidates(x, cand);
+            const int sd = x.key.side;
+            const glm::uvec3 ot = M[1 - sd]->triangles[x.key.t]; // the triangle it lies in (of the other mesh)
+            const dvec3 &oa = W[1 - sd][ot.x], &ob = W[1 - sd][ot.y], &oc = W[1 - sd][ot.z];
+            const dvec3 &eu = W[sd][x.key.u], &ev = W[sd][x.key.v]; // the edge it lies on
+            for (int k = 0; k < n; ++k) {
+                const dvec3 d = vertexPos(cand[k]) - qn;
+                if (glm::dot(d, d) > snapTol * snapTol) continue;
+                // The inputs have this vertex on the edge (a corner of the triangle), or on the triangle (an end of
+                // the edge).
+                const bool endOfEdge = cand[k] == base(sd) + x.key.u || cand[k] == base(sd) + x.key.v;
+                const dvec3& vp = vertexPos(cand[k]);
+                const double off = endOfEdge ? distToPlane(vp, oa, ob, oc) : distToSegment(vp, eu, ev);
+                if (off > sameTol) continue;
+                // (every vertex it is on: two may sit at one place, and then it is one vertex)
+                if (cand[k] < nv[0]) touch[0][cand[k]] = 1;
+                else touch[1][cand[k] - nv[0]] = 1;
+                unite(uint32_t(i), nodeOf(cand[k]));
+            }
+            // Within snapTol of an edge of the triangle it lies in (of the other mesh)?
+            const glm::uvec3 t = M[1 - x.key.side]->triangles[x.key.t];
+            const dvec3 &pa = W[1 - x.key.side][t.x], &pb = W[1 - x.key.side][t.y], &pc = W[1 - x.key.side][t.z];
+            const double twice = glm::length(glm::cross(pb - pa, pc - pa));
+            const double lenOpp[3] = {glm::length(pc - pb), glm::length(pa - pc), glm::length(pb - pa)};
+            const double w[3] = {x.bary.x, x.bary.y, x.bary.z};
+            for (int k = 0; k < 3; ++k)
+                if (std::abs(w[k]) * twice <= snapTol * lenOpp[k]) {
+                    nearEdge.push_back(uint32_t(i));
+                    break;
+                }
+        }
+        // Pass 2: every crossing a hair from such a vertex is one with it, whether or not its own edge and triangle
+        // show it (a wall running along the other mesh's edges has crossings both ways).
+        for (size_t i = 0; i < np; ++i) {
+            uint32_t cand[5];
+            const int n = candidates(pts[i], cand);
+            const dvec3 qn = outPos(firstPoint() + uint32_t(i));
+            for (int k = 0; k < n; ++k) {
+                const bool seed = cand[k] < nv[0] ? touch[0][cand[k]] : touch[1][cand[k] - nv[0]];
+                if (!seed) continue;
+                const dvec3 d = vertexPos(cand[k]) - qn;
+                if (glm::dot(d, d) <= snapTol * snapTol) unite(uint32_t(i), nodeOf(cand[k]));
+            }
+        }
+        // Crossings near an edge of the other mesh that sit within snapTol of each other: one id.
+        if (nearEdge.size() > 1) {
+            std::unordered_map<uint64_t, std::vector<uint32_t>> grid;
+            const double cell = std::max(sameTol, 1e-300);
+            auto cellOf = [&](const dvec3& p, int dx, int dy, int dz) {
+                const auto c = [&](double v, int d) { return uint64_t(int64_t(std::floor(v / cell)) + d) & 0x1FFFFF; };
+                return c(p.x, dx) << 42 | c(p.y, dy) << 21 | c(p.z, dz);
+            };
+            for (uint32_t i : nearEdge) grid[cellOf(q[i], 0, 0, 0)].push_back(i);
+            for (uint32_t i : nearEdge)
+                for (int dx = -1; dx <= 1; ++dx)
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dz = -1; dz <= 1; ++dz) {
+                            const auto it = grid.find(cellOf(q[i], dx, dy, dz));
+                            if (it == grid.end()) continue;
+                            for (uint32_t j : it->second) {
+                                if (j <= i) continue;
+                                const dvec3 d = q[j] - q[i];
+                                if (glm::dot(d, d) <= tol2) unite(i, j);
+                            }
+                        }
+        }
+        // The root of each cluster: a vertex of a, else of b, else its first crossing.
+        std::unordered_map<uint32_t, uint32_t> rep; // root -> the id
+        for (uint32_t k = 0; k < nodeVertex.size(); ++k) {
+            const uint32_t r = find(uint32_t(np) + k);
+            auto [it, fresh] = rep.emplace(r, nodeVertex[k]);
+            if (!fresh && nodeVertex[k] < it->second) it->second = nodeVertex[k];
+        }
+        for (size_t i = 0; i < np; ++i) {
+            const uint32_t r = find(uint32_t(i));
+            const auto it = rep.find(r);
+            if (it != rep.end()) alias[i] = it->second;
+            else if (r != i) alias[i] = firstPoint() + r;
+        }
+        for (uint32_t k = 0; k < nodeVertex.size(); ++k) {
+            const uint32_t v = nodeVertex[k];
+            if (v < nv[0]) continue;
+            const auto it = rep.find(find(uint32_t(np) + k));
+            if (it != rep.end() && it->second != v) vAlias[v - nv[0]] = it->second;
+        }
+        for (uint32_t a : alias) coincident = coincident || a != ~0u;
+        if (!snapping) { // only looked: nothing is merged
+            alias.assign(np, ~0u);
+            std::iota(vAlias.begin(), vAlias.end(), nv[0]);
+            touch[0].assign(nv[0], 0);
+            touch[1].assign(nv[1], 0);
+        }
+    }
 
     // Orientation of vertex v of mesh 1 - s against triangle t of mesh s (> 0: on its outward side).
     double side(int s, uint32_t t, uint32_t v) {
@@ -393,6 +597,7 @@ struct Solver {
         const glm::uvec3 tri = M[s]->triangles[t];
         const uint32_t vi[3] = {tri.x, tri.y, tri.z};
         const uint32_t gi[3] = {base(s) + tri.x, base(s) + tri.y, base(s) + tri.z};
+        const uint32_t gc[3] = {canon(gi[0]), canon(gi[1]), canon(gi[2])}; // (b's vertex on one of a's: that one)
         const dvec3 rn = glm::cross(W[s][vi[1]] - W[s][vi[0]], W[s][vi[2]] - W[s][vi[0]]);
         int axis = 0;
         if (std::abs(rn.y) > std::abs(rn[axis])) axis = 1;
@@ -404,27 +609,35 @@ struct Solver {
         std::vector<uint32_t> ids;
         std::vector<dvec2> p2;
         std::unordered_map<uint32_t, uint32_t> local;
-        auto loc = [&](uint32_t g) {
+        // Where crossing g0 lies in this triangle's plane.
+        auto crossingAt = [&](uint32_t g0) {
+            const XPt& x = pts[g0 - firstPoint()];
+            if (x.key.side == s) { // on one of this triangle's edges
+                int ku = 0, kv = 0;
+                for (int k = 0; k < 3; ++k) {
+                    if (vi[k] == x.key.u) ku = k;
+                    if (vi[k] == x.key.v) kv = k;
+                }
+                return c2[ku] + (c2[kv] - c2[ku]) * x.lam;
+            }
+            return c2[0] * x.bary.x + c2[1] * x.bary.y + c2[2] * x.bary.z; // inside it
+        };
+        // `g0` is a corner or a crossing; a crossing that snapped to a vertex is that vertex (at this triangle's corner
+        // when it is one of ours, else where the crossing is).
+        auto loc = [&](uint32_t g0) {
+            const uint32_t g = canon(g0);
             auto [it, fresh] = local.emplace(g, uint32_t(ids.size()));
             if (fresh) {
                 ids.push_back(g);
                 dvec2 q;
-                if (g < firstPoint()) {
+                if (g == gc[0] || g == gc[1] || g == gc[2]) {
                     int k = 0;
-                    while (k < 2 && gi[k] != g) ++k;
+                    while (k < 2 && gc[k] != g) ++k;
                     q = c2[k];
+                } else if (g < firstPoint()) { // a vertex of either mesh: where it is, seen along this triangle's axis
+                    q = {vertexPos(g)[ia], vertexPos(g)[ib]};
                 } else {
-                    const XPt& x = pts[g - firstPoint()];
-                    if (x.key.side == s) { // on one of this triangle's edges
-                        int ku = 0, kv = 0;
-                        for (int k = 0; k < 3; ++k) {
-                            if (vi[k] == x.key.u) ku = k;
-                            if (vi[k] == x.key.v) kv = k;
-                        }
-                        q = c2[ku] + (c2[kv] - c2[ku]) * x.lam;
-                    } else { // inside it
-                        q = c2[0] * x.bary.x + c2[1] * x.bary.y + c2[2] * x.bary.z;
-                    }
+                    q = crossingAt(g0); // (the first of the crossings that are one: g may belong to another triangle)
                 }
                 p2.push_back(q);
             }
@@ -454,21 +667,36 @@ struct Solver {
             edges.push_back({prev, loc(gi[(i + 1) % 3]), -1});
         }
         const size_t firstSeg = edges.size();
-        for (size_t k = 0; k < count; ++k) edges.push_back({loc(segs[k].p), loc(segs[k].q), int32_t(segs[k].other)});
-        // Segments that cross without sharing a point: the other mesh runs through itself here.
+        // Each segment's ends as the crossings are (a snapped end moved a little: a short segment's direction then
+        // can't tell which side its region is on).
+        std::vector<uint32_t> segFrom(count), segTo(count);
+        std::vector<dvec2> segFrom2(count), segTo2(count);
+        for (size_t k = 0; k < count; ++k) {
+            segFrom[k] = loc(segs[k].p);
+            segTo[k] = loc(segs[k].q);
+            segFrom2[k] = crossingAt(segs[k].p);
+            segTo2[k] = crossingAt(segs[k].q);
+            edges.push_back({segFrom[k], segTo[k], int32_t(segs[k].other)});
+        }
+        // Segments that cross without sharing a point: the other mesh runs through itself here. (Judged where the
+        // crossings are: a snapped end sits up to a hair off, and may not be what the segments were cut at.)
         if (count >= 2 && count <= 256)
-            for (size_t i = firstSeg; i < edges.size() && !selfCross; ++i)
-                for (size_t j = i + 1; j < edges.size(); ++j) {
-                    const PEdge &e = edges[i], &f = edges[j];
-                    if (e.a == f.a || e.a == f.b || e.b == f.a || e.b == f.b) continue;
-                    const double o1 = orient2(p2[e.a], p2[e.b], p2[f.a]), o2 = orient2(p2[e.a], p2[e.b], p2[f.b]);
-                    const double o3 = orient2(p2[f.a], p2[f.b], p2[e.a]), o4 = orient2(p2[f.a], p2[f.b], p2[e.b]);
+            for (size_t i = 0; i < count && !selfCross; ++i)
+                for (size_t j = i + 1; j < count; ++j) {
+                    if (segFrom[i] == segFrom[j] || segFrom[i] == segTo[j] || segTo[i] == segFrom[j] ||
+                        segTo[i] == segTo[j])
+                        continue;
+                    const dvec2 &ea = segFrom2[i], &eb = segTo2[i], &fa = segFrom2[j], &fb = segTo2[j];
+                    const double o1 = orient2(ea, eb, fa), o2 = orient2(ea, eb, fb);
+                    const double o3 = orient2(fa, fb, ea), o4 = orient2(fa, fb, eb);
                     if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) {
                         selfCross = true;
                         break;
                     }
                 }
         if (selfCross) return;
+        bool anyReal = false; // a segment left that isn't a point (the crossings may all have run around one vertex)
+        for (size_t i = firstSeg; i < edges.size(); ++i) anyReal = anyReal || edges[i].a != edges[i].b;
         std::vector<PRegion> regions;
         if (!planarRegions(p2, edges, regions)) {
             degenerate = true;
@@ -482,6 +710,12 @@ struct Solver {
             int which = -1;
             for (size_t k = 0; k < reg.tags.size() && which < 0; ++k)
                 if (reg.tags[k] >= 0) which = int(k);
+            if (which < 0 && !anyReal) { // only its edges are split: it takes the side of its corners
+                tris.clear();
+                earClip(p2, reg.cycle, tris);
+                for (const auto& tr : tris) pieces.push_back({{ids[tr[0]], ids[tr[1]], ids[tr[2]]}, parent, kUnknown});
+                continue;
+            }
             if (which < 0) {
                 degenerate = true;
                 return;
@@ -489,7 +723,21 @@ struct Solver {
             // The region lies left of P -> Q, which runs along triangle `o` of the other mesh. The corner of this
             // triangle farthest from o's plane tells which side of it the left is.
             const uint32_t o = uint32_t(reg.tags[size_t(which)]);
-            const dvec2 from = p2[reg.cycle[size_t(which)]], to = p2[reg.cycle[(size_t(which) + 1) % reg.cycle.size()]];
+            const uint32_t fromId = reg.cycle[size_t(which)], toId = reg.cycle[(size_t(which) + 1) % reg.cycle.size()];
+            dvec2 from = p2[fromId], to = p2[toId];
+            for (size_t k = 0; k < count; ++k) {
+                if (segs[k].other != o) continue;
+                if (segFrom[k] == fromId && segTo[k] == toId) {
+                    from = segFrom2[k];
+                    to = segTo2[k];
+                    break;
+                }
+                if (segFrom[k] == toId && segTo[k] == fromId) {
+                    from = segTo2[k];
+                    to = segFrom2[k];
+                    break;
+                }
+            }
             int best = 0;
             double bestSide = 0.0, bestAbs = -1.0;
             const glm::uvec3 ot = M[1 - s]->triangles[o];
@@ -509,7 +757,8 @@ struct Solver {
             }
             const int8_t status = (left > 0) == (bestSide > 0) ? kOut : kIn;
             for (uint32_t l : reg.cycle)
-                if (ids[l] == gi[0] || ids[l] == gi[1] || ids[l] == gi[2]) corners.push_back({ids[l], status});
+                for (int k = 0; k < 3; ++k)
+                    if (ids[l] == gc[k]) corners.push_back({gi[k], status});
             tris.clear();
             earClip(p2, reg.cycle, tris);
             if (tris.size() >= 2) {
@@ -544,6 +793,7 @@ struct Solver {
     // One attempt with the current decision coordinates; false when degenerate (or `error` is set).
     bool run() {
         degenerate = false;
+        alias.clear();
         pts.clear();
         outTris.clear();
         outParent.clear();
@@ -623,15 +873,20 @@ struct Solver {
         std::vector<std::pair<uint32_t, Seg>> segA, segB;
         segA.reserve(pairs.size());
         segB.reserve(pairs.size());
-        for (const PairOut& po : pairs) {
-            const uint32_t p = idOf(po.x[0]), q = idOf(po.x[1]);
-            if (p == q) {
+        std::vector<std::array<uint32_t, 2>> ends(pairs.size());
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            ends[i] = {idOf(pairs[i].x[0]), idOf(pairs[i].x[1])};
+            if (ends[i][0] == ends[i][1]) {
                 degenerate = true;
                 return false;
             }
-            segA.push_back({po.ta, {p, q, po.tb}});
-            segB.push_back({po.tb, {p, q, po.ta}});
-            seam.push_back({p, q});
+        }
+        snapPoints();
+        // (A segment whose two ends are one vertex has vanished, but its triangle still splits its edges at the ends.)
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            segA.push_back({pairs[i].ta, {ends[i][0], ends[i][1], pairs[i].tb}});
+            segB.push_back({pairs[i].tb, {ends[i][0], ends[i][1], pairs[i].ta}});
+            if (ends[i][0] != ends[i][1]) seam.push_back({ends[i][0], ends[i][1]});
         }
         std::vector<std::pair<uint32_t, Seg>>* segsOf[2] = {&segA, &segB};
         trace()("points");
@@ -667,6 +922,7 @@ struct Solver {
             }, 32);
             if (degenerate || selfCross) break;
             for (const CornerStatus& c : corners) {
+                if (touch[s][c.vertex - base(s)]) continue; // (on the other surface: no side of its own)
                 int8_t& st = vstatus[s][c.vertex - base(s)];
                 if (st != kUnknown && st != c.status) conflict = true;
                 st = c.status;
@@ -697,6 +953,7 @@ struct Solver {
             for (const glm::uvec3& tri : M[s]->triangles)
                 for (int i = 0; i < 3; ++i) {
                     const uint32_t u = std::min(tri[i], tri[(i + 1) % 3]), v = std::max(tri[i], tri[(i + 1) % 3]);
+                    if (touch[s][u] || touch[s][v]) continue; // (a vertex on the other surface joins no side)
                     if (!(onCut[u] && onCut[v] && cutEdges.count(uint64_t(u) << 32 | v))) parent[find(u)] = find(v);
                 }
             std::vector<int8_t> rootStatus(nv[s], kUnknown);
@@ -728,14 +985,36 @@ struct Solver {
             for (uint32_t t = 0; t < nt[s]; ++t) {
                 if (split[s][t]) continue;
                 const glm::uvec3 tri = M[s]->triangles[t];
-                if (vstatus[s][tri.x] != (s == 0 ? keepA : keepB)) continue;
-                emit({base(s) + tri.x, base(s) + tri.y, base(s) + tri.z}, s == 0 ? int64_t(t) : int64_t(nt[0]) + t);
+                // (the side of its first corner that isn't on the other surface: a cone touching it at its tip is the
+                // cone's side)
+                uint32_t sv = tri.x;
+                for (uint32_t c : {tri.x, tri.y, tri.z})
+                    if (!touch[s][c]) {
+                        sv = c;
+                        break;
+                    }
+                if (vstatus[s][sv] != (s == 0 ? keepA : keepB)) continue;
+                emit({canon(base(s) + tri.x), canon(base(s) + tri.y), canon(base(s) + tri.z)},
+                     s == 0 ? int64_t(t) : int64_t(nt[0]) + t);
             }
         std::sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) {
             return a.parent != b.parent ? a.parent < b.parent : a.tri < b.tri;
         });
-        for (const Piece& p : pieces)
-            if (p.status == (p.parent < int64_t(nt[0]) ? keepA : keepB)) emit(p.tri, p.parent);
+        for (const Piece& p : pieces) {
+            const int ps = p.parent < int64_t(nt[0]) ? 0 : 1;
+            int8_t status = p.status;
+            if (status == kUnknown) { // split only along its edges: the side of its first corner off the other surface
+                const glm::uvec3 tri = M[ps]->triangles[uint32_t(ps == 0 ? p.parent : p.parent - int64_t(nt[0]))];
+                uint32_t sv = tri.x;
+                for (uint32_t c : {tri.x, tri.y, tri.z})
+                    if (!touch[ps][c]) {
+                        sv = c;
+                        break;
+                    }
+                status = vstatus[ps][sv];
+            }
+            if (status == (ps == 0 ? keepA : keepB)) emit(p.tri, p.parent);
+        }
         trace()("emit");
         return true;
     }
@@ -799,41 +1078,82 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
         const double l = glm::length(g);
         g = l > 0 ? g * (hair / l) : dvec3(0.0);
     }
-    for (; attempt < 8 && !ok; ++attempt) {
-        s.P[1] = s.W[1];
-        for (size_t v = 0; v < grow.size(); ++v) s.P[1][v] += grow[v];
-        if (attempt > 0) {
-            const double amp = 1e-9 * extent * std::pow(4.0, attempt);
-            std::uniform_real_distribution<double> jitter(-1.0, 1.0);
-            const dvec3 d(jitter(rng) * amp, jitter(rng) * amp, jitter(rng) * amp);
-            const dvec3 axis = glm::normalize(dvec3(jitter(rng), jitter(rng), jitter(rng)) + dvec3(1e-9));
-            const double angle = attempt >= 3 ? jitter(rng) * amp / extent : 0.0;
-            const dvec3 c = dvec3(box.center());
-            for (dvec3& p : s.P[1]) {
-                const dvec3 r = p - c;
-                p = c + r * std::cos(angle) + glm::cross(axis, r) * std::sin(angle) +
-                    axis * glm::dot(axis, r) * (1.0 - std::cos(angle)) + d;
+    // Runs as it always did (snap false) or with the touching crossings snapped (snapPoints). A hard error (an operand
+    // that runs through itself) ends the run. `flat`: the zero-area triangles left in a closed result.
+    std::string hardError;
+    size_t flat = 0;
+    auto runPass = [&](bool snap) {
+        s.snapTol = 1e-5 * extent;
+        s.sameTol = 3e-7 * extent;
+        s.snapping = snap;
+        rng.seed(20261111);
+        ok = false;
+        for (attempt = 0; attempt < 8 && !ok; ++attempt) {
+            s.P[1] = s.W[1];
+            for (size_t v = 0; v < grow.size(); ++v) s.P[1][v] += grow[v];
+            if (attempt > 0) {
+                const double amp = 1e-9 * extent * std::pow(4.0, attempt);
+                std::uniform_real_distribution<double> jitter(-1.0, 1.0);
+                const dvec3 d(jitter(rng) * amp, jitter(rng) * amp, jitter(rng) * amp);
+                const dvec3 axis = glm::normalize(dvec3(jitter(rng), jitter(rng), jitter(rng)) + dvec3(1e-9));
+                const double angle = attempt >= 3 ? jitter(rng) * amp / extent : 0.0;
+                const dvec3 c = dvec3(box.center());
+                for (dvec3& p : s.P[1]) {
+                    const dvec3 r = p - c;
+                    p = c + r * std::cos(angle) + glm::cross(axis, r) * std::sin(angle) +
+                        axis * glm::dot(axis, r) * (1.0 - std::cos(angle)) + d;
+                }
             }
-        }
-        s.error.clear();
-        s.selfCross = false;
-        if (!s.run()) {
-            if (!s.error.empty()) {
-                error = s.error;
-                return false;
+            s.error.clear();
+            s.selfCross = false;
+            if (!s.run()) {
+                if (!s.error.empty()) {
+                    hardError = s.error;
+                    return;
+                }
+                continue;
             }
-            continue;
+            if (s.outTris.empty()) {
+                empty = true;
+                return;
+            }
+            std::vector<uint8_t> touched;
+            cleanSlivers(s.outTris, s.outParent, touched, [&](uint32_t g) { return s.outPos(g); });
+            trace()("slivers");
+            // A closed result is the check that the run held together; else try again with another nudge.
+            if (closedTriangles(s.outTris.size(), [&](size_t t) { return s.outTris[t]; })) {
+                ok = true;
+                flat = 0;
+                for (const auto& tr : s.outTris) {
+                    const dvec3 p0 = s.outPos(tr[0]), p1 = s.outPos(tr[1]), p2 = s.outPos(tr[2]);
+                    const double l = std::max({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
+                    const double shortest = std::min({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
+                    // (zero area, or two corners a hair apart: where the nudge left a crossing next to what it is)
+                    if (!(l > 0.0) || shortest < 3e-6 * extent || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l)
+                        ++flat;
+                }
+            }
+            trace()("check");
         }
-        if (s.outTris.empty()) {
-            empty = true;
-            break;
+    };
+    // The nudge settles most input, and its result stands when it has no zero-area triangle. Where inputs touch it
+    // leaves some (or fails): a second run snaps the crossings that lie on a vertex or on each other, and its result
+    // stands when it is closed and has fewer. (The first one runs again when it was the better of the two.)
+    runPass(false);
+    if ((!ok || flat > 0) && !empty && hardError.empty() && (s.coincident || !ok) && (options.cleanTouching || !ok)) {
+        const bool legacyWorked = ok;
+        const size_t legacyFlat = ok ? flat : ~size_t(0);
+        runPass(true);
+        if (!ok || flat >= legacyFlat || !hardError.empty() || empty) { // (no better: as it was)
+            hardError.clear();
+            empty = false;
+            ok = false;
+            if (legacyWorked) runPass(false);
         }
-        std::vector<uint8_t> touched;
-        cleanSlivers(s.outTris, s.outParent, touched, [&](uint32_t g) { return s.outPos(g); });
-        trace()("slivers");
-        // A closed result is the check that the run held together; else try again with another nudge.
-        if (closedTriangles(s.outTris.size(), [&](size_t t) { return s.outTris[t]; })) ok = true;
-        trace()("check");
+    }
+    if (!hardError.empty()) {
+        error = hardError;
+        return false;
     }
     if (info) {
         info->attempts = attempt;

@@ -18,6 +18,8 @@ from cavities, peaks, face groups, vertex paint, the direction the surface faces
   so a soft mask edge blends sculpting into the protected area.
 - Masks belong to a Part: each Part has its own mask.
 - Masks are saved in projects (`.sfproj`) and in Bridge files, so they survive a round trip through the Bridge.
+- To keep several masks and bring them back later, merge them or reorder them, use **Tool > Stored Masks**
+  ([Selection sets and morph targets](selection-sets.md)).
 - Masking is not a layer and isn't affected by sculpt layers: a mask stroke always works on the model itself.
 - Mask strokes and mask commands are undoable like any other change.
 
@@ -38,8 +40,14 @@ model's own colours, darkened); **Mask darkness** there sets how much of it show
 
 Mask strokes use the current **Size**, symmetry and, with a pen, pressure (when **Pressure > Strength**
 is on). How much each stroke masks is set by **Mask Strength** in **Tool > Masking** (0.01 to 1, default 1):
-lower values build up a soft, partial mask over several strokes. Mask strokes always use a round tip, whatever
-alpha you have selected, and a **Drag Stamp** stroke masks with dabs along the path instead of one stamp.
+lower values build up a soft, partial mask over several strokes. Mask strokes follow the brush's stroke type
+(**Drag Stamp** masks one stamp sized by the drag, **Slide Stamp** one stamp of the brush Size, **Spray** and
+**Lazy Stroke** as they do when sculpting), with symmetry, and they use the brush's alpha and Falloff, so a Square
+alpha masks a square and a pattern masks its pattern; pick **No alpha** (the plain round tip) for a round dab.
+A Ctrl+drag that starts off the model still draws the mask rectangle, whatever the stroke type.
+On a Micro level the stamp types work, but the alpha does not shape the mask yet: it uses the round tip.
+
+With **X** symmetry on, mask strokes are mirrored too: turn **X** off first to mask one side only. For a harder edge, lower **Falloff** (hover the canvas and press <kbd>O</kbd>; a negative value gives a wider solid centre), use a lasso or rectangle mask, or paint the mask and click **Sharpen** in the Masking panel.
 
 On macOS, <kbd>Cmd</kbd> works wherever this guide says <kbd>Ctrl</kbd>.
 
@@ -52,7 +60,7 @@ the stroke (**Dots**, **Lasso**, **Rect** or **Circle**). The same shapes sit at
 
 | Shape | <kbd>Ctrl</kbd> + drag |
 |---|---|
-| **Mask Pen** (default) | Paints the mask with the brush, as described above. |
+| **Mask Pen** (default) | Paints the mask with the brush, as described above. It masks only what faces you, so the far side of a thin part such as an ear stays unmasked; untick **Front faces only** (under the shape buttons) to paint through. |
 | **Lasso Mask** | Draws a free-hand outline that closes back to where you started. Everything inside is masked. |
 | **Rectangle Mask** | Draws a rectangle. Everything inside is masked. |
 | **Circle Mask** | Draws a circle or ellipse from its centre: the press is the centre, the cursor sets the width and the height. Everything inside is masked. |
@@ -83,6 +91,11 @@ Turn on **Front faces only** (under the shape buttons, shown for Lasso Mask, Rec
 faces you: the far side of the model and folds turned away from you are left as they are. It follows the mirror
 image too when symmetry is on.
 
+The shapes also follow what you ticked for the brush: with **Back faces** or **View angle** on under Sculpt > Brush >
+Auto-masking, they hold back the surface turned away from you the way a stroke does, and with **Visible surface only** on
+(Sculpt > Brush) they skip what another part of the model covers. With all three off, a shape masks straight through the
+model.
+
 The cursor turns into a small cross while <kbd>Ctrl</kbd> is held, since the brush size doesn't matter for a
 selection.
 
@@ -94,7 +107,7 @@ With <kbd>Ctrl</kbd> held, clicks and drags on the empty background act on the w
 |---|---|
 | <kbd>Ctrl</kbd> + click the background | Invert the mask |
 | <kbd>Ctrl</kbd> + drag on the background | Draw a mask rectangle (Mask Pen; Lasso Mask draws a lasso): what it covers is masked, mirrored by the symmetry. A shape that covers none of the model clears the mask. |
-| <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)) |
+| <kbd>Ctrl</kbd> + drag on the background, with nothing masked | Zoom the view in the SculptForge style (the default); with the Classic sculpting keys, or with **Rectangle Mask** picked (hold <kbd>Ctrl</kbd> for the picker), it draws the mask rectangle above (see [Keyboard and mouse](shortcuts.md#classic-sculpting-keys)). The first time a drag zooms, a note says so |
 
 On the model, a <kbd>Ctrl</kbd> + click that doesn't drag works on the mask's edges, whichever
 mask shape is picked:
@@ -134,7 +147,7 @@ its hint. Every button is one undo step.
 | **Lasso Mask** | Mask what is inside a free shape you draw. | `mask_lasso` |
 | **Rectangle Mask** | Mask what is inside a rectangle. | `mask_rect` |
 
-**Front faces only** (lasso and rectangle) masks only what faces you. **Mask Strength** is how much each stroke,
+**Front faces only** masks only what faces you (on for the Mask Pen, off for the shapes until you tick it). **Mask Strength** is how much each stroke,
 shape or **Mask by** button masks (0.01 to 1).
 
 **Mask by**: build a whole mask at once. Each one replaces the current mask.
@@ -225,7 +238,7 @@ opposite.
 
 ### Turn a mask into a face group
 
-Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. See
+Click **From mask** in **Tool > Face Groups**: the masked triangles become a new face group. Point at the button first and the faces it will take are outlined. See
 [Face Groups and visibility](face-groups.md).
 
 ## Masks and painting

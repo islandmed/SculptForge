@@ -33,6 +33,10 @@ struct BridgeObject {
     bool hasMatrix = false;      // the mesh is in object space and `matrix` places it in the scene
     glm::dmat4 matrix{1.0};      // Blender's matrix_world (Z-up, metres; glm column-major)
     std::string shapes;          // optional: blend shapes file (writeBridgeShapes) beside the Bridge
+    // Optional: Divide levels for the Multires modifier (io/BlenderMultires.h). `file` then holds the base mesh,
+    // `levelsTop` the top level and `levelsPure` the same level without detail (Bridge files).
+    int levels = 0;
+    std::string levelsTop, levelsPure;
 };
 
 // A Gaussian splat capture in a manifest ("splats", beside "objects": older readers skip the key). The file is a

@@ -113,7 +113,14 @@ void App::drawSizeSlider(const char* id, const char* helpPath, const char* help)
         sizeSliderHeld_ = true;
         sizeSliderRingUntil_ = ImGui::GetTime() + 0.5;
     }
-    ui::HelpText("Size", "S", help, helpPath);
+    ui::HelpTextKey(*this, "Size", "ui.size_popup", help, helpPath);
+}
+
+void App::drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha) {
+    const float rr = radius * focalRingFraction(focalShift_);
+    const float line = std::max(1.5f, 1.5f * uiScale_); // (a 10 px ring's inner ring is 5 px: no thinner than this, and a halo so it reads on any model)
+    dl->AddCircle(c, rr, IM_COL32(0, 0, 0, int(150 * alpha)), 48, line + 2.0f * uiScale_);
+    dl->AddCircle(c, rr, IM_COL32(255, 255, 255, int(235 * alpha)), 48, line);
 }
 
 void App::drawSizeSliderRing() {
@@ -128,7 +135,7 @@ void App::drawSizeSliderRing() {
     dl->PushClipRect(ImVec2(c.x, c.y), ImVec2(c.x + c.w, c.y + c.h), true);
     const float a = sizeSliderRingAlpha_;
     dl->AddCircle(sizeSliderRingAt_, radiusPx_, IM_COL32(255, 190, 120, int(220 * a)), 64, 1.5f * uiScale_);
-    dl->AddCircle(sizeSliderRingAt_, radiusPx_ * focalRingFraction(focalShift_), IM_COL32(255, 255, 255, int(90 * a)), 48, 1.0f);
+    drawFalloffPreviewRing(dl, sizeSliderRingAt_, radiusPx_, a);
     dl->PopClipRect();
 }
 
@@ -240,19 +247,10 @@ void App::loadBrushCurves() {
     for (const auto& [key, value] : j.members()) brushCurves_[key] = PressurePoints::fromJson(value);
 }
 
-void App::drawPressureCurveEditor(const char* id, float width) {
+void App::drawCurveGraph(PressurePoints& curve, float width, float h, int& dragPoint, bool& changed, bool& done) {
     const float s = uiScale_;
-    PressurePoints& curve = brushCurve();
-    const float h = std::round(width * 0.62f);
-    ImGui::PushID(id);
-    ImGui::TextDisabled("%s", (std::string("Pressure curve: ") + (activeRecipe() ? activeRecipe()->name : brushName(brush_))).c_str());
     const ImVec2 g0 = ImGui::GetCursorScreenPos(), g1(g0.x + width, g0.y + h);
     ImGui::InvisibleButton("##curve", ImVec2(width, h));
-    ui::HelpText("Brush pressure curve", nullptr,
-                 "How pen pressure (left to right) becomes this brush's pressure (bottom to top), after the tablet's "
-                 "curve. Each brush keeps its own. Drag a point; double-click the curve to add one (up to 5); "
-                 "right-click a point to remove it.",
-                 "Brush");
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     auto toScreen = [&](glm::vec2 p) { return ImVec2(g0.x + p.x * width, g1.y - p.y * h); };
     auto fromScreen = [&](ImVec2 m) {
@@ -266,17 +264,16 @@ void App::drawPressureCurveEditor(const char* id, float width) {
         const float d = std::hypot(q.x - mouse.x, q.y - mouse.y);
         if (d < best) best = d, near = i;
     }
-    bool changed = false, done = false;
-    if (ImGui::IsItemActivated()) curveDragPoint_ = near;
-    if (active && curveDragPoint_ >= 0 && curveDragPoint_ < curve.count) {
+    if (ImGui::IsItemActivated()) dragPoint = near;
+    if (active && dragPoint >= 0 && dragPoint < curve.count) {
         glm::vec2 p = fromScreen(mouse);
-        if (curveDragPoint_ == 0) p.x = 0.0f; // the ends keep their x
-        if (curveDragPoint_ == curve.count - 1) p.x = 1.0f;
-        curve.points[size_t(curveDragPoint_)] = p;
+        if (dragPoint == 0) p.x = 0.0f; // the ends keep their x
+        if (dragPoint == curve.count - 1) p.x = 1.0f;
+        curve.points[size_t(dragPoint)] = p;
         changed = true;
     }
-    if (ImGui::IsItemDeactivated() && curveDragPoint_ >= 0) {
-        curveDragPoint_ = -1;
+    if (ImGui::IsItemDeactivated() && dragPoint >= 0) {
+        dragPoint = -1;
         curve.sort();
         done = true;
     }
@@ -301,9 +298,23 @@ void App::drawPressureCurveEditor(const char* id, float width) {
     }
     dl->AddPolyline(pts, 65, ui::color::accent, 0, 2.0f * s);
     for (int i = 0; i < curve.count; ++i)
-        dl->AddCircleFilled(toScreen(curve.points[size_t(i)]), (i == near || i == curveDragPoint_ ? 5.0f : 4.0f) * s,
+        dl->AddCircleFilled(toScreen(curve.points[size_t(i)]), (i == near || i == dragPoint ? 5.0f : 4.0f) * s,
                             IM_COL32(255, 255, 255, 230));
     dl->AddRect(g0, g1, ui::color::border, 3.0f * s);
+}
+
+void App::drawPressureCurveEditor(const char* id, float width) {
+    PressurePoints& curve = brushCurve();
+    const float h = std::round(width * 0.62f);
+    ImGui::PushID(id);
+    ImGui::TextDisabled("%s", (std::string("Pressure curve: ") + (activeRecipe() ? activeRecipe()->name : brushName(brush_))).c_str());
+    bool changed = false, done = false;
+    drawCurveGraph(curve, width, h, curveDragPoint_, changed, done);
+    ui::HelpText("Brush pressure curve", nullptr,
+                 "How pen pressure (left to right) becomes this brush's pressure (bottom to top), after the tablet's "
+                 "curve. Each brush keeps its own. Drag a point; double-click the curve to add one (up to 5); "
+                 "right-click a point to remove it.",
+                 "Brush");
 
     const auto& presets = PressurePoints::presets();
     const float bw = (width - 3.0f * ImGui::GetStyle().ItemSpacing.x) / 4.0f;

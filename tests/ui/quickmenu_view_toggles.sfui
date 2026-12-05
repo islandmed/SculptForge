@@ -1,0 +1,51 @@
+# The Quick Menu's view toggles (a member's request, 0.15): X-Ray, Cursor (the brush ring follows the surface) and PBR in a
+# row under the Brush / Stroke / Alpha / Material tiles, in the Classic and the SculptForge layout alike; each button is the
+# same switch as its menu or preference, and shows its state.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+camera 0 0
+expect_value xray == 0
+expect_value pbr_view == 0
+expect_value cursor_follows_surface == 1
+
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+expect "X-Ray##view.xray"
+expect "Cursor##view.cursor_surface"
+expect "PBR##view.pbr_toggle"
+shot quickmenu_toggles_classic
+
+click "X-Ray##view.xray"
+expect_value xray == 1
+expect_value quickmenu_open == 1
+click "X-Ray##view.xray"
+expect_value xray == 0
+
+click "Cursor##view.cursor_surface"
+expect_value cursor_follows_surface == 0
+click "Cursor##view.cursor_surface"
+expect_value cursor_follows_surface == 1
+
+click "PBR##view.pbr_toggle"
+expect_value pbr_view == 1
+shot quickmenu_toggles_pbr
+click "PBR##view.pbr_toggle"
+expect_value pbr_view == 0
+key escape
+expect_value quickmenu_open == 0
+
+# The SculptForge layout has the same row (one Quick Menu), and the X-Ray key and the menu agree.
+run ui_look look=forge layout=sculptforge
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+expect "X-Ray##view.xray"
+expect "Cursor##view.cursor_surface"
+expect "PBR##view.pbr_toggle"
+shot quickmenu_toggles_forge
+click "X-Ray##view.xray"
+expect_value xray == 1
+run xray
+expect_value xray == 0
+key escape
+expect_value quickmenu_open == 0

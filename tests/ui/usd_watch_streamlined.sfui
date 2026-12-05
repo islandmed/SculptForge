@@ -1,0 +1,22 @@
+# File > Watch USD file in the SculptForge (Streamlined) layout: the row is in the File menu with its help, and watching a
+# file swaps it for Stop watching. (The reload itself is tests/ui/usd_watch.sfui.)
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=2
+copy data/usd_watch/v1.usda sf_ui_usd_watch_s/scene.usda
+click "File##menu.file"
+expect "Watch USD file...##file.watch_usd"
+expect_not "Stop watching USD file##file.stop_watch_usd"
+hold ctrl
+hover "Watch USD file...##file.watch_usd"
+expect_help "Local files only"
+hold none
+shot menu
+key escape
+choose_file watch_usd sf_ui_usd_watch_s/scene.usda
+wait 0.2
+expect_status "Watching scene.usda"
+click "File##menu.file"
+expect "Stop watching USD file##file.stop_watch_usd"
+click "Stop watching USD file##file.stop_watch_usd"
+expect_status "Stopped watching"
+shot stopped

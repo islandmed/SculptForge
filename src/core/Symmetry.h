@@ -22,13 +22,15 @@ struct Symmetry {
     int radial = 8;
     int radialAxis = 1;
     // Local symmetry: mirror planes and the radial axis go through `pivot` (the app sets it to the active Part's
-    // centre) instead of the world origin.
+    // centre) instead of the world origin, and are turned with `frame` (the Part's axes, columns, orthonormal; the
+    // app sets it from Mesh::frame.axes): a copy is pivot + F M F^T (p - pivot). World mode ignores both.
     bool local = false;
     glm::vec3 pivot{0.0f};
+    glm::mat3 frame{1.0f};
     static constexpr int kMaxRadial = 64;
     bool radialOn() const { return radialEnabled && radial > 1; }
     // Only the X / Y / Z mirrors through the origin (what Sculptor::mirrors can express).
-    bool mirrorOnly() const { return !radialOn() && (!local || pivot == glm::vec3(0.0f)); }
+    bool mirrorOnly() const { return !radialOn() && (!local || (pivot == glm::vec3(0.0f) && frame == glm::mat3(1.0f))); }
 };
 
 // One copy of a symmetric stroke: a rotation (and reflection) `m` about `pivot`. Points move as

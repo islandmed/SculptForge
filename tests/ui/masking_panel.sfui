@@ -35,6 +35,7 @@ click "Lasso Mask##mask.lasso"
 expect "Front faces only##mask"
 click "Mask Pen##mask.pen"
 expect_not "Front faces only##mask"
+expect "Front faces only##maskpen"
 
 # By facing (the camera looks at the front): the front of the ball, not the back.
 click "By facing##mask"

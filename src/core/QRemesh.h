@@ -32,7 +32,9 @@
 #include "core/Mesh.h"
 #include "core/QRemeshGuides.h"
 
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace sf {
@@ -52,6 +54,7 @@ struct QRemeshOptions {
     bool keepGroups = false; // edge loops along face group borders; the result keeps the groups
     bool detectEdges = true; // hard edges (faces meeting at more than 50 degrees) get an edge loop
     bool useVertexPaint = false; // red vertex paint: up to 4x the density, blue: down to 1/4
+    std::shared_ptr<std::atomic<int>> passes; // optional: +1 each time a piece starts over (a retry), for the status line
     int symmetryAxis = -1;   // -1 none, 0 X, 1 Y, 2 Z
     // The mirror plane's position along the axis. symmetryAuto: the plane is found from the model (the world
     // origin's plane when the model is symmetric about it, else the model's own middle, as for an off-centre
@@ -68,6 +71,10 @@ struct QRemeshOptions {
     // Measure the result against the source after remeshing (QRemeshStats::quality): poles, valences, angles and the
     // distance to the sculpt. Costs a closest-point query per vertex of both.
     bool measureQuality = true;
+    // Fuse Overlapping Pieces: pieces that cross or sit inside one another (a kitbash) first become one closed surface
+    // (their exact boolean union, so the seams stay crisp; voxels for a piece that isn't closed), so the result has no
+    // faces inside it. Pieces that overlap nothing are remeshed as they are.
+    bool fuseOverlapping = false;
 };
 
 // How good a quad mesh is (the quality report shown after QRemesh).
@@ -102,6 +109,7 @@ struct QRemeshStats {
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
+    size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
     QuadQuality quality;         // with measureQuality
 };
 

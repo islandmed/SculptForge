@@ -1,9 +1,13 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/FaceGroups.h"
 #include "core/DataDir.h"
+#include "core/DriverEnv.h"
 #include "core/ExitWatchdog.h"
+#include "app/FlyNav.h"
 #include "app/App.h"
+#include "ai/Http.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
 #include "app/NativeDialog.h"
@@ -40,6 +44,8 @@
 #include "app/Demo.h"
 #include "app/Shell.h"
 #include "app/Theme.h"
+#include "app/ItemNotes.h"
+#include "core/BuildStamp.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
@@ -58,6 +64,7 @@
 #include "core/BrushLibrary.h"
 #include "core/Benchmark.h"
 #include "core/Decimate.h"
+#include "io/ObjIO.h"
 #include "core/ImageTo3D.h"
 #include "core/Project.h"
 #include "core/Script.h"
@@ -74,6 +81,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -104,6 +112,8 @@ extern const unsigned char fontCjkSc[];
 extern const unsigned long long fontCjkSc_size;
 extern const unsigned char fontCjkJp[];
 extern const unsigned long long fontCjkJp_size;
+extern const unsigned char fontCjkKo[];
+extern const unsigned long long fontCjkKo_size;
 extern const unsigned char appIcon[];
 extern const unsigned long long appIcon_size;
 extern const unsigned char appIconSmall[];
@@ -159,6 +169,8 @@ bool App::usesProfileThreads(const AppOptions& options) {
 
 bool App::init(const AppOptions& options) {
     options_ = options;
+    ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
+    ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();
     StartupTimer timer;
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -205,13 +217,16 @@ bool App::init(const AppOptions& options) {
         splashEnabled_ = splash::enabled(setting);
     }
     if (!headless) macmenu::install(); // SculptForge > Preferences... in the macOS app menu (#111)
+    timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
         if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
         else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
+        timer.step("joystick, SpaceMouse");
         // Game controllers for their buttons (Controller.cpp); also not fatal.
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
         else SDL_Log("SDL gamepad init failed (no controller buttons): %s", SDL_GetError());
+        timer.step("gamepad");
     }
 
     glWindowAttributes();
@@ -293,6 +308,7 @@ bool App::init(const AppOptions& options) {
     }
     SDL_Log("OpenGL %s on %s", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)),
             reinterpret_cast<const char*>(gl::GetString(GL_RENDERER)));
+    if (!driverenv::applied().empty()) SDL_Log("Driver setting: %s", driverenv::applied().c_str()); // (core/DriverEnv.h)
 
     std::string err;
     if (!renderer_.init(err)) {
@@ -314,7 +330,13 @@ bool App::init(const AppOptions& options) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
+    // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).
+    const bool strictPopups = !options.uiTest.empty() || *devCommit() != '\0';
+    ui::SetStrictDebugPopups(strictPopups);
+    ui::ConfigureDebugPopups(io, strictPopups);
+    ui::itemNotes().checkIds = !options.uiTest.empty(); // a UI test fails on an ID two items share (Demo::update)
     if (const std::string pref = userDataDir(); !pref.empty()) {
         iniPath_ = pref + "imgui.ini";
         io.IniFilename = iniPath_.c_str();
@@ -432,6 +454,17 @@ bool App::init(const AppOptions& options) {
 }
 
 void App::shutdown() {
+    // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
+    // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
+    ai::abortHttp();
+    struct JoinWorkers {
+        App& app;
+        ~JoinWorkers() {
+            app.networkWorkersLeft_ = app.httpWorkers_.stop();
+            if (app.networkWorkersLeft_) // (stderr: SDL may be gone by now)
+                std::fprintf(stderr, "SculptForge: %zu network request(s) didn't stop in time\n", app.networkWorkersLeft_);
+        }
+    } joinWorkers{*this};
     closeSplash(); // (before SDL_Quit)
     if (!initialised_) { // init stopped early (no window or no OpenGL): nothing but SDL to take down
         if (sharedWindow_) return; // --ui-serve: the server's window, context and SDL stay
@@ -712,7 +745,9 @@ int App::runUiTest(int w, int h, int fps) {
         pollGenerator();
         pollSculptingBase();
         pollBlender(); // (demo recordings leave the user's Blender bridge alone)
+        pollUsdWatch(); // (PanelUsdWatch.cpp)
         pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
+        pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
         pollPhone();
         pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
@@ -728,6 +763,7 @@ int App::runUiTest(int w, int h, int fps) {
         updateCameraAspect();
         updateSpaceMouse(dt);
         updateKeyNav(dt);
+        updateFly(dt);
         if (osModsEachFrame_) syncModifiersFromOs();
         touchTick(); // a finger's press that waited for a second finger long enough goes through
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
@@ -763,6 +799,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::LogFinish();
         if (video) demo_->drawOverlay(); // the pointer (and the script's fades), as a demo recording draws them
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         lap(frameMs[2]);
@@ -998,6 +1035,7 @@ int App::runRecording() {
         drawUi();
         demo_->drawOverlay();
         ImGui::Render();
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1044,7 +1082,6 @@ constexpr int kCaretTickMs = 530;      // a text field has the keyboard: redraw 
 constexpr double kAfterChangeSeconds = 0.25; // a poller changed something: draw for this long
 constexpr double kStrokeBudgetSeconds = 0.010; // a frame's share of placing a stroke's dabs; the rest waits for the next
 constexpr float kRightClickSlop = 4.0f;        // pixels a right press may move and still be a click (#22)
-constexpr double kStrokeBacklogSeconds = 0.05; // queued dabs beyond this much work are thinned (strokeTo)
 constexpr size_t kStrokeBacklogMinDabs = 4;    // ... but never fewer dabs than this waiting
 constexpr double kStrokeBacklogFloorSeconds = 0.15; // ... unless that is more than this much work (at least one)
 
@@ -1094,6 +1131,7 @@ bool App::wantsFrames(double now) const {
            backgroundBusy() || playingLayer_ >= 0 || faceTakePlaying_ ||
            timelapseBusy() || hardwareCalibrating() || // both render a step per frame: they stop when the frames do
            keyNavMoving() || // a held pan or zoom key sends no events after its first repeat
+           flying_ || // Fly navigation: a held W A S D Q E key sends no events either (FlyNav.cpp)
            actions_.sequenceWaiting() || // a first key waiting for its second, then for its own action (Actions.cpp)
            spaceMouseMoving() || // a held SpaceMouse cap sends no events, but the view keeps moving (SpaceMouse.cpp)
            perf_.framesStill < 10 || // the view just moved: Fast Navigation's full-quality frame comes after it stops
@@ -1111,6 +1149,50 @@ uint64_t App::frameKey() const {
                              uint64_t(doc_.partCount()), uint64_t(int64_t(doc_.activePart))})
         h = h * 1099511628211ull ^ v;
     return h;
+}
+
+// A frame whose UI went missing (seen on Windows: one frame of the 3D view alone, no trays, no pop-up): half the windows
+// the last frame drew are gone, or the draw data holds nothing. The frames' own numbers are kept (the last 12); a drop logs one line for it (the size ImGui
+// was given: 0 x 0 for a window the system calls minimised; the window's size and flags; the vertices drawn; the windows
+// left) and the frames before it, so such a frame can be named from the log.
+void App::logUiDrop(int fbW, int fbH) {
+    struct Frame {
+        double t;
+        int frame, windows, lists, vertices, fbW, fbH;
+        float displayW, displayH;
+        unsigned long long flags;
+        bool hidden;
+    };
+    static std::array<Frame, 12> ring;
+    static int count = 0;
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    int active = 0;
+    for (const ImGuiWindow* w : g.Windows) active += w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow) ? 1 : 0;
+    const ImDrawData* data = ImGui::GetDrawData();
+    const Frame now{double(SDL_GetTicksNS()) * 1e-9, g.FrameCount, active, data ? data->CmdListsCount : -1, data ? data->TotalVtxCount : -1, fbW, fbH,
+                    g.IO.DisplaySize.x, g.IO.DisplaySize.y, window_ ? static_cast<unsigned long long>(SDL_GetWindowFlags(window_)) : 0ULL,
+                    mainWindowHidden_};
+    const int before = count > 0 ? ring[size_t((count - 1) % int(ring.size()))].windows : 0;
+    // (also a frame the renderer has nothing to draw for: no draw lists or vertices, or a display of no size, which makes
+    // ImGui_ImplOpenGL3_RenderDrawData return at once while every window is still there)
+    const bool nothingDrawn = data && (data->CmdListsCount == 0 || data->TotalVtxCount == 0 || data->DisplaySize.x <= 0.0f ||
+                                       data->DisplaySize.y <= 0.0f || data->FramebufferScale.x * data->DisplaySize.x < 1.0f);
+    if ((before >= 4 && active * 2 < before) || (nothingDrawn && before >= 4)) {
+        std::string left;
+        for (const ImGuiWindow* w : g.Windows)
+            if (w->Active && !w->Hidden && !(w->Flags & ImGuiWindowFlags_ChildWindow)) left += std::string(" ") + w->Name;
+        SDL_Log("UI frame dropped (frame %d, %.3f s): %d windows after %d%s; windows left:%s", now.frame, now.t, active, before,
+                nothingDrawn ? ", nothing to draw (no draw lists or vertices, or a display of no size)" : "", left.empty() ? " none" : left.c_str());
+        auto line = [](const char* tag, const Frame& f) {
+            SDL_Log("  %s frame %d %.3f s: %d windows, %d draw lists, %d vertices; ImGui display %.0fx%.0f, framebuffer %dx%d, window flags 0x%llx%s",
+                    tag, f.frame, f.t, f.windows, f.lists, f.vertices, double(f.displayW), double(f.displayH), f.fbW, f.fbH, f.flags,
+                    f.hidden ? ", main window still hidden" : "");
+        };
+        for (int i = std::max(0, count - 4); i < count; ++i) line("before", ring[size_t(i % int(ring.size()))]);
+        line("dropped", now);
+    }
+    ring[size_t(count % int(ring.size()))] = now;
+    ++count;
 }
 
 int App::run() {
@@ -1496,7 +1578,9 @@ int App::run() {
             pollUnreal();
             pollBridge();
             pollBlender();
+            pollUsdWatch();
             pollMaya();
+            pollMax();
             pollPhone();
             pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
@@ -1553,6 +1637,7 @@ int App::run() {
         // spaceMouseMoving() is true and a loop that waits for events when idle must keep drawing.
         updateSpaceMouse(dt);
         updateKeyNav(dt); // the held pan and zoom keys (runUiTest calls it too)
+        updateFly(dt);    // Fly navigation's held keys (the same)
         if (osModsEachFrame_) syncModifiersFromOs(); // a modifier's key-up the system took (OsModifiers.h)
         touchTick(); // a finger's press that waited for a second finger long enough goes through
 
@@ -1570,6 +1655,8 @@ int App::run() {
         drawUi();
         drawHardwareProfileOverlay();
         ImGui::Render();
+        logUiDrop(fbW, fbH);
+        whatsNewAfterRender();
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
@@ -1596,6 +1683,7 @@ int App::run() {
         applyViewEffects();
         renderSettings_.materialTint = materialTintFor(doc_.paintColor); // (Color > Colour tints the material)
         renderSettings_.resolutionScale = float(uiPrefs_.viewResolution) / 100.0f; // (#80; only the window's view)
+        renderSettings_.glassRefraction = uiPrefs_.glassRefraction;
         if (perf_.movingNow) // while the view moves, the floor tier draws fewer pixels; full resolution when it stops
             renderSettings_.resolutionScale = std::min(renderSettings_.resolutionScale, turbo_ ? std::min(motionResolution(), 0.75f) : motionResolution());
         hardwareProfileDrawStart();
@@ -1623,7 +1711,39 @@ int App::run() {
         renderSettings_.motionProxy = false; // (other renders, e.g. project thumbnails, draw in full)
         renderSettings_.resolutionScale = 1.0f;
         mark();
+        // SF_UI_PROBE=1, the first 20 s of a run: five pixels at the window's edges (where the shell draws) before and after the UI is
+        // drawn. A frame in which the UI did not reach the screen (one frame of the 3D view alone, seen on Windows with no
+        // sign in the draw data) shows them unchanged: logged with the framebuffer the UI went to.
+        // (SF_UI_PROBE=1 only: ten reads of the frame buffer wait for the GPU, which the frame's timing must not pay by default)
+        static const bool probeEnabled = std::getenv("SF_UI_PROBE") != nullptr;
+        const bool probeUi = probeEnabled && SDL_GetTicks() < 20000 && fbW > 16 && fbH > 16;
+        GLint readFboBefore = 0;
+        const int probeAt[5][2] = {{3, fbH - 4}, {fbW - 4, fbH - 4}, {3, 3}, {fbW - 4, 3}, {fbW / 2, fbH - 4}};
+        GLubyte probeBefore[5][4] = {}, probeAfter[5][4] = {};
+        if (probeUi) {
+            gl::GetIntegerv(0x8CAA, &readFboBefore); // (GL_READ_FRAMEBUFFER_BINDING: put back below)
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
+        }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (probeUi) {
+            for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);
+            gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFboBefore));
+            bool unchanged = true;
+            for (int k = 0; k < 5; ++k) unchanged = unchanged && std::memcmp(probeBefore[k], probeAfter[k], 4) == 0;
+            constexpr GLenum kDrawFramebufferBinding = 0x8CA6, kViewport = 0x0BA2; // (GL_DRAW_FRAMEBUFFER_BINDING, GL_VIEWPORT)
+            GLint drawFbo = -1, viewport[4] = {};
+            gl::GetIntegerv(kDrawFramebufferBinding, &drawFbo);
+            gl::GetIntegerv(kViewport, viewport);
+            if (unchanged || drawFbo != 0) {
+                const ImDrawData* dd = ImGui::GetDrawData();
+                SDL_Log("UI not on the frame (frame %d, %.3f s): edge pixels unchanged by the UI draw %d, draw framebuffer %d, viewport %d,%d %dx%d, "
+                        "window %dx%d, draw data: %d lists, %d vertices, display %.0fx%.0f, GL error 0x%x",
+                        ImGui::GetFrameCount(), double(SDL_GetTicks()) * 1e-3, unchanged ? 1 : 0, int(drawFbo), viewport[0], viewport[1], viewport[2],
+                        viewport[3], fbW, fbH, dd ? dd->CmdListsCount : -1, dd ? dd->TotalVtxCount : -1, dd ? double(dd->DisplaySize.x) : 0.0,
+                        dd ? double(dd->DisplaySize.y) : 0.0, unsigned(gl::GetError()));
+            }
+        }
         hardwareProfileFrameEnd();
         if (proof_) proofBeforeSwap(fbW, fbH); // Help > Benchmark: timing, video capture, the scripted pointer
         if (take_) takeBeforeSwap(fbW, fbH);   // --benchmark-script: the same for a take
@@ -1796,16 +1916,22 @@ void App::requestUiScale() {
     redrawIn(0.0);
 }
 
-// Noto Sans CJK TC, SC and JP (SIL OFL), each cut down to its table's characters (tools/i18n/subset_cjk_font.py), merged
+// Noto Sans CJK TC, SC, JP and KR (SIL OFL), each cut down to its table's characters (tools/i18n/subset_cjk_font.py), merged
 // into the font added just before: in Traditional Chinese all of TC, in Simplified Chinese all of SC (mainland glyph
-// shapes), in Japanese all of JP. Otherwise only the languages' own names (繁體中文, 简体中文, 日本語: the Preferences
-// buttons) are merged, so the atlas stays Latin-sized.
-void App::mergeCjkFont(float px) {
+// shapes), in Japanese all of JP, in Korean all of KR. Otherwise only the languages' own names (繁體中文, 简体中文, 日本語,
+// 한국어: the Preferences buttons) are merged, so the atlas stays Latin-sized. Russian needs no extra font: Inter has
+// Cyrillic, merged from the same Inter (SemiBold for a bold font) in a Russian interface, and only the letters of
+// Русский otherwise.
+void App::mergeCjkFont(float px, bool bold) {
     // CJK punctuation, full-width forms and the unified ideographs; the subset has only what the table uses.
     static const ImWchar kCjkRanges[] = {0x2000, 0x206F, 0x3000, 0x30FF, 0x4E00, 0x9FFF, 0xFF00, 0xFFEF, 0};
+    static const ImWchar kHangulRanges[] = {0x2000, 0x206F, 0x3000, 0x303F, 0x3130, 0x318F, 0xAC00, 0xD7AF, 0xFF00, 0xFFEF, 0};
     static const ImWchar kTraditionalName[] = {0x4E2D, 0x4E2D, 0x6587, 0x6587, 0x7E41, 0x7E41, 0x9AD4, 0x9AD4, 0}; // 中文繁體
     static const ImWchar kSimplifiedName[] = {0x4E2D, 0x4E2D, 0x4F53, 0x4F53, 0x6587, 0x6587, 0x7B80, 0x7B80, 0};  // 中体文简
     static const ImWchar kJapaneseName[] = {0x65E5, 0x65E5, 0x672C, 0x672C, 0x8A9E, 0x8A9E, 0};                     // 日本語
+    static const ImWchar kKoreanName[] = {0xAD6D, 0xAD6D, 0xC5B4, 0xC5B4, 0xD55C, 0xD55C, 0};                       // 한국어
+    static const ImWchar kCyrillic[] = {0x0400, 0x04FF, 0};
+    static const ImWchar kRussianName[] = {0x0420, 0x0420, 0x0438, 0x043A, 0x0441, 0x0441, 0x0443, 0x0443, 0};     // Русский
     auto merge = [px](const unsigned char* data, unsigned long long size, const ImWchar* ranges) {
         ImFontConfig cjk;
         cjk.MergeMode = true;
@@ -1813,15 +1939,28 @@ void App::mergeCjkFont(float px) {
         cjk.OversampleH = 1; // dense glyphs: oversampling only grows the atlas
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), int(size), px, &cjk, ranges);
     };
+    {
+        ImFontConfig cyr;
+        cyr.MergeMode = true;
+        cyr.FontDataOwnedByAtlas = false;
+        cyr.OversampleH = 2; // the same as the Latin it sits beside
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
+            const_cast<unsigned char*>(bold ? assets::fontSemiBold : assets::fontRegular),
+            int(bold ? assets::fontSemiBold_size : assets::fontRegular_size), px, &cyr,
+            fontsLanguage_ == Language::Russian ? kCyrillic : kRussianName);
+    }
     // The interface's own face first: a codepoint both have (中文) keeps the glyph merged first.
     const bool traditional = fontsLanguage_ == Language::TraditionalChinese;
     const bool simplified = fontsLanguage_ == Language::SimplifiedChinese;
     const bool japanese = fontsLanguage_ == Language::Japanese;
+    const bool korean = fontsLanguage_ == Language::Korean;
     if (japanese) merge(assets::fontCjkJp, assets::fontCjkJp_size, kCjkRanges);
     if (simplified) merge(assets::fontCjkSc, assets::fontCjkSc_size, kCjkRanges);
+    if (korean) merge(assets::fontCjkKo, assets::fontCjkKo_size, kHangulRanges);
     merge(assets::fontCjk, assets::fontCjk_size, traditional ? kCjkRanges : kTraditionalName);
     if (!simplified) merge(assets::fontCjkSc, assets::fontCjkSc_size, kSimplifiedName);
     if (!japanese) merge(assets::fontCjkJp, assets::fontCjkJp_size, kJapaneseName);
+    if (!korean) merge(assets::fontCjkKo, assets::fontCjkKo_size, kKoreanName);
     glyphs::merge(px); // what people typed that the bundled fonts lack, from the system's fonts (UserGlyphs.h)
 }
 
@@ -1832,7 +1971,9 @@ void App::buildUiFonts(float scale) {
     { // the bundled fonts a typed character is looked for in first: the interface's Chinese face, then Inter
         const bool tc = fontsLanguage_ == Language::TraditionalChinese;
         const bool jp = fontsLanguage_ == Language::Japanese;
-        const glyphs::Embedded embedded[] = {{jp ? assets::fontCjkJp : tc ? assets::fontCjk : assets::fontCjkSc, size_t(jp ? assets::fontCjkJp_size : tc ? assets::fontCjk_size : assets::fontCjkSc_size)},
+        const bool ko = fontsLanguage_ == Language::Korean;
+        const glyphs::Embedded embedded[] = {{ko ? assets::fontCjkKo : jp ? assets::fontCjkJp : tc ? assets::fontCjk : assets::fontCjkSc,
+                                              size_t(ko ? assets::fontCjkKo_size : jp ? assets::fontCjkJp_size : tc ? assets::fontCjk_size : assets::fontCjkSc_size)},
                                              {tc ? assets::fontCjkSc : assets::fontCjk, size_t(tc ? assets::fontCjkSc_size : assets::fontCjk_size)},
                                              {assets::fontRegular, size_t(assets::fontRegular_size)}};
         glyphs::install(embedded, 3, !options_.uiTest.empty());
@@ -1858,7 +1999,7 @@ void App::buildUiFonts(float scale) {
     }
     // Shell fonts: 12 px captions and 10 px right-shelf labels (with icons), large shelf icons, SemiBold titles.
     {
-        auto addIcons = [&](float size) {
+        auto addIcons = [&](float size, bool bold = false) {
                         ImFontConfig icons;
             icons.MergeMode = true;
             icons.PixelSnapH = true;
@@ -1867,7 +2008,7 @@ void App::buildUiFonts(float scale) {
             icons.GlyphOffset = ImVec2(0, size * 0.13f * scale);
             io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontLucide), int(assets::fontLucide_size),
                                            size * scale, &icons, kUsedIconRanges);
-            mergeCjkFont(size * scale);
+            mergeCjkFont(size * scale, bold);
         };
         fontSmall_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontRegular),
                                                     int(assets::fontRegular_size), 12.0f * scale, &fontConfig);
@@ -1877,7 +2018,7 @@ void App::buildUiFonts(float scale) {
         mergeCjkFont(10.5f * scale);
         fontBold_ = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(assets::fontSemiBold),
                                                    int(assets::fontSemiBold_size), 15.0f * scale, &fontConfig);
-        addIcons(15.0f);
+        addIcons(15.0f, true);
                 ImFontConfig big;
         big.PixelSnapH = true;
         big.FontDataOwnedByAtlas = false;
@@ -1990,6 +2131,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
     SDL_Event e = event;
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
+    screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
     if (supportCardEvent(e)) return;  // the support card at launch takes clicks and keys while open
     if (whatsNewEvent(e)) return;     // so does What's New (WhatsNewPopup.cpp)
@@ -2053,6 +2195,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         spaceHeld_ = selectSpace_ = false; // Space let go in another window never reaches us
         quickRemeshDragKey_ = SDLK_UNKNOWN; // (the same for the Quick Remesh drag key)
         navHoldKey_ = SDLK_UNKNOWN, navHoldMove_ = -1; // (and a Hold to orbit / pan / zoom key)
+        setFly(false); // (a flight ends with the window's focus: its keys' releases won't come here)
         break;
 #ifdef __ANDROID__
     case SDL_EVENT_WINDOW_RESIZED: // rotation, split screen, a free-form window: the geometry the touches map onto changed
@@ -2101,12 +2244,16 @@ void App::dispatchEvent(const SDL_Event& event) {
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         actions_.flushSequence(); // a click is not the second key: the first key runs alone before it
+        if (flying_) { // a click lands the flight (it neither sculpts nor orbits)
+            setFly(false);
+            break;
+        }
         lastInputPen_ = e.button.which == SDL_PEN_MOUSEID;
         // Strokes and navigation start only on the canvas, never on the shell around it.
         // (Nor under a floating window the pointer only now reached: ImGui's hover is a frame behind, #161.)
         // (Nor while the S / U / I / O pop-up follows the pointer: that click keeps or cancels the value.)
         if (!io.WantCaptureMouse && canvasRect().contains(e.button.x, e.button.y) &&
-            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !pressSpent_) {
+            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_) {
             mouseClicks_ = e.button.clicks;
             pointerEventNs_ = e.button.timestamp; // (the pen predictor's first sample)
             onMouseDown(e.button.x, e.button.y, e.button.button);
@@ -2133,6 +2280,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         // (Not the scroll a trackpad sends during a pinch or twist: Touch.cpp zooms for that.)
         ++penDiag_.wheel;
         if (penInProximity_) ++penDiag_.wheelPenInRange;
+        if (flyWheel(e.wheel.y)) break; // (flying: the wheel is the speed)
         if (uiPrefs_.splitView && drag_ == Drag::None && !io.WantCaptureMouse) { // (the wheel zooms the pane under the pointer)
             const int pane = splitPaneAt(e.wheel.mouse_x, e.wheel.mouse_y);
             if (pane >= 0) splitActivate(pane);
@@ -2151,6 +2299,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         }
         if (!isModifierKey(e.key.key) && std::none_of(keysDown_.begin(), keysDown_.end(), [&](const auto& k) { return k.first == e.key.key; }))
             keysDown_.emplace_back(e.key.key, e.key.mod);
+        if (flyKeyEvent(e.key)) break; // W A S D Q E, Esc and Enter while flying (FlyNav.cpp)
         if (e.key.key == SDLK_SPACE && drag_ == Drag::Select && !io.WantTextInput) { // #214: slide the shape
             selectSpace_ = true; // (before the camera and the QuickMenu: Space mid-drag is only for this)
             break;
@@ -2170,6 +2319,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         break;
     case SDL_EVENT_KEY_UP:
         actions_.keyUp(e.key.key); // (a two-key shortcut's waiting key let go)
+        flyKeyEvent(e.key);        // (a flight's key let go; a held Fly key ends it)
         std::erase_if(keysDown_, [&](const auto& k) { return k.first == e.key.key; });
         if (isModifierKey(e.key.key)) keysDown_.clear(); // Ctrl let go: a Ctrl chord's key stops (it must be pressed again)
         if (e.key.key == SDLK_SPACE) spaceHeld_ = selectSpace_ = false;
@@ -2444,6 +2594,8 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         }
         if (previewLod_ < 0 && pick(x, y, hit)) {
             if (maskMod) beginMaskStroke(x, y);
+            else if (faceGroupMode_ && (mod & SDL_KMOD_SHIFT)) pickFaceGroup(doc_.mesh.facegroupAt(hit.triangle)); // Shift+click: pick its group
+            else if (faceGroupMode_) beginFaceGroupStroke(x, y, hit);
             else beginStroke(x, y, hit);
         } else if (notePressOnAnotherPart(x, y), airStrokeMouseDown(x, y, mod)) { // Start strokes off the model (#62, Input.cpp)
         } else if (blenderStyle()) {
@@ -2512,6 +2664,11 @@ bool App::blenderNavigationDown(Uint8 button) {
 }
 
 void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
+    if (flying_) { // the mouse turns the view about the eye (Preferences > Input > Mouse orbit speed scales it)
+        flyLook(camera_, dx * clampMouseOrbitSpeed(uiPrefs_.mouseOrbitSpeed), dy * clampMouseOrbitSpeed(uiPrefs_.mouseOrbitSpeed));
+        activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 0.25);
+        return;
+    }
     if (holdingPointer_) { // (after a held press: it moves as it did once the stroke before is done)
         heldPointer_.push_back({HeldPointer::Move, x, y, dx, dy, 0, fromPen, pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS()});
         mouseX_ = x;
@@ -2928,6 +3085,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Quad Remesh Guides off";
         return;
     }
+    if (key == SDLK_ESCAPE && faceGroupMode_ && drag_ != Drag::Stroke) { // the Face group brush off (PanelFaceGroupBrush.cpp)
+        leaveFaceGroup();
+        status_ = "Face group brush off";
+        return;
+    }
     if (key == SDLK_ESCAPE && polyMode_ && drag_ == Drag::None) { // Polygon mode off (PanelPolygon.cpp)
         setPolyMode(false);
         return;
@@ -3023,6 +3185,11 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
+        status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
+        drag_ = Drag::Orbit;
+        return;
+    }
     refreshSymmetryPivot(); // (local symmetry: the active Part's centre as the stroke starts)
     strokeBrush_ = activeBrush();
     strokeSlot_ = heldSlot(); // a Shift / Ctrl brush: its own Intensity (ModifierBrush.cpp)
@@ -3043,6 +3210,11 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
     strokeColourSmooth_ = strokeBrush_ == BrushType::Smooth && paintMode_;
     strokePaint_ = strokeColourSmooth_ || (strokeBrush_ != BrushType::Smooth && (paintMode_ || paintRgb_));
     strokeSculpt_ = !(strokePaint_ && paintMode_);
+    if (strokeSculpt_) { // a coarse Part inside a much denser one (after a bake): say so, once per pair
+        uint32_t denseId = 0;
+        const std::string note = doc_.buriedPartNote(&denseId);
+        if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
+    }
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).
     discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
@@ -3116,17 +3288,20 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         DabParams p;
         p.center = hit.position;
         p.viewDir = partCamera().forward();
+        p.eye = partCamera().position(), p.hasEye = !partCamera().ortho;
         p.radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight());
         p.strength = strength_;
         p.focal = focalShift_;
         p.connectedOnly = uiPrefs_.connectedOnly;
         p.viewFalloff = uiPrefs_.viewFalloff;
+        p.visibleOnly = uiPrefs_.visibleOnly;
         p.frontFacesOnly = frontFacesOnly_;
+        p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
+        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
             &displayedMesh() == &doc_.mesh && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
@@ -3229,12 +3404,13 @@ void App::strokeTo(float x, float y) {
         x = lazy.x;
         y = lazy.y;
     }
-    if (strokeType_ == StrokeType::DragRect && !strokeMask_) { // mask strokes paint dots
-        dragRectTo(x, y);
-        return;
-    }
-    if (strokeType_ == StrokeType::DragDot && !strokeMask_) {
-        dragDotTo(x, y);
+    if ((strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot) && !strokeFaceGroup_) { // (face group strokes paint dots)
+        if (strokeMask_ && firstDabPending_) { // (a mask stamp's anchor is set by its first dab: the pen's pressure first)
+            firstDab(x, y);
+            if (firstDabPending_) return;
+        }
+        if (strokeType_ == StrokeType::DragRect) dragRectTo(x, y);
+        else dragDotTo(x, y);
         return;
     }
     { // Shift pressed after the stroke began: a straight line
@@ -3275,7 +3451,7 @@ void App::strokeTo(float x, float y) {
     lastStrokePressure_ = p1;
     if (interactiveStrokes_) {
         // Too far behind the pointer: place every second waiting dab only (a wider spacing under load). The limit
-        // is in time, not dabs: what the last dabs cost says how many are kStrokeBacklogSeconds of work, and never
+        // is in time, not dabs: what the last dabs cost says how many are the tier's strokeBacklogMs of work, and never
         // fewer than kStrokeBacklogMinDabs. A light mesh places hundreds of dabs a frame, so a small brush moved
         // fast keeps its spacing (several input samples arrive before each frame); on a heavy mesh the brush stays
         // near the pointer (a floor of 24 dabs was a second of work behind it at 21M triangles, and releasing
@@ -3289,7 +3465,9 @@ void App::strokeTo(float x, float y) {
             const char* env = std::getenv("SF_BACKLOG_FLOOR_MS");
             return env && *env ? std::max(0.0, std::strtod(env, nullptr)) / 1000.0 : kStrokeBacklogFloorSeconds;
         }();
-        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, kStrokeBacklogSeconds, kStrokeBacklogMinDabs, floorSeconds));
+        // (the queued work: the tier's stroke_backlog_ms, SF_TIER_STROKE_BACKLOG_MS; more for a large brush)
+        const double backlogSeconds = strokeBacklogSecondsFor(radiusPx_, currentTierConfig().budgets.strokeBacklogMs / 1000.0);
+        dabQueue_.thin(strokeBacklogLimit(dabSeconds_, fixedLimit, backlogSeconds, kStrokeBacklogMinDabs, floorSeconds));
     } else {
         drainStrokeDabs(0.0); // scripts, UI tests and recordings place every dab at once, as before
     }
@@ -3445,6 +3623,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     DabParams p;
     p.center = hit.position;
     p.viewDir = cam.forward();
+    p.eye = cam.position(), p.hasEye = !cam.ortho;
     p.pickDir = cam.ortho ? cam.forward() : hit.position - cam.position();
     p.pickNormal = glm::length(hit.normal) > 0.0f ? glm::normalize(hit.normal) : glm::vec3(0.0f);
     p.radius = baseRadius * (st.pressureSize ? std::max(pressure, 0.05f) : 1.0f) * dabRadiusScale_;
@@ -3456,13 +3635,16 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.strength = (st.brush == BrushType::Smooth ? st.smoothStrength : st.strength) * dabStrengthScale_;
     p.keepVolume = st.brush == BrushType::Smooth && st.smoothKeepVolume;
     p.groupBorders = st.brush == BrushType::Smooth && st.smoothGroupBorders;
+    p.accumulate = st.accumulate || st.recipe != nullptr; // (a custom brush's own engine has no such cap)
     p.pressure = st.pressureStrength ? pressure : 1.0f;
     p.invert = st.invert;
     p.frontFacesOnly = st.frontFacesOnly;
     p.connectedOnly = st.connectedOnly;
     p.viewFalloff = st.viewFalloff;
     p.contactFacing = st.contactFacing;
+    p.visibleOnly = st.visibleOnly;
     p.facingAngle = st.facingAngle;
+    p.autoMask = st.autoMask.any() ? &st.autoMask : nullptr;
     p.stampFootprint = stamp || benchStampFootprint_;
     p.focal = st.focal;
     if (!dabView_) { // (the solver's: when its batch is committed)
@@ -3472,9 +3654,8 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
         dabView_->lastHit = hit.position; // (the solver thread's: the main thread reads it as the batch is committed)
         dabView_->lastHitSeen = true;
     }
-    if (st.mask) {
-        p.strength = st.maskStrength;
-        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
+    if (st.faceGroup) { // the Face group brush (PanelFaceGroupBrush.cpp); invert (Alt) takes the group's border back
+        faceGroupDab(doc_.sculptor, doc_.mesh, doc_.bvh, p, st.faceGroupId, st.invert, st.symmetry);
         return;
     }
     p.alpha = st.alpha;
@@ -3496,6 +3677,12 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     }
     lastDabAngle_ = dabAngle_;
     p.alphaUp = cam.orientation() * glm::vec3(-std::sin(dabAngle_), std::cos(dabAngle_), 0.0f); // screenUpVector
+    if (st.mask) { // the mask stroke: the same alpha and its options, the Mask Strength for the weight
+        p.strength = st.maskStrength;
+        haveLastDab_ = true;
+        doc_.sculptor.dabMask(doc_.mesh, doc_.bvh, p, st.symmetry);
+        return;
+    }
     p.vdm = st.vdm;
     if (st.stencil.active()) { // the Stencil (#155): each vertex takes the image where it shows in this view
         const CanvasRect cr = dabView_ ? dabView_->canvas : canvasRect();
@@ -3551,7 +3738,7 @@ void App::endStroke() {
     doc_.sculptor.microBaseFuse = true; // (big dabs on a micro level's base: these go through together)
     drainStrokeDabs(0.0); // the dabs still waiting belong to this stroke
     doc_.sculptor.microBaseFuse = false;
-    if (stampPlaced_ && !strokeMask_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
+    if (stampPlaced_ && !strokeFaceGroup_ && doc_.sculptor.strokeActive()) { // Drag / Slide Stamp: the final stamp takes the footprint, once (#174)
         stampPlaced_ = false;
         if (strokeType_ == StrokeType::DragRect) dragRectTo(stampCursor_.x, stampCursor_.y, true);
         else if (strokeType_ == StrokeType::DragDot) dragDotTo(stampCursor_.x, stampCursor_.y, true);
@@ -3645,6 +3832,11 @@ void App::runCommand(const std::string& name, const Args& args) {
             withUnit["unit"] = uiPrefs_.fileUnit;
         }
     }
+    // Preferences > Interface > Fix triangle winding on import (off: the file's windings stay as they are).
+    if ((name == "open" || name == "open_obj" || name == "part_append") && !uiPrefs_.fixImportWinding && !args.contains("keep_winding")) {
+        if (withUnit.empty()) withUnit = args;
+        withUnit["keep_winding"] = true;
+    }
     // Auto UV unwraps on a worker (seconds on big meshes): the frame never waits for it. A running macro keeps the
     // synchronous command, as its next steps read the UVs at once.
     // Image / text to 3D waits on a hosted model (seconds to minutes): the same, the window never freezes.
@@ -3664,6 +3856,10 @@ void App::runCommand(const std::string& name, const Args& args) {
         }
     }
     status_ = r.message;
+    if (const size_t cleared = r.message.find("cleared: the mesh changed"); r.ok && cleared != std::string::npos) {
+        const size_t dot = r.message.rfind(". ", cleared); // (Selection Sets the new mesh doesn't fit: the status line elides a note this long)
+        toastInViewport(r.message.substr(dot == std::string::npos ? 0 : dot + 2), 5.0);
+    }
     if (name.rfind("uv_", 0) == 0 || name == "texture_create" || name == "texture_delete") uvEditorChanged();
     garmentsChanged(name.rfind("garment_", 0) == 0); // (the Pattern window re-reads the pattern)
     if (name == "garment_drape") garmentPreviewDirty_ = false; // (no preview over the Part it made)
@@ -3671,7 +3867,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && name != "export_glb" && name != "export_lods" && name != "export_usd" && name != "export_fbx" &&
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
-        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" &&
+        name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
         name != "viewport_shading" &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
@@ -3722,14 +3918,14 @@ void App::queueFile(FileAction action, std::string path) {
     aiLinkPicked(path); // the user chose it: a connected AI tool may use it without asking (PanelAiLink.cpp)
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
-        action != FileAction::InsertSet &&
+        action != FileAction::InsertSet && action != FileAction::ViewFigure && action != FileAction::WatchUsd &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
                 : action == FileAction::SaveBrush  ? ".sfbrush"
                 : action == FileAction::ExportUsd  ? ".usdz"
                 : action == FileAction::SaveSplats ? ".ply"
-                : action == FileAction::ExportUnreal ? ".fbx"
+                : action == FileAction::ExportUnreal || action == FileAction::ExportFbx ? ".fbx"
                 : action == FileAction::SaveProject || action == FileAction::SaveVisibleParts ? ".sfproj"
                                                    : ".glb";
     else if ((action == FileAction::SaveProject || action == FileAction::SaveVisibleParts) && !path.empty() && !isProjectPath(path))
@@ -3780,7 +3976,7 @@ void App::saveFileDialog(FileAction action) {
                                           : action == FileAction::SaveBrush   ? kBrushFilters
                                           : action == FileAction::ExportUsd   ? kUsdFilters
                                           : action == FileAction::SaveSplats  ? kSplatFilters
-                                          : action == FileAction::ExportUnreal ? kFbxFilters
+                                          : action == FileAction::ExportUnreal || action == FileAction::ExportFbx ? kFbxFilters
                                                                               : kGlbFilters;
     const int count = action == FileAction::SaveSplats ? 3 : 2;
     // Suggest the document's name with .obj (not its .sfproj path, which save_obj refuses).
@@ -3860,22 +4056,24 @@ void App::processPendingFiles() {
     }
     for (const auto& f : files) {
         if (f.action == FileAction::SaveObj || f.action == FileAction::ExportGlb || f.action == FileAction::ExportLods ||
-            f.action == FileAction::ExportUsd || f.action == FileAction::ExportUnreal) {
+            f.action == FileAction::ExportUsd || f.action == FileAction::ExportUnreal || f.action == FileAction::ExportFbx) {
             const auto folder = std::filesystem::path(std::u8string(f.path.begin(), f.path.end())).parent_path().u8string();
             lastExportFolder_.assign(folder.begin(), folder.end()); // baked maps go beside exports (PanelBake.cpp)
         }
         switch (f.action) {
         case FileAction::OpenObj: openPath(f.path); break;
         case FileAction::OpenImage: openPath(f.path); break;
-        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}}); break;
-        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}}); break;
+        case FileAction::SaveObj: runCommand("save_obj", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
+        case FileAction::ExportGlb: runCommand("export_glb", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::ExportLods:
-            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)}});
+            runCommand("export_lods", {{"path", f.path}, {"levels", double(lodLevels_)}, {"ratio", double(lodRatio_)},
+                                       {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         case FileAction::SaveBrush: runCommand("brush_save", {{"path", f.path}}); break;
         case FileAction::LoadBrush: installBrushFile(f.path); break;
-        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}}); break;
+        case FileAction::ExportUsd: runCommand("export_usd", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break;
         case FileAction::SaveSplats: runCommand("splat_save", {{"path", f.path}}); break;
+        case FileAction::ExportFbx: runCommand("export_fbx", {{"path", f.path}, {"only_active", uiPrefs_.exportActivePartOnly}}); break; // one model per Part, no LODs
         case FileAction::ExportUnreal: {
             auto p = std::filesystem::path(std::u8string(f.path.begin(), f.path.end()));
             auto folder = p.parent_path().u8string();
@@ -3884,7 +4082,8 @@ void App::processPendingFiles() {
                                          {"name", std::string(stem.begin(), stem.end())},
                                          {"height_cm", double(unrealHeightCm_)},
                                          {"lods", double(lodLevels_)},
-                                         {"ratio", double(lodRatio_)}});
+                                         {"ratio", double(lodRatio_)},
+                                         {"only_active", uiPrefs_.exportActivePartOnly}});
             break;
         }
         case FileAction::SaveProject: saveProjectTo(f.path); break;
@@ -3892,7 +4091,7 @@ void App::processPendingFiles() {
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
             break;
         case FileAction::AppendPart:
-            runCommand("part_append", {{"path", f.path}});
+            runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
             if (lastCommandOk_) frameView(sceneBounds()); // a model can be any size, anywhere
             break;
         case FileAction::ComfyWorkflow: setComfyWorkflow(f.path, comfyPickingText_); break;
@@ -3905,6 +4104,14 @@ void App::processPendingFiles() {
                       ": drag on the model to place it. Esc or a brush stops.";
             break;
         case FileAction::InsertSet: chooseInsertSet(f.path); break; // Insert on the model > Set (PanelParts.cpp)
+        case FileAction::ViewFigure: { // Draw > Camera > View Figure > Choose OBJ...
+            Mesh picked;
+            std::string error;
+            if (loadObj(f.path, picked, error)) setViewFigureFromMesh(picked);
+            else status_ = "View Figure: " + (error.empty() ? std::string("that file could not be read") : error);
+            break;
+        }
+        case FileAction::WatchUsd: watchUsdFile(f.path); break; // File > Watch USD file... (PanelUsdWatch.cpp)
         case FileAction::Count: break;
         }
     }
@@ -3919,7 +4126,15 @@ Mesh& App::displayedMesh() {
 }
 
 void App::syncScene() {
-    renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
+    if (viewStamps_.empty()) {
+        renderer_.setReferences(doc_.references); // View > Reference images (ReferenceImages.cpp; not the mesh: always)
+    } else { // + View > Frozen views (the canvas edge's stack, laid out for this frame's canvas)
+        const CanvasRect c = canvasRect();
+        layoutViewStamps(viewStamps_, c.h > 1.0f ? c.w / c.h : 1.0f);
+        std::vector<ReferenceImage> all = doc_.references;
+        all.insert(all.end(), viewStamps_.begin(), viewStamps_.end());
+        renderer_.setReferences(all);
+    }
     if (solverBusy()) return; // the solver thread is changing the mesh: the GPU keeps what it has (AsyncStroke.cpp)
     updateFloorHeight();
     // Fill layers: Mesh Maps bakes started and landed (live after sculpting), and a painted mask's tiles evaluated.
@@ -3932,6 +4147,10 @@ void App::syncScene() {
     lastDisplayed_ = &shown;
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
+    updateTubeCarvePreview();
+    Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
+    updateNoisePreview();
+    Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -3949,8 +4168,41 @@ void App::syncScene() {
         scene.push_back({key, mesh, active, s.visible, bakeNormalMap(s.id, *mesh), renderSettings_.wireframe, flat});
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
+        scene.back().glass = s.glass;
+        scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
+        if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
+        // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
+        // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
+        // the light proxy while the view moves, as it counts linked Parts.
+        if (s.array.active() && scene.back().visible) {
+            const SceneMesh source = scene.back();
+            const std::vector<glm::mat4> places = arrayPlacements(s.array);
+            const size_t shown = size_t(partArrayShownItems(doc_, i));      // (kMaxArrayTriangles)
+            const size_t glassItems = size_t(partArrayGlassItems(doc_, i)); // (the rest of a glass Part's copies draw solid)
+            for (size_t k = 1; k < shown; ++k) {
+                scene.push_back(source);
+                scene.back().active = false;
+                scene.back().overlay = nullptr;
+                if (k >= glassItems) scene.back().glass = PartGlass();
+                scene.back().model = places[k] * source.model; // (moves with the Part while the Gizmo drags it)
+            }
+        }
+    }
+    if (tubeCarve) {
+        scene.push_back({kTubeCarveKey, tubeCarve, true, true, nullptr, renderSettings_.wireframe, renderSettings_.flatShading});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().model = gizmoDrawnTransform(doc_.activePart); // (the Part's place; the cut is in its own space)
+    }
+    if (noisePreview) {
+        const Part& p = doc_.parts[size_t(doc_.activePart)];
+        scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
+                         p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().hideMicro = !renderSettings_.showMicro;
+        scene.back().model = gizmoDrawnTransform(doc_.activePart);
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
@@ -4081,7 +4333,9 @@ void App::drawUi() {
         drawDeckWindow();  // File > Forge Deck (PanelDeck.cpp)
         drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
+        drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
+        drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick
@@ -4102,14 +4356,16 @@ void App::drawUi() {
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
     drawGizmo(); // Transform gizmo handles and panel (Gizmo.cpp)
     drawQRemeshGuides(); // QRemesh Guides curves (PanelRetopo.cpp)
+    syncFaceGroupMode(); // (a brush picked another way leaves the Face group brush)
     drawEdgeOverlay();   // Edges mode: the selected edges (PanelEdges.cpp)
     drawPolyOverlay();   // Polygon mode: the selected points / edges / faces (PanelPolygon.cpp)
+    drawFromMaskPreview(); // the faces From Mask would take, while its button is hovered (PanelFaceGroups.cpp)
     drawUvEditorOverlay(); // UV seams on the model, the Seam tool's cursor (PanelUvEditor.cpp)
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
-    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, guidesMode_ ? 1 : 0};
+    const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};
     if (brushNow != drawModesBrush_) {
         if (drawModesBrush_[0] >= 0 && drag_ != Drag::Tube && drag_ != Drag::Insert) leaveDrawModesStatus();
         drawModesBrush_ = brushNow;
@@ -4126,6 +4382,7 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawViewportToast();
+    drawScreencastKeys(); // pressed keys and buttons, off by default (ScreencastKeys.cpp)
     if (drag_ == Drag::Insert) { // the size the insert will get
         insertPx_ = std::hypot(mouse.x - insertX_, mouse.y - insertY_);
         ImGui::GetForegroundDrawList()->AddCircle(ImVec2(insertX_, insertY_), std::max(insertPx_, 12.0f * uiScale_),
@@ -4243,6 +4500,7 @@ void App::drawUi() {
     drawPacksUi();       // pack review, New Pack, macro confirmation and editor (PanelPacks.cpp)
     drawPluginWindow();  // a plugin's parameters, Apply / Add Part, Stop (PanelPlugins.cpp)
     drawMemoryConfirm(); // "Not enough free memory" before a big mesh (MemoryConfirm.cpp)
+    drawUsdWatchConfirm(); // a watched USD file changed under Parts changed here (PanelUsdWatch.cpp)
     drawVoxelHighResConfirm(); // Voxel Remesh above 512: what it will make, once (PanelRetopo.cpp)
     drawAiLink();        // live mode: Approve / Allow dialogs, the "AI connected" badge (PanelAiLink.cpp)
     drawMayaLinkDialog(); // the Maya Live link's warning (PanelMaya.cpp)
@@ -4250,6 +4508,7 @@ void App::drawUi() {
     drawHelpConsoleUi(); // console, command palette, Controls (F1), Ctrl-hover help: last, on top
     drawWhatsNew();      // What's New after an update or from the Help menu (WhatsNewPopup.cpp)
     drawSupportCard();   // the support card at launch, over everything (PanelSupportCard.cpp)
+    drawLaunchAppeal();  // the launch appeal, over everything (PanelLaunchAppeal.cpp)
 }
 
 void App::drawLayersContents() {
@@ -4301,7 +4560,7 @@ void App::drawLayersContents() {
     }
 
     ImGui::Separator();
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("+ Add").x - ImGui::GetStyle().FramePadding.x * 2 -
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("+ Add")).x - ImGui::GetStyle().FramePadding.x * 2 -
                             ImGui::GetStyle().ItemSpacing.x);
     bool enter = ImGui::InputText("##newlayer", newLayerName_, sizeof newLayerName_,
                                   ImGuiInputTextFlags_EnterReturnsTrue);
@@ -4316,6 +4575,7 @@ void App::sendToUnreal() {
     o.heightCm = unrealHeightCm_;
     o.lods = lodLevels_;
     o.ratio = lodRatio_;
+    o.activeOnly = uiPrefs_.exportActivePartOnly;
     o.folder = (std::filesystem::temp_directory_path() / "sculptforge_unreal").string();
     UnrealExportResult r;
     std::string err;
@@ -4445,20 +4705,21 @@ void App::sendBrushRequest(const std::string& text) {
     const bool noKey = aiSettings_.provider == ai::AiSettings::Provider::Anthropic && aiSettings_.resolvedKey().empty();
     if (ai::aiEnabled() && !noKey && !askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [this, text] { sendBrushRequest(text); }))
         return; // the first-use notice: nothing sent before Allow
+    refinedFrom_ = refineCurrent_ && activeRecipe() ? activeRecipe()->name : std::string();
     chat_.push_back(ai::composeUserMessage(text, refineCurrent_ ? activeRecipe() : nullptr));
     chatLog_.push_back({ChatLine::Kind::User, text});
     scrollChat_ = true;
     busyTime_ = 0.0f;
 
     if (!ai::aiEnabled()) return; // (the Brush Lab is closed then; requestBrush refuses too)
-    // Detached worker with its own copies, so quitting never waits on the network.
+    // A network worker with its own copies: quitting cancels it and waits 2 s at most (ai/HttpWorkers.h).
     auto promise = std::make_shared<std::promise<BrushReply>>();
     pendingBrush_ = promise->get_future();
-    std::thread([promise, settings = aiSettings_, history = chat_] {
+    httpWorkers_.start([promise, settings = aiSettings_, history = chat_] {
         BrushReply reply;
         reply.suggestion = ai::requestBrush(settings, history, &reply.raw);
         promise->set_value(std::move(reply));
-    }).detach();
+    });
 }
 
 void App::pollBrushRequest() {
@@ -4472,6 +4733,7 @@ void App::pollBrushRequest() {
     }
     chat_.push_back({ai::ChatMessage::Role::Assistant, reply.raw, reply.suggestion.reply});
     flushBrushEdits();
+    reply.suggestion.recipe.name = ai::nameForReply(doc_.brushes, reply.suggestion.recipe.name, refinedFrom_); // (never over the artist's own brush)
     doc_.activeBrush = doc_.addBrush(reply.suggestion.recipe);
     chatLog_.push_back({ChatLine::Kind::Assistant, "[" + reply.suggestion.recipe.name + "]  " + reply.suggestion.reply});
     status_ = "Brush '" + reply.suggestion.recipe.name + "' is ready - try it on the model";
@@ -4480,6 +4742,7 @@ void App::pollBrushRequest() {
 }
 
 void App::drawRecipeEditor(BrushRecipe& recipe) {
+    ImGui::PushID("recipe"); // its own ID scope: "Front faces only" here and in the brush panel are two items (tpqz.draw, 0.14.5)
     char name[64];
     std::snprintf(name, sizeof name, "%s", recipe.name.c_str());
     ImGui::SetNextItemWidth(-1);
@@ -4525,6 +4788,7 @@ void App::drawRecipeEditor(BrushRecipe& recipe) {
     if (ImGui::Button(tr("Install .sfbrush..."), ImVec2(half, 0)))
         sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::LoadBrush)], window_, kBrushFilters, 2,
                                nullptr, false);
+    ImGui::PopID();
 }
 
 bool App::beginPanel(const char* name, bool* open, float width) {
@@ -4585,11 +4849,11 @@ void App::drawAiSettings() {
             askToSend(ai::brushTarget(aiSettings_), SendPanel::BrushLab, [] {})) {
             auto promise = std::make_shared<std::promise<ModelList>>();
             pendingModels_ = promise->get_future();
-            std::thread([promise, settings = aiSettings_] {
+            httpWorkers_.start([promise, settings = aiSettings_] {
                 ModelList list;
                 list.models = ai::listModels(settings, list.error);
                 promise->set_value(std::move(list));
-            }).detach();
+            });
         }
         ImGui::EndDisabled();
         if (pendingModels_.valid() && pendingModels_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -4919,13 +5183,13 @@ void App::drawComfyUi() {
         askToSend(ai::comfyTarget(comfyUrl_), SendPanel::Generate3D, [] {})) {
         auto promise = std::make_shared<std::promise<ComfyCheck>>();
         pendingComfyCheck_ = promise->get_future();
-        std::thread([promise, url = std::string(comfyUrl_)] {
+        httpWorkers_.start([promise, url = std::string(comfyUrl_)] {
             ComfyCheck check;
             ai::comfy::ServerInfo info;
             check.ok = ai::comfy::checkServer(url, info, check.message);
             if (check.ok) check.message = "Connected: " + info.summary();
             promise->set_value(std::move(check));
-        }).detach();
+        });
     }
     ImGui::EndDisabled();
     if (pendingComfyCheck_.valid() && pendingComfyCheck_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -5088,7 +5352,7 @@ void App::drawImageTo3D() {
             hint(note.c_str()); // (the chosen Space is switched off: this one runs instead)
         if (ai::hunyuanModel(aiSettings_.hfModel)) hint(tr(ai::kHunyuanLicenceNote));
         if (aiSettings_.hfModel == "trellis-2" && !hasToken)
-            hint(tr("TRELLIS.2 needs a free Hugging Face token; without one, Hunyuan3D 2.1 runs instead."));
+            hint(tr("TRELLIS.2 needs a Hugging Face PRO token; without one it stops and asks you to pick another model."));
         ImGui::InputText(tr("HF token"), hfToken_, sizeof hfToken_, ImGuiInputTextFlags_Password);
         hint(tr(hasToken
                  ? "Runs on Hugging Face's shared GPUs with your account's free daily allowance."
@@ -5551,12 +5815,69 @@ void App::drawAxisGizmo() {
     if (lockAxis >= 0) drawNavLockBadge(dl, c, discR, lockAxis, light);
 }
 
+std::string App::viewFigureFile() const { return configDir_.empty() ? std::string() : configDir_ + "view_figure.obj"; }
+
+bool App::viewFigureModelSaved() const {
+    const std::string f = viewFigureFile();
+    std::error_code ec;
+    return !f.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(f.begin(), f.end())), ec);
+}
+
+const Mesh& App::viewFigureMesh() {
+    // Built once per choice. A model that can't be read any more (its file was deleted) falls back to the head.
+    const int kind = uiPrefs_.viewFigureKind;
+    if (viewFigureBuilt_ != kind) {
+        Mesh m;
+        if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
+        else if (kind == int(ViewFigureKind::Model)) {
+            std::string error;
+            Mesh loaded;
+            if (loadObj(viewFigureFile(), loaded, error)) m = makeViewFigureFromMesh(loaded);
+        }
+        if (m.triangles.empty()) {
+            m = makeBenchHead(3000);
+        }
+        viewFigureMesh_ = std::move(m);
+        viewFigureBuilt_ = kind;
+    }
+    return viewFigureMesh_;
+}
+
+void App::setViewFigure(ViewFigureKind kind) {
+    uiPrefs_.viewFigureKind = int(kind);
+    uiPrefs_.showViewFigure = true; // choosing a figure is asking to see it
+}
+
+void App::setViewFigureFromMesh(const Mesh& source) {
+    // Fit it, keep the small copy in the user folder (the prefs name only the kind), then switch to it.
+    Mesh fit = makeViewFigureFromMesh(source);
+    if (fit.triangles.empty()) {
+        status_ = "View Figure: that model has no triangles to show";
+        return;
+    }
+    std::string error;
+    const std::string file = viewFigureFile();
+    if (file.empty() || !saveObj(file, fit, error)) {
+        status_ = "View Figure: the model could not be kept (" + (error.empty() ? std::string("no user folder") : error) + ")";
+        return;
+    }
+    viewFigureMesh_ = std::move(fit);
+    uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
+    viewFigureBuilt_ = uiPrefs_.viewFigureKind;
+    uiPrefs_.showViewFigure = true;
+}
+
+void App::chooseViewFigureFile() {
+    static const SDL_DialogFileFilter kObjFilters[] = {{"OBJ models", "obj"}, {"All files", "*"}};
+    sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::ViewFigure)], window_, kObjFilters, 2, nullptr, false);
+}
+
 void App::drawViewFigure() {
-    // A low-resolution copy of the benchmark's procedural head (our own formula, core/Benchmark.cpp), turned with
-    // the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
+    // A low-resolution figure (the benchmark's procedural head, our own formula, core/Benchmark.cpp, or the skull or
+    // the user's model: viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
     // click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
-    static const Mesh head = makeBenchHead(3000);
     static std::vector<std::pair<float, uint32_t>> order;
+    const Mesh& head = viewFigureMesh();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();
@@ -5640,7 +5961,10 @@ void App::drawBrushCursor() {
                 : shownBrush == BrushType::Smooth    ? IM_COL32(120, 200, 255, 200)
                 : inverted                         ? IM_COL32(255, 110, 110, 200)
                                                    : IM_COL32(255, 190, 120, 200);
-    if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
+    if (!masking && faceGroupMode_) { // Face group brush: ring in the group's colour (the next group's, or the picked one)
+        const glm::vec3 gc = linearToSrgb(facegroupColor(drag_ == Drag::Stroke && strokeFaceGroup_ ? strokeFaceGroupId_ : faceGroupShown()));
+        col = ImGui::GetColorU32(ImVec4(gc.x, gc.y, gc.z, 0.95f));
+    } else if (!masking && paintMode_ && shownBrush != BrushType::Smooth) { // Paint brush: ring in the paint colour
         const glm::vec3 pc = linearToSrgb(inverted ? glm::vec3(1.0f) : doc_.paintColor);
         col = ImGui::GetColorU32(ImVec4(pc.x, pc.y, pc.z, 0.9f));
     }
@@ -5663,16 +5987,25 @@ void App::drawBrushCursor() {
         const ImU32 solid = (col & 0x00ffffff) | 0xff000000;
         dl->AddCircle(c, r, IM_COL32(0, 0, 0, 170), 64, 4.0f * uiScale_);
         dl->AddCircle(c, r, solid, 64, 2.0f * uiScale_);
+        const bool smallRing = r < kSmallRingPx * uiScale_; // the pop-up sits beside it (Pickers.cpp); the tint below stays see-through
+        if (smallRing && which == PickerUi::Slider::FocalShift) drawFalloffPreviewRing(dl, c, r, 1.0f);
         if (sizeRingPreviewIntensity_) { // Intensity: a disc whose radius is the strength, an opacity ring at its rim
             const float rr = r * std::clamp(sizeRingPreviewValue_, 0.0f, 1.0f);
-            dl->AddCircleFilled(c, rr, (solid & 0x00ffffff) | (150u << 24), 64);
+            dl->AddCircleFilled(c, rr, (solid & 0x00ffffff) | ((smallRing ? 45u : 150u) << 24), 64);
             dl->AddCircle(c, rr, IM_COL32(255, 255, 255, 230), 64, 1.5f * uiScale_);
         }
     }
     // Options that are easy to leave on and then wonder why Smooth and the other brushes do nothing (Front faces only skips the
     // inner side of a thin Part, #bug-reports; Smooth face group borders only moves nothing on a mesh without borders and is saved
     // with the scene; Shift in Paint mode smooths the colour, not the shape): say so by the cursor while it applies.
-    frontFacesTagShown_ = frontFacesOnly_ && !masking && !sizeRingPreview_;
+    // Front faces only: the tag shows for about 2 s when the option is switched on (not at the start, not on every stroke),
+    // then fades; the Brush palette keeps saying it is on.
+    const double tagNow = ImGui::GetTime();
+    if (frontFacesOnly_ && frontFacesSeen_ == 0) frontFacesTagUntil_ = tagNow + 2.0;
+    frontFacesSeen_ = frontFacesOnly_ ? 1 : 0;
+    const float frontTagFade = std::clamp(float((frontFacesTagUntil_ - tagNow) / 0.5), 0.0f, 1.0f); // 1 until the last half second
+    frontFacesTagShown_ = frontFacesOnly_ && frontTagFade > 0.0f && !masking && !sizeRingPreview_;
+    if (frontFacesTagShown_) redrawIn(0.05); // (a frame for the fade, asleep or not)
     smoothBordersTagShown_ = smoothGroupBorders_ && shownBrush == BrushType::Smooth && !doc_.mesh.hasFaceGroups() && !masking &&
                              !sizeRingPreview_;
     smoothColourTagShown_ = paintMode_ && shownBrush == BrushType::Smooth && !masking && !sizeRingPreview_;
@@ -5680,14 +6013,16 @@ void App::drawBrushCursor() {
                            smoothBordersTagShown_ ? tr("Smooth face group borders only") : nullptr,
                            smoothColourTagShown_ ? tr("Shift smooths the colour; Sculpt mode smooths the shape") : nullptr};
     float tagY = c.y + r + 6.0f * uiScale_;
-    for (const char* label : tags) {
+    for (int ti = 0; ti < 3; ++ti) {
+        const char* label = tags[ti];
         if (!label) continue;
+        const float fade = ti == 0 ? frontTagFade : 1.0f;
         const ImVec2 size = ImGui::CalcTextSize(label);
         const float pad = 3.0f * uiScale_;
         const ImVec2 at0(c.x - size.x * 0.5f, tagY);
         dl->AddRectFilled(ImVec2(at0.x - pad, at0.y - pad), ImVec2(at0.x + size.x + pad, at0.y + size.y + pad),
-                          IM_COL32(20, 20, 24, 190), 3.0f * uiScale_);
-        dl->AddText(at0, IM_COL32(255, 210, 130, 255), label);
+                          IM_COL32(20, 20, 24, int(190.0f * fade)), 3.0f * uiScale_);
+        dl->AddText(at0, IM_COL32(255, 210, 130, int(255.0f * fade)), label);
         tagY += size.y + 2.0f * pad + 2.0f * uiScale_;
     }
     if (!sizeRingPreview_) drawPrecisionCursor(dl, c, r, col); // Steady Stroke's string, the precision drag, the size in mm (Precision.cpp; the pop-up shows the size itself)

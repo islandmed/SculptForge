@@ -252,6 +252,7 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
                 e.kind = AssetKind::BrushFile;
                 break;
             case BrushItem::Kind::Guides: // a tool, not a brush file: only in the pickers
+            case BrushItem::Kind::FaceGroup:
                 continue;
             }
             out.push_back(std::move(e));
@@ -667,7 +668,7 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         ImGui::InvisibleButton("Library", ImVec2(ts.x, ImGui::GetFrameHeight()));
         dl->AddText(ImVec2(p.x, p.y + (ImGui::GetFrameHeight() - ts.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text),
                     title);
-        ui::HelpText("Library", ",",
+        ui::HelpTextKey(app, "Library", "ui.library",
                      "Browse projects, models, brushes, alphas, materials, images and splats. Double-click to load; "
                      "Shift+double-click a model to append it as a Part; drag sideways to scrub.",
                      "Library");
@@ -845,7 +846,7 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     ImGui::SameLine();
     ImGui::SetCursorScreenPos(ImVec2(right - closeW, origin.y));
     if (ui::GlyphButton("##lbclose", ICON_LC_X, ImVec2(closeW, closeW))) open_ = false;
-    ui::HelpText("Close Library", ",", "Hide the Library (comma toggles it; Esc closes it).", "Library");
+    ui::HelpTextKey(app, "Close Library", "ui.library", "Hide the Library (comma toggles it; Esc closes it).", "Library");
 
     const float y = origin.y + kHeader * scale - 2.0f;
     dl->AddLine(ImVec2(origin.x - 8, y), ImVec2(right + 8, y), kHeaderLine, 1.0f);

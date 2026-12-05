@@ -26,6 +26,14 @@ void hint(const char* text) {
 } // namespace
 
 void App::prepareClothColliders() {
+    // The Part's Fold guides, for the stroke's folds to form along.
+    ClothFolds& folds = doc_.sculptor.clothFolds;
+    folds = ClothFolds{};
+    if (drapeRequest_.foldStrength > 0.0f && foldGuideCount(doc_.qremeshGuides) > 0) {
+        folds.lines = foldGuideLines(doc_.qremeshGuides);
+        folds.strength = std::clamp(drapeRequest_.foldStrength, 0.0f, 1.0f);
+        folds.width = std::clamp(drapeRequest_.foldWidth, 0.0f, 1.0f) * glm::length(doc_.mesh.bounds().extent());
+    }
     doc_.sculptor.clothColliders = nullptr;
     if (!clothCollide_) return;
     // What the colliders were built from: each other visible Part's id, undo revision and size.
@@ -74,6 +82,10 @@ void App::drawClothPanel() {
     ImGui::TextUnformatted(tr("Cloth brush"));
     hint(tr("Fabric, gravity and folds for the brush on the shelf: drag, push or settle cloth by hand."));
     drawClothSection();
+    ImGui::Spacing();
+    ImGui::TextUnformatted(tr("Fold guides"));
+    hint(tr("Draw curves on the cloth: the Cloth brush and Drape fold along them."));
+    drawFoldGuideSection();
     ImGui::Spacing();
     ImGui::TextUnformatted(tr("Drape a Part"));
     hint(tr("Lets the active Part fall as cloth until it rests on the other Parts (a shirt on a body)."));
@@ -164,11 +176,48 @@ void App::drawClothSection() {
 }
 
 
+// Tool > Cloth > Fold guides: the Fold Guides brush (curves on the Part), how strongly folds form along them and how far
+// from a curve that reaches. Drape and the Cloth brush both use them (one set of numbers); masked areas stay pinned.
+void App::drawFoldGuideSection() {
+    const char* help = "Tool > Cloth";
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    ui::ActionButton(*this, "brush.fold_guides", ImVec2(half, 0));
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    size_t loops = 0;
+    for (const QRemeshGuide& g : doc_.qremeshGuides) loops += g.fold && g.closed;
+    const size_t curves = foldGuideCount(doc_.qremeshGuides);
+    if (curves == 0) ImGui::TextDisabled("%s", tr("no curves"));
+    else ImGui::TextDisabled(tr("%zu curves (%zu loops)"), curves, loops);
+    ui::ActionButton(*this, "cloth.fold_guides_delete_last", ImVec2(half, 0));
+    ImGui::SameLine();
+    ui::ActionButton(*this, "cloth.fold_guides_clear", ImVec2(-1, 0));
+    ImGui::SetNextItemWidth(-1);
+    float strength = drapeRequest_.foldStrength * 100.0f;
+    if (ui::SliderInside("##foldstrength", &strength, 0.0f, 100.0f, "Fold strength %.0f")) drapeRequest_.foldStrength = strength / 100.0f;
+    ui::HelpText("Fold strength", nullptr,
+                 "How strongly the cloth folds along the curves: 0 ignores them, 100 pre-creases the fabric there so the "
+                 "folds run along each curve. Stiff fabric (Leather) needs more.",
+                 help);
+    ImGui::SetNextItemWidth(-1);
+    float width = drapeRequest_.foldWidth * 100.0f;
+    if (ui::SliderInside("##foldwidth", &width, 1.0f, 20.0f, "Fold width %.0f%%")) drapeRequest_.foldWidth = width / 100.0f;
+    ui::HelpText("Fold width", nullptr,
+                 "How far from a curve the pull reaches, as a share of the Part's size. A narrow band makes one crisp fold; "
+                 "a wide one a bundle of folds.",
+                 help);
+    hint(tr("Folds run along the curve. Mask the cloth to hold it in place: masked areas never fold."));
+}
+
 bool App::clothUiValue(const std::string& name, double& out) const {
     if (name == "cloth_mode") return out = double(int(doc_.sculptor.cloth.mode)), true;
     if (name == "cloth_fabric") return out = double(int(doc_.sculptor.cloth.fabric)), true;
     if (name == "cloth_soft") return out = double(doc_.sculptor.cloth.softBody), true;
     if (name == "cloth_self") return out = doc_.sculptor.cloth.selfCollide ? 1.0 : 0.0, true;
+    if (name == "fold_guides") return out = double(foldGuideCount(doc_.qremeshGuides)), true;
+    if (name == "fold_strength") return out = double(drapeRequest_.foldStrength), true;
+    if (name == "fold_width") return out = double(drapeRequest_.foldWidth), true;
     if (name == "cloth_region") return out = double(doc_.sculptor.clothRegion()), true;
     if (name == "drape_scale") return out = double(drapeRequest_.scale), true;
     if (name == "drape_running") return out = drape_ ? 1.0 : 0.0, true;

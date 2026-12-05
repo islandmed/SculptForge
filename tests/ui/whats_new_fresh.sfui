@@ -1,0 +1,72 @@
+# What's New on a fresh install (owner video 11-30): the cards of a release without pictures are words alone (no row of
+# placeholder tiles), a picture a card names must load (the guide's files are compiled into the app: a missing one fails
+# here), the button label reads on the orange (4.5:1, WCAG AA) in every look, and nothing runs past the window's edge
+# or the footer's links into Close. Newest release as shipped, then 0.13.8 (pictures) and a span of versions (4 cards a row).
+run new_sphere subdivisions=3
+action help.whats_new
+wait 0.8
+expect_value whats_new_open == 1
+expect_value whats_new_cards >= 1
+expect_value whats_new_pictures_missing == 0
+expect_value whats_new_button_contrast >= 4.5
+expect_value whats_new_overflow == 0
+shot whats-new-fresh
+key escape
+wait 0.4
+
+# Every look: the label on the accent, in Classic (white labels before), a near-white accent and a dark one.
+run ui_look look=classic layout=classic
+action help.whats_new
+wait 0.6
+expect_value whats_new_button_contrast >= 4.5
+shot whats-new-fresh-classic
+key escape
+wait 0.4
+run ui_look look=forge scheme=monochrome
+action help.whats_new
+wait 0.6
+expect_value whats_new_button_contrast >= 4.5
+key escape
+wait 0.4
+run ui_look look=forge scheme=nord
+action help.whats_new
+wait 0.6
+expect_value whats_new_button_contrast >= 4.5
+key escape
+wait 0.4
+
+# A release whose cards have pictures (0.13.8: five, all in the app): they load, and the picture layout fits too.
+env SF_WHATS_NEW_VERSION 0.13.8
+action help.whats_new
+wait 0.6
+expect_value whats_new_pictures >= 4
+expect_value whats_new_pictures_missing == 0
+expect_value whats_new_button_contrast >= 4.5
+expect_value whats_new_overflow == 0
+shot whats-new-fresh-pictures
+key escape
+wait 0.4
+
+# After an update across many releases: four small cards a row, scrolling, the "and N more" link beside Close.
+env SF_WHATS_NEW_SINCE 0.13.0
+action help.whats_new
+wait 0.6
+expect_value whats_new_overflow == 0
+expect_value whats_new_pictures_missing == 0
+shot whats-new-fresh-since
+key escape
+wait 0.4
+
+# The owner's PC (11-30): an update from 0.14.4 shows 12 new things in a row of four cards and the membership line; all of it
+# stays inside the window (his phone video cut the screen's right side off: it was not the app).
+env SF_WHATS_NEW_VERSION 0.15.0
+env SF_WHATS_NEW_SINCE 0.14.4
+# (`member_card none starts=N` sets the start count only: `appeal` also queues the appeal card, which opens at the first idle frame and
+# would then be this version's ask instead of What's New's line: a race with background work. At a real start What's New opens first.)
+member_card none starts=2
+action help.whats_new
+wait 0.6
+expect_value whats_new_cards >= 6
+expect_value whats_new_overflow == 0
+expect_value whats_new_pictures_missing == 0
+shot whats-new-fresh-since-note

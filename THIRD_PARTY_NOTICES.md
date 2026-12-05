@@ -10,7 +10,7 @@ licenses require.
 | [SDL 3](https://libsdl.org) | 3.2.30 (Windows, macOS), 3.4.18 (Linux), or the system's SDL3 | zlib License | Desktop app: windows, input, OpenGL context. Linked dynamically. |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.91.9 | MIT License | Desktop app user interface. |
 | [GLM](https://github.com/g-truc/glm) | 1.0.1 | MIT License (or The Happy Bunny License) | Vector and matrix math. |
-| [stb_image / stb_image_write](https://github.com/nothings/stb) | commit 013ac3be | MIT License or Public Domain (Unlicense), at your choice | Image loading and PNG writing. Vendored in third_party/stb. |
+| [stb_image / stb_image_write](https://github.com/nothings/stb) | commit 013ac3be | MIT License or Public Domain (Unlicense), at your choice | Image loading and PNG writing. Vendored in third_party/stb, with one small local change (third_party/stb/SOURCE.txt). |
 | [ufbx](https://github.com/ufbx/ufbx) | 0.23.1 (commit 5955c5c) | MIT License or Public Domain (Unlicense), at your choice | FBX import. Vendored in third_party/ufbx. |
 | [xatlas](https://github.com/jpcy/xatlas) | commit f700c77 (two local fixes, see third_party/xatlas/SOURCE.txt) | MIT License | Automatic UV unwrapping (UV > Auto UV) for texture painting. Vendored in third_party/xatlas. |
 | [MikkTSpace](https://github.com/mmikk/MikkTSpace) | commit 3e895b4 | zlib License | Tangent frames for baked tangent-space normal maps (Tool > Bake), matching Blender, Unreal, Unity and Godot. Vendored in third_party/mikktspace. |
@@ -21,7 +21,7 @@ licenses require.
 | [Inter typeface](https://github.com/rsms/inter) | 4.1 | SIL Open Font License 1.1 | User interface font, embedded in the desktop app. Vendored in assets/fonts. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304 | SIL Open Font License 1.1 | The monospace font of the interface looks (Preferences > Interface > Look): labels, numbers and status bar. Regular and SemiBold, embedded in the desktop app. Vendored in assets/fonts. |
 | [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack) | Google Fonts release (ofl/archivoblack) | SIL Open Font License 1.1 | The "S" and "F" of the retired SF monogram (0.11.3 to 0.11.7), converted to SVG paths by tools/brand/make_sf_mark.py and kept there for history; neither the font nor the monogram is shipped. License in tools/brand/ArchivoBlack-OFL.txt. |
-| [Noto Sans CJK TC, SC and JP](https://github.com/notofonts/noto-cjk) | 2.004 | SIL Open Font License 1.1 | The Chinese and Japanese glyphs of the Traditional Chinese, Simplified Chinese and Japanese interfaces: one subset per language with only the characters the translation uses (tools/i18n/subset_cjk_font.py), embedded in the desktop app. Vendored in assets/fonts (NotoSansTC-UI.otf, NotoSansSC-UI.otf, NotoSansJP-UI.otf, license NotoSansCJK-OFL.txt). |
+| [Noto Sans CJK TC, SC, JP and KR](https://github.com/notofonts/noto-cjk) | 2.004 | SIL Open Font License 1.1 | The Chinese, Japanese and Korean glyphs of the Traditional Chinese, Simplified Chinese, Japanese and Korean interfaces: one subset per language with only the characters the translation uses (tools/i18n/subset_cjk_font.py), embedded in the desktop app. Vendored in assets/fonts (NotoSansTC-UI.otf, NotoSansSC-UI.otf, NotoSansJP-UI.otf, NotoSansKR-UI.otf, license NotoSansCJK-OFL.txt). |
 | Colour schemes of the Forge Terminal look: [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme), [Catppuccin](https://github.com/catppuccin/catppuccin) (Mocha), [Gruvbox](https://github.com/morhetz/gruvbox) (dark), [Nord](https://github.com/nordtheme/nord), [Rosé Pine](https://github.com/rose-pine/rose-pine-theme), [Kanagawa](https://github.com/rebelot/kanagawa.nvim), [Everforest](https://github.com/sainnhe/everforest) (dark) | colour values only | MIT License (each) | The published colour values of each scheme, as data in src/app/LookSchemes.cpp. No code from these projects is included. Credited with thanks below. |
 | [Poly Haven](https://polyhaven.com) HDRIs: Brown Photostudio 02, Studio Small 09 (Sergej Majboroda), Kloofendal 48d Partly Cloudy (Pure Sky) (Greg Zaal, sky edits by Jarod Guest) | 1K files, downsampled to 512 x 256 | CC0 1.0 (public domain) | Image-based lighting of the PBR viewport (Material > Viewport Shading). Vendored in assets/hdri and embedded. |
 | [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh hm08 and shape targets | commit a8bc2d5 (makehuman/data/3dobjs/base.obj, SHA-256 8e761e66...; 53 makehuman/data/targets/*.target files, tools/starter/makehuman-targets.sha256; licence text third_party/makehuman/LICENSE.ASSETS.md) | CC0 1.0 (public domain) | The human starter meshes (head, bust, full body, Human (male), hand, foot, ear, stylised head, torso), cut and reshaped by tools/starter/build_starter_meshes.py into assets/starter (embedded). Only the CC0 mesh asset is used, no MakeHuman code (AGPL). See docs/starter-meshes.md. |
@@ -344,11 +344,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Noto Sans CJK TC, SC and JP
+## Noto Sans CJK TC, SC, JP and KR
 
 https://github.com/notofonts/noto-cjk — SIL Open Font License 1.1. assets/fonts/NotoSansTC-UI.otf and
-assets/fonts/NotoSansSC-UI.otf and assets/fonts/NotoSansJP-UI.otf are subsets (Modified Versions under the license) holding
-only the characters the Traditional Chinese, the Simplified Chinese and the Japanese interfaces use; the full license text is in assets/fonts/NotoSansCJK-OFL.txt.
+assets/fonts/NotoSansSC-UI.otf, assets/fonts/NotoSansJP-UI.otf and assets/fonts/NotoSansKR-UI.otf are subsets (Modified Versions under the license) holding
+only the characters the Traditional Chinese, the Simplified Chinese, the Japanese and the Korean interfaces use; the full license text is in assets/fonts/NotoSansCJK-OFL.txt.
 
 ```
 Copyright © 2014-2021 Adobe (http://www.adobe.com/).

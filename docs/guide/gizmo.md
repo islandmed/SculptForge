@@ -43,7 +43,9 @@ can place, turn and size a part without switching modes:
   straight at you (they would sit on the centre); turn the view a little to bring them back.
 - The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move.
 - The **rings** turn about each axis and the **white ring** around them turns in the view, as in Rotate. A ring
-  seen edge-on fades, so the axis lines lying along it stay clear.
+  seen edge-on (the red ring in the Front view) fades to a faint line and cannot be picked, so the axis lines lying
+  along it stay clear; rest the pointer on the end of that line and the status bar tells you so. Turn about that axis
+  with the **Rotate** tool (<kbd>R</kbd>), or turn the view a little.
 - The four **white tabs** on the outside scale evenly: drag right or up to grow, left or down to shrink.
 
 ![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the white even-scale tabs outermost](images/gizmo-all.jpg)
@@ -86,13 +88,16 @@ Turn **Mask** off in the Gizmo panel to move the whole Part whatever the mask.
 
 Falloff only ever eases in on the unmasked side: the masked part stays exactly where it was. It is measured
 along the surface, as a share of the Part's size, so it bends the same way on a rough model and on one with
-millions of polygons.
+millions of polygons. It reaches at most half of each free area, so a small one (an eye, a strip of jaw) still
+moves all the way in its middle.
 
 ### Symmetry
 
 With **X**, **Y** or **Z** symmetry on (top shelf), a masked transform is mirrored: the unmasked part on the
-other side of the symmetry plane takes the mirror image of the move, so both arms rise together. This needs a
-mask and a pivot off the plane; a Part moved as a whole just moves.
+other side of the symmetry plane takes the mirror image of the move, so both arms rise together. Points on the
+plane only slide along it, so the middle never tears. With the pivot on the plane (both halves of a jaw free),
+the side you drag toward, or the side of the ring you grab, leads and the other half mirrors it. This needs a
+mask; a Part moved as a whole just moves.
 
 ## The pivot
 

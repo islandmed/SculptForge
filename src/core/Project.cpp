@@ -25,6 +25,7 @@
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -346,6 +347,58 @@ glm::mat4 matrixFromJson(const Json& a) {
     for (int c = 0; c < 4; ++c)
         for (int r = 0; r < 4; ++r) m[c][r] = float(a[size_t(c * 4 + r)].asNumber(c == r ? 1.0 : 0.0));
     return m;
+}
+
+// A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
+// file, written only when not the identity. The reader takes a frame only if every part of it is sane: axes finite, orthonormal
+// and right-handed, origin finite, scale finite and above 0; anything else (a missing or short array, a non-number, a skewed matrix)
+// is the identity frame, so a damaged or hand-edited value can never feed the symmetry or a projection a skewed frame.
+Json frameJson(const PartFrame& f) {
+    Json axes = Json::array(), origin = Json::array();
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) axes.push(double(f.axes[c][r]));
+    for (int i = 0; i < 3; ++i) origin.push(double(f.origin[i]));
+    Json out = Json::object();
+    out.set("axes", std::move(axes));
+    out.set("origin", std::move(origin));
+    out.set("scale", double(f.scale));
+    return out;
+}
+
+PartFrame frameFromJson(const Json& j) {
+    const PartFrame identity;
+    if (!j.isObject()) return identity;
+    const Json& a = j["axes"];
+    const Json& o = j["origin"];
+    if (!a.isArray() || a.size() != 9 || !o.isArray() || o.size() != 3 || !j["scale"].isNumber()) return identity;
+    PartFrame f;
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) {
+            const Json& v = a[size_t(c * 3 + r)];
+            if (!v.isNumber()) return identity;
+            const double x = v.asNumber(0.0);
+            if (!std::isfinite(x) || std::abs(x) > 1.01) return identity;
+            f.axes[c][r] = float(x);
+        }
+    for (int i = 0; i < 3; ++i) {
+        const Json& v = o[size_t(i)];
+        if (!v.isNumber()) return identity;
+        const double x = v.asNumber(0.0);
+        if (!std::isfinite(x) || std::abs(x) > 1.0e9) return identity;
+        f.origin[i] = float(x);
+    }
+    const double scale = j["scale"].asNumber(1.0);
+    if (!std::isfinite(scale) || !(scale > 1.0e-6) || scale > 1.0e6) return identity;
+    f.scale = float(scale);
+    const glm::mat3 gram = glm::transpose(f.axes) * f.axes;
+    for (int i = 0; i < 3; ++i)
+        for (int k = 0; k < 3; ++k)
+            if (!(std::abs(gram[i][k] - (i == k ? 1.0f : 0.0f)) < 1e-3f)) return identity;
+    if (!(glm::determinant(f.axes) > 0.999f)) return identity;
+    const glm::vec3 x = glm::normalize(f.axes[0]);
+    const glm::vec3 z = glm::normalize(glm::cross(x, f.axes[1]));
+    f.axes = glm::mat3(x, glm::cross(z, x), z);
+    return f;
 }
 
 size_t countOf(const Json& j) {
@@ -834,18 +887,28 @@ bool readSubdiv(Reader& r, const Json& sj, Mesh& m, std::string& error, bool wor
 // each set one packed u8 blob under parts/i/sets/. Optional, so no format version bump: older readers ignore it.
 constexpr int kSelectionSetsVersion = 1;
 
-Json writeSelectionSets(Writer& w, const std::string& prefix, const SelectionSetList& list) {
+// Only sets that fit the mesh are written (a set sized for another topology is dead weight: tens of MB on a
+// decimated mesh); the ones left out are logged, and a project with none writes no `selection_sets` at all.
+Json writeSelectionSets(Writer& w, const std::string& prefix, const Mesh& mesh, const SelectionSetList& list) {
     Json j = Json::object();
     j.set("version", kSelectionSetsVersion);
-    if (!list.morphTarget.empty()) j.set("morph_target", list.morphTarget);
     Json sets = Json::array();
+    std::string morph;
+    size_t left = 0;
     for (size_t k = 0; k < list.sets.size(); ++k) {
+        if (!selectionSetFits(mesh, *list.sets[k])) {
+            ++left;
+            continue;
+        }
+        if (list.sets[k]->name == list.morphTarget) morph = list.morphTarget;
         Json one = selectionSetSummary(*list.sets[k]);
         std::vector<uint8_t> packed = packSelectionSet(*list.sets[k]);
         const size_t n = packed.size();
-        one.set("data", w.add(prefix + "sets/" + std::to_string(k) + ".bin", Scalar::U8, 1, n, std::move(packed)));
+        one.set("data", w.add(prefix + "sets/" + std::to_string(sets.size()) + ".bin", Scalar::U8, 1, n, std::move(packed)));
         sets.push(std::move(one));
     }
+    if (left) std::fprintf(stderr, "project: %zu selection set(s) not saved: they don't fit the mesh (%s)\n", left, prefix.c_str());
+    if (!morph.empty()) j.set("morph_target", morph);
     j.set("sets", std::move(sets));
     return j;
 }
@@ -885,12 +948,14 @@ struct LoadedPart {
     bool visible = true;
     int8_t shownBeforeSolo = -1;
     Shading shading = Shading::Default;
+    PartGlass glass;
     PartBoolean boolean = PartBoolean::None;
     float booleanBlend = 0.0f;
     int folder = -1; // index into the manifest's part_folders (#96)
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
     glm::mat4 transform{1.0f};  // Part::transform
+    ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
     AiProvenance ai;            // Part::ai (optional key ai_provenance)
     Mesh mesh;
@@ -987,6 +1052,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         st.set("visible", savedVisible(s));
         if (s.shownBeforeSolo >= 0) st.set("shown_before_solo", s.shownBeforeSolo != 0); // (optional: Solo in progress)
         if (s.shading != Shading::Default) st.set("shading", shadingName(s.shading)); // (no format change: optional)
+        if (s.glass.active()) st.set("glass", glassToJson(s.glass)); // (optional, as shading: older versions ignore it)
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
         if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
         if (!s.ai.empty()) st.set("ai_provenance", aiProvenanceToJson(s.ai)); // (optional, as shading; core/AiProvenance.h)
@@ -995,6 +1061,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
             st.set("transform", matrixJson(s.transform));
             version.need(8);
         }
+        if (s.array.rule != ArrayRule::None) st.set("array", arraySpecJson(s.array)); // (optional, as shading; core/PartArray.h)
         if (s.data->primitive.any() && primitiveFresh(doc, i)) st.set("primitive", primitiveSpecJson(s.data->primitive.spec())); // (optional)
         int link = -1; // a linked copy (#94): the first Part with its mesh holds it
         for (int k = 0; k < i && link < 0; ++k)
@@ -1059,13 +1126,26 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (!bridgeName.empty()) st.set("bridge_name", bridgeName);
         const std::vector<QRemeshGuide>& guides = active ? doc.qremeshGuides : s.data->qremeshGuides;
         if (!guides.empty()) st.set("qremesh_guides", qremeshGuidesToJson(guides)); // (no format change: optional)
-        if (const Mesh& m = doc.partMesh(i); m.selectionSets && !m.selectionSets->sets.empty())
-            st.set("selection_sets", writeSelectionSets(w, "parts/" + std::to_string(i) + "/", *m.selectionSets));
+        if (const Mesh& m = doc.partMesh(i); m.selectionSets && !m.selectionSets->sets.empty()) {
+            Json sets = writeSelectionSets(w, "parts/" + std::to_string(i) + "/", m, *m.selectionSets);
+            if (sets["sets"].size()) st.set("selection_sets", std::move(sets));
+        }
         if (const Mesh& m = doc.partMesh(i); !m.forgespheres.empty()) { // a Forge Sphere Part (core/Forge Spheres.h); optional
             st.set("forgespheres", forgespheresToJson(m.forgespheres));
             if (m.forgespherePreview) st.set("forgesphere_preview", true);
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
+        if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
+        if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
+            Json fj = Json::object();
+            fj.set("levels", double(m.frozen->levels));
+            fj.set("smooth", m.frozen->smooth);
+            if (!m.frozen->frame.identity()) fj.set("frame", frameJson(m.frozen->frame));
+            writeMesh(w, "parts/" + std::to_string(i) + "/frozen/", *m.frozen->top, fj);
+            if (m.frozen->reference)
+                fj.set("reference", w.vec3s("parts/" + std::to_string(i) + "/frozen/reference.bin", *m.frozen->reference));
+            st.set("frozen_levels", std::move(fj));
+        }
         parts.push(std::move(st));
     }
     manifest.set("parts", std::move(parts));
@@ -1218,6 +1298,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     // Parts: version 1 has one mesh at the top level, version 2 a "parts" list.
     std::deque<LoadedPart> parts; // (stable addresses: BVH threads use them)
     std::string skippedSets;            // selection sets that couldn't be read
+    size_t staleSets = 0;               // selection sets sized for another mesh than the Part's (dropped)
     int activePart = 0;
     if (version < 2) {
         LoadedPart& s = parts.emplace_back();
@@ -1240,12 +1321,14 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.visible = sj["visible"].asBool(true);
             if (sj["shown_before_solo"].isBool()) s.shownBeforeSolo = sj["shown_before_solo"].asBool(true) ? 1 : 0;
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
+            glassFromJson(sj["glass"], s.glass); // (absent or not an object: not glass)
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
             s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
             s.folder = int(sj["folder"].asNumber(-1));
             s.bridgeName = sj["bridge_name"].asString();
             s.qremeshGuides = qremeshGuidesFromJson(sj["qremesh_guides"]);
             if (sj["transform"].isArray()) s.transform = matrixFromJson(sj["transform"]);
+            s.array = arraySpecFromJson(sj["array"]);
             if (PrimitiveSpec spec; primitiveSpecFromJson(sj["primitive"], spec)) s.primitive = spec;
             s.ai = aiProvenanceFromJson(sj["ai_provenance"]);
             if (const Json& lj = sj["link"]; lj.isNumber()) {
@@ -1268,6 +1351,26 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (!readPaintLayers(r, sj["paint_layers"], s.mesh, error)) return false;
             if (!readTexture(r, sj["texture"], s.mesh, error)) return false;
             if (!readSubdiv(r, sj["subdiv"], s.mesh, error, version < 5)) return false;
+            staleSets += dropStaleSelectionSets(s.mesh); // (an older file kept sets from before a Decimate or remesh)
+            s.mesh.frame = frameFromJson(sj["frame"]);
+            if (const Json& fj = sj["frozen_levels"]; fj.isObject()) {
+                auto fr = std::make_shared<FrozenLevels>();
+                auto top = std::make_shared<Mesh>();
+                if (!readMesh(r, fj["mesh"], fj["layers"], *top, error, true)) return false;
+                if (fj.has("reference")) {
+                    auto reference = std::make_shared<std::vector<glm::vec3>>();
+                    if (!r.vec3s(fj["reference"], "frozen reference", top->vertexCount(), *reference)) {
+                        error = r.error;
+                        return false;
+                    }
+                    fr->reference = std::move(reference);
+                }
+                fr->top = std::move(top);
+                fr->levels = std::clamp(int(fj["levels"].asNumber(2)), 2, 64);
+                fr->smooth = fj["smooth"].asBool(true);
+                fr->frame = frameFromJson(fj["frame"]);
+                s.mesh.frozen = std::move(fr);
+            }
             s.mesh.rebuildTopology();
             s.finishBvh();
             r.parallelReads = true;
@@ -1373,9 +1476,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.parts[0].visible = parts[0].visible;
     doc.parts[0].shownBeforeSolo = parts[0].shownBeforeSolo;
     doc.parts[0].shading = parts[0].shading;
+    doc.parts[0].glass = parts[0].glass;
     doc.parts[0].boolean = parts[0].boolean;
     doc.parts[0].booleanBlend = parts[0].booleanBlend;
     doc.parts[0].transform = parts[0].transform;
+    doc.parts[0].array = parts[0].array;
     if (parts[0].primitive) setPrimitiveSpec(*doc.parts[0].data, *parts[0].primitive, doc.undo.revision());
     doc.parts[0].ai = parts[0].ai;
     for (size_t i = 1; i < parts.size(); ++i) {
@@ -1384,9 +1489,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             doc.parts[size_t(at)].visible = parts[i].visible;
             doc.parts[size_t(at)].shownBeforeSolo = parts[i].shownBeforeSolo;
             doc.parts[size_t(at)].shading = parts[i].shading;
+            doc.parts[size_t(at)].glass = parts[i].glass;
             doc.parts[size_t(at)].boolean = parts[i].boolean;
             doc.parts[size_t(at)].booleanBlend = parts[i].booleanBlend;
             doc.parts[size_t(at)].ai = parts[i].ai;
+            doc.parts[size_t(at)].array = parts[i].array;
             continue;
         }
         BVH* builtI = parts[i].finishBvh();
@@ -1395,9 +1502,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.visible = parts[i].visible;
         s.shownBeforeSolo = parts[i].shownBeforeSolo;
         s.shading = parts[i].shading;
+        s.glass = parts[i].glass;
         s.boolean = parts[i].boolean;
         s.booleanBlend = parts[i].booleanBlend;
         s.transform = parts[i].transform;
+        s.array = parts[i].array;
         s.ai = parts[i].ai;
         s.data->activeLayer = validLayer(parts[i].activeLayer, s.data->mesh);
         s.data->bridgeName = parts[i].bridgeName;
@@ -1424,6 +1533,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.splatsChanged();
     if (!skippedSets.empty())
         doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Selection sets left out (unreadable): ") + skippedSets;
+    if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);
     if (!r.skipped.empty()) doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Left out (unreadable): ") + r.skipped;
     for (const auto& b : manifest["brushes"].items()) {
         if (!b.isObject()) continue;
