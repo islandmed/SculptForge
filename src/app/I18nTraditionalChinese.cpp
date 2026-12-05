@@ -6811,6 +6811,20 @@ constexpr Entry kTraditionalChinese[] = {
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "對稱暫不適用於多邊形模式（操作和 Gizmo 移動）"},
     {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
      "「僅限正面」固定了此表面的部分區域。關閉它以完全拉動。"},
+    {"Videos need ffmpeg",
+     "影片需要 ffmpeg"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg 是一個免費程式，用於從影片中擷取影格。這台電腦上沒有安裝它。請在終端機中執行此指令，然後按「重新檢查」（不需重新啟動）："},
+    {"Copy command",
+     "複製指令"},
+    {"Check again",
+     "重新檢查"},
+    {"ffmpeg is still not found.",
+     "仍找不到 ffmpeg。"},
+    {"Use a folder of photos instead",
+     "改用相片資料夾"},
+    {"Guide",
+     "指南"},
 };
 
 } // namespace

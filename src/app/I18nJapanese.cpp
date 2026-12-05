@@ -8027,6 +8027,20 @@ constexpr Entry kJapanese[] = {
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "対称はまだポリゴンモードでは適用されません（操作とギズモでの移動）"},
     {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
      "「前面のみ」によりこの表面の一部が固定されています。完全に引っ張るにはオフにしてください。"},
+    {"Videos need ffmpeg",
+     "動画には ffmpeg が必要です"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg は動画からフレームを取り出す無料のプログラムです。このコンピューターにはインストールされていません。ターミナルでこのコマンドを実行してから「もう一度確認」を押してください（再起動は不要です）："},
+    {"Copy command",
+     "コマンドをコピー"},
+    {"Check again",
+     "もう一度確認"},
+    {"ffmpeg is still not found.",
+     "ffmpeg はまだ見つかりません。"},
+    {"Use a folder of photos instead",
+     "代わりに写真フォルダーを使う"},
+    {"Guide",
+     "ガイド"},
 };
 
 } // namespace

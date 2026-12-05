@@ -8025,6 +8025,20 @@ constexpr Entry kRussian[] = {
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Симметрия пока не работает в режиме полигонов (операции и перемещения гизмо)"},
     {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
      "Параметр «Только лицевые грани» удерживает часть этой поверхности на месте. Отключите его, чтобы вытянуть её полностью."},
+    {"Videos need ffmpeg",
+     "Для видео нужен ffmpeg"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg - бесплатная программа, которая извлекает кадры из видео. На этом компьютере она не установлена. Выполните эту команду в терминале и нажмите Проверить снова (перезапуск не нужен):"},
+    {"Copy command",
+     "Копировать команду"},
+    {"Check again",
+     "Проверить снова"},
+    {"ffmpeg is still not found.",
+     "ffmpeg по-прежнему не найден."},
+    {"Use a folder of photos instead",
+     "Использовать вместо этого папку с фотографиями"},
+    {"Guide",
+     "Руководство"},
 };
 
 } // namespace

@@ -7167,6 +7167,20 @@ constexpr Entry kKorean[] = {
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "대칭은 아직 폴리곤 모드에서 적용되지 않습니다(작업 및 기즈모 이동)"},
     {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
      "\"전면 페이스만\" 옵션이 이 표면의 일부를 고정하고 있습니다. 완전히 당기려면 끄세요."},
+    {"Videos need ffmpeg",
+     "동영상에는 ffmpeg가 필요합니다"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg는 동영상에서 프레임을 추출하는 무료 프로그램입니다. 이 컴퓨터에는 설치되어 있지 않습니다. 터미널에서 이 명령을 실행한 다음 다시 확인을 누르세요(다시 시작할 필요 없음):"},
+    {"Copy command",
+     "명령 복사"},
+    {"Check again",
+     "다시 확인"},
+    {"ffmpeg is still not found.",
+     "ffmpeg를 아직 찾을 수 없습니다."},
+    {"Use a folder of photos instead",
+     "대신 사진 폴더 사용"},
+    {"Guide",
+     "가이드"},
 };
 
 } // namespace

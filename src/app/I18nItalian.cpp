@@ -4487,6 +4487,20 @@ constexpr Entry kItalian[] = {
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La simmetria non si applica ancora in modalità Poligono (operazioni e spostamenti con il gizmo)"},
     {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
      "\"Solo facce frontali\" tiene ferma parte di questa superficie. Disattiva l'opzione per tirarla completamente."},
+    {"Videos need ffmpeg",
+     "I video richiedono ffmpeg"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg è un programma gratuito che estrae i fotogrammi da un video. Non è installato su questo computer. Esegui questo comando in un terminale, poi premi Controlla di nuovo (non serve riavviare):"},
+    {"Copy command",
+     "Copia comando"},
+    {"Check again",
+     "Controlla di nuovo"},
+    {"ffmpeg is still not found.",
+     "ffmpeg non è ancora stato trovato."},
+    {"Use a folder of photos instead",
+     "Usa invece una cartella di foto"},
+    {"Guide",
+     "Guida"},
 };
 
 } // namespace
