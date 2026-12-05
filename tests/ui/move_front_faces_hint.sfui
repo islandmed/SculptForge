@@ -1,0 +1,30 @@
+# Move with Front faces only on a surface that faces away (a grab on the silhouette, where the surface turns edge-on):
+# the grabbed point can't follow the pen in full, so the first press there says so in the status line (once per brush a
+# session) and what to do about it. With Front faces only off the press says nothing; a press at the front says nothing.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+camera 0 0
+click "Move##brush.move"
+brush_size 250      # (a big brush: a small one near the silhouette keeps most of its weight, 0.88)
+
+# Off: a press on the silhouette stays quiet.
+stroke 0.90 0.5 0.89 0.5
+expect_status_not Front faces only is holding
+key ctrl+z
+
+# On, a press at the front: nothing to say.
+action draw.front_faces
+stroke 0.50 0.5 0.49 0.5
+expect_status_not Front faces only is holding
+key ctrl+z
+
+# On, a press on the silhouette: the hint.
+stroke 0.90 0.5 0.89 0.5
+expect_status Front faces only is holding part of this surface still
+shot front-faces-hint
+key ctrl+z
+
+# Once only: the next press there is quiet (the Undo above wrote its own message).
+stroke 0.90 0.5 0.89 0.5
+expect_status_not Front faces only is holding
+key ctrl+z

@@ -22,12 +22,14 @@
 #include "app/Theme.h"
 #include "app/Ui.h"
 
+#include "core/CurveBrush.h"
 #include "core/Tube.h"
 
 #include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <future>
 #include <limits>
 #include <optional>
@@ -375,6 +377,7 @@ void App::drawTubeContents() {
     ImGui::TextDisabled("%s", tr("Line"));
     ImGui::SameLine();
     ui::Segmented(*this, {"tube.line_smooth", "tube.line_straight"});
+    if (!tubeActive()) drawCurveBrushControls(full);
     if (!tubeActive()) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", tr("Select a Tube Part to edit its points."));
@@ -477,6 +480,63 @@ void App::drawTubeContents() {
     ui::Checkbox(tr("Even edges##tube_bake_uniform"), &tubeBakeUniform_);
     ui::HelpText("Even edges", nullptr,
                  "Bake re-sweeps the tube in triangles of one size (good for dynamic topology) instead of keeping its quads.",
+                 kTubePath);
+}
+
+// Brush along curve: the active brush along a Curve or Tube Part onto the active Part. Pressed again after the curve's
+// points moved, the last stroke from it is put back first (core/CurveBrush.h).
+void App::drawCurveBrushControls(float full) {
+    std::vector<int> curves;
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (i != doc_.activePart && !doc_.partMesh(i).tube.empty()) curves.push_back(i);
+    if (curves.empty() || doc_.mesh.triangleCount() == 0 || !doc_.mesh.forgespheres.empty()) return;
+    tray::GroupLabel(*this, "Brush along curve");
+    int picked = curveBrushPart_ ? doc_.partIndex(curveBrushPart_) : -1;
+    if (std::find(curves.begin(), curves.end(), picked) == curves.end()) picked = curves.back(); // (the newest)
+    ImGui::SetNextItemWidth(full);
+    if (ImGui::BeginCombo("##curvebrushpart", doc_.parts[size_t(picked)].name.c_str())) {
+        for (const int i : curves)
+            if (ImGui::Selectable((doc_.parts[size_t(i)].name + "##cb" + std::to_string(i)).c_str(), i == picked))
+                curveBrushPart_ = doc_.parts[size_t(i)].id;
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Curve to follow", nullptr,
+                 "The Curve or Tube Part the brush follows. Draw it on the model (Result > Curve), snap it to the surface "
+                 "or take it from edges.",
+                 kTubePath);
+    ImGui::SetNextItemWidth(full);
+    ui::SliderInside("##curvebrushwidth", &curveBrushWidth_, 0.25f, 8.0f, tr("Width %.2f"), ImGuiSliderFlags_Logarithmic);
+    ui::HelpText("Curve brush width", nullptr,
+                 "How wide the brush is, in thicknesses of the curve: make a point thicker or thinner to widen or narrow "
+                 "the stroke there.",
+                 kTubePath);
+    ui::Checkbox(tr("Follow thickness##curvebrush"), &curveBrushFollow_);
+    ui::HelpText("Follow thickness", nullptr,
+                 "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
+    ImGui::SameLine();
+    ui::Checkbox(tr("Invert##curvebrush"), &curveBrushInvert_);
+    const bool custom = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size());
+    const std::string brushShown = custom ? doc_.brushes[size_t(doc_.activeBrush)].name : std::string(tr(brushLabel(brush_)));
+    const bool again = curveBrushLinked(doc_, picked);
+    char label[192];
+    const char* format = tr("Apply %s along curve");
+    if (again) format = tr("Apply %s again");
+    std::snprintf(label, sizeof label, format, brushShown.c_str());
+    std::strncat(label, "###curvebrush.apply", sizeof label - std::strlen(label) - 1);
+    if (ImGui::Button(label, ImVec2(full, 0))) {
+        Args a{{"curve", std::to_string(picked)}, {"width", double(curveBrushWidth_)}, {"strength", double(strength_)},
+               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}};
+        if (!custom) a["brush"] = std::string(brushName(brush_));
+        std::string axes;
+        if (symmetry_.x) axes += 'x';
+        if (symmetry_.y) axes += 'y';
+        if (symmetry_.z) axes += 'z';
+        if (!axes.empty()) a["symmetry"] = axes;
+        runCommand("curve_stroke", a);
+    }
+    ui::HelpText("Apply along curve", nullptr,
+                 "Sculpts with the current brush along the curve, on the surface under it. Move the curve's points and "
+                 "press again: the last stroke from that curve is replaced by one along the new line.",
                  kTubePath);
 }
 

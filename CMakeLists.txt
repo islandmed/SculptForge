@@ -115,6 +115,7 @@ add_library(sculptforge_core STATIC
   src/core/ExtractMirror.cpp
   src/core/Solidify.cpp
   src/core/PrimitiveKit.cpp
+  src/core/CutterPresets.cpp
   src/core/PrimitivePack.cpp
   src/core/MeshTransform.cpp
   src/core/FigurePose.cpp
@@ -169,6 +170,7 @@ add_library(sculptforge_core STATIC
   src/core/Stroke.cpp
   src/core/Precision.cpp
   src/core/PathStroke.cpp
+  src/core/CurveBrush.cpp
   src/core/Sha256.cpp
   src/core/Ed25519.cpp
   src/core/MemberKey.cpp
@@ -1740,7 +1742,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     foreach(t ui_splat_train ui_phone_link)
       if(TEST ${t})
         set_tests_properties(${t} PROPERTIES ENVIRONMENT
-          "SCULPTFORGE_BRUSH=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_COLMAP=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_FFMPEG=$<TARGET_FILE:sf_fake_splat_tools>")
+          "SCULPTFORGE_BRUSH=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_COLMAP=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_FFMPEG=$<TARGET_FILE:sf_fake_splat_tools>;SF_FAKE_SPLAT_TOOLS=$<TARGET_FILE:sf_fake_splat_tools>")
       endif()
     endforeach()
     # The hardware profile panel with a real calibration (tests/ui/hardware_profile.sfui).
@@ -1794,6 +1796,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Boolean blend slider and the rounded seam it previews and makes (tests/ui/boolean_blend.sfui), at the review sizes.
     sculptforge_ui_test(boolean_blend_1440 boolean_blend --size 1440x900)
     sculptforge_ui_test(boolean_blend_2880 boolean_blend --size 2880x1800)
+    # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
+    sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
+    sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)
     # Preferences > Navigation: hold keys, drag gestures, pen buttons, warnings (tests/ui/nav_bindings.sfui), at the review sizes.
     sculptforge_ui_test(nav_bindings_1440 nav_bindings --size 1440x900)
     sculptforge_ui_test(nav_bindings_2880 nav_bindings --size 2880x1800)
@@ -1952,6 +1957,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube strands (a spring) and Repeat along curve at 1440 and 2880 px (tests/ui/tube_modifiers.sfui).
     sculptforge_ui_test(tube_modifiers_1440 tube_modifiers --size 1440x900)
     sculptforge_ui_test(tube_modifiers_2880 tube_modifiers --size 2880x1800)
+    # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
+    sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
+    sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)

@@ -290,6 +290,35 @@ where it meets the Parts above it, the way distance-field modellers round a merg
 - The blend is saved in the project with the Part's Boolean, and a duplicate keeps it. Scripts: `part_boolean` and
   `boolean_parts` take `blend`.
 
+### Cutters: ready-made shapes to subtract
+
+Press **Add cutter...** in the **Boolean** row (**Tool > Parts**) and pick a shape, then click or drag on the model. The
+cutter is added as a new Part, set to **Subtract**, with its middle on the surface point and its up along the surface
+normal, so the cut shows at once. If no Part had a Boolean yet, the Part you clicked on becomes the base (**Add**).
+
+| Cutter | What it cuts |
+|---|---|
+| **Rounded slot** | A long pocket with rounded ends, half its width deep |
+| **Countersunk hole** | A hole with a conical seat for a screw head: the width is the head, the shaft is half of it |
+| **Chamfered pocket** | A rectangular pocket with a 45 degree chamfer at the rim |
+| **Cylinder bore** | A round hole that stops inside the model, twice its width deep |
+| **Panel groove** | A long narrow groove with a sloped floor, like a panel line |
+
+- **Size** and **Depth** next to the button are what a click gives the cutter, written in the unit of **Preferences >
+  Interface > Units** (mm by default; the readout in the status line says, for example, *12 mm x 36 mm, 6 mm deep*).
+  **Auto** is 6% of the scene's largest side, and the shape's own depth. **Ctrl**+click a field to type a number; 0 is
+  auto again.
+- A **drag** on the model spans the cutter: its long side (a round one's diameter) runs from where you pressed to where
+  you let go, centred on the surface under the middle of the drag, which is how you point a slot along a panel.
+- The cutter stays armed so you can place a row of them; <kbd>Esc</kbd> (or picking a brush) stops. The model you cut
+  stays the active Part; select a cutter in the list to move it with the **Gizmo**, change its **Blend** or turn it off.
+  Each cutter is an ordinary Part: sculpt it, duplicate it, set it to **Add** for a boss instead of a pocket.
+- **Save active Part as cutter...** (in the same menu) keeps the active Part as your own cutter in the **Cutters**
+  folder of your Library. It appears under **Your cutters**, and places at any size (its wider side becomes the width
+  and its bounding box centre goes on the surface point, so model it half sunk into a surface, as a cutter would be).
+  The file is a plain `.obj`: copy it to share it.
+- Scripts: `cutter_list`, `cutter_preset preset=bore x= y= z= nx= ny= nz= size= depth=`, and `cutter_save`.
+
 A [tube](tube.md#cut-with-tube-a-cutter-you-can-keep-editing) can be the cutter: click **Cut with tube** in the Tube tool and the
 view carves the Part it lies on with the tube, following every edit of the tube's points and radii.
 
@@ -504,6 +533,9 @@ used.
 | `part_shading mode=flat` | Shade a Part `default` (as the scene), `smooth` or `flat` |
 | `part_glass preset=glass` | Make a Part `water`, `glass` or `diamond` (`none`: ordinary again); `transmission=`, `ior=`, `tint=`, `depth=`, `roughness=` set the look |
 | `material_recipe name=frosted_glass` | Lay a glass look from a Material Recipe: `clear_glass`, `water`, `diamond`, `frosted_glass` |
+| `cutter_list` | The cutter presets (`slot`, `countersink`, `chamfer_pocket`, `bore`, `groove`), and your saved cutters in `folder=` |
+| `cutter_preset preset=bore x=0 y=1 z=0 size=0.012` | Add a cutter Part set to Subtract on the surface point (`nx=`, `ny=`, `nz=` normal; `depth=`, `length=`, `twist=` degrees; `file=` a saved cutter instead of `preset=`); sizes in scene units |
+| `cutter_save path=Cutters/my.obj` | Keep the active Part as a cutter (`overwrite=true` replaces) |
 | `part_boolean name=Bolt mode=subtract` | Set a Part's Boolean: `none`, `add`, `subtract` or `intersect` |
 | `make_boolean_mesh` | Make Boolean Mesh; `weld=`, `keep_groups=`, `cut_group=` (all `true` by default); `voxel_fallback=false` fails instead of using voxels; `resolution=` (32-512, default 256) for the voxels |
 | `boolean_parts op=subtract a=Body b=Bolt` | The Boolean of two Parts into a new Part, whatever their marks (`union`, `subtract`, `intersect`; `a` and `b` are names or list indices); the same options |
