@@ -3045,36 +3045,11 @@ std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<c
     using Item = std::pair<float, uint32_t>;
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
     std::unordered_map<uint32_t, float> dist;
-    // Each point's facing from its normal averaged over its neighbourhood (kGrabFrontSmooth passes over the region's edges): a ragged
-    // rim, as a slit cut leaves, has points whose own normals turn past edge-on at random, each one a "back surface" that faded
-    // the grab at the lip to a fraction of the drag. Only a surface that turns away as a whole counts.
-    static thread_local std::vector<int32_t> slotStore;
-    std::vector<int32_t>& slot = slotStore; // (the workers read the caller's, not their own thread_local)
-    slot.assign(mesh.vertexCount(), -1);
-    for (size_t i = 0; i < region.size(); ++i) slot[region[i]] = int32_t(i);
-    std::vector<glm::vec3> cur(region.size()), next(region.size());
-    for (size_t i = 0; i < region.size(); ++i) cur[i] = mesh.normals[region[i]];
-    for (int pass = 0; pass < kGrabFrontSmooth; ++pass) {
-        poolFor(region.size(), [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) {
-                glm::vec3 n = cur[i];
-                for (uint32_t w : mesh.neighbors(region[i])) n += slot[w] >= 0 ? cur[size_t(slot[w])] : mesh.normals[w];
-                next[i] = n / std::max(glm::length(n), 1e-12f);
-            }
-        }, 4096);
-        cur.swap(next);
-    }
-    for (size_t i = 0; i < region.size(); ++i) {
-        const uint32_t v = region[i];
-        const float own = -glm::dot(mesh.normals[v], view) / len, around = -glm::dot(cur[i], view) / len;
-        float facing = own; // (its own, unless it turns past edge-on by jitter alone: see kGrabFrontJitter)
-        if (around - own > kGrabFrontJitter) {
-            const auto ease = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); };
-            facing = own + (around - own) * std::min(ease((around - kGrabFrontAround) / 0.1f), ease((around - own - kGrabFrontJitter) / 0.2f));
-        }
+    for (uint32_t v : region) {
+        const float facing = -glm::dot(mesh.normals[v], view) / len;
         const float k = grabFrontWeight(facing);
         if (k < 1.0f) keep[v] = k;
-        if (facing <= 0.0f && around <= kGrabFrontAround) dist[v] = 0.0f, open.push({0.0f, v}); // (facing away, as the surface round it does: where the distance is measured from)
+        if (facing <= 0.0f) dist[v] = 0.0f, open.push({0.0f, v}); // (facing away: where the distance is measured from)
     }
     // Along the edges, out to `reach` from the nearest vertex facing away (each vertex settles once, the nearest first).
     while (!open.empty()) {

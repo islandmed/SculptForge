@@ -1,4 +1,5 @@
 ---
-fixed: **Move with Front faces only** no longer lags the pen at a ragged edge: on a rim whose points turn past edge-on by jitter alone (a slit cut into a sculpt, a boolean's edge) the surface under the cursor moved a fraction of the drag (down to 0.04 of it) and now follows it. Where Front faces only holds the grabbed surface still because it really faces away (the wall of a slit), the status line now says so the first time, and that turning the option off pulls it fully (Reported by _wacom on Discord).
+fixed: **Move with Front faces only** now says why a grab won't follow the pen: where the surface under the cursor is held still because the surface round it faces away from you (the wall of a slit, an edge turned side-on), a note on the viewport and the status line tells you the first time, once per brush a session, and that turning **Front faces only** off pulls it fully (Reported by _wacom on Discord).
 ---
-Tests: tests/test_move_frontfaces.cpp (a split sphere with ragged lips: the grabbed point moves 0.94-1.00 of the drag, was 0.04-0.38; a clean sphere's weights are exactly its own facing's; the hint's measure) and the existing Front faces tests (what faces away stays exactly put) unchanged.
+Tests: tests/test_move_frontfaces.cpp (the weights are the facing's own on a clean sphere; the hint's measure on a grab at the front, on the silhouette and with the option off) and tests/ui/move_front_faces_hint.sfui. Weights unchanged:
+the existing Front faces tests (what faces away stays exactly put) are green as they were.

@@ -57,13 +57,6 @@ namespace sf {
 // in, smooth between: a hard cut left the surface just inside the silhouette moving at full weight beside surface that
 // stayed, and the drag tore it into a seam (artist-qa 11-23).
 constexpr float kGrabFrontFull = 0.6f, kGrabFrontReach = 0.75f; // (the reach: in brush radii)
-// A ragged rim (a slit's lip, a boolean's cut) has points whose own normals cross edge-on by jitter alone, each one a "back
-// surface" that faded the grab there. Only a point whose facing is below its neighbourhood's (kGrabFrontSmooth passes of
-// averaging its normal with its neighbours') by more than kGrabFrontJitter, where that neighbourhood faces the camera by
-// kGrabFrontAround or more, takes the neighbourhood's facing (eased in over 0.2 / 0.1): a smooth surface differs from it by a few
-// hundredths, so ordinary meshes grab exactly as before, and a surface that turns away as a whole still stays put.
-constexpr int kGrabFrontSmooth = 3;
-constexpr float kGrabFrontJitter = 0.3f, kGrabFrontAround = 0.1f;
 inline float grabFrontWeight(float facing) {
     const float t = facing <= 0.0f ? 0.0f : facing >= kGrabFrontFull ? 1.0f : facing / kGrabFrontFull;
     return t * t * (3.0f - 2.0f * t);
