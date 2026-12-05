@@ -49,6 +49,11 @@ void App::updateBooleanPreview() {
         const Mesh& m = doc_.partMesh(i);
         sig = mix(sig, s.id);
         sig = mix(sig, uint64_t(s.boolean));
+        {
+            uint32_t bits;
+            std::memcpy(&bits, &s.booleanBlend, sizeof bits);
+            sig = mix(sig, bits);
+        }
         sig = mix(sig, doc_.partUndo(i).revision());
         sig = mix(sig, m.vertexCount() * 31 + m.triangleCount());
         for (int c = 0; c < 4; ++c)
@@ -67,31 +72,45 @@ void App::updateBooleanPreview() {
     // A finished run.
     if (p.job.valid() && p.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         BooleanPreviewResult r = p.job.get();
-        p.lastMs = r.ms;
-        p.shown = std::move(r);
+        if (r.cancelled) { // (stopped for a newer state: keep what is shown, and start the run for the new state below)
+            p.started = 0;
+        } else {
+            p.lastMs = r.ms;
+            p.shown = std::move(r);
+        }
+    } else if (p.job.valid() && p.blended && sig != p.started) {
+        p.cancel->store(true); // a blended run for a state that has gone: stop it, a new one follows
     }
     const bool slow = p.lastMs > kLiveMs;
     p.raw = interacting && slow && p.shown.signature != sig;
     if (p.job.valid() || sig == p.started) return;
     if (interacting && slow) return; // (the release starts the exact run)
     p.started = sig;
+    p.cancel = std::make_shared<std::atomic<bool>>(false);
     std::vector<BooleanOperand> ops = booleanOperands(doc_, true);
+    p.blended = false;
+    for (size_t k = 1; k < ops.size(); ++k) p.blended = p.blended || ops[k].blend > 0.0f;
     BooleanSceneOptions o = booleanOptions_;
     o.weld = true;
     o.cleanTouching = false; // (a few needles in a preview cost nothing; the exact run cleans them)
     o.voxelResolution = 128; // (the preview's fallback: quick)
+    o.blendSegments = 4;     // (the fillet: coarser than Make Boolean Mesh's, quick)
     std::vector<uint32_t> ids;
     for (int i : parts) ids.push_back(doc_.parts[size_t(i)].id);
-    p.job = std::async(std::launch::async, [ops = std::move(ops), o, sig, ids = std::move(ids)]() mutable {
+    p.job = std::async(std::launch::async, [ops = std::move(ops), o, sig, ids = std::move(ids), cancel = p.cancel]() mutable {
         BooleanPreviewResult r;
         const auto t0 = std::chrono::steady_clock::now();
         Mesh out;
         BooleanInfo info;
+        o.cancel = cancel.get();
         if (combineOperands(std::move(ops), o, out, r.error, &info)) {
             out.topologyDirty = true;
             r.mesh = std::make_shared<Mesh>(std::move(out));
             r.voxel = info.voxel;
             if (info.voxel) r.error = info.exactError;
+        } else if (info.cancelled) {
+            r.cancelled = true;
+            r.error.clear();
         }
         r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         r.signature = sig;

@@ -6277,6 +6277,9 @@ constexpr Entry kGerman[] = {
     {"Keep face groups", "Flächengruppen behalten"},
     {"Make Boolean Mesh", "Boolesches Netz erstellen"},
     {"Make Boolean Mesh options", "Optionen für Boolesches Netz erstellen"},
+    {"Blend: a soft fillet where the active Part meets the Parts above it. Give it a Boolean first (the mark in its row)", "Mischen: eine weiche Abrundung, wo das aktive Teil auf die Teile darüber trifft. Weisen Sie ihm zuerst eine Boolean-Operation zu (die Markierung in seiner Zeile)"},
+    {"Blend: a soft fillet where a Part meets the Parts above it. This Part is the base (the first with a Boolean): set the blend on the Parts below it", "Mischen: eine weiche Abrundung, wo ein Teil auf die Teile darüber trifft. Dieses Teil ist die Basis (das erste mit einer Boolean-Operation): Stellen Sie das Mischen für die Teile darunter ein"},
+    {"Blend: a soft fillet of this radius (scene units) where %s meets the Parts above it. 0 is sharp. Add fills the crease; Subtract and Intersect round the rim. Saved in the project; Make Boolean Mesh applies it", "Mischen: eine weiche Abrundung mit diesem Radius (Szeneneinheiten), wo %s auf die Teile darüber trifft. 0 ist scharf. \"Add\" füllt die Kerbe; \"Subtrahieren\" und \"Schneiden\" runden den Rand ab. Wird im Projekt gespeichert; \"Boolesches Netz erstellen\" wendet es an"},
     {"New face group on cut faces", "Neue Gruppe auf Schnittflächen"},
     {"One closed surface. Off: each source keeps its own vertices along the cut (a hard edge)", "Eine geschlossene Oberfläche. Aus: Jede Quelle behält ihre eigenen Vertices entlang des "
      "Schnitts (eine harte Kante)"},

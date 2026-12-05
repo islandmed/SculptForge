@@ -950,6 +950,7 @@ struct LoadedPart {
     Shading shading = Shading::Default;
     PartGlass glass;
     PartBoolean boolean = PartBoolean::None;
+    float booleanBlend = 0.0f;
     int folder = -1; // index into the manifest's part_folders (#96)
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
@@ -1053,6 +1054,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (s.shading != Shading::Default) st.set("shading", shadingName(s.shading)); // (no format change: optional)
         if (s.glass.active()) st.set("glass", glassToJson(s.glass)); // (optional, as shading: older versions ignore it)
         if (s.boolean != PartBoolean::None) st.set("boolean", partBooleanName(s.boolean)); // (optional, as shading)
+        if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
         if (!s.ai.empty()) st.set("ai_provenance", aiProvenanceToJson(s.ai)); // (optional, as shading; core/AiProvenance.h)
         if (const int f = doc.partFolderIndex(s.folder); f >= 0) st.set("folder", folderIndex[size_t(f)]); // (#96: optional, as shading)
         if (s.moved()) {
@@ -1321,6 +1323,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (sj["shading"].isString()) parseShading(sj["shading"].asString(), s.shading); // unknown: Default
             glassFromJson(sj["glass"], s.glass); // (absent or not an object: not glass)
             if (sj["boolean"].isString()) parsePartBoolean(sj["boolean"].asString(), s.boolean); // unknown: None
+            s.booleanBlend = cleanBooleanBlend(sj["boolean_blend"].asNumber(0.0)); // (a damaged file may hold inf, NaN, 1e30)
             s.folder = int(sj["folder"].asNumber(-1));
             s.bridgeName = sj["bridge_name"].asString();
             s.qremeshGuides = qremeshGuidesFromJson(sj["qremesh_guides"]);
@@ -1475,6 +1478,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     doc.parts[0].shading = parts[0].shading;
     doc.parts[0].glass = parts[0].glass;
     doc.parts[0].boolean = parts[0].boolean;
+    doc.parts[0].booleanBlend = parts[0].booleanBlend;
     doc.parts[0].transform = parts[0].transform;
     doc.parts[0].array = parts[0].array;
     if (parts[0].primitive) setPrimitiveSpec(*doc.parts[0].data, *parts[0].primitive, doc.undo.revision());
@@ -1487,6 +1491,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             doc.parts[size_t(at)].shading = parts[i].shading;
             doc.parts[size_t(at)].glass = parts[i].glass;
             doc.parts[size_t(at)].boolean = parts[i].boolean;
+            doc.parts[size_t(at)].booleanBlend = parts[i].booleanBlend;
             doc.parts[size_t(at)].ai = parts[i].ai;
             doc.parts[size_t(at)].array = parts[i].array;
             continue;
@@ -1499,6 +1504,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.shading = parts[i].shading;
         s.glass = parts[i].glass;
         s.boolean = parts[i].boolean;
+        s.booleanBlend = parts[i].booleanBlend;
         s.transform = parts[i].transform;
         s.array = parts[i].array;
         s.ai = parts[i].ai;

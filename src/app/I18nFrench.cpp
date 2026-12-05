@@ -6384,6 +6384,9 @@ constexpr Entry kFrench[] = {
     {"Keep face groups", "Conserver les groupes de faces"},
     {"Make Boolean Mesh", "Créer le maillage booléen"},
     {"Make Boolean Mesh options", "Options de Créer le maillage booléen"},
+    {"Blend: a soft fillet where the active Part meets the Parts above it. Give it a Boolean first (the mark in its row)", "Fusion : un congé doux là où la Pièce active rencontre les Pièces au-dessus d'elle. Attribuez-lui d'abord un booléen (la marque sur sa ligne)"},
+    {"Blend: a soft fillet where a Part meets the Parts above it. This Part is the base (the first with a Boolean): set the blend on the Parts below it", "Fusion : un congé doux là où une Pièce rencontre les Pièces au-dessus d'elle. Cette Pièce est la base (la première avec un booléen) : définissez la fusion sur les Pièces en dessous d'elle"},
+    {"Blend: a soft fillet of this radius (scene units) where %s meets the Parts above it. 0 is sharp. Add fills the crease; Subtract and Intersect round the rim. Saved in the project; Make Boolean Mesh applies it", "Fusion : un congé doux de ce rayon (unités de scène) là où %s rencontre les Pièces au-dessus d'elle. 0 est net. \"Add\" comble le pli ; \"Soustraire\" et \"Intersecter\" arrondissent le bord. Enregistrée dans le projet ; \"Créer le maillage booléen\" l'applique"},
     {"New face group on cut faces", "Nouveau groupe sur les faces coupées"},
     {"One closed surface. Off: each source keeps its own vertices along the cut (a hard edge)", "Une surface fermée. Désactivé: chaque source conserve ses propres sommets le long de la coupe "
      "(une arête vive)"},

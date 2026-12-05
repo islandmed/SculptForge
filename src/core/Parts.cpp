@@ -1063,6 +1063,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  const Shading shading = doc.parts[size_t(i)].shading;
                  const PartGlass glass = doc.parts[size_t(i)].glass;
                  const PartBoolean boolean = doc.parts[size_t(i)].boolean;
+                 const float blend = doc.parts[size_t(i)].booleanBlend;
                  const uint32_t folder = doc.parts[size_t(i)].folder;
                  const glm::mat4 place = doc.parts[size_t(i)].transform;
                  const AiProvenance ai = doc.parts[size_t(i)].ai;
@@ -1070,6 +1071,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  doc.parts[size_t(added)].shading = shading;
                  doc.parts[size_t(added)].glass = glass;
                  doc.parts[size_t(added)].boolean = boolean; // (a copy of a cutter cuts too)
+                 doc.parts[size_t(added)].booleanBlend = blend;
                  doc.parts[size_t(added)].folder = folder; // (right below it: the folder stays together)
                  doc.parts[size_t(added)].transform = place;
                  doc.parts[size_t(added)].ai = ai; // (a copy of an AI-made model is still one)

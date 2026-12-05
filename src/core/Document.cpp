@@ -451,6 +451,7 @@ int Document::linkedDuplicate(int i, const glm::vec3& offset) {
     parts[size_t(at)].shading = parts[size_t(at - 1)].shading;
     parts[size_t(at)].glass = parts[size_t(at - 1)].glass;
     parts[size_t(at)].boolean = parts[size_t(at - 1)].boolean;
+    parts[size_t(at)].booleanBlend = parts[size_t(at - 1)].booleanBlend;
     parts[size_t(at)].ai = parts[size_t(at - 1)].ai;
     selectPart(at);
     // One step in the shared history: undo takes the copy away again (applyPartStep).
