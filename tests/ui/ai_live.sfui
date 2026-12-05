@@ -1,7 +1,7 @@
 # Live mode (PanelAiLink.cpp): Preferences > AI > Let AI tools control this window. Off by default; a scripted AI
 # tool over the real local socket / pipe: refused before approval, a wrong code refused, the right code (or Approve)
 # connects, the badge shows, a step outside the project asks first, every step is in Undo labelled "AI:",
-# "Allow for this session" covers sculpt/edit asks only (a replaced scene is kept first) and Revoke takes it back, a dropped link reconnects without
+# "Allow for this session" covers sculpt/edit asks only (a replaced scene is kept first, 3 per link) and Revoke takes it back, a dropped link reconnects without
 # the dialog (once; a wrong secret or a Disconnect gets the dialog), Disconnect cuts it, and turning AI features off stops it.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
@@ -80,6 +80,25 @@ shot ai-live-session-badge
 action file.recover_ai_replaced
 expect_value position_sum == $before_ai
 expect_status "AI-replaced scene recovered"
+# The grant covers 3 scene replaces per link (the 3 copies kept then always hold the user's own scene): the 4th asks.
+ai_client send {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":30,
+ai_client send {"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":31,
+expect_value ai_link_state == 3
+ai_client send {"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":32,
+ai_client send {"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":33,
+expect_value ai_link_state == 3
+ai_client send {"jsonrpc":"2.0","id":34,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":34,
+ai_client send {"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+wait_value ai_link_state == 4 5
+expect_text "Allow this AI step?"
+click "Deny##ailinkconfirm"
+ai_client expect "declined new_sphere"
+wait_value ai_link_state == 3 5
 click "Revoke##ailink_replace_scene"
 expect_value ai_session_allowed == 0
 ai_client send {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"view_set","arguments":{"preset":"front","frame":"all"}}}

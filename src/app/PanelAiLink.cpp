@@ -52,6 +52,9 @@ namespace {
 
 constexpr double kApprovalSeconds = 120.0; // an unanswered Approve dialog says no
 constexpr double kResumeSeconds = 600.0;   // a dropped link's client may come back without the dialog this long
+// Scene replaces one "Allow for this session" covers on a link: the copies kept (3) then always hold the user's own
+// scene, however often an AI tool replaces its own; the next one asks again.
+constexpr int kGrantedSceneReplaces = 3;
 
 double seconds() { return double(SDL_GetTicksNS()) * 1e-9; }
 
@@ -137,12 +140,14 @@ struct App::AiLinkState {
     };
     std::optional<Pending> confirm;
     std::set<std::string> sessionAllowed; // classes the user allowed for this link (memory only)
+    int grantedReplaces = 0;              // scene replaces run under the replace_scene grant (kGrantedSceneReplaces)
     // After an unexpected drop of a paired link: its client's resume secret, until when, and the link's grants.
     struct Resume {
         std::string secret;
         double until = 0.0;
         std::string client;
         std::set<std::string> allowed;
+        int grantedReplaces = 0;
     };
     std::optional<Resume> resume;
     bool closing = false; // aiLinkDisconnect: the coming close is on purpose (no reconnect)
@@ -338,6 +343,7 @@ void App::pollAiLink() {
             if (s.resume && seconds() <= s.resume->until) s.session->expectResume(s.resume->secret, s.resume->until);
             else s.resume.reset();
             s.sessionAllowed.clear();
+            s.grantedReplaces = 0;
             s.closing = false;
             s.running.reset();
             s.session->policy.projectDir = macroProjectDir();
@@ -352,7 +358,7 @@ void App::pollAiLink() {
                 consoleEcho("ai_live", {}, {true, "AI tool disconnected"});
                 if (!s.closing && !s.session->resumeSecret().empty()) // dropped, not cut: its client may come back
                     s.resume = AiLinkState::Resume{s.session->resumeSecret(), seconds() + kResumeSeconds,
-                                                   s.session->client(), s.sessionAllowed};
+                                                   s.session->client(), s.sessionAllowed, s.grantedReplaces};
             }
             if (s.closing) s.resume.reset();
             s.closing = false;
@@ -396,6 +402,7 @@ void App::pollAiLink() {
             const AiLinkState::Resume r = std::move(*s.resume);
             s.resume.reset();
             s.sessionAllowed = r.allowed;
+            s.grantedReplaces = r.grantedReplaces;
             status_ = std::string(tr("AI tool reconnected: ")) + s.session->client();
             consoleEcho("ai_live", {}, {true, "AI tool reconnected: " + s.session->client()});
             auditLive(s.session->client(), "live_reconnect", {}, true, "reconnected (was " + r.client + ")");
@@ -449,8 +456,10 @@ void App::pollAiLink() {
             bool keptScene = false;
             if (cls && s.sessionAllowed.count(cls->id)) { // the user allowed this kind of step for this link
                 // A new scene clears the history: the old one is kept first (no copy, no step: it asks as usual).
-                keptScene = std::string(cls->id) == "replace_scene" && aiKeepReplacedScene();
-                if (keptScene || std::string(cls->id) != "replace_scene") d = {};
+                const bool scene = std::string(cls->id) == "replace_scene";
+                keptScene = scene && s.grantedReplaces < kGrantedSceneReplaces && aiKeepReplacedScene();
+                if (keptScene) ++s.grantedReplaces;
+                if (keptScene || !scene) d = {};
             }
             if (d.verdict == link::AiVerdict::Deny) {
                 auditLive(s.session->client(), name, step.call.args, false, d.reason);
@@ -864,6 +873,7 @@ void App::drawAiLink() {
     ImGui::End();
     if (allowSession) {
         s.sessionAllowed.insert(s.confirm->sessionClass);
+        s.grantedReplaces = 0; // (the user's own click: a fresh allowance)
         consoleEcho("ai_live", {}, {true, "Allowed for this session: " + s.confirm->sessionClass});
         allow = true;
     }
