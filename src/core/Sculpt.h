@@ -649,6 +649,10 @@ private:
     bool kelvinNearMask(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius);
     bool kelvinOverBudget_ = false;  // the last kelvinletStep's region held more than kelvinlet.vertexBudget vertices
     uint64_t kelvinStroke_ = 0;
+    // Connected only: the vertex each mirror's grab first took hold of (the piece is the one it is joined to, however the pull then moves the point)
+    std::vector<uint32_t> kelvinSeed_;
+    uint64_t kelvinSeedStroke_ = ~uint64_t(0);
+    size_t kelvinCopy_ = 0; // (the mirror copy kelvinletSingle is on)
     size_t kelvinLastVerts_ = 0;     // the last move's region: its vertex count and reach (the next one's prediction)
     float kelvinLastCut_ = 0.0f;
     uint64_t snakeStroke_ = 0;
