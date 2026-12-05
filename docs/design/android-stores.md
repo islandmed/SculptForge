@@ -50,14 +50,15 @@ What F-Droid asks, and what we found:
 ### Reproducible builds (so F-Droid can ship our signature)
 
 F-Droid signs with its own key unless its build matches ours byte for byte. Then users keep one key whether they got
-SculptForge from F-Droid or from our releases, and updates cross over. We prepared for it (store builds drop the commit
-stamp and map the checkout's path out of the code; `android-release-sign` already signs AGP's unsigned bytes unchanged), but
-it is **not proven**: run `gh workflow run android.yml --ref <branch> -f reproducible_check=true` (job `reproducible`: two
-builds from two folders, every APK entry compared). Red lists the entries that differ; the usual causes are a build path in a
-string, a timestamp, or file order. Once green and F-Droid's own build matches:
-add `Binaries:` (our release URL) and `AllowedAPKSigningKeys:` (the pin in `scripts/android-cert.sha256`) to the metadata.
-That also needs the release train to publish the store APK next to the sideload one (a new signed artifact; cto reviews).
-Until then F-Droid users are on F-Droid's key, which the listing says.
+SculptForge from F-Droid or from our releases, and updates cross over. We prepared for it (store builds drop the commit stamp and map the checkout's path out of the code, the source folder is no
+longer compiled into the app, and `android-release-sign` signs AGP's unsigned bytes unchanged). **Proven in CI for two
+folders** (12-05, android.yml run 47575069272, job `reproducible`: the arm64 store APK built from two copies of the tree in different
+folders, all 17 entries identical). Not yet proven: F-Droid's own build server (other JDK, Gradle, NDK build and folder) and the
+two-ABI APK. Rerun it with `gh workflow run android.yml --ref <branch> -f reproducible_check=true` after any build change; a red run
+lists the entries that differ and what differs inside them. To go on: F-Droid builds, then add `Binaries:` (our release URL) and
+`AllowedAPKSigningKeys:` (the pin in `scripts/android-cert.sha256`) to the metadata. That also needs the release train to publish
+the store APK next to the sideload one (a new signed artifact; cto reviews). Until then F-Droid users are on F-Droid's key, which
+the listing says.
 
 ### Blockers and risks (honest list)
 
