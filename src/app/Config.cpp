@@ -150,6 +150,8 @@ Json toJson(const UiPrefs& p) {
     j.set("touchTapFullscreen", p.touchTapFullscreen);
     j.set("touchDragSize", p.touchDragSize);
     j.set("touchDragIntensity", p.touchDragIntensity);
+    if (p.touchFingerNav >= 0) j.set("touchFingerNav", p.touchFingerNav);
+    if (p.penEverSeen) j.set("penEverSeen", true);
     j.set("keyNavSpeed", p.keyNavSpeed);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
@@ -300,6 +302,8 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.touchTapRedo = j["touchTapRedo"].asBool(p.touchTapRedo);
     p.touchTapFullscreen = j["touchTapFullscreen"].asBool(p.touchTapFullscreen);
     p.touchDragSize = j["touchDragSize"].asBool(p.touchDragSize);
+    p.touchFingerNav = std::clamp(int(j["touchFingerNav"].asNumber(-1)), -1, 1);
+    p.penEverSeen = j["penEverSeen"].asBool(false);
     p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);

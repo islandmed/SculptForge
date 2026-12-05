@@ -189,6 +189,23 @@ With a rotation lock on (Turntable, X axis or Z axis), a twist does nothing: the
 On a touch screen a single finger waits a moment for a second one before it sculpts; if the second finger lands
 after a stroke has started, the stroke ends there and the fingers take over the view (one undo removes the stroke).
 
+### Fingers navigate, pen sculpts
+
+On a touch screen with a pen, **Edit > Preferences > Input > Fingers navigate, pen sculpts** hands the model to the
+pen and the view to your fingers:
+
+| Input (on the 3D view) | Does |
+|---|---|
+| Pen | Sculpts, as always |
+| One finger, dragging | Turns the view (orbit) |
+| Two fingers | Pan, pinch to zoom, twist to roll |
+| Tap with two fingers | Undo |
+
+A finger that lands while the pen is near, or just after it leaves, is a resting hand and is ignored. The setting
+starts on once a pen has been used on the computer, and off before that; turn it on or off yourself and your choice
+stays. On Android it starts off (a finger sculpts); the same switch changes it. A one-finger drag on the orientation
+widget in the corner still works as before.
+
 ### Touch gestures: taps and the three-finger drag
 
 Quick taps and a three-finger drag on the model do the everyday jobs without a button. They are on by default on

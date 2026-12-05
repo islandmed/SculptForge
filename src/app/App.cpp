@@ -2533,6 +2533,11 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (mayaStyle() && mayaNavigationDown(button)) return;       // Alt+left / middle / right: orbit / pan / zoom
     if (button == SDL_BUTTON_LEFT) {
         if (cornerGizmoMouseDown(x, y)) return; // the axis gizmo's ends snap to a side view (#43); the orientation widget (CornerGizmo.cpp)
+        if (touchOrbitPress_) { // a finger with Fingers navigate on: it turns the view, only the pen sculpts (Touch.cpp)
+            drag_ = Drag::Orbit;
+            rightClick_.pending = false;
+            return;
+        }
         if (forgesphereMouseDown(x, y, mod)) return; // a Forge Sphere Part takes clicks on it (PanelForge Spheres.cpp)
         if (tubeMouseDown(x, y, mod)) return;        // Draw Tube, a Tube Part's points (PanelTube.cpp)
         if (referenceMouseDown(x, y, nav)) return; // Adjust Reference: move, scale it (ReferenceImages.cpp)

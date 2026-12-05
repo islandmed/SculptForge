@@ -2410,6 +2410,8 @@ constexpr Entry kGerman[] = {
     {"Invert zoom", "Zoom umkehren"},
     {"Turn zoom drags around (the mouse wheel stays as it is).",
      "Zoom-Ziehrichtung umkehren (das Mausrad bleibt unverändert)."},
+    {"Fingers navigate, pen sculpts", "Finger navigieren, Stift modelliert"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "Auf einem Touchscreen mit Stift: Ein Finger dreht die Ansicht, zwei Finger verschieben, zoomen und rotieren sie, Tippen mit zwei Fingern macht rückgängig, und neben dem Stift ruhende Finger werden ignoriert. Nur der Stift modelliert. Die Option ist beim Start aktiv, sobald auf diesem Computer ein Stift verwendet wurde (unter Android modelliert ein Finger, bis Sie sie einschalten)."},
     {"Touch gestures (over the 3D view)", "Touch-Gesten (über der 3D-Ansicht)"},
     {"Two-finger tap undoes", "Zwei-Finger-Tippen macht rückgängig"},
     {"Three-finger tap redoes", "Drei-Finger-Tippen wiederholt"},

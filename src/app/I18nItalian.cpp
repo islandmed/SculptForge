@@ -1555,6 +1555,8 @@ constexpr Entry kItalian[] = {
     {"Alt+right drag zooms. Sideways (the default, as Maya's own dolly): drag right to zoom in, left to zoom out. Up and down: drag up to zoom in, as the SculptForge style.", "Alt+trascina col tasto destro esegue lo zoom. Laterale (predefinito, come il dolly di Maya): trascina a destra per avvicinare, a sinistra per allontanare. Su e giù: trascina verso l'alto per avvicinare, come lo stile SculptForge."},
     {"Invert zoom", "Inverti zoom"},
     {"Turn zoom drags around (the mouse wheel stays as it is).", "Inverti la direzione di trascinamento dello zoom (la rotellina del mouse non cambia)."},
+    {"Fingers navigate, pen sculpts", "Le dita navigano, la penna scolpisce"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "Su uno schermo touch con penna: un dito gira la vista, due dita la spostano, la pizzicano e la ruotano, un tocco con due dita annulla e le dita appoggiate accanto alla penna vengono ignorate. Solo la penna scolpisce. Si attiva all'avvio una volta usata una penna su questo computer (su Android un dito scolpisce finché non la attivi)."},
     {"Touch gestures (over the 3D view)", "Gesti tattili (sulla vista 3D)"},
     {"Two-finger tap undoes", "Tocco con due dita annulla"},
     {"Three-finger tap redoes", "Tocco con tre dita ripristina"},
