@@ -142,6 +142,7 @@ add_library(sculptforge_core STATIC
   src/core/BrushLibrary.cpp
   src/core/ScriptPath.cpp
   src/core/DataDir.cpp
+  src/core/SingleInstance.cpp
   src/core/Image.cpp
   src/core/ImageTo3D.cpp
   src/core/Splats.cpp

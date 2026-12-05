@@ -24,6 +24,7 @@
 
 #include "core/LitSphere.h"
 #include "core/Project.h"
+#include "core/SingleInstance.h"
 
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
@@ -437,9 +438,29 @@ void App::tickBigMeshTip() {
     }
 }
 
+// A second launch left a request (core/SingleInstance.h): come to the front and open its file, as if it had been dropped
+// on the window (it asks about unsaved work first). Asleep or awake, a few times a second.
+void App::pollInstanceRequest(float dt) {
+    instancePollTimer_ += dt;
+    if (instancePollTimer_ < 0.2f) return;
+    instancePollTimer_ = 0.0f;
+    if (!single_instance::requestPending(prefDir_)) return;
+    std::string path;
+    if (!single_instance::takeRequest(prefDir_, path)) return;
+    if (window_) {
+        SDL_ShowWindow(window_);
+        SDL_RestoreWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
+    activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 1.0);
+    std::error_code ec;
+    if (!path.empty() && std::filesystem::is_regular_file(fsPath(path), ec) && !capture::isVideoFile(path)) openPathConfirmed(path);
+}
+
 void App::tickProject(float dt) {
     updateTitle();
     if (!interactive() || prefDir_.empty()) return;
+    pollInstanceRequest(dt);
     if (!doc_.dirty()) {
         autosaveTimer_ = 0.0f;
         if (autosaveWritten_) { // nothing left to recover

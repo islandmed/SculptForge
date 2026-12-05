@@ -611,6 +611,7 @@ private:
         bool tangentsFromMaterial = false;  // tangentTexture holds matTangents (not the baked preview's)
         bool hasTangents = false, tangentsStale = true, normalFlipGreen = false;
         bool hasColors = false, hasMask = false, hasGroups = false, hasUvs = false;
+        bool textureIgnoresColors = false; // PaintTexture::ignoreVertexColor: the vertex colours stay out of a textured draw
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups

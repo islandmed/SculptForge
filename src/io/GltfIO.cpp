@@ -250,7 +250,8 @@ bool saveGlb(const std::string& path, const std::vector<MeshObjectRef>& objects,
 
         int posAcc = addVec3(uvs ? split(baseMesh.positions) : baseMesh.positions, true);
         int nrmAcc = addVec3(uvs ? split(baseMesh.normals) : baseMesh.normals, false);
-        const bool colors = mesh.hasColors() && mesh.colors.size() == mesh.vertexCount();
+        // (a texture that ignores the vertex colours, PaintTexture::ignoreVertexColor, leaves COLOR_0 out too: it would multiply)
+        const bool colors = mesh.hasColors() && mesh.colors.size() == mesh.vertexCount() && !(hasTexture(mesh) && mesh.texture->ignoreVertexColor);
         int colorAcc = colors ? addVec3(uvs ? split(mesh.colors) : mesh.colors, false) : -1; // vertex paint as COLOR_0 (linear)
         int uvAcc = uvs ? addVec2(texcoords) : -1;
 

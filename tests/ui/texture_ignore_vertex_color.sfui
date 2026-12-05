@@ -1,0 +1,30 @@
+# A texture baked from the vertex paint used to darken twice (member #21, 12-05): the vertex colours still multiply the
+# texture on screen. "Ignore vertex colour" (Tool > Texture Image, texture_ignore_vertex_color) leaves them out while the
+# Part has a texture: the same pixel is brighter, Undo puts the multiply back, off is how it always was.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+camera 0 0
+run uv_auto
+run set_color color=gray
+run paint_fill color=gray
+run texture_from_vertexpaint
+wait 0.6
+expect_value colored == 1
+expect_value texture_size > 0
+# today's behaviour: vertex colour times texture (both grey: darker than either)
+click "Texture Image##tool.texture"
+expect "Texture Image/Ignore vertex colour"
+wait 0.6
+shot multiplied
+remember rgb_g@0.41,0.51 multiplied
+
+click "Texture Image/Ignore vertex colour"
+wait 0.6
+shot ignored
+expect_value rgb_g@0.41,0.51 > $multiplied+25
+
+# one undo step, back to the multiplied look
+run undo
+wait 0.6
+shot undone
+expect_value rgb_g@0.41,0.51 < $multiplied+8

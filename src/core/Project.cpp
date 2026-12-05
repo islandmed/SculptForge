@@ -625,6 +625,7 @@ Json writeTexture(Writer& w, const std::string& prefix, const Mesh& m) {
     out.set("width", t.width);
     out.set("height", t.height);
     out.set("paint_to_texture", m.paintToTexture);
+    if (t.ignoreVertexColor) out.set("ignore_vertex_color", true); // (optional: older versions ignore it)
     out.set("active", t.activeLayer);
     out.set("base", pngBlob(w, prefix + "texture/base.png", t.width, t.height, t.layers.empty() ? t.pixels : t.base));
     Json layers = Json::array();
@@ -705,6 +706,7 @@ bool readTexture(Reader& r, const Json& tj, Mesh& m, std::string& error) {
         return false;
     }
     tex->markAllDirty();
+    tex->ignoreVertexColor = tj["ignore_vertex_color"].asBool(false);
     m.texture = std::move(tex);
     m.paintToTexture = tj["paint_to_texture"].asBool(true);
     return true;
