@@ -52,6 +52,7 @@
 #include "core/Project.h"
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
+#include "core/CurveBridge.h"
 #include "core/Tube.h"
 #include "core/Scatter.h"
 #include "core/Garment.h"
@@ -810,6 +811,7 @@ CommandRegistry::CommandRegistry() {
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
+    registerCurveBridgeCommands(*this);      // curve_bridge, ... (CurveBridge.cpp)
     registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
     registerScatterCommands(*this);          // scatter (Scatter.cpp)
     registerAgentTools(*this);               // blockout, measure, scene_overview (core/AgentTools.cpp)
@@ -1127,6 +1129,7 @@ CommandResult CommandRegistry::execute(Document& doc, const std::string& name, c
     CommandResult r = run(args);
     if (!r.ok && anyOldValue(args)) // a name value an older version used: try today's; keep the first answer if it fails too
         if (CommandResult again = run(modernizedArgs(args, true)); again.ok) r = std::move(again);
+    if (r.ok) bridgeRefresh(doc); // bridge strips follow their curves (core/CurveBridge.h)
     if (const std::string notice = doc.takeNotice(); !notice.empty() && r.ok) r.message += ". " + notice;
     return r;
 }

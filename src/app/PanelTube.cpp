@@ -21,6 +21,7 @@
 #include "app/Theme.h"
 #include "app/Ui.h"
 
+#include "core/CurveBridge.h"
 #include "core/CurveBrush.h"
 #include "core/Tube.h"
 
@@ -456,6 +457,7 @@ void App::drawTubeContents() {
             runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(tubeRepeatSpacing_)}, {"turn", double(tubeRepeatTurn_)}});
         ImGui::EndDisabled();
     }
+    drawBridgeControls(full);
     if (t.curve) return; // a curve is baked after Tube from curve
     ui::ActionButton(*this, "tube.bake", ImVec2(half, 0));
     ImGui::SameLine();
@@ -463,6 +465,94 @@ void App::drawTubeContents() {
     ui::HelpText("Even edges", nullptr,
                  "Bake re-sweeps the tube in triangles of one size (good for dynamic topology) instead of keeping its quads.",
                  kTubePath);
+}
+
+void App::pollBridgeStrips() {
+    bridgeRefresh(doc_, tubeDrag_.point >= 0 || tubeGizmo_.on); // (while a curve point is dragged, Follow surface waits for the release)
+    if (!doc_.notice.empty() && doc_.notice.rfind("Bridge", 0) == 0) { // (a strip let go of its curves: say so)
+        status_ = doc_.takeNotice();
+    }
+}
+
+// Bridge: a strip of quads between this curve and another, a new Part that follows both while either is edited.
+void App::drawBridgeControls(float full) {
+    tray::GroupLabel(*this, "Bridge to another curve");
+    const uint32_t me = doc_.activePartInfo().id;
+    auto isOtherCurve = [&](int i) { return !doc_.checkedOut(i) && !doc_.partMesh(i).tube.empty() && !doc_.partMesh(i).bridge.active(); };
+    if (tubeBridgeCurve_ != 0 && (doc_.partIndex(tubeBridgeCurve_) < 0 || !isOtherCurve(doc_.partIndex(tubeBridgeCurve_)))) tubeBridgeCurve_ = 0;
+    const int picked = tubeBridgeCurve_ ? doc_.partIndex(tubeBridgeCurve_) : -1;
+    ImGui::SetNextItemWidth(full);
+    if (ImGui::BeginCombo("##tubebridgecurve", picked >= 0 ? doc_.parts[size_t(picked)].name.c_str() : tr("Pick a curve..."))) {
+        for (int i = 0; i < int(doc_.parts.size()); ++i) {
+            if (!isOtherCurve(i)) continue;
+            if (ImGui::Selectable((doc_.parts[size_t(i)].name + "##bc" + std::to_string(i)).c_str(), i == picked)) tubeBridgeCurve_ = doc_.parts[size_t(i)].id;
+        }
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Curve to bridge to", nullptr,
+                 "The second curve (a Curve or Tube Part: draw one with this tool, or make one with Curve from edges). The strip joins "
+                 "the same fraction of each curve, on a surface or in space.",
+                 kTubePath);
+    ImGui::SetNextItemWidth(full);
+    ui::SliderInside("##tubebridgerows", &tubeBridgeRows_, 1.0f, 32.0f, tr("Rows %.0f"));
+    tubeBridgeRows_ = std::round(tubeBridgeRows_);
+    ui::HelpText("Bridge rows", nullptr, "How many quads lie across the strip, from one curve to the other.", kTubePath);
+    ImGui::SetNextItemWidth(full);
+    ui::SliderInside("##tubebridgethickness", &tubeBridgeThickness_, 0.0f, 0.5f, tr("Thickness %.2f"));
+    ui::HelpText("Bridge thickness", nullptr,
+                 "0 leaves an open sheet. Above 0 the strip is a closed solid this thick, as a fraction of the strip's width.",
+                 kTubePath);
+    ui::Checkbox(tr("Follow surface##tube_bridge_surface"), &tubeBridgeSurface_);
+    ui::HelpText("Bridge follow surface", nullptr,
+                 "For curves drawn on a model: the rows between them lie on its surface instead of straight across.",
+                 kTubePath);
+    ImGui::BeginDisabled(picked < 0);
+    if (ImGui::Button(tr("Bridge curves"), ImVec2(full, 0)))
+        runCommand("curve_bridge", {{"curve_b", std::to_string(picked)}, {"rows", double(tubeBridgeRows_)}, {"thickness", double(tubeBridgeThickness_)},
+                                    {"follow_surface", tubeBridgeSurface_}});
+    ImGui::EndDisabled();
+    ui::HelpText("Bridge curves", nullptr,
+                 "Makes a Bridge Part between this curve and the other. It follows both curves while you move, add or resize their points, "
+                 "until you sculpt it or press Bake.",
+                 kTubePath);
+    // The strips made from this curve: their sliders change them (one undo step when let go).
+    for (int i = 0; i < int(doc_.parts.size()); ++i) {
+        const BridgeSpec bs = doc_.partMesh(i).bridge; // (a copy: a command below may switch the active Part)
+        if (!bs.active() || (bs.a != me && bs.b != me)) continue;
+        if (doc_.checkedOut(i) && i != doc_.activePart) continue;
+        ImGui::PushID(int(doc_.parts[size_t(i)].id));
+        ImGui::TextUnformatted(doc_.parts[size_t(i)].name.c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton(tr("Select strip"))) { // (undo and sculpting work on the active Part)
+            runCommand("part_select", {{"index", double(i)}});
+            ImGui::PopID();
+            return;
+        }
+        BridgeEdit& e = tubeBridgeEdit_;
+        const bool mine = e.part == doc_.parts[size_t(i)].id;
+        float rows = mine ? e.rows : float(bs.rows), thick = mine ? e.thickness : bs.thickness;
+        bool changed = false;
+        ImGui::SetNextItemWidth(full);
+        changed |= ui::SliderInside("##rows", &rows, 1.0f, 32.0f, tr("Rows %.0f"));
+        const bool rowsDone = ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetNextItemWidth(full);
+        changed |= ui::SliderInside("##thick", &thick, 0.0f, 0.5f, tr("Thickness %.2f"));
+        const bool thickDone = ImGui::IsItemDeactivatedAfterEdit();
+        if (changed) e = {doc_.parts[size_t(i)].id, std::round(rows), thick};
+        if (rowsDone || thickDone) {
+            runCommand("curve_bridge_set", {{"part", std::to_string(i)}, {"rows", double(std::round(rows))}, {"thickness", double(thick)}});
+            e = {};
+        }
+        bool surface = bs.surface;
+        if (ui::Checkbox(tr("Follow surface##strip_surface"), &surface))
+            runCommand("curve_bridge_set", {{"part", std::to_string(i)}, {"follow_surface", surface}});
+        const float half = (full - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        if (ImGui::Button(tr("Bake strip"), ImVec2(half, 0))) runCommand("curve_bridge_bake", {{"part", std::to_string(i)}});
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Flip strip"), ImVec2(-1, 0)))
+            runCommand("curve_bridge_set", {{"part", std::to_string(i)}, {"flip", !bs.flip}});
+        ImGui::PopID();
+    }
 }
 
 // Brush along curve: the active brush along a Curve or Tube Part onto the active Part. Pressed again after the curve's

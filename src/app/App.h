@@ -2197,6 +2197,11 @@ private:
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
     float tubeRepeatSpacing_ = 1.0f, tubeRepeatTurn_ = 0.0f; // ... how far apart the copies are, how far each is turned
+    uint32_t tubeBridgeCurve_ = 0;  // Bridge curves: the other curve (its Part id; 0 = none picked)
+    bool tubeBridgeSurface_ = false;  // ... follow the surface
+    float tubeBridgeRows_ = 6.0f, tubeBridgeThickness_ = 0.0f; // ... quads across the strip, thickness as a fraction of its width
+    struct BridgeEdit { uint32_t part = 0; float rows = 0.0f, thickness = 0.0f; };
+    BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
@@ -2272,6 +2277,8 @@ private:
     void watchUsdFile(const std::string& path);
     void stopUsdWatch();
     void pollUsdWatch();
+    void pollBridgeStrips(); // bridge strips follow their curves (PanelTube.cpp)
+    void drawBridgeControls(float full); // Tube panel: Bridge two curves (PanelTube.cpp)
     void drawUsdWatchConfirm();
     UsdWatch usdWatch_;
     Uint64 usdWatchPollNs_ = 0;

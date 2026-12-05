@@ -112,6 +112,33 @@ The Part's longest side lies along the curve. The copies become one new Part nam
 original are untouched, and undo removes it), which you can sculpt, move or merge. A repeat is capped at 5000 copies and
 4 million triangles; raise the spacing or use a lighter Part when it says so.
 
+## Bridge two curves
+
+**Bridge curves** joins two curves with a strip of quads: a ribbon between two edge lines, a panel between two rails, a
+skin over the gap between two lips. Draw or make two Curve Parts (or use Tube Parts), select one, and in **Tool > Tube**,
+under **Bridge to another curve**, pick the other curve and press **Bridge curves**. The strip becomes a new Part named
+"Bridge" and the curve you were editing stays selected.
+
+- **Rows** is how many quads lie across the strip, from one curve to the other (1 to 32 here, 64 with the command).
+  The quads along it are set for you so they come out about square; the `segments` argument of the command sets them.
+- **Thickness** is 0 for an open sheet. Above 0 the strip becomes a closed, watertight solid that thick (a fraction of
+  the strip's width), ready to boolean, 3D print or sculpt.
+- **Follow surface** puts the rows between the curves on the nearest surface of the other Parts. Use it for curves you
+  drew on a model (Snap to surfaces); without it the rows run straight across, which suits curves in the air.
+
+The same fraction of each curve is joined, walked by length, so the strip follows the shape of both. If the curves were
+drawn in opposite directions they are matched start to start for you.
+
+The strip is **live**: while you move, add, delete or resize points of either curve (drag a dot, use the Gizmo, undo,
+redo, change Resample), it is rebuilt on the spot. Each curve in **Tool > Tube** lists its strips with their own Rows,
+Thickness and Follow surface settings, **Flip strip** (turns the front over) and **Bake strip**, which keeps the strip as
+it is as a plain Part you can sculpt. Sculpting the strip itself also lets it go, and so does deleting one of its curves
+(it stays as a plain Part). **Select strip** makes it the active Part, so Undo steps through its own settings. The curves are
+never changed by a bridge.
+
+Scripts and AI tools use `curve_bridge` (with `curve_a`, `curve_b`, `rows`, `segments`, `thickness`, `flip`,
+`follow_surface`), `curve_bridge_set` and `curve_bridge_bake`.
+
 ## Brush along curve: sculpt along a line
 
 **Brush along curve** sculpts with the current brush along a curve on the model: a crease down a seam, a groove
