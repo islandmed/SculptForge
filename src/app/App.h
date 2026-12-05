@@ -2582,6 +2582,7 @@ private:
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)
+    void drawCutterSection();            // the cutter presets under the Boolean row (PanelParts.cpp, core/CutterPresets.h)
     struct {
         uint64_t key = 0; // what the range was worked out from (the shown Parts' histories, sizes and places)
         float max = 1.0f;
@@ -3325,6 +3326,15 @@ private:
     void selectInsertSetItem(int index);           // wraps around
     bool insertSetActive() const { return insertType_ == "mesh" && insertMeshKey_ == "set" && !insertSet_.items.empty(); }
     void drawInsertSetPicker();
+    // Cutter presets (core/CutterPresets.h): insertType_ "cutter" places one by a click or drag on the model, insertMeshKey_
+    // "preset" (insertMeshValue_ its id) or "file" (a saved cutter's path). A click uses cutterSize_ / cutterDepth_ in scene
+    // units (0 = the scene's or the preset's own), a drag sizes it by its length.
+    float cutterSize_ = 0.0f, cutterDepth_ = 0.0f;
+    char cutterName_[64] = "";
+    std::vector<std::string> userCutters_; // the .obj files in the Library's Cutters folder, listed when the menu opens
+    std::string userCuttersFolder() const;
+    void listUserCutters();
+    void chooseCutter(const char* key, const std::string& value, const std::string& label);
     glm::vec3 insertAt_{0.0f}, insertNormal_{0.0f, 1.0f, 0.0f};
     float insertX_ = 0.0f, insertY_ = 0.0f, insertPx_ = 0.0f;
     // own: our ui.json (its layout becomes storedLayout_; it may have none), not a shared file.

@@ -15,7 +15,9 @@
 #include "app/Palettes.h"
 #include "app/Ui.h"
 #include <IconsLucide.h>
+#include "core/CutterPresets.h"
 #include "core/FigurePose.h"
+#include "core/Units.h"
 #include "core/Multires.h"
 #include "app/PrimitiveIcons.h"
 #include "core/PrimitiveKit.h"
@@ -1212,6 +1214,117 @@ void App::drawBooleanSection() {
     }
     if (fontSmall_) ImGui::PopFont();
     drawBooleanBlendSlider();
+    drawCutterSection();
+}
+
+std::string App::userCuttersFolder() const { return library_.user.empty() ? std::string() : library_.user + "/Cutters"; }
+
+// The .obj files of the Library's Cutters folder, by name (a few hundred at most).
+void App::listUserCutters() {
+    userCutters_.clear();
+    const std::string dir = userCuttersFolder();
+    if (dir.empty()) return;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(pathFromUtf8(dir), ec), end; !ec && it != end && userCutters_.size() < 300; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        std::string ext = pathToUtf8(it->path().extension());
+        for (char& ch : ext) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        const std::string name = pathToUtf8(it->path().filename());
+        if (ext == ".obj" && !name.empty() && name[0] != '.') userCutters_.push_back(pathToUtf8(it->path()));
+    }
+    std::sort(userCutters_.begin(), userCutters_.end());
+}
+
+// Arms Insert on the model with a cutter: a click or a drag on the surface places it (App::onMouseUp).
+void App::chooseCutter(const char* key, const std::string& value, const std::string& label) {
+    insertType_ = "cutter";
+    insertMeshKey_ = key;
+    insertMeshValue_ = value;
+    status_ = "Cutter " + label + ": click or drag on the model to place it (a drag sets its size). Esc or a brush stops.";
+}
+
+// Cutter presets (core/CutterPresets.h): a menu of ready-made cutters and your own, the size and depth they get on a
+// click, and Save as cutter. A row added after 0.15: in the Classic layout only with Preferences > Interface > Show newer
+// menu rows.
+void App::drawCutterSection() {
+    if (!newerMenuRows()) return;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const bool armed = insertType_ == "cutter";
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Cutter"));
+    ImGui::SameLine();
+    if (armed) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+    if (ImGui::Button(tr("Add cutter..."), ImVec2(-1, 0))) {
+        listUserCutters();
+        ImGui::OpenPopup("##cutter menu");
+    }
+    if (armed) ImGui::PopStyleColor();
+    ui::PinControl("Add cutter");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("Pick a cutter, then click or drag on the model: it is added as a Part set to Subtract, "
+                                   "standing on the surface"));
+    bool openSave = false;
+    if (ImGui::BeginPopup("##cutter menu")) {
+        for (const CutterPreset& p : cutterPresets()) {
+            const bool on = armed && insertMeshKey_ == "preset" && insertMeshValue_ == p.id;
+            if (ImGui::MenuItem(tr(p.label), nullptr, on)) chooseCutter("preset", p.id, tr(p.label));
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr(p.tip));
+        }
+        if (!userCutters_.empty()) {
+            ImGui::Separator();
+            ImGui::TextDisabled("%s", tr("Your cutters"));
+            for (const std::string& path : userCutters_) {
+                const std::string stem = pathToUtf8(pathFromUtf8(path).stem());
+                const bool on = armed && insertMeshKey_ == "file" && insertMeshValue_ == path;
+                if (ImGui::MenuItem((stem + "##usercutter" + path).c_str(), nullptr, on)) chooseCutter("file", path, stem);
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem(tr("Save active Part as cutter..."), nullptr, false, !userCuttersFolder().empty())) openSave = true;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Keep the active Part as a cutter in the Library's Cutters folder, to place again "
+                                       "at any size. Its middle goes on the surface point"));
+        ImGui::EndPopup();
+    }
+    if (openSave) ImGui::OpenPopup("##cutter save");
+    if (ImGui::BeginPopup("##cutter save")) {
+        ImGui::TextDisabled("%s", tr("Save as cutter"));
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+        ImGui::InputTextWithHint("##cutter_name", tr("Name"), cutterName_, sizeof cutterName_);
+        // A file name: no separators or characters a system refuses, no dots or spaces at the ends.
+        std::string file = cutterName_;
+        for (char& ch : file)
+            if (static_cast<unsigned char>(ch) < 32 || std::strchr("/\\:*?\"<>|", ch)) ch = '_';
+        while (!file.empty() && (file.back() == ' ' || file.back() == '.')) file.pop_back();
+        file.erase(0, file.find_first_not_of(" ."));
+        ImGui::BeginDisabled(file.empty());
+        if (ImGui::Button(tr("Save##cutter"), ImVec2(-1, 0))) {
+            runCommand("cutter_save", {{"path", userCuttersFolder() + "/" + file + ".obj"}});
+            cutterName_[0] = 0;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+
+    // What a click gives it: the width and the depth, in the Preferences' unit (0 = the scene's size, the cutter's depth).
+    const LengthUnit& unit = lengthUnit();
+    const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    const auto lengthDrag = [&](const char* id, float& scene, const char* label, const char* autoText, const char* tip) {
+        float v = scene * float(unit.perMetre);
+        const std::string fmt = scene > 0.0f ? std::string(label) + " %.3g " + unit.id : std::string(autoText);
+        const float speed = std::max(v * 0.02f, float(unit.perMetre) * 0.0005f);
+        ImGui::SetNextItemWidth(half);
+        if (ImGui::DragFloat(id, &v, speed, 0.0f, float(unit.perMetre) * 1000.0f, fmt.c_str(), ImGuiSliderFlags_AlwaysClamp))
+            scene = std::max(v, 0.0f) / float(unit.perMetre);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr(tip));
+    };
+    lengthDrag("##cutter_size", cutterSize_, tr("Cutter size"), tr("Cutter size: auto"),
+               "The cutter's width (a round one's diameter) for a click. Auto: 6% of the scene. A drag on the model sets it by "
+               "its length. Ctrl+click to type; 0 is auto");
+    ImGui::SameLine();
+    lengthDrag("##cutter_depth", cutterDepth_, tr("Cutter depth"), tr("Cutter depth: auto"),
+               "How far the cutter goes below the surface. Auto: the cutter's own depth. Ctrl+click to type; 0 is auto");
 }
 
 // The active Part's Boolean blend (core/BooleanBlend.h): a soft fillet where it meets the Parts above it. The slider sets
