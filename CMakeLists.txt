@@ -142,6 +142,7 @@ add_library(sculptforge_core STATIC
   src/core/BrushLibrary.cpp
   src/core/ScriptPath.cpp
   src/core/DataDir.cpp
+  src/core/SingleInstance.cpp
   src/core/Image.cpp
   src/core/ImageTo3D.cpp
   src/core/Splats.cpp
@@ -2214,6 +2215,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(touch_add_to_shelf_1440_200 sizes/touch_add_to_shelf --size 2880x1800)
     sculptforge_ui_test(touch_gestures_1440 sizes/touch_gestures --size 1440x900)
     sculptforge_ui_test(touch_gestures_1440_200 sizes/touch_gestures --size 2880x1800)
+    sculptforge_ui_test(touch_finger_nav_1440 sizes/touch_finger_nav --size 1440x900)
+    sculptforge_ui_test(touch_finger_nav_1440_200 sizes/touch_finger_nav --size 2880x1800)
     sculptforge_ui_test(my_panel_paths_1440 sizes/my_panel_paths --size 1440x900)
     sculptforge_ui_test(my_panel_paths_1440_200 sizes/my_panel_paths --size 2880x1800)
     # A crash leaves a note in the log file (#16). Needs no window.

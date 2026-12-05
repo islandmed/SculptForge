@@ -258,6 +258,7 @@ test_maya_*                 io
 test_max_*                  io
 test_project                io
 test_portable_data          io
+test_single_instance         io
 test_malformed_files        io
 test_stb_patch              io
 test_texture_io             io

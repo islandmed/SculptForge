@@ -443,6 +443,7 @@
 //                            menu to add it to My Panel or a shelf opens as it lifts). pen_hold is the same with the pen
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
 //   touch_tap_welcome_x      a tap on the welcome window's title-bar X
+//   finger_nav on|off|auto   Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen; resets that)
 //   android_back             Android's Back button (SDLK_AC_BACK) down and up
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
 //   expect_value touch_fingers (fingers down now), welcome_close_hidden_px / welcome_x_hidden_px (how far the welcome's
@@ -2610,6 +2611,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(app_.touchTapsRun_[name[11] - '0']);
     if (name == "touch_drag_size") return app_.uiPrefs_.touchDragSize ? 1.0 : 0.0;
     if (name == "touch_fingers") return double(app_.touch_.fingers());
+    if (name == "touch_finger_nav") return app_.touchFingersNavigate() ? 1.0 : 0.0;
     if (name == "tablet_palm_rejection") return app_.uiPrefs_.tablet.palmRejection ? 1.0 : 0.0;
     if (name == "palm_guard") return app_.palmGuard() ? 1.0 : 0.0;
     if (name == "controller_connected") return double(app_.pads_.size());
@@ -2803,7 +2805,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
-    PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
@@ -2874,6 +2876,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pixel_density", StepVerb::PixelDensity},
         {"logical_width", StepVerb::LogicalWidth},
         {"palm_guard", StepVerb::PalmGuard},
+        {"finger_nav", StepVerb::FingerNav},
         {"item_hook", StepVerb::ItemHook},
         {"item_notes", StepVerb::ItemNotes},
         {"classic_keys", StepVerb::ClassicKeys},
@@ -4662,6 +4665,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.uiPrefs_.tablet.palmRejection = on;
             app_.palm_.afterPen = hold;
             app_.palm_.silent = silent;
+        });
+        break;
+    }
+    case StepVerb::FingerNav: { // finger_nav on|off|auto: Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen)
+        if (!need(1)) return false;
+        run([this, v = w[1] == "on" ? 1 : w[1] == "off" ? 0 : -1] {
+            app_.uiPrefs_.touchFingerNav = v;
+            if (v < 0) app_.uiPrefs_.penEverSeen = app_.penSeen_ = false;
         });
         break;
     }
@@ -6790,7 +6801,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
-                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
+                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

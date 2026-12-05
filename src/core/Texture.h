@@ -87,6 +87,10 @@ struct PaintTexture {
     // Material channels (core/TextureChannels.h): Roughness, Metallic, Normal, Height, AO, Emissive, Opacity.
     ChannelPlanes channels;
     float heightNormalStrength = 4.0f; // how steep the Height channel's normal is (heightNormalAt)
+    // The Part's vertex colours multiply the texture's colour where both are shown (and in glTF). A texture baked from
+    // the vertex paint (texture_from_vertexpaint) then darkens twice: with this on, the vertex colours are left out
+    // wherever the Part has a texture. Off = as it always was. Saved in the project.
+    bool ignoreVertexColor = false;
     // Solo channel view (syncChannelView): what the renderer uploads instead of `pixels` while viewChannel is
     // not BaseColor. A cache: not saved or undone.
     std::vector<uint8_t> viewPixels;

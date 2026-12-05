@@ -3,6 +3,7 @@
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 snapshot
+finger_nav off
 palm_guard on 1 2
 key f
 zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)

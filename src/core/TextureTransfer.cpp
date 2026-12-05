@@ -254,6 +254,7 @@ std::shared_ptr<PaintTexture> blankLike(const PaintTexture& like, bool withLayer
         t->activeLayer = like.activeLayer;
     }
     t->heightNormalStrength = like.heightNormalStrength;
+    t->ignoreVertexColor = like.ignoreVertexColor;
     for (int ch = 1; ch < kChannelCount; ++ch)
         if (channelEnabled(like, Channel(ch))) setChannelEnabled(*t, Channel(ch), true);
     return t;
