@@ -7267,6 +7267,8 @@ constexpr Entry kSpanish[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Carga lo que envía 3ds Max en cuanto llega: SculptForge comprueba el manifiesto de la carpeta de intercambio cada 250 ms (solo su fecha de modificación y tamaño). Se activa al elegir la carpeta; desactivado: usa Obtener de 3ds Max."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La simetría aún no se aplica en el modo Polígono (operaciones y movimientos con el gizmo)"},
+    {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
+     "\"Solo caras frontales\" mantiene fija parte de esta superficie. Desactívalo para tirar de ella por completo."},
 };
 
 } // namespace

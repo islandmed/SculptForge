@@ -91,6 +91,7 @@
 #include <imgui.h>
 
 #include <array>
+#include <bitset>
 #include <chrono>
 #include <atomic>
 #include <cstdint>
@@ -3656,6 +3657,7 @@ private:
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
     uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
+    std::bitset<64> frontHeldHinted_; // brushes that told this session that Front faces only is holding their grab still (press)
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the
     // brush left and brings back the picked brush's own Size, Intensity, Falloff, Colour intensity, stroke and

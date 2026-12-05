@@ -7129,6 +7129,8 @@ constexpr Entry kKorean[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "3ds Max가 보낸 항목을 도착하자마자 불러옵니다. SculptForge는 250 ms마다 교환 폴더의 매니페스트(수정 시간과 크기만)를 확인합니다. 폴더를 선택하면 켜지며, 꺼져 있으면 '3ds Max에서 가져오기'를 사용하세요."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "대칭은 아직 폴리곤 모드에서 적용되지 않습니다(작업 및 기즈모 이동)"},
+    {"Front faces only is holding part of this surface still. Turn it off to pull it fully.",
+     "\"전면 페이스만\" 옵션이 이 표면의 일부를 고정하고 있습니다. 완전히 당기려면 끄세요."},
 };
 
 } // namespace
