@@ -115,6 +115,7 @@ add_library(sculptforge_core STATIC
   src/core/ExtractMirror.cpp
   src/core/Solidify.cpp
   src/core/PrimitiveKit.cpp
+  src/core/CutterPresets.cpp
   src/core/PrimitivePack.cpp
   src/core/MeshTransform.cpp
   src/core/FigurePose.cpp
@@ -1794,6 +1795,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Boolean blend slider and the rounded seam it previews and makes (tests/ui/boolean_blend.sfui), at the review sizes.
     sculptforge_ui_test(boolean_blend_1440 boolean_blend --size 1440x900)
     sculptforge_ui_test(boolean_blend_2880 boolean_blend --size 2880x1800)
+    # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
+    sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
+    sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)
     # Preferences > Navigation: hold keys, drag gestures, pen buttons, warnings (tests/ui/nav_bindings.sfui), at the review sizes.
     sculptforge_ui_test(nav_bindings_1440 nav_bindings --size 1440x900)
     sculptforge_ui_test(nav_bindings_2880 nav_bindings --size 2880x1800)

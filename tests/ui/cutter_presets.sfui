@@ -1,0 +1,49 @@
+# Cutter presets (core/CutterPresets.h): Parts > Boolean row > Add cutter... arms Insert on the model with a preset; a drag on
+# the surface adds it as a Subtract Part standing there (the Part cut stays active, so a second cutter lands on it), the
+# Boolean preview shows the cut, Make Boolean Mesh makes it a closed mesh, Esc stops. Sizes: ui_cutter_presets_1440 / _2880.
+run new_cube
+camera 15 55
+wait 0.3
+click "Parts/Add cutter..."
+shot menu
+click "Cylinder bore"
+expect_value insert_mode == 1
+expect_status "click or drag on the model"
+# (a short drag: the width is the drag's length; the cube's three-quarter view shows its top and a side)
+view_drag 0.34 0.42 0.36 0.42
+wait 0.3
+expect_value parts == 2
+expect_value boolean_parts == 2
+expect_value active_part == 0
+expect_text "Cylinder bore"
+wait_value boolean_preview > 0 30
+expect_text "Exact"
+hover_window 0.5 0.97
+shot bore
+# A second cutter of another kind on the same model, still armed after the first.
+expect_value insert_mode == 1
+click "Parts/Add cutter..."
+click "Rounded slot"
+view_drag 0.40 0.52 0.43 0.50
+wait 0.3
+expect_value parts == 3
+expect_value boolean_parts == 3
+wait_value boolean_preview > 0 30
+hover_window 0.5 0.97
+shot slot
+# Ctrl+Z takes the last cutter away (the model stays active), redo puts it back.
+key ctrl+z
+expect_value parts == 2
+expect_value active_part == 0
+key ctrl+shift+z
+expect_value parts == 3
+# Make Boolean Mesh: one closed Part with both cuts.
+click "Make Boolean Mesh"
+wait_value parts == 4 60
+expect_value open_edges == 0
+shot made
+key ctrl+z
+expect_value parts == 3
+# Esc stops placing.
+key escape
+expect_value insert_mode == 0

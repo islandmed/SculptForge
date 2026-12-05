@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/Units.h"
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
 #include "core/DriverEnv.h"
@@ -3009,20 +3010,35 @@ void App::onMouseUp() {
         const float px = std::max(insertPx_, 12.0f * uiScale_);
         const float dist = glm::length(partCamera().position() - insertAt_);
         const float worldPerPx = 2.0f * dist * std::tan(partCamera().fovY * 0.5f) / std::max(canvasRect().h, 1.0f);
-        Args args{{"x", double(insertAt_.x)}, {"y", double(insertAt_.y)},
-                  {"z", double(insertAt_.z)}, {"nx", double(insertNormal_.x)},
-                  {"ny", double(insertNormal_.y)}, {"nz", double(insertNormal_.z)},
-                  {"size", double(2.0f * px * worldPerPx)},
-                  // the drag's direction on screen turns it about the normal
-                  {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
-        args = withSymmetryArgs(std::move(args));
-        if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
-            args[insertMeshKey_] = insertMeshValue_;
-            if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
-            runCommand("insert_mesh", args);
+        if (insertType_ == "cutter") { // a cutter preset or a saved cutter (cutter_preset): the drag sets its width
+            Args cutter{{"x", double(insertAt_.x)}, {"y", double(insertAt_.y)}, {"z", double(insertAt_.z)},
+                        {"nx", double(insertNormal_.x)}, {"ny", double(insertNormal_.y)}, {"nz", double(insertNormal_.z)},
+                        {"keep_active", true}, {"unit", std::string(lengthUnit().id)}};
+            cutter[insertMeshKey_ == "file" ? "file" : "preset"] = insertMeshValue_;
+            if (insertPx_ > 4.0f) {
+                cutter["size"] = double(2.0f * px * worldPerPx);
+                cutter["twist"] = double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_)));
+            } else if (cutterSize_ > 0.0f) {
+                cutter["size"] = double(cutterSize_);
+            }
+            if (cutterDepth_ > 0.0f) cutter["depth"] = double(cutterDepth_);
+            runCommand("cutter_preset", cutter);
         } else {
-            args["type"] = insertType_;
-            runCommand("insert_primitive", args);
+            Args args{{"x", double(insertAt_.x)}, {"y", double(insertAt_.y)},
+                      {"z", double(insertAt_.z)}, {"nx", double(insertNormal_.x)},
+                      {"ny", double(insertNormal_.y)}, {"nz", double(insertNormal_.z)},
+                      {"size", double(2.0f * px * worldPerPx)},
+                      // the drag's direction on screen turns it about the normal
+                      {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
+            args = withSymmetryArgs(std::move(args));
+            if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
+                args[insertMeshKey_] = insertMeshValue_;
+                if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
+                runCommand("insert_mesh", args);
+            } else {
+                args["type"] = insertType_;
+                runCommand("insert_primitive", args);
+            }
         }
     }
     if (drag_ == Drag::Stroke && !maskClickPending_) steadyCatchUp(); // Steady Stroke: on to the pointer (Precision.cpp)
