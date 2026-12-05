@@ -2194,6 +2194,25 @@ private:
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
+    // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
+    // hairline on screen), where it would cover the stroke; while it is active its dots and line still show.
+    bool curveHideAfterApply_ = true;
+    bool curveFollowEdits_ = true; // Stroke follows curve: a point let go makes the stroke again (below)
+    std::vector<uint32_t> curveStrokeOn_; // curves (ids) whose last stroke is still on the surface (updateCurveHidden)
+    uint64_t curveStrokeKey_ = ~0ull;    // ... worked out for this sum of the histories' revisions
+    void updateCurveHidden();             // once a frame, outside a threaded stroke
+    bool curveHiddenInView(int part) const;
+    // A curve's point let go (a drag, the gizmo): its stroke is made again along the new line a moment later, one undo
+    // step with the point move (curve_reapply join). A press before then makes it at once, so each release is one step.
+    struct CurveReapply {
+        uint32_t curve = 0; // the Curve Part (id; 0 = none waiting)
+        uint64_t step = 0;  // the point move's undo step (seq): undone or changed again since, nothing is made
+        double due = 0.0;   // SDL_GetTicksNS seconds
+    } curveReapply_;
+    static constexpr double kCurveReapplyDelay = 0.12;
+    void curveReapplySoon();   // after a point move's undo step was pushed (the curve Part active)
+    void pollCurveReapply();   // once a frame
+    void flushCurveReapply();  // now (a press, a release)
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;

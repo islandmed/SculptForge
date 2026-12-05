@@ -761,6 +761,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollSplatTrain();
         pollRenderBridge();
         pollSculptable();
+        pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         tickKeySequence(dt);
         updateCameraAspect();
         updateSpaceMouse(dt);
@@ -1022,6 +1023,7 @@ int App::runRecording() {
         pollSplatTrain();
         pollRenderBridge();
         pollSculptable();
+        pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         updateCameraAspect();
 
         Demo::beginFrame();
@@ -1595,6 +1597,7 @@ int App::run() {
             pollSplatTrain();
             pollRenderBridge();
             pollSculptable();
+            pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         }
         tickProject(dt); // the title and autosave, asleep or not
         const double t = seconds();
@@ -2538,6 +2541,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             rightClick_.pending = false;
             return;
         }
+        flushCurveReapply(); // a curve's stroke waiting to follow its moved point: made now, before this press (PanelTube.cpp)
         if (forgesphereMouseDown(x, y, mod)) return; // a Forge Sphere Part takes clicks on it (PanelForge Spheres.cpp)
         if (tubeMouseDown(x, y, mod)) return;        // Draw Tube, a Tube Part's points (PanelTube.cpp)
         if (referenceMouseDown(x, y, nav)) return; // Adjust Reference: move, scale it (ReferenceImages.cpp)
@@ -4207,6 +4211,7 @@ void App::syncScene() {
     Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     updateNoisePreview();
     Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
+    updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4230,6 +4235,7 @@ void App::syncScene() {
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
+        if (curveHiddenInView(i)) scene.back().visible = false; // (Hide curve after apply, up close: PanelTube.cpp)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.

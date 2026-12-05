@@ -133,16 +133,26 @@ selected Part is a mesh and the scene has a Curve or Tube Part.
 The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
 symmetry does that by itself).
 
-**Change the line, the stroke follows.** Move, add or delete the curve's points, then select the model and press
-**Apply ... again**: the last stroke from that curve is put back and the new line is stroked, as one undo step
-(<kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old stroke back). This works for every brush, and as often as you like. It
-only happens while the surface is still exactly as that stroke left it: once you sculpt over it, remesh, or use
-dynamic topology, sculpt layers or a micro level there, the earlier stroke stays and the new one is added on top
-(the status line says so). The link is kept until SculptForge closes; it isn't saved in the project.
+**Change the line, the stroke follows.** With **Stroke follows curve** on (it is, to begin with), select the curve,
+drag one of its dots (or move several with the Transform gizmo) and let go: a moment later the last stroke from that
+curve is put back and made again along the new line, with the same brush and settings, on the Part it was made on.
+The move and the new stroke are one undo step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back the dot and the old stroke
+together, and the stroke still follows when you move a dot after that. Pressing **Apply ... again** with the model
+selected does the same after any change to the curve (points added or deleted, a new **Width**). This works for every
+brush, and as often as you like. It only happens while the surface is still exactly as that stroke left it: once you
+sculpt over it, remesh, or use dynamic topology, sculpt layers or a micro level there, the earlier stroke stays (the
+status line says so; **Apply** then adds the new one on top). The link is kept until SculptForge closes; it isn't saved
+in the project. Turn **Stroke follows curve** off to move a curve without touching its stroke.
+
+**See the stroke, not the curve.** With **Hide curve after apply** on (to begin with), a curve whose stroke is still
+on the surface isn't drawn up close, where its tube would sit on the stroke and hide it; zoomed far out, where it is a
+hairline, it shows again to say where the stroke runs. Selected, its dots and line still show, so you can keep moving
+it. Turn it off to see the curve all the time, or hide it yourself with its eye in **Parts**.
 
 From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` (`follow_thickness=true`,
 `invert=true`, `radius=` for a fixed size in scene units, `reapply=false` to add a stroke without putting the last
-one back).
+one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
+again along the new line, as one undo step with the move.
 
 ## Curves: draw first, tube later
 
@@ -277,6 +287,7 @@ tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
 tube_fit tolerance=0.5
 curve_stroke curve="Curve" brush=Crease width=1.5
+curve_reapply curve="Curve" join=true
 edge_select op=loop edge=120
 curve_from_edges radius=0.02
 ```
