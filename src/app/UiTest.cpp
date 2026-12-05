@@ -1899,6 +1899,7 @@ double Demo::query(const std::string& name, bool& known) const {
         const Mesh* r = app_.booleanPreviewMesh();
         return r ? double(r->triangleCount()) : 0.0;
     }
+    if (name == "boolean_preview_voxel") return app_.boolPreview_ && app_.boolPreview_->shown.mesh && app_.boolPreview_->shown.voxel ? 1.0 : 0.0; // the shown result is a voxel one
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
     if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
         return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;

@@ -2056,3 +2056,52 @@ TEST(tube_cut_two_tubes_that_cross_cut_exactly) {
     std::printf("two crossing tubes: voxel %d (%s), %zu triangles\n", int(info.voxel), info.exactError.c_str(), cross.triangleCount());
     CHECK(!info.voxel && watertight(cross));
 }
+
+TEST(tube_cut_make_boolean_mesh_after_edits_equals_the_preview) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(100, 2.0f);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-0.5,0.9,0.8 -0.2,0.98,0.5 0.2,0.98,0.5 0.5,0.9,0.8")}, {"radius", 0.08}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    for (const char* step : {"point", "radius", "square"}) {
+        if (std::string(step) == "point") CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("-0.2,0.9,0.5")}}).ok);
+        if (std::string(step) == "radius") CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"radius", 0.14}}).ok);
+        if (std::string(step) == "square") CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("square")}}).ok);
+        BooleanSceneOptions p; // the preview's
+        p.weld = true;
+        p.cleanTouching = false;
+        p.voxelResolution = 128;
+        BooleanSceneOptions m; // Make Boolean Mesh's
+        Mesh a, b;
+        std::string error;
+        BooleanInfo ia, ib;
+        CHECK(combineOperands(booleanOperands(doc, true), p, a, error, &ia));
+        CHECK(combineOperands(booleanOperands(doc, false), m, b, error, &ib));
+        std::printf("%s: preview %zu tris (voxel %d), make %zu tris (voxel %d), volumes %.4f %.4f, base %.4f\n", step, a.triangleCount(), int(ia.voxel),
+                    b.triangleCount(), int(ib.voxel), meshVolume(a), meshVolume(b), meshVolume(doc.partMesh(0)));
+        CHECK(std::abs(meshVolume(a) / meshVolume(b) - 1.0) < 1e-3);
+    }
+}
+
+TEST(tube_cut_a_tube_that_runs_through_itself_still_cuts_the_base_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(5, 1.0f);
+    // A path that doubles back sharply (a dragged point close to its neighbours): the swept tube folds over itself at the bend.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.98,0.1 -0.1,1,0 0.0,1.0,0.05 0.1,1,0 0.3,0.98,0.1")}, {"radius", 0.14},
+                                        {"symmetry", std::string("none")}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh result;
+    std::string error;
+    BooleanSceneOptions o;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, true), o, result, error, &info));
+    const size_t base = doc.partMesh(0).triangleCount();
+    std::printf("folded tube: voxel %d (%s), %zu triangles (base %zu)\n", int(info.voxel), info.exactError.c_str(), result.triangleCount(), base);
+    CHECK(!info.voxel);                                         // the base keeps its triangles away from the cut
+    CHECK(result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 3 / 2);
+    CHECK(watertight(result));
+    CHECK(meshVolume(result) < meshVolume(doc.partMesh(0)) - 1e-3);
+}

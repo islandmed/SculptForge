@@ -288,6 +288,12 @@ std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
         const Mesh& own = doc.partMesh(i);
         const bool mirrored = own.tube.mirrorX && !own.tube.curve && own.hasFaceGroups();
         BooleanOperand o = operandOf(doc, i, doc.parts[size_t(i)].boolean, light && !mirrored);
+        if (!own.tube.empty() && !own.tube.curve) {
+            float rmin = 1e30f;
+            for (const TubePoint& p : own.tube.points) rmin = std::min(rmin, p.radius);
+            const glm::mat3 lin(doc.parts[size_t(i)].transform);
+            o.tubeFeature = rmin * std::cbrt(std::max(std::abs(glm::determinant(lin)), 1e-12f));
+        }
         uint32_t top = 0;
         if (mirrored)
             for (uint32_t t = 0; t < o.mesh.triangleCount(); ++t) top = std::max(top, o.mesh.facegroupAt(t));
@@ -307,6 +313,27 @@ std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
     }
     return out;
 }
+
+namespace {
+
+// A tube's sweep runs through itself where its path bends more sharply than its radius allows (a point dragged close to its
+// neighbours): the exact Boolean can't tell its inside, and the voxel path would remesh the whole base. The tube alone is made
+// a clean solid instead (voxels about a quarter of its thinnest radius), and the cut stays exact on the base.
+bool solidifyTube(Mesh& m, float feature) {
+    const AABB box = m.bounds();
+    const glm::vec3 e = box.extent();
+    const float longest = std::max({e.x, e.y, e.z});
+    if (!(feature > 0.0f) || !(longest > 0.0f)) return false;
+    const int res = std::clamp(int(std::ceil(longest / (0.25f * feature))), 48, 224);
+    Mesh solid;
+    std::string why;
+    if (!booleanVoxel(m, m, BooleanOp::Intersect, res, solid, why)) return false;
+    solid.facegroups.assign(solid.triangleCount(), m.facegroupAt(0));
+    m = std::move(solid);
+    return true;
+}
+
+} // namespace
 
 bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOptions& options, Mesh& out,
                      std::string& error, BooleanInfo* info) {
@@ -367,6 +394,29 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
             }
             current = std::move(result);
             continue;
+        }
+        bool hasTube = false;
+        for (size_t k : step.members) hasTube = hasTube || operands[k].tubeFeature > 0.0f;
+        if (hasTube && options.voxelFallback) { // (exact first: a tube that runs through itself is made solid and tried again)
+            BooleanSceneOptions exactOnly = o;
+            exactOnly.voxelFallback = false;
+            if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, exactOnly, &last) && !last.cancelled &&
+                why.find("leave") == std::string::npos) {
+                bool any = false;
+                for (size_t k : step.members) {
+                    if (!(operands[k].tubeFeature > 0.0f)) continue;
+                    if (step.members.size() == 1) operands[k].mesh = cutter; // (stepCutter moved it out)
+                    if (solidifyTube(operands[k].mesh, operands[k].tubeFeature)) any = true;
+                    operands[k].tubeFeature = 0.0f;
+                }
+                if (any) {
+                    --i;
+                    continue;
+                }
+            } else if (!last.cancelled && !result.triangles.empty()) {
+                current = std::move(result);
+                continue;
+            }
         }
         if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, o, &last)) {
             error = last.cancelled ? why : why + " (at " + at + ")";

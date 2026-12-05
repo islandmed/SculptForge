@@ -15,6 +15,7 @@ click "Tube/Cut with tube"
 expect_status "cuts"
 expect_value boolean_parts == 2
 wait_value boolean_preview > 0 30
+expect_value boolean_preview_voxel == 0
 shot cut
 remember boolean_preview_runs runs
 hold ctrl                                      # (Ctrl+drag a dot: thicker there, so the groove widens)
@@ -23,6 +24,7 @@ hold none
 wait_value boolean_preview_runs > $runs 30
 wait 0.6
 expect_value boolean_preview > 0
+expect_value boolean_preview_voxel == 0         # (exact, even where a thick tube folds over itself)
 shot cut-moved
 click "Tube/Cut with tube"                     # again: stops cutting (the base alone is no Boolean)
 expect_value boolean_parts == 1
