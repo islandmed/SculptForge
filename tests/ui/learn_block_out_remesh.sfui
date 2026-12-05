@@ -1,0 +1,56 @@
+# Learn lesson 2 (docs/guide/learn-2-block-out-remesh.md): pull big forms with Move, see the stretched triangles with Wire,
+# even them with Voxel Remesh, then try Dynamic. The guide's pictures come from this run:
+#   build/sculptforge --ui-test tests/ui/learn_block_out_remesh.sfui --ui-out build/learn-2
+#   python3 tools/guide/make_images.py --learn 2 build/learn-2
+# and ctest runs it (ui_learn_block_out_remesh) so the lesson keeps working.
+expect_value look == 1
+expect_value shell_layout == 1
+
+key ctrl+n
+wait 0.2
+camera 0 0
+key f
+wait 0.2
+
+# 1. Block out: Move (4), Size 90, pull a snout forward-down and two horns up (X symmetry mirrors the second).
+key 4
+hover_window 0.5 0.5
+key s
+key 9
+key 0
+key enter
+expect_value draw_size == 90
+stroke 0.32 0.28 0.22 -0.12 1.2
+wait 0.3
+stroke 0.50 0.70 0.50 1.12 1.2
+hover_window 0.97 0.5
+wait 0.6
+shot 01-pulled
+
+# 2. Wire (Shift+F) shows the triangles: the pulled parts are stretched.
+key shift+f
+wait 0.4
+shot 02-wire
+
+# 3. Voxel Remesh: Tool > Remesh, Resolution 128, Voxel Remesh.
+run remesh resolution=128
+wait_idle 60
+wait 0.4
+shot 03-remeshed
+
+# 4. Dynamic (top shelf) and Tendril: a new horn from the head; the wire shows triangles appearing under the brush.
+run dyntopo enabled=true detail=50
+click "Tendril##brush.tendril"
+key s
+key 9
+key 0
+key enter
+stroke 0.62 0.30 0.78 0.12 1.2
+hover_window 0.97 0.5
+wait 0.8
+shot 04-dynamic
+
+# 5. Wire off: the shaded result.
+key shift+f
+wait 0.3
+shot 05-shaded
