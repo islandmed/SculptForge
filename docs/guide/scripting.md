@@ -300,6 +300,14 @@ window writes it out for you. Where `sculptforge-cli` is on your system: [Where 
   deleting library files, running a macro or script, and anything that uses the network (Generate 3D, AI Brush, the
   brush gallery). Deny and it is told not to retry. Installing or switching packs and the AI switch itself are
   never offered.
+- **Allow for this session**: for sculpt and edit steps only (today: starting a new scene over unsaved changes), the
+  dialog also offers this, so that kind of step stops asking until the AI tool disconnects. The badge lists what you
+  allowed, each with **Revoke**. Exports, deleting, files outside the project, overwrites, saving over the project,
+  scripts, plugins and the network always ask. Nothing is saved: it ends when the AI tool disconnects or you quit.
+- **Reconnect**: if the link drops while both sides keep running, the same AI tool comes back on its next step
+  within 10 minutes, without the dialog (the status line says **AI tool reconnected**, and the audit log notes it).
+  It gets one try. **Disconnect**, turning the switch off, a new approval or quitting SculptForge ends that, and a
+  restarted AI tool always asks for approval again.
 - It sees the viewport; what it sees goes to that tool's AI service. `viewport_image` returns the viewport as you
   see it, `view_turntable` the model from 4 to 8 sides in one picture, `view_set` turns and frames your camera, and
   `stroke_screen` draws a brush stroke in screen space. With `blockout` (a Forge Sphere armature in one call),
