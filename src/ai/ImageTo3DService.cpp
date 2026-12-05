@@ -482,7 +482,8 @@ std::string base64Encode(const uint8_t* data, size_t size) {
     return out;
 }
 
-bool prepareImagePng(const std::string& imagePath, std::string& png, std::string& error, bool cutPlainBackground) {
+bool prepareImagePng(const std::string& imagePath, std::string& png, std::string& error, bool cutPlainBackground,
+                     bool keepAspect, int maxSide) {
     Image img;
     if (!Image::load(imagePath, img, error)) return false;
     if (img.width < 16 || img.height < 16) {
@@ -497,7 +498,7 @@ bool prepareImagePng(const std::string& imagePath, std::string& png, std::string
         Image cutout = img.withoutPlainBackground(&cut);
         if (cut) img = std::move(cutout);
     }
-    Image framed = img.framedSubject(0.08f).downscaled(1024);
+    Image framed = img.framedSubject(0.08f, !keepAspect).downscaled(std::clamp(maxSide, 256, 2048));
     std::vector<uint8_t> bytes;
     if (!framed.encodePng(bytes)) {
         error = "Could not encode the image";

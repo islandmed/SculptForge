@@ -91,6 +91,7 @@
 #include <imgui.h>
 
 #include <array>
+#include <bitset>
 #include <chrono>
 #include <atomic>
 #include <cstdint>
@@ -2189,6 +2190,10 @@ private:
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
     RepeatSpec tubeRepeatSpec_;     // ... how far apart the copies are, how far each is turned, sized, twisted, leaned to the surface
+    uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
+    float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
+    bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
+    void drawCurveBrushControls(float full);
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;
@@ -2577,6 +2582,7 @@ private:
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)
+    void drawCutterSection();            // the cutter presets under the Boolean row (PanelParts.cpp, core/CutterPresets.h)
     struct {
         uint64_t key = 0; // what the range was worked out from (the shown Parts' histories, sizes and places)
         float max = 1.0f;
@@ -3320,6 +3326,15 @@ private:
     void selectInsertSetItem(int index);           // wraps around
     bool insertSetActive() const { return insertType_ == "mesh" && insertMeshKey_ == "set" && !insertSet_.items.empty(); }
     void drawInsertSetPicker();
+    // Cutter presets (core/CutterPresets.h): insertType_ "cutter" places one by a click or drag on the model, insertMeshKey_
+    // "preset" (insertMeshValue_ its id) or "file" (a saved cutter's path). A click uses cutterSize_ / cutterDepth_ in scene
+    // units (0 = the scene's or the preset's own), a drag sizes it by its length.
+    float cutterSize_ = 0.0f, cutterDepth_ = 0.0f;
+    char cutterName_[64] = "";
+    std::vector<std::string> userCutters_; // the .obj files in the Library's Cutters folder, listed when the menu opens
+    std::string userCuttersFolder() const;
+    void listUserCutters();
+    void chooseCutter(const char* key, const std::string& value, const std::string& label);
     glm::vec3 insertAt_{0.0f}, insertNormal_{0.0f, 1.0f, 0.0f};
     float insertX_ = 0.0f, insertY_ = 0.0f, insertPx_ = 0.0f;
     // own: our ui.json (its layout becomes storedLayout_; it may have none), not a shared file.
@@ -3656,6 +3671,7 @@ private:
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
     uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
+    std::bitset<64> frontHeldHinted_; // brushes that told this session that Front faces only is holding their grab still (press)
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the
     // brush left and brings back the picked brush's own Size, Intensity, Falloff, Colour intensity, stroke and

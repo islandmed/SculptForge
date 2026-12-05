@@ -318,7 +318,7 @@ async def main():
         print((await Runner.run(agent, &quot;Make a sphere, remesh it at 128 and export ball.glb&quot;)).final_output)
 
 asyncio.run(main())</code></pre><button class="copy" type="button" aria-label="Copy">Copy</button></div>
-<p>For plain function calling with any model API, <code>sculptforge-cli --schema</code> prints every tool as JSON (<code>name</code>, <code>description</code>, <code>input_schema</code>: the Claude API takes it as it is). APIs limit how many tools one request may carry, so pick the ones the job needs. This helper turns them into function definitions and runs each call in one SculptForge session (through <code>--mcp</code>, so the scene is kept between calls):</p>
+<p>For plain function calling with any model API, <code>sculptforge-cli --schema</code> prints every tool as JSON (<code>name</code>, <code>description</code>, <code>input_schema</code>: the Claude API takes it as it is), the same tools as the MCP server lists. APIs limit how many tools one request may carry, so pick the ones the job needs. This helper turns them into function definitions and runs each call in one SculptForge session (through <code>--mcp</code>, so the scene is kept between calls):</p>
 <div class="code-block"><pre class="code"><code class="language-python"># sf_tools.py
 import json, subprocess
 CLI = &quot;/path/to/sculptforge-cli&quot;

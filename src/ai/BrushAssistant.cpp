@@ -11,6 +11,7 @@
 #include "core/ManagedPolicy.h"
 #include "core/BrushLibrary.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -169,6 +170,7 @@ Json AiSettings::toJson() const {
     j.set("hyper3dTier", hyper3dTier);
     j.set("tripoModel", tripoModel);
     j.set("comfyUrl", comfyUrl);
+    j.set("comfyMaxImageSide", comfyMaxImageSide);
     j.set("comfyImageWorkflow", comfyImageWorkflow);
     j.set("comfyTextWorkflow", comfyTextWorkflow);
     j.set("enabled", enabled);
@@ -215,6 +217,7 @@ AiSettings AiSettings::fromJson(const Json& j) {
     text("hyper3dTier", s.hyper3dTier); // (never a key: the keychain only)
     text("tripoModel", s.tripoModel);
     text("comfyUrl", s.comfyUrl);
+    s.comfyMaxImageSide = std::clamp(int(j["comfyMaxImageSide"].asNumber(1024)), 1024, 2048);
     s.comfyImageWorkflow = j["comfyImageWorkflow"].asString();
     s.comfyTextWorkflow = j["comfyTextWorkflow"].asString();
     s.enabled = j["enabled"].asBool(true);

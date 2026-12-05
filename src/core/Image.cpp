@@ -146,7 +146,7 @@ Image Image::downscaled(int maxSide) const {
     return out;
 }
 
-Image Image::framedSubject(float margin) const {
+Image Image::framedSubject(float margin, bool square) const {
     if (!hasTransparency()) return *this;
     int x0 = width, y0 = height, x1 = -1, y1 = -1;
     for (int y = 0; y < height; ++y)
@@ -159,14 +159,18 @@ Image Image::framedSubject(float margin) const {
             }
     if (x1 < 0) return *this;
     const int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    // Square: the longer side plus the margin on both sides. Otherwise the subject's own proportions: the same margin
+    // in pixels on all four sides, so nothing is stretched or cropped.
     const int side = int(float(std::max(w, h)) * (1.0f + 2.0f * margin)) + 1;
+    const int pad = (side - std::max(w, h)) / 2;
     Image out;
-    out.width = out.height = side;
-    out.rgba.assign(size_t(side) * size_t(side) * 4, 0);
-    const int ox = (side - w) / 2, oy = (side - h) / 2;
+    out.width = square ? side : w + 2 * pad;
+    out.height = square ? side : h + 2 * pad;
+    out.rgba.assign(size_t(out.width) * size_t(out.height) * 4, 0);
+    const int ox = (out.width - w) / 2, oy = (out.height - h) / 2;
     for (int y = 0; y < h; ++y)
         std::copy_n(&rgba[(size_t(y0 + y) * size_t(width) + size_t(x0)) * 4], size_t(w) * 4,
-                    &out.rgba[(size_t(oy + y) * size_t(side) + size_t(ox)) * 4]);
+                    &out.rgba[(size_t(oy + y) * size_t(out.width) + size_t(ox)) * 4]);
     return out;
 }
 

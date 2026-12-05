@@ -179,6 +179,29 @@ std::string findFfmpeg(const SplatTrainSettings& settings) {
     return findFfmpegExe(); // (PATH, then Homebrew's, winget's ... folders: a desktop-launched app's PATH misses them)
 }
 
+std::string ffmpegInstallCommand(const std::string& osRelease) {
+#if defined(_WIN32)
+    (void)osRelease;
+    return "winget install Gyan.FFmpeg";
+#elif defined(__APPLE__)
+    (void)osRelease;
+    return "brew install ffmpeg";
+#else
+    std::string text = osRelease;
+    if (text.empty()) readFile("/etc/os-release", text);
+    std::string ids; // the ID= and ID_LIKE= lines
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);)
+        if (line.rfind("ID=", 0) == 0 || line.rfind("ID_LIKE=", 0) == 0) ids += " " + line.substr(line.find('=') + 1);
+    auto has = [&](const char* id) { return ids.find(id) != std::string::npos; };
+    if (has("arch") || has("manjaro") || has("endeavouros")) return "sudo pacman -S ffmpeg";
+    if (has("fedora") || has("rhel") || has("centos")) return "sudo dnf install ffmpeg";
+    if (has("suse")) return "sudo zypper install ffmpeg";
+    if (has("alpine")) return "sudo apk add ffmpeg";
+    return "sudo apt install ffmpeg";
+#endif
+}
+
 bool downloadTool(const ToolDownload& tool, std::string& exePath, std::string& error, std::atomic<float>* progress,
                   std::atomic<bool>* cancel) {
     const fs::path dir = u8path(splatToolsDir()) / tool.folder;
@@ -318,7 +341,8 @@ bool SplatTrainJob::start(const TrainRequest& request, std::string& error) {
         error = "Brush (the splat trainer) is not installed";
         s.missingTrainer = true;
     } else if ((kind == SourceKind::Video || kind == SourceKind::VideoFolder) && request.ffmpeg.empty()) {
-        error = "ffmpeg is needed to read frames from a video: install it, or train from a folder of photos";
+        error = "ffmpeg is needed to read frames from a video. Install it (" + ffmpegInstallCommand() +
+                ") and try again, or train from a folder of photos";
         s.missingFfmpeg = true;
     } else if (!posed && request.colmap.empty()) {
         error = "COLMAP is needed to find the camera positions of the photos";

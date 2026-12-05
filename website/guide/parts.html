@@ -183,13 +183,32 @@ Give each Part that takes part a <strong>Boolean</strong>: click the mark after 
 The shown Parts with a Boolean combine <strong>in list order</strong>. The first one is the base; each one below it is added to, subtracted from or intersected with what the ones above it made. Move a Part up or down to change the order.
 </li>
 <li>
-While <strong>Preview</strong> is on (in the <strong>Boolean</strong> row under the list), the view shows the result in place of those Parts. Sculpt or move a Part and the result follows: as you go on lighter meshes, when you release on heavy ones (the Parts show as they are during the stroke). The text beside <strong>Preview</strong> says how long the last result took, or that it can&#x27;t be shown (point at it for why).
+While <strong>Preview</strong> is on (in the <strong>Boolean</strong> row under the list), the view shows the result in place of those Parts. Sculpt or move a Part and the result follows as you go. Cutters that don&#x27;t reach each other are cut in one go, so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go; sculpting the base of such a scene shows the Parts as they are until you let go. The text beside <strong>Preview</strong> says how long the last result took, or that it can&#x27;t be shown (point at it for why).
 </li>
 <li>
 Click <strong>Make Boolean Mesh</strong> (also in the command search, F3) to turn the result into a new Part called <code>Boolean</code>, below the last source, and make it active. The sources stay as they are, hidden: show one, change it and make the mesh again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the new Part away and shows the sources again.
 </li>
 </ol>
 <figure class="shot"><a href="images/booleans.jpg" class="zoom"><img src="images/booleans.jpg" alt="A cube with a sphere and a slot set to Subtract: the Parts list with the Boolean marks, the result in the view" width="960" height="672" loading="lazy" decoding="async"></a><figcaption>A cube with a sphere and a slot set to Subtract: the Parts list with the Boolean marks, the result in the view</figcaption></figure>
+<h3 id="blend-a-soft-seam">Blend: a soft seam<a class="anchor" href="#blend-a-soft-seam" aria-label="Link to this section">#</a></h3>
+<p>A Boolean seam is sharp by default. The <strong>Blend</strong> slider under the <strong>Boolean</strong> row gives the active Part a soft fillet where it meets the Parts above it, the way distance-field modellers round a merge or a cut:</p>
+<ul>
+<li>
+The value is the fillet&#x27;s radius in scene units; 0 is sharp. Drag it with <strong>Preview</strong> on and the view follows. The slider runs up to a quarter of the scene&#x27;s size, or half the Part&#x27;s smallest side: past that the fillets of the Part&#x27;s two sides would meet across it.
+</li>
+<li>
+<strong>Add</strong> fills the crease between the shapes; <strong>Subtract</strong> and <strong>Intersect</strong> round the rim of the cut. Each Part below the base has a blend of its own, so a bolt can merge softly while a slot stays crisp. (The base, the first Part with a Boolean, has nothing above it to blend with: its slider is off.)
+</li>
+<li>
+<strong>Make Boolean Mesh</strong> applies it: the faces near the seam are refined so the fillet reads at any radius, and moved onto the rounded surface; everything farther than the radius from the seam is left exactly as it was, face groups, vertex paint and UVs included. The result stays watertight. A blend on big Parts takes a while (about half a minute for two Parts of a million triangles): Make Boolean Mesh then works in the background, the row shows how far it is, and <strong>Cancel</strong> stops it within a second or so and leaves the Parts as they are. Change one of the Parts meanwhile and the result is dropped, also leaving them as they are.
+</li>
+<li>
+Only creases are rounded: where two faces lie flat on each other (a box standing on a floor, a sphere resting on a slab) the join stays flat, and a Part&#x27;s own sharp edges stay sharp through the blend.
+</li>
+<li>
+The blend is saved in the project with the Part&#x27;s Boolean, and a duplicate keeps it. Scripts: <code>part_boolean</code> and <code>boolean_parts</code> take <code>blend</code>.
+</li>
+</ul>
 <p>The <strong>...</strong> button beside <strong>Make Boolean Mesh</strong> holds its options:</p>
 <div class="table-wrap"><table><thead><tr><th>Option</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Weld seams</strong> (on)</td><td>The result is one closed surface. Off: each source keeps its own vertices along the cut, so the seam is a hard edge in the shading (and the surface is open there)</td></tr><tr><td><strong>Keep face groups</strong> (on)</td><td>Each source keeps its face groups, apart from the others&#x27;. Off: one face group per source</td></tr><tr><td><strong>New face group on cut faces</strong> (on)</td><td>The faces a Subtract or Intersect Part leaves on the result get a face group of their own, ready to mask, hide or polish</td></tr></tbody></table></div>
 <p>Good to know:</p>
