@@ -32,8 +32,8 @@ key shift+f
 wait 0.4
 shot 02-wire
 
-# 3. Voxel Remesh: Tool > Remesh, Resolution 128, Voxel Remesh.
-run remesh resolution=128
+# 3. Voxel Remesh: Tool > Remesh, Resolution 64, Voxel Remesh.
+run remesh resolution=64
 wait_idle 60
 wait 0.4
 shot 03-remeshed

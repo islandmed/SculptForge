@@ -281,7 +281,7 @@ def first_sculpt(shots: pathlib.Path) -> list:
 
 # The lessons (learn-1-*.md, learn-2-*.md; tests/ui/learn_*.sfui): name -> crop in the 1600x960 window. The canvas crop
 # leaves out the shelves; "full" shots keep the shelves and menus.
-LEARN_CANVAS = (150, 70, 1170, 890)
+LEARN_CANVAS = (240, 128, 1085, 860)  # the viewport only: no timeline, shelves or tiles cut through
 LEARN_FULL = (0, 0, 1600, 960)
 LEARN = {
     1: {"01-start": LEARN_FULL, "02-size": (150, 250, 1000, 700), "03-build": LEARN_CANVAS, "04-dig": LEARN_CANVAS,
@@ -296,7 +296,7 @@ def learn(lesson: int, shots: pathlib.Path) -> list:
     made = []
     for name, box in LEARN[lesson].items():
         img = Image.open(shots / f"{name}.png").convert("RGB").crop(box)
-        made.append(save(img, f"learn-{lesson}/{name}", 960 if box == LEARN_FULL else 760))
+        made.append(save(img, f"learn-{lesson}/{name}", 960 if box == LEARN_FULL else 845))
     return made
 
 

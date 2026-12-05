@@ -36,15 +36,15 @@ the net is stretched. Detail painted onto them would stretch the same way.
 **Goal:** one even net again.
 
 1. Open **Tool > Remesh** in the right tray.
-2. Set **Resolution** to **128** and click **Voxel Remesh**. (Or press <kbd>Shift</kbd>+<kbd>R</kbd> over the canvas,
+2. Set **Resolution** to **64** and click **Voxel Remesh**. (Or press <kbd>Shift</kbd>+<kbd>R</kbd> over the canvas,
    which remeshes at the Resolution set there.)
 3. Wait a moment: the status bar says how many triangles the Part has now. The wire is even again.
 
-A higher **Resolution** keeps more detail and makes about four times as many triangles for each doubling. The default, 200, suits a bit more detail; 128 is plenty for blocking out. Raise it as the forms settle. Mask and Vertex Paint carry over.
+A higher **Resolution** keeps more detail and makes about four times as many triangles for each doubling. The default, 200, suits a bit more detail; 64 is plenty for blocking out and makes the net easy to see. Raise it as the forms settle. Mask and Vertex Paint carry over.
 
 ![The same shape after Voxel Remesh, wire on](images/learn-2/03-remeshed.jpg)
 
-> **Tip:** remeshing is one undo step, so try 96 and 300 and compare. See [Voxel remesh](geometry.md#voxel-remesh).
+> **Tip:** remeshing is one undo step, so try 48 and 200 and compare. See [Voxel remesh](geometry.md#voxel-remesh).
 
 ## 4. Or let Dynamic do it
 
@@ -74,8 +74,8 @@ Turn **Wire** off again (<kbd>Shift</kbd>+<kbd>F</kbd>) to see the shape without
 
 ## Try it
 
-Make a simple creature head: two Move pulls, Voxel Remesh at 128, Tendril horns with **Dynamic**, then Voxel Remesh
-at 300 to even everything. Save it; the next lessons build on it.
+Make a simple creature head: two Move pulls, Voxel Remesh at 64, Tendril horns with **Dynamic**, then Voxel Remesh
+at 128 to even everything. Save it; the next lessons build on it.
 
 ## Next
 
