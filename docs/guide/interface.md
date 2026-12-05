@@ -766,6 +766,13 @@ they stay easy to hit with a mouse or a pen. Saved automatically.
 Display > Scale**; macOS and Wayland: the display's scaling; X11: the desktop's font DPI). Drag the window to a monitor
 at another scale, or change the system setting, and the interface follows.
 
+**On Android** (a tablet or a phone) Automatic is the screen's own scale made half again as large, so buttons are easy to
+hit with a finger. On a big tablet (a 10 to 13 inch screen) it also looks at the size of the screen, so the interface is
+about 800 pixels tall in logical units whatever the screen's density: a 12-inch 2560 x 1600 tablet in landscape shows
+both trays and every panel, and held upright it shows one tray at a time. If it is still not the size you like, the
+welcome's **Interface size** row (**Smaller**, **Larger**, **Automatic**; **Help > Welcome** shows it again) and **Edit >
+Edit > Interface size...** are one tap from the slider.
+
 A chosen size is remembered **per monitor**: set 80% on a 4K monitor and leave the laptop's own screen on Automatic,
 and each keeps its setting as the window moves between them (monitors are told apart by their name and pixel size, so
 two identical monitors share one setting). A monitor the window has never been on uses the last size you chose.

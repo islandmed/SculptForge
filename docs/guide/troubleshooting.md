@@ -214,7 +214,8 @@ when you let the slider go and keeps it for the next start, per monitor. On a 4K
 scaling makes everything too large, go below 100%: the text is built sharp at the small size. **Automatic** uses
 the scale of the monitor the window is on: on Windows that is **Settings > Display > Scale**, per monitor, and the
 interface follows when you drag the window to another monitor. On Linux under X11 it comes from the desktop's
-font DPI (Xft.dpi); if Automatic looks wrong there, pick a size.
+font DPI (Xft.dpi); if Automatic looks wrong there, pick a size. On an Android tablet it is the same
+slider; **Edit > Edit > Interface size...** and the **Interface size** row of **Help > Welcome** go straight to it.
 
 ### My layout is gone after a restart
 

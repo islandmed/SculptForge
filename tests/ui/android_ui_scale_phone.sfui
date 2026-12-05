@@ -1,0 +1,20 @@
+# A phone (1080x2400 px, density 2.625, CMake --size 1080x2400) is unchanged: Automatic stays the density times 1.5, held to
+# 300 % (its own narrow shell, the shelves scroll; the menus fold into the >> button). The welcome's size row is there too.
+run new_sphere subdivisions=3
+touch_display 1080 2400 262
+ui_scale auto
+expect_value ui_scale == 300
+expect_value title_overlaps == 0
+remember clipped_labels clip0 # (the top shelf's Size slider, as before)
+shot phone
+key f3
+type "##Command palette" "welcome"
+key enter
+expect_value welcome_open == 1
+expect_text "Interface size:"
+expect "Smaller##welcome.size_smaller"
+expect "Larger##welcome.size_larger"
+click "Smaller##welcome.size_smaller"
+expect_value ui_scale == 290
+expect_value clipped_labels <= $clip0
+shot phone_welcome_size
