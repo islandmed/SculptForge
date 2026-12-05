@@ -5647,7 +5647,6 @@ constexpr Entry kSpanish[] = {
     {"Keep original", "Conservar original"},
     {"%s: Boolean %s. Click to change", "%s: booleano %s. Clic para cambiarlo"},
     {"%s: no Boolean. Click to add, subtract or intersect it", "%s: sin booleano. Clic para añadirla, restarla o intersecarla"},
-    {"Blend", "Fusión"},
     {"Blend: a soft fillet of this radius (scene units) where %s meets the Parts above it. 0 is sharp. Add fills the crease; Subtract and Intersect round the rim. Saved in the project; Make Boolean Mesh applies it", "Fusión: un empalme suave de este radio (unidades de escena) donde %s se encuentra con las Piezas situadas encima. 0 es nítido. Añadir rellena el pliegue; Sustraer e Intersecar redondean el borde. Guardado en el proyecto; Crear malla booleana lo aplica"},
     {"Blend: a soft fillet where a Part meets the Parts above it. This Part is the base (the first with a Boolean): set the blend on the Parts below it", "Fusión: un empalme suave donde una Pieza se encuentra con las Piezas situadas encima. Esta Pieza es la base (la primera con un Booleano): establece la fusión en las Piezas situadas debajo"},
     {"Blend: a soft fillet where the active Part meets the Parts above it. Give it a Boolean first (the mark in its row)", "Fusión: un empalme suave donde la Pieza activa se encuentra con las Piezas situadas encima. Asígnale un Booleano primero (la marca en su fila)"},

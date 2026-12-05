@@ -6131,6 +6131,9 @@ constexpr Entry kRussian[] = {
     {"Keep face groups", "Сохранять Группы граней"},
     {"Make Boolean Mesh", "Создать сетку Boolean"},
     {"Make Boolean Mesh options", "Параметры создания сетки Boolean"},
+    {"Blend: a soft fillet where the active Part meets the Parts above it. Give it a Boolean first (the mark in its row)", "Смешивание: плавное скругление там, где активная Часть стыкуется с Частями выше неё. Сначала назначьте ей Boolean (отметка в её строке)"},
+    {"Blend: a soft fillet where a Part meets the Parts above it. This Part is the base (the first with a Boolean): set the blend on the Parts below it", "Смешивание: плавное скругление там, где Часть стыкуется с Частями выше неё. Эта Часть является базовой (первая с Boolean): задайте смешивание для Частей ниже неё"},
+    {"Blend: a soft fillet of this radius (scene units) where %s meets the Parts above it. 0 is sharp. Add fills the crease; Subtract and Intersect round the rim. Saved in the project; Make Boolean Mesh applies it", "Смешивание: плавное скругление этого радиуса (в единицах сцены) там, где %s стыкуется с Частями выше неё. 0 даёт острый край. \"Add\" заполняет складку; \"Subtract\" и \"Intersect\" скругляют кромку. Сохраняется в проекте; \"Создать сетку Boolean\" применяет его"},
     {"New face group on cut faces", "Новая Группа граней на срезах"},
     {"One closed surface. Off: each source keeps its own vertices along the cut (a hard edge)", "Одна замкнутая поверхность. Если выключено: каждый источник сохраняет свои вершины вдоль среза "
      "(жесткое ребро)"},
