@@ -118,6 +118,26 @@ struct TubeShape {
     bool empty() const { return points.empty(); }
 };
 
+// Curve bridge (core/CurveBridge.h): what a bridge Part is made from. `a` and `b` are the ids of the two curve
+// Parts (Part::id; saved as list positions). `fingerprint` (the setup and the two curves' points) and `meshHash` (the
+// strip as built) tell the refresh when the strip is out of date, or was sculpted by hand (it then stops following).
+constexpr int kBridgeMaxRows = 64;
+constexpr int kBridgeMaxSegments = 1000;
+constexpr size_t kBridgeMaxQuads = 200000; // one strip's quads (rows x segments); fewer segments are used above it
+constexpr float kBridgeMaxThickness = 1.0f;
+struct BridgeSpec {
+    uint32_t a = 0, b = 0;   // 0: not a bridge
+    int rows = 6;            // quads across the strip, from curve a to curve b (1..kBridgeMaxRows)
+    int segments = 0;        // quads along it (0: automatic, 1..kBridgeMaxSegments)
+    float thickness = 0.0f;  // a fraction of the strip's average width (0: an open sheet; above 0 a closed solid)
+    bool reverse = false;    // curve b is walked from its end (set when the curves are drawn in opposite directions)
+    bool flip = false;       // the other face is the front
+    bool surface = false;    // the rows between the curves are put on the nearest surface of the other Parts (curves drawn on a model)
+    uint64_t fingerprint = 0;
+    uint64_t meshHash = 0;
+    bool active() const { return a != 0 && b != 0; }
+};
+
 // A Part's frame: `axes` (columns, orthonormal, right-handed; turned by whole-Part rotations), `origin` (where the Part's own
 // origin has gone: the point a whole-Part transform moves like any other) and `scale` (the uniform size the Part was given;
 // for a non-uniform scale the cube root of the volume change, so approximate there). local = axes^T (world - origin) / scale.
@@ -274,6 +294,10 @@ public:
 
     // Tube (core/Tube.h): not empty = a Tube Part, whose triangles are swept from this curve; Bake clears it.
     TubeShape tube;
+
+    // Curve bridge (core/CurveBridge.h): `bridge.active()` = a strip between two curve Parts, built again while they
+    // change. Undo steps and projects carry it; sculpting the strip, or Bake, clears it.
+    BridgeSpec bridge;
 
     // Selection Sets (core/SelectionSets.h): named snapshots of the mask, face groups, vertex paint, hidden faces, UVs
     // and shape, immutable and shared by copies of the mesh (undo steps swap the whole list). They belong to the

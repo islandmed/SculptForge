@@ -229,6 +229,7 @@ add_library(sculptforge_core STATIC
   src/core/QuadQuality.cpp
   src/core/ForgeSpheres.cpp src/core/AgentTools.cpp src/core/DetailPass.cpp
   src/core/Tube.cpp
+  src/core/CurveBridge.cpp
   src/core/Scatter.cpp
   src/core/Projection.cpp
   src/core/RetopoCommands.cpp
@@ -1952,6 +1953,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube strands (a spring) and Repeat along curve at 1440 and 2880 px (tests/ui/tube_modifiers.sfui).
     sculptforge_ui_test(tube_modifiers_1440 tube_modifiers --size 1440x900)
     sculptforge_ui_test(tube_modifiers_2880 tube_modifiers --size 2880x1800)
+    # Bridge two curves: sheet, thickness, a curve edited, Bake (tests/ui/curve_bridge.sfui).
+    sculptforge_ui_test(curve_bridge_1440 curve_bridge --size 1440x900)
+    sculptforge_ui_test(curve_bridge_2880 curve_bridge --size 2880x1800)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)
