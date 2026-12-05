@@ -1904,6 +1904,8 @@ constexpr Entry kTraditionalChinese[] = {
      "SculptForge 風格。"},
     {"Invert zoom", "反轉縮放"},
     {"Turn zoom drags around (the mouse wheel stays as it is).", "反轉縮放拖曳方向（滑鼠滾輪維持不變）。"},
+    {"Fingers navigate, pen sculpts", "手指導覽，觸控筆雕刻"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "在搭配觸控筆的觸控螢幕上：單指旋轉視角，雙指平移、捏合縮放與扭轉，雙指輕點復原，靠在筆旁的手指會被忽略。僅觸控筆用於雕刻。在此電腦上使用過觸控筆後會預設開啟（在 Android 上，開啟前由手指雕刻）。"},
     {"Touch gestures (over the 3D view)", "觸控手勢 (在3D視圖上)"},
     {"Two-finger tap undoes", "雙指點按復原"},
     {"Three-finger tap redoes", "三指點按重做"},

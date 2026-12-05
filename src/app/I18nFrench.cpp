@@ -2437,6 +2437,8 @@ constexpr Entry kFrench[] = {
     {"Invert zoom", "Inverser le zoom"},
     {"Turn zoom drags around (the mouse wheel stays as it is).",
      "Inversez les glissements de zoom (la molette de la souris reste inchangée)."},
+    {"Fingers navigate, pen sculpts", "Les doigts naviguent, le stylet sculpte"},
+    {"On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).", "Sur un écran tactile avec stylet : un doigt fait pivoter la vue, deux doigts la déplacent, la pincent et la font tourner, un appui à deux doigts annule et les doigts posés à côté du stylet sont ignorés. Seul le stylet sculpte. L'option est activée au démarrage dès qu'un stylet a été utilisé sur cet ordinateur (sur Android, un doigt sculpte jusqu'à ce que vous l'activiez)."},
     {"Touch gestures (over the 3D view)", "Gestes tactiles (sur la vue 3D)"},
     {"Two-finger tap undoes", "Toucher à deux doigts : annuler"},
     {"Three-finger tap redoes", "Toucher à trois doigts : rétablir"},
