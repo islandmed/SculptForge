@@ -100,6 +100,7 @@ the two stacks are separate.
 |---|---|
 | **Vertex Paint > Texture** | Bakes the vertex paint (all its layers, as shown) into the active texture layer. Makes a 2K texture if there is none |
 | **Texture > Vertex Paint** | Sets the vertex paint of every vertex to the texture's colour under it. Detail finer than the mesh is lost; vertices on a UV seam take the average of both sides |
+| **Ignore vertex colour** | Shown when the Part has both. The vertex paint multiplies the texture's colour, so a texture baked from the vertex paint looks twice as dark while the vertex paint is still there. Tick this and the Part shows (and exports to glTF) the texture alone. Off by default; saved in the project |
 
 Both are undoable. Vertex Paint > Texture is a quick way to move an existing vertex-painted sculpt onto a game mesh's
 texture after giving it UVs.
@@ -138,7 +139,8 @@ texture after giving it UVs.
   texture (the size of the largest) holding each part's paint, with the texture layers flattened. Parts without
   a texture come out white.
 - Auto UV on dense meshes: the islands are kept to about 4,000 triangles each, so a million-triangle sculpt
-  unwraps in a quarter of a minute or so and gets a few hundred islands.
+  unwraps in a quarter of a minute or so and gets a few hundred islands. The size of the model in the scene doesn't
+  matter: a small model (a sculpt a hundredth of the default size, or a scan in metres) unwraps the same as a big one.
 - UVs outside the 0-1 square (other UDIM tiles) aren't painted yet; the [UV Editor](uv-editor.md) lays them out.
 
 ## Scripting
@@ -149,6 +151,7 @@ texture after giving it UVs.
 | `texture_create size=2048` | Give the Part a texture (1024, 2048, 4096, 8192 or `1k`...`8k`) and paint into it; `from_vertexpaint=true` starts from the vertex paint |
 | `paint_target target=texture` | Where painting goes: `vertex` or `texture` |
 | `texture_from_vertexpaint` | Bake the vertex paint into the active texture layer |
+| `texture_ignore_vertex_color ignore=true` | Leave the vertex colours out wherever the Part has a texture (they multiply it otherwise); `false` is the default |
 | `vertexpaint_from_texture` | Copy the texture into the vertex paint |
 | `texture_export path=skin.png` | Save the texture as a PNG |
 | `texture_import path=skin.png` | Load an image as the texture |

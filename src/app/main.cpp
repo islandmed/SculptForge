@@ -23,6 +23,7 @@
 #include "core/Wavelet.h"
 #include "core/FocusDetail.h"
 #include "core/Pack.h"
+#include "core/SingleInstance.h"
 #include "core/StudioProfile.h"
 #include "core/ThreadPool.h"
 
@@ -259,6 +260,31 @@ static void offerPortableImport() {
     sf::markImportOffered();
 }
 
+// A second launch: SculptForge is open already, so this copy hands over (the file to open, if one was given) and quits
+// instead of starting a second window that would offer to Restore the first one's autosave (core/SingleInstance.h).
+// The running copy answers within a fraction of a second; one that doesn't in a few seconds is stuck, and said so.
+#if defined(_WIN32)
+extern "C" __declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long processId); // user32 (windows.h stays out of main)
+#endif
+static int handOverToRunningCopy(const std::string& openPath) {
+#if defined(_WIN32)
+    AllowSetForegroundWindow(0xFFFFFFFFul); // ASFW_ANY (the running copy may bring its window to the front for this launch)
+#endif
+    const std::string dir = sf::userDataDir();
+    if (sf::single_instance::sendRequest(dir, openPath)) {
+        for (int waited = 0; waited < 100; ++waited) { // 100 x 50 ms
+            if (!sf::single_instance::requestPending(dir)) return 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        std::string ignored;
+        sf::single_instance::takeRequest(dir, ignored); // (not left for a copy that starts later)
+    }
+    sf::dialogs::message(SDL_MESSAGEBOX_WARNING, "SculptForge",
+                         "SculptForge is already open but is not answering.\n\nGive it a moment, or close it (Task Manager / Activity "
+                         "Monitor / kill) and start it again.", nullptr);
+    return 1;
+}
+
 // One run of the app: the whole of main, also each script of the warm UI test server (--ui-serve, UiServe.cpp).
 static int runMain(int argc, char** argv) {
     sf::AppOptions options;
@@ -429,9 +455,12 @@ static int runMain(int argc, char** argv) {
         options.width *= options.supersample;
         options.height *= options.supersample;
     }
-    if (options.renderPath.empty() && options.recordPath.empty() && options.uiTest.empty() && options.timelapsePath.empty() &&
-        !options.benchmark && options.demo.empty() && crashTest.empty() && !automatedRun())
-        offerPortableImport();
+    const bool windowedStart = options.renderPath.empty() && options.recordPath.empty() && options.uiTest.empty() &&
+                               options.timelapsePath.empty() && !options.benchmark && options.demo.empty() && crashTest.empty() &&
+                               !automatedRun();
+    // One copy per data folder (isolated runs have their own folder): a second launch hands over to the first.
+    if (windowedStart && !sf::single_instance::acquire(sf::userDataDir())) return handOverToRunningCopy(options.openPath);
+    if (windowedStart) offerPortableImport();
     sf::crashlog::start(logDir); // after isolateSettings: a UI test logs into its own folder
     { // studio mode: the network policy, brush shares and packs (after isolateSettings: tests install into their folder)
         const char* base = SDL_GetBasePath();
