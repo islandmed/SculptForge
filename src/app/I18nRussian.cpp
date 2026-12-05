@@ -8040,6 +8040,19 @@ constexpr Entry kRussian[] = {
      "Использовать вместо этого папку с фотографиями"},
     {"Guide",
      "Руководство"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "Маскировать вставленную деталь"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "Вставленная деталь маскируется, поэтому кисти не трогают её, пока вы лепите вокруг. Очистите маску (Инструмент > Маскирование), чтобы лепить и её."},
+    {"Through the model",
+     "Сквозь модель"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask и Circle Mask пропускают поверхность, которую модель закрывает в виде, как Mask Pen: обратная сторона и внутренняя часть отверстия остаются без изменений. Выключено: фигура проходит через всю модель. Сохраняется между сеансами; курсор показывает состояние."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "Сохраняет модель в выбранном формате: OBJ, STL, GLB, USD, FBX и другие (как Файл > Импорт / Экспорт)."},
+    {"%s left the tray",
+     "%s убрана с панели"},
 };
 
 } // namespace

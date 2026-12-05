@@ -7320,6 +7320,19 @@ constexpr Entry kSpanish[] = {
      "Usar una carpeta de fotos en su lugar"},
     {"Guide",
      "Guía"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "Enmascarar la pieza insertada"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "La pieza insertada queda enmascarada, así que los pinceles no la tocan mientras esculpes a su alrededor. Borra la máscara (Herramienta > Enmascarado) para esculpirla también."},
+    {"Through the model",
+     "A través del modelo"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask y Circle Mask se saltan la superficie que el modelo tapa en la vista, como el Mask Pen: el lado lejano y el interior de una abertura se quedan como están. Desactivado, una forma atraviesa todo el modelo. Se guarda entre sesiones; el cursor indica cuál es."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "Guarda el modelo en el formato que elijas: OBJ, STL, GLB, USD, FBX y más (igual que Archivo > Importar / Exportar)."},
+    {"%s left the tray",
+     "%s salió de la bandeja"},
 };
 
 } // namespace

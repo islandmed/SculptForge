@@ -441,7 +441,9 @@ void pinLastItem(const std::string& key, const char* label) {
         if (g_pin.measuring) return;
         const bool panel = g_pin.host == HostMyPanel;
         MyPanelDragEntry(myPanelControlEntry(scope, fullKey), label, panel);
+        const ImGuiID controlId = ImGui::GetItemID();
         if (ImGui::BeginPopupContextItem("##pinned.control.ctx")) {
+            ResetMenuItem(controlId); // (a slider: Reset to default, ValueReset.h)
             if (ImGui::MenuItem(tr(panel ? "Remove from My Panel" : "Remove from shelf"))) g_pin.remove = true;
             ImGui::EndPopup();
         }
@@ -1260,7 +1262,9 @@ bool SliderInside(const char* id, float* v, float lo, float hi, const char* form
     // No grab over the label: the position shows as the fill and a thin accent bar along the bottom.
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0, 0, 0, 0));
+    BeginSliderDefault(v); // (DefaultNext just before: Reset to default on a slider that edits a copy, ValueReset.h)
     const bool changed = ImGui::SliderFloat(id, v, lo, hi, format ? tr(format) : format, flags);
+    EndSliderDefault();
     if (format) { // the label inside, as drawn: wider than the slider is cut off
         char shown[128];
         ImFormatString(shown, sizeof(shown), tr(format), double(*v));

@@ -1188,6 +1188,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "connected_only") return app_.uiPrefs_.connectedOnly ? 1.0 : 0.0;
     if (name == "view_falloff") return app_.uiPrefs_.viewFalloff ? 1.0 : 0.0;
     if (name == "contact_facing") return app_.uiPrefs_.contactFacing ? 1.0 : 0.0;
+    if (name == "mask_shape_visible_only") return app_.uiPrefs_.maskShapeVisibleOnly ? 1.0 : 0.0;
+    if (name == "mask_shape_tag") return app_.maskShapeTag_;
+    if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
+    if (name == "insert_mask") return app_.uiPrefs_.insertMasked ? 1.0 : 0.0;
     if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
