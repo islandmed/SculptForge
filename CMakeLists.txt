@@ -1140,6 +1140,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_TUBE_SUBTRACT_BENCH=1: Tube Subtract on 100k, 1M and 5M triangle spheres (tests/test_tube.cpp).
   add_test(NAME tube_subtract_bench COMMAND sculptforge_tests --nightly nightly_tube_subtract_bench)
   set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_TUBE_REPEAT_BENCH=1: a Repeat Part of ~200 copies following a curve point dragged on a 1M-triangle sphere (tests/test_tube.cpp).
+  add_test(NAME tube_repeat_bench COMMAND sculptforge_tests --nightly nightly_tube_repeat_drag_bench)
+  set_tests_properties(tube_repeat_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_DECIMATE_AB=1: decimate() with and without its valence cap (tests/test_decimate_valence.cpp).
   add_test(NAME decimate_valence_ab COMMAND sculptforge_tests --nightly nightly_decimate_valence_cap)
   set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
@@ -1952,6 +1955,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube strands (a spring) and Repeat along curve at 1440 and 2880 px (tests/ui/tube_modifiers.sfui).
     sculptforge_ui_test(tube_modifiers_1440 tube_modifiers --size 1440x900)
     sculptforge_ui_test(tube_modifiers_2880 tube_modifiers --size 2880x1800)
+    # Repeat along curve follows its curve, tapers and twists (tests/ui/tube_repeat_follow.sfui).
+    sculptforge_ui_test(tube_repeat_follow_1440 tube_repeat_follow --size 1440x900)
+    sculptforge_ui_test(tube_repeat_follow_2880 tube_repeat_follow --size 2880x1800)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)
