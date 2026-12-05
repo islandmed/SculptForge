@@ -7,9 +7,9 @@
 #   scripts/ios-build.sh sim [--tests] [--out DIR]   the simulator app (Ninja, arm64): DIR/SculptForge.app; --tests: the core suite too
 #   scripts/ios-build.sh device [--build N] [--signed] [--out DIR]
 #                                                   the device archive (Xcode, arm64): DIR/SculptForge.xcarchive, unsigned
-#                                                   unless --signed (scripts/ios-testflight.sh: Xcode's cloud signing with the
-#                                                   App Store Connect key at $SF_ASC_KEY_PATH, $ASC_KEY_ID, $ASC_ISSUER_ID and
-#                                                   $APPLE_TEAM_ID, which only the owner adds as secrets; never printed)
+#                                                   unless --signed (scripts/ios-testflight.sh: manual signing with the App Store
+#                                                   profile named $SF_IOS_PROFILE of team $SF_IOS_TEAM, its certificate in the
+#                                                   keychain search list)
 #
 # --build N is the build number (CFBundleVersion; every TestFlight upload needs a higher one, CI passes its run number).
 # Prints the .app's or the archive's path last.
@@ -46,15 +46,14 @@ case $kind in
     out=${out:-build-ios-device}
     # (Xcode: the asset catalog's icon, and the archive xcodebuild signs and exports; static libraries stay out of it)
     cmake -S . -B "$out/xcode" -G Xcode "${common[@]}" -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_XCODE_GENERATE_SCHEME=ON \
-      -DCMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL=YES
+      -DCMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL=YES ${signed:+-DSCULPTFORGE_IOS_TEAM="$SF_IOS_TEAM" -DSCULPTFORGE_IOS_PROFILE="$SF_IOS_PROFILE"}
     sign=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=)
-    if [ -n "$signed" ]; then
-      : "${SF_ASC_KEY_PATH:?} ${ASC_KEY_ID:?} ${ASC_ISSUER_ID:?} ${APPLE_TEAM_ID:?}"
-      sign=(-allowProvisioningUpdates -authenticationKeyPath "$SF_ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID"
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic)
+    if [ -n "$signed" ]; then # (manual signing of the app target only, set in CMake from these two; the rest stays unsigned libraries)
+      : "${SF_IOS_TEAM:?} ${SF_IOS_PROFILE:?}"
+      sign=()
     fi
     xcodebuild -project "$out/xcode/SculptForge.xcodeproj" -scheme sculptforge -configuration Release -sdk iphoneos \
-      -destination 'generic/platform=iOS' -archivePath "$out/SculptForge.xcarchive" -quiet archive "${sign[@]}"
+      -destination 'generic/platform=iOS' -archivePath "$out/SculptForge.xcarchive" -quiet archive ${sign[@]+"${sign[@]}"} # (bash 3.2: an empty array is unbound under set -u)
     app=$(find "$out/SculptForge.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)
     [ -n "$app" ] || { echo "the archive has no app in Products/Applications" >&2; exit 1; }
     echo "$PWD/$out/SculptForge.xcarchive"

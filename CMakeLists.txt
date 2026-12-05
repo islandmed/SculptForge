@@ -62,6 +62,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   option(SCULPTFORGE_IOS_TESTS "iPad: build the core test suite for the simulator" OFF)
   set(SCULPTFORGE_IOS_BUILD "1" CACHE STRING "iPad: the build number (CFBundleVersion, rises with every install)")
   set(SCULPTFORGE_IOS_BUNDLE_ID "app.sculptforge.ipad" CACHE STRING "iPad: the bundle id (scripts/ios-install.sh uses its own for a free personal team)")
+  set(SCULPTFORGE_IOS_TEAM "" CACHE STRING "iPad: the developer team id (a TestFlight build, scripts/ios-testflight.sh)")
+  set(SCULPTFORGE_IOS_PROFILE "" CACHE STRING "iPad: the App Store provisioning profile's name (a TestFlight build)")
   add_compile_definitions(SF_IOS=1 GLES_SILENCE_DEPRECATION=1)
   # (App Store guideline 3.1.1: no purchase path in the app, app/Support.h)
   set(SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF CACHE BOOL "" FORCE)
@@ -771,6 +773,13 @@ if(SCULPTFORGE_BUILD_APP)
       XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
       XCODE_ATTRIBUTE_SKIP_INSTALL "NO" # (the one target in the archive: CMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL=YES for the rest)
       XCODE_ATTRIBUTE_INSTALL_PATH "$(LOCAL_APPS_DIR)")
+    if(SCULPTFORGE_IOS_PROFILE) # (scripts/ios-testflight.sh: the App Store profile and its distribution certificate, for this target only)
+      set_target_properties(sculptforge PROPERTIES
+        XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Manual"
+        XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "Apple Distribution"
+        XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SCULPTFORGE_IOS_TEAM}"
+        XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER "${SCULPTFORGE_IOS_PROFILE}")
+    endif()
     if(CMAKE_GENERATOR STREQUAL "Xcode")
       target_sources(sculptforge PRIVATE packaging/ios/Assets.xcassets)
       set_source_files_properties(packaging/ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
