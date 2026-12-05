@@ -46,6 +46,8 @@
 #include "core/Document.h"
 #include "core/Deform.h"
 #include "core/Noise.h"
+#include "core/PanelStrips.h"
+#include <future>
 #include "core/Drape.h"
 #include "core/Garment.h"
 #include "core/DiscordPresence.h"
@@ -2974,6 +2976,47 @@ private:
     bool extractTriBorder_ = false;         // Border: the whole rim triangles
     float solidifyThick_ = 0.03f;           // Solidify: thickness as a fraction of the Part's size (core/Solidify.h)
     bool solidifyBoth_ = false;             // Solidify: Centred
+    // Make panel (PanelExtract.cpp, core/PanelStrips.h): a face group, the mask or its border becomes a thick inset panel.
+    // While a slider is held the view shows the panel live: the region's faces are hidden on the Part for the length of the drag
+    // (a per-face flag, so nothing of the Part is copied or uploaded again) and the panel built on the region alone (panelPatch: the
+    // cost of the panel's own faces, not of the Part) is drawn over it. Letting go, or anything else happening, gives the Part its
+    // flags back; nothing of the Part changes until Make panel (one undo step). The region is made again when the Part, the source
+    // or the group changes; the panel again when a setting does.
+    struct PanelUi {
+        int source = 0;               // 0 face group, 1 mask, 2 mask border (PanelSource)
+        float gap = 0.01f, depth = 0.02f, bevel = 0.0f; // fractions of the Part's largest side
+        int segments = 2;
+        int smooth = 6;               // Edge Smooth
+        bool newPart = false;         // the panel as a closed solid of its own (a new Part)
+        bool want = false;            // a slider is held (set while the group is drawn; read by syncScene)
+        std::unique_ptr<Mesh> panel;  // the panel on the region's patch
+        std::shared_ptr<const Mesh> patch; // the region cut out of the Part (a worker reads it)
+        std::vector<uint32_t> region; // the region's triangles, hidden when the first panel is ready (no hole while it is built)
+        std::unique_ptr<PanelPatchCache> cache; // what a drag keeps between updates (core/PanelStrips.h); the worker holds it while it runs
+        struct Built {                // one panel update, built on a worker so a big region never stalls a frame
+            PanelResult result;
+            std::unique_ptr<PanelPatchCache> cache;
+            PanelOptions options;
+            uint64_t key = 0;
+            double ms = 0.0;
+        };
+        std::future<Built> job;
+        std::vector<uint32_t> hidden; // the triangles hidden on the Part for the preview
+        bool hadHiddenFlags = false;  // the Part had a hidden attribute before
+        bool hiding() const { return !hidden.empty(); }
+        uint64_t key = ~uint64_t(0);  // what `patch` and the hidden region were made for
+        PanelOptions shown;           // what `panel` has
+        bool shownValid = false;
+        double ms = 0.0;              // how long the last panel update took (the bench's number)
+        double setupMs = 0.0;         // the region, its patch and the hiding, once per drag
+        uint64_t updates = 0;         // panel updates so far (UI tests wait on it)
+        std::string note;             // why there is no preview
+    } panel_;
+    static constexpr uint32_t kPanelPatchKey = 0xFFFFFF04u; // its renderer slot (after Noise's)
+    void drawPanelStripsContents(float half);
+    void runPanelStrips();                 // Make panel with the group's settings
+    void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
+    void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
     bool mirrorAxes_[3] = {true, false, false};     // Symmetry > Mirror's X Y Z
     int mirrorPartsPick_ = -1;       // Symmetry > Mirror's choice: 0 This Part, 1 Visible Parts, -1 = not chosen (= This Part)

@@ -7269,6 +7269,21 @@ constexpr Entry kSpanish[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Carga lo que envía 3ds Max en cuanto llega: SculptForge comprueba el manifiesto de la carpeta de intercambio cada 250 ms (solo su fecha de modificación y tamaño). Se activa al elegir la carpeta; desactivado: usa Obtener de 3ds Max."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La simetría aún no se aplica en el modo Polígono (operaciones y movimientos con el gizmo)"},
+    {"As new Part", "Como nueva Pieza"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "Caras a lo ancho del bisel: 1 es un chaflán plano, más lo redondean."},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "Cuánto recorta el bisel desde el borde visible del panel, como fracción del tamaño de la Pieza. 0 lo deja afilado; una pared baja lo limita a la mitad de su altura."},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "Cuánto sobresale el panel de la superficie, como fracción del tamaño de la Pieza. Un valor negativo lo hunde; 0 solo corta la ranura."},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "Crear un panel grueso encastrado a partir de un grupo de caras, el área enmascarada o la franja a lo largo del borde de la máscara: cortado por su borde con una Separación, desplazado hacia fuera o hacia dentro según la Profundidad, con el borde visible biselado. Un paso de deshacer; los grupos de caras, la pintura y las UV se conservan."},
+    {"Make panel", "Crear panel"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "Crear el panel como un sólido cerrado independiente, una nueva Pieza, y dejar la Pieza tal como está."},
+    {"Make the panel from the face group picked in Tool > Face groups.", "Crear el panel a partir del grupo de caras seleccionado en Herramienta > Grupos de caras."},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "Crear el panel a partir del área enmascarada (Ctrl+arrastrar para enmascarar)."},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "Crear el panel a partir de la franja de caras por la que pasa el borde de la máscara: una franja de panel alrededor de toda el área enmascarada."},
+    {"Mask border", "Borde de máscara"},
+    {"Panel strips", "Franjas de panel"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "El grupo de caras a partir del cual se crea el panel: el seleccionado en Herramienta > Grupos de caras (el grupo creado por el último trazo, o en el que se hizo clic)."},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "La ranura cortada entre el panel y la superficie que lo rodea, como fracción del tamaño de la Pieza (0.01 es 1%). 0 sitúa el panel en el propio borde de la región."},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "Alisa el contorno del panel: una máscara o un grupo de caras en una malla de triángulos tiene un borde escalonado, y esto lo convierte en una línea suave antes de que las paredes se levanten sobre ella. Necesita una Separación; 0 sigue las caras exactamente."},
 };
 
 } // namespace

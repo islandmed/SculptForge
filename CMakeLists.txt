@@ -114,6 +114,7 @@ add_library(sculptforge_core STATIC
   src/core/GarmentTemplates.cpp
   src/core/ExtractMirror.cpp
   src/core/Solidify.cpp
+  src/core/PanelStrips.cpp
   src/core/PrimitiveKit.cpp
   src/core/PrimitivePack.cpp
   src/core/MeshTransform.cpp
@@ -1177,6 +1178,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # The scene Boolean on a sculpted base with many cutters: preview per change, Make Boolean Mesh, peak RSS (tests/tools/boolean_bench.cpp).
   add_executable(sf_boolean_bench tests/tools/boolean_bench.cpp)
   target_link_libraries(sf_boolean_bench PRIVATE sculptforge_core)
+  # Make panel (core/PanelStrips.h): the live preview's per-change cost on a 1M-triangle Part and the step (tests/tools/panel_strips_bench.cpp).
+  add_executable(sf_panel_strips_bench tests/tools/panel_strips_bench.cpp)
+  target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
@@ -1664,6 +1668,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(keep_strokes_editable_checkbox_tablet keep_strokes_editable_checkbox --size 1024x768)
     sculptforge_ui_test(primitives_kit_1440 primitives_kit --size 1440x900) # Parts > Append primitive settings, Solidify
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
+    sculptforge_ui_test(panel_strips_1440 panel_strips --size 1440x900) # Tool > Parts > Extract > Panel strips
+    sculptforge_ui_test(panel_strips_2880 panel_strips --size 2880x1800)
     sculptforge_ui_test(part_array_1440 part_array --size 1440x900) # Parts > Array: radial, linear, grid; Apply, Merge
     sculptforge_ui_test(part_array_2880 part_array --size 2880x1800)
     sculptforge_ui_test(glass_array_1440 glass_array --size 1440x900) # an arrayed glass Part: every copy draws as glass

@@ -412,6 +412,38 @@ Face groups, UVs and vertex paint stay on both sides; the rim gets a new face gr
 it. On a Part that is closed already, Solidify says so and changes nothing. One undo step. From a script:
 `solidify thickness=0.03 both=false`.
 
+## Panel strips
+
+**Make panel**, in **Tool > Parts > Extract** under Panel strips, turns a region of the surface into a thick inset
+panel, the plate of a hard-surface model: the region is cut along its border with a gap, the panel inside it stands
+out of the surface (or sinks into it) with walls round it, and its visible edge is bevelled. Pick where the region
+comes from, set the sliders and press **Make panel**. In the Classic layout the Panel strips rows show with
+**Edit > Preferences > Interface > Show newer menu rows**.
+
+| Setting | What it does |
+|---|---|
+| **Face group** | The region is the face group picked in **Tool > Face groups** (the number shows under the buttons) |
+| **Mask** | The region is the masked area (<kbd>Ctrl</kbd>+drag) |
+| **Mask border** | The region is the strip of faces the mask's edge runs through: a panel strip all round the masked area |
+| **Gap** | The groove between the panel and the surface round it, as a share of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border |
+| **Depth** | How far the panel stands out, as a share of the Part's size. Negative sinks it in; 0 cuts the groove only |
+| **Bevel** | How far the bevel cuts back from the visible edge (the top of the wall out, the foot of it when sunk in). 0 leaves it sharp; a low wall holds the bevel to half its height |
+| **Segments** | Faces across the bevel: 1 is a flat chamfer, more make it round |
+| **Edge Smooth** | Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly |
+| **As new Part** | The panel as a closed solid of its own, a new Part; the Part is left as it is |
+
+While a slider is held, the Part shows the panel live, however dense it is: only the region's own faces are rebuilt (on a
+background thread, so the view never waits for it) and the Part's faces under the panel are hidden for the drag. Nothing
+changes until **Make panel**, which is one undo step. The edge flow follows the region's border: the groove,
+the walls and the bevel are rings of quads along it, and the result stays watertight when the Part is. Face groups,
+UVs, paint and the mask stay on the faces they were on; the walls and the bevel take the panel's face group, so the
+whole panel is selected by one click on it. A gap or a bevel too big for the region or the wall is held back to what
+fits, and the status line says so. Parts with subdivision levels or a Micro level need **Freeze Levels** or **Bake
+Micro** first; a Part with no border to cut along (the whole closed model) is refused.
+
+The walls show crisp with the Part's shading set to Flat (the **Flat** button at the right edge of the view). From a script:
+`panel_strips source=group group=1 gap=0.01 depth=0.02 bevel=0.004 bevel_segments=2 smooth=6`.
+
 ## Glass, water and diamond
 
 Any Part can be see-through. In **Render > Materials > This Part** (the same rows are in **Tool > Viewport Look**), pick
@@ -507,6 +539,7 @@ used.
 | `extract thickness=0.02 smooth=5 double=false` | Preview an Extract shell from the mask; `triangle_corners` / `triangle_border` for a triangle rim; `accept=true` keeps it at once |
 | `extract_accept` / `extract_cancel` | Keep or remove the Extract preview |
 | `solidify thickness=0.03 both=false` | Give a flat Part thickness in place (a back and a rim of quads; `both=true` centres it) |
+| `panel_strips source=group group=1 gap=0.01 depth=0.02` | Make a thick inset panel from a face group (`source=mask` or `mask_border`: the masked area or the strip along its edge); `bevel=`, `bevel_segments=`, `smooth=`, `new_part=true` for a solid of its own |
 
 ```text
 part_append type=sphere name=EyeL size=0.12; part_duplicate; part_rename to=EyeR

@@ -8236,6 +8236,21 @@ constexpr Entry kFrench[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Charge ce que 3ds Max envoie dès son arrivée : SculptForge vérifie le manifeste du dossier d'échange toutes les 250 ms (uniquement sa date de modification et sa taille). Activé dès que vous choisissez le dossier ; désactivé : utilisez Récupérer depuis 3ds Max."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "La symétrie ne s'applique pas encore en mode Polygone (opérations et déplacements au gizmo)"},
+    {"As new Part", "Comme nouvelle Pièce"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "Faces sur le biseau : 1 donne un chanfrein plat, plus de faces l'arrondissent."},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "Distance de recul du biseau depuis le bord visible du panneau, en fraction de la taille de la Pièce. 0 le laisse vif ; une paroi basse le limite à la moitié de sa hauteur."},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "Distance dont le panneau ressort de la surface, en fraction de la taille de la Pièce. Une valeur négative l'enfonce ; 0 ne creuse que la rainure."},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "Créer un panneau épais encastré à partir d'un groupe de faces, de la zone masquée ou de la bande le long du bord du masque : découpé le long de sa bordure avec un Écart, poussé vers l'extérieur ou l'intérieur selon la Profondeur, le bord visible étant biseauté. Une étape d'annulation ; les groupes de faces, la peinture et les UV sont conservés."},
+    {"Make panel", "Créer le panneau"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "Créer le panneau comme un solide fermé indépendant, une nouvelle Pièce, et laisser la Pièce telle quelle."},
+    {"Make the panel from the face group picked in Tool > Face groups.", "Créer le panneau à partir du groupe de faces sélectionné dans Outil > Groupes de faces."},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "Créer le panneau à partir de la zone masquée (Ctrl+glisser pour masquer)."},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "Créer le panneau à partir de la bande de faces traversée par le bord du masque : une bande de panneau tout autour de la zone masquée."},
+    {"Mask border", "Bordure du masque"},
+    {"Panel strips", "Bandes de panneau"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "Le groupe de faces servant à créer le panneau : celui sélectionné dans Outil > Groupes de faces (le groupe créé par le dernier trait, ou celui cliqué)."},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "La rainure découpée entre le panneau et la surface qui l'entoure, en fraction de la taille de la Pièce (0.01 correspond à 1%). 0 place le panneau sur la bordure même de la région."},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "Régularise le contour du panneau : un masque ou un groupe de faces sur un maillage triangulaire a un bord en escalier, et cela le transforme en une ligne lisse avant que les parois ne s'y dressent. Nécessite un Écart ; 0 suit exactement les faces."},
 };
 
 } // namespace

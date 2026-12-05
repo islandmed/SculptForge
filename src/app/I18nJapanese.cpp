@@ -7991,6 +7991,21 @@ constexpr Entry kJapanese[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "3ds Max から送信されたらすぐに読み込みます。SculptForge は 250 ms ごとに交換フォルダのマニフェストを確認します（更新日時とサイズのみ）。フォルダを選択するとオンになります。オフのときは「3ds Max から取得」を使用してください。"},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "対称はまだポリゴンモードでは適用されません（操作とギズモでの移動）"},
+    {"As new Part", "新規パーツとして"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "ベベルを横切る面数：1は平らな面取り、増やすと丸くなります。"},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "パネルの見える縁からベベルをどれだけ削り込むかを、パーツのサイズに対する割合で指定します。0では鋭いままになり、壁が低い場合は高さの半分までに制限されます。"},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "パネルが表面からどれだけ突き出るかを、パーツのサイズに対する割合で指定します。負の値にすると沈み込み、0では溝だけを彫ります。"},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "フェイスグループ、マスク領域、またはマスクの縁に沿った帯から厚みのあるインセットパネルを作成します：境界に沿って「間隔」の幅で切り込みを入れ、「深度」の分だけ押し出しまたは押し込み、見える縁にベベルを付けます。「元に戻す」は1ステップで、フェイスグループ、ペイント、UVはそのまま残ります。"},
+    {"Make panel", "パネル作成"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "パネルを独立した閉じたソリッド（新しいパーツ）として作成し、元のパーツはそのまま残します。"},
+    {"Make the panel from the face group picked in Tool > Face groups.", "ツール > フェイスグループで選択したフェイスグループからパネルを作成します。"},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "マスク領域からパネルを作成します（Ctrl+ドラッグでマスク）。"},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "マスクの縁が通る帯状の面からパネルを作成します：マスク領域の全周を囲むパネルストリップになります。"},
+    {"Mask border", "マスク境界"},
+    {"Panel strips", "パネルストリップ"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "パネルの作成元となるフェイスグループ：ツール > フェイスグループで選択したもの（最後のストロークで作成したグループ、またはクリックしたグループ）。"},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "パネルと周囲の表面の間に彫る溝の幅を、パーツのサイズに対する割合で指定します（0.01は1%）。0では領域の境界上に直接パネルが立ちます。"},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "パネルの輪郭を整えます：三角形メッシュ上のマスクまたはフェイスグループは階段状のエッジになりますが、壁を立ち上げる前にこれを滑らかな線にします。間隔が必要です。0ではフェイスに厳密に沿います。"},
 };
 
 } // namespace
