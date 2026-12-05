@@ -130,6 +130,8 @@ std::string firstIn(const std::vector<std::string>& dirs, const std::string& nam
 }
 } // namespace
 
+std::string findProgramIn(const std::vector<std::string>& dirs, const std::string& name) { return firstIn(dirs, name); }
+
 std::string findFfmpegExe() {
     if (const std::string e = envString("SCULPTFORGE_FFMPEG"); !e.empty()) return findOnPath(e);
     if (const std::string p = findOnPath("ffmpeg"); !p.empty()) return p;

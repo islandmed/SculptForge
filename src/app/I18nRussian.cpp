@@ -7984,6 +7984,20 @@ constexpr Entry kRussian[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Загружает данные из 3ds Max сразу после поступления: SculptForge проверяет манифест папки обмена каждые 250 ms (только время изменения и размер). Включается после выбора папки; если отключено, используйте «Получить из 3ds Max»."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Симметрия пока не работает в режиме полигонов (операции и перемещения гизмо)"},
+    {"Videos need ffmpeg",
+     "Для видео нужен ffmpeg"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg - бесплатная программа, которая извлекает кадры из видео. На этом компьютере она не установлена. Выполните эту команду в терминале и нажмите Проверить снова (перезапуск не нужен):"},
+    {"Copy command",
+     "Копировать команду"},
+    {"Check again",
+     "Проверить снова"},
+    {"ffmpeg is still not found.",
+     "ffmpeg по-прежнему не найден."},
+    {"Use a folder of photos instead",
+     "Использовать вместо этого папку с фотографиями"},
+    {"Guide",
+     "Руководство"},
 };
 
 } // namespace

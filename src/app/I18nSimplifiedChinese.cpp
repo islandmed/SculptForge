@@ -6772,6 +6772,20 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "3ds Max 一发送即立即加载：SculptForge 每 250 ms 检查一次交换文件夹的清单（仅检查修改时间和大小）。选择文件夹后即开启；关闭时请使用“从 3ds Max 获取”。"},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "对称暂不适用于多边形模式（操作和 Gizmo 移动）"},
+    {"Videos need ffmpeg",
+     "视频需要 ffmpeg"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg 是一个免费程序，用于从视频中提取帧。这台电脑上没有安装它。请在终端中运行此命令，然后点击“重新检查”（无需重启）："},
+    {"Copy command",
+     "复制命令"},
+    {"Check again",
+     "重新检查"},
+    {"ffmpeg is still not found.",
+     "仍未找到 ffmpeg。"},
+    {"Use a folder of photos instead",
+     "改用照片文件夹"},
+    {"Guide",
+     "指南"},
 };
 
 } // namespace

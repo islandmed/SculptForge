@@ -8110,6 +8110,20 @@ constexpr Entry kGerman[] = {
     {"Load what 3ds Max sends as soon as it arrives: SculptForge checks the exchange folder's manifest every 250 ms (its modification time and size only). On once you choose the folder; off: use Get from 3ds Max.",
      "Lädt Sendungen aus 3ds Max sofort nach Eintreffen: SculptForge prüft das Manifest des Austauschordners alle 250 ms (nur Änderungszeit und Größe). Nach Auswahl des Ordners aktiv; deaktiviert: \"Von 3ds Max abrufen\" verwenden."},
     {"Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", "Symmetrie gilt im Polygon-Modus noch nicht (Operationen und Gizmo-Bewegungen)"},
+    {"Videos need ffmpeg",
+     "Videos benötigen ffmpeg"},
+    {"ffmpeg is a free program that reads the frames out of a video. It is not installed on this computer. Run this command in a terminal, then press Check again (no restart needed):",
+     "ffmpeg ist ein kostenloses Programm, das die Einzelbilder aus einem Video liest. Es ist auf diesem Computer nicht installiert. Führen Sie diesen Befehl in einem Terminal aus und drücken Sie dann Erneut prüfen (kein Neustart nötig):"},
+    {"Copy command",
+     "Befehl kopieren"},
+    {"Check again",
+     "Erneut prüfen"},
+    {"ffmpeg is still not found.",
+     "ffmpeg wurde noch nicht gefunden."},
+    {"Use a folder of photos instead",
+     "Stattdessen einen Fotoordner verwenden"},
+    {"Guide",
+     "Anleitung"},
 };
 
 } // namespace

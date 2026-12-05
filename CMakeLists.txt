@@ -1739,7 +1739,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     foreach(t ui_splat_train ui_phone_link)
       if(TEST ${t})
         set_tests_properties(${t} PROPERTIES ENVIRONMENT
-          "SCULPTFORGE_BRUSH=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_COLMAP=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_FFMPEG=$<TARGET_FILE:sf_fake_splat_tools>")
+          "SCULPTFORGE_BRUSH=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_COLMAP=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_FFMPEG=$<TARGET_FILE:sf_fake_splat_tools>;SF_FAKE_SPLAT_TOOLS=$<TARGET_FILE:sf_fake_splat_tools>")
       endif()
     endforeach()
     # The hardware profile panel with a real calibration (tests/ui/hardware_profile.sfui).
