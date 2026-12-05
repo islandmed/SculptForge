@@ -346,6 +346,9 @@ public:
 
     // Move brush: capture the region once, then drag it by world deltas.
     void beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    // The share of its weight the surface at the grabbed point kept, of the last beginGrab: below 1 only with Front faces only,
+    // where what faces away (a slit's wall) holds the surface round it still.
+    float grabFrontKeep() const { return grabFrontKeep_; }
     void grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta); // grabMove, then grabFinish
     // The two halves: the positions (each pointer sample: each vertex from its start by the whole move so far), then
     // the normals and the BVH of what moved (once a frame: they depend only on where the vertices ended up, so the
@@ -824,6 +827,7 @@ private:
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
     std::vector<float> grabInfluence_;
     std::vector<uint8_t> grabFirst_;
+    float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

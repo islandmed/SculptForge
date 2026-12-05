@@ -218,7 +218,7 @@ These toggles sit on the top shelf and in **Sculpt > Draw & Tablet**:
 | **Sculpt** / **Paint** | **Sculpt** makes brushes change the shape. **Paint** (<kbd>P</kbd>) paints colour only. |
 | **Add** / **Sub** | **Add** makes brushes add (the default), **Sub** makes them subtract. <kbd>Alt</kbd> flips the current choice for one stroke. |
 | **Rgb** | Sculpt brushes also paint the current colour as they sculpt. |
-| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. |
+| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session): turn **Front faces only** off to pull that surface fully. |
 
 **Sculpt > Brush** has the same Front and invert settings as the checkboxes **Front faces only** and
 **Invert (Alt)**.

@@ -3305,6 +3305,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
+        // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
+        if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
+            frontHeldHinted_.set(size_t(strokeBrush_));
+            toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
+        }
         liveMove_ = {};
         if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&

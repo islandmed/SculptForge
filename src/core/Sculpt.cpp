@@ -3080,6 +3080,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabAll_.clear();
     grabLeaves_.clear();
     grabCaptured_ = false;
+    grabFrontKeep_ = 1.0f;
     grabTotal_ = glm::vec3(0.0f);
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
@@ -3107,7 +3108,19 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         // Front faces only: what faces away stays, and the surface towards it eases in (a hard cut tore it, on a thin part
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
         std::unordered_map<uint32_t, float> front;
-        if (p.frontFacesOnly) front = grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius);
+        if (p.frontFacesOnly) {
+            front = grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius);
+            if (grabMirrors_.empty()) { // (the grabbed point's own: the vertex nearest it)
+                float nearest = std::numeric_limits<float>::max();
+                for (uint32_t v : verts_) {
+                    const float d = glm::distance(mesh.positions[v], c);
+                    if (d >= nearest) continue;
+                    nearest = d;
+                    const auto it = front.find(v);
+                    grabFrontKeep_ = it != front.end() ? it->second : 1.0f;
+                }
+            }
+        }
         if (p.autoMask) { // (each vertex's auto-masking weight, taken once at the press as the rest of the grab's)
             weights_.assign(verts_.size(), 1.0f);
             int64_t group = -1; // (the press is the grab's only dab)
