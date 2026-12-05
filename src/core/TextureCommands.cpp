@@ -277,6 +277,28 @@ void registerTextureCommands(CommandRegistry& reg) {
                  return {true, "Painting goes into the " + sizeLabel(*doc.mesh.texture) + " texture"};
              }});
 
+    reg.add({"texture_ignore_vertex_color",
+             "Leave the Part's vertex colours out wherever it has a texture (the viewport and glTF): they multiply the "
+             "texture's colour otherwise, so a texture baked from the vertex paint (texture_from_vertexpaint) shows twice as "
+             "dark. Off is how it has always been. Saved in the project; undoable. Without `ignore`, reports the setting.",
+             {{"ignore", T::Bool, "true to ignore the vertex colours while the Part has a texture, false to multiply them in.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 Mesh& m = doc.mesh;
+                 if (!hasTexture(m)) return {false, kNoTexture};
+                 const bool now = m.texture->ignoreVertexColor;
+                 if (!a.contains("ignore"))
+                     return {true, std::string("Vertex colours are ") + (now ? "ignored" : "multiplied in") + " where the Part has a texture"};
+                 const bool ignore = argBool(a, "ignore", now);
+                 if (ignore == now) return {true, std::string("Vertex colours stay ") + (now ? "ignored" : "multiplied in")};
+                 UndoRecord r = captureTexture(m, "Texture: Ignore Vertex Colour");
+                 m.texture->ignoreVertexColor = ignore;
+                 m.texture->markAllDirty();
+                 finishTextureUndo(r, m);
+                 doc.undo.push(std::move(r));
+                 doc.modified = true;
+                 return {true, std::string("Vertex colours are ") + (ignore ? "ignored" : "multiplied in") + " where the Part has a texture"};
+             }});
+
     reg.add({"texture_from_vertexpaint",
              "Bake the Part's vertex paint (vertex colours, all paint layers composited) into the active texture layer "
              "(undoable). Creates a 2K texture when there is none.",

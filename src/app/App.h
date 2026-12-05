@@ -2395,6 +2395,7 @@ private:
     void initProject();       // end of init(): recent files, autosave restore offer
     void finishProject();     // clean exit: marks the session closed normally
     void tickProject(float dt);
+    void pollInstanceRequest(float dt); // a second launch asked this copy to come to the front (PanelProject.cpp)
     void saveProjectAs(bool forceDialog); // Ctrl+S (dialog only when needed) / Ctrl+Shift+S
     void saveProjectTo(const std::string& path);
     void saveVisiblePartsAs(); // File > Save Visible Parts As...: a copy with only the visible Parts
@@ -2416,6 +2417,7 @@ private:
     bool openUnsavedPopup_ = false;
     bool continueAfterSave_ = false; // run discardAction_ once the Save As dialog saved
     bool offerRestore_ = false;
+    float instancePollTimer_ = 0.0f;
     bool showWhatsNew_ = false; // the first start after an update shows What's New (after the membership card)
     // Update check (PanelProject.cpp): website/latest.json at most once a day, on a worker thread; a banner when a
     // newer version is out. Off with Preferences > Updates, SF_NO_UPDATE_CHECK, or -DSCULPTFORGE_UPDATE_CHECK=OFF

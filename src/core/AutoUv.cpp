@@ -9,7 +9,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <limits>
 #include <memory>
+#include <string>
 
 namespace sf {
 
@@ -35,15 +38,43 @@ bool onProgress(xatlas::ProgressCategory category, int percent, void* user) {
     return !s->cancelled;
 }
 
+// xatlas judges its input by absolute tolerances (colocal vertices, zero-area faces, chart planarity), so the same
+// shape unwrapped well at one size and gave up, or came out in hundreds of needless slivers, at another: a clean sphere
+// of radius 0.01 returned "no charts" at 89k triangles, and dense meshes in small scene units (members' 843k and 4.5M
+// triangle meshes) did too. The positions go in scaled (by a power of two: exact, so the UVs are the ones the full-size
+// mesh would give) to a bounding-box diagonal of about kDiagonal; UVs don't depend on the scale.
+constexpr double kDiagonal = 1000.0;
+
+// The positions xatlas is given: `positions` itself when its size is fine, else `scaled`, a copy.
+const std::vector<glm::vec3>& xatlasPositions(const std::vector<glm::vec3>& positions, std::vector<glm::vec3>& scaled) {
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
+    for (const glm::vec3& p : positions) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+        lo = glm::min(lo, p);
+        hi = glm::max(hi, p);
+    }
+    const double diagonal = hi.x >= lo.x ? double(glm::length(glm::dvec3(hi) - glm::dvec3(lo))) : 0.0;
+    if (!(diagonal > 0.0) || !std::isfinite(diagonal)) return positions;
+    int exponent = 0;
+    std::frexp(kDiagonal / diagonal, &exponent);
+    const float factor = std::ldexp(1.0f, exponent - 1); // the power of two at or below kDiagonal / diagonal
+    if (factor == 1.0f || !std::isfinite(factor) || factor == 0.0f) return positions;
+    scaled.resize(positions.size());
+    for (size_t i = 0; i < positions.size(); ++i) scaled[i] = positions[i] * factor;
+    return scaled;
+}
+
 } // namespace
 
-bool computeAutoUv(const std::vector<glm::vec3>& positions, const std::vector<glm::uvec3>& triangles, int resolution,
+bool computeAutoUv(const std::vector<glm::vec3>& meshPositions, const std::vector<glm::uvec3>& triangles, int resolution,
                    AutoUvResult& out, std::string& error, const AutoUvProgress& progress) {
     out = AutoUvResult();
-    if (positions.empty() || triangles.empty()) {
+    if (meshPositions.empty() || triangles.empty()) {
         error = "There is no mesh to unwrap";
         return false;
     }
+    std::vector<glm::vec3> scaledPositions;
+    const std::vector<glm::vec3>& positions = xatlasPositions(meshPositions, scaledPositions);
     std::unique_ptr<xatlas::Atlas, void (*)(xatlas::Atlas*)> atlas(xatlas::Create(), xatlas::Destroy);
     ProgressState state;
     state.fn = &progress;
@@ -87,7 +118,7 @@ bool computeAutoUv(const std::vector<glm::vec3>& positions, const std::vector<gl
         return false;
     }
     if (atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0) {
-        error = "Auto UV produced no charts";
+        error = "Auto UV produced no charts (" + std::to_string(triangles.size()) + " triangles)";
         return false;
     }
     const xatlas::Mesh& m = atlas->meshes[0];
@@ -105,14 +136,16 @@ bool computeAutoUv(const std::vector<glm::vec3>& positions, const std::vector<gl
     return true;
 }
 
-bool computeAutoCharts(const std::vector<glm::vec3>& positions, const std::vector<glm::uvec3>& triangles,
+bool computeAutoCharts(const std::vector<glm::vec3>& meshPositions, const std::vector<glm::uvec3>& triangles,
                        std::vector<uint32_t>& chartOfTriangle, int& charts, std::string& error) {
     chartOfTriangle.assign(triangles.size(), 0);
     charts = 0;
-    if (positions.empty() || triangles.empty()) {
+    if (meshPositions.empty() || triangles.empty()) {
         error = "There is no mesh to cut into charts";
         return false;
     }
+    std::vector<glm::vec3> scaledPositions;
+    const std::vector<glm::vec3>& positions = xatlasPositions(meshPositions, scaledPositions);
     std::unique_ptr<xatlas::Atlas, void (*)(xatlas::Atlas*)> atlas(xatlas::Create(), xatlas::Destroy);
     xatlas::MeshDecl decl;
     decl.vertexPositionData = positions.data();
