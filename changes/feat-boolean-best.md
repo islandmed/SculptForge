@@ -8,4 +8,4 @@ testers:
   - Any OS: Make Boolean Mesh on the 30 cutters: the result matches the preview, Mesh Check finds no problems.
 ---
 Bench: tests/tools/boolean_bench.cpp (preview per change, Make, peak RSS) and bench/boolean/drag_script.py (UI test: slowest
-frame during a cutter drag and a stroke). Numbers in the worktree REPORT.md (session file) and the READY message.
+frame during a cutter drag and a stroke).

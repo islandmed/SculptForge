@@ -596,7 +596,7 @@ TEST(boolean_invariant_coincident_no_degenerate_triangles) {
 // Cutters apart from each other go into one step (PartBoolean.cpp cutterSteps): the result is closed, with the same
 // volume and surface (Hausdorff, both ways) as one cutter at a time, in list order, with cutters apart, cutters of one mode that meet, an Add that meets a later
 // Subtract (order matters there), and an Intersect (everything after it waits for it).
-TEST(boolean_scene_steps_match_one_at_a_time) {
+TEST(boolean_invariant_scene_steps_match_one_at_a_time) {
     const Mesh base = makeQuadSphere(40, 2.0f);
     auto ball = [](const glm::vec3& at, float r) {
         Mesh m = makeIcosphere(2, r);
@@ -652,7 +652,7 @@ TEST(boolean_scene_steps_match_one_at_a_time) {
 // The region run (BooleanOptions::region: triangles out of the other operand's box are kept as they are, the passes look
 // at the rest) gives the result the full run gives: closed, the same volume and surface, no needles, on a bumpy sculpt
 // with cutters around it and on flush plates over a box (shapes that touch).
-TEST(boolean_region_run_matches_full_run) {
+TEST(boolean_invariant_region_run_matches_full_run) {
     Mesh bumpy = makeQuadSphere(60, 2.0f);
     for (glm::vec3& p : bumpy.positions) {
         const glm::vec3 n = glm::normalize(p);
@@ -741,7 +741,7 @@ TEST(boolean_invariant_touching_one_run) {
 
 // A cutter with a blend takes a step of its own among cutters that are grouped (its fillet rounds its own seam): the
 // scene Boolean gives what one cutter at a time gives.
-TEST(boolean_scene_steps_blend_alone) {
+TEST(boolean_invariant_scene_steps_blend_alone) {
     const Mesh base = makeQuadSphere(24, 2.0f);
     std::vector<BooleanOperand> ops(1);
     ops[0].mesh = base;
