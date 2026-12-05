@@ -145,6 +145,7 @@ In the <a href="interface.html">Library</a>, double-click a project or model.
 <h2 id="autosave-and-crash-recovery">Autosave and crash recovery<a class="anchor" href="#autosave-and-crash-recovery" aria-label="Link to this section">#</a></h2>
 <p>While the scene has unsaved changes, SculptForge writes a recovery copy every few minutes (every 5 minutes by default; it waits until you finish a stroke). Change the interval, or turn it off with 0, in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Autosave</span></span> or with the <strong>Autosave (min)</strong> slider in the File palette (0 to 60 minutes).</p>
 <p>The recovery copy is <code>autosave.sfproj</code> in the SculptForge settings folder (see <a href="troubleshooting.html">Troubleshooting</a> for where that is on your system). It is deleted once your work is saved or you discard the changes.</p>
+<p>SculptForge runs once per user. Starting it again (the icon, or a file you double-click) brings the open window to the front and opens that file in it, asking about unsaved changes first; it never starts a second copy that would offer to restore the first one&#x27;s autosave. If the open copy doesn&#x27;t answer within a few seconds, the second start says so.</p>
 <p>If SculptForge didn&#x27;t close normally (a crash or power cut), the next start asks <strong>Restore Autosave?</strong>:</p>
 <ul>
 <li>
