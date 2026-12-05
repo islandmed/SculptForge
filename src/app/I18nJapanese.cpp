@@ -5677,6 +5677,7 @@ constexpr Entry kJapanese[] = {
      "ブラウザでsculptforge.app/support.htmlを開きます。"},
     {"Or drop a sketch, concept, logo, photo or height map onto the window.",
      "または、スケッチ、コンセプト、ロゴ、写真、ハイトマップをウィンドウにドロップします。"},
+    {"Image size", "画像サイズ"},
     {"Other file (API format)...",
      "その他のファイル（API形式）..."},
     {"Output folder (default: last export's)",

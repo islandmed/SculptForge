@@ -4721,6 +4721,7 @@ constexpr Entry kSimplifiedChinese[] = {
      "在浏览器中打开 sculptforge.app/support.html。"},
     {"Or drop a sketch, concept, logo, photo or height map onto the window.",
      "或把草图、概念图、标志、照片或高度图拖到窗口上。"},
+    {"Image size", "图片大小"},
     {"Other file (API format)...",
      "其他文件（API 格式）..."},
     {"Output folder (default: last export's)",

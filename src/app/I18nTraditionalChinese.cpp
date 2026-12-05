@@ -4719,6 +4719,7 @@ constexpr Entry kTraditionalChinese[] = {
      "在瀏覽器中開啟 sculptforge.app/support.html。"},
     {"Or drop a sketch, concept, logo, photo or height map onto the window.",
      "或把草圖、概念圖、標誌、照片或高度圖拖到視窗上。"},
+    {"Image size", "圖片大小"},
     {"Other file (API format)...",
      "其他檔案（API 格式）..."},
     {"Output folder (default: last export's)",
