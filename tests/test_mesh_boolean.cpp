@@ -436,13 +436,16 @@ TEST(nightly_boolean_bench) {
 
 namespace {
 
-// Triangles with (almost) no area: twice the area against the longest side squared.
+// Triangles with (almost) no area, or two corners a hair apart (a needle): twice the area against the longest side
+// squared, and the shortest side against the Part's size.
 size_t degenerateTriangles(const Mesh& m) {
+    const double size = glm::length(glm::dvec3(m.bounds().extent()));
     size_t n = 0;
     for (const glm::uvec3& t : m.triangles) {
         const glm::dvec3 p0(m.positions[t.x]), p1(m.positions[t.y]), p2(m.positions[t.z]);
-        const double l = std::max({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
-        if (!(l > 0.0) || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l) ++n;
+        const double a = glm::length(p1 - p0), b = glm::length(p2 - p1), c = glm::length(p0 - p2);
+        const double l = std::max({a, b, c});
+        if (!(l > 0.0) || std::min({a, b, c}) < 3e-6 * size || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l) ++n;
     }
     return n;
 }
@@ -514,6 +517,20 @@ TEST(boolean_invariant_coincident_no_degenerate_triangles) {
             if (p.y < lowest) lowest = p.y, low = p;
         for (glm::vec3& p : tip.positions) p += glm::vec3(0.25f - low.x, 1.0f - lowest, 0.25f - low.z);
         checkCoincident("peak tip on a vertex", a, tip, {-1.0, 8.0, 0.0});
+        // A four-sided pyramid on the top's centre vertex: a point contact leaves the cube as it was.
+        {
+            Mesh pyramid = makeCone(4, 1.0f); // (apex up: turned over, its apex down)
+            for (glm::vec3& p : pyramid.positions) p.y = -p.y;
+            for (glm::uvec3& tri : pyramid.triangles) std::swap(tri.y, tri.z);
+            float low = 1e30f;
+            for (const glm::vec3& p : pyramid.positions) low = std::min(low, p.y);
+            for (glm::vec3& p : pyramid.positions) p += glm::vec3(0.0f, 1.0f - low, 0.0f);
+            Mesh out;
+            std::string error;
+            checkCoincident("pyramid tip on the top's centre", a, pyramid, {-1.0, 8.0, 0.0});
+            CHECK(booleanExact(a, pyramid, BooleanOp::Subtract, out, error));
+            CHECK(out.triangleCount() == a.triangleCount());
+        }
         // The same tip on the middle of an edge, and in the middle of a face.
         for (const glm::vec3& at : {glm::vec3(0.125f, 1.0f, 0.25f), glm::vec3(0.125f, 1.0f, 0.125f)}) {
             Mesh t2 = tip;

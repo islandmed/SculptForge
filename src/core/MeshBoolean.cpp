@@ -297,6 +297,8 @@ struct Solver {
     std::atomic<bool> selfCross{false};
     double snapTol = 0.0;          // crossings are looked at for snapping this close to an edge of the other mesh
     double sameTol = 0.0;          // an input crossing this close to a vertex or another crossing is the same place
+    bool snapping = false;         // the crossings that are one really are (else snapPoints only looks)
+    bool coincident = false;       // the last snapPoints found some
     std::vector<uint32_t> alias;   // per point: the vertex id it snaps to, or ~0u
     std::vector<uint32_t> vAlias;  // per vertex of b: itself, or the vertex of a it lies on exactly
     std::vector<uint8_t> touch[2]; // per vertex: some crossing snapped to it (it lies on the other surface)
@@ -355,6 +357,7 @@ struct Solver {
         std::iota(vAlias.begin(), vAlias.end(), nv[0]);
         touch[0].assign(nv[0], 0);
         touch[1].assign(nv[1], 0);
+        coincident = false;
         if (!(snapTol > 0.0)) return;
         const double tol2 = sameTol * sameTol;
         // Union-find over crossings [0, np) and the vertices met, which get ids from np on.
@@ -487,6 +490,13 @@ struct Solver {
             if (v < nv[0]) continue;
             const auto it = rep.find(find(uint32_t(np) + k));
             if (it != rep.end() && it->second != v) vAlias[v - nv[0]] = it->second;
+        }
+        for (uint32_t a : alias) coincident = coincident || a != ~0u;
+        if (!snapping) { // only looked: nothing is merged
+            alias.assign(np, ~0u);
+            std::iota(vAlias.begin(), vAlias.end(), nv[0]);
+            touch[0].assign(nv[0], 0);
+            touch[1].assign(nv[1], 0);
         }
     }
 
@@ -1069,8 +1079,9 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
     std::string hardError;
     size_t flat = 0;
     auto runPass = [&](bool snap) {
-        s.snapTol = snap ? 4e-6 * extent : 0.0;
-        s.sameTol = snap ? 2e-7 * extent : 0.0;
+        s.snapTol = 1e-5 * extent;
+        s.sameTol = 3e-7 * extent;
+        s.snapping = snap;
         rng.seed(20261111);
         ok = false;
         for (attempt = 0; attempt < 8 && !ok; ++attempt) {
@@ -1112,7 +1123,10 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
                 for (const auto& tr : s.outTris) {
                     const dvec3 p0 = s.outPos(tr[0]), p1 = s.outPos(tr[1]), p2 = s.outPos(tr[2]);
                     const double l = std::max({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
-                    if (!(l > 0.0) || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l) ++flat;
+                    const double shortest = std::min({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
+                    // (zero area, or two corners a hair apart: where the nudge left a crossing next to what it is)
+                    if (!(l > 0.0) || shortest < 3e-6 * extent || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l)
+                        ++flat;
                 }
             }
             trace()("check");
@@ -1122,7 +1136,7 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
     // leaves some (or fails): a second run snaps the crossings that lie on a vertex or on each other, and its result
     // stands when it is closed and has fewer. (The first one runs again when it was the better of the two.)
     runPass(false);
-    if ((!ok || flat > 0) && !empty && hardError.empty()) {
+    if ((!ok || flat > 0) && !empty && hardError.empty() && (s.coincident || !ok)) {
         const bool legacyWorked = ok;
         const size_t legacyFlat = ok ? flat : ~size_t(0);
         runPass(true);
