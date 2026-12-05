@@ -1794,6 +1794,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Boolean blend slider and the rounded seam it previews and makes (tests/ui/boolean_blend.sfui), at the review sizes.
     sculptforge_ui_test(boolean_blend_1440 boolean_blend --size 1440x900)
     sculptforge_ui_test(boolean_blend_2880 boolean_blend --size 2880x1800)
+    # The held base stroke with the cuts still shown (tests/ui/part_boolean_slow_base_stroke.sfui), at the review sizes.
+    sculptforge_ui_test(part_boolean_slow_base_stroke_1440 part_boolean_slow_base_stroke --size 1440x900)
+    sculptforge_ui_test(part_boolean_slow_base_stroke_2880 part_boolean_slow_base_stroke --size 2880x1800)
     # Preferences > Navigation: hold keys, drag gestures, pen buttons, warnings (tests/ui/nav_bindings.sfui), at the review sizes.
     sculptforge_ui_test(nav_bindings_1440 nav_bindings --size 1440x900)
     sculptforge_ui_test(nav_bindings_2880 nav_bindings --size 2880x1800)

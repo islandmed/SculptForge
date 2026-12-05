@@ -24,6 +24,13 @@ struct BooleanPreviewResult {
     uint64_t signature = 0;
     std::vector<uint32_t> ids; // the Parts it stands for
     uint64_t closedBase = 0;   // the base's key (BooleanPreview.cpp baseKey) when the exact run found it closed, else 0
+    // For a big base (or slow runs): each base vertex's vertex in `mesh` (kNoVertex: cut away or moved by the cut), so a
+    // stroke on the base moves the result's copies while the next run is under way (BooleanPreview.cpp syncBase).
+    static constexpr uint32_t kNoVertex = 0xFFFFFFFFu;
+    std::vector<uint32_t> baseTo;
+    uint64_t baseShape = 0; // the base it was built for: id, vertex and triangle counts
+    std::vector<glm::uvec3> baseSample; // and some of its triangles (a remesh that kept the counts: no longer the same)
+    glm::mat4 baseTransform{1.0f};
 };
 
 struct BooleanPreviewState {
@@ -34,6 +41,7 @@ struct BooleanPreviewState {
     BooleanPreviewResult shown; // the last finished run
     bool raw = false;     // draw the Parts as they are this frame (the base is being edited, and runs are slow)
     uint32_t rawPart = 0; // a Part being edited (not the base) while runs are slow: drawn as it is over the last result
+    bool synced = false;  // the base is being edited while runs are slow: its moved vertices are copied into the last result
     double lastMs = 0.0;
     // A run with a blend can take many seconds on big Parts: an edit that makes it stale, or closing the app, stops it
     // (the blend checks this between its blocks) instead of waiting it out.

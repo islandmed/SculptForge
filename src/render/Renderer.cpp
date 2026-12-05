@@ -18,6 +18,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <new>
 #include <atomic>
 #include <bit>
 #include <cctype>
@@ -3600,6 +3601,8 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         updateBounds(s, mesh, full, full); // (a full upload computed them while building)
         if (syncLog) boundsMs = lapMs(lap);
     }
+    if (full) ++s.layoutSerial;
+    else if (ranged) ++s.editSerial;
     if (full) {
         s.proxyAllocated = false; // sized for the old mesh
         s.coarse.reset(), s.coarseTried = false, s.coarseDirty.clear(), s.coarsePending.clear();
@@ -3654,6 +3657,16 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         }
     }
     // (Not while a stroke remeshes this mesh: its full uploads would each rebuild them, and they are for the view moving.)
+    if (s.coarseJob.valid() && s.coarseJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        std::unique_ptr<CoarseLevels> levels = s.coarseJob.get();
+        const bool current = s.coarseJobLayout == s.layoutSerial && s.coarseJobEdits == s.editSerial;
+        if (levels && current && !s.coarse && coarseLod_ && !s.outOfMemory) {
+            const double buildMs = levels->buildMs;
+            installCoarse(s, std::move(levels), buildMs);
+        } else if (levels && !current && !s.coarse) {
+            s.coarseTried = false; // (made for points that have moved since: again, from these)
+        }
+    }
     if (coarseLod_ && !s.remeshing && !s.coarseTried && !s.outOfMemory && s.drawnTriangles > (lodBudget_ ? lodBudget_ : triangleBudget(RenderSettings())))
         buildCoarse(s, mesh);
     if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
@@ -4986,12 +4999,43 @@ size_t Renderer::triangleBudget(const RenderSettings& settings) const {
     return settings.motionProxy ? full / 2 : full;
 }
 
-// The coarse levels (render/Clusters.h): built at once, timed; their own vertices and 32-bit indices.
+// The coarse levels (render/Clusters.h): their own vertices and 32-bit indices. Built at once, timed; for a big mesh on
+// another thread from copies of its points and triangles (a third of a second on 5M triangles: a frame that long when a
+// big mesh, such as a Boolean result, comes in), the mesh drawn in full meanwhile; not while a stroke runs.
 void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
+    size_t aside = size_t(1) << 21; // (2M: smaller ones build in a few tens of ms)
+    if (const char* n = std::getenv("SF_COARSE_ASIDE_TRIANGLES"); n && *n) aside = size_t(std::atoll(n)); // (tests)
+    if (s.coarseJob.valid()) return; // (one under way: it lands first)
+    if (mesh.triangleCount() >= aside) {
+        if (stroking_) return;
+        s.coarseTried = true;
+        auto copy = std::make_shared<Mesh>();
+        copy->positions = mesh.positions;
+        copy->triangles = mesh.triangles;
+        if (mesh.normals.size() == mesh.positions.size()) copy->normals = mesh.normals;
+        s.coarseJobLayout = s.layoutSerial, s.coarseJobEdits = s.editSerial;
+        s.coarseJob = std::async(std::launch::async, [copy, order = s.order]() mutable {
+            const auto start = std::chrono::steady_clock::now();
+            std::unique_ptr<CoarseLevels> levels;
+            try {
+                levels = std::make_unique<CoarseLevels>(buildCoarseLevels(*copy, order));
+                levels->buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            } catch (const std::bad_alloc&) {
+                levels.reset(); // (out of memory: drawn in full, as when the levels can't be made)
+            }
+            copy.reset(); // (the copies go now, not when the slot picks the levels up)
+            order = UploadOrder();
+            return levels;
+        });
+        return;
+    }
     s.coarseTried = true;
     const auto start = std::chrono::steady_clock::now();
     auto levels = std::make_unique<CoarseLevels>(buildCoarseLevels(mesh, s.order));
-    const double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    installCoarse(s, std::move(levels), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+}
+
+void Renderer::installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs) {
     if (levels->clusters.size() != s.order.clusters().size() || levels->indices.empty()) return;
     if (!s.coarseVao) {
         gl::GenVertexArrays(1, &s.coarseVao);
