@@ -14,7 +14,8 @@ application through the Bridge. To keep everything (Parts, layers, mask, vertex 
 
 ## Export formats at a glance
 
-Exports write every **visible** Part. Hidden Parts are left out. Exporting doesn't rename the document
+Exports write every **visible** Part. Hidden Parts are left out (to write just one Part, see
+[Export one Part](#export-one-part)). Exporting doesn't rename the document
 or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the project.
 
 | Format | Where in the app | Keeps | Use it for |
@@ -22,12 +23,13 @@ or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the proj
 | glTF binary (`.glb`) | **File > Export GLB...** (<kbd>Ctrl</kbd>+<kbd>E</kbd>) | One node per Part, sculpt layers as morph targets, vertex paint as vertex colour, UVs and the painted texture (embedded) | Games, Blender, three.js, web viewers |
 | LOD chain (`.glb` per level) | **File > Export LOD Chain...** | As GLB, one file per level, blend shapes on every level | Game engines |
 | OpenUSD (`.usda`, `.usdz`) | **File > Export USD / USDZ...** | One Mesh prim per Part, quads, layers as UsdSkel blend shapes, vertex paint as `displayColor`, UVs (`primvars:st`) and the painted texture through a preview material (inside a USDZ), a [glass](parts.md#glass-water-and-diamond) Part's index as `ior` (opacity stays 1: set the renderer's transmission from it), loaded splats | Film pipelines, Omniverse, Apple AR Quick Look |
+| FBX (`.fbx`) | **File > Export FBX...** | One model per Part, quads, UVs, layers as blend shapes, the painted texture as a PNG beside it; no LOD copies, so the file stays small | Blender, Maya, Unity, any FBX pipeline |
 | FBX for Unreal (`.fbx`) | **File > Export FBX for Unreal...** | Unreal naming and scale, quads, UVs, LOD group, layers as blend shapes, the painted texture as a PNG beside it | Unreal Engine (by hand) |
 | Wavefront OBJ (`.obj`) | **File > Export OBJ...** | One `o` object per Part, quads, face groups as `g` groups, vertex paint as vertex colour, UVs, the painted texture through a `.mtl` (`map_Kd`) and a PNG beside it. Layers are baked into the current blend | Any 3D app |
 | Bridge file | **File > Bridge > Export Bridge file...** | Quads, face groups, mask, vertex paint, UVs, the painted texture as a PNG beside it | The [Bridge](#exchange-models-through-the-bridge) |
 | STL (`.stl`) | **File > Export STL...** | Geometry only (triangles), visible Parts merged, in millimetres with Z up | [3D printing](#3d-printing) |
 | PLY (`.ply`) | `export_ply` command | Geometry, quads and vertex paint, visible Parts merged | Scan tools, MeshLab, Blender |
-| FBX (general) | `export_fbx` command | One model per Part, quads, UVs, blend shapes, optional LOD groups, the painted texture | Other FBX pipelines |
+| FBX with LODs | `export_fbx` command with `lods` | As FBX, plus LOD groups | Other FBX pipelines |
 
 The GLB, LOD chain and FBX for Unreal exports are also in the **Tool** palette under **Export**, together with
 the LOD and Unreal settings.
@@ -90,6 +92,14 @@ A part keeps the size it was opened with through every export:
 2. Choose the export in the **File** palette and pick a file name.
 3. The status line confirms the export ("Exported ...").
 
+### Export one Part
+
+Tick **File > Import / Export > Active Part only** (Classic shows it with Show newer menu rows) and the OBJ, STL, GLB, LOD chain, USD, FBX, FBX for Unreal and
+Send to Unreal exports write just the active Part (the one selected in **Tool > Parts**), even if it is hidden, instead
+of every visible Part. The choice is remembered, and **Export size** shows the active Part's size while it is on.
+**Solo** and export work together as before. From a script, add `only_active=true` to any `export_*` command, `save_obj`
+or `export_ply`: `export_fbx path=sword.fbx only_active=true`.
+
 A Part with [subdivision levels](subdivision-levels.md) is exported at the level you are on. To write the base
 cage (or any other level) without stepping to it, use `subdiv_export path=base.obj level=1`.
 
@@ -102,6 +112,22 @@ sculptforge-cli -c 'open path=bust.sfproj; save_obj path=bust.obj'
 sculptforge-cli -c 'open path=bust.sfproj; export_fbx path=bust.fbx lods=3 ratio=0.5'
 sculptforge-cli -c 'open path=bust.sfproj; export_stl path=bust.stl; export_ply path=bust.ply'
 ```
+
+## Watch a USD file
+
+**File > Watch USD file...** (Classic shows it with Show newer menu rows) opens a `.usda`, `.usd` or `.usdz` file as Parts
+and keeps looking at it. Each time the file is saved again (a Houdini or Solaris scene, a script's output, another
+program's export) the Parts reload, one undo step each, without picking the file again. SculptForge looks at the
+file's time and size about once a second and reads it once it has stopped changing for a moment, so a program that is
+still writing is not read half way. Nothing leaves the computer: no network, no sockets.
+
+- A Part you have not touched since it loaded reloads by itself. A Part you changed here is not replaced without asking:
+  a window lists the Parts changed in both places, **Reload from file** takes the file's version (Undo brings yours back)
+  and **Keep mine** leaves them until the file is saved again.
+- Objects are matched by their name in the file. A new object becomes a new Part; a Part whose object left the file stays.
+- A file that cannot be read (cut off, or saved with an error) changes nothing; the status line says so, and the next save
+  tries again.
+- **File > Stop watching USD file** ends it; the Parts stay. Deleting the watched Parts ends it too.
 
 ## 3D printing
 
@@ -256,10 +282,16 @@ all carry Parts, UVs and quads both ways.
 To sculpt Maya meshes in SculptForge and send them back into the same objects, use the SculptForge shelf for
 Maya and **File > Maya**: see [Working with Maya](maya.md).
 
+## 3ds Max
+
+The same for 3ds Max: the SculptForge script for 3ds Max and **File > 3ds Max**, see
+[Working with 3ds Max](max.md).
+
 ## See also
 
 - [Working with Blender](blender.md): the Blender add-on
 - [Working with Maya](maya.md): the Maya shelf script
+- [Working with 3ds Max](max.md): the 3ds Max script
 - [Projects, autosave and snapshots](projects.md): save everything, not just the mesh
 - [Parts](parts.md): which Parts are exported
 - [Layers and blend shapes](layers.md): what becomes morph targets

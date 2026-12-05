@@ -37,8 +37,20 @@ double App::touchTime(const SDL_Event& e) const {
     return e.common.timestamp != 0 ? double(e.common.timestamp) * 1e-9 : now();
 }
 
+// Fingers navigate and the pen sculpts: chosen in Preferences > Input, else on once a pen has come near the window on
+// this machine (SDL can't list pens, they show themselves with their first event: remembered in the preferences).
+// Android's finger sculpts; its default stays.
+bool App::touchFingersNavigate() const {
+    if (uiPrefs_.touchFingerNav >= 0) return uiPrefs_.touchFingerNav == 1;
+#ifdef __ANDROID__
+    return false;
+#else
+    return penSeen_ || uiPrefs_.penEverSeen;
+#endif
+}
+
 bool App::touchTapGesturesOn() const {
-    return uiPrefs_.touchTapUndo || uiPrefs_.touchTapRedo || uiPrefs_.touchTapFullscreen;
+    return touchFingersNavigate() || uiPrefs_.touchTapUndo || uiPrefs_.touchTapRedo || uiPrefs_.touchTapFullscreen;
 }
 
 void App::touchEvent(const SDL_Event& e) {
@@ -157,7 +169,7 @@ void App::touchEvent(const SDL_Event& e) {
 
 // A tap of `fingers` fingers (2 to 4) on the 3D view ended: the gesture it is, when its setting is on.
 void App::touchRunTap(int fingers) {
-    const bool on = fingers == 2 ? uiPrefs_.touchTapUndo : fingers == 3 ? uiPrefs_.touchTapRedo
+    const bool on = fingers == 2 ? uiPrefs_.touchTapUndo || touchFingersNavigate() : fingers == 3 ? uiPrefs_.touchTapRedo
                     : fingers == 4 ? uiPrefs_.touchTapFullscreen : false;
     if (!on) return;
     SDL_Log("touch: %d-finger tap", fingers);
@@ -169,7 +181,15 @@ void App::touchRunTap(int fingers) {
     for (size_t i = 0; i < stray; ++i) runCommand("undo");
     if (fingers == 2) runCommand("undo");
     else if (fingers == 3 && stray == 0) runCommand("redo");
-    else if (fingers == 4) runCommand("view.fullscreen");
+    else if (fingers == 4) {
+#ifdef __ANDROID__
+        constexpr bool handheld = true;
+#else
+        constexpr bool handheld = false;
+#endif
+        if (touchTapAction(4, handheld) == TouchTapAction::CleanView) setCleanView(!cleanView_);
+        else runCommand("view.fullscreen");
+    }
 }
 
 // Three fingers moved: up and down is the brush Size, left and right the Intensity (each only while its setting is on).
@@ -242,7 +262,7 @@ void App::touchReset() {
 }
 
 bool App::palmGuard() const {
-    return uiPrefs_.tablet.palmRejection && palm_.active(double(SDL_GetTicksNS()) * 1e-9);
+    return (uiPrefs_.tablet.palmRejection || touchFingersNavigate()) && palm_.active(double(SDL_GetTicksNS()) * 1e-9);
 }
 
 // A palm's touch: its mouse events never reach the canvas or the UI (App::dispatchEvent asks first), press to release.
@@ -298,7 +318,9 @@ void App::touchFlushPress() {
     touchPress_.held = false;
     lastInputPen_ = false;
     mouseClicks_ = touchPress_.clicks;
+    touchOrbitPress_ = touchFingersNavigate();
     onMouseDown(touchPress_.x, touchPress_.y, SDL_BUTTON_LEFT);
+    touchOrbitPress_ = false;
     mouseClicks_ = 1;
 }
 

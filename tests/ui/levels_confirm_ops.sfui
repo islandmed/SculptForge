@@ -11,7 +11,7 @@ expect_value sdiv_levels == 3
 
 action deformation.mirror
 expect "Levels/Freeze Levels and Proceed"
-expect_text "Mirror keeps the level shown"
+expect_text "With Proceed, Mirror works on the level shown"
 shot prompt-mirror
 click "Levels/Cancel##remesh_levels"
 expect_not "Levels/Freeze Levels and Proceed"
@@ -19,12 +19,12 @@ expect_value sdiv_levels == 3
 
 action geometry.mirror_weld
 expect "Levels/Freeze Levels and Proceed"
-expect_text "Make Symmetric keeps the level shown"
+expect_text "With Proceed, Make Symmetric works on the level shown"
 key escape
 expect_value sdiv_levels == 3
 
 action deformation.mirror
-click "Levels/Freeze Levels and Proceed"
+click "Levels/Proceed##remesh_levels"
 expect_value sdiv_levels == 0
 key ctrl+z
 expect_value sdiv_levels == 3

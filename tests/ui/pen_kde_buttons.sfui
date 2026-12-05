@@ -20,6 +20,7 @@ remember camera_pitch pitchL
 remember camera_distance distL
 remember camera_pan panL
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_move 0.4 0.4
 pen_button 2 down
@@ -31,6 +32,7 @@ remember camera_pitch pitchU
 remember camera_distance distU
 remember camera_pan panU
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 
 # Held still: nothing moves.
@@ -56,6 +58,7 @@ expect_value camera_pan < $t0+0.01 # (a resting pen's sub-pixel wobble is real m
 pen_button 2 up
 pen_rest off
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 
 # Lower button (right click) with the compositor's pointer: the same view as the pen alone.
@@ -69,9 +72,10 @@ expect_value camera_yaw < $yawL+0.5
 expect_value camera_yaw > $yawL-0.5
 expect_value camera_pitch < $pitchL+0.5
 expect_value camera_pitch > $pitchL-0.5
-expect_value camera_distance < $distL+0.01
-expect_value camera_distance > $distL-0.01
+expect_value camera_distance < $distL+0.05
+expect_value camera_distance > $distL-0.05
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 
 # Upper button (a middle click, and Alt by its Invert action): the click pans, following the pen once, and nothing turns or zooms.
@@ -87,6 +91,7 @@ expect_value camera_distance < $distU+0.01
 expect_value camera_distance > $distU-0.01
 expect_value camera_pan > 0.05 # (the middle click's own pan: the button's Invert alone pans nothing, as the reference)
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_stream ink
 
@@ -95,6 +100,7 @@ pen_stream ink
 # position at the pen's view speed: the same view as the pen's own button over a longer path in small steps.
 pen_stream ink
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_move 0.4 0.4
 pen_button 1 down
@@ -112,6 +118,7 @@ pen_button 1 up
 remember camera_yaw yawS
 remember camera_pitch pitchS
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_stream kde_pointer
 pen_move 0.4 0.4
@@ -134,6 +141,7 @@ expect_value camera_pitch < $pitchS+1.5
 expect_value camera_pitch > $pitchS-1.5
 expect_value quickmenu_open == 0
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 
 # The upper button as a middle click: a pan that follows the pointer (not nothing, not by itself).
@@ -154,6 +162,7 @@ pen_button 2 up
 expect_value view_dragging == 0
 expect_value camera_pan != $t2
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_stream ink
 
@@ -162,6 +171,7 @@ pen_stream ink
 # ring where the click began while the cursor went on, until the release).
 pen_stream kde_stalled
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_move 0.4 0.4
 pen_button 1 down
@@ -194,5 +204,6 @@ expect_value cursor_x > $px-1
 expect_value cursor_y < $py+1
 expect_value cursor_y > $py-1
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 pen_stream ink

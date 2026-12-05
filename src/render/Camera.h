@@ -54,6 +54,32 @@ public:
     // pad: the margin round the box (1.1 = 10%; a second F in a row passes kTightFramePad, half of it).
     static constexpr float kTightFramePad = 1.05f;
     void frame(const AABB& box, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f), float pad = 1.1f);
+    // The same for a sphere (centre, radius): it fills the tighter of the area's height and width, `margin` times its size
+    // (1.07 = a 7% border; a second F passes kTightShownMargin, half of it). What Frame uses, with the sphere round the
+    // shown vertices (tighter than the box's diagonal).
+    static constexpr float kShownMargin = 1.07f, kTightShownMargin = 1.035f;
+    void frameSphere(const glm::vec3& centre, float radius, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f),
+                     float margin = 1.1f);
+
+    // The tightest view (this angle, this lens) with a set of points inside `area`, `margin` of the area's half
+    // width / height to spare on each side (a second F in a row): the eye slides and backs off until the points'
+    // projected outline touches the area on its limiting axis. Add every point, then apply().
+    class SilhouetteFit {
+    public:
+        static constexpr float kMargin = 0.01f; // 1% of the area's width (height) empty in all, split over its two sides
+        SilhouetteFit(const Camera& cam, const glm::vec4& area, float margin = kMargin);
+        void add(const glm::vec3& p);
+        bool empty() const { return !any_; }
+        bool apply(Camera& cam) const; // false: no points, or nothing finite to fit
+    private:
+        glm::vec3 origin_, right_, up_, fwd_;
+        float a_ = 1.0f, b_ = 1.0f;  // perspective: tan(half fov) x the share of the view's width / height x (1 - margin)
+        bool ortho_ = false;
+        glm::vec2 shift_{0.0f};
+        float maxXm_ = -1e30f, minXp_ = 1e30f, maxYm_ = -1e30f, minYp_ = 1e30f; // x - a z, x + a z, y - b z, y + b z
+        float minX_ = 1e30f, maxX_ = -1e30f, minY_ = 1e30f, maxY_ = -1e30f, minZ_ = 1e30f, maxZ_ = -1e30f;
+        bool any_ = false;
+    };
 
     // Ray through a window coordinate (origin top-left).
     void screenRay(float x, float y, float width, float height, glm::vec3& origin, glm::vec3& dir) const;

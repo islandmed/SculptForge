@@ -143,6 +143,13 @@ void App::registerTextureUiActions() {
         [this] { return doc_.mesh.hasUvs() && doc_.mesh.hasColors(); },
         "Bake the vertex paint (all paint layers) into the active texture layer. Makes a 2K texture if there is none.",
         "texture_from_vertexpaint");
+    add("texture.ignore_vertex_color", "Ignore vertex colour", kPath,
+        [this] { runCommand("texture_ignore_vertex_color", {{"ignore", !doc_.mesh.texture->ignoreVertexColor}}); },
+        [this] { return hasTexture(doc_.mesh) && doc_.mesh.texture->ignoreVertexColor; }, textured,
+        "Leave the Part's vertex colours out while it has a texture. They multiply the texture's colour otherwise, so a "
+        "texture baked from the vertex paint (Vertex Paint > Texture) looks twice as dark with the vertex paint still on. "
+        "Off: as before. Saved in the project.",
+        "texture_ignore_vertex_color");
     add("texture.to_vertexpaint", "Texture > Vertex Paint", kPath, [this] { runCommand("vertexpaint_from_texture"); }, nullptr,
         textured,
         "Copy the texture into the vertex paint of every vertex (detail finer than the mesh is lost).",
@@ -352,6 +359,7 @@ void App::drawTextureMapContents() {
     ui::ActionButton(*this, "texture.from_vertexpaint", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.to_vertexpaint", ImVec2(-1, 0));
+    if (hasTexture(m) && m.hasColors()) ui::ActionButton(*this, "texture.ignore_vertex_color", ImVec2(-1, 0));
     ui::ActionButton(*this, "texture.import", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.export", ImVec2(-1, 0));

@@ -20,6 +20,7 @@ namespace sf {
 
 struct PaintTexture;
 struct MultiresStack;
+struct FrozenLevels;
 struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
@@ -100,9 +101,11 @@ struct TubeShape {
     bool mirrorX = false;  // a mirror copy across x = 0 (symmetry X)
     float edge = 0.0f;     // target edge length; 0 = from the radius (16 sides around the average)
     // Rope, Braid (three strands) and Sleeve (a hollow tube, open ends) are built from the round sweep, not one outline.
-    enum class Profile : uint8_t { Round, Square, Triangle, Ribbon, Rope, Braid, Sleeve };
+    enum class Profile : uint8_t { Round, Square, Triangle, Ribbon, Rope, Braid, Sleeve, Star };
     Profile profile = Profile::Round; // the cross-section (its "radius" is half its width)
     float thickness = 0.25f;          // Ribbon: its thickness as a fraction of its width
+    float corner = 0.0f;              // Square: the corners' radius as a fraction of the half width (0 sharp, 1 round)
+    int starPoints = 5;               // Star: how many points (3..12)
     float roll = 0.0f;                // degrees the cross-section is turned about the curve (the Turn slider)
     glm::vec3 up{0.0f};               // the first ring's orientation (0: automatic)
     float taperStart = 0.0f, taperEnd = 0.0f; // fraction of the length narrowing to a point at each end
@@ -253,6 +256,10 @@ public:
     // Subdivision levels (core/Multires.h): the stack this mesh is one level of, shared copy-on-write by
     // copies of the mesh. Null = a plain mesh. sanitizeAttributes() drops it if the topology no longer fits.
     std::shared_ptr<MultiresStack> multires;
+    // Frozen subdivision levels (core/Multires.h, Freeze Levels): the top level's surface, kept while the Part is its
+    // plain base so the base's topology can be edited; Unfreeze Levels puts the detail back. Belongs to the Part (tools
+    // that rebuild the mesh keep it). Null = not frozen.
+    std::shared_ptr<const FrozenLevels> frozen;
 
     // Micro-displacement level (core/Micro.h): above this mesh (the base, its highest subdivision level), a grid of
     // scalar displacements per triangle that the brushes and the renderer use instead of the mesh. Shared

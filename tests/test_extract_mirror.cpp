@@ -7,6 +7,7 @@
 #include "core/Commands.h"
 #include "core/ExtractMirror.h"
 #include "core/FaceGroups.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
 
 #include <algorithm>
@@ -387,4 +388,20 @@ TEST(extract_triangle_corners_border) {
     const Mesh border = extractShell(cube, o, error);
     CHECK(watertight(border) && rimQuads(border) == 0);
     CHECK(border.triangleCount() == plain.triangleCount());
+}
+
+TEST(extract_from_a_flipped_source_winds_the_shell_one_way) {
+    // A source with scattered back faces (a file opened before import turned them): the shell has no pits.
+    Document doc;
+    CommandRegistry reg;
+    maskedSphere(doc, reg);
+    for (size_t t = 2; t < doc.mesh.triangleCount(); t += 5) std::swap(doc.mesh.triangles[t].y, doc.mesh.triangles[t].z);
+    doc.mesh.rebuildTopology();
+    doc.mesh.recomputeAllNormals();
+    CHECK(checkMesh(doc.mesh).count[int(MeshIssue::Flipped)] > 100);
+    CHECK(reg.execute(doc, "extract", {{"accept", true}}).ok);
+    const Mesh& shell = doc.partMesh(doc.activePart == 0 ? 1 : doc.activePart);
+    CHECK(checkMesh(shell).count[int(MeshIssue::Flipped)] == 0);
+    CHECK(watertight(shell));
+    CHECK(signedVolume(shell) > 0.0);
 }

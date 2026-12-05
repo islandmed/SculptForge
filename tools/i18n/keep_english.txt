@@ -66,3 +66,4 @@ Adds File > Forge Deck: your phone becomes a control pad for the session (brush 
 Python
 EXR
 SFMK-...
+3ds Max

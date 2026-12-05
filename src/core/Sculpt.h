@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/AutoMask.h"
 #include "core/BVH.h"
 #include "core/BrushRecipe.h"
 #include "core/Cloth.h"
@@ -103,6 +104,14 @@ struct DabParams {
     // on screen, so the brush reaches through the model along the view as a cylinder.
     bool connectedOnly = false;
     bool viewFalloff = false;
+    // Visible surface only: a vertex moves only if nothing in the model lies between it and the viewer along the view (a ray
+    // from the vertex towards the camera, keepVisibleSurface), so a stroke across an eye or the mouth does not reach the
+    // hidden surface inside the opening. Front faces only cannot: the inside of an eye socket faces the viewer too.
+    bool visibleOnly = false;
+    // The camera's eye (perspective: `hasEye`): Visible surface only casts each vertex's ray to it, not along the one `viewDir` (a vertex
+    // at the side of a big brush looks along a ray several degrees off it, enough to see into an eye socket that the parallel ray misses).
+    glm::vec3 eye{0.0f};
+    bool hasEye = false;
     // Contact facing: the surface under the cursor decides what moves. The falloff is measured along the surface (the
     // Connected only flood's edge paths, Sculptor::keepFacing), so what the brush reaches only round a fold (the far wall
     // of a narrow slot) stays put while the rim under the cursor follows smoothly; and each vertex's weight fades with the
@@ -127,6 +136,9 @@ struct DabParams {
     // (core/MicroTiles.h) cap how fine a dab may store with it; a Forge Ink dab record keeps it (MicroDab::pxPerUnit)
     // so that choice replays the same.
     float pxPerUnit = 0.0f;
+    // The brush's auto-masking (core/AutoMask.h; null: none). Each vertex's weight multiplies its falloff, as Contact
+    // facing's does; the sculpt and recipe brushes and Move take it (not micro levels). The caller keeps it alive.
+    const AutoMask* autoMask = nullptr;
 };
 
 // Local symmetry's centre for a Part: the middle of its bounding box (in parallel).
@@ -136,6 +148,7 @@ inline DabParams transformed(const DabParams& p, const SymCopy& c) {
     DabParams o = p;
     o.center = c.point(p.center);
     o.viewDir = c.dir(p.viewDir);
+    o.eye = c.point(p.eye);
     o.strokeDelta = c.dir(p.strokeDelta);
     o.alphaUp = c.dir(p.alphaUp);
     o.pickDir = c.dir(p.pickDir);
@@ -197,6 +210,18 @@ PieceStamps markClosedPieces(const Mesh& mesh, std::span<const uint32_t> all, Co
 void brushRegion(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, const glm::vec3& viewDir, float radius,
                  bool connectedOnly, bool viewFalloff, std::vector<uint32_t>& out, ConnectedScratch& scratch,
                  bool footprint = false);
+// Visible surface only (DabParams::visibleOnly): drops from `verts` every vertex another part of the mesh covers along the view: a
+// ray from the vertex a hair (a few percent of `radius`) towards the camera (`p.eye`, else against `p.viewDir`) meets a triangle. What faces well away from the view
+// goes without a ray. (The BVH is the one the last dab refit; hidden triangles don't cover.) One ray per candidate, in parallel:
+// only with the option on.
+void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts);
+// Whether a dab takes keepVisibleSurface's test: Visible surface only, or View falloff (a cylinder along the view) with Back faces
+// ticked: there the cylinder would take the hidden surface behind the model (the chest under the chin from the top view). View
+// falloff alone still reaches through on purpose.
+bool dabKeepsVisibleOnly(const DabParams& p);
+// keepVisibleSurface's test for one vertex `v` (unit `toward` = from it to the camera): false when it faces well away or a
+// triangle covers it. `radius` sets the hair it lifts the ray by. Mesh normals must be current. Also the Mask shapes' (core/Masking.h).
+bool visibleAlong(const Mesh& mesh, const BVH& bvh, uint32_t v, const glm::vec3& toward, float radius);
 // Along the normal (from the discussions: Move, Tendril, Elastic Tendril and Elastic Grab with Alt): the
 // falloff-weighted average normal of the visible surface within `radius` of `center`, unit length (zero when
 // there is no surface there).
@@ -342,6 +367,8 @@ public:
     void recordFaceGroup(const Mesh& mesh, uint32_t t);
 
     UndoRecord endStroke();
+    // Set by endStroke when a Dynamic stroke outgrew the Part's Selection Sets and they were cleared (else empty).
+    std::string droppedSetsNote;
     bool strokeActive() const { return active_; }
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
@@ -401,6 +428,7 @@ public:
     // which the app sets for the stroke (the other visible Parts; null = none).
     ClothBrushSettings cloth;
     const ClothColliders* clothColliders = nullptr;
+    ClothFolds clothFolds; // the Part's Fold guides for a Cloth stroke (positions in the Part's space; the app sets it per stroke)
     // The last Cloth dab's simulated region (vertices) and its widest edge stretch (the brush's stats).
     size_t clothRegion() const;
 
@@ -769,6 +797,14 @@ private:
     std::vector<uint32_t> facingVerts_, wideVerts_; // (the floods' vertices; the wide one's, before it)
     static constexpr size_t kSurfaceMax = size_t(1) << 21; // (the surface distance's flood: about 15 ms a dab there)
     bool keepFacing(const Mesh& mesh, const BVH& bvh, const DabParams& p, float reach);
+    // Auto-masking (DabParams::autoMask): multiplies its weights into facing_ (all 1 when `facing` is false), drops the
+    // vertices at 0 and returns true; false (nothing changed) when the dab has none.
+    bool autoMaskDab(const Mesh& mesh, const DabParams& p, bool facing);
+    // The Face group auto-mask's group for each symmetry copy of this stroke (-1: not taken yet; beginStroke clears it),
+    // and the copy dabSingle / dabRecipeSingle is placing.
+    std::vector<int64_t> autoMaskGroups_;
+    AutoMaskStroke autoMaskStroke_;
+    size_t dabCopy_ = 0;
     // ... on a micro level: copy `m`'s contact hint (contactHint) into `d` (kept for Forge Ink's replays) and the grid's stroke.
     void microFacing(const DabParams& p, const SymCopy& m, MicroDab& d);
     std::vector<uint8_t> firstTouch_;

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/LookSchemes.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -162,6 +164,76 @@ bool parseHex(std::string_view text, unsigned& out) {
     }
     out = v;
     return true;
+}
+
+std::string toHex(unsigned rgb) {
+    static const char* const digits = "0123456789abcdef";
+    std::string out = "#000000";
+    for (int i = 0; i < 6; ++i) out[size_t(6 - i)] = digits[(rgb >> (4 * i)) & 0xf];
+    return out;
+}
+
+namespace {
+double linearChannel(unsigned c) {
+    const double v = double(c & 0xff) / 255.0;
+    return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+}
+double wcagLuminance(unsigned c) {
+    return 0.2126 * linearChannel(c >> 16) + 0.7152 * linearChannel(c >> 8) + 0.0722 * linearChannel(c);
+}
+} // namespace
+
+Json customToJson(bool enabled, const CustomColours& c) {
+    Json j = Json::object();
+    j.set("enabled", enabled);
+    j.set("accent", toHex(c.accent));
+    j.set("panel", toHex(c.panel));
+    j.set("text", toHex(c.text));
+    return j;
+}
+
+void customFromJson(const Json& j, bool& enabled, CustomColours& c) {
+    if (!j.isObject()) return;
+    enabled = j["enabled"].asBool(enabled);
+    unsigned v = 0;
+    if (j["accent"].isString() && parseHex(j["accent"].asString(), v)) c.accent = v;
+    if (j["panel"].isString() && parseHex(j["panel"].asString(), v)) c.panel = v;
+    if (j["text"].isString() && parseHex(j["text"].asString(), v)) c.text = v;
+}
+
+double contrastRatio(unsigned a, unsigned b) {
+    const double la = wcagLuminance(a), lb = wcagLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+Palette customPalette(const CustomColours& c) {
+    Palette p;
+    p.base = c.panel & 0xffffff;
+    p.text = c.text & 0xffffff;
+    p.accent = p.accent2 = c.accent & 0xffffff;
+    p.light = wcagLuminance(p.base) > 0.3;
+    const unsigned toward = p.light ? 0xffffff : 0x000000; // the shelves and gaps step away from the panel, darker on a dark one, lighter on a light one (as for Omarchy)
+    p.mantle = mix(p.base, toward, 0.18f);
+    p.crust = mix(p.base, toward, 0.36f);
+    p.surface0 = mix(p.base, p.text, 0.08f);
+    p.surface1 = mix(p.base, p.text, 0.14f);
+    p.surface2 = mix(p.base, p.text, 0.26f);
+    p.overlay = mix(p.base, p.text, 0.5f);
+    p.subtext = mix(p.text, p.base, 0.2f);
+    p.bright = mix(p.text, p.light ? 0x000000 : 0xffffff, 0.3f);
+    p.red = 0xe5604a;
+    p.green = 0x8cbf6a;
+    p.yellow = 0xe0b050;
+    return p;
+}
+
+ContrastReport checkContrast(const CustomColours& c) {
+    ContrastReport r;
+    r.text = contrastRatio(c.text, c.panel);
+    r.accent = contrastRatio(c.accent, c.panel);
+    r.textOk = r.text >= 4.5;
+    r.accentOk = r.accent >= 3.0;
+    return r;
 }
 
 bool paletteFromOmarchy(const std::string& colorsToml, const std::string& alacrittyToml, Palette& out) {

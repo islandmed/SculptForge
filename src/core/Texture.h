@@ -87,6 +87,10 @@ struct PaintTexture {
     // Material channels (core/TextureChannels.h): Roughness, Metallic, Normal, Height, AO, Emissive, Opacity.
     ChannelPlanes channels;
     float heightNormalStrength = 4.0f; // how steep the Height channel's normal is (heightNormalAt)
+    // The Part's vertex colours multiply the texture's colour where both are shown (and in glTF). A texture baked from
+    // the vertex paint (texture_from_vertexpaint) then darkens twice: with this on, the vertex colours are left out
+    // wherever the Part has a texture. Off = as it always was. Saved in the project.
+    bool ignoreVertexColor = false;
     // Solo channel view (syncChannelView): what the renderer uploads instead of `pixels` while viewChannel is
     // not BaseColor. A cache: not saved or undone.
     std::vector<uint8_t> viewPixels;
@@ -313,6 +317,9 @@ void bakeTexels(const Mesh& mesh, PaintTexture& tex, const BakeFn& fn, bool skip
 // Blends `color` into the target layer of every texel with the weight interpolated from `vertexWeight`
 // (per vertex 0..1). Returns the number of texels changed.
 size_t textureFill(Mesh& mesh, const glm::vec3& color, const std::vector<float>& vertexWeight);
+// The same with the brush material (paint_material): the colour when `fillColour`, and every material channel in
+// `material.channels` that the texture has turned on, each blended with the same weight into the target layer.
+size_t textureFill(Mesh& mesh, const BrushMaterial& material, bool fillColour, const std::vector<float>& vertexWeight);
 // Like textureFill with a colour per texel: `shade(t)` (rgb, and a weight in a) of the vertex value `t`
 // interpolated over the texel, times the interpolated `vertexWeight` (Line Gradient).
 size_t textureFillBy(Mesh& mesh, const std::vector<float>& t, const std::vector<float>& vertexWeight,

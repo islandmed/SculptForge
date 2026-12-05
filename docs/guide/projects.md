@@ -110,6 +110,10 @@ The recovery copy is `autosave.sfproj` in the SculptForge settings folder (see
 [Troubleshooting](troubleshooting.md) for where that is on your system). It is deleted once your work is saved or
 you discard the changes.
 
+SculptForge runs once per user. Starting it again (the icon, or a file you double-click) brings the open window to the
+front and opens that file in it, asking about unsaved changes first; it never starts a second copy that would offer to
+restore the first one's autosave. If the open copy doesn't answer within a few seconds, the second start says so.
+
 If SculptForge didn't close normally (a crash or power cut), the next start asks **Restore Autosave?**:
 
 - **Restore** opens the autosaved scene as an untitled, unsaved document. Save it to keep it.
@@ -171,7 +175,7 @@ Double-click a tile to open it (you are asked about unsaved changes first). In t
 | `save_project path=work/dragon.sfproj` | Save the project (without `path`, to the current project) |
 | `open_project path=work/dragon.sfproj` | Open a project (`open` also recognises `.sfproj`) |
 | `open path=scan.obj` | Open a model, splat capture or project |
-| `new_sphere subdivisions=6` / `new_plane resolution=128` | Start a new scene |
+| `new_sphere` / `new_plane resolution=128` | Start a new scene (`quad=true`: a quad sphere) |
 | `new_starter_mesh name=human-head` | Start from a starter mesh (`levels=0` for the bare base cage) |
 
 Projects saved by `sculptforge-cli` or Python open in the app too. For the file layout, see

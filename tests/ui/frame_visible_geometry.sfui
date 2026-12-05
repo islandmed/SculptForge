@@ -1,0 +1,51 @@
+# Frame (F) fits what is SHOWN, tightly (Discord, _wacom): a hidden Part and hidden triangles (Solo, hide, Isolate) leave the
+# framed region; the view is fitted to the sphere round the shown vertices with a small border (shown_fill = how much of the
+# free view the shown geometry spans, shown_inside = none of it is outside).
+run new_sphere subdivisions=4
+run part_append type=sphere size=1 name=Far
+run transform translate=6,0,0
+camera 20 10
+key f
+wait_idle 30
+expect_value visible_parts == 2
+expect_value shown_inside == 1
+expect_value shown_fill > 0.5 # (two spheres apart: the ball round both is taller than they are wide)
+expect_value shown_fill < 1.0
+shot frame-scene
+
+# Solo the far sphere: F frames just it, as big as the scene was.
+run part_solo
+expect_value visible_parts == 1
+key f
+wait_idle 30
+expect_value shown_inside == 1
+expect_value shown_fill > 0.8
+expect_value shown_fill < 1.0
+shot frame-solo
+run part_solo
+expect_value visible_parts == 2
+
+# Hide half of the first sphere (framed alone, so the left half of the view is its left half): F frames what is left.
+run part_select index=0
+run part_solo
+key f
+wait_idle 30
+run hide_rect x0=-1 y0=-1 x1=0 y1=1 inside=true
+expect_value hidden > 0
+key f
+wait_idle 30
+expect_value shown_inside == 1
+expect_value shown_fill > 0.7
+expect_value shown_fill < 1.0
+shot frame-half-hidden
+run part_solo
+expect_value visible_parts == 2
+
+# The scene again, with the half gone and the far sphere hidden: only the half is framed.
+run part_visibility index=1 visible=false
+key f
+wait_idle 30
+expect_value shown_inside == 1
+expect_value shown_fill > 0.7
+expect_value shown_fill < 1.0
+shot frame-hidden-part

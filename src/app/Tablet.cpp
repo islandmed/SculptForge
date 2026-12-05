@@ -184,6 +184,7 @@ void App::mapPenPosition(SDL_Event& e) {
     const Uint64 now = SDL_GetTicksNS();
     if (e.type >= SDL_EVENT_PEN_PROXIMITY_IN && e.type <= SDL_EVENT_PEN_AXIS) { // (palmGuard, Touch.cpp)
         palm_.pen(e.type != SDL_EVENT_PEN_PROXIMITY_OUT, double(now) * 1e-9);
+        if (e.type == SDL_EVENT_PEN_PROXIMITY_IN || e.type == SDL_EVENT_PEN_DOWN) uiPrefs_.penEverSeen = true; // (Fingers navigate: Touch.cpp)
     }
     switch (e.type) {
     case SDL_EVENT_PEN_PROXIMITY_IN:
@@ -544,6 +545,10 @@ void App::firstDab(float x, float y) {
     }
     firstDabPending_ = false;
     lastStrokePressure_ = strokePressure();
+    if (strokeMask_ && (strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot)) {
+        beginMaskStamp(x, y); // the stamp types of a mask stroke (PanelMasking.cpp)
+        return;
+    }
     if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
     else dabAt(x, y, lastStrokePressure_, true);
 }

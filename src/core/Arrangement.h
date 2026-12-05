@@ -381,12 +381,12 @@ struct RegionTris {
 // id's position. Each change is checked against the surface as it is then (a collapse only where the two ends share
 // no neighbour but the two triangles on the edge), and later passes look at the flat triangles only. Keeps the
 // triangles as they were unless the result is still closed and manifold.
-template <class Pos>
+// `maybe(t)`: false for a triangle that can't be one (kept as the input had it, far from the cut: not looked at).
+template <class Pos, class Maybe>
 void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_t>& parents, std::vector<uint8_t>& touched,
-                  const Pos& pos) {
+                  const Pos& pos, const Maybe& maybe) {
     constexpr double kFlat = 1e-6;    // twice the area / the longest side squared
     constexpr double kShort = 1e-5;   // the shortest side / the longest
-    auto key = [](uint32_t a, uint32_t b) { return (uint64_t(a) << 32) | b; };
     auto isFlat = [&](const std::array<uint32_t, 3>& t) {
         const dvec3 p0 = pos(t[0]), p1 = pos(t[1]), p2 = pos(t[2]);
         const double l = std::max({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
@@ -394,22 +394,53 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
     };
     std::vector<uint32_t> work;
     for (uint32_t t = 0; t < tris.size(); ++t)
-        if (isFlat(tris[t])) work.push_back(t);
+        if (maybe(t) && isFlat(tris[t])) work.push_back(t);
     if (work.empty()) return;
     std::vector<std::array<uint32_t, 3>> T = tris;
     std::vector<int64_t> P = parents;
     std::vector<int64_t> changedParents;
     std::vector<uint8_t> dead(T.size(), 0);
-    std::unordered_map<uint64_t, uint32_t> edge; // directed side -> its triangle
-    edge.reserve(T.size() * 3);
-    for (uint32_t t = 0; t < T.size(); ++t)
-        for (int i = 0; i < 3; ++i) edge[key(T[t][i], T[t][(i + 1) % 3])] = t;
-    auto unlink = [&](uint32_t t) {
+    // Which triangle has a directed side: looked up among the triangles at its first corner (the corners' lists as the
+    // input has them, plus the triangles a change gave that corner since), so the work is the needles' neighbourhood,
+    // not a table of every side of the mesh. A listed triangle that no longer has the side is passed over.
+    uint32_t nv = 0;
+    for (const auto& t : T) nv = std::max({nv, t[0] + 1, t[1] + 1, t[2] + 1});
+    std::vector<uint32_t> start(size_t(nv) + 1, 0), at(T.size() * 3);
+    for (const auto& t : T)
+        for (int i = 0; i < 3; ++i) ++start[size_t(t[i]) + 1];
+    for (size_t v = 0; v < nv; ++v) start[v + 1] += start[v];
+    {
+        std::vector<uint32_t> fill(start.begin(), start.end() - 1);
+        for (uint32_t t = 0; t < T.size(); ++t)
+            for (int i = 0; i < 3; ++i) at[fill[T[t][i]]++] = t;
+    }
+    std::unordered_map<uint32_t, std::vector<uint32_t>> gained; // corner -> triangles it joined since
+    std::vector<uint32_t> changedIds;
+    auto around = [&](uint32_t g, auto&& f) { // every live triangle listed at corner g (some twice, some stale)
+        if (g >= nv) return;
+        for (uint32_t k = start[g]; k < start[size_t(g) + 1]; ++k)
+            if (!dead[at[k]]) f(at[k]);
+        if (const auto it = gained.find(g); it != gained.end())
+            for (uint32_t t : it->second)
+                if (!dead[t]) f(t);
+    };
+    auto hasSide = [&](uint32_t t, uint32_t a, uint32_t b) {
         for (int i = 0; i < 3; ++i)
-            if (const auto it = edge.find(key(T[t][i], T[t][(i + 1) % 3])); it != edge.end() && it->second == t) edge.erase(it);
+            if (T[t][i] == a && T[t][(i + 1) % 3] == b) return true;
+        return false;
+    };
+    auto find = [&](uint32_t a, uint32_t b) { // the triangle with side a -> b, or ~0u
+        uint32_t found = ~0u;
+        around(a, [&](uint32_t t) {
+            if (found == ~0u && hasSide(t, a, b)) found = t;
+        });
+        return found;
     };
     auto link = [&](uint32_t t) {
-        for (int i = 0; i < 3; ++i) edge[key(T[t][i], T[t][(i + 1) % 3])] = t;
+        for (int i = 0; i < 3; ++i) {
+            gained[T[t][i]].push_back(t);
+            changedIds.push_back(T[t][i]);
+        }
     };
     // The triangles around g, turning from t, and the ids next to g (false where the surface isn't closed).
     auto ringOf = [&](uint32_t g, uint32_t t, std::vector<uint32_t>& ids, std::vector<uint32_t>& faces) {
@@ -423,9 +454,8 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
             const uint32_t next = T[u][(i + 1) % 3];
             ids.push_back(next);
             faces.push_back(u);
-            const auto it = edge.find(key(next, g));
-            if (it == edge.end()) return false;
-            u = it->second;
+            u = find(next, g);
+            if (u == ~0u) return false;
             if (u == t) return true;
         }
         return false;
@@ -443,12 +473,11 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
             const int lo = int(std::min_element(len, len + 3) - len), hi = int(std::max_element(len, len + 3) - len);
             if (len[lo] < kShort * len[hi]) { // needle: side lo's end merges into its start
                 const uint32_t a = T[t][lo], b = T[t][(lo + 1) % 3], c = T[t][(lo + 2) % 3];
-                const auto across = edge.find(key(b, a));
-                if (a == b || across == edge.end() || !ringOf(a, t, ringA, facesA) || !ringOf(b, t, ringB, facesB)) {
+                const uint32_t o = a == b ? ~0u : find(b, a);
+                if (o == ~0u || !ringOf(a, t, ringA, facesA) || !ringOf(b, t, ringB, facesB)) {
                     later.push_back(t);
                     continue;
                 }
-                const uint32_t o = across->second;
                 uint32_t d = ~0u;
                 for (int i = 0; i < 3; ++i)
                     if (T[o][i] == b && T[o][(i + 1) % 3] == a) d = T[o][(i + 2) % 3];
@@ -461,7 +490,6 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
                     continue;
                 }
                 for (uint32_t u : facesB) {
-                    unlink(u);
                     changedParents.push_back(P[u]);
                     if (u == t || u == o) {
                         dead[u] = 1;
@@ -480,24 +508,21 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
             }
             // cap: side hi (a -> b) has c on it; the triangle across it is (b, a, d)
             const uint32_t a = T[t][hi], b = T[t][(hi + 1) % 3], c = T[t][(hi + 2) % 3];
-            const auto it = edge.find(key(b, a));
-            if (it == edge.end()) {
+            const uint32_t o = find(b, a);
+            if (o == ~0u) {
                 later.push_back(t);
                 continue;
             }
-            const uint32_t o = it->second;
             uint32_t d = ~0u;
             for (int i = 0; i < 3; ++i)
                 if (T[o][i] == b && T[o][(i + 1) % 3] == a) d = T[o][(i + 2) % 3];
-            if (d == ~0u || d == c || edge.count(key(c, d)) || edge.count(key(d, c))) {
+            if (d == ~0u || d == c || find(c, d) != ~0u || find(d, c) != ~0u) {
                 later.push_back(t);
                 continue;
             }
             const int64_t parent = P[o];
             changedParents.push_back(P[t]);
             changedParents.push_back(P[o]);
-            unlink(t);
-            unlink(o);
             T[t] = {a, d, c};
             T[o] = {d, b, c};
             P[t] = P[o] = parent;
@@ -514,6 +539,27 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
         work.swap(later);
     }
     if (!any) return;
+    // Closed and manifold still around every corner a change touched (elsewhere the triangles are the input's): each
+    // side there once, with its twin once.
+    std::sort(changedIds.begin(), changedIds.end());
+    changedIds.erase(std::unique(changedIds.begin(), changedIds.end()), changedIds.end());
+    auto sides = [&](uint32_t a, uint32_t b) {
+        std::vector<uint32_t> seen;
+        around(a, [&](uint32_t t) {
+            if (hasSide(t, a, b) && std::find(seen.begin(), seen.end(), t) == seen.end()) seen.push_back(t);
+        });
+        return seen.size();
+    };
+    for (uint32_t g : changedIds) {
+        bool manifold = true;
+        around(g, [&](uint32_t t) {
+            for (int i = 0; i < 3 && manifold; ++i) {
+                const uint32_t a = T[t][i], b = T[t][(i + 1) % 3];
+                if ((a == g || b == g) && (a == b || sides(a, b) != 1 || sides(b, a) != 1)) manifold = false;
+            }
+        });
+        if (!manifold) return;
+    }
     size_t k = 0;
     for (size_t t = 0; t < T.size(); ++t)
         if (!dead[t]) {
@@ -524,19 +570,16 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
     T.resize(k);
     P.resize(k);
     if (T.empty()) return;
-    // Closed and manifold still: every directed side once, with its twin.
-    std::unordered_map<uint64_t, int> count;
-    count.reserve(T.size() * 3);
-    for (const auto& t : T)
-        for (int i = 0; i < 3; ++i) count[key(t[i], t[(i + 1) % 3])] += 1;
-    for (const auto& [k2, n] : count) {
-        const auto twin = count.find((k2 << 32) | (k2 >> 32));
-        if (n != 1 || twin == count.end() || twin->second != 1) return;
-    }
     tris.swap(T);
     parents.swap(P);
     for (int64_t p : changedParents)
         if (p >= 0 && size_t(p) < touched.size()) touched[size_t(p)] = 1; // (its corners come from the weights now)
+}
+
+template <class Pos>
+void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_t>& parents, std::vector<uint8_t>& touched,
+                  const Pos& pos) {
+    cleanSlivers(tris, parents, touched, pos, [](uint32_t) { return true; });
 }
 
 // Every directed edge of the triangles appears once, and so does its twin (a closed, consistently wound, manifold

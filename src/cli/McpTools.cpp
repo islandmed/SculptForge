@@ -168,12 +168,14 @@ struct View {
     bool raking = false;     // a low key light that makes fine relief show (close-ups)
 };
 
-void drawMesh(const Mesh& mesh, const glm::mat4& place, const View& view, int size, std::vector<float>& depth,
-              std::vector<glm::vec3>& color) {
+void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const View& view, int size,
+              std::vector<float>& depth, std::vector<glm::vec3>& color) {
     const glm::vec3 clay(0.78f, 0.74f, 0.70f);
     const glm::vec3 light = view.raking ? glm::normalize(-0.45f * view.forward + 0.8f * view.up + 0.4f * view.right)
                                         : glm::normalize(-view.forward + 0.6f * view.up + 0.5f * view.right); // key light, upper right
-    const bool smooth = mesh.normals.size() == mesh.positions.size();
+    // The Part's own shading, as the viewport draws it: Flat is faceted (each polygon's face normal). Default follows the
+    // scene's Flat setting, which a headless document doesn't have: smooth.
+    const bool smooth = shading != Shading::Flat && mesh.normals.size() == mesh.positions.size();
     const glm::mat3 turn(place);
     const float toPixels = 0.5f * float(size) / view.halfExtent;
     std::vector<glm::vec3> screen(mesh.positions.size()); // x, y in pixels (y down), z = depth toward the viewer
@@ -252,7 +254,7 @@ bool drawPng(const Document& doc, const View& view, int size, std::vector<uint8_
     triangles = 0;
     for (int i = 0; i < doc.partCount(); ++i) {
         if (!doc.parts[size_t(i)].visible) continue;
-        drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, view, size, depth, color);
+        drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, doc.parts[size_t(i)].shading, view, size, depth, color);
         triangles += doc.partMesh(i).triangles.size();
     }
 
@@ -560,8 +562,29 @@ Json mcpLiveTools() {
          {"strength", schemaProp("number", "0-1 (default 0.5; a detail preset's own).")},
          {"invert", schemaProp("boolean", "Carve instead of build (like holding Alt).")},
          {"symmetry", schemaProp("string", "Mirror across these world planes, e.g. \"x\" (default none).")}}));
+    // A window command (the app registers it; the headless registry has none): listed here too so the list a client reads
+    // before pairing already has it. Once paired the app's own definition replaces this one (mcpAppToolList).
+    tools.push(liveTool(
+        "viewport_shading",
+        "Viewport shading: lit_sphere (the material sphere or studio lights, the default) or pbr (the texture's material "
+        "channels lit by an environment: GGX reflections, diffuse light from the environment, exposure and a tone map). "
+        "Only changes what the view shows.",
+        {{"mode", schemaProp("string", "lit_sphere or pbr (default: unchanged).")},
+         {"environment", schemaProp("string", "studio, photo_studio, small_studio, outdoor_sky, a file name from SCULPTFORGE_HDRI_PATH or an "
+                                              "HDRI added with add_hdri.")},
+         {"rotation", schemaProp("number", "Environment rotation in degrees about the up axis.")},
+         {"fixed", schemaProp("string", "What the environment is fixed to: world (the default) or view.")},
+         {"exposure", schemaProp("number", "Exposure in stops (-6 to 6; default 0).")},
+         {"tone_map", schemaProp("string", "aces (default), agx, reinhard or none.")},
+         {"background", schemaProp("boolean", "Show the environment behind the model.")},
+         {"blur", schemaProp("number", "Background blur, 0 (sharp) to 1.")},
+         {"roughness", schemaProp("number", "Roughness of meshes without a material texture (0-1).")},
+         {"metallic", schemaProp("number", "Metallic of meshes without a material texture (0-1).")},
+         {"cavity", schemaProp("number", "How much creases darken under PBR, 0-1 (default 0.5).")}}));
     return tools;
 }
+
+bool mcpIsWindowCommand(const std::string& name) { return name == "viewport_shading"; }
 
 bool mcpIsLiveTool(const std::string& name) {
     return name == "viewport_image" || name == "view_set" || name == "view_turntable" || name == "view_closeup" ||

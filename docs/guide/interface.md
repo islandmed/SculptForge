@@ -30,7 +30,10 @@ interface and keep your changes. The pictures show the default look and layout.
 
 Press <kbd>Tab</kbd> to hide the shelves and trays for a bigger canvas, and again to bring them back. The
 menu bar stays, so every function is still one click away. With the cursor over a shelf, <kbd>Tab</kbd> hides
-only that shelf (the trays and the other shelves stay); press it again, anywhere, to bring back what it hid.
+only that shelf (the trays and the other shelves stay); do the same over a second or third one to close any
+combination. A small bright tab with a dark outline appears just inside the canvas edge where each hidden shelf was: click or tap it (or press
+<kbd>Tab</kbd> over it) to bring back just that shelf, no keyboard needed. <kbd>Tab</kbd> over the canvas brings back
+what you hid, or hides everything. **Edit > Preferences > Saving & Layouts** has a **Shelves** checkbox for each shelf too.
 Which shelves are hidden is saved with your layout.
 
 The **Classic layout** has a title strip and a bar of 16 alphabetical palettes instead of the menu bar, and
@@ -79,6 +82,13 @@ Switching the layout swaps the shelves for that layout's standard ones; the tray
 - **Phosphor**: green or amber on black, monospace, with optional scanlines and glow on the interface (never on
   the 3D view).
 - **Blueprint**: deep blue with cyan and white line work.
+
+**Custom colours** (below the looks): tick it for an accent, a panel and a text colour of your own, in any look and
+either layout. Click a swatch to pick; the shelves, buttons, borders and hovers are worked out from the panel and
+the text, and deletes and errors keep their red. If the text on the panel is below WCAG AA (4.5:1), or the accent
+is below 3:1 (it marks the current tool and the focus), a warning says so; it changes nothing, the choice is yours.
+**Reset colours** goes back to Neutral's three. The colours are saved with your preferences and kept while the
+option is off. The `ui_look` command takes `custom`, `accent`, `panel` and `text` (`#rrggbb`; quote it in a script, where `5e81ac` alone reads as a number).
 
 **Outlines** (Forge Terminal, Phosphor and Blueprint) sets the panels' borders: **Subtle** (the default: faint
 borders, and nothing lights up under the pointer), **Off** (no borders; the gaps alone separate the panels) or
@@ -503,8 +513,10 @@ Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> instead to see the **scripting reference** f
 the command's usage line and each parameter with its type and description. This is the same information the
 console, `sculptforge-cli` and AI agents use.
 
-Without <kbd>Ctrl</kbd>, icon-only buttons and labels that don't fit show their name after a short delay
-(**Edit > Preferences > Interface > Tooltip delay**). Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
+Without <kbd>Ctrl</kbd>, a button or slider that has a key shows its name and the key after a short delay, like
+**Size (S)** (**Edit > Preferences > Interface > Tooltip delay**). It is your own key: rebind it in **Hotkeys** or
+switch the input style and the tooltip follows; a control with no key shows no parentheses. Icon-only buttons and labels
+that don't fit show their name the same way. Turn Ctrl-hover help off with **Edit > Preferences > Interface > Ctrl+hover
 help**, and make the box more or less see-through with **Help box opacity**.
 
 ### The Controls sheet
@@ -690,6 +702,7 @@ layout saves itself.
 |---|---|---|
 | **Look**, **Outlines**, **Pop-up colours** and **Layout** | Forge Terminal, Neutral, Subtle, By role, SculptForge | See [Looks and layouts](#looks-and-layouts) |
 | **Language** | English | The interface language: **English**, **Español**, Traditional Chinese, Simplified Chinese, **Japanese**, **Italiano**, **Português (Brasil)**, **Français**, **Deutsch**, **Russian** or **Korean** (see below) |
+| **Fix triangle winding on import** | On | Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way; the status line says how many (**Turned 325,909 triangles to face outward**). Without it such a file shows holes where back faces are hidden. Off: the file's windings stay as they are. Nothing is merged or deleted either way |
 | **Show startup splash** | On | The SculptForge logo and version at every start, for half a second or more while SculptForge loads, then it fades into the main window. Turn it off for an instant start. Applies at the next start |
 | **Ctrl+hover help** | On | Ctrl-hover help boxes |
 | **Help box opacity** | 0.97 | How solid the help box is |
@@ -698,7 +711,7 @@ layout saves itself.
 | **One sub-palette open** | On | Opening a sub-palette closes the others in that palette |
 | **Auto collapse left tray** / **right tray** | On / Off | Collapse other palettes in the tray when one wouldn't fit |
 | **Palettes strictly A-Z (strict order)** | Off | Classic layout: strict alphabetical palette bar instead of File and Edit first, Help last |
-| **Show newer menu rows** | Off in Classic, on in SculptForge | File > Render with..., Edit > Preferences > Scripts, Edit > Preferences > Render bridge, Tool > Scatter, Tool > Cloth, Tool > Parts > Primitive, Tool > Parts > Extract > Solidify and View > Floor grid at Y=0 (added after 0.13.0); a feature you have set up keeps its row either way |
+| **Show newer menu rows** | Off in Classic, on in SculptForge | File > Render with..., File > Active Part only, Edit > Preferences > Scripts, Edit > Preferences > Render bridge, Tool > Scatter, Tool > Cloth, Tool > Parts > Primitive, Tool > Parts > Extract > Solidify and View > Floor grid at Y=0 (added after 0.13.0); a feature you have set up keeps its row either way |
 | **Left-handed layout** | Off | Mirrors the shelves and trays: tools on the right, navigation on the left |
 | **UI scale** | Automatic | Size of text and controls, a slider from 70% to 300%, applied when you let it go; Automatic follows the monitor; remembered per monitor (see below) |
 | **Camera notch** | Automatic | Keeps the interface below a laptop's camera notch in fullscreen (see below) |
@@ -821,7 +834,7 @@ The choice saves itself for the next session, and each project keeps the backgro
   a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. A job that runs in the background (Quad Remesh, Quick Remesh, Auto UV, a bake) shows its status line in a note at the top of the 3D view (Quad Remesh its percentage), then its result. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
-- <kbd>Tab</kbd> hides the shelves and trays; over one shelf, only that shelf.
+- <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

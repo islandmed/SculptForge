@@ -28,7 +28,9 @@
 #if defined(__APPLE__) && !defined(SF_IOS)
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 extern char** environ;
 #endif
@@ -1086,8 +1088,27 @@ TEST(self_update_mac_real_install) {
     CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::Counting);
     CHECK(readPending(s.note, p) && rollback(p, s.note, error));
     CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
-    // A bundle changed after signing (its executable, here) is refused by the real codesign: the install leaves
-    // everything as it was.
+}
+
+// A bundle changed after signing (its executable, here) is refused by the real codesign: the install leaves everything
+// as it was. (Its own case: each disk image round trip is ~40-100 s on a hosted mac runner, and one case holding both
+// went over the 150 s per-test budget on a slow one, 12-02.)
+TEST(self_update_mac_real_install_tampered) {
+    MacSandbox s("sf_self_update_mac_real_tampered");
+    std::error_code ec;
+    fs::remove_all(s.install.target, ec);
+    makeProbeBundle(s.install.target, "old version");
+    const fs::path src = s.dir / "image-src";
+    makeProbeBundle(src / "SculptForge.app", "new version");
+    Download d;
+    d.staged = stagingPath(s.install, "99.0.0");
+    d.ok = true;
+    MacTools tools;
+    tools.run = spawnTool;
+    tools.signature = macBundleSignature;
+    tools.runningIdentifier = "app.sculptforge.probe";
+    const auto marker = [&](const std::string& bundle) { return readAll(fs::path(bundle) / "Contents" / "Resources" / "marker.txt"); };
+    std::string error;
     const fs::path srcExe = src / "SculptForge.app" / "Contents" / "MacOS" / "sculptforge";
     const std::string sealedExe = readAll(srcExe);
     std::ofstream(srcExe, std::ios::binary | std::ios::app) << "tampered";
@@ -1100,6 +1121,158 @@ TEST(self_update_mac_real_install) {
     CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && !error.empty());
     CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
     CHECK(!fs::exists(d.staged) && s.cached() == 0 && !fs::exists(s.note));
+}
+
+namespace {
+
+const char* kQuarantine = "com.apple.quarantine";
+
+bool hasXattr(const fs::path& p, const char* name) {
+    return ::getxattr(p.c_str(), name, nullptr, 0, 0, XATTR_NOFOLLOW) >= 0;
+}
+
+// An OpenSSL with Ed25519 (Homebrew's on the CI runners; macOS's own LibreSSL has none), or "".
+std::string ed25519OpenSsl() {
+    if (const char* e = std::getenv("SF_TEST_OPENSSL"); e && *e) return e;
+    for (const char* p : {"/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl"})
+        if (fs::exists(p)) return p;
+    return "";
+}
+
+} // namespace
+
+// The whole replace flow with the real tools, from a release served by a stand-in (no network): a disk image made
+// here, its SHA256SUMS.txt signed with a key made for this run, then downloadUpdate (signature, hash, staging in our
+// cache folder), installMacApp, the first starts, rollback when the new version never gets going, a swap that fails
+// halfway, an Applications folder the user can't write to, and the quarantine attribute. What it can't prove: Gatekeeper
+// and notarization (ad-hoc signatures here; a Developer ID only on a real release), an administrator-owned
+// /Applications, App Translocation, a real HTTPS download, other file systems (only the runner's APFS).
+TEST(self_update_mac_real_flow) {
+    if (!kMacSelfUpdate) return;
+    MacSandbox s("sf_self_update_mac_flow");
+    std::error_code ec;
+    fs::remove_all(s.install.target, ec);
+    makeProbeBundle(s.install.target, "old version");
+    const fs::path src = s.dir / "image-src";
+    makeProbeBundle(src / "SculptForge.app", "new version");
+    const fs::path dmg = s.dir / "SculptForge-99.0.0-darwin-universal.dmg";
+    CHECK(spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
+                     "UDZO", dmg.string()}) == 0);
+    const std::string image = readAll(dmg);
+    CHECK(!image.empty());
+    const auto marker = [&](const std::string& bundle) { return readAll(fs::path(bundle) / "Contents" / "Resources" / "marker.txt"); };
+    MacTools tools;
+    tools.run = spawnTool;
+    tools.signature = macBundleSignature;
+    tools.runningIdentifier = "app.sculptforge.probe";
+    std::string error;
+
+    // 1. The release, served: SHA256SUMS.txt lists the image, signed with a key made now (its private half is deleted
+    //    below). Without an Ed25519 OpenSSL the download is staged by hand, as in self_update_mac_real_install.
+    Download d;
+    const std::string openssl = ed25519OpenSsl();
+    if (!openssl.empty()) {
+        const fs::path key = s.dir / "key.pem", pub = s.dir / "pub.der", sums = s.dir / "SHA256SUMS.txt", sig = s.dir / "sums.sig";
+        CHECK(spawnTool({openssl, "genpkey", "-algorithm", "ed25519", "-out", key.string()}) == 0);
+        CHECK(spawnTool({openssl, "pkey", "-in", key.string(), "-pubout", "-outform", "DER", "-out", pub.string()}) == 0);
+        const std::string sum = sha256Hex(image);
+        writeAll(sums, sum + "  SculptForge-99.0.0-darwin-universal.dmg\n" + sum + "  SculptForge-macos.dmg\n");
+        CHECK(spawnTool({openssl, "pkeyutl", "-sign", "-rawin", "-inkey", key.string(), "-in", sums.string(), "-out", sig.string()}) == 0);
+        fs::remove(key, ec);
+        const std::string der = readAll(pub);
+        CHECK(der.size() == 44); // the SubjectPublicKeyInfo: 12 bytes of header, then the 32-byte key
+        uint8_t k[32] = {};
+        if (der.size() == 44) std::memcpy(k, der.data() + 12, 32);
+        FakeReleases f;
+        f.files["SHA256SUMS.txt"] = readAll(sums);
+        f.files["SHA256SUMS.txt.sig"] = readAll(sig);
+        // One byte changed in what is served: the hash refuses it and nothing is left in the cache.
+        std::string damaged = image;
+        damaged[damaged.size() / 2] ^= 1;
+        f.files["SculptForge-99.0.0-darwin-universal.dmg"] = damaged;
+        Download bad;
+        downloadUpdate("99.0.0", s.install, k, f.fetch(), bad);
+        CHECK(bad.done && !bad.ok && !bad.error.empty() && s.cached() == 0);
+        f.files["SculptForge-99.0.0-darwin-universal.dmg"] = image;
+        downloadUpdate("99.0.0", s.install, k, f.fetch(), d);
+        if (!d.ok) std::fprintf(stderr, "self_update_mac_real_flow: download: %s\n", d.error.c_str());
+        CHECK(d.done && d.ok && d.sha256 == sum && fs::path(d.staged).parent_path() == s.dir / "Caches");
+    } else {
+        std::fprintf(stderr, "self_update_mac_real_flow: no Ed25519 OpenSSL (SF_TEST_OPENSSL): the download is staged by hand\n");
+        CHECK(!std::getenv("GITHUB_ACTIONS")); // (the CI runners have Homebrew's: there the served path must run)
+        d.staged = stagingPath(s.install, "99.0.0");
+        fs::copy_file(dmg, d.staged, ec);
+        d.sha256 = sha256Hex(image);
+        d.ok = true;
+    }
+    const auto stageAgain = [&] {
+        fs::copy_file(dmg, d.staged, fs::copy_options::overwrite_existing, ec);
+        d.sha256 = sha256Hex(image);
+    };
+
+    // 2. Install: the new bundle in place, the old one kept, the signature intact, the executable still executable and
+    //    ours, and no quarantine attribute (the app's own download never sets one; neither does anything on the way).
+    CHECK(!hasXattr(d.staged, kQuarantine));
+    CHECK(installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && error.empty());
+    CHECK(marker(s.install.target) == "new version" && marker(s.install.target + ".old") == "old version");
+    const fs::path exe = fs::path(s.install.target) / "Contents" / "MacOS" / "sculptforge";
+    struct stat st{};
+    CHECK(::stat(exe.c_str(), &st) == 0 && (st.st_mode & 0100) && st.st_uid == ::geteuid());
+    CHECK(!hasXattr(s.install.target, kQuarantine) && !hasXattr(exe, kQuarantine));
+    CHECK(spawnTool({"/usr/bin/codesign", "--verify", "--deep", "--strict", s.install.target}) == 0);
+    CHECK(!fs::exists(mountPath(s.install, "99.0.0")) && s.cached() == 0);
+
+    // 3. The new version never gets going: after kMaxUnconfirmedStarts starts the old bundle is back, and the failed one
+    //    is gone from Applications (Finder would show a .failed folder).
+    Pending p;
+    for (int i = 1; i <= kMaxUnconfirmedStarts; ++i) CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::Counting);
+    CHECK(checkPendingAtStart(s.note, "99.0.0", p, error) == StartCheck::RolledBack);
+    CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
+    CHECK(!fs::exists(s.note));
+
+    // 4. The swap fails halfway: a stale SculptForge.app.old that can't be removed (a locked file in it) leaves no room
+    //    for the backup. The real renamex_np swap is undone: the old bundle stays in place, the copy and the note go.
+    const fs::path stale = fs::path(s.install.target + ".old") / "locked.txt";
+    fs::create_directories(stale.parent_path(), ec);
+    writeAll(stale, "locked");
+    CHECK(::chflags(stale.c_str(), UF_IMMUTABLE) == 0);
+    stageAgain();
+    CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && !error.empty());
+    CHECK(marker(s.install.target) == "old version" && !fs::exists(s.install.target + ".new") && !fs::exists(s.note));
+    ::chflags(stale.c_str(), 0);
+    fs::remove_all(stale.parent_path(), ec);
+    CHECK(s.applications() == std::vector<std::string>({"SculptForge.app"}));
+
+    // 5. An Applications folder the user can't write to (an administrator's): refused before anything is unpacked, no
+    //    privileges asked for, nothing changed.
+    const fs::path apps = s.dir / "Applications";
+    stageAgain();
+    fs::permissions(apps, fs::perms::owner_read | fs::perms::owner_exec, ec);
+    CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && error.find("can't write") != std::string::npos);
+    fs::permissions(apps, fs::perms::owner_all, ec);
+    CHECK(marker(s.install.target) == "old version" && s.applications() == std::vector<std::string>({"SculptForge.app"}));
+    CHECK(!fs::exists(d.staged) && !fs::exists(s.note));
+
+    // 6. A quarantined image (a browser download put in the cache by hand; the app's own download never is, step 2).
+    //    DELIBERATE (cto 11-29): the updater never strips com.apple.quarantine. It is the user's Gatekeeper protection and
+    //    an update must not launder it: hdiutil marks the mounted files and ditto keeps the mark (measured on the
+    //    macos-15 runner), so either the install is refused with the old version untouched, or the new bundle carries
+    //    the mark and Gatekeeper asks at its first start. Never an unmarked bundle out of a marked image.
+    stageAgain();
+    const std::string q = "0083;00000000;Safari;";
+    CHECK(::setxattr(d.staged.c_str(), kQuarantine, q.data(), q.size(), 0, 0) == 0 && hasXattr(d.staged, kQuarantine));
+    const bool installed = installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error);
+    std::fprintf(stderr, "self_update_mac_real_flow: from a quarantined image: %s%s\n", installed ? "installed" : "refused: ",
+                 installed ? "" : error.c_str());
+    if (installed) {
+        CHECK(marker(s.install.target) == "new version");
+        CHECK(hasXattr(s.install.target, kQuarantine) || hasXattr(exe, kQuarantine)); // the mark went with it
+        confirmStarted(s.note);
+    } else {
+        CHECK(!error.empty() && marker(s.install.target) == "old version" && !fs::exists(s.install.target + ".new"));
+        CHECK(!fs::exists(d.staged) && !fs::exists(s.note) && !fs::exists(mountPath(s.install, "99.0.0")));
+    }
+    CHECK(!fs::exists(s.note) && s.applications() == std::vector<std::string>({"SculptForge.app"}));
 }
 #endif
 

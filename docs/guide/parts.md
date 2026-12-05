@@ -191,7 +191,7 @@ You can also add files as Parts from elsewhere:
 - **See-through**, a slider that appears under the row while X-Ray is on, sets how much X-Ray lets through: 0% is
   solid, 100% a faint ghost, and 70% is the usual X-Ray look. It only changes the view (never the Part or an export),
   brushes, masks and picking work on the visible front surface as always, and it is saved with the project. A
-  reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** has the same slider.
+  reference image behind the model stays visible while you sculpt. **View > Render > X-Ray** and the Quick Menu have the same slider.
 - **Unhide all** shows every Part.
 
 Hidden Parts aren't drawn, can't be selected with <kbd>Alt</kbd>+click, and are left out of exports.
@@ -257,14 +257,38 @@ or keep only where they overlap.
 2. The shown Parts with a Boolean combine **in list order**. The first one is the base; each one below it is added to,
    subtracted from or intersected with what the ones above it made. Move a Part up or down to change the order.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
-   Sculpt or move a Part and the result follows: as you go on lighter meshes, when you release on heavy ones (the
-   Parts show as they are during the stroke). The text beside **Preview** says how long the last result took, or that
-   it can't be shown (point at it for why).
+   Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
+   so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while
+   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go;
+   sculpting the base of such a scene shows the Parts as they are until you let go. The text beside **Preview** says
+   how long the last result took, or that it can't be shown (point at it for why).
 4. Click **Make Boolean Mesh** (also in the command search, F3) to turn the result into a new Part called `Boolean`,
    below the last source, and make it active. The sources stay as they are, hidden: show one, change it and make the
    mesh again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the new Part away and shows the sources again.
 
 ![A cube with a sphere and a slot set to Subtract: the Parts list with the Boolean marks, the result in the view](images/booleans.jpg)
+
+### Blend: a soft seam
+
+A Boolean seam is sharp by default. The **Blend** slider under the **Boolean** row gives the active Part a soft fillet
+where it meets the Parts above it, the way distance-field modellers round a merge or a cut:
+
+- The value is the fillet's radius in scene units; 0 is sharp. Drag it with **Preview** on and the view follows. The
+  slider runs up to a quarter of the scene's size, or half the Part's smallest side: past that the fillets of the Part's
+  two sides would meet across it.
+- **Add** fills the crease between the shapes; **Subtract** and **Intersect** round the rim of the cut. Each Part below
+  the base has a blend of its own, so a bolt can merge softly while a slot stays crisp. (The base, the first Part with
+  a Boolean, has nothing above it to blend with: its slider is off.)
+- **Make Boolean Mesh** applies it: the faces near the seam are refined so the fillet reads at any radius, and moved onto
+  the rounded surface; everything farther than the radius from the seam is left exactly as it was, face groups, vertex
+  paint and UVs included. The result stays watertight. A blend on big Parts takes a while (about half a minute for two
+  Parts of a million triangles): Make Boolean Mesh then works in the background, the row shows how far it is, and
+  **Cancel** stops it within a second or so and leaves the Parts as they are. Change one of the Parts meanwhile and the
+  result is dropped, also leaving them as they are.
+- Only creases are rounded: where two faces lie flat on each other (a box standing on a floor, a sphere resting on a
+  slab) the join stays flat, and a Part's own sharp edges stay sharp through the blend.
+- The blend is saved in the project with the Part's Boolean, and a duplicate keeps it. Scripts: `part_boolean` and
+  `boolean_parts` take `blend`.
 
 The **...** button beside **Make Boolean Mesh** holds its options:
 
@@ -460,6 +484,7 @@ used.
 | `part_primitive segments=16` | Change a fresh primitive's settings and rebuild it (`rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`, `axis=x|y|z`, `preset=lowpoly` or `dense`; `info=true` reports them) |
 | `part_duplicate` | Copy a Part |
 | `part_duplicate_linked` / `part_make_unique` | A [linked copy](linked-duplicates.md) sharing the mesh / break the link |
+| `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |
 | `part_rename to=Body` | Rename a Part |
 | `part_visibility visible=false` | Show or hide (toggles when `visible` is left out) |

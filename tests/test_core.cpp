@@ -1473,8 +1473,8 @@ TEST(free_huggingface_models) {
         CHECK(ai::AiSettings::fromJson(noticed.toJson()).hunyuanNoticeShown);
     }
     {
-        // TRELLIS.2 without a token falls back to Hunyuan3D 2.1 with a note; with one it runs. No token from the
-        // environment either, for the length of this block.
+        // TRELLIS.2 without a token stops with a message (never another model: the Hunyuan3D licence excludes the EU, UK
+        // and South Korea); with one it runs. No token from the environment either, for the length of this block.
         std::vector<std::pair<std::string, std::string>> savedEnv;
         for (const char* name : {"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"}) {
             if (const char* v = std::getenv(name)) savedEnv.emplace_back(name, v);
@@ -1488,8 +1488,13 @@ TEST(free_huggingface_models) {
         std::string note;
         CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "hunyuan3d-2.1" && note.empty());
         s.hfModel = "trellis-2";
-        CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "hunyuan3d-2.1");
-        CHECK(note == ai::kTrellisNoTokenNote && note.find("Preferences > AI") != std::string::npos);
+        CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "trellis-2" && note.empty()); // no switch
+        const std::string refusal = ai::kTrellisNoTokenNote;
+        CHECK(refusal.find("Edit > Preferences > AI") != std::string::npos && refusal.find("Pick another model") != std::string::npos);
+        CHECK(refusal.find("used Hunyuan3D 2.1 instead") == std::string::npos);
+        s.generatorService = "huggingface";
+        const ai::GeneratorResult stopped = ai::generate3D(s, "missing.png", "trellis-refusal-out");
+        CHECK(!stopped.ok && stopped.error == refusal && stopped.note.empty() && stopped.outputPath.empty());
         note.clear();
         s.hfToken = "hf_test";
         CHECK(std::string(ai::resolveHfPreset(s, false, &note).id) == "trellis-2" && note.empty());

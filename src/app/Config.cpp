@@ -63,6 +63,7 @@ void lookToJson(const UiPrefs& p, Json& j) {
     look.set("name", std::string(looks::lookKey(looks::LookId(p.look.look))));
     look.set("scheme", p.look.scheme);
     look.set("matchOmarchy", p.look.matchOmarchy);
+    look.set("custom", looks::customToJson(p.look.custom, p.look.customColours)); // kept while off, so switching it on finds them
     look.set("phosphor", std::string(p.look.amber ? "amber" : "green"));
     look.set("effects", p.look.effects);
     look.set("outlines", std::string(p.look.outlines == 0 ? "off" : p.look.outlines == 2 ? "on" : "subtle"));
@@ -78,6 +79,7 @@ bool lookFromJson(const Json& j, UiPrefs& p) {
         if (look["name"].isString()) p.look.look = int(looks::lookFromKey(look["name"].asString()));
         if (look["scheme"].isString() && looks::findScheme(look["scheme"].asString())) p.look.scheme = look["scheme"].asString();
         p.look.matchOmarchy = look["matchOmarchy"].asBool(p.look.matchOmarchy);
+        looks::customFromJson(look["custom"], p.look.custom, p.look.customColours);
         if (look["phosphor"].isString()) p.look.amber = look["phosphor"].asString() == "amber";
         p.look.effects = look["effects"].asBool(p.look.effects);
         if (look["outlines"].isString()) {
@@ -119,6 +121,7 @@ Json toJson(const UiPrefs& p) {
     }
     j.set("libraryAtStartup", p.libraryAtStartup);
     j.set("startupSplash", p.startupSplash);
+    j.set("fixImportWinding", p.fixImportWinding);
     j.set("libraryFolder", p.libraryFolder);
     j.set("cameraNotch", double(p.cameraNotch));
     j.set("orbitLock", std::string(orbitLockName(p.orbitLock)));
@@ -147,6 +150,8 @@ Json toJson(const UiPrefs& p) {
     j.set("touchTapFullscreen", p.touchTapFullscreen);
     j.set("touchDragSize", p.touchDragSize);
     j.set("touchDragIntensity", p.touchDragIntensity);
+    if (p.touchFingerNav >= 0) j.set("touchFingerNav", p.touchFingerNav);
+    if (p.penEverSeen) j.set("penEverSeen", true);
     j.set("keyNavSpeed", p.keyNavSpeed);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
@@ -159,6 +164,7 @@ Json toJson(const UiPrefs& p) {
     j.set("maskPenFrontFaces", p.maskPenFrontFaces);
     j.set("viewFalloff", p.viewFalloff);
     j.set("contactFacing", p.contactFacing);
+    j.set("visibleOnly", p.visibleOnly);
     j.set("facingAngle", double(p.facingAngle));
     j.set("dyntopoSmoothRemesh", double(p.dyntopoSmoothRemesh));
     j.set("airStrokes", p.airStrokes);
@@ -169,11 +175,14 @@ Json toJson(const UiPrefs& p) {
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
     j.set("showViewFigure", p.showViewFigure);
+    if (p.viewFigureKind == 1 || p.viewFigureKind == 2) j.set("viewFigure", std::string(p.viewFigureKind == 2 ? "model" : "skull"));
+    if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
     j.set("appendAtOrigin", p.appendAtOrigin);
     j.set("appendLowPoly", p.appendLowPoly);
+    if (p.exportActivePartOnly) j.set("exportActivePartOnly", true); // (off is the default: not written)
     j.set("showHiddenSelection", p.showHiddenSelection);
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
     lookToJson(p, j);
@@ -262,6 +271,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     p.libraryAtStartup = j["libraryAtStartup"].asBool(p.libraryAtStartup);
     p.startupSplash = j["startupSplash"].asBool(p.startupSplash);
+    p.fixImportWinding = j["fixImportWinding"].asBool(p.fixImportWinding);
     if (j["libraryFolder"].isString()) p.libraryFolder = j["libraryFolder"].asString();
     p.cameraNotch = std::clamp(int(j["cameraNotch"].asNumber(p.cameraNotch)), 0, 2);
     if (j["turntable"].asBool(false)) p.orbitLock = 1;
@@ -292,6 +302,8 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.touchTapRedo = j["touchTapRedo"].asBool(p.touchTapRedo);
     p.touchTapFullscreen = j["touchTapFullscreen"].asBool(p.touchTapFullscreen);
     p.touchDragSize = j["touchDragSize"].asBool(p.touchDragSize);
+    p.touchFingerNav = std::clamp(int(j["touchFingerNav"].asNumber(-1)), -1, 1);
+    p.penEverSeen = j["penEverSeen"].asBool(false);
     p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);
@@ -305,6 +317,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.maskPenFrontFaces = j["maskPenFrontFaces"].asBool(p.maskPenFrontFaces);
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
+    p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
     p.dyntopoSmoothRemesh = std::clamp(float(j["dyntopoSmoothRemesh"].asNumber(p.dyntopoSmoothRemesh)), 0.0f, 1.0f);
     p.airStrokes = j["airStrokes"].asBool(p.airStrokes);
@@ -321,11 +334,14 @@ void fromJson(const Json& j, UiPrefs& p) {
         p.axisGizmoSize = size == "small" ? 0 : size == "large" ? 2 : 1;
     }
     p.showViewFigure = j["showViewFigure"].asBool(p.showViewFigure);
+    if (j["viewFigure"].isString()) p.viewFigureKind = j["viewFigure"].asString() == "model" ? 2 : j["viewFigure"].asString() == "skull" ? 1 : 0;
+    p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
     p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
     p.appendLowPoly = j["appendLowPoly"].asBool(p.appendLowPoly);
+    p.exportActivePartOnly = j["exportActivePartOnly"].asBool(p.exportActivePartOnly);
     p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;
     // A ui.json from before 0.10.7 names neither: it was stored with the Classic look and the Classic layout,
@@ -397,7 +413,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kHdriFile, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -612,6 +628,14 @@ void App::initActions() {
         [this] { return subdivCurrentLevel(doc_.mesh) + 1 < subdivLevelCount(doc_.mesh); });
     add("geometry.reconstruct", "Rebuild Lower Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_reconstruct"); },
         nullptr, "subdiv_reconstruct", nullptr, [this] { return subdivCurrentLevel(doc_.mesh) == 0; });
+    add("geometry.freeze", "Freeze Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_freeze_detail"); }, nullptr,
+        "subdiv_freeze_detail", nullptr, [this] { return subdivLevelCount(doc_.mesh) > 0 && !doc_.mesh.frozen; },
+        "Keep the sculpted detail aside and turn the level shown into a plain mesh (step to Level 1 for the base cage), so "
+        "you can remesh it or edit its polygons. Unfreeze Levels then adds levels again and puts the detail back on them.");
+    add("geometry.unfreeze", "Unfreeze Levels", "Tool > Geometry", nullptr, [this] { runCommand("subdiv_unfreeze"); }, nullptr,
+        "subdiv_unfreeze", nullptr, [this] { return bool(doc_.mesh.frozen); },
+        "Add levels to the edited base until it is as fine as before Freeze Levels, and put the frozen detail back on "
+        "them (the lower levels follow). New forms far from the old surface stay smooth.");
     // Micro-displacement levels (Tool > Geometry > Micro; core/Micro.h).
     add("geometry.micro_divide", "Add Micro", "Tool > Geometry", nullptr,
         [this] { runCommand("micro_divide", {{"level", double(microSlider_)}}); }, ICON_LC_GRID_3X3, "micro_divide", nullptr,
@@ -892,6 +916,20 @@ void App::initActions() {
         "Choose the folder SculptForge and Maya exchange meshes through (pick the same one in Maya's shelf script). "
         "SculptForge reads and writes only there: when you send or get, and when Maya sends while Get "
         "automatically is on.");
+    // 3ds Max bridge (PanelMax.cpp, integrations/max): the same exchange folder design, off until a folder is chosen.
+    add("file.send_max", "Send to 3ds Max", "File > 3ds Max", nullptr, [this] { sendToMax(); }, ICON_LC_SEND, "max_send",
+        nullptr, nullptr,
+        "Send the visible Parts to 3ds Max (OBJ with quads and UVs) through the exchange folder you chose; Get from "
+        "SculptForge in 3ds Max's SculptForge menu loads them, replacing the objects they came from by name.");
+    add("file.receive_max", "Get from 3ds Max", "File > 3ds Max", nullptr, [this] { receiveFromMax(); }, nullptr,
+        "max_receive", nullptr, nullptr,
+        "Load what 3ds Max last sent with the script's Send to SculptForge. Each object replaces the Part with its "
+        "name (undoable) or becomes a new one.");
+    add("file.max_folder", "Exchange folder...", "File > 3ds Max", nullptr, [this] { chooseMaxFolder(); },
+        ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's "
+        "SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends "
+        "while Get automatically is on.");
     add("brush.paste", "Paste brush", "Brush", "Ctrl+V", [this] { pasteBrush(); }, ICON_LC_CLIPBOARD_PASTE, nullptr, nullptr,
         nullptr, "Add the brush on the clipboard: a brush code someone shared, or the text of a .sfbrush file.");
     // Per-brush settings (#78, BrushSettingsUi.cpp).
@@ -938,7 +976,7 @@ void App::initActions() {
     add("view.frame", "Frame model", "Transform", "F", [this] { frameKeyPress(); }, ICON_LC_SCAN, nullptr, nullptr,
         nullptr, "Fit the whole model in the view. Classic sculpting keys, with several Parts: F frames the active Part, "
         "F twice quickly frames the whole scene.");
-    add("view.frame_scene", "Frame scene", "Transform", "", [this] { frameView(sceneBounds()); }, ICON_LC_SCAN, nullptr, nullptr,
+    add("view.frame_scene", "Frame scene", "Transform", "", [this] { frameShown(); }, ICON_LC_SCAN, nullptr, nullptr,
         nullptr, "Fit every visible Part in the view (bind a key to it: F frames the active Part on the Classic sculpting keys).");
     add("color.pick", "Pick colour", "Color", "C", [this] { pickColorUnderCursor(); }, ICON_LC_PIPETTE, nullptr, nullptr, nullptr,
         "Take the paint colour from the model under the cursor.");
@@ -1372,6 +1410,8 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     defaults.mayaFolder = uiPrefs_.mayaFolder; // (maya.json, not ui.json)
     defaults.mayaAutoReceive = uiPrefs_.mayaAutoReceive;
     defaults.mayaLive = uiPrefs_.mayaLive;
+    defaults.maxFolder = uiPrefs_.maxFolder; // (max.json, not ui.json)
+    defaults.maxAutoReceive = uiPrefs_.maxAutoReceive;
     uiPrefs_ = defaults;
     actions_.clearOverrides();
     resetRadialMenus();
@@ -1740,6 +1780,12 @@ void App::addHdriDialog() { // Material > Viewport Shading > Add HDRI...: the fi
 void App::chooseMayaFolder() { // the only way the Maya bridge gets a folder: the user picks it (PanelMaya.cpp)
     const std::string start = uiPrefs_.mayaFolder;
     sf::dialogs::openFolder(onUiFileChosen, &g_requests[kMayaFolder], window_, start.empty() ? nullptr : start.c_str(),
+                             false);
+}
+
+void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: the user picks it (PanelMax.cpp)
+    const std::string start = uiPrefs_.maxFolder;
+    sf::dialogs::openFolder(onUiFileChosen, &g_requests[kMaxFolder], window_, start.empty() ? nullptr : start.c_str(),
                              false);
 }
 
@@ -2141,6 +2187,8 @@ void App::drawHelpConsoleUi() {
                 exportRadialMenu(radialEdit_.exportMenu, path);
             } else if (kind == kMayaFolder) {
                 setMayaFolder(path);
+            } else if (kind == kMaxFolder) {
+                setMaxFolder(path);
             } else if (kind == kHdriFile) {
                 runCommand("add_hdri", {{"path", path}});
             } else if (kind == kRunScript) {
@@ -2420,6 +2468,12 @@ void drawInterfaceSection(App& app) {
             "OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for "
             "Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so "
             "a part keeps its size. STL is always millimetres.");
+    ImGui::Checkbox(tr("Fix triangle winding on import"), &p.fixImportWinding);
+    ui::HelpText("Fix triangle winding on import", nullptr,
+                 "Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way "
+                 "(the status line says how many); otherwise such a file shows holes where back faces are hidden. Off: the "
+                 "file's windings stay as they are. Nothing is merged or deleted either way.",
+                 "Preferences > Interface");
     ImGui::Checkbox(tr("Show startup splash"), &p.startupSplash);
     ui::HelpText("Show startup splash", nullptr,
                  "Show the SculptForge logo for half a second or more at every start. Turn it off for an instant start. Applies at the next start.",
@@ -2889,7 +2943,7 @@ void drawNavigationSection(App& app) {
     }
     ImGui::Spacing();
     ImGui::TextDisabled("%s", tr("View keys"));
-    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset",
+    static const char* const kViewKeys[] = {"view.frame", "view.frame_selected", "view.frame_last_stroke", "view.reset", "view.fly",
                                             "view.orbit_left", "view.orbit_right", "view.orbit_up", "view.orbit_down",
                                             "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                                             "view.zoom_in", "view.zoom_out"};
@@ -3000,6 +3054,50 @@ void drawLookMiniature(ImDrawList* dl, ImVec2 a, ImVec2 b, const looks::Palette&
 
 } // namespace config
 
+// Preferences > Interface > Look > Custom colours: an accent, a panel and a text colour of your own, in any look and
+// either layout. The contrast check names what falls below WCAG AA (text 4.5:1, accent 3:1) and changes nothing.
+void App::drawCustomColours() {
+    theme::LookSettings& l = uiPrefs_.look;
+    looks::CustomColours& c = l.customColours;
+    if (ui::Checkbox("Custom colours##look.custom", &l.custom)) lookDirty_ = true;
+    ui::HelpText("Custom colours", nullptr,
+                 "Your own accent, panel and text colours in place of the look's scheme, in every look and both layouts. "
+                 "The other colours (borders, buttons, hovers) are worked out from the panel and the text.",
+                 "Preferences > Interface > Look");
+    if (!l.custom) return;
+    struct Row {
+        const char* label;
+        const char* id;
+        unsigned* value;
+    };
+    const Row rows[] = {{"Accent", "##custom.accent", &c.accent}, {"Panel", "##custom.panel", &c.panel}, {"Text", "##custom.text", &c.text}};
+    for (const Row& r : rows) {
+        ImVec4 col = theme::rgb(*r.value);
+        if (ImGui::ColorEdit3(r.id, &col.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
+            auto byte = [](float v) { return unsigned(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+            *r.value = (byte(col.x) << 16) | (byte(col.y) << 8) | byte(col.z);
+            lookDirty_ = true;
+        }
+        // (An outline, so a swatch the colour of the panel behind it still shows.)
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), theme::u32(theme::textDim), 0.0f, 0,
+                                            1.0f * uiScale_);
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s  %s", tr(r.label), looks::toHex(*r.value).c_str());
+    }
+    const looks::ContrastReport rep = looks::checkContrast(c);
+    if (!rep.ok()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::ink(theme::Role::Warning));
+        if (!rep.textOk) ImGui::TextWrapped("%s", tr("Text on the panel is below WCAG AA (4.5:1): small labels will be hard to read."));
+        if (!rep.accentOk) ImGui::TextWrapped("%s", tr("Accent on the panel is below WCAG AA (3:1): the current tool and focus will be hard to see."));
+        ImGui::PopStyleColor();
+    }
+    if (ImGui::SmallButton(tr("Reset colours##look.custom_reset"))) {
+        c = looks::CustomColours{};
+        lookDirty_ = true;
+    }
+}
+
 // Preferences > Interface > Look: four looks as swatch cards, the look's own options, and the layout.
 void App::drawLookSection() {
     theme::LookSettings& l = uiPrefs_.look;
@@ -3050,7 +3148,7 @@ void App::drawLookSection() {
         int n = 0;
         const looks::SchemeInfo* list = looks::schemes(n);
         const looks::SchemeInfo* cur = looks::findScheme(l.scheme);
-        ImGui::BeginDisabled(l.matchOmarchy);
+        ImGui::BeginDisabled(l.matchOmarchy || l.custom); // (Custom colours replace the scheme)
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo("##look_scheme", (std::string(tr("Colours:")) + " " + tr(cur ? cur->name : list[0].name)).c_str())) {
             for (int i = 0; i < n; ++i) {
@@ -3099,6 +3197,7 @@ void App::drawLookSection() {
                      "Faint scanlines and a glow around the focused panel, on the interface only (never on the 3D view). Off by default.",
                      "Preferences > Interface > Look");
     }
+    drawCustomColours();
     if (l.look != int(looks::LookId::Classic)) { // the tiled looks' panel borders (Classic has none to speak of)
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(tr("Outlines"));

@@ -19,13 +19,13 @@
   <meta property="og:url" content="https://sculptforge.app/">
   <link rel="canonical" href="https://sculptforge.app/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.15.0", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=5", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.15.6", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=5", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css?v=45">
-  <link rel="stylesheet" href="home.css?v=6">
+  <link rel="stylesheet" href="style.css?v=46">
+  <link rel="stylesheet" href="home.css?v=7">
   <link rel="preload" as="image" type="image/avif" imagesrcset="media/home-lion-gold-640.avif 640w, media/home-lion-gold-960.avif 960w, media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="motion.js?v=16" defer></script>
   <script src="testimonials.js?v=2" defer></script>
@@ -55,9 +55,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.15.0" aria-label="Latest release">
+    <aside class="news-bar" data-version="0.15.6" aria-label="Latest release">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="guide/whats-new.html#version-0150"><span class="news-pill">New</span><span class="news-bar-text">Glass, water and diamond Parts, a Face group brush, Paint blend modes, 18 new primitives and many requests from the community</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="guide/whats-new.html#version-0156"><span class="news-pill">New</span><span class="news-bar-text">Booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Dismiss this announcement">&times;</button>
       </div>
     </aside>
@@ -126,14 +126,14 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="guide/whats-new.html">Everything that changed</a> &middot; <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0150"><div class="wn-card-body"><h3>Face group brush, Paint blend modes, 18 new primitives <small>new in 0.15.0</small></h3><ul><li>Glass, water and diamond</li><li>Face group brush</li><li>Paint blend modes</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0148"><div class="wn-card-body"><h3>Quad Remesh keeps the UV map <small>new in 0.14.8</small></h3><p>Quad Remesh keeps your UV map, and Bridge sends to the other app again.</p><ul><li>UV maps survive Quad Remesh</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="guide/whats-new.html#version-0147"><div class="wn-card-body"><h3>macOS, Android <small>new in 0.14.7</small></h3><p>Focus Detail draws on Macs again, Android updates install in place, and Keep Masked rebuilds right up to the mask.</p><ul><li>Focus Detail on a Mac</li><li>Android updates in place</li><li>Keep Masked, even seam</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-0156"><div class="wn-card-body"><h3>Touch screen with a pen <small>new in 0.15.6</small></h3><ul><li>Soft blends on Booleans</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-0155"><div class="wn-card-body"><h3>3ds Max bridge <small>new in 0.15.5</small></h3><p>A two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community.</p><ul><li>3ds Max bridge</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="guide/whats-new.html#version-0154"><div class="wn-card-body"><h3>Holes close on scans <small>new in 0.15.4</small></h3><p>Holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community.</p><ul><li>Holes close on scans</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="guide/whats-new.html#versions-0140-to-0146"><h3>0.14.0 to 0.14.6</h3><ul><li>Six new interface languages</li><li>Dynamic keeps a painted Part&#x27;s texture</li><li>Polygon mode</li></ul><span>All changes &rarr;</span></a>
-          <a class="wn-home-group" href="guide/whats-new.html#versions-013x"><h3>0.13.x</h3><ul></ul><span>All changes &rarr;</span></a>
-          <a class="wn-home-group" href="guide/whats-new.html#versions-012-and-earlier"><h3>0.12 and earlier</h3><ul><li>Booleans between Parts</li><li>Pan and zoom keys work again</li><li>Garments and cloth</li></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-0150-to-0153"><h3>0.15.0 to 0.15.3</h3><ul><li>Arrays</li><li>Morph panel</li><li>Face group brush</li></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-014x"><h3>0.14.x</h3><ul><li>macOS</li><li>Six new interface languages</li><li>Polygon mode</li></ul><span>All changes &rarr;</span></a>
+          <a class="wn-home-group" href="guide/whats-new.html#versions-013-and-earlier"><h3>0.13 and earlier</h3><ul><li>Booleans between Parts</li><li>Pan and zoom keys work again</li><li>Garments and cloth</li></ul><span>All changes &rarr;</span></a>
         </div>
         <!-- whats-new:end -->
       </div>
@@ -282,6 +282,11 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="wrap"><p class="eyebrow">Artist work</p><h2 id="made-with-title">Made with SculptForge</h2><div class="ha-made-grid"></div></div>
     </section>
 
+    <!-- Monthly challenge winners: newest first, from challenge-winners.json (the next months append an entry); hidden while the file has none. -->
+    <section id="challenge-winners" class="ha-sec" data-slot="challenge-winners" hidden aria-labelledby="cw-title">
+      <div class="wrap"><p class="eyebrow">Monthly challenge</p><h2 id="cw-title">Challenge winners</h2><div class="ha-win-list"></div></div>
+    </section>
+
     <section id="vfx" class="ha-sec" aria-label="Studios">
       <div class="wrap">
         <p class="eyebrow" id="studios">VFX Reference Platform CY2026 &middot; CY2027</p>
@@ -318,7 +323,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Download</h2>
-        <p class="section-lede">Version 0.15.0. All builds come from the
+        <p class="section-lede">Version 0.15.6. All builds come from the
           <a href="https://github.com/islandmed/SculptForge/releases/latest">latest GitHub release</a>, with
           SHA-256 checksums. Free forever; <a href="support.html">membership</a> adds early builds (from SculptForge 2027, each release about two weeks early), plus Member Requests, a roadmap vote and credits.</p>
         <div class="downloads">
@@ -455,6 +460,25 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         var b = document.getElementById(id); if (!b) return;
         b.textContent = b.dataset.label + " for " + names[os]; b.href = p.getAttribute("href");
       });
+    })();
+    // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.
+    (function () {
+      var s = document.querySelector('[data-slot="challenge-winners"]'); if (!s) return;
+      fetch("challenge-winners.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { winners: [] }; }).then(function (j) {
+        var l = s.querySelector(".ha-win-list"), n = 0;
+        (j.winners || []).slice().reverse().forEach(function (w) {
+          if (!w || !/^media\/[\w.-]+\.(jpg|jpeg|png|webp)$/.test(w.image || "") || !w.by || !w.label || !w.theme) return;
+          var f = document.createElement("figure"), i = document.createElement("img"), c = document.createElement("figcaption"), t = document.createElement("strong");
+          i.src = w.image; i.alt = w.alt || ""; i.loading = "lazy"; i.width = w.width || 1200; i.height = w.height || 675;
+          t.textContent = w.label + ": " + w.theme;
+          c.append(t, document.createElement("br"), "By " + w.by + ". ");
+          if (/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(w.post || "")) {
+            var a = document.createElement("a"); a.href = w.post; a.textContent = "See the challenge on Discord"; c.append(a);
+          }
+          f.append(i, c); l.append(f); n++;
+        });
+        s.hidden = n === 0;
+      }).catch(function () { });
     })();
     // Made with SculptForge: credited work with consent on record, from members-work.json; hidden while the file has none.
     (function () {

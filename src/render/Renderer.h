@@ -323,6 +323,7 @@ public:
     // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
     // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
     bool glassDrawn() const { return glassDrawnLast_; }
+    int glassItemsDrawn() const { return glassItemsLast_; } // (draws of glass last frame: an array's copies count each)
     bool glassThickness() const { return backDepthReady_; }
     // ... and whether it bent the scene behind it (false: the setting is off, SF_GLASS_NO_REFRACTION is set, or the copy
     // of the colour target failed on this driver: the scene behind is then seen straight).
@@ -613,6 +614,7 @@ private:
         bool tangentsFromMaterial = false;  // tangentTexture holds matTangents (not the baked preview's)
         bool hasTangents = false, tangentsStale = true, normalFlipGreen = false;
         bool hasColors = false, hasMask = false, hasGroups = false, hasUvs = false;
+        bool textureIgnoresColors = false; // PaintTexture::ignoreVertexColor: the vertex colours stay out of a textured draw
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
@@ -896,6 +898,7 @@ private:
     int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
     bool backDepthReady_ = false;
     bool glassDrawnLast_ = false;
+    int glassItemsLast_ = 0;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order

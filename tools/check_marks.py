@@ -11,6 +11,9 @@ discord.py (the coordinator's posts) uses marks_in() from here, so the two can't
   check_marks.py            check the repository (ctest: marks; CI job "Trademarks")
   check_marks.py --cache F  also remember the files found clean in F (by git blob id): the next run reads only what changed
   check_marks.py --count    print matches per pattern and per top-level folder
+  check_marks.py --dir D    check every file under D instead (generated output that isn't committed, e.g. the guide pages
+                            build_site.py --out writes: retro 45, 11-30, table cells that were apart in docs/guide met in
+                            the generated search index)
   check_marks.py --self-test
 """
 import hashlib
@@ -372,6 +375,21 @@ def scan(mark_re, cache_path=None):
     return errors
 
 
+def scan_dir(mark_re, root):
+    """The problems in every file under root (not git-tracked: generated output), with the paths relative to root."""
+    errors = []
+    root = Path(root)
+    for p in sorted(root.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root).as_posix()
+        if has_mark(rel, mark_re):
+            errors.append(f"{rel}: the file name has a mark")
+        errors += [f"{where}:{n}: {snippet[:160]}" for where, text in texts_in(rel, p.read_bytes())
+                   for n, snippet in problems_in(text, mark_re)]
+    return errors
+
+
 def count(mark_re):
     per_mark, per_dir = Counter(), Counter()
     for path in tracked_files():
@@ -463,6 +481,12 @@ def self_test():
         v.save({"a", "b"})
         assert Verdicts(f"{d}/c.json", "k1").clean == {"a", "b"} and Verdicts(f"{d}/c.json", "k2").clean == set()
         assert blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"  # git hash-object
+    # --dir: generated files that aren't tracked (retro 45: a search index joined two table cells into a mark)
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "guide").mkdir()
+        Path(d, "guide", "ok.html").write_text("<p>Arrays: the axis and the copies</p>")
+        Path(d, "guide", "search-index.js").write_text('const I = ["' + "cla" + 'y build' + 'up arrays"];')
+        assert [e.split(":")[0] for e in scan_dir(mark_re, d)] == ["guide/search-index.js"], scan_dir(mark_re, d)
     print("check_marks self-test ok")
 
 
@@ -478,6 +502,20 @@ def main(argv):
         self_test()
         return 0
     mark_re = load_marks()
+    if "--dir" in argv:
+        i = argv.index("--dir")
+        if i + 1 >= len(argv) or not Path(argv[i + 1]).is_dir():
+            print("check_marks: --dir needs a folder", file=sys.stderr)
+            return 2
+        errors = scan_dir(mark_re, argv[i + 1])
+        for e in errors:
+            print(e)
+        if errors:
+            print(f"\n{len(errors)} trademark problem(s) in {argv[i + 1]}. Rename by function (docs/legal/trademarks.md).",
+                  file=sys.stderr)
+            return 1
+        print(f"check_marks: no marks in {argv[i + 1]}")
+        return 0
     if tracked_files() is None:
         # A tree without .git (pc.sh ships a tarball) is "not checked", never "clean" (11-07: the PC's marks test
         # passed in 0.04 s on a branch with a mark in a comment).

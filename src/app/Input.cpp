@@ -359,6 +359,28 @@ void App::registerViewActions() {
         [this] { uiPrefs_.cornerPosition = 0; }, [this] { return uiPrefs_.cornerPosition != 1; });
     add("view.corner_top_right", "Top right", "", "Position: the corner gizmo and the View Figure at the top right of the canvas.",
         [this] { uiPrefs_.cornerPosition = 1; }, [this] { return uiPrefs_.cornerPosition == 1; });
+    // Draw > Camera > View Figure: what the figure in the corner is. The head (as always), a built-in skull, or a model
+    // of the user's: the active Part, or an OBJ file (decimated to a few thousand triangles, kept in the user folder).
+    add("view.figure_head", "Head", "", "View Figure: the shaded head (the default).",
+        [this] { setViewFigure(ViewFigureKind::Head); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Head); });
+    add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Skull); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
+    add("view.figure_model", "Model", "",
+        "View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when "
+        "you have not picked one yet).",
+        [this] {
+            if (!viewFigureModelSaved()) setViewFigureFromMesh(doc_.mesh);
+            else setViewFigure(ViewFigureKind::Model);
+        },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Model); });
+    add("view.figure_from_part", "Use active Part", "",
+        "View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",
+        [this] { setViewFigureFromMesh(doc_.mesh); });
+    add("view.figure_from_file", "Choose OBJ...", "",
+        "View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
+        [this] { chooseViewFigureFile(); });
     add("view.ortho", "Orthographic", "Numpad 5",
         "Switch between a perspective and an orthographic view (no foreshortening: sizes don't shrink with depth).",
         [this] {
@@ -371,6 +393,13 @@ void App::registerViewActions() {
         a.icon = ICON_LC_BOX;
         actions_.add(std::move(a));
     }
+    // Fly navigation (FlyNav.cpp): a toggle that is also Hold to fly (a key held longer than a tap ends the flight on its release).
+    add("view.fly", "Fly", "Ctrl+Shift+F",
+        "Fly through the scene: W A S D move, Q and E go down and up, the mouse looks around, the wheel sets the speed and "
+        "Shift is faster. Press it again, Esc or click to land: orbiting then turns about the middle of the view. Hold the "
+        "key instead of tapping it to fly only while it is down. Needs the perspective view (Orthographic off); the keys "
+        "are free outside a flight.",
+        [this] { setFly(!flying_); }, [this] { return flying_; });
     add("view.orbit_left", "Orbit left", "Numpad 4", "Turn the view 15 degrees to the left around the model.",
         [this] { viewOrbitStep(-15.0f, 0.0f); });
     add("view.orbit_right", "Orbit right", "Numpad 6", "Turn the view 15 degrees to the right around the model.",
@@ -669,15 +698,19 @@ void App::frameKeyPress() {
     const Uint64 window = Uint64(uiPrefs_.frameDoubleTapMs) * 1000000ull;
     const bool twice = lastFrameKeyNs_ != 0 && now - lastFrameKeyNs_ < window;
     lastFrameKeyNs_ = twice ? 0 : now;
-    // Pressed again soon with the view where the last press left it: the same target, tighter; a third press, normal.
+    // Pressed again soon with the view where the last press left it: the shown geometry's outline fills the view edge to
+    // edge (frameSilhouette); a third press, normal.
     constexpr Uint64 kTightWindowNs = 1500000000ull;
     const bool again = framePresses_ > 0 && now - lastFrameNs_ < kTightWindowNs && camera_.target == frameSeenTarget_ &&
                        camera_.distance == frameSeenDistance_ && camera_.orientation() == frameSeenOrientation_;
     const bool tight = again && framePresses_ == 1 && !twice;
     framePresses_ = tight ? 2 : twice ? 0 : 1;
     lastFrameNs_ = now;
-    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) frameView(sceneBounds(), tight);
-    else frameActivePart(tight);
+    if (!classicStyle() || window == 0 || doc_.partCount() < 2 || twice) {
+        if (!tight || !frameSilhouette()) frameShown(-1, tight);
+    } else {
+        frameActivePart(tight);
+    }
     frameSeenTarget_ = camera_.target;
     frameSeenDistance_ = camera_.distance;
     frameSeenOrientation_ = camera_.orientation();
@@ -685,8 +718,8 @@ void App::frameKeyPress() {
 
 void App::frameActivePart(bool tight) {
     const AABB b = doc_.partBounds(doc_.activePart); // (where it is: a moved linked copy, #94)
-    if (b.valid()) frameView(b, tight);
-    else frameView(sceneBounds(), tight);
+    const bool fitted = tight && b.valid() && frameSilhouette(doc_.activePart);
+    if (!fitted) frameShown(b.valid() ? doc_.activePart : -1, tight);
     noteViewInsideAnotherPart();
 }
 
@@ -921,7 +954,7 @@ std::vector<std::string> App::navWarningLines() const {
 // defaults, and the pen's side buttons as Preferences > Tablet's defaults.
 void App::resetNavigationBindings() {
     for (const char* id : kNavHoldActions) actions_.resetShortcut(id);
-    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.orbit_left", "view.orbit_right",
+    for (const char* id : {"view.frame", "view.frame_selected", "view.reset", "view.frame_last_stroke", "view.fly", "view.orbit_left", "view.orbit_right",
                            "view.orbit_up", "view.orbit_down", "view.pan_left", "view.pan_right", "view.pan_up", "view.pan_down",
                            "view.zoom_in", "view.zoom_out"})
         if (actions_.find(id)) actions_.resetShortcut(id);
@@ -987,6 +1020,15 @@ void App::drawInputSection() {
                  "Roll the view against your fingers when you twist two fingers on a touch screen or trackpad. Off: the "
                  "view rolls with them. A rotation lock (Turntable, X or Z axis) ignores the twist.",
                  "Preferences > Input");
+    {
+        bool fingersNav = touchFingersNavigate(); // (Auto shows what it is: on once a pen has been used here)
+        if (ui::Checkbox("Fingers navigate, pen sculpts##input.touch_finger_nav", &fingersNav)) uiPrefs_.touchFingerNav = fingersNav ? 1 : 0;
+        ui::HelpText("Fingers navigate, pen sculpts", nullptr,
+                     "On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a "
+                     "two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It "
+                     "starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).",
+                     "Preferences > Input");
+    }
     ImGui::TextDisabled("%s", tr("Touch gestures (over the 3D view)"));
     ui::Checkbox("Two-finger tap undoes##input.touch_tap_undo", &uiPrefs_.touchTapUndo);
     ui::HelpText("Two-finger tap undoes", nullptr,
@@ -1137,7 +1179,7 @@ void App::drawZIntensitySlider(const char* id) {
     float shown = value * 100.0f;
     if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
-    ui::HelpText(name.c_str(), "U",
+    ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
                  smooth ? "How strongly Smooth works. Smooth keeps its own value: hold Shift to see and "
                           "set it. Ctrl+click to type."
                  : name != "Intensity"
@@ -1271,6 +1313,12 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
+        // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
+        drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
+        // The symmetry switches (a member's request: X is turned off often): the toolbar buttons' own actions, so the
+        // state, the undo and the key hints are the same everywhere.
+        ui::Segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z", "transform.symmetry_radial"},
+                      4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x);
         ImGui::EndGroup();
         ImGui::SameLine(0.0f, 8.0f * s);
         ImGui::BeginGroup();
@@ -1280,7 +1328,7 @@ void App::drawQuickMenu() {
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
         if (ui::SliderInside("##qm_focal", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
-        ui::HelpText("Falloff", "O", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
+        ui::HelpTextKey(*this, "Falloff", "ui.focal_popup", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
         const bool smooth = activeBrush() == BrushType::Smooth;
         float& zValue = heldIntensity(); // (Smooth's or the Shift / Ctrl brush's own while its key is held)
         const std::string zName = heldIntensityName() + " %.0f";
@@ -1288,7 +1336,7 @@ void App::drawQuickMenu() {
         ImGui::SetNextItemWidth(sw);
         if (ui::SliderInside("##qm_z", &z, 1.0f, 100.0f, zName.c_str()))
             zValue = z / 100.0f;
-        ui::HelpText("Intensity", "U",
+        ui::HelpTextKey(*this, "Intensity", "ui.strength_popup",
                      paintMode_ && !smooth ? "How strongly painting colours the surface." : "How strongly the brush changes the surface.",
                      "Quick Menu");
         if (paintMode_) { // Intensity above is the Colour intensity (#164): the same slider twice would only confuse
@@ -1297,7 +1345,7 @@ void App::drawQuickMenu() {
             float rgb = rgbIntensity_ * 100.0f;
             ImGui::SetNextItemWidth(sw);
             if (ui::SliderInside("##qm_rgb", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
-            ui::HelpText("Colour intensity", "I", "How strongly painting colours the surface.", "Quick Menu");
+            ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface.", "Quick Menu");
         }
         ImGui::EndGroup();
         ui::Segmented(*this, {"draw.raise", "draw.lower"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);
@@ -1305,8 +1353,6 @@ void App::drawQuickMenu() {
         ui::Segmented(*this, {"draw.sculpt", "draw.paint"}, 2 * tile + ImGui::GetStyle().ItemSpacing.x);
         ImGui::SameLine();
         ui::ActionButton(*this, "draw.rgb");
-        ImGui::SameLine();
-        ui::ActionButton(*this, "transform.symmetry_x");
         // Remesh and Remove Hidden one right click away (a member request, in both layouts): Quick Remesh
         // (the Voxel Remesh at Tool > Remesh's Resolution, in the background), Quad Remesh and Remove Hidden. One row, no rings.
         const float third = (width - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f; // (the rows above)

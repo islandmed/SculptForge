@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 using namespace sf;
 
@@ -262,4 +263,78 @@ TEST(camera_orbit_around_the_pointer_ignores_points_behind_the_eye) {
     const Camera keep = c;
     c.targetDepthOf(c.position() - c.forward()); // behind the eye
     CHECK(near(c.target, keep.target) && c.distance == keep.distance);
+}
+
+namespace {
+
+// The empty share (0..1) of the free area `area` on each axis once `pts` are projected through `c`; `clipped` when a point is outside it.
+struct Empty {
+    float x = 0, y = 0;
+    bool clipped = false;
+};
+
+Empty emptyShare(const Camera& c, const glm::vec4& area, const std::vector<glm::vec3>& pts) {
+    const glm::mat4 vp = c.projection() * c.view();
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (const glm::vec3& p : pts) {
+        const glm::vec4 h = vp * glm::vec4(p, 1.0f);
+        const float x = h.x / h.w * 0.5f + 0.5f, y = 0.5f - h.y / h.w * 0.5f; // 0..1 from the top left
+        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+    }
+    Empty e;
+    e.x = 1.0f - (x1 - x0) / (area.z - area.x);
+    e.y = 1.0f - (y1 - y0) / (area.w - area.y);
+    e.clipped = x0 < area.x - 1e-4f || x1 > area.z + 1e-4f || y0 < area.y - 1e-4f || y1 > area.w + 1e-4f;
+    return e;
+}
+
+std::vector<glm::vec3> lumpyPoints() { // a long, deep, off-centre blob: not a sphere
+    std::vector<glm::vec3> pts;
+    for (int i = 0; i < 4000; ++i) {
+        const float u = float(i) * 0.61803f, v = float(i % 97) / 97.0f * 3.14159f;
+        pts.push_back(glm::vec3(3.0f * std::sin(v) * std::cos(u), 0.6f * std::cos(v), 1.2f * std::sin(v) * std::sin(u)) + glm::vec3(5, -2, 1));
+    }
+    return pts;
+}
+
+} // namespace
+
+TEST(camera_silhouette_fit_fills_the_area) {
+    const std::vector<glm::vec3> pts = lumpyPoints();
+    for (const bool ortho : {false, true})
+        for (const glm::vec4 area : {glm::vec4(0, 0, 1, 1), glm::vec4(0.0f, 0.12f, 0.8f, 0.9f)})
+            for (const float aspect : {1.6f, 0.6f}) {
+                Camera c;
+                c.aspect = aspect;
+                c.ortho = ortho;
+                c.orbit(120.0f, 40.0f);
+                c.target = glm::vec3(1, 2, 3); // not where the model is
+                Camera::SilhouetteFit fit(c, area);
+                for (const glm::vec3& p : pts) fit.add(p);
+                CHECK(fit.apply(c));
+                const Empty e = emptyShare(c, area, pts);
+                CHECK(!e.clipped);
+                CHECK(std::min(e.x, e.y) <= 0.02f); // the limiting axis is full to within 2%
+                CHECK(std::min(e.x, e.y) >= -1e-3f);
+                CHECK(std::isfinite(c.distance) && c.distance > 0.0f);
+            }
+}
+
+TEST(camera_silhouette_fit_is_tighter_than_the_box) {
+    const std::vector<glm::vec3> pts = lumpyPoints();
+    AABB box;
+    for (const glm::vec3& p : pts) box.expand(p);
+    Camera a;
+    a.orbit(70.0f, 20.0f);
+    Camera b = a;
+    a.frame(box, glm::vec4(0, 0, 1, 1), 1.05f);
+    Camera::SilhouetteFit fit(b, glm::vec4(0, 0, 1, 1));
+    for (const glm::vec3& p : pts) fit.add(p);
+    CHECK(fit.apply(b));
+    CHECK(b.distance < a.distance); // the old half-margin frame is a sphere round the box: the outline gets closer
+    CHECK(!fit.empty());
+    Camera::SilhouetteFit none(b, glm::vec4(0, 0, 1, 1));
+    Camera before = b;
+    CHECK(!none.apply(b));
+    CHECK(b.distance == before.distance && b.target == before.target);
 }

@@ -42,13 +42,13 @@ expect_value backface_culling == 0
 # A button, held with the pen: not pressed, onto the right shelf.
 click "Viewport Look##tool.display"
 click "Geometry##tool.geometry"
-expect "Tool/Subdivide (removes levels)##geometry.subdivide"
+expect "Tool/Rebuild Lower Levels##geometry.reconstruct"
 remember undo_steps steps0
-pen_hold "Tool/Subdivide (removes levels)##geometry.subdivide"
+pen_hold "Tool/Rebuild Lower Levels##geometry.reconstruct"
 expect_value touch_pin_menu == 1
 pen_tap "Add to the right shelf"
 pen_out
-expect_value shelf_has_geometry.subdivide == 1
+expect_value shelf_has_geometry.reconstruct == 1
 expect_value undo_steps == $steps0
 click "Geometry##tool.geometry"
 
@@ -74,6 +74,11 @@ click "Add to the bottom shelf"
 expect_value "shelf_has_control:tool.display/Backface culling" == 2
 expect_value backface_culling == 0
 
+# The pen above made Fingers navigate (auto) and its palm guard: a finger within 0.3 s of the pen leaving is a palm (the real clock,
+# not the test's frames). Past that, a finger's long press opens the menu with Fingers navigate on, as it does with it off.
+wait_real 0.5
+expect_value touch_finger_nav == 1
+expect_value palm_guard == 0
 # A choice opens its list on the press: the long press closes it again and asks instead (Bake > Map size).
 click "Bake##tool.bake"
 expect "Tool/##bakesize"

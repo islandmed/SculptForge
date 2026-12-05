@@ -61,6 +61,30 @@ Every store, restore, rename, delete and combine is one undo step.
 A set greyed out in the list no longer fits the Part: its topology changed since (a remesh, Dynamic topology,
 Remove Hidden). Undo the change, or delete the set.
 
+## Several sets at once
+
+Click a set to pick it, **Ctrl**+click to add or remove one, **Shift**+click to pick a range. With more than one
+picked:
+
+- **Delete** deletes all of them (one undo step).
+- **Merge** makes a new set ("Merged") from the picked ones: at every vertex the **larger** of their masks, and the
+  faces any of them shows. The picked sets stay. Sets merge by the mask and visibility they all hold.
+- **Flatten** makes the picked sets' masks hard-edged in place: from one half up becomes fully masked, the rest
+  unmasked. Their other channels stay.
+
+**Up** and **Down** move the picked set along the list; the order is saved in the project. **Wipe All** deletes
+every set of the Part (one undo step).
+
+## Stored Masks
+
+**Tool > Stored Masks** (after Viewport Look) is the same list narrowed to masks, for when you only want to keep and
+reuse masks and nothing else. **Store** keeps just the mask (soft edges included), the list shows the sets that hold
+a mask, **Restore** brings back only the mask (with the mode menu: Replace, Union = the larger of the two,
+Intersect, Subtract), and Merge, Flatten, Up and Down work as above. **Wipe All** here deletes the mask-only sets
+and leaves any that also hold groups, paint, visibility, UVs or a shape. Stored masks are separate from face groups:
+storing or restoring a mask never touches them. They are saved in the project with each Part, at any subdivision
+level.
+
 ## Combine sets
 
 Pick a second set in the menu under **Restore**, choose **Union**, **Intersect** or **Subtract** above, and click
@@ -82,6 +106,15 @@ So you can store a mask at Level 1, sculpt at Level 5 and restore the mask there
 set and use it at the base cage. Sets survive **Add Level**, **Remove Below**, **Remove Above** and **Rebuild
 Lower Levels** as long as the level they were stored at still exists.
 
+## When the mesh changes
+
+A set only fits the mesh it was stored on (or a level of its subdivision stack). Anything that gives the Part new
+topology (**Decimate**, **Remesh**, **Quad Remesh**, a **Dynamic** stroke that adds or removes triangles, **Remove
+Below** or **Remove Above** taking the level a set lives on) clears the sets that no longer fit, and the Morph target
+with them, and says so in the status line ("2 selection sets cleared: the mesh changed"). It is one undo step: **Undo**
+brings the mesh and its sets back. A saved project never carries sets that don't fit its mesh, so a decimated
+sculpt stays small; an older project that still holds some loads without them and says so.
+
 ## Morph targets
 
 Store a set with **Shape** ticked to keep the surface as it is now. Then:
@@ -95,6 +128,24 @@ Store a set with **Shape** ticked to keep the surface as it is now. Then:
 Both work at any subdivision level, not only the one the shape was stored at, and with sculpt layers (the change
 goes into the active layer). Use them to undo a sculpting session locally, to blend between two versions of a
 form, or to keep a neutral pose while you sculpt an expression.
+
+## The Morph panel
+
+**Tool > Morph** is the short way to the same thing: one stored shape per Part, and a slider to go back to it.
+
+- **Store Morph Target** keeps the Part's shape as its morph target (storing again replaces it); **Delete Morph
+  Target** removes it. Both are one undo step, and the target is saved in the project. It is the set called
+  "Morph Target" in **Tool > Selection Sets**, so the **Morph** brush pulls toward it too.
+- The **Morph** slider blends the surface from where it is (0) to the stored shape (1) while you drag; letting go is one
+  undo step and the slider returns to 0, the new "current". The mask and hidden faces hold vertices back.
+- **Width**, **Height** and **Distance** set how much of the move happens along X, Y and Z (1 = all, 0 = that axis stays),
+  for the slider and **Apply**. **Apply** moves the whole surface all of the way to the stored shape.
+- **Project Morph** moves every vertex onto the nearest point of the stored shape's surface within **Reach**, so
+  detail you sculpted since follows the target. Vertices close to the surface land on it; the pull fades out toward
+  Reach, so the edge of what moves is a slope, not a step.
+
+The morph is separate from sculpt layers: layers keep their own offsets, and the morph changes the active layer's
+offsets the way a brush does.
 
 ## Projects, files and other apps
 
@@ -128,11 +179,18 @@ Every button is a command, so scripts, `sculptforge-cli`, the MCP server and the
 | `selection_set_restore name=Head mode=union` | Restore; `channels=` restores some of them (add `morph` to restore the shape). |
 | `selection_set_rename name=Head to=Face` | Rename. |
 | `selection_set_delete name=Head` | Delete. |
+| `selection_set_move name=Head position=1` | Move a set to a place in the list (1 = first). |
+| `selection_set_merge names="Head\|Ears" into=HeadEars` | Merge sets (names joined with `\|`): the larger mask at every vertex, shown faces united; `channels=mask` for the mask only. |
+| `selection_set_flatten names="Head\|Ears"` | Make the sets' masks hard-edged in place. |
+| `selection_set_wipe names="Head\|Ears"` | Delete several sets in one step. **With no `names` it deletes every set of the Part** (scripts, the command line and AI tools can do this too); `mask_only=true` keeps the sets that hold more than a mask. One Undo brings them all back. |
 | `selection_set_list json=true` | List the sets with their channels and levels. |
 | `selection_set_combine a=Head b=Ears op=union into=HeadEars` | Combine two sets into a new one. |
 | `selection_set_from_visible` | The quick set from the visible faces. |
 | `selection_set_morph_target name=Rest` | Make a set the Morph brush's target (empty name: none). |
 | `selection_set_morph name=Rest amount=0.5` | Morph to Set. |
+| `morph_store` / `morph_delete` | The Morph panel's Store and Delete Morph Target. |
+| `morph_apply amount=0.5 width=1 height=1 distance=0` | Move the surface `amount` (0..1) toward the morph target, per axis. |
+| `morph_project distance=0.05` | Project Morph. |
 | `selection_sets_export` / `selection_sets_import` | `.sfsets` files. |
 
 In Python (`import sculptforge as sf`), push and pull sets as NumPy arrays:

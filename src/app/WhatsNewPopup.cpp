@@ -38,6 +38,13 @@ struct App::WhatsNewPopup {
     std::vector<float> hover; // per card, eased
     int focus = -1;           // the card the keyboard is on
     bool memberNote = false;  // the footer's one membership line (Support.h kWhatsNewMemberNote): this version's ask
+    // What the last frame drew (UI tests, App::whatsNew*): the lowest contrast of a button label on its fill, how far
+    // anything ran past the window's edge or the footer's left links ran into Close (logical px), and the pictures.
+    float minContrast = 21.0f;
+    float overflow = 0.0f;
+    int pictures = 0, missing = 0;
+    int lastDrawnFrame = -1, lostFrames = 0, hiddenFrames = 0; // (frames the window drew nothing a person saw; pop-up hidden by ImGui)
+    const ImDrawList* lastList = nullptr; // (where the last frame drew: its draw data must hold it)
 };
 
 void App::WhatsNewDelete::operator()(WhatsNewPopup* p) const { delete p; }
@@ -71,6 +78,28 @@ bool App::whatsNewNote() const { return whatsNewOpen() && whatsNew_->memberNote;
 int App::whatsNewMore() const { return whatsNew_ ? whatsNew_->more : 0; }
 
 bool App::whatsNewScrolled() const { return whatsNew_ && whatsNew_->scroll > 0.0f; }
+
+float App::whatsNewButtonContrast() const { return whatsNew_ ? whatsNew_->minContrast : 0.0f; }
+
+float App::whatsNewOverflow() const { return whatsNew_ ? whatsNew_->overflow : 0.0f; }
+
+int App::whatsNewPictures() const { return whatsNew_ ? whatsNew_->pictures : 0; }
+
+// After ImGui::Render: the frame's draw data must hold what drawWhatsNew drew into (a pop-up ImGui hid is not in it).
+void App::whatsNewAfterRender() {
+    if (!whatsNew_ || whatsNew_->lastDrawnFrame != ImGui::GetFrameCount()) return;
+    const ImDrawData* data = ImGui::GetDrawData();
+    bool seen = false;
+    if (data)
+        for (const ImDrawList* l : data->CmdLists) seen = seen || (l == whatsNew_->lastList && l->VtxBuffer.Size > 0);
+    whatsNew_->lostFrames += seen ? 0 : 1;
+}
+
+int App::whatsNewLostFrames() const { return whatsNew_ ? whatsNew_->lostFrames : 0; }
+
+int App::whatsNewHiddenFrames() const { return whatsNew_ ? whatsNew_->hiddenFrames : 0; }
+
+int App::whatsNewPicturesMissing() const { return whatsNew_ ? whatsNew_->missing : 0; }
 
 void App::showWhatsNew(const std::string& sinceVersion) {
     const guide::Document* doc = guide_.document("whats-new.md");
@@ -158,11 +187,27 @@ bool App::whatsNewEvent(const SDL_Event& event) {
     }
 }
 
+// What's New was open and is not any more: ImGui closes every pop-up for a focus change to a window that is not
+// part of it, a press that closes pop-ups, a focus-loss event. The windows that appeared this frame and the window
+// holding focus go in the log, so a closing seen on a real computer can be named (the card re-opens at once).
+static void logReopen() {
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    std::string fresh;
+    for (const ImGuiWindow* w : g.Windows)
+        if (w->Active && !w->WasActive && !(w->Flags & ImGuiWindowFlags_ChildWindow)) fresh += std::string(" ") + w->Name;
+    SDL_Log("What's New was closed by ImGui and opens again (frame %d): new windows:%s; focus in %s; app focus lost %d; pop-ups open %d",
+            g.FrameCount, fresh.empty() ? " none" : fresh.c_str(), g.NavWindow ? g.NavWindow->Name : "nothing", g.IO.AppFocusLost ? 1 : 0,
+            int(g.OpenPopupStack.Size));
+}
+
 void App::drawWhatsNew() {
     if (!whatsNew_) return;
     WhatsNewPopup& pop = *whatsNew_;
     const double now = nowSeconds();
-    const float t = float(now - pop.openedAt);
+    // SF_WHATS_NEW_AT=SECONDS holds the opening animation at that time (UI tests look at its first frames, which a real
+    // run passes in a blink).
+    const char* holdAt = std::getenv("SF_WHATS_NEW_AT");
+    const float t = holdAt && *holdAt ? float(std::atof(holdAt)) : float(now - pop.openedAt);
     const ImGuiIO& io = ImGui::GetIO();
     const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
 
@@ -184,8 +229,14 @@ void App::drawWhatsNew() {
         }
         shown *= 1.0f - easeInOut(c);
     }
-    if (supportCard_) return; // the membership card (Try it) is on top; this one waits behind it, closing
-    if (!ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);
+    if (supportCard_) { // the membership card (Try it) is on top; this one waits behind it, closing
+        pop.lastDrawnFrame = -1;
+        return;
+    }
+    if (!ImGui::IsPopupOpen(kPopup)) {
+        if (pop.lastDrawnFrame >= 0) logReopen(); // (something closed it: the log names the likeliest cause)
+        ImGui::OpenPopup(kPopup);
+    }
     if (t < 1.0f || pop.closing) redrawIn(0.0); // animated while it opens and closes (then while a card's hover eases)
 
     // What's New is the New role (Theme.h): the SculptForge orange in every look (the look's accent with Pop-up colours off).
@@ -193,11 +244,70 @@ void App::drawWhatsNew() {
                  accent = theme::rolePopups ? theme::edge(theme::Role::New) : theme::accent;
     const ImVec4 ink = theme::textBright, body = theme::text, dim = theme::textDim, line = theme::text;
 
+    // The pictures: a card's `image:` or `frames:` that loads (the guide's files are compiled into the app). Cards with
+    // none (the releases since the art was put on hold) draw as words alone, not as a row of empty picture tiles.
+    const whatsnew::Version& cardsOf = pop.version;
+    const int n = int(cardsOf.cards.size());
+    pop.pictures = pop.missing = 0;
+    for (const whatsnew::Card& c : cardsOf.cards) {
+        ImVec2 size;
+        const bool declared = !c.frames.empty() || !c.image.empty();
+        const bool loads = (!c.frames.empty() && guide_.image(c.frames, &size)) || (!c.image.empty() && guide_.image(c.image, &size));
+        pop.pictures += loads ? 1 : 0;
+        pop.missing += declared && !loads ? 1 : 0;
+    }
+    const bool textOnly = pop.pictures == 0;
+    ImFont* titleFont = fontCardTitle_ ? fontCardTitle_ : ImGui::GetFont();
+    ImFont* headFont = fontCardHead_ ? fontCardHead_ : boldFont();
+    ImFont* bodyFont = fontCardBody_ ? fontCardBody_ : ImGui::GetFont();
+    ImFont* boldUi = boldFont() ? boldFont() : ImGui::GetFont();
+    ImFont* lineFont = pop.since.empty() ? bodyFont : boldUi; // (a card's line: bold after an update, where it is the news)
+
+    // The cards' sizes at a scale K (logical px x K; the window is 920 wide): the small cards' row and, with no
+    // pictures, the large card's height (its words and the Try it button).
+    struct CardSizes {
+        int rest = 0, cols = 1, rows = 0;
+        float smallW = 0.0f, smallPic = 0.0f, smallH = 0.0f, heroFit = 0.0f;
+    };
+    auto cardSizes = [&](float kk) {
+        const Painter pp{nullptr, kk};
+        CardSizes z;
+        const float innerW = (920.0f - 72.0f) * kk, gap = 16.0f * kk;
+        z.rest = n - 1;
+        z.cols = std::clamp(z.rest, 1, 4); // the small cards: up to 4 a row
+        z.rows = z.rest > 0 ? (z.rest + z.cols - 1) / z.cols : 0;
+        z.smallW = z.rest > 0 ? (innerW - gap * float(z.cols - 1)) / float(z.cols) : 0.0f;
+        z.smallPic = z.rest > 0 && !textOnly ? std::min(z.smallW * 0.5f, 132.0f * kk) : 0.0f;
+        float text = 0.0f; // the small cards' height: their tallest text
+        for (int i = 1; i < n; ++i) {
+            const auto& c = cardsOf.cards[size_t(i)];
+            const float tw = z.smallW - 32.0f * kk;
+            text = std::max(text, pp.measure(headFont, 16.0f, c.title.c_str(), tw).y + 6.0f * kk +
+                                      pp.measure(lineFont, 13.5f, c.line.c_str(), tw).y);
+        }
+        // (words alone: a version tag above the title after an update, in the picture's place)
+        const float tag = textOnly && !pop.since.empty() ? pp.measure(boldUi, 11.0f, "NEW").y + 8.0f * kk : 0.0f;
+        const float top = textOnly ? 18.0f * kk + tag : z.smallPic + 16.0f * kk;
+        z.smallH = z.rest > 0 ? top + text + 14.0f * kk + 30.0f * kk + 16.0f * kk : 0.0f;
+        const auto& hero = cardsOf.cards[0];
+        const float w = std::min(innerW - 56.0f * kk, 640.0f * kk);
+        z.heroFit = pp.measure(boldUi, 11.0f, "NEW").y + 12.0f * kk + pp.measure(headFont, 24.0f, hero.title.c_str(), w).y + 10.0f * kk +
+                    pp.measure(lineFont, 16.0f, hero.line.c_str(), w).y + 22.0f * kk + 32.0f * kk + 48.0f * kk;
+        return z;
+    };
+
     // Logical 920 x 660 (704 with the membership line), fitted to the window and the UI scale; scaled from 96 % while opening.
+    // Words alone are shorter: the card is as tall as its cards (one more row scrolls, as with pictures).
     const float s = uiScale_;
     const ImVec2 view = io.DisplaySize;
     // (the membership line adds its own row under the cards: the card grows by it, so the cards keep their height)
-    const float noteRow = pop.memberNote ? 44.0f : 0.0f, logicalH = 660.0f + noteRow;
+    const float noteRow = pop.memberNote ? 44.0f : 0.0f;
+    float logicalH = 660.0f + noteRow;
+    if (textOnly) {
+        const CardSizes z = cardSizes(1.0f);
+        const float cards = z.heroFit + float(z.rows) * (z.smallH + 16.0f) + 10.0f; // (10: the measuring at another scale rounds)
+        logicalH = std::clamp(124.0f + cards + 72.0f + noteRow, 380.0f + noteRow, logicalH);
+    }
     const float fit = std::min({1.0f, (view.x - 32.0f * s) / (920.0f * s), (view.y - 32.0f * s) / (logicalH * s)});
     const float k = s * std::max(fit, 0.4f) * lerp(0.96f, 1.0f, shown);
     const ImVec2 size(920.0f * k, logicalH * k);
@@ -216,13 +326,20 @@ void App::drawWhatsNew() {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
     if (!began) return;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // ImGui hides a pop-up for the frame after it opens again (anything that closed it: a focus change, a press that
+    // closes pop-ups; Begin hid it "while it measures"): its draw list is not drawn, so the card and its dim vanished for
+    // one frame and the viewport showed alone (owner video 11-30, Windows). That frame goes to the foreground list.
+    ImGuiWindow* self = ImGui::GetCurrentWindow();
+    const bool hiddenByImGui = self->Hidden;
+    ImDrawList* dl = hiddenByImGui ? ImGui::GetForegroundDrawList() : ImGui::GetWindowDrawList();
+    const int frame = ImGui::GetFrameCount();
+    if (pop.lastDrawnFrame >= 0) pop.lostFrames += std::max(0, frame - pop.lastDrawnFrame - 1); // (frames it drew nothing)
+    pop.lastDrawnFrame = frame;
+    pop.lastList = dl;
+    pop.hiddenFrames += self->Hidden ? 1 : 0;
     Painter paint{dl, k};
-    ImFont* titleFont = fontCardTitle_ ? fontCardTitle_ : ImGui::GetFont();
-    ImFont* headFont = fontCardHead_ ? fontCardHead_ : boldFont();
-    ImFont* bodyFont = fontCardBody_ ? fontCardBody_ : ImGui::GetFont();
-    ImFont* boldUi = boldFont() ? boldFont() : ImGui::GetFont();
     const float A = shown;
+    float minContrast = 21.0f, rightMost = b.x, leftMost = a.x; // (what the frame drew: see WhatsNewPopup)
 
     // The app dimmed behind it; the card with a soft shadow, a hairline edge and an accent line across the top.
     dl->AddRectFilled(ImVec2(0, 0), view, col(0x060608, 0.72f * A));
@@ -230,7 +347,9 @@ void App::drawWhatsNew() {
     glow(dl, a, b, radius, 90.0f * k, accent, 0.035f * A, 14);
     {
         const int v0 = dl->VtxBuffer.Size;
-        dl->AddRectFilled(a, b, col(0xffffff, A), radius);
+        // Opaque from the first frame to the last (owner video 11-30: the fade left the body see-through for a frame and the
+        // sphere's circle showed through the hero and the cards): the dim behind it, its shadow and its contents fade in, and it fades out with them.
+        dl->AddRectFilled(a, b, col(0xffffff, pop.closing ? A : 1.0f), radius);
         ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, a.y + size.y * 0.45f),
                                                       tc(mix(bg, accent, 0.06f), 1.0f), tc(bg, 1.0f));
     }
@@ -278,7 +397,6 @@ void App::drawWhatsNew() {
     }
 
     // Keyboard: Tab / arrows move between the cards, Enter or Space tries the focused one, Esc closes.
-    const int n = int(v.cards.size());
     if (!pop.closing && n) {
         const bool back = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
                           (ImGui::IsKeyPressed(ImGuiKey_Tab) && io.KeyShift);
@@ -299,22 +417,13 @@ void App::drawWhatsNew() {
     const float noteH = noteRow * k; // the membership line sits above the footer bar
     const float footerH = barH + noteH;
     const float top = a.y + 124.0f * k, bottom = b.y - footerH, innerW = size.x - pad * 2.0f, gap = 16.0f * k;
-    const int rest = n - 1;
-    const int cols = std::clamp(rest, 1, 4), rows = rest > 0 ? (rest + cols - 1) / cols : 0; // the small cards: up to 4 a row
-    const float smallW = rest > 0 ? (innerW - gap * float(cols - 1)) / float(cols) : 0.0f;
-    const float smallPic = rest > 0 ? std::min(smallW * 0.5f, 132.0f * k) : 0.0f;
-    // The small cards' height: their tallest text.
-    float smallText = 0.0f;
-    for (int i = 1; i < n; ++i) {
-        const auto& c = v.cards[size_t(i)];
-        const float tw = smallW - 32.0f * k;
-        smallText = std::max(smallText, paint.measure(headFont, 16.0f, c.title.c_str(), tw).y + 6.0f * k +
-                                            paint.measure(pop.since.empty() ? bodyFont : boldUi, 13.5f, c.line.c_str(), tw).y);
-    }
-    const float smallH = rest > 0 ? smallPic + 16.0f * k + smallText + 14.0f * k + 30.0f * k + 16.0f * k : 0.0f;
-    // One row of small cards fits under the large one; more rows scroll (the large card keeps its own height).
-    const float heroH = rows > 1 ? 230.0f * k
-                                 : std::max(120.0f * k, (bottom - top) - (rest > 0 ? smallH + gap : 0.0f));
+    const CardSizes z = cardSizes(k);
+    const int rest = z.rest, cols = z.cols, rows = z.rows;
+    const float smallW = z.smallW, smallPic = z.smallPic, smallH = z.smallH;
+    // One row of small cards fits under the large one; more rows scroll (the large card keeps its own height). Words alone:
+    // the large card is as tall as its words.
+    const float heroH = textOnly ? z.heroFit
+                                 : rows > 1 ? 230.0f * k : std::max(120.0f * k, (bottom - top) - (rest > 0 ? smallH + gap : 0.0f));
     const float contentH = heroH + float(rows) * (smallH + gap);
     const float maxScroll = std::max(0.0f, contentH - (bottom - top));
     const bool scrolls = maxScroll > 0.0f;
@@ -343,7 +452,10 @@ void App::drawWhatsNew() {
     }
     pop.ensureFocus = false;
     pop.scroll = scrolls ? std::clamp(pop.scroll, 0.0f, maxScroll / k) : 0.0f;
-    if (scrolls) ImGui::PushClipRect(ImVec2(a.x, top - 4.0f * k), ImVec2(b.x, bottom), true);
+    if (scrolls) {
+        ImGui::PushClipRect(ImVec2(a.x, top - 4.0f * k), ImVec2(b.x, bottom), true);
+        if (hiddenByImGui) dl->PushClipRect(ImVec2(a.x, top - 4.0f * k), ImVec2(b.x, bottom), true); // (ImGui's clips its own list)
+    }
 
     auto tryButton = [&](const whatsnew::Card& c, int i, ImVec2 at, bool primary, float appear) {
         const bool guideLink = isGuideAction(c.action);
@@ -352,6 +464,7 @@ void App::drawWhatsNew() {
         const ImVec2 ls = paint.measure(boldUi, 14.0f, label);
         const float arrow = 14.0f * k;
         const ImVec2 c1(at.x + ls.x + arrow + 34.0f * k, at.y + 32.0f * k);
+        rightMost = std::max(rightMost, c1.x);
         // (a button scrolled out of the cards' area is only drawn: a clipped one would still take the click meant for the footer)
         const bool usable = !scrolls || (at.y >= top && c1.y <= bottom);
         bool hot = false, held = false;
@@ -368,7 +481,10 @@ void App::drawWhatsNew() {
             dl->AddRectFilled(at, c1, tc(held ? theme::buttonPressed : hot ? theme::buttonHover : theme::button, appear), 16.0f * k);
             dl->AddRect(at, c1, tc(hot ? accent : line, (hot ? 0.8f : 0.16f) * appear), 16.0f * k, 0, hair);
         }
-        const ImU32 fg = tc(primary ? theme::textOnAccent : ink, appear);
+        // The label on the orange: near-black or white, whichever reads on it and on its hover (white was 2:1 on the orange).
+        const ImVec4 onAccent = theme::textOnFills(accent, theme::accentHover);
+        if (primary) minContrast = std::min({minContrast, theme::contrastRatio(onAccent, accent), theme::contrastRatio(onAccent, theme::accentHover)});
+        const ImU32 fg = tc(primary ? onAccent : ink, appear);
         const float ty = std::floor((at.y + c1.y - ls.y) * 0.5f);
         paint.text(boldUi, 14.0f, ImVec2(at.x + 15.0f * k, ty), fg, label);
         const float ax = at.x + 15.0f * k + ls.x + 8.0f * k + (hot ? 2.0f * k : 0.0f), ay = (at.y + c1.y) * 0.5f;
@@ -417,6 +533,7 @@ void App::drawWhatsNew() {
         const float rise = (1.0f - appear) * 14.0f * k - pop.hover[size_t(i)] * 3.0f * k;
         ImVec2 p0, p1;
         cardRect(i, rise, p0, p1);
+        rightMost = std::max(rightMost, p1.x), leftMost = std::min(leftMost, p0.x);
         const float r = 14.0f * k;
         const bool focused = pop.focus == i;
         const bool cardHot = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(p0, p1);
@@ -434,28 +551,30 @@ void App::drawWhatsNew() {
                                                           tc(mix(raised, accent, i == 0 ? 0.07f : 0.0f), 1.0f), tc(cardBg, 1.0f));
         }
         if (i == 0) { // picture left, the words on the right
-            const float picH = p1.y - p0.y, picW = std::min(picH * 600.0f / 340.0f, (p1.x - p0.x) * 0.58f);
-            picture(c, p0, ImVec2(p0.x + picW, p1.y), ImDrawFlags_RoundCornersLeft, appear);
-            const float x = p0.x + picW + 28.0f * k, w = p1.x - x - 28.0f * k;
+            const float picH = p1.y - p0.y, picW = textOnly ? 0.0f : std::min(picH * 600.0f / 340.0f, (p1.x - p0.x) * 0.58f);
+            if (!textOnly) picture(c, p0, ImVec2(p0.x + picW, p1.y), ImDrawFlags_RoundCornersLeft, appear);
+            const float x = p0.x + picW + 28.0f * k, w = textOnly ? std::min(p1.x - x - 28.0f * k, 640.0f * k) : p1.x - x - 28.0f * k;
             const float textH = paint.measure(boldUi, 11.0f, "NEW").y + 12.0f * k + paint.measure(headFont, 24.0f, c.title.c_str(), w).y +
-                                10.0f * k + paint.measure(bodyFont, 16.0f, c.line.c_str(), w).y + 22.0f * k + 32.0f * k;
+                                10.0f * k + paint.measure(lineFont, 16.0f, c.line.c_str(), w).y + 22.0f * k + 32.0f * k;
             float y = std::floor(p0.y + std::max(20.0f * k, (picH - textH) * 0.5f));
             const std::string tag = pop.since.empty() ? "NEW" : "NEW IN " + pop.cardVersions[size_t(i)];
             paint.spaced(boldUi, 11.0f, ImVec2(x, y), tc(accent, appear), tag.c_str(), 1.8f);
             y += paint.measure(boldUi, 11.0f, "NEW").y + 12.0f * k;
             y += paint.text(headFont, 24.0f, ImVec2(x, y), tc(ink, appear), c.title.c_str(), w).y + 10.0f * k;
-            y += paint.text(pop.since.empty() ? bodyFont : boldUi, 16.0f, ImVec2(x, y), tc(pop.since.empty() ? body : ink, appear),
-                            c.line.c_str(), w).y + 22.0f * k;
+            y += paint.text(lineFont, 16.0f, ImVec2(x, y), tc(pop.since.empty() ? body : ink, appear), c.line.c_str(), w).y + 22.0f * k;
             tryButton(c, i, ImVec2(x, y), true, appear);
         } else { // picture on top
-            picture(c, p0, ImVec2(p1.x, p0.y + smallPic), ImDrawFlags_RoundCornersTop, appear);
+            if (!textOnly) picture(c, p0, ImVec2(p1.x, p0.y + smallPic), ImDrawFlags_RoundCornersTop, appear);
             const float x = p0.x + 16.0f * k, w = smallW - 32.0f * k;
-            float y = p0.y + smallPic + 16.0f * k;
+            float y = p0.y + (textOnly ? 18.0f * k : smallPic + 16.0f * k);
+            if (textOnly && !pop.since.empty()) { // which version it came with, where a picture's badge would be
+                paint.spaced(boldUi, 11.0f, ImVec2(x, y), tc(accent, appear), pop.cardVersions[size_t(i)].c_str(), 1.8f);
+                y += paint.measure(boldUi, 11.0f, "NEW").y + 8.0f * k;
+            }
             y += paint.text(headFont, 16.0f, ImVec2(x, y), tc(ink, appear), c.title.c_str(), w).y + 6.0f * k;
-            paint.text(pop.since.empty() ? bodyFont : boldUi, 13.5f, ImVec2(x, y), tc(pop.since.empty() ? dim : body, appear),
-                       c.line.c_str(), w);
+            paint.text(lineFont, 13.5f, ImVec2(x, y), tc(pop.since.empty() ? dim : body, appear), c.line.c_str(), w);
             tryButton(c, i, ImVec2(x, p1.y - 16.0f * k - 30.0f * k), !pop.since.empty(), appear);
-            if (!pop.since.empty()) { // which version it came with
+            if (!pop.since.empty() && !textOnly) { // which version it came with
                 const std::string& ver = pop.cardVersions[size_t(i)];
                 const ImVec2 ts = paint.measure(boldUi, 11.0f, ver.c_str());
                 const ImVec2 q0(p0.x + 10.0f * k, p0.y + 10.0f * k), q1(q0.x + ts.x + 16.0f * k, q0.y + ts.y + 8.0f * k);
@@ -469,6 +588,7 @@ void App::drawWhatsNew() {
 
     if (scrolls) { // a thin bar on the right shows there is more below
         ImGui::PopClipRect();
+        if (hiddenByImGui) dl->PopClipRect();
         const float trackH = bottom - top, barH = std::max(30.0f * k, trackH * trackH / contentH);
         const float y = top + (trackH - barH) * (pop.scroll * k / maxScroll);
         dl->AddRectFilled(ImVec2(b.x - 16.0f * k, y), ImVec2(b.x - 12.0f * k, y + barH), tc(line, 0.28f * A), 2.0f * k);
@@ -482,6 +602,7 @@ void App::drawWhatsNew() {
         const float py = cy < 0.0f ? fy : cy;
         const ImVec2 ls = paint.measure(boldUi, 14.0f, label);
         const ImVec2 c0(x, py - 17.0f * k), c1(x + ls.x + 36.0f * k, py + 17.0f * k);
+        rightMost = std::max(rightMost, c1.x), leftMost = std::min(leftMost, c0.x);
         ImGui::SetCursorScreenPos(c0);
         ImGui::InvisibleButton(id, ImVec2(c1.x - c0.x, c1.y - c0.y));
         const bool hot = ImGui::IsItemHovered();
@@ -506,6 +627,7 @@ void App::drawWhatsNew() {
         paint.text(noteFont, 14.0f, ImVec2(a.x + pad, std::floor(cy - ts.y * 0.5f)), tc(dim, fa), tr(kWhatsNewMemberNote), tw);
         membership = pill(link, "Membership##whats_new.membership", b.x - pad - lw, false, cy).second;
     }
+    float leftEnd = 0.0f, footerOverlap = 0.0f;
     {
         float x = a.x + pad - 18.0f * k;
         const auto [w0, n0] = pill("Full release notes", "Full release notes##whats_new", x, false);
@@ -519,8 +641,17 @@ void App::drawWhatsNew() {
             notes |= pill(label.c_str(), id.c_str(), x + w1 + 4.0f * k, false).second;
         }
         const ImVec2 cs = paint.measure(boldUi, 14.0f, "Close");
-        close |= pill("Close", "Close##whats_new", b.x - pad - cs.x - 36.0f * k, true).second;
+        const float closeX = b.x - pad - cs.x - 36.0f * k;
+        close |= pill("Close", "Close##whats_new", closeX, true).second;
+        leftEnd = x + w1; // (the "and N more" link, when shown, is the last of the left links)
+        if (pop.more > 0) {
+            const std::string label = "and " + std::to_string(pop.more) + " more improvement" + (pop.more == 1 ? "" : "s");
+            leftEnd += 4.0f * k + paint.measure(boldUi, 14.0f, label.c_str()).x + 36.0f * k;
+        }
+        footerOverlap = std::max(0.0f, leftEnd - closeX);
     }
+    pop.minContrast = minContrast;
+    pop.overflow = std::max({0.0f, rightMost - view.x, -leftMost, footerOverlap}) / k;
 
     if (!pop.closing) {
         if (tried >= 0) {

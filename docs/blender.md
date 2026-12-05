@@ -79,6 +79,19 @@ Windows).
   `"SFSHAPES"`, u32 version 1, u32 vertex count, u32 shape count, then per shape u32 name length, the UTF-8 name,
   f32 weight, u32 count N, u32[N] vertex indices, f32[3N] offsets in Blender's axes (metres). A shape with N = 0 is kept.
   Older add-ons ignore the field (and then get the base shape without the keys).
+- `multires` (optional, both directions; older readers skip the key, so the version stays 1): `{levels, top, pure}`, Divide
+  levels for Blender's Multires modifier. `file` then holds the **base** mesh and `top` / `pure` are Bridge files of the top
+  level and of the same level without detail (the base subdivided smoothly `levels` times), all in the same space as `file`
+  (SculptForge -> Blender: world space; Blender -> SculptForge: object space with `matrix_world`). Blender keeps one
+  displacement field at its top level (lower levels are samples of it, on the limit surface), so the top level travels
+  exactly and the lower ones are whatever each program derives. Each program numbers a subdivided mesh its own way
+  (SculptForge: the coarse vertices, then one per edge, then one per polygon; Blender's Multires another order), so the
+  receiver pairs the vertices of its own `pure` level with the sender's by position (nearest, within one mean edge length,
+  all different) and checks that the faces then agree (`exchange.multires_pairing`, `blenderMultiresToMesh`); if not it
+  keeps the base and says why. SculptForge sends this for stacks of smooth Catmull-Clark levels without sculpt layers
+  (top level up to 4 million triangles: `src/io/BlenderMultires.h`); the add-on for a Multires modifier shown in the viewport
+  on an object without shape keys, with **Modifiers: Keep live**. The add-on builds the modifier with `multires_subdivide`
+  (Catmull-Clark) and sets the top level with `multires_reshape` from a copy in Blender's numbering.
 - Version: readers refuse a manifest with a higher `version` and say which side to update.
 
 - `splats` (optional, beside `objects`; older readers skip the key, so the version stays 1): Gaussian splat objects, each

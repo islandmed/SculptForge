@@ -527,7 +527,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     if (starts("Tool > Geometry") || starts("Tool > Remesh")) return "geometry.md";
     if (starts("Tool > Masking")) return "masking.md";
     if (starts("Tool > Face Groups") || starts("Tool > Face groups") || starts("Tool > Visibility")) return "face-groups.md";
-    if (starts("Tool > Selection Sets")) return "selection-sets.md";
+    if (starts("Tool > Selection Sets") || starts("Tool > Stored Masks")) return "selection-sets.md";
     if (starts("Tool > Export")) return "exporting.md";
     if (starts("Tool > Reshape")) return "sculpting.md";
     if (starts("Tool > Viewport Look")) return "interface.md";
@@ -539,6 +539,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     if (starts("Color") || starts("Material")) return "vertex-paint.md";
     if (starts("File > Blender")) return "blender.md";
     if (starts("File > Maya")) return "maya.md";
+    if (starts("File > 3ds Max")) return "max.md";
     if (starts("File > Render with") || idStarts("render.") || actionId == "file.render_with" ||
         starts("Preferences > Render bridge"))
         return "render-bridge.md";

@@ -66,7 +66,7 @@ ImVec4 rgba(ImU32 c, float alpha = -1.0f) {
 float uiScale() { return ImGui::GetFontSize() / 15.0f; }
 
 // A colour of the Classic look, or the current look's token.
-ImU32 lookColor(ImU32 classic, const ImVec4& token) { return theme::look.id == 0 ? classic : theme::u32(token); }
+ImU32 lookColor(ImU32 classic, const ImVec4& token) { return theme::classicGreys() ? classic : theme::u32(token); }
 
 // Hover and focus feedback (Ui.h). Items report where they are through the ImGui item hooks; DrawHover rings the
 // hovered and the keyboard-focused one at the end of the frame, in that item's window, on top of what it drew.
@@ -452,6 +452,25 @@ void pinLastItem(const std::string& key, const char* label) {
 }
 } // namespace
 
+namespace {
+std::string g_tipShown;            // the last tooltip ShortcutTooltip / DelayedTooltip drew (UI tests read it)
+int g_tipFrame = -1;               // the frame it was drawn in
+ImGuiID g_tipItem = 0;             // the item whose tooltip was drawn that frame (one per item: two paths may reach the same control)
+bool g_actionClipped = false;      // ActionButton: its label is cut off or absent (an icon), so the tooltip names it even with no key
+
+void noteTooltip(const std::string& text) {
+    g_tipShown = text;
+    g_tipFrame = ImGui::GetFrameCount();
+    g_tipItem = ImGui::GetItemID();
+}
+
+bool tooltipDue() {
+    if (CtrlHeld() || ImGui::IsItemActive()) return false;
+    if (g_tipFrame == ImGui::GetFrameCount() && g_tipItem == ImGui::GetItemID()) return false;
+    return ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_AllowWhenDisabled);
+}
+} // namespace
+
 void TouchPin(const std::string& entry, const char* label) {
     if (g_pinActive || !touchPinWanted()) return;
     touchPinItem(entry, label);
@@ -544,6 +563,7 @@ void Readout(const char* id, const char* text) {
 
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path) {
     if (title) pinLastItem(title, tr(title));
+    if (title && shortcut) ShortcutTooltip(tr(title), shortcut);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
@@ -552,6 +572,10 @@ void HelpText(const char* title, const char* shortcut, const char* description, 
     g_help.description = description ? tr(description) : "";
     g_help.path = path ? path : "";
     g_help.disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
+}
+
+void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path) {
+    HelpText(title, app.actions().shortcutText(actionId).c_str(), description, path);
 }
 
 std::string ManagedByText() {
@@ -677,10 +701,19 @@ void Segmented(App& app, std::initializer_list<const char*> actionIds, float wid
     ImGui::PopStyleVar();
 }
 
+// Why a symmetry toggle is greyed out: only Polygon mode does that (its operations and gizmo moves don't read symmetry yet).
+static std::string symmetryOffWhy(const Action& a) {
+    if (a.id.rfind("transform.symmetry_", 0) != 0 || !a.enabled || a.enabled()) return std::string();
+    return tr("Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)");
+}
+
 void HelpAction(App& app, const char* actionId) {
     const Action* a = app.actions().find(actionId);
     if (!a) return;
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
+    const std::string why = symmetryOffWhy(*a);
+    if (why.empty()) ShortcutTooltip(trAction(a->id, a->label), app.actions().shortcutText(a->id), g_actionClipped);
+    else ShortcutTooltip(std::string(trAction(a->id, a->label)) + "\n" + why, std::string(), true);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
@@ -692,6 +725,7 @@ void HelpAction(App& app, const char* actionId) {
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
     g_help.description = tr(a->description);
+    if (!why.empty()) g_help.description += " " + why;
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
         g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
                                                      "Ctrl to use it instead of the mask.");
@@ -1005,9 +1039,24 @@ void DrawHover(App& app) {
         it = frame - it->second.frame > 120 ? g_anims.erase(it) : std::next(it);
 }
 
+
 void DelayedTooltip(const char* text) {
-    if (!text || !*text || CtrlHeld()) return;
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay)) ImGui::SetTooltip("%s", tr(text));
+    if (!text || !*text || !tooltipDue()) return;
+    const std::string shown = tr(text);
+    ImGui::SetTooltip("%s", shown.c_str());
+    noteTooltip(shown);
+}
+
+void ShortcutTooltip(const std::string& label, const std::string& chord, bool showUnbound) {
+    if (label.empty() || (chord.empty() && !showUnbound) || !tooltipDue()) return;
+    const std::string shown = chord.empty() ? label : label + " (" + chord + ")";
+    ImGui::SetTooltip("%s", shown.c_str());
+    noteTooltip(shown);
+}
+
+const std::string& TooltipShown() {
+    static const std::string none;
+    return g_tipFrame >= ImGui::GetFrameCount() - 1 ? g_tipShown : none;
 }
 
 bool ActionButton(App& app, const char* actionId, ImVec2 size, Look look) {
@@ -1137,12 +1186,10 @@ bool ActionButton(App& app, const char* actionId, ImVec2 size, Look look) {
     MyPanelDragSource(id.c_str(), false, label.c_str());
     if (shelf == ShelfNone) TouchPin("action:" + id, label.c_str()); // (a shelf's own button is not offered to a shelf again)
     g_inActionButton = true; // (the button is an "action:" entry: not a control too)
+    g_actionClipped = clipped;
     HelpAction(app, id.c_str());
+    g_actionClipped = false;
     g_inActionButton = false;
-    if (clipped) {
-        const std::string chord = app.actions().shortcutText(id);
-        DelayedTooltip((chord.empty() ? label : label + "   " + chord).c_str());
-    }
     if (!clicked) return false;
     if (MyPanelDragged()) return false; // the end of an Alt-drag into My Panel, not a click
     if (CtrlHeld() && AltHeld()) {

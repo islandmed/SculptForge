@@ -85,7 +85,7 @@ void auditLive(const std::string& client, const std::string& name, const Args& a
 bool replacesScene(const std::string& name) {
     static const char* const kNames[] = {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere",
                                          "open", "open_obj", "open_project", "calibrate", "bridge_import", "bridge_receive",
-                                         "blender_receive", "maya_receive"};
+                                         "blender_receive", "maya_receive", "max_receive"};
     for (const char* n : kNames)
         if (name == n) return true;
     return false;
@@ -497,13 +497,17 @@ bool App::aiApplyView(const Args& args, std::string& error) {
     return true;
 }
 
-bool App::aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error) {
+bool App::aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error, const RenderSettings* as) {
     img.width = width;
     img.height = height;
     RenderSettings settings = renderSettings_;
     settings.dimInactive = false;
     settings.showMask = true; // (the agent sees the mask it painted)
     settings.resolutionScale = 1.0f;
+    if (as) {
+        settings = *as;
+        settings.resolutionScale = 1.0f;
+    }
     constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
     GLint fbo = 0, viewport[4] = {};
     gl::GetIntegerv(kFramebufferBinding, &fbo);

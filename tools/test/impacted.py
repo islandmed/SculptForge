@@ -61,6 +61,7 @@ HAND_MAP = [
     ("packaging/windows/*", "ui_windows_dpi_2560 ui_windows_dpi_2160 ui_ui_scale_900"),
     ("addons/blender/*", "blender_exchange blender_addon_package blender_addon"),
     ("integrations/maya/*", "maya_shelf_script ui_maya_bridge"),
+    ("integrations/max/*", "max_script ui_max_bridge"),
     ("services/link-worker/*", "link_worker ui_phone_link"),
     ("tools/brush-gallery/*", "brush_gallery_index ui_brush_gallery"),
     ("tools/marks_*.txt", "marks"),

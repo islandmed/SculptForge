@@ -15,6 +15,7 @@
 
 #include "core/HardwareProfile.h"
 #include "core/KeepMasked.h"
+#include "core/MeshCheck.h"
 #include "core/MemoryGuard.h"
 #include "core/Dyntopo.h"
 #include "core/Texture.h"
@@ -40,6 +41,7 @@ namespace {
 
 constexpr const char* kQRemeshPath = "Tool > Geometry > Quad Remesh";
 constexpr const char* kProjectPath = "Tool > Parts > Project";
+constexpr const char* kClothPath = "Tool > Cloth";
 
 // Faces as a modeller counts them: quads once, plus loose triangles.
 size_t faceCount(const Mesh& m) { return m.triangleCount() - m.quadCount(); }
@@ -91,11 +93,30 @@ void App::registerRetopoUiActions() {
         actions_.add(std::move(a));
     }
     add("geometry.qremesh_guides_delete_last", "Delete Last", kQRemeshPath,
-        [this] { runCommand("qremesh_guide_delete_last"); }, [this] { return !doc_.qremeshGuides.empty(); },
+        [this] { runCommand("qremesh_guide_delete_last"); }, [this] { return doc_.qremeshGuides.size() > foldGuideCount(doc_.qremeshGuides); },
         "Delete the last Quad Remesh guide curve drawn (with its mirror copies).", "qremesh_guide_delete_last");
     add("geometry.qremesh_guides_clear", "Clear", kQRemeshPath, [this] { runCommand("qremesh_guides_clear"); },
-        [this] { return !doc_.qremeshGuides.empty(); }, "Delete every Quad Remesh guide curve of this Part.",
-        "qremesh_guides_clear");
+        [this] { return doc_.qremeshGuides.size() > foldGuideCount(doc_.qremeshGuides); },
+        "Delete every Quad Remesh guide curve of this Part.", "qremesh_guides_clear");
+    {
+        Action a; // Tool > Cloth > Fold guides (PanelCloth.cpp): the same brush mode, drawing Fold guides
+        a.id = "brush.fold_guides";
+        a.label = "Fold Guides";
+        a.icon = ICON_LC_SPLINE;
+        a.palette = kClothPath;
+        a.run = [this] { setGuidesMode(!(guidesMode_ && guidesFold_), true); };
+        a.checked = [this] { return guidesMode_ && guidesFold_; };
+        a.description = "The Fold Guides brush: drag on a cloth Part to draw a curve the Cloth brush and Drape pull folds "
+                        "along. A curve that ends where it started becomes a loop. Symmetry mirrors it; Alt+click a curve "
+                        "to delete it. Pick any brush to sculpt again.";
+        actions_.add(std::move(a));
+    }
+    add("cloth.fold_guides_delete_last", "Delete Last", kClothPath, [this] { runCommand("fold_guide_delete_last"); },
+        [this] { return foldGuideCount(doc_.qremeshGuides) > 0; },
+        "Delete the last Fold guide curve drawn (with its mirror copies).", "fold_guide_delete_last");
+    add("cloth.fold_guides_clear", "Clear", kClothPath, [this] { runCommand("fold_guides_clear"); },
+        [this] { return foldGuideCount(doc_.qremeshGuides) > 0; }, "Delete every Fold guide curve of this Part.",
+        "fold_guides_clear");
     add("part.project_all", "Project Detail", kProjectPath, [this] {
             runCommand("project_all", {{"distance", double(retopo_.projectDist)}, {"mean", retopo_.projectMean},
                                        {"blur", double(retopo_.projectBlur)}, {"geometry", retopo_.projectGeometry},
@@ -124,6 +145,21 @@ std::vector<uint8_t> keptForRemesh(const Mesh& mesh, bool keepMasked, bool& allM
     return keep;
 }
 
+// Fill Holes First (Quad Remesh): `mesh` becomes its closed self when `close`; otherwise, an open Part gets a hint. Returns the
+// status note ("; ..."), or "" when there was nothing to say.
+std::string closeHolesFirst(Mesh& mesh, bool close) {
+    if (!close) return hasOpenBoundary(mesh) ? "; the Part has open holes: tick Fill Holes First for a closed result" : std::string();
+    HoleFixOptions o;
+    o.newGroup = false; // (the caps join the surface: no face group of their own to steer the quads)
+    o.refine = false;   // (plain triangulation: the quads resample it, and a faired patch's tiny curvature steps pit the mirror seam)
+    o.dropStray = true; // (a loose triangle can't be capped and would only become a piece of its own)
+    HoleFixStats stats;
+    Mesh closed;
+    if (fixHoles(mesh, closed, stats, o)) mesh = std::move(closed);
+    const std::string said = holeFixSummary(stats);
+    return said.empty() ? std::string() : "; Fill Holes First: " + said;
+}
+
 } // namespace
 
 void App::startQRemesh() {
@@ -146,7 +182,7 @@ void App::startQRemesh() {
     o.useVertexPaint = retopo_.useVertexPaint;
     o.fuseOverlapping = retopo_.fuseOverlapping;
     o.symmetryAxis = retopo_.symmetry ? symmetryAxis(symmetry_) : -1;
-    o.guides = doc_.qremeshGuides;
+    o.guides = remeshGuides(doc_.qremeshGuides);
     o.guideStrength = std::clamp(curvesStrength_, 0.0f, 100.0f) / 100.0f;
 
     auto job = std::make_unique<QRemeshJob>();
@@ -165,6 +201,7 @@ void App::startQRemesh() {
     if (!o.detectEdges) job->args["detect_edges"] = false;
     if (o.useVertexPaint) job->args["use_vertexpaint"] = true;
     if (o.fuseOverlapping) job->args["fuse_overlapping"] = true;
+    if (retopo_.closeHoles && keep.empty()) job->args["fill_holes"] = true;
     if (o.symmetryAxis >= 0) job->args["symmetry"] = std::string(1, char('x' + o.symmetryAxis));
     if (job->keepOriginal) job->args["keep_original"] = true;
     if (!keep.empty()) job->args["keep_masked"] = true;
@@ -177,7 +214,10 @@ void App::startQRemesh() {
     job->done = promise.get_future();
     std::thread([promise = std::move(promise), source = std::make_shared<Mesh>(doc_.mesh), o, progress = job->progress,
                  cancel = job->cancel, result = job->result, stats = job->stats, error = job->error,
-                 note = job->textureNote, keepTexture, keep = std::move(keep)]() mutable {
+                 note = job->textureNote, keepTexture, keep = std::move(keep), closeHoles = retopo_.closeHoles]() mutable {
+        // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
+        // Masked picks triangles of the Part as it is: no holes are closed then.)
+        std::string holes = keep.empty() ? closeHolesFirst(*source, closeHoles) : std::string();
         // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
         const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
         // Keep Masked: the unmasked part is remeshed on its own, then the masked part is joined back to it.
@@ -192,7 +232,7 @@ void App::startQRemesh() {
             else *error = "Quad Remesh (Keep Masked): " + *error;
         }
         if (ok) {
-            *note = carryTextureNote(*source, *result, keepTexture, [&](float f) {
+            *note = holes + carryTextureNote(*source, *result, keepTexture, [&](float f) {
                 progress->store(share + (1.0f - share) * f);
                 return !cancel->load();
             });
@@ -968,6 +1008,10 @@ void App::drawQRemeshContents() {
     ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x); // the right column, inside the section indent
     ImGui::Checkbox(tr("Keep Masked##qremesh"), &retopo_.keepMasked);
     ui::HelpText("Keep Masked", nullptr, kKeepMaskedHelp, kQRemeshPath);
+    ImGui::Checkbox(tr("Fill Holes First"), &retopo_.closeHoles);
+    ui::HelpText("Fill Holes First", nullptr,
+                 "Fills the Part's open holes before remeshing, so the quads come out clean and watertight. Cracks are sewn, doubled points merged and loose triangles removed; the status line says what stayed open. Ignored with Keep Masked.",
+                 kQRemeshPath);
     ImGui::Checkbox(tr("Fuse Overlapping Pieces"), &retopo_.fuseOverlapping);
     ui::HelpText("Fuse Overlapping Pieces", nullptr,
                  "Pieces that cross or sit inside one another (a kitbash of overlapping shapes) first become one closed "
@@ -1016,9 +1060,10 @@ void App::drawQRemeshGuideControls() {
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     size_t loops = 0;
-    for (const QRemeshGuide& g : doc_.qremeshGuides) loops += g.closed;
-    if (doc_.qremeshGuides.empty()) ImGui::TextDisabled("%s", tr("no curves"));
-    else ImGui::TextDisabled(tr("%zu curves (%zu loops)"), doc_.qremeshGuides.size(), loops);
+    for (const QRemeshGuide& g : doc_.qremeshGuides) loops += !g.fold && g.closed;
+    const size_t curves = doc_.qremeshGuides.size() - foldGuideCount(doc_.qremeshGuides);
+    if (curves == 0) ImGui::TextDisabled("%s", tr("no curves"));
+    else ImGui::TextDisabled(tr("%zu curves (%zu loops)"), curves, loops);
     ui::ActionButton(*this, "geometry.qremesh_guides_delete_last", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "geometry.qremesh_guides_clear", ImVec2(-1, 0));
@@ -1035,18 +1080,21 @@ std::string App::leaveGuides() {
     if (!guidesMode_) return "";
     guidesMode_ = false;
     guidePath_.clear();
-    return "Quad Remesh Guides";
+    return guidesFold_ ? "Fold Guides" : "Quad Remesh Guides";
 }
 
-void App::setGuidesMode(bool on) {
+void App::setGuidesMode(bool on, bool fold) {
     if (drag_ == Drag::Guide) return;
     guidesMode_ = on;
+    guidesFold_ = on && fold;
     guidePath_.clear();
     if (on) {
         guidesFrom_ = {brush_, doc_.activeBrush, paintMode_};
         if (gizmoActive()) setGizmoMode(GizmoMode::Off);
-        status_ = "Quad Remesh Guides: drag on the model to draw a curve for Quad Remesh to follow (end where you started for a "
-                  "loop); Alt+click a curve deletes it";
+        status_ = fold ? "Fold Guides: drag on the cloth to draw a curve the Cloth brush and Drape fold along (end where you "
+                         "started for a loop); Alt+click a curve deletes it"
+                       : "Quad Remesh Guides: drag on the model to draw a curve for Quad Remesh to follow (end where you started "
+                         "for a loop); Alt+click a curve deletes it";
     } else {
         status_ = "Draw";
     }
@@ -1065,6 +1113,7 @@ int App::guideAt(float x, float y) const {
     float bestD = 10.0f * uiScale_;
     for (size_t g = 0; g < doc_.qremeshGuides.size(); ++g) {
         const QRemeshGuide& guide = doc_.qremeshGuides[g];
+        if (guide.fold != guidesFold_) continue; // (the brush picks its own kind)
         const size_t n = guide.points.size();
         ImVec2 prev;
         bool havePrev = false;
@@ -1096,7 +1145,7 @@ bool App::guideMouseDown(float x, float y, SDL_Keymod mod) {
         guides.erase(std::remove_if(guides.begin(), guides.end(), [&](const QRemeshGuide& q) { return q.stroke == stroke; }),
                      guides.end());
         doc_.modified = true;
-        status_ = "Quad Remesh guide deleted; " + std::to_string(guides.size()) + " left";
+        status_ = std::string(guidesFold_ ? "Fold guide" : "Quad Remesh guide") + " deleted; " + std::to_string(guides.size()) + " left";
         return true;
     }
     RayHit hit;
@@ -1157,15 +1206,21 @@ void App::guideRelease() {
     std::vector<glm::vec3> path = std::move(guidePath_);
     guidePath_.clear();
     doc_.syncBvh();
-    const int added = path.size() >= 2 ? addQRemeshGuide(doc_.qremeshGuides, doc_.mesh, doc_.bvh, path, symmetry_) : 0;
+    const bool fold = guidesFold_;
+    const int added = path.size() >= 2 ? addQRemeshGuide(doc_.qremeshGuides, doc_.mesh, doc_.bvh, path, symmetry_, 0.0f, fold) : 0;
     if (added == 0) {
-        status_ = "Quad Remesh Guides: the curve is too short (drag across the model)";
+        status_ = std::string(fold ? "Fold Guides" : "Quad Remesh Guides") + ": the curve is too short (drag across the model)";
         return;
     }
     doc_.modified = true;
     const QRemeshGuide& g = doc_.qremeshGuides[doc_.qremeshGuides.size() - size_t(added)];
-    status_ = std::string("Quad Remesh guide added (") + (g.closed ? "a loop" : "a curve") + (added > 1 ? ", mirrored" : "") +
-              "); " + std::to_string(doc_.qremeshGuides.size()) + " curves. Run Quad Remesh to use them";
+    if (fold)
+        status_ = std::string("Fold guide added (") + (g.closed ? "a loop" : "a curve") + (added > 1 ? ", mirrored" : "") + "); " +
+                  std::to_string(foldGuideCount(doc_.qremeshGuides)) + " curves. The Cloth brush and Drape fold along them";
+    else
+        status_ = std::string("Quad Remesh guide added (") + (g.closed ? "a loop" : "a curve") + (added > 1 ? ", mirrored" : "") +
+                  "); " + std::to_string(doc_.qremeshGuides.size() - foldGuideCount(doc_.qremeshGuides)) +
+                  " curves. Run Quad Remesh to use them";
 }
 
 void App::drawQRemeshGuides() {
@@ -1228,16 +1283,20 @@ void App::drawQRemeshGuides() {
     const ImVec2 mouse(mouseX_, mouseY_);
     const bool altHover = guidesMode_ && drag_ == Drag::None && (inputMods() & SDL_KMOD_ALT) &&
                           !ImGui::GetIO().WantCaptureMouse && cr.contains(mouse.x, mouse.y);
-    const int doomed = altHover ? guideAt(mouse.x, mouse.y) : -1;
+    const int doomed = altHover ? guideAt(mouse.x, mouse.y) : -1; // (of the picked brush's kind)
     const uint32_t doomedStroke = doomed >= 0 ? guides[size_t(doomed)].stroke : 0;
     for (size_t g = 0; g < guides.size(); ++g) {
         const QRemeshGuide& guide = guides[g];
         const size_t n = guide.points.size();
         const bool dead = doomed >= 0 && guide.stroke == doomedStroke;
         // Solid while the brush is picked; thin and faint otherwise, so the edge loop QRemesh put there shows.
-        const ImU32 front = dead ? IM_COL32(255, 90, 80, 255) : IM_COL32(255, 196, 64, guidesMode_ ? 255 : 110);
-        const ImU32 back = dead ? IM_COL32(255, 90, 80, 70) : IM_COL32(255, 196, 64, guidesMode_ ? 55 : 30);
-        const float width = (guidesMode_ ? 2.5f : 1.6f) * s;
+        // (Fold guides are teal, Quad Remesh guides amber; solid while their own brush is picked.)
+        const bool live = guidesMode_ && guidesFold_ == guide.fold;
+        const ImU32 front = dead ? IM_COL32(255, 90, 80, 255)
+                            : guide.fold ? IM_COL32(64, 200, 220, live ? 255 : 110) : IM_COL32(255, 196, 64, live ? 255 : 110);
+        const ImU32 back = dead ? IM_COL32(255, 90, 80, 70)
+                           : guide.fold ? IM_COL32(64, 200, 220, live ? 55 : 30) : IM_COL32(255, 196, 64, live ? 55 : 30);
+        const float width = (live ? 2.5f : 1.6f) * s;
         // Runs of points with the same visibility, each drawn as one smooth polyline.
         std::vector<ImVec2> run;
         bool runVis = false;
@@ -1281,13 +1340,14 @@ void App::drawQRemeshGuides() {
                 if (partProject(q * m, a)) pts.push_back(a);
             }
             if (drag_ == Drag::Guide && own) pts.push_back(ImVec2(mouseX_, mouseY_)); // up to the pointer (the lazy lag)
-            guideLine(dl, pts, false, own ? IM_COL32(255, 230, 140, 255) : IM_COL32(255, 230, 140, 140), (own ? 2.5f : 1.5f) * s,
-                      own);
+            const ImU32 ink = guidesFold_ ? IM_COL32(150, 235, 245, 255) : IM_COL32(255, 230, 140, 255);
+            guideLine(dl, pts, false, own ? ink : (ink & 0x00FFFFFFu) | (140u << 24), (own ? 2.5f : 1.5f) * s, own);
         }
     // The guides brush's cursor: a small ring with a dot.
     if (guidesMode_ && !ImGui::GetIO().WantCaptureMouse && cr.contains(mouse.x, mouse.y)) {
-        dl->AddCircle(mouse, 7.0f * s, IM_COL32(255, 196, 64, 230), 20, 1.5f * s);
-        dl->AddCircleFilled(mouse, 1.8f * s, IM_COL32(255, 196, 64, 255));
+        const bool teal = guidesFold_;
+        dl->AddCircle(mouse, 7.0f * s, teal ? IM_COL32(64, 200, 220, 230) : IM_COL32(255, 196, 64, 230), 20, 1.5f * s);
+        dl->AddCircleFilled(mouse, 1.8f * s, teal ? IM_COL32(64, 200, 220, 255) : IM_COL32(255, 196, 64, 255));
     }
     dl->PopClipRect();
 }

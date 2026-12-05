@@ -24,6 +24,7 @@
 //                            home, numpad1, ctrl+numpad7, numpad., numpadplus
 //   hold MODS                ctrl / shift / alt / ctrl+shift ... or none (for strokes and drags)
 //   key_down KEY / key_up KEY  press a key and keep it down over the next steps / let it go (e.g. space)
+//   key_repeat KEY [N]       N auto-repeat events (repeat = true) of a key that is down: the OS repeating a held key
 //   stroke U0 V0 U1 V1 [S]   brush stroke across the model (fractions of its on-screen bounds)
 //   view_drag X0 Y0 X1 Y1 [S]  left-drag in the viewport at window fractions, gliding there first like stroke (same
 //                            point twice = a click)
@@ -35,7 +36,7 @@
 //   drag_item_to LABEL TARGET [S] [keep]  left-drag from the item onto the centre of another item (Customize Shelves + Ctrl+Alt held:
 //                            drop a palette widget or button on a shelf)
 //   drag_shelf_items N       Customize Shelves + Ctrl+Alt held: drag every action off the shelves; each must come off (at least N)
-//   wheel_item LABEL X Y      the mouse wheel over the item: X sideways (a trackpad swipe), Y up/down
+//   wheel_item LABEL X Y      the mouse wheel over the item (over its panel when it is scrolled out of view): X sideways (a trackpad swipe), Y up/down
 //   drag_path U0 V0 U1 V1 ... [keep] [S=seconds]   left-drag through the points (fractions of the model's
 //                            on-screen bounds; outside 0..1 is the background) with the held modifiers: a lasso,
 //                            or a rectangle from the first point to the last. keep: leave the button down
@@ -45,7 +46,8 @@
 //                            gizmo only; shift: snapping). HANDLE: move_x move_y move_z plane_yz plane_xz plane_xy
 //                            move_view rotate_x rotate_y rotate_z rotate_view scale_x scale_y scale_z scale_uniform;
 //                            keep: leave the button down (a shot mid-drag), then `release`
-//   gizmo_hover HANDLE       move the mouse onto a Transform gizmo handle (it lights up, for screenshots)
+//   gizmo_hover HANDLE       move the mouse onto a Transform gizmo handle (it lights up, for screenshots); edge_x edge_y edge_z:
+//                            the end of All mode's faint edge-on ring about that axis (the status line says why it is no handle)
 //   stroke_popup_item ITEM [click] [S]  glide onto an item of the open stroke popup (dots drag_stamp slide_stamp spray
 //                            lazy add sub smooth mask select mask_pen mask_lasso mask_rect mask_circle cut_line cut_lasso
 //                            cut_rect cut_circle cut_polyline, or outside: just right of the panel); click: press and let go;
@@ -110,16 +112,18 @@
 //                            bar: Alpha, Brush...), kept as NAME, and later the same list: one section in two layouts
 //   expect_status TEXT       the status bar message contains TEXT
 //   expect_help TEXT         the Ctrl-hover help box shown this frame contains TEXT (hold ctrl, then hover)
+//   expect_tooltip TEXT      the plain hover tooltip (no Ctrl; after the hover delay) contains TEXT, e.g. "Size (S)"; polls 5 s.
+//                            expect_tooltip none: no tooltip is shown
 //   clipboard TEXT           put TEXT on the clipboard (to test pasting, e.g. a brush code)
 //   expect_clipboard TEXT    the clipboard contains TEXT (after a copy)
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
 //   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare)
-//   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, hidden, groups, colored,
+//   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, masked_pos_x / masked_neg_x (masked on each side of X = 0), hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
-//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
+//                            background_r / background_g / background_b (the flat colour, 0-255), part_shading (0 Scene, 1 Smooth, 2 Flat), part_glass (the active Part's transmission), part_glass_ior, part_glass_roughness, glass_drawn, glass_items, glass_thickness, glass_refraction (the scene behind bent: the colour copy was made), glass_refraction_setting (the Performance preference as the view has it), darkest_x@Y,X0,X1 (the window fraction X of the darkest pixel of the last shot's row Y between X0 and X1), row_contrast@Y,X0,X1 (its brightest minus its darkest pixel, 0-255), row_min@Y,X0,X1 (its darkest pixel's brightness),
 //                            custom_lit spheres (Lit Spheres loaded from images), material_custom (1 when the view uses
 //                            one), lit sphere_files (images in the library's Lit Spheres folder),
 //                            support_requests (times Support SculptForge was clicked; never opens a browser in tests),
@@ -150,7 +154,11 @@
 //                            linked_parts (Parts sharing the active one's mesh, #94; 1 = none), part_moved, part_x (its
 //                            centre's x in the scene),
 //                            boolean_preview (triangles of the Boolean result the view shows in place of its Parts, 0
-//                            none), boolean_parts (shown Parts with a Boolean),
+//                            none), boolean_parts (shown Parts with a Boolean), boolean_blend (the active Part's Boolean blend radius),
+//                            boolean_preview_ms (the last preview run's time), boolean_preview_runs (preview runs finished), boolean_preview_raw (1 while
+//                            the base is being edited and runs are too slow to follow: the Parts are drawn as they
+//                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
+//                            runs are too slow to follow its edit, else 0),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
@@ -175,10 +183,12 @@
 //                            moved (vertices moved since `snapshot`), moved_max / moved_sum (distance),
 //                            moved_raised (the most a vertex rose along its snapshot normal), moved_raised_plane (along the
 //                            last stroke's plane or its X mirror, the lesser: a plane cut lays undercuts in the plane), moved_masked (masked vertices that moved), moved_mirror_x (the worst gap between a vertex's move and its X mirror twin's, mirrored: 0 = the move kept X symmetry), mask_soft (vertices partly masked), mask_blur_passes / mask_blur_radius (the last Blur click's passes and their reach),
+//                            noise_preview (1 while the Noise window's preview is drawn in place of the active Part),
 //                            micro_moved (micro grid points whose height changed since `snapshot`), micro_masked / micro_mask_soft, micro_step
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
-//                            and selection_w / selection_h (from there to the cursor), symmetry_x,
+//                            and selection_w / selection_h (from there to the cursor), symmetry_x / symmetry_y / symmetry_z,
+//                            symmetry_enabled (0 while Polygon mode greys the toggles out),
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
 //                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
@@ -220,7 +230,8 @@
 //                            saved_views (View > Views), mask_darkness (0-100), mask_colour_custom (1: a picked Mask colour),
 //                            camera_yaw / camera_pitch / camera_roll (degrees),
 //                            camera_up (the view's up vector . world Y), camera_aligned (1 when looking along a world
-//                            axis), camera_distance, camera_pan (target offset);
+//                            axis), camera_distance, camera_pan (target offset), flying (1 in Fly navigation),
+//                            fly_speed (its speed in view lengths a second * 1000), camera_eye_x_mm / camera_eye_z_mm (the eye, rounded to 0.001);
 //                            N may be $NAME or $NAME*K for a value kept by `remember`
 //                            paint_layers (paint layers above Base), active_paint_layer (-1 = Base),
 //                            paint_layers_visible (those that show), active_paint_layer_opacity (0..1; Base 1) /
@@ -249,7 +260,7 @@
 //                            voxel_keep_groups (Keep Face Groups), refresh_dabs (dabs of the last topology refresh drag), refresh_active,
 //                            guide_strength (Guide Strength), retopo_target (Target Quads), guide_strength_on_shelves / target_quads_on_shelves / level_on_shelves, voxel_resolution, voxel_resolution_on_shelves (shelf slots holding its slider), voxel_triangle_estimate (the line under it), voxel_highres_confirm (1 while
 //                            the above-512 confirmation is open),
-//                            qremesh_guides (guide curves on the active Part), qremesh_guide_loops (closed ones),
+//                            qremesh_guides (guide curves on the active Part), fold_guides (the Fold guides among them), fold_strength / fold_width (Tool > Cloth), qremesh_guide_loops (closed ones),
 //                            guides_mode (1 while the QRemesh Guides brush is picked),
 //                            quads (quad pairs in the active Part), quad_percent (quads among its polygons)
 //                            mask_shape (0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle), hide_shape (1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle), cut_polyline_points, held_tile (the shape the left tray's tiles show while Ctrl / Ctrl+Shift is held: same numbers, -1 none)
@@ -367,12 +378,12 @@
 //                            at: the event carries that position (window fractions) instead of the pen's, as a
 //                            stale one does (SDL keeps the last motion's position per pen, 0 0 before the first)
 //   pen_move X Y [S]         the same to a point of the window (fractions): a fixed path, whatever the view does
-//   view_trace on|off|check RATIO   on: note the camera's yaw and pitch at every pen_move sample; check: fail unless the view's step
+//   view_trace on|off|check|zoom RATIO   on: note the camera's yaw and pitch at every pen_move sample; check: fail unless the view's step
 //                            per sample is smooth (no sample's step below 1/RATIO or above RATIO times the median, no step
-//                            against its neighbours' direction), ends excluded; off stops (the samples stay for check)
+//                            against its neighbours' direction), ends excluded; zoom: the same for the distance alone, from where it first changes; off stops (the samples stay for check)
 //   pen_hover U V [S]        move the hovering pen to a point on the model (drags the view while a
 //                            button mapped to rotate / pan / right-click is held)
-//   pen_drag X0 Y0 X1 Y1 [stray X Y] [S]   pen tip drag from X0 Y0 to X1 Y1 (window fractions, like drag), e.g.
+//   pen_drag X0 Y0 X1 Y1 [stray X Y] [release] [S]   pen tip drag from X0 Y0 to X1 Y1 (window fractions, like drag), e.g.
 //                            on the background to rotate the view; stray: a plain mouse event at X Y after every
 //                            pen sample, as some tablet drivers send (Ugee on X11, #7)
 //   pen_pressure P           a pressure sample from the hovering pen (e.g. a stale value before a stroke)
@@ -414,7 +425,8 @@
 //   mouse_move U V           a plain mouse (not the pen) moves to a point on the model, e.g. the stray mouse
 //                            events Windows Ink sends beside the pen's
 //   click_here [right]       click where the mouse is (the press and the release, no move)
-//   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it
+//   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
+//                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
 //   expect_value size_ring_value (the preview's value: Size px, Falloff -1..1, Intensity 0..1)
 //
 // Touch (Touch.cpp): fingers as SDL sends them, each step a frame.
@@ -431,6 +443,7 @@
 //                            menu to add it to My Panel or a shelf opens as it lifts). pen_hold is the same with the pen
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
 //   touch_tap_welcome_x      a tap on the welcome window's title-bar X
+//   finger_nav on|off|auto   Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen; resets that)
 //   android_back             Android's Back button (SDLK_AC_BACK) down and up
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
 //   expect_value touch_fingers (fingers down now), welcome_close_hidden_px / welcome_x_hidden_px (how far the welcome's
@@ -468,7 +481,9 @@
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
 //                            glyphs_merged (typed characters taken from other fonts: SF_FALLBACK_FONTS, the system's),
 //                            font_atlas_kpx (the font atlas texture, thousands of pixels)
-//   expect_value model_top_clear / model_bottom_clear (px between the model's projected bounding box and the bands
+//   expect_value silhouette_empty_pct (% of the free area the shown geometry's projected outline leaves empty on its limiting axis; the
+//                            second F aims for ~1), silhouette_clipped_px (px of it outside the free area, 0 = none)
+//   expect_value model_top_clear / model_bottom_clear (px between the shown model's projected vertices and the bands
 //                            framing keeps it clear of: the open Library, the Sculpt Timeline strip; < 0: under one),
 //                            camera_shift_y (the lens shift framing set, x1000; + up), left_shelf_width + colour_cell_min (logical px: the left column, its smallest colour cell), left_column_clipped (left shelf
 //                            items past its visible bottom)
@@ -478,6 +493,7 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "app/App.h"
+#include "app/BooleanPreview.h"
 #include "app/Python.h"
 #include "app/OsModifiers.h"
 #include "ai/Http.h"
@@ -547,6 +563,25 @@
 namespace sf {
 
 namespace {
+// Calls f(ndc.x, ndc.y) for every vertex of a shown triangle (visible Parts, triangles not hidden), projected by `vp`;
+// false when one is behind the eye.
+template <class F> bool forShownProjected(const Document& doc, const glm::mat4& vp, F&& f) {
+    bool ok = true;
+    for (int i = 0; i < doc.partCount(); ++i) {
+        if (!doc.parts[size_t(i)].visible) continue;
+        const Mesh& m = doc.partMesh(i);
+        const glm::mat4 world = vp * doc.parts[size_t(i)].transform;
+        for (size_t k = 0; k < m.triangles.size(); ++k) {
+            if (m.triangleHidden(uint32_t(k))) continue;
+            for (int c = 0; c < 3; ++c) {
+                const glm::vec4 p = world * glm::vec4(m.positions[m.triangles[k][c]], 1.0f);
+                if (p.w <= 0.0f) ok = false;
+                else f(p.x / p.w, p.y / p.w);
+            }
+        }
+    }
+    return ok;
+}
 // mark_view / view_vs_mark / view_nearer_mark: the 3D view as the GPU holds it now (no sync: what the user would see this frame), 480 x 270.
 std::vector<uint8_t> gViewMark, gViewMarkOther; // (mark_view, mark_view other)
 bool renderLiveView(App& app, std::vector<uint8_t>& out, const Camera& camera, const RenderSettings& settings, Renderer& renderer) {
@@ -960,6 +995,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "texture_layers") return hasTexture(m) ? double(m.texture->layers.size()) : 0.0;
     if (name == "active_texture_layer") return hasTexture(m) && !m.texture->layers.empty() ? double(m.texture->activeLayer) : -1.0;
     if (name == "auto_uv_running") return app_.autoUv_ ? 1.0 : 0.0;
+    if (name == "boolean_make_running") return app_.booleanMake_ ? 1.0 : 0.0; // Make Boolean Mesh with a blend, on its worker
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
         std::vector<float> ms = std::exchange(frameMs_, {});
@@ -981,6 +1017,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.splatTrainTestValue(name); !std::isnan(v)) return v; // splat_training, ...
     if (const double v = app_.renderBridgeTestValue(name); !std::isnan(v)) return v; // render_bridge_state, ...
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
+    if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
     if (name == "voxel_remesh_running") return app_.voxelRemesh_ ? 1.0 : 0.0;
     if (name == "voxel_keep_groups") return app_.voxelKeepGroups_ ? 1.0 : 0.0;
@@ -1074,11 +1111,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "forgesphere_preview") return m.forgespherePreview ? 1.0 : 0.0;
     if (name == "tube_points") return double(m.tube.points.size()); // the active Tube Part's (Tube, PanelTube.cpp)
     if (name == "tube_draw") return app_.tubeDraw_ ? 1.0 : 0.0;
+    if (name == "tube_subtract") return app_.tubeSubtract_ ? 1.0 : 0.0;
     if (name == "insert_mode") return app_.insertType_.empty() ? 0.0 : 1.0; // Append > Insert on the model waits for a drag
     if (name == "tube_selected") return double(app_.tubeSelection());
     if (name == "tube_first_radius_x1000" || name == "tube_last_radius_x1000") // the active Tube Part's ends
         return m.tube.empty() ? -1.0 : 1000.0 * (name[5] == 'f' ? m.tube.points.front() : m.tube.points.back()).radius;
-    if (name == "tube_profile") return double(int(m.tube.profile)); // 0 round, 1 square, 2 triangle, 3 ribbon, 4 rope, 5 braid, 6 sleeve
+    if (name == "tube_profile") return double(int(m.tube.profile)); // 0 round, 1 square, 2 triangle, 3 ribbon, 4 rope, 5 braid, 6 sleeve, 7 star
     if (name == "tube_curve") return m.tube.curve ? 1.0 : 0.0; // the active Part is a Curve Part
     if (name == "tube_straight") return m.tube.straight ? 1.0 : 0.0; // ... a polyline (straight spans)
     if (name == "tube_selected_count") return double(app_.tubeSelectedPoints().size()); // points selected (Shift+click)
@@ -1086,6 +1124,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "tube_line_open") return app_.tubePolyPart_ != 0 ? 1.0 : 0.0; // a polyline being built by clicks
     if (name == "tube_twist") return double(m.tube.twist);
     if (name == "tube_strands") return double(m.tube.strands);
+    if (name == "tube_star_points") return double(m.tube.starPoints);
+    if (name == "tube_corner") return double(m.tube.corner);
     if (name == "tube_roll") return double(m.tube.roll);
     if (name == "tube_spin") return double(m.tube.spin);
     if (name == "tube_spread") return double(m.tube.spread);
@@ -1112,6 +1152,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "forgesphere_selected") return double(app_.forgesphereSelection());
     if (name == "forgesphere_menu") return app_.zsMenuShown_ ? 1.0 : 0.0;
+    if (name == "forgesphere_child_size") return std::round(double(app_.forgesphereChildSize_) * 100.0);
     if (name == "forgesphere_place_child") return app_.forgespherePlaceChild_ ? 1.0 : 0.0;
     if (name == "forgesphere_hint") return double(app_.forgesphereHint_); // what a Draw drag would do: 0 -, 1 move, 2 resize, 3 add
     if (name.rfind("forgesphere_out", 0) == 0) { // forgesphere_out2: how far sphere 2 is from its parent, in the parent's radii
@@ -1147,6 +1188,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "connected_only") return app_.uiPrefs_.connectedOnly ? 1.0 : 0.0;
     if (name == "view_falloff") return app_.uiPrefs_.viewFalloff ? 1.0 : 0.0;
     if (name == "contact_facing") return app_.uiPrefs_.contactFacing ? 1.0 : 0.0;
+    if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
     if (name == "invert_twist") return app_.uiPrefs_.invertTwist ? 1.0 : 0.0;
@@ -1259,20 +1301,32 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "look_outline_opacity") return double(std::lround(app_.uiPrefs_.look.outlineOpacity * 100.0f)); // percent
     if (name == "look_outlines") return double(app_.uiPrefs_.look.outlines); // 0 off, 1 subtle, 2 on
     if (name == "look_neutral") return app_.uiPrefs_.look.scheme == "neutral" ? 1.0 : 0.0; // Forge Terminal's Neutral colours
+    if (name == "look_custom") return app_.uiPrefs_.look.custom ? 1.0 : 0.0;                       // Custom colours on
+    if (name == "look_custom_warnings") { // how many of the Custom colours' two AA checks show a warning (0 when it is off)
+        const looks::ContrastReport r = looks::checkContrast(app_.uiPrefs_.look.customColours);
+        return app_.uiPrefs_.look.custom ? double(!r.textOk) + double(!r.accentOk) : 0.0;
+    }
+    if (name == "style_classic_greys") return theme::classicGreys() ? 1.0 : 0.0; // Classic's fixed greys (the Part list well...) in use
+    if (name == "style_panel_bg") return double(int(theme::panelBg.x * 255.0f + 0.5f) << 16 | int(theme::panelBg.y * 255.0f + 0.5f) << 8 | int(theme::panelBg.z * 255.0f + 0.5f)); // what the theme draws
+    if (name == "style_accent") return double(int(theme::accent.x * 255.0f + 0.5f) << 16 | int(theme::accent.y * 255.0f + 0.5f) << 8 | int(theme::accent.z * 255.0f + 0.5f));
     if (name == "look_monochrome") return app_.uiPrefs_.look.scheme == "monochrome" ? 1.0 : 0.0; // Forge Terminal's grey-only colours
     if (name == "style_accent_chroma") { // 0 when the accent has no hue (Monochrome), else the spread of its channels in 0-255
         const ImVec4& a = theme::accent;
         return std::round(std::max({a.x, a.y, a.z}) * 255.0f - std::min({a.x, a.y, a.z}) * 255.0f);
     }
-    if (name == "style_active_contrast" || name == "style_on_contrast" || name == "style_text_contrast" || name == "style_on_text_contrast") { // WCAG ratio x10
+    if (name == "style_active_contrast" || name == "style_on_contrast" || name == "style_text_contrast" || name == "style_on_text_contrast" ||
+        name == "style_text_hover_contrast" || name == "style_danger_text_contrast") { // WCAG ratio x10
         auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
         auto lum = [&](const ImVec4& c) { return 0.2126f * lin(c.x) + 0.7152f * lin(c.y) + 0.0722f * lin(c.z); };
         auto ratio = [&](const ImVec4& a, const ImVec4& b) { return (std::max(lum(a), lum(b)) + 0.05f) / (std::min(lum(a), lum(b)) + 0.05f); };
         const double r = name == "style_active_contrast" ? ratio(theme::accent, theme::button)       // current tool against an idle button
                          : name == "style_on_contrast"   ? ratio(theme::toggleOn, theme::toggleOff) // an on switch against an off one
                          : name == "style_on_text_contrast" ? std::min(ratio(theme::textBright, theme::toggleOn), ratio(theme::textBright, theme::toggleOnHover)) // its label
+                                                         : name == "style_text_hover_contrast" ? ratio(theme::textOnAccent, theme::accentHover) // and on its hover
+                                                         : name == "style_danger_text_contrast" ? ratio(theme::labelOnFill(theme::danger), theme::danger) // the window's Close, hovered
                                                          : ratio(theme::textOnAccent, theme::accent); // the label on the accent fill
-        return std::round(r * 10.0);
+        const bool label = name == "style_text_contrast" || name == "style_text_hover_contrast" || name == "style_danger_text_contrast";
+        return label ? std::floor(r * 10.0) : std::round(r * 10.0); // (a label's 4.46 must not read as 4.5)
     }
     if (name == "look") return double(app_.uiPrefs_.look.look); // 0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint
     if (name == "hover_rings") return double(ui::HoverRingsShown()); // hover and focus rings drawn last frame
@@ -1512,6 +1566,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "newer_menu_rows") return app_.newerMenuRows() ? 1.0 : 0.0; // File > Render with... and the two Preferences rows shown
     if (name == "level_switches") return double(app_.sdivSwitches_); // subdiv_level runs from the Level slider
     if (name == "undo_steps") return double(app_.doc_.undo.undoCount());
+    if (name == "noise_preview") return app_.noise_.shown ? 1.0 : 0.0; // the Noise window's preview stands in for the Part
     // GPU slots of the active Part whose cavity bits differ from their vertex's first slot (Renderer::cavityCopyMismatches; -1 while
     // a stroke is going, or the Part is drawn another way).
     if (name == "gpu_cavity_copy_mismatches")
@@ -1565,6 +1620,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "part_glass") return double(app_.doc_.activePartInfo().glass.transmission); // 0 = not glass
     if (name == "part_glass_ior") return double(app_.doc_.activePartInfo().glass.ior);
     if (name == "glass_drawn") return app_.renderer_.glassDrawn() ? 1.0 : 0.0;       // a glass Part was drawn last frame
+    if (name == "glass_items") return double(app_.renderer_.glassItemsDrawn());      // ... how many glass draws (an array's copies each)
     if (name == "glass_thickness") return app_.renderer_.glassThickness() ? 1.0 : 0.0; // ... with the thickness tint
     if (name == "glass_refraction") return app_.renderer_.glassRefraction() ? 1.0 : 0.0; // ... bending the scene behind it (the colour copy)
     if (name == "glass_refraction_setting") return app_.renderSettings_.glassRefraction ? 1.0 : 0.0; // (the view's setting, from the preference)
@@ -1800,6 +1856,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "whats_new_note") return app_.whatsNewNote() ? 1.0 : 0.0; // the footer's membership line is showing
     if (name == "whats_new_scrolled") return app_.whatsNewScrolled() ? 1.0 : 0.0;
     if (name == "whats_new_more") return double(app_.whatsNewMore());
+    if (name == "whats_new_button_contrast") return double(app_.whatsNewButtonContrast());
+    if (name == "whats_new_overflow") return double(app_.whatsNewOverflow());
+    if (name == "whats_new_lost_frames") return double(app_.whatsNewLostFrames());
+    if (name == "whats_new_hidden_frames") return double(app_.whatsNewHiddenFrames());
+    if (name == "whats_new_pictures") return double(app_.whatsNewPictures());
+    if (name == "whats_new_pictures_missing") return double(app_.whatsNewPicturesMissing());
     if (name == "whats_new_tries") return double(app_.whatsNewTries_);
     if (name == "whats_new_contents") return double(app_.guide_.whatsNewContents().size());
     if (name == "whats_new_expanded") return double(app_.guide_.whatsNewExpanded());
@@ -1841,6 +1903,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return r ? double(r->triangleCount()) : 0.0;
     }
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
+    if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
+        return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;
+    if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time
+    if (name == "boolean_preview_runs") return app_.boolPreview_ ? double(app_.boolPreview_->finished) : 0.0; // runs finished
+    if (name == "boolean_preview_raw") return app_.boolPreview_ && app_.boolPreview_->raw ? 1.0 : 0.0; // Parts drawn as they are
+    if (name == "boolean_preview_raw_part") return app_.boolPreview_ ? double(app_.boolPreview_->rawPart) : 0.0; // drawn over it
     if (name == "open_edges") {
         std::map<std::pair<uint32_t, uint32_t>, int> edges;
         for (const auto& t : m.triangles)
@@ -1865,6 +1933,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "linked_parts") return double(app_.doc_.linkCount(app_.doc_.activePart)); // (#94: 1 = not linked)
     if (name == "part_moved") return app_.doc_.activePartInfo().moved() ? 1.0 : 0.0;
+    if (name == "array_items") return double(app_.doc_.activePartInfo().array.items()); // (core/PartArray.h: 1 = no array)
     // Primitive settings (core/PrimitiveKit.h): 1 while the active Part is still exactly the primitive Append made.
     if (name == "primitive_fresh") return primitiveFresh(app_.doc_, app_.doc_.activePart) ? 1.0 : 0.0;
     if (name == "primitive_segments") { // (the check first: after undo it finds the settings the mesh matches)
@@ -1907,10 +1976,23 @@ double Demo::query(const std::string& name, bool& known) const {
         for (float v : m.mask) n += v > 0.5f;
         return double(n);
     }
+    if (name == "masked_pos_x" || name == "masked_neg_x") { // masked vertices on each side of the X = 0 plane (mask strokes with symmetry)
+        size_t n = 0;
+        for (uint32_t v = 0; v < m.vertexCount() && v < m.mask.size(); ++v)
+            n += m.mask[v] > 0.5f && (name == "masked_pos_x" ? m.positions[v].x > 0.0f : m.positions[v].x < 0.0f);
+        return double(n);
+    }
     if (name == "masked_far") { // masked vertices whose normal faces away from the camera (the far side of a thin part)
         const glm::vec3 fwd = app_.camera_.forward();
         size_t n = 0;
         for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.5f && glm::dot(m.normals[v], fwd) > 0.0f;
+        return double(n);
+    }
+    if (name == "masked_steep") { // masked vertices whose normal is more than 50 degrees off the view (auto-mask View angle at 50)
+        const glm::vec3 toward = -app_.camera_.forward();
+        const float cosLimit = std::cos(glm::radians(50.0f)) - 0.01f;
+        size_t n = 0;
+        for (size_t v = 0; v < m.mask.size() && v < m.normals.size(); ++v) n += m.mask[v] > 0.01f && glm::dot(m.normals[v], toward) < cosLimit;
         return double(n);
     }
     if (name == "mask_blur_passes") return double(app_.maskBlurLastPasses_); // the last Blur click's passes
@@ -1939,6 +2021,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "selection_w") return app_.selectPath_.empty() ? 0.0 : double(app_.mouseX_ - app_.selectPath_.front().x); // to the cursor
     if (name == "selection_h") return app_.selectPath_.empty() ? 0.0 : double(app_.mouseY_ - app_.selectPath_.front().y);
     if (name == "symmetry_x") return app_.symmetry_.x ? 1.0 : 0.0;
+    if (name == "symmetry_y") return app_.symmetry_.y ? 1.0 : 0.0;
+    if (name == "symmetry_enabled") { // 1 while the symmetry toggles can be clicked (Polygon mode greys them out)
+        const Action* a = app_.actions_.find("transform.symmetry_x");
+        return a && (!a->enabled || a->enabled()) ? 1.0 : 0.0;
+    }
+    if (name == "symmetry_z") return app_.symmetry_.z ? 1.0 : 0.0;
     // Radial and local symmetry (#63): the count while radial is on (0 off), its axis (0 X, 1 Y, 2 Z), local (1 on),
     // the copies every stroke makes, the brush cursors drawn last frame, the local centre.
     if (name == "symmetry_radial") return app_.symmetry_.radialOn() ? double(app_.symmetry_.radial) : 0.0;
@@ -1981,6 +2069,19 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
+    // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
+    if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
+    if (name == "view_figure_reach") {
+        float reach = 0.0f;
+        for (const glm::vec3& p : app_.viewFigureMesh().positions) reach = std::max(reach, glm::length(p));
+        return double(reach);
+    }
+    // Draw > Camera > Screencast keys: the preference, and how many entries are on screen.
+    if (name == "screencast_keys") return app_.uiPrefs_.screencastKeys ? 1.0 : 0.0;
+    if (name == "screencast_presses") return double(app_.screencast_.presses());
+    if (name == "screencast_entries") return double(app_.screencast_.shown(ImGui::GetTime()).size());
     // Draw > Camera > Corner gizmo (CornerGizmo.cpp): the widget shows (the preference, else by layout); what the corner
     // shows (0 hidden, 1 the axes, 2 the orientation widget); which corner and where the disc is; the dot under the
     // pointer; an eased camera turn running.
@@ -1992,24 +2093,45 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "camera_moving") return app_.cameraMoving() ? 1.0 : 0.0;
     // The side view the axis gizmo names under it (0-5: +X +Y +Z -X -Y -Z, as axis_click), -1 between views.
     if (name == "axis_view") return double(axisGizmoAligned(app_.axisGizmoLayout()));
-    // The model's projected bounding box against the free area framing fits it into (App::freeCanvasArea: the canvas
+    // The shown model's projected vertices against the free area framing fits it into (App::freeCanvasArea: the canvas
     // less the open Library and the Sculpt Timeline strip), px: >= 0 when it clears the band above (below) it.
     if (name == "model_top_clear" || name == "model_bottom_clear") {
         const auto c = app_.canvasRect();
         const glm::vec4 area = app_.freeCanvasArea();
-        const AABB b = app_.sceneBounds();
-        if (!b.valid()) return -1e9;
         const glm::mat4 vp = app_.camera_.projection() * app_.camera_.view();
         float top = 1e9f, bottom = -1e9f;
-        for (int k = 0; k < 8; ++k) {
-            const glm::vec3 p((k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y, (k & 4) ? b.max.z : b.min.z);
-            const glm::vec4 h = vp * glm::vec4(p, 1.0f);
-            if (h.w <= 0.0f) return -1e9;
-            const float y = c.y + (1.0f - h.y / h.w) * 0.5f * c.h;
+        auto at = [&](float ndcY) {
+            const float y = c.y + (1.0f - ndcY) * 0.5f * c.h;
             top = std::min(top, y);
             bottom = std::max(bottom, y);
-        }
+        };
+        if (!forShownProjected(doc, vp, [&](float, float y) { at(y); })) return -1e9; // (the shown geometry; Frame fits that)
+        if (const AABB b = app_.doc_.splats.empty() ? AABB() : app_.doc_.splats.bounds(0.9f); b.valid()) // (and any splats)
+            for (int k = 0; k < 8; ++k) {
+                const glm::vec4 h = vp * glm::vec4((k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y, (k & 4) ? b.max.z : b.min.z, 1.0f);
+                if (h.w <= 0.0f) return -1e9;
+                at(h.y / h.w);
+            }
+        if (top > bottom) return -1e9;
         return name == "model_top_clear" ? double(top - (c.y + area.y * c.h)) : double(c.y + area.w * c.h - bottom);
+    }
+    // How much of the free area the shown geometry's projected outline leaves empty on its limiting axis, in percent (the
+    // second F aims for about 1); negative when some of it is outside the area. silhouette_clipped_px: how far (px) it reaches out of it, 0 = nothing clipped.
+    if (name == "silhouette_empty_pct" || name == "silhouette_clipped_px") {
+        const auto c = app_.canvasRect();
+        const glm::vec4 area = app_.freeCanvasArea();
+        const glm::mat4 vp = app_.camera_.projection() * app_.camera_.view();
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        app_.forEachShownPoint(-1, [&](const glm::vec3& p) {
+            const glm::vec4 h = vp * glm::vec4(p, 1.0f);
+            if (h.w <= 0.0f) return;
+            const float x = (h.x / h.w * 0.5f + 0.5f) * c.w, y = (0.5f - h.y / h.w * 0.5f) * c.h; // px from the canvas's top left
+            x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+        });
+        if (!(x1 >= x0)) return -1e9;
+        const float ax0 = area.x * c.w, ax1 = area.z * c.w, ay0 = area.y * c.h, ay1 = area.w * c.h;
+        if (name == "silhouette_clipped_px") return double(std::max({ax0 - x0, x1 - ax1, ay0 - y0, y1 - ay1, 0.0f}));
+        return 100.0 * double(std::min(1.0f - (x1 - x0) / (ax1 - ax0), 1.0f - (y1 - y0) / (ay1 - ay0)));
     }
     // Where the scene's bounding-box centre is on the screen, px from the canvas's top-left (the view turned about the
     // pointer: how far it swings).
@@ -2454,10 +2576,29 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "cursor_ring") return app_.ringShown_ ? 1.0 : 0.0;
     if (name == "hide_ring_while_stroking") return app_.uiPrefs_.hideRingWhileStroking ? 1.0 : 0.0;
     if (name == "cursor_follows_surface") return app_.uiPrefs_.cursorFollowsSurface ? 1.0 : 0.0;
+    if (name == "shown_fill" || name == "shown_inside") {
+        // Frame (F): what the view's free area (the canvas less its bands) holds of the SHOWN geometry (visible Parts, triangles
+        // not hidden): shown_fill = the larger of its width and height as a share of the area's (about 0.93 right after F);
+        // shown_inside = 1 when every shown vertex is inside the area.
+        const glm::vec4 area = app_.freeCanvasArea();
+        glm::vec2 lo(1e30f), hi(-1e30f);
+        bool inside = true, any = false;
+        const float x0 = area.x * 2.0f - 1.0f, x1 = area.z * 2.0f - 1.0f; // (NDC: y is up)
+        const float y0 = 1.0f - area.w * 2.0f, y1 = 1.0f - area.y * 2.0f;
+        inside = forShownProjected(doc, app_.camera_.projection() * app_.camera_.view(), [&](float x, float y) {
+            lo = glm::min(lo, glm::vec2(x, y)), hi = glm::max(hi, glm::vec2(x, y)), any = true;
+            if (x < x0 - 1e-4f || x > x1 + 1e-4f || y < y0 - 1e-4f || y > y1 + 1e-4f) inside = false;
+        }) && inside;
+        if (!any) return 0.0;
+        if (name == "shown_inside") return inside ? 1.0 : 0.0;
+        return std::max(double((hi.x - lo.x) / std::max(x1 - x0, 1e-6f)), double((hi.y - lo.y) / std::max(y1 - y0, 1e-6f)));
+    }
     if (name == "camera_yaw") return glm::degrees(app_.camera_.yaw);
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;
     if (name == "camera_target_z") return app_.camera_.target.z;
+    if (name == "camera_eye_x_mm") return std::round(double(app_.camera_.position().x) * 1000.0); // (rounded: a turn about the eye leaves float noise)
+    if (name == "camera_eye_z_mm") return std::round(double(app_.camera_.position().z) * 1000.0);
     if (name == "camera_eye_x") return app_.camera_.position().x; // where the eye is
     if (name == "camera_eye_y") return app_.camera_.position().y;
     if (name == "camera_eye_z") return app_.camera_.position().z;
@@ -2472,6 +2613,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(app_.touchTapsRun_[name[11] - '0']);
     if (name == "touch_drag_size") return app_.uiPrefs_.touchDragSize ? 1.0 : 0.0;
     if (name == "touch_fingers") return double(app_.touch_.fingers());
+    if (name == "touch_finger_nav") return app_.touchFingersNavigate() ? 1.0 : 0.0;
     if (name == "tablet_palm_rejection") return app_.uiPrefs_.tablet.palmRejection ? 1.0 : 0.0;
     if (name == "palm_guard") return app_.palmGuard() ? 1.0 : 0.0;
     if (name == "controller_connected") return double(app_.pads_.size());
@@ -2485,6 +2627,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.spaceMouseEcho(e) ? 1.0 : 0.0;
     }
     if (name == "camera_distance") return app_.camera_.distance;
+    if (name == "flying") return app_.flying_ ? 1.0 : 0.0; // Fly navigation on (FlyNav.cpp)
+    if (name == "fly_speed") return std::round(double(app_.flySpeed_) * 1000.0);
     if (name == "camera_shift_y") return std::round(double(app_.camera_.shift.y) * 1000.0);
     if (name == "camera_pan") return glm::length(app_.camera_.target);
     if (name == "weld_count_ready") return app_.weldKey_ == (app_.meshCheckKey() | 1) && app_.weldKeyDistance_ == app_.weldDistance_ ? 1.0 : 0.0; // Merge by Distance's count is in for this Part and distance
@@ -2605,7 +2749,7 @@ void Demo::testClick(int line, const std::string& label, int button, bool double
     wait(0.1f);
 }
 
-void Demo::testKey(int line, const std::string& combo, int phase) {
+void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
     std::string keyName;
     const SDL_Keymod mods = parseMods(combo, &keyName);
     std::string lower = keyName;
@@ -2627,7 +2771,7 @@ void Demo::testKey(int line, const std::string& combo, int phase) {
         run([this, line, keyName] { fail(line, "unknown key \"" + keyName + "\""); });
         return;
     }
-    steps_.push_back([this, mods, key, phase](float) {
+    steps_.push_back([this, mods, key, phase, repeats](float) {
         const SDL_Keymod before = SDL_GetModState();
         SDL_SetModState(mods | held_);
         SDL_Event e{};
@@ -2637,6 +2781,12 @@ void Demo::testKey(int line, const std::string& combo, int phase) {
         e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
         e.key.mod = mods | held_;
         e.key.down = true;
+        if (phase == 3) { // key_repeat: the OS's auto-repeat of a key already held (the key stays down: no key-up)
+            e.key.repeat = true;
+            for (int i = 0; i < repeats; ++i) app_.handleEvent(e);
+            SDL_SetModState(before);
+            return true;
+        }
         if (phase != 2) app_.handleEvent(e);
         e.type = SDL_EVENT_KEY_UP;
         e.key.down = false;
@@ -2655,11 +2805,11 @@ enum class StepVerb { None,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
-    Orbit, Camera, Zoom, HideUi, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
+    Orbit, Camera, Zoom, HideUi, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
-    PalmGuard, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
-    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp,
+    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
@@ -2680,7 +2830,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"hover_model", StepVerb::HoverModel}, {"hover_window", StepVerb::HoverModel},
         {"type", StepVerb::Type}, {"type_here", StepVerb::TypeHere},
         {"key", StepVerb::Key},
-        {"key_down", StepVerb::KeyDown}, {"key_up", StepVerb::KeyDown},
+        {"key_down", StepVerb::KeyDown}, {"key_up", StepVerb::KeyDown}, {"key_repeat", StepVerb::KeyDown},
         {"hold", StepVerb::Hold},
         {"stroke", StepVerb::Stroke},
         {"view_drag", StepVerb::ViewDrag},
@@ -2707,7 +2857,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"release", StepVerb::Release},
         {"orbit", StepVerb::Orbit},
         {"camera", StepVerb::Camera},
-        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi},
+        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi}, {"close_popups", StepVerb::ClosePopups},
         {"camera_distance", StepVerb::CameraDistance},
         {"brush_size", StepVerb::BrushSize},
         {"facegroup_pick", StepVerb::FaceGroupPick},
@@ -2728,6 +2878,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pixel_density", StepVerb::PixelDensity},
         {"logical_width", StepVerb::LogicalWidth},
         {"palm_guard", StepVerb::PalmGuard},
+        {"finger_nav", StepVerb::FingerNav},
         {"item_hook", StepVerb::ItemHook},
         {"item_notes", StepVerb::ItemNotes},
         {"classic_keys", StepVerb::ClassicKeys},
@@ -2760,6 +2911,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"expect_title", StepVerb::ExpectTitle},
         {"expect_status", StepVerb::ExpectStatus},
         {"expect_help", StepVerb::ExpectHelp},
+        {"expect_tooltip", StepVerb::ExpectTooltip},
         {"clipboard", StepVerb::Clipboard},
         {"expect_clipboard", StepVerb::ExpectClipboard},
         {"expect_value", StepVerb::ExpectValue},
@@ -2828,7 +2980,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     auto strayOption = [&](size_t from, float& seconds) -> std::function<void()> {
         std::function<void()> stray;
         for (size_t i = from; i < w.size(); ++i) {
-            if (w[i] == "lost") continue; // (pen_drag_item's)
+            if (w[i] == "lost" || w[i] == "release") continue; // (pen_drag_item's, pen_drag's)
             if (w[i] == "stray" && i + 2 < w.size()) {
                 stray = [this, sx = num(i + 1, 0), sy = num(i + 2, 0)] {
                     int ww = 0, wh = 0;
@@ -3162,7 +3314,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::KeyDown: { // a key held down over the next steps, then let go
         if (!need(1)) return false;
-        testKey(line, w[1], verb == "key_down" ? 1 : 2);
+        if (verb == "key_repeat") testKey(line, w[1], 3, w.size() > 2 ? std::max(1, int(num(2, 1))) : 1);
+        else testKey(line, w[1], verb == "key_down" ? 1 : 2);
         break;
     }
     case StepVerb::Hold: {
@@ -3653,6 +3806,21 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         int index = -1;
         for (int i = 0; i < int(std::size(kHandles)); ++i)
             if (w[1] == kHandles[i]) index = i + 1;
+        if (verb == "gizmo_hover" && w[1].rfind("edge_", 0) == 0 && w[1].size() == 6 && w[1][5] >= 'x' && w[1][5] <= 'z') {
+            const int axis = w[1][5] - 'x';
+            auto at = std::make_shared<ImVec2>();
+            const std::string name = w[1];
+            steps_.push_back([this, line, axis, at, name](float t) {
+                if (app_.gizmoEdgeOnRingScreen(axis, *at)) {
+                    mouseMotion(at->x, at->y);
+                    return true;
+                }
+                if (t > 1.0f) fail(line, "no faint edge-on ring " + name + " (is All mode on, in a view where that ring is seen edge-on?)");
+                return t > 1.0f;
+            });
+            wait(0.1f);
+            break;
+        }
         if (index < 0) {
             error = "unknown gizmo handle '" + w[1] + "'";
             return false;
@@ -4095,6 +4263,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.1f);
         break;
     }
+    case StepVerb::ClosePopups: { // close_popups: every open pop-up closed as ImGui does for a focus change (an open window draws it again)
+        run([] {
+            ImGui::ClosePopupToLevel(0, false);
+            ImGui::FocusWindow(nullptr);
+        });
+        break; // (no wait: the next step sees the very next frame, where ImGui hides the pop-up)
+    }
     case StepVerb::CameraDistance: { // camera_distance D: the camera this far from its target (extreme zoom)
         if (!need(1)) return false;
         run([this, d = num(1, 4)] { app_.camera_.distance = std::max(float(d), 1e-4f); });
@@ -4166,17 +4341,27 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             });
             break;
         }
+        if (w.size() > 2 && w[1] == "max_folder") { // choose_file max_folder <folder>: the same for File > 3ds Max
+            run([this, to = w[2]] {
+                const std::string d = expandLibrary(to);
+                const auto u8 = std::filesystem::absolute(std::filesystem::path(std::u8string(d.begin(), d.end()))).lexically_normal().u8string();
+                app_.setMaxFolder(std::string(u8.begin(), u8.end()));
+            });
+            break;
+        }
         if (!need(2)) return false;
         App::FileAction action;
         if (w[1] == "insert") action = App::FileAction::InsertMesh;
         else if (w[1] == "insert_set") action = App::FileAction::InsertSet;
         else if (w[1] == "append") action = App::FileAction::AppendPart;
+        else if (w[1] == "watch_usd") action = App::FileAction::WatchUsd;
         else {
-            error = "'choose_file' takes insert, insert_set or append";
+            error = "'choose_file' takes insert, insert_set, append or watch_usd";
             return false;
         }
         auto file = std::filesystem::path(std::u8string(w[2].begin(), w[2].end()));
-        if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
+        if (action == App::FileAction::WatchUsd) file = std::filesystem::absolute(file); // (relative to the working directory, as copy's destination: the file is staged there)
+        else if (file.is_relative()) file = std::filesystem::path(std::u8string(scriptDir_.begin(), scriptDir_.end())) / file;
         const auto u8 = file.lexically_normal().u8string();
         run([this, action, path = std::string(u8.begin(), u8.end())] { app_.queueFile(action, path); });
         break;
@@ -4482,6 +4667,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.uiPrefs_.tablet.palmRejection = on;
             app_.palm_.afterPen = hold;
             app_.palm_.silent = silent;
+        });
+        break;
+    }
+    case StepVerb::FingerNav: { // finger_nav on|off|auto: Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen)
+        if (!need(1)) return false;
+        run([this, v = w[1] == "on" ? 1 : w[1] == "off" ? 0 : -1] {
+            app_.uiPrefs_.touchFingerNav = v;
+            if (v < 0) app_.uiPrefs_.penEverSeen = app_.penSeen_ = false;
         });
         break;
     }
@@ -5043,6 +5236,23 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::ExpectTooltip: {
+        if (!need(1)) return false;
+        const std::string text = restOf(lineText_, 1);
+        steps_.push_back([this, line, text](float t) {
+            if (t == 0.0f) return false; // the frame drawn after the previous step
+            const std::string& shown = ui::TooltipShown();
+            if (text == "none") {
+                if (shown.empty()) return true;
+            } else if (shown.find(text) != std::string::npos) {
+                return true;
+            }
+            if (t > 5.0f) // (the hover delay is frame time too: the tooltip may take a few frames)
+                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"");
+            return t > 5.0f;
+        });
+        break;
+    }
     case StepVerb::Clipboard: {
         if (!need(1)) return false;
         const std::string text = restOf(lineText_, 1);
@@ -5559,13 +5769,27 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const float x0 = num(1, 0), y0 = num(2, 0), x1 = num(3, 0), y1 = num(4, 0);
         float seconds = 0.4f;
         const std::function<void()> strayEvent = strayOption(5, seconds);
+        const bool release = std::find(w.begin() + 5, w.end(), "release") != w.end(); // Alt let go halfway, key-up and all
+        auto released = std::make_shared<bool>(false);
         auto ends = std::make_shared<std::pair<ImVec2, ImVec2>>();
         run([this, ends, x0, y0, x1, y1] {
             int ww = 0, wh = 0;
             SDL_GetWindowSize(app_.window_, &ww, &wh);
             *ends = {ImVec2(x0 * float(ww), y0 * float(wh)), ImVec2(x1 * float(ww), y1 * float(wh))};
         });
-        penStroke([ends](float u) {
+        penStroke([this, ends, release, released](float u) {
+            if (release && u >= 0.5f && !*released && held_ != SDL_KMOD_NONE) { // (a key-up event, as the keyboard sends it)
+                *released = true;
+                held_ = SDL_KMOD_NONE;
+                SDL_SetModState(SDL_KMOD_NONE);
+                SDL_Event e{};
+                e.type = SDL_EVENT_KEY_UP;
+                e.key.windowID = SDL_GetWindowID(app_.window_);
+                e.key.key = SDLK_LALT;
+                e.key.scancode = SDL_SCANCODE_LALT;
+                e.key.mod = SDL_KMOD_NONE;
+                app_.handleEvent(e);
+            }
             return ImVec2(ends->first.x + (ends->second.x - ends->first.x) * u, ends->first.y + (ends->second.y - ends->first.y) * u);
         }, 0.5f, 0.5f, false, false, seconds, strayEvent);
         wait(0.1f);
@@ -5671,7 +5895,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::string label = w[1];
         auto at = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, at](float t) {
-            if (findItem(label, *at)) {
+            bool visible = false;
+            ImVec4 clip;
+            if (findItem(label, *at, &visible, &clip)) {
+                // An item scrolled out of its panel is not under the pointer: the wheel goes over the panel (its clip
+                // rectangle), as a person's would, so a long tray scrolls towards it.
+                if (!visible && clip.z > clip.x && clip.w > clip.y) *at = ImVec2((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
                 mouseMotion(at->x, at->y);
                 return true;
             }
@@ -5712,7 +5941,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::MouseBy: {
         if (!need(2)) return false;
-        run([this, dx = num(1, 0.0f), dy = num(2, 0.0f)] { mouseMotion(app_.mouseX_ + dx, app_.mouseY_ + dy); });
+        run([this, dx = num(1, 0.0f), dy = num(2, 0.0f)] {
+            mouseLook_ = true;
+            if (app_.flying()) mouseMotion(mouse_.x + dx, mouse_.y + dy); // (a flight keeps the app's pointer where it was)
+            else mouseMotion(app_.mouseX_ + dx, app_.mouseY_ + dy);
+            mouseLook_ = false;
+        });
         wait(0.05f);
         break;
     }
@@ -6079,7 +6313,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             } else if (mode == "off") {
                 viewTrace_ = false;
             } else {
-                checkViewTrace(line, ratio);
+                checkViewTrace(line, ratio, mode == "zoom");
             }
         });
         break;
@@ -6239,7 +6473,7 @@ static float traceDot(const Demo::TraceSample& a, const Demo::TraceSample& b) {
 }
 static float traceLength(const Demo::TraceSample& a) { return std::sqrt(traceDot(a, a)); }
 
-void Demo::checkViewTrace(int line, float ratio) {
+void Demo::checkViewTrace(int line, float ratio, bool zoomOnly) {
     const auto& d = viewTraceData_;
     if (d.size() < 8) return fail(line, "view_trace: only " + std::to_string(d.size()) + " samples");
     std::vector<Demo::TraceSample> step;
@@ -6249,7 +6483,15 @@ void Demo::checkViewTrace(int line, float ratio) {
         for (size_t k = 0; k < 2; ++k) t[k] = t[k] - 360.0f * std::round(t[k] / 360.0f); // (the angles wrap)
         step.push_back(t);
     }
-    step.erase(step.begin(), step.begin() + 3); // (the press and the first samples settle)
+    if (zoomOnly) { // view_trace zoom: the camera's distance alone, from the first sample that changed it (after an Alt pan, the zoom that follows it)
+        for (auto& t : step) std::fill(t.begin(), t.begin() + 5, 0.0f);
+        const auto first = std::find_if(step.begin(), step.end(), [](const Demo::TraceSample& t) { return t[5] != 0.0f; });
+        if (first == step.end()) return fail(line, "view_trace: the distance never changed");
+        step.erase(step.begin(), first);
+        if (step.size() > 2) step.erase(step.begin()); // (the first sample is half a step)
+    } else {
+        step.erase(step.begin(), step.begin() + 3); // (the press and the first samples settle)
+    }
     step.pop_back();
     std::vector<float> len;
     for (const auto& s : step) len.push_back(traceLength(s));
@@ -6286,7 +6528,7 @@ void Demo::penMove(float x, float y) {
                         (kdeStream_ != 4 || ++kdeTick_ % 3 == 0)))
         mouseMotion(x, y, kDriverMouse);
     if (viewTrace_) app_.flushPenMotion(); // (the frame's end does it before the view is drawn: what the frame shows)
-    if (viewTrace_) viewTraceData_.push_back({glm::degrees(app_.camera_.yaw), glm::degrees(app_.camera_.pitch), app_.camera_.target.x * 100.0f, app_.camera_.target.y * 100.0f, app_.camera_.target.z * 100.0f}); // (view_trace)
+    if (viewTrace_) viewTraceData_.push_back({glm::degrees(app_.camera_.yaw), glm::degrees(app_.camera_.pitch), app_.camera_.target.x * 100.0f, app_.camera_.target.y * 100.0f, app_.camera_.target.z * 100.0f, app_.camera_.distance * 10.0f}); // (view_trace)
     if (lateRight_ && penState_ != 0) { // pen_stream right_late: the driver's right press, after the pen's first motion
         lateRight_ = false;
         mouseButton(true, SDL_BUTTON_RIGHT, kDriverMouse);
@@ -6548,12 +6790,12 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
             }
             static const std::set<std::string> allowed = {
                 "click", "double_click", "right_click", "hover", "hover_model", "hover_window", "type", "type_here", "key", "key_down",
-                "key_up", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
+                "key_up", "key_repeat", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
                 "click_part", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
-                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
+                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

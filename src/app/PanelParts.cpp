@@ -44,7 +44,7 @@ constexpr Uint64 kPartClickNs = 500000000ull; // a pen pressed longer than this 
 constexpr int kListRows = 6;         // the list scrolls beyond this many Parts
 // The Part list's colours; should become theme tokens (Theme.h).
 // The recessed area behind the rows, a step below panelBg (the Classic look's #1c1c1f; other looks their shelf shade).
-ImVec4 listWell() { return theme::look.id == 0 ? theme::rgb(0x1c1c1f) : theme::shellBg; }
+ImVec4 listWell() { return theme::classicGreys() ? theme::rgb(0x1c1c1f) : theme::shellBg; }
 constexpr ImVec4 kRowSelected = theme::rgb(0xffffff, 0.09f); // the active row: lighter neutral, plus the accent bar
 constexpr ImVec4 kRowHover = theme::rgb(0xffffff, 0.11f);
 constexpr ImVec4 kRowPressed = theme::rgb(0xffffff, 0.14f);
@@ -171,7 +171,7 @@ void App::partClickRelease() {
             runCommand("part_select", {{"index", double(partClickTarget_)}});
             partSelected("Alt+click");
         }
-        if (partClickFrame_) frameView(doc_.partBounds(doc_.activePart)); // Shift+Alt+click: frame it too
+        if (partClickFrame_) frameShown(doc_.activePart); // Shift+Alt+click: frame it too
     }
     partClickTarget_ = -1;
     partClickFrame_ = false;
@@ -896,6 +896,7 @@ void App::drawPartsContents() {
         ui::PinControl("Keep original");
     }
     drawBooleanSection();
+    drawArraySection();
     if (fontSmall_) ImGui::PushFont(fontSmall_);
     ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
     if (fontSmall_) ImGui::PopFont();
@@ -1021,6 +1022,124 @@ Args App::booleanArgs() const {
     return {{"weld", booleanOptions_.weld}, {"keep_groups", booleanOptions_.keepGroups}, {"cut_group", booleanOptions_.cutGroup}};
 }
 
+bool App::booleanMakeBlends() const {
+    const std::vector<int> parts = booleanPartIndices(doc_);
+    if (parts.size() < 2) return false;
+    for (size_t k = 1; k < parts.size(); ++k)
+        if (doc_.parts[size_t(parts[k])].booleanBlend > 0.0f) return true;
+    return false;
+}
+
+// What a Make Boolean Mesh on a worker was made from: the Parts that take part, their histories (a stroke, a move or any
+// other edit changes one), places, Booleans and blends. A result whose sources changed meanwhile is not used.
+uint64_t App::booleanSourcesSignature() const {
+    uint64_t h = 0x6D61B001ull;
+    auto mix = [&](uint64_t v) { h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2); };
+    for (int i : booleanPartIndices(doc_)) {
+        const Part& s = doc_.parts[size_t(i)];
+        mix(s.id);
+        mix(uint64_t(s.boolean));
+        uint32_t bits;
+        std::memcpy(&bits, &s.booleanBlend, sizeof bits);
+        mix(bits);
+        mix(doc_.partUndo(i).revision());
+        mix(doc_.partMesh(i).vertexCount() * 31 + doc_.partMesh(i).triangleCount());
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r) {
+                float f = s.transform[c][r];
+                std::memcpy(&bits, &f, sizeof bits);
+                mix(bits);
+            }
+    }
+    return h;
+}
+
+CommandResult App::startMakeBooleanCommand(const Args& args) {
+    if (booleanMake_) return {false, "Make Boolean Mesh is already running"};
+    BooleanSceneOptions options;
+    std::string error;
+    if (!booleanOptionsFromArgs(args, options, error)) return {false, error};
+    const std::vector<int> sources = booleanPartIndices(doc_);
+    if (sources.size() < 2) return {false, "Boolean: give at least two shown Parts a Boolean (Add, Subtract or Intersect)"};
+    commandResult_.reset();
+    auto job = std::make_unique<BooleanMakeJob>();
+    job->progress = std::make_shared<std::atomic<float>>(0.0f);
+    job->cancel = std::make_shared<std::atomic<bool>>(false);
+    job->result = std::make_shared<Mesh>();
+    job->info = std::make_shared<BooleanInfo>();
+    job->error = std::make_shared<std::string>();
+    for (int i : sources) job->ids.push_back(doc_.parts[size_t(i)].id);
+    job->signature = booleanSourcesSignature();
+    job->start = std::chrono::steady_clock::now();
+    std::promise<bool> promise;
+    job->done = promise.get_future();
+    // A detached thread on copies (as Auto UV and Quad Remesh): Cancel lets the job go at once and the thread stops at its
+    // next check; it owns what it reads and writes, and its result goes nowhere.
+    std::thread([promise = std::move(promise), operands = booleanOperands(doc_), options, progress = job->progress,
+                 cancel = job->cancel, result = job->result, info = job->info, error = job->error]() mutable {
+        BooleanSceneOptions o = options;
+        o.progress = progress.get();
+        o.cancel = cancel.get();
+        Mesh out;
+        BooleanInfo in;
+        const bool ok = combineOperands(std::move(operands), o, out, *error, &in);
+        if (ok) *result = std::move(out);
+        *info = in;
+        promise.set_value(ok);
+    }).detach();
+    booleanMake_ = std::move(job);
+    status_ = "Make Boolean Mesh: blending " + std::to_string(sources.size()) + " Parts in the background...";
+    return {true, status_};
+}
+
+void App::cancelMakeBoolean() {
+    if (!booleanMake_) return;
+    booleanMake_->cancel->store(true);
+    booleanMake_.reset();
+    status_ = "Make Boolean Mesh cancelled";
+    commandResult_ = CommandResult{false, status_};
+    console_.print(Console::Kind::Error, status_);
+    console_.seenStatus(status_);
+}
+
+void App::pollMakeBoolean() {
+    if (!booleanMake_) return;
+    if (booleanMake_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        status_ = "Make Boolean Mesh: blending " + std::to_string(int(booleanMake_->progress->load() * 100.0f)) + "%";
+        return;
+    }
+    if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
+    const std::unique_ptr<BooleanMakeJob> job = std::move(booleanMake_);
+    // The command's result, for whoever waits on it (console, AI link, UI test) and the console's log.
+    auto finish = [&](bool ok, const std::string& message) {
+        status_ = message;
+        lastCommandOk_ = ok;
+        commandResult_ = CommandResult{ok, message};
+        console_.print(ok ? Console::Kind::Result : Console::Kind::Error, message);
+        console_.seenStatus(status_);
+        if (!ok) SDL_Log("make_boolean_mesh failed: %s", message.c_str());
+    };
+    if (!job->done.get()) {
+        finish(false, *job->error);
+        return;
+    }
+    // The Parts must still be what it was made from: anything that changed one (an edit, a move, a Boolean or blend
+    // setting) makes the result stale, and the Parts stay as they are.
+    const std::vector<int> sources = booleanPartIndices(doc_);
+    bool same = booleanSourcesSignature() == job->signature && sources.size() == job->ids.size();
+    for (size_t k = 0; same && k < sources.size(); ++k) same = doc_.parts[size_t(sources[k])].id == job->ids[k];
+    if (!same) {
+        finish(false, "Make Boolean Mesh skipped: the Parts changed while it was blending");
+        return;
+    }
+    const CommandResult r =
+        commitBooleanMesh(doc_, std::move(*job->result), *job->info, sources.size(), sources, "Make Boolean Mesh");
+    finish(r.ok, r.message);
+    clearLods();
+    playingLayer_ = -1;
+    updateTitle();
+}
+
 // Boolean (core/PartBoolean.h): Make Boolean Mesh with its options, and the live preview's switch and state.
 void App::drawBooleanSection() {
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -1029,7 +1148,7 @@ void App::drawBooleanSection() {
     ImGui::TextDisabled("%s", tr("Boolean"));
     ImGui::SameLine();
     const float optW = ImGui::GetFrameHeight() * 1.4f;
-    ImGui::BeginDisabled(taking < 2);
+    ImGui::BeginDisabled(taking < 2 || booleanMake_);
     if (ImGui::Button(tr("Make Boolean Mesh"), ImVec2(ImGui::GetContentRegionAvail().x - optW - style.ItemSpacing.x, 0)))
         runCommand("make_boolean_mesh", booleanArgs());
         ui::PinControl("Make Boolean Mesh");
@@ -1058,6 +1177,14 @@ void App::drawBooleanSection() {
             ImGui::SetTooltip("%s", tr("The faces a Subtract or Intersect Part leaves behind get a face group of their own"));
         ImGui::EndPopup();
     }
+    if (booleanMake_) { // the blend on its worker: how far it is, and a way out
+        const float done = booleanMake_->progress->load();
+        char percent[16];
+        std::snprintf(percent, sizeof percent, "%d%%", int(done * 100.0f));
+        ImGui::ProgressBar(done, ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0), percent);
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Cancel##booleanmake"), ImVec2(-1, 0))) cancelMakeBoolean();
+    }
     ImGui::Checkbox(tr("Preview##boolean"), &booleanPreview_);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("Show the result in the view in place of the Parts with a Boolean"));
@@ -1084,6 +1211,256 @@ void App::drawBooleanSection() {
         }
     }
     if (fontSmall_) ImGui::PopFont();
+    drawBooleanBlendSlider();
+}
+
+// The active Part's Boolean blend (core/BooleanBlend.h): a soft fillet where it meets the Parts above it. The slider sets
+// the Part's radius as it is dragged (the preview follows); letting go runs part_boolean, so scripts see the value.
+void App::drawBooleanBlendSlider() {
+    if (doc_.activePart < 0 || doc_.activePart >= doc_.partCount()) return;
+    const std::vector<int> parts = booleanPartIndices(doc_);
+    Part& active = doc_.parts[size_t(doc_.activePart)];
+    const bool takes = std::find(parts.begin(), parts.end(), doc_.activePart) != parts.end();
+    const bool base = takes && parts.front() == doc_.activePart;
+    // The slider runs to a quarter of the scene, or half the Part's smallest side: a radius past that has the fillets of
+    // the Part's two sides meet across it and its faces go saddle-shaped (artist-qa 11-24, a half-size box at 0.15).
+    // The bounds read every vertex of every shown Part (every frame, they cost a dense scene most of its frame rate): only
+    // while the slider can be used, and again only when a shown Part's history, size or place changes.
+    float range = 1.0f;
+    if (takes && !base) {
+        uint64_t key = 0xB1E9D0ull + uint64_t(doc_.activePart);
+        auto mix = [&](uint64_t v) { key ^= v + 0x9E3779B97F4A7C15ull + (key << 6) + (key >> 2); };
+        for (int i = 0; i < doc_.partCount(); ++i) {
+            const Part& p = doc_.parts[size_t(i)];
+            if (!p.visible) continue;
+            mix(p.id);
+            mix(doc_.partUndo(i).revision());
+            mix(doc_.partMesh(i).vertexCount());
+            for (int c = 0; c < 4; ++c)
+                for (int r = 0; r < 4; ++r) {
+                    uint32_t bits;
+                    std::memcpy(&bits, &p.transform[c][r], sizeof bits);
+                    mix(bits);
+                }
+        }
+        if (key != blendRange_.key) {
+            const AABB box = doc_.visibleBounds();
+            const float size = box.valid() ? std::max({box.extent().x, box.extent().y, box.extent().z}) : 2.0f;
+            const AABB own = doc_.partBounds(doc_.activePart);
+            const float side = own.valid() ? std::min({own.extent().x, own.extent().y, own.extent().z}) : size;
+            blendRange_ = {key, std::min(size * 0.25f, side * 0.5f)};
+        }
+        range = blendRange_.max;
+    }
+    const float maxBlend = std::max(range, active.booleanBlend);
+    float blend = active.booleanBlend;
+    ImGui::BeginDisabled(!takes || base);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
+    if (ImGui::SliderFloat(tr("Blend##boolean"), &blend, 0.0f, maxBlend, "%.3f", ImGuiSliderFlags_AlwaysClamp) &&
+        active.booleanBlend != blend) {
+        active.booleanBlend = cleanBooleanBlend(blend);
+        doc_.modified = true;
+    }
+    const bool released = ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) {
+        if (!takes)
+            ImGui::SetTooltip("%s", tr("Blend: a soft fillet where the active Part meets the Parts above it. Give it a "
+                                       "Boolean first (the mark in its row)"));
+        else if (base)
+            ImGui::SetTooltip("%s", tr("Blend: a soft fillet where a Part meets the Parts above it. This Part is the base "
+                                       "(the first with a Boolean): set the blend on the Parts below it"));
+        else
+            ImGui::SetTooltip(tr("Blend: a soft fillet of this radius (scene units) where %s meets the Parts above it. "
+                                 "0 is sharp. Add fills the crease; Subtract and Intersect round the rim. Saved in the "
+                                 "project; Make Boolean Mesh applies it"),
+                              active.name.c_str());
+    }
+    if (released)
+        runCommand("part_boolean", {{"mode", std::string(partBooleanName(active.boolean))}, {"blend", double(active.booleanBlend)}});
+}
+
+Args App::arrayArgs(const ArraySpec& s) const {
+    auto vec = [](const glm::vec3& v) {
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%g,%g,%g", double(v.x), double(v.y), double(v.z));
+        return std::string(buf);
+    };
+    return {{"rule", std::string(arrayRuleName(s.rule))}, {"count", double(s.count)}, {"axis", std::string(1, char('x' + s.axis))},
+            {"center", vec(s.center)}, {"span", double(s.span)}, {"radius", double(s.radius)}, {"offset", vec(s.offset)},
+            {"grid", vec(glm::vec3(s.grid))}, {"spacing", vec(s.spacing)}, {"turns", double(s.turns)}, {"rise", double(s.rise)}};
+}
+
+// Array (core/PartArray.h): the active Part shown as copies placed by a rule, live until Apply. A row added after 0.14:
+// in the Classic layout only with Preferences > Interface > Show newer menu rows. One row (the rule) until there is an
+// array; then its settings, and Apply / Merge / Remove.
+void App::drawArraySection() {
+    if (!newerMenuRows()) return;
+    static constexpr const char* kPath = "Tool > Parts";
+    Part& part = doc_.activePartInfo();
+    if (!arrayLive_) arrayEdit_ = part.array;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float full = ImGui::GetContentRegionAvail().x;
+    const float half = (full - style.ItemSpacing.x) * 0.5f;
+    const float third = (full - 2.0f * style.ItemSpacing.x) / 3.0f;
+    // A slider held: the view follows (outside undo); let go: one part_array step from where it began.
+    bool commit = false;
+    const auto edited = [&] {
+        if (ImGui::IsItemActivated() && !arrayLive_) arrayBefore_ = part.array;
+        if (ImGui::IsItemEdited()) {
+            if (!arrayLive_) arrayBefore_ = part.array;
+            arrayLive_ = true;
+            clampArraySpec(arrayEdit_);
+            part.array = arrayEdit_;
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+    };
+
+    const char* const rules[] = {tr("None##array_rule"), tr("Radial##array_rule"), tr("Linear##array_rule"),
+                                 tr("Grid##array_rule"), tr("Spiral##array_rule")};
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Array"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    const int rule = int(arrayEdit_.rule);
+    if (ImGui::BeginCombo("##array_rule", rules[rule])) {
+        for (int k = 0; k < 5; ++k)
+            if (ImGui::Selectable(rules[k], k == rule) && k != rule) {
+                if (k == 0) runCommand("part_array_remove");
+                else runCommand("part_array", {{"rule", std::string(arrayRuleName(ArrayRule(k)))}});
+            }
+        ImGui::EndCombo();
+    }
+    ui::PinControl("Array");
+    ui::HelpText("Array", nullptr,
+                 "Copies of the active Part placed by a rule: a ring (Radial), a row (Linear), a Grid or a Spiral. They are "
+                 "drawn from the Part's own mesh, so sculpting it changes every copy and they cost almost no memory. Apply "
+                 "makes them linked Parts; Merge makes one mesh of them all. Each change is one undo step.",
+                 kPath);
+    if (arrayEdit_.rule == ArrayRule::None) return;
+
+    const float size = std::max(doc_.partBounds(doc_.activePart).extent().x, 1e-3f);
+    const float speed = size * 0.005f;
+    ArraySpec& e = arrayEdit_;
+    const bool turning = e.rule == ArrayRule::Radial || e.rule == ArrayRule::Spiral;
+    if (e.rule != ArrayRule::Grid) {
+        ImGui::SetNextItemWidth(turning ? half : -1.0f);
+        tray::SliderInt("##array_count", &e.count, 2, 64, tr("Count %d"), ImGuiSliderFlags_Logarithmic);
+        edited();
+        ui::HelpText("Count", nullptr, "How many items, the Part itself included (Ctrl+click to type up to 1024).", kPath);
+    }
+    if (turning) {
+        // The axis it turns about: X, Y or Z, as three small buttons.
+        ImGui::SameLine();
+        const float w = (ImGui::GetContentRegionAvail().x - 2.0f * style.ItemSpacing.x) / 3.0f;
+        for (int a = 0; a < 3; ++a) {
+            if (a) ImGui::SameLine();
+            const bool on = e.axis == a;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+            const char* labels[] = {"X##array_axis", "Y##array_axis", "Z##array_axis"};
+            if (ImGui::Button(labels[a], ImVec2(w, 0)) && !on) {
+                ArraySpec next = e;
+                next.axis = a;
+                runCommand("part_array", arrayArgs(next));
+            }
+            if (on) ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("The axis the copies turn about (through Centre)"));
+        }
+    }
+    switch (e.rule) {
+    case ArrayRule::Radial:
+        ImGui::SetNextItemWidth(half);
+        ui::SliderInside("##array_span", &e.span, 0.0f, 360.0f, tr("Span %.0f\xc2\xb0"));
+        edited();
+        ui::HelpText("Span", nullptr,
+                     "The angle the copies spread over: 360 makes a closed ring; less puts the last copy at the end of it.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat("##array_radius", &e.radius, speed, -100.0f * size, 100.0f * size, tr("Radius %.3f"));
+        edited();
+        ui::HelpText("Radius", nullptr, "Moves the ring's centre away from the Part, so the ring gets wider.", kPath);
+        break;
+    case ArrayRule::Spiral:
+        ImGui::SetNextItemWidth(third);
+        ui::SliderInside("##array_turns", &e.turns, 0.25f, 8.0f, tr("Turns %.2f"));
+        edited();
+        ui::HelpText("Turns", nullptr, "Whole turns from the first item to the last.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(third);
+        ImGui::DragFloat("##array_rise", &e.rise, speed, -1000.0f * size, 1000.0f * size, tr("Rise %.3f"));
+        edited();
+        ui::HelpText("Rise", nullptr, "How far the last item is from the first along the axis.", kPath);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat("##array_radius", &e.radius, speed, -100.0f * size, 100.0f * size, tr("Radius %.3f"));
+        edited();
+        ui::HelpText("Radius", nullptr, "Moves the spiral's centre away from the Part, so it gets wider.", kPath);
+        break;
+    case ArrayRule::Linear:
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat3("##array_offset", &e.offset.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Offset", nullptr, "From one item to the next: X, Y, Z in scene units.", kPath);
+        break;
+    case ArrayRule::Grid:
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragInt3("##array_grid", &e.grid.x, 0.1f, 1, 64, "%d");
+        edited();
+        ui::HelpText("Grid", nullptr, "Items along X, Y and Z (up to 1024 in all).", kPath);
+        ImGui::SetNextItemWidth(-1);
+        ImGui::DragFloat3("##array_spacing", &e.spacing.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Spacing", nullptr, "From one item to the next along X, Y and Z, in scene units.", kPath);
+        break;
+    case ArrayRule::None: break;
+    }
+    if (turning) {
+        ImGui::SetNextItemWidth(full - ui::ButtonWidth(tr("Origin##array_center")) - style.ItemSpacing.x);
+        ImGui::DragFloat3("##array_center", &e.center.x, speed, -1000.0f * size, 1000.0f * size, "%.3f");
+        edited();
+        ui::HelpText("Centre", nullptr, "A point the axis goes through: X, Y, Z in scene units.", kPath);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(e.center == glm::vec3(0.0f));
+        if (ImGui::Button(tr("Origin##array_center"), ImVec2(-1, 0))) {
+            ArraySpec next = e;
+            next.center = glm::vec3(0.0f);
+            runCommand("part_array", arrayArgs(next));
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Put the centre back at the scene origin"));
+    }
+    if (commit) {
+        part.array = arrayBefore_; // (the step goes from where the drag began)
+        arrayLive_ = false;
+        runCommand("part_array", arrayArgs(arrayEdit_));
+    }
+    // Over the copies' triangle limit (core/PartArray.h kMaxArrayTriangles): fewer are shown, and Apply is refused.
+    if (const int shown = partArrayShownItems(doc_, doc_.activePart); shown < part.array.items())
+        ImGui::TextWrapped(tr("Showing %d of %d items: the copies' triangle limit. Lower the count to Apply."), shown,
+                           part.array.items());
+    else if (const int glass = partArrayGlassItems(doc_, doc_.activePart); part.glass.active() && glass < part.array.items())
+        ImGui::TextWrapped(tr("%d of %d copies are drawn as glass; the rest show solid. Lower the count to see them all as glass."), glass,
+                           part.array.items()); // (kMaxArrayGlassItems, kGlassArrayTriangles)
+    // Apply as linked Parts, Merge into one mesh, Remove.
+    if (ImGui::Button(tr("Apply##array"), ImVec2(third, 0))) runCommand("part_array_apply");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("Make the copies Parts: linked to this one (one shared mesh), each where it is shown"));
+    ui::PinControl("Apply##array");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(doc_.linkCount(doc_.activePart) > 1);
+    if (ImGui::Button(tr("Merge##array"), ImVec2(third, 0))) runCommand("part_array_apply", {{"merge", true}});
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr(doc_.linkCount(doc_.activePart) > 1
+                                       ? "This Part shares its mesh with linked Parts: Make Unique first, or Apply"
+                                       : "Merge every copy into this Part's mesh (real geometry: one mesh)"));
+    ui::PinControl("Merge##array");
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Remove##array"), ImVec2(-1, 0))) runCommand("part_array_remove");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr("Take the array away (undo brings it back)"));
+    ui::PinControl("Remove##array");
 }
 
 std::string App::partFolderName(uint32_t id) const {
@@ -1318,10 +1695,11 @@ void App::drawPartPopups() {
 // the look X-Ray always had. Display only (RenderSettings::xrayOpacity): nothing in the material, the mesh or an export
 // reads it. Shown while X-Ray is on (the panels keep their layout otherwise); a reference image behind the model
 // stays visible while sculpting.
-void App::drawSeeThroughSlider(const char* id) {
-    if (!renderSettings_.xray) return;
+void App::drawSeeThroughSlider(const char* id, bool alwaysShown, float width) {
+    if (!renderSettings_.xray && !alwaysShown) return;
+    ImGui::BeginDisabled(!renderSettings_.xray); // (the Quick Menu keeps its layout: the slider waits, grey, until X-Ray is on)
     float percent = std::round((1.0f - renderSettings_.xrayOpacity) * 100.0f);
-    ImGui::SetNextItemWidth(-1);
+    ImGui::SetNextItemWidth(width);
     if (ui::SliderInside(id, &percent, 0.0f, 100.0f, "See-through %.0f%%"))
         renderSettings_.xrayOpacity = std::clamp(1.0f - percent / 100.0f, kXrayMinOpacity, 1.0f);
     ui::HelpText("See-through", nullptr,
@@ -1329,6 +1707,7 @@ void App::drawSeeThroughSlider(const char* id) {
                  "view, never the Part or an export, and sculpting works on the visible front surface as always. Saved with "
                  "the project; Ctrl+click to type.",
                  "Tool > Parts");
+    ImGui::EndDisabled();
 }
 
 } // namespace sf

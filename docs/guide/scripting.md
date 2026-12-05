@@ -86,7 +86,7 @@ the ones you will use most:
 
 | Area | Command | Key parameters |
 |---|---|---|
-| Scene | `new_sphere` | `subdivisions` (0 to 8, default 6) |
+| Scene | `new_sphere` | `subdivisions` (0 to 8, default 6); `quad=true` makes a quad sphere instead of the triangle icosphere |
 | Scene | `new_plane` | `resolution` (cells per side, default 128) |
 | Files | `open` | `path`: models, projects, splats, Bridge files |
 | Files | `save_project` | `path` (default: the current project) |
@@ -116,9 +116,9 @@ the ones you will use most:
 | Vertex Paint | `paint_from_cavity` | `color`, `strength`, `smoothing` |
 | AI | `image_to_3d` | `path` (required), `service`, `model`, `remesh`, `resolution` |
 | AI | `text_to_3d` | `prompt` (required), `service`, `model` |
-| Export | `export_glb`, `export_usd`, `export_stl`, `export_ply` | `path` (required); `export_stl` also `height_mm`, `scale`, `z_up` |
-| Export | `export_fbx` | `path` (required), `lods`, `ratio`, `scale` |
-| Export | `export_lods` | `path` (required), `levels`, `ratio` |
+| Export | `export_glb`, `export_usd`, `export_stl`, `export_ply` | `path` (required), `only_active`; `export_stl` also `height_mm`, `scale`, `z_up` |
+| Export | `export_fbx` | `path` (required), `lods`, `ratio`, `scale`, `only_active` |
+| Export | `export_lods` | `path` (required), `levels`, `ratio`, `only_active` |
 | Unreal | `unreal_send` | `destination`, `height_cm`, `lods`, `network` |
 | Splats | `splat_to_mesh` (Make sculptable) | `detail`, `preset`, `color`, `crop`, `face_guides`, `stage` |
 | Splats | `face_guides` | `landmarks`, `front`, `up`, `target` |
@@ -501,7 +501,7 @@ asyncio.run(main())
 ```
 
 For plain function calling with any model API, `sculptforge-cli --schema` prints every tool as JSON
-(`name`, `description`, `input_schema`: the Claude API takes it as it is). APIs limit how many tools one request
+(`name`, `description`, `input_schema`: the Claude API takes it as it is), the same tools as the MCP server lists. APIs limit how many tools one request
 may carry, so pick the ones the job needs. This helper turns them into function definitions and runs each call in
 one SculptForge session (through `--mcp`, so the scene is kept between calls):
 

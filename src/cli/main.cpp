@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
                 if (std::string(argv[j]) == "--attach") return sf::runMcpAttach(std::cin, std::cout, {}, &registry);
             return sf::runMcpServer(registry, std::cin, std::cout);
         } else if (a == "--schema") {
-            std::puts(registry.toolSchemaJson().c_str());
+            std::puts(sf::mcpSchemaJson(registry).c_str());
             return 0;
         } else if (sf::parseBenchArg(argc, argv, i, bench)) {
             // handled after the loop
