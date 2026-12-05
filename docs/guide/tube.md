@@ -230,7 +230,9 @@ tube** again to stop cutting; **Make Boolean Mesh** (Parts list) keeps the resul
 
 The tube goes right below the Part it cuts in the list, and it cuts everything above it that takes part in the [Boolean](parts.md#booleans).
 A curve is only a guide line (make it a tube first). A **Sleeve** cuts a ring. As with every Boolean, the
-view says **Voxel** when a Part isn't closed or the tube crosses itself, and the cut is then approximate.
+view says **Voxel** when a Part isn't closed, and the cut is then approximate. A tube is made solid by itself where its sweep folds
+over itself at a tight bend, so the cut stays exact; if a fold is too tight for that (a thick tube bent back on itself), the row says **Voxel**
+and the cut loses detail: move the points apart or make the tube thinner there.
 
 ## From a script
 

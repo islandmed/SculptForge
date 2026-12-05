@@ -292,7 +292,9 @@ std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
             float rmin = 1e30f;
             for (const TubePoint& p : own.tube.points) rmin = std::min(rmin, p.radius);
             const glm::mat3 lin(doc.parts[size_t(i)].transform);
-            o.tubeFeature = rmin * std::cbrt(std::max(std::abs(glm::determinant(lin)), 1e-12f));
+            // (a Sleeve's wall is the thinnest thing in it: Tube.cpp, `wall`)
+            const float wall = own.tube.profile == TubeShape::Profile::Sleeve ? std::clamp(0.5f * own.tube.spread, 0.03f, 0.9f) : 1.0f;
+            o.tubeFeature = rmin * wall * std::cbrt(std::max(std::abs(glm::determinant(lin)), 1e-12f));
         }
         uint32_t top = 0;
         if (mirrored)
@@ -317,20 +319,25 @@ std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
 namespace {
 
 // A tube's sweep runs through itself where its path bends more sharply than its radius allows (a point dragged close to its
-// neighbours): the exact Boolean can't tell its inside, and the voxel path would remesh the whole base. The tube alone is made
+// neighbours, a fold that welds into edges of three faces): the exact Boolean can't tell its inside, and the voxel path would remesh the whole base. The tube alone is made
 // a clean solid instead (voxels about a quarter of its thinnest radius), and the cut stays exact on the base.
 bool solidifyTube(Mesh& m, float feature) {
     const AABB box = m.bounds();
     const glm::vec3 e = box.extent();
     const float longest = std::max({e.x, e.y, e.z});
     if (!(feature > 0.0f) || !(longest > 0.0f)) return false;
-    const int res = std::clamp(int(std::ceil(longest / (0.25f * feature))), 48, 224);
-    Mesh solid;
-    std::string why;
-    if (!booleanVoxel(m, m, BooleanOp::Intersect, res, solid, why)) return false;
-    solid.facegroups.assign(solid.triangleCount(), m.facegroupAt(0));
-    m = std::move(solid);
-    return true;
+    const int res = std::clamp(int(std::ceil(longest / (0.25f * feature))), 48, 256);
+    // (a marching-cubes surface can come out with an edge of four faces at one resolution and not at the next)
+    for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f}) {
+        Mesh solid;
+        std::string why;
+        if (!booleanVoxel(m, m, BooleanOp::Intersect, std::clamp(int(float(res) * scale), 40, 320), solid, why)) return false;
+        if (!arrange::closedMesh(solid)) continue; // (a thin hollow wall can come out open too: the tube then stays as it was)
+        solid.facegroups.assign(solid.triangleCount(), m.facegroupAt(0));
+        m = std::move(solid);
+        return true;
+    }
+    return false;
 }
 
 } // namespace

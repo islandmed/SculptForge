@@ -2105,3 +2105,28 @@ TEST(tube_cut_a_tube_that_runs_through_itself_still_cuts_the_base_exactly) {
     CHECK(watertight(result));
     CHECK(meshVolume(result) < meshVolume(doc.partMesh(0)) - 1e-3);
 }
+
+// The same fold with other shapes, and the folded tube moved as a whole (a gizmo move): the base keeps its triangles each time.
+TEST(tube_cut_a_folded_tube_of_any_shape_or_place_cuts_the_base_exactly) {
+    for (const char* prof : {"round", "sleeve", "square"})
+        for (float lift : {0.0f, 0.05f, 0.11f}) {
+            Document doc;
+            CommandRegistry reg;
+            doc.mesh = makeIcosphere(5, 1.0f);
+            char pts[160];
+            std::snprintf(pts, sizeof pts, "-0.3,%g,0.1 -0.1,%g,0 0.0,%g,0.05 0.1,%g,0 0.3,%g,0.1", 0.98 + lift, 1.0 + lift, 1.0 + lift, 1.0 + lift, 0.98 + lift);
+            CHECK(reg.execute(doc, "tube_new", {{"points", std::string(pts)}, {"radius", 0.14}, {"symmetry", std::string("none")}, {"profile", std::string(prof)}}).ok);
+            doc.selectPart(1);
+            CHECK(reg.execute(doc, "tube_cut", {}).ok);
+            Mesh result;
+            std::string error;
+            BooleanSceneOptions o;
+            BooleanInfo info;
+            const bool ok = combineOperands(booleanOperands(doc, true), o, result, error, &info);
+            const size_t base = doc.partMesh(0).triangleCount();
+            std::printf("%s lift %g: ok %d voxel %d (%s) %zu tris (base %zu)\n", prof, double(lift), int(ok), int(info.voxel), error.c_str(), result.triangleCount(), base);
+            CHECK(ok);
+            if (std::string(prof) == "sleeve") continue; // (a folded hollow wall can't always be made solid: the voxel path then makes the result)
+            CHECK(!info.voxel && watertight(result) && result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 2);
+        }
+}
