@@ -27,8 +27,9 @@ game engine. Nothing is uploaded: everything runs on your own computer.
 | [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Not installed with Windows or macOS. Windows: run `winget install Gyan.FFmpeg` in a terminal. macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
 
 Captures from the SculptForge phone link that carry the phone's own camera positions, and COLMAP or nerfstudio
-datasets, don't need COLMAP. Photo folders don't need ffmpeg, and neither does a photo burst from the phone link.
-A video, whether picked from disk or sent by the phone link, does.
+datasets, don't need COLMAP. Photo folders don't need ffmpeg. Neither does a video from the phone link: the phone
+cuts it into photos (5 a second, at most 240) before sending, and falls back to sending the video itself only if
+that phone's browser can't read it. A video file picked from your disk does need ffmpeg.
 
 If ffmpeg is missing when you start a video, a window shows the exact command for your computer with **Copy
 command**. Run it in a terminal, then click **Check again**: SculptForge looks again and starts the training, with
