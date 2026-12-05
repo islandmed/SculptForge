@@ -2955,6 +2955,7 @@ constexpr Entry kPortuguese[] = {
     {"Opens it in SculptForge; the tour waits at the bottom.", "Abre no SculptForge; o tour aguarda na parte inferior."},
     {"Opens sculptforge.app/support.html in your browser.", "Abre sculptforge.app/support.html no seu navegador."},
     {"Or drop a sketch, concept, logo, photo or height map onto the window.", "Ou solte um esboço, conceito, logotipo, foto ou mapa de altura na janela."},
+    {"Image size", "Tamanho da imagem"},
     {"Other file (API format)...", "Outro arquivo (formato de API)..."},
     {"Output folder (default: last export's)", "Pasta de saída (padrão: da última exportação)"},
     {"Output folder (default: project / library)", "Pasta de saída (padrão: projeto / biblioteca)"},

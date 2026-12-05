@@ -5583,6 +5583,7 @@ constexpr Entry kRussian[] = {
      "Открывает sculptforge.app/support.html в вашем браузере."},
     {"Or drop a sketch, concept, logo, photo or height map onto the window.",
      "Или перетащите в окно эскиз, концепт, логотип, фото или карту высот."},
+    {"Image size", "Размер изображения"},
     {"Other file (API format)...",
      "Другой файл (формат API)..."},
     {"Output folder (default: last export's)",

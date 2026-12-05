@@ -4925,6 +4925,7 @@ constexpr Entry kKorean[] = {
      "브라우저에서 sculptforge.app/support.html을 엽니다."},
     {"Or drop a sketch, concept, logo, photo or height map onto the window.",
      "또는 스케치, 컨셉, 로고, 사진, 높이 맵을 창에 드롭하세요."},
+    {"Image size", "이미지 크기"},
     {"Other file (API format)...",
      "기타 파일 (API 형식)..."},
     {"Output folder (default: last export's)",

@@ -5229,6 +5229,18 @@ void App::drawComfyUi() {
         ImGui::TextWrapped("%s", comfyWorkflowError_.c_str());
         ImGui::PopStyleColor();
     }
+    if (!textMode_) { // the picture keeps its proportions; this is the longer side it is sent at
+        int& side = aiSettings_.comfyMaxImageSide;
+        char shown[16];
+        std::snprintf(shown, sizeof shown, "%d px", side);
+        if (ImGui::BeginCombo(tr("Image size"), shown)) {
+            for (const int option : {1024, 1536, 2048}) {
+                std::snprintf(shown, sizeof shown, "%d px", option);
+                if (ImGui::Selectable(shown, side == option)) side = option;
+            }
+            ImGui::EndCombo();
+        }
+    }
     hint(tr(textMode_ ? "In ComfyUI use Workflow > Export (API). The node titled sf_prompt gets the description; the "
                      "first mesh it saves is imported. See docs/comfyui.md."
                    : "In ComfyUI use Workflow > Export (API). The Load Image node (title it sf_image) gets the picture; "
