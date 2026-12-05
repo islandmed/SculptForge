@@ -4789,7 +4789,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             const size_t end = value.find('}', at);
             if (end == std::string::npos) break;
             const char* other = std::getenv(value.substr(at + 2, end - at - 2).c_str());
-            value.replace(at, end - at + 1, other ? other : "");
+            const std::string inserted = other ? other : "";
+            value.replace(at, end - at + 1, inserted);
+            at += inserted.size(); // never re-scan what was just inserted
         }
         run([this, name = w[1], text = value] {
             const std::string value = expandLibrary(text);
