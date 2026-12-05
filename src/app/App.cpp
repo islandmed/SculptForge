@@ -4206,7 +4206,8 @@ void App::syncScene() {
     }
     if (booleanResult) {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
-        const bool activeSource = booleanPreviewDrawn(doc_.activePartInfo().id);
+        const uint32_t activeId = doc_.activePartInfo().id;
+        const bool activeSource = booleanPreviewDrawn(activeId) || (boolPreview_ && boolPreview_->rawPart == activeId);
         scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();

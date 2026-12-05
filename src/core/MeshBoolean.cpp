@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <memory>
 #include <mutex>
 #include <numeric>
 #include <random>
@@ -304,6 +305,13 @@ struct Solver {
     std::vector<uint32_t> alias;   // per point: the vertex id it snaps to, or ~0u
     std::vector<uint32_t> vAlias;  // per vertex of b: itself, or the vertex of a it lies on exactly
     std::vector<uint8_t> touch[2]; // per vertex: some crossing snapped to it (it lies on the other surface)
+    // Per triangle: out of the other mesh's box, so outside the other mesh, uncut and on the outside (`region`; else
+    // none). The passes over every triangle (sides, needles, the closed check) look only at the others.
+    bool region = true;
+    std::vector<uint8_t> far[2];
+    // Per triangle of b with op Union: 1 where that piece of b cuts (Subtract) instead of adding; empty: op as it is.
+    const std::vector<uint8_t>* cutsB = nullptr;
+    bool cutsTri(uint32_t tb) const { return op == BooleanOp::Subtract || (cutsB && (*cutsB)[tb]); }
 
     // Results of a run.
     std::vector<XPt> pts;                        // id = nv[0] + nv[1] + i
@@ -793,6 +801,58 @@ struct Solver {
         return total / (4.0 * 3.14159265358979323846);
     }
 
+    // An output triangle that is a far triangle as it was (no clean-up changed it).
+    bool keptFar(size_t t) const {
+        const int s = outParent[t] < int64_t(nt[0]) ? 0 : 1;
+        const uint32_t pt = uint32_t(s == 0 ? outParent[t] : outParent[t] - int64_t(nt[0]));
+        if (far[s].empty() || !far[s][pt]) return false;
+        const glm::uvec3 o = M[s]->triangles[pt];
+        std::array<uint32_t, 3> c = {canon(base(s) + o.x), canon(base(s) + o.y), canon(base(s) + o.z)};
+        if (s == 1 && cutsTri(pt)) std::swap(c[1], c[2]);
+        return outTris[t] == c;
+    }
+
+    // The result is closed and manifold: every directed side once, with its twin once. With far triangles (both inputs
+    // closed), only around the rest: a far triangle kept as it was has its twins as the input had them, except where
+    // it meets the rest (both ends on a triangle of the rest), and those sides are counted with the rest.
+    bool closedResult() const {
+        if (far[0].empty() && far[1].empty())
+            return closedTriangles(outTris.size(), [&](size_t t) { return outTris[t]; });
+        std::vector<uint8_t> kept(outTris.size());
+        std::atomic<size_t> restCount{0};
+        poolFor(outTris.size(), [&](size_t b, size_t e) {
+            size_t mine = 0;
+            for (size_t t = b; t < e; ++t) mine += (kept[t] = keptFar(t)) ? 0 : 1;
+            restCount += mine;
+        }, 1 << 15);
+        const size_t rest = restCount;
+        if (rest == 0) return !outTris.empty();
+        if (rest * 4 > outTris.size()) // (most of it: the linear check is quicker than tables)
+            return closedTriangles(outTris.size(), [&](size_t t) { return outTris[t]; });
+        std::vector<uint8_t> restId(size_t(firstPoint()) + pts.size(), 0);
+        for (size_t t = 0; t < outTris.size(); ++t)
+            if (!kept[t])
+                for (uint32_t g : outTris[t]) restId[g] = 1;
+        std::vector<uint64_t> sides;
+        std::mutex sidesLock;
+        poolFor(outTris.size(), [&](size_t b, size_t e) {
+            std::vector<uint64_t> mine;
+            for (size_t t = b; t < e; ++t)
+                for (int i = 0; i < 3; ++i) {
+                    const uint32_t a = outTris[t][size_t(i)], c = outTris[t][size_t(i + 1) % 3];
+                    if (!kept[t] || (restId[a] && restId[c])) mine.push_back((uint64_t(a) << 32) | c);
+                }
+            std::lock_guard<std::mutex> g(sidesLock);
+            sides.insert(sides.end(), mine.begin(), mine.end());
+        }, 1 << 15);
+        std::sort(sides.begin(), sides.end());
+        for (size_t i = 0; i < sides.size(); ++i) {
+            if (i + 1 < sides.size() && sides[i + 1] == sides[i]) return false; // (a side twice)
+            if (!std::binary_search(sides.begin(), sides.end(), (sides[i] << 32) | (sides[i] >> 32))) return false;
+        }
+        return true;
+    }
+
     // One attempt with the current decision coordinates; false when degenerate (or `error` is set).
     bool run() {
         degenerate = false;
@@ -806,11 +866,63 @@ struct Solver {
         // Candidate pairs: triangle boxes that touch.
         // (Only b's triangles in a's box go into the tree: where the operands are apart, nothing is looked up.)
         Box allB, allA;
-        for (const dvec3& p : P[0]) allA.add(p);
+        {
+            std::mutex boxLock;
+            poolFor(P[0].size(), [&](size_t b, size_t e) {
+                Box mine;
+                for (size_t v = b; v < e; ++v) mine.add(P[0][v]);
+                std::lock_guard<std::mutex> g(boxLock);
+                allA.add(mine.lo);
+                allA.add(mine.hi);
+            }, 1 << 16);
+        }
         for (const dvec3& p : P[1]) allB.add(p);
         const double size = std::max({allA.hi.x - allA.lo.x, allA.hi.y - allA.lo.y, allA.hi.z - allA.lo.z,
                                       allB.hi.x - allB.lo.x, allB.hi.y - allB.lo.y, allB.hi.z - allB.lo.z, 1e-30});
         const double pad = 1e-9 * size;
+        for (int s = 0; s < 2; ++s) {
+            far[s].assign(region ? nt[s] : 0, 0);
+            if (!region) continue;
+            // The other mesh's pieces' boxes (a set of cutters side by side is a piece each; out of every box = outside).
+            const int o = 1 - s;
+            std::vector<Box> pieces;
+            if (o == 1) {
+                std::vector<uint32_t> up(nv[1]);
+                std::iota(up.begin(), up.end(), 0u);
+                auto root = [&](uint32_t x) {
+                    while (up[x] != x) x = up[x] = up[up[x]];
+                    return x;
+                };
+                for (const glm::uvec3& tri : M[1]->triangles) {
+                    up[root(tri.x)] = root(tri.y);
+                    up[root(tri.y)] = root(tri.z);
+                }
+                std::unordered_map<uint32_t, size_t> slot;
+                for (uint32_t v = 0; v < nv[1]; ++v) {
+                    const auto [it, fresh] = slot.emplace(root(v), pieces.size());
+                    if (fresh) pieces.push_back(Box());
+                    pieces[it->second].add(P[1][v]);
+                }
+            } else {
+                pieces.push_back(allA);
+            }
+            for (Box& b : pieces) {
+                b.lo -= dvec3(1e-6 * size);
+                b.hi += dvec3(1e-6 * size);
+            }
+            TriTree near;
+            near.build(pieces);
+            poolFor(nt[s], [&](size_t b, size_t e) {
+                for (size_t t = b; t < e; ++t) {
+                    const glm::uvec3 tri = M[s]->triangles[t];
+                    Box q;
+                    for (uint32_t v : {tri.x, tri.y, tri.z}) q.add(P[s][v]);
+                    bool hit = false;
+                    near.query(q, [&](uint32_t) { hit = true; });
+                    far[s][t] = !hit;
+                }
+            }, 16384);
+        }
         Box nearA = allA;
         nearA.lo -= dvec3(2.0 * pad);
         nearA.hi += dvec3(2.0 * pad);
@@ -844,6 +956,7 @@ struct Solver {
         poolFor(nt[0], [&](size_t b, size_t e) {
             std::vector<PairOut> mine;
             for (size_t t = b; t < e && !degenerate; ++t) {
+                if (!far[0].empty() && far[0][t]) continue; // (out of every piece's box: crosses nothing)
                 const glm::uvec3 tri = M[0]->triangles[t];
                 Box q;
                 for (uint32_t v : {tri.x, tri.y, tri.z}) q.add(P[0][v]);
@@ -954,8 +1067,15 @@ struct Solver {
                 while (parent[x] != x) x = parent[x] = parent[parent[x]];
                 return x;
             };
-            for (const glm::uvec3& tri : M[s]->triangles)
-                for (int i = 0; i < 3; ++i) {
+            // (a far triangle's corners are out of the other mesh's box: outside it; its sides join nothing new)
+            if (!far[s].empty())
+                for (uint32_t t = 0; t < nt[s]; ++t)
+                    if (far[s][t])
+                        for (uint32_t v : {M[s]->triangles[t].x, M[s]->triangles[t].y, M[s]->triangles[t].z})
+                            if (vstatus[s][v] == kUnknown) vstatus[s][v] = kOut;
+            for (uint32_t t = 0; t < nt[s]; ++t)
+                for (int i = 0; i < 3 && (far[s].empty() || !far[s][t]); ++i) {
+                    const glm::uvec3 tri = M[s]->triangles[t];
                     const uint32_t u = std::min(tri[i], tri[(i + 1) % 3]), v = std::max(tri[i], tri[(i + 1) % 3]);
                     if (touch[s][u] || touch[s][v]) continue; // (a vertex on the other surface joins no side)
                     if (!(onCut[u] && onCut[v] && cutEdges.count(uint64_t(u) << 32 | v))) parent[find(u)] = find(v);
@@ -985,29 +1105,61 @@ struct Solver {
         // Keep what the operation wants: a outside b (Union, Subtract) or inside (Intersect); b outside a (Union) or
         // inside (Subtract, turned inside out; Intersect).
         const int8_t keepA = op == BooleanOp::Intersect ? kIn : kOut;
-        const int8_t keepB = op == BooleanOp::Union ? kOut : kIn;
-        const bool flipB = op == BooleanOp::Subtract;
+        // (a piece of b that cuts, cutsB, is kept inside a and turned inside out, as a Subtract's)
+        auto keepB = [&](int64_t parent) {
+            const uint32_t tb = uint32_t(parent - int64_t(nt[0]));
+            return op == BooleanOp::Intersect || cutsTri(tb) ? kIn : kOut;
+        };
         auto emit = [&](std::array<uint32_t, 3> tr, int64_t parent) {
-            if (flipB && parent >= int64_t(nt[0])) std::swap(tr[1], tr[2]);
+            if (parent >= int64_t(nt[0]) && cutsTri(uint32_t(parent - int64_t(nt[0])))) std::swap(tr[1], tr[2]);
             outTris.push_back(tr);
             outParent.push_back(parent);
         };
-        for (int s = 0; s < 2; ++s)
-            for (uint32_t t = 0; t < nt[s]; ++t) {
-                if (split[s][t]) continue;
+        // (the side of its first corner that isn't on the other surface: a cone touching it at its tip is the cone's
+        // side). Whole triangles in order, decided in parallel: a side still to be worked out (sideOf) first, here.
+        for (int s = 0; s < 2; ++s) {
+            auto corner = [&](uint32_t t) {
                 const glm::uvec3 tri = M[s]->triangles[t];
-                // (the side of its first corner that isn't on the other surface: a cone touching it at its tip is the
-                // cone's side)
-                uint32_t sv = tri.x;
                 for (uint32_t c : {tri.x, tri.y, tri.z})
-                    if (!touch[s][c]) {
-                        sv = c;
-                        break;
-                    }
-                if (sideOf(s, sv) != (s == 0 ? keepA : keepB)) continue;
-                emit({canon(base(s) + tri.x), canon(base(s) + tri.y), canon(base(s) + tri.z)},
-                     s == 0 ? int64_t(t) : int64_t(nt[0]) + t);
+                    if (!touch[s][c]) return c;
+                return tri.x;
+            };
+            for (uint32_t t = 0; t < nt[s]; ++t)
+                if (!split[s][t] && (far[s].empty() || !far[s][t]) && vstatus[s][corner(t)] == kUnknown) sideOf(s, corner(t));
+            std::vector<uint8_t> keep(nt[s]);
+            poolFor(nt[s], [&](size_t b, size_t e) {
+                for (size_t t = b; t < e; ++t)
+                    keep[t] = !split[s][t] && vstatus[s][corner(uint32_t(t))] ==
+                                                  (s == 0 ? keepA : keepB(int64_t(nt[0]) + int64_t(t)));
+            }, 1 << 15);
+            const size_t at = outTris.size();
+            size_t count = 0;
+            for (uint8_t k : keep) count += k;
+            outTris.resize(at + count);
+            outParent.resize(at + count);
+            constexpr size_t kChunk = 1 << 15;
+            std::vector<size_t> start((nt[s] + kChunk - 1) / kChunk + 1, at);
+            for (size_t c = 0; c + 1 < start.size(); ++c) {
+                size_t n = 0;
+                for (size_t t = c * kChunk; t < std::min(size_t(nt[s]), (c + 1) * kChunk); ++t) n += keep[t];
+                start[c + 1] = start[c] + n;
             }
+            poolFor(start.size() - 1, [&](size_t b, size_t e) {
+                for (size_t c = b; c < e; ++c) {
+                    size_t o = start[c];
+                    for (size_t t = c * kChunk; t < std::min(size_t(nt[s]), (c + 1) * kChunk); ++t) {
+                        if (!keep[t]) continue;
+                        const glm::uvec3 tri = M[s]->triangles[t];
+                        std::array<uint32_t, 3> tr = {canon(base(s) + tri.x), canon(base(s) + tri.y), canon(base(s) + tri.z)};
+                        const int64_t parent = s == 0 ? int64_t(t) : int64_t(nt[0]) + int64_t(t);
+                        if (s == 1 && cutsTri(uint32_t(t))) std::swap(tr[1], tr[2]);
+                        outTris[o] = tr;
+                        outParent[o] = parent;
+                        ++o;
+                    }
+                }
+            }, 1);
+        }
         std::sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) {
             return a.parent != b.parent ? a.parent < b.parent : a.tri < b.tri;
         });
@@ -1024,7 +1176,7 @@ struct Solver {
                     }
                 status = sideOf(ps, sv);
             }
-            if (status == (ps == 0 ? keepA : keepB)) emit(p.tri, p.parent);
+            if (status == (ps == 0 ? keepA : keepB(p.parent))) emit(p.tri, p.parent);
         }
         trace()("emit");
         return true;
@@ -1042,15 +1194,36 @@ dvec3 baryIn(const dvec3& x, const dvec3& a, const dvec3& b, const dvec3& c) {
 
 } // namespace
 
+namespace {
+bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<uint8_t>* cutsB, Mesh& out,
+                  std::string& error, const BooleanOptions& options, BooleanInfo* info);
+}
+
 bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::string& error, const BooleanOptions& options,
                   BooleanInfo* info) {
+    return exactBoolean(a, b, op, nullptr, out, error, options, info);
+}
+
+bool booleanAddCut(const Mesh& a, const Mesh& b, const std::vector<uint8_t>& cuts, Mesh& out, std::string& error,
+                   const BooleanOptions& options, BooleanInfo* info) {
+    if (cuts.size() != b.triangleCount()) {
+        error = "Boolean: one mark per triangle of the second Part";
+        return false;
+    }
+    return exactBoolean(a, b, BooleanOp::Union, &cuts, out, error, options, info);
+}
+
+namespace {
+bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<uint8_t>* cutsB, Mesh& out,
+                  std::string& error, const BooleanOptions& options, BooleanInfo* info) {
     if (a.triangleCount() == 0 || b.triangleCount() == 0) {
         error = "Boolean: a Part is empty";
         return false;
     }
     trace() = Trace();
-    if (!closedMesh(a) || !closedMesh(b)) {
-        error = std::string("Boolean: ") + (!closedMesh(a) ? "the first" : "the second") +
+    const bool aClosed = options.firstClosed || closedMesh(a);
+    if (!aClosed || !closedMesh(b)) {
+        error = std::string("Boolean: ") + (!aClosed ? "the first" : "the second") +
                 " Part isn't closed (it has open borders or edges shared by more than two faces). Close its holes or remesh it first";
         return false;
     }
@@ -1058,14 +1231,19 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
     s.M[0] = &a;
     s.M[1] = &b;
     s.op = op;
+    s.region = options.region;
+    s.cutsB = op == BooleanOp::Union ? cutsB : nullptr;
     for (int k = 0; k < 2; ++k) {
         const Mesh& m = k == 0 ? a : b;
         s.nv[k] = uint32_t(m.vertexCount());
         s.nt[k] = uint32_t(m.triangleCount());
         s.W[k].resize(m.vertexCount());
-        for (size_t v = 0; v < m.vertexCount(); ++v) s.W[k][v] = dvec3(m.positions[v]);
+        poolFor(m.vertexCount(), [&](size_t b, size_t e) {
+            for (size_t v = b; v < e; ++v) s.W[k][v] = dvec3(m.positions[v]);
+        }, 1 << 16);
     }
-    s.P[0] = s.W[0];
+    s.P[0].resize(s.W[0].size());
+    poolFor(s.W[0].size(), [&](size_t b, size_t e) { std::copy(s.W[0].begin() + std::ptrdiff_t(b), s.W[0].begin() + std::ptrdiff_t(e), s.P[0].begin() + std::ptrdiff_t(b)); }, 1 << 16);
     trace()("closed+copy");
     AABB box = a.bounds();
     box.expand(b.bounds());
@@ -1090,9 +1268,8 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
         g = l > 0 ? g * (hair / l) : dvec3(0.0);
     }
     // Runs as it always did (snap false) or with the touching crossings snapped (snapPoints). A hard error (an operand
-    // that runs through itself) ends the run. `flat`: the zero-area triangles left in a closed result.
+    // that runs through itself) ends the run.
     std::string hardError;
-    size_t flat = 0;
     auto runPass = [&](bool snap) {
         s.snapTol = 1e-5 * extent;
         s.sameTol = 3e-7 * extent;
@@ -1129,21 +1306,11 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
                 return;
             }
             std::vector<uint8_t> touched;
-            cleanSlivers(s.outTris, s.outParent, touched, [&](uint32_t g) { return s.outPos(g); });
+            cleanSlivers(s.outTris, s.outParent, touched, [&](uint32_t g) { return s.outPos(g); },
+                         [&](uint32_t t) { return !s.keptFar(t); });
             trace()("slivers");
             // A closed result is the check that the run held together; else try again with another nudge.
-            if (closedTriangles(s.outTris.size(), [&](size_t t) { return s.outTris[t]; })) {
-                ok = true;
-                flat = 0;
-                for (const auto& tr : s.outTris) {
-                    const dvec3 p0 = s.outPos(tr[0]), p1 = s.outPos(tr[1]), p2 = s.outPos(tr[2]);
-                    const double l = std::max({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
-                    const double shortest = std::min({glm::length(p1 - p0), glm::length(p2 - p1), glm::length(p0 - p2)});
-                    // (zero area, or two corners a hair apart: where the nudge left a crossing next to what it is)
-                    if (!(l > 0.0) || shortest < 3e-6 * extent || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l)
-                        ++flat;
-                }
-            }
+            if (s.closedResult()) ok = true;
             trace()("check");
         }
     };
@@ -1184,25 +1351,66 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
 
     // The mesh: every id the triangles use. Unwelded, mesh 1's triangles get their own copies of the seam points.
     const uint32_t first = s.firstPoint(), total = first + uint32_t(s.pts.size());
-    std::vector<uint32_t> remap(size_t(total) * (options.weld ? 1 : 2), ~0u);
-    std::vector<std::pair<uint32_t, int>> used; // (global id, the mesh whose triangle used it first)
+    // (vertices in the order the triangles first use them, each with the mesh of that triangle, as a serial scan would
+    // number them: the result's order is part of what later steps, such as Quad Remesh, see. In parallel: each vertex's
+    // first corner, then the first corners counted per block of triangles and numbered from those counts.)
+    const size_t slots = size_t(total) * (options.weld ? 1 : 2);
+    auto slotOf = [&](size_t t, int k) {
+        const uint32_t g = s.outTris[t][size_t(k)];
+        return !options.weld && s.outParent[t] >= int64_t(s.nt[0]) && g >= first ? size_t(total) + g : size_t(g);
+    };
+    const size_t nOut = s.outTris.size();
+    std::unique_ptr<std::atomic<uint64_t>[]> firstUse(new std::atomic<uint64_t>[slots]);
+    poolFor(slots, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) firstUse[i].store(~uint64_t(0), std::memory_order_relaxed);
+    }, 1 << 16);
+    poolFor(nOut, [&](size_t b, size_t e) {
+        for (size_t t = b; t < e; ++t)
+            for (int k = 0; k < 3; ++k) {
+                const uint64_t corner = uint64_t(t) * 3 + uint64_t(k);
+                std::atomic<uint64_t>& f = firstUse[slotOf(t, k)];
+                uint64_t seen = f.load(std::memory_order_relaxed);
+                while (corner < seen && !f.compare_exchange_weak(seen, corner, std::memory_order_relaxed)) {}
+            }
+    }, 1 << 15);
+    constexpr size_t kBlock = 1 << 14;
+    const size_t blocks = (nOut + kBlock - 1) / kBlock;
+    std::vector<size_t> startOf(blocks + 1, 0);
+    poolFor(blocks, [&](size_t b, size_t e) {
+        for (size_t c = b; c < e; ++c) {
+            size_t n = 0;
+            for (size_t t = c * kBlock; t < std::min(nOut, (c + 1) * kBlock); ++t)
+                for (int k = 0; k < 3; ++k) n += firstUse[slotOf(t, k)].load(std::memory_order_relaxed) == uint64_t(t) * 3 + uint64_t(k);
+            startOf[c + 1] = n;
+        }
+    }, 1);
+    for (size_t c = 0; c < blocks; ++c) startOf[c + 1] += startOf[c];
+    std::vector<uint32_t> remap(slots, ~0u);
+    std::vector<std::pair<uint32_t, int>> used(startOf[blocks]); // (global id, the mesh whose triangle used it first)
+    poolFor(blocks, [&](size_t b, size_t e) {
+        for (size_t c = b; c < e; ++c) {
+            size_t next = startOf[c];
+            for (size_t t = c * kBlock; t < std::min(nOut, (c + 1) * kBlock); ++t)
+                for (int k = 0; k < 3; ++k) {
+                    const size_t slot = slotOf(t, k);
+                    if (firstUse[slot].load(std::memory_order_relaxed) != uint64_t(t) * 3 + uint64_t(k)) continue;
+                    remap[slot] = uint32_t(next);
+                    used[next++] = {s.outTris[t][size_t(k)], s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1};
+                }
+        }
+    }, 1);
+    firstUse.reset();
     Mesh m;
     m.triangles.resize(s.outTris.size());
-    for (size_t t = 0; t < s.outTris.size(); ++t) {
-        const int side = s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1;
-        for (int k = 0; k < 3; ++k) {
-            const uint32_t g = s.outTris[t][size_t(k)];
-            const size_t slot = !options.weld && side == 1 && g >= first ? size_t(total) + g : g;
-            if (remap[slot] == ~0u) {
-                remap[slot] = uint32_t(used.size());
-                used.push_back({g, side});
-            }
-            m.triangles[t][k] = remap[slot];
-        }
-    }
+    poolFor(s.outTris.size(), [&](size_t b, size_t e) {
+        for (size_t t = b; t < e; ++t)
+            for (int k = 0; k < 3; ++k) m.triangles[t][k] = remap[slotOf(t, k)];
+    }, 1 << 15);
     const size_t nvOut = used.size();
     m.positions.resize(nvOut);
-    for (size_t i = 0; i < nvOut; ++i) m.positions[i] = glm::vec3(s.outPos(used[i].first));
+    poolFor(nvOut, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) m.positions[i] = glm::vec3(s.outPos(used[i].first));
+    }, 1 << 15);
     // Vertex paint: from the mesh the vertex lies on (a seam point: along the edge it is on).
     const bool colors = a.hasColors() || b.hasColors();
     if (colors) {
@@ -1284,13 +1492,17 @@ bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::st
         if (info) info->blendMoved = bs.moved;
         trace()("blend");
     }
-    m.rebuildTopology();
-    m.recomputeAllNormals();
-    m.sanitizeAttributes();
+    if (options.finish) {
+        m.rebuildTopology();
+        m.recomputeAllNormals();
+        m.sanitizeAttributes();
+    }
     trace()("topology");
     out = std::move(m);
     return true;
 }
+
+} // namespace
 
 bool booleanVoxel(const Mesh& a, const Mesh& b, BooleanOp op, int resolution, Mesh& out, std::string& error, double blend) {
     if (a.triangleCount() == 0 || b.triangleCount() == 0) {

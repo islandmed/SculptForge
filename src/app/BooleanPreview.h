@@ -23,6 +23,7 @@ struct BooleanPreviewResult {
     double ms = 0.0;
     uint64_t signature = 0;
     std::vector<uint32_t> ids; // the Parts it stands for
+    uint64_t closedBase = 0;   // the base's key (BooleanPreview.cpp baseKey) when the exact run found it closed, else 0
 };
 
 struct BooleanPreviewState {
@@ -31,12 +32,15 @@ struct BooleanPreviewState {
     uint64_t started = 0; // signature of the inputs of the run under way (or last started)
     uint64_t edits = 0;   // bumps every frame an operand's mesh changes (a stroke, a gizmo drag)
     BooleanPreviewResult shown; // the last finished run
-    bool raw = false;     // draw the Parts as they are this frame (an edit under way, and runs are slow)
+    bool raw = false;     // draw the Parts as they are this frame (the base is being edited, and runs are slow)
+    uint32_t rawPart = 0; // a Part being edited (not the base) while runs are slow: drawn as it is over the last result
     double lastMs = 0.0;
     // A run with a blend can take many seconds on big Parts: an edit that makes it stale, or closing the app, stops it
     // (the blend checks this between its blocks) instead of waiting it out.
     std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
     bool blended = false; // the run under way has a blend
+    uint64_t closedBase = 0; // the base (its key) a run found closed: the next runs skip that check while it stays so
+    uint64_t finished = 0;   // runs finished (UI tests: how many followed a drag)
     ~BooleanPreviewState() {
         cancel->store(true);
         if (job.valid()) job.wait();

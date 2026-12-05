@@ -7,8 +7,8 @@
 // half sunk into the surface along a spiral (every fifth one adds, the rest subtract); --scene kitbash: a low box with
 // added cylinders and plates and cut slots and holes (hard surface; --base and --cutters size it).
 // Rows (median of --runs): gather (copying the Parts' shapes into operands, as the preview does every change), preview (the
-// preview's run: shapes only, no touching clean-up), move (the preview after one cutter moves), stroke (the preview after
-// a stroke-sized patch of the base moves), make (Make Boolean Mesh: full options), then the result: triangles, voxel or
+// preview's first run: shapes only, no touching clean-up), move (the preview after one cutter moves), stroke (the preview
+// after a stroke-sized patch of the base moves; these two know the base is closed, as the app does after its first run), make (Make Boolean Mesh: full options), then the result: triangles, voxel or
 // exact, watertight, slivers (triangles under 1 degree), and the process's peak RSS (run one size per process).
 #include "core/MeshBoolean.h"
 #include "core/PartBoolean.h"
@@ -204,6 +204,8 @@ int main(int argc, char** argv) {
     preview.cleanTouching = false;
     preview.voxelResolution = 128;
     const BooleanSceneOptions make;
+    BooleanSceneOptions again = preview; // (the app's next runs: it knows the base is closed from the first)
+    again.baseClosed = true;
 
     std::vector<double> gather, prev, move, stroke, full;
     Mesh result;
@@ -222,7 +224,7 @@ int main(int argc, char** argv) {
         c = lightCopy(ops);
         for (glm::vec3& p : c[1 + size_t(r) % (ops.size() - 1)].mesh.positions) p += glm::vec3(0.01f * float(r + 1), 0, 0);
         t = Clock::now();
-        ok &= combineOperands(std::move(c), preview, out, error);
+        ok &= combineOperands(std::move(c), again, out, error);
         move.push_back(msSince(t) + gather.back());
         // A stroke: the base's vertices within 0.1 of one of its vertices pushed out a little (from the centre).
         c = lightCopy(ops);
@@ -232,7 +234,7 @@ int main(int argc, char** argv) {
             if (d < 0.1f && glm::length(p) > 0.0f) p += glm::normalize(p) * (0.01f * (1.0f - d / 0.1f));
         }
         t = Clock::now();
-        ok &= combineOperands(std::move(c), preview, out, error);
+        ok &= combineOperands(std::move(c), again, out, error);
         stroke.push_back(msSince(t) + gather.back());
         // Make Boolean Mesh.
         std::vector<BooleanOperand> f = lightCopy(ops);

@@ -257,9 +257,11 @@ or keep only where they overlap.
 2. The shown Parts with a Boolean combine **in list order**. The first one is the base; each one below it is added to,
    subtracted from or intersected with what the ones above it made. Move a Part up or down to change the order.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
-   Sculpt or move a Part and the result follows: as you go on lighter meshes, when you release on heavy ones (the
-   Parts show as they are during the stroke). The text beside **Preview** says how long the last result took, or that
-   it can't be shown (point at it for why).
+   Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
+   so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while
+   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go;
+   sculpting the base of such a scene shows the Parts as they are until you let go. The text beside **Preview** says
+   how long the last result took, or that it can't be shown (point at it for why).
 4. Click **Make Boolean Mesh** (also in the command search, F3) to turn the result into a new Part called `Boolean`,
    below the last source, and make it active. The sources stay as they are, hidden: show one, change it and make the
    mesh again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the new Part away and shows the sources again.
