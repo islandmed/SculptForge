@@ -33,8 +33,6 @@ on:
     # environment's secrets (the owner adds them, and is the only required reviewer of each run). GitHub masks their values in
     # the log; scripts/ios-testflight.sh prints none of them, works in private files and a temporary keychain.
     environment: testflight
-    env:
-      SF_KEYCHAIN: ${{ runner.temp }}/sf-signing.keychain-db
     steps:
       - name: Secrets present?
         id: gate
@@ -61,5 +59,5 @@ on:
       - name: Remove the temporary keychain and profile
         if: always()
         run: |
-          security delete-keychain "$SF_KEYCHAIN" 2>/dev/null || true
+          security delete-keychain "$RUNNER_TEMP/sf-signing.keychain-db" 2>/dev/null || true
           rm -f "$HOME"/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision

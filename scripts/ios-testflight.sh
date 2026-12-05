@@ -40,7 +40,7 @@ bundle_id=app.sculptforge.ipad
 bad() { echo "check failed: $*" >&2; exit 4; }
 
 work=$(mktemp -d)
-keychain=${SF_KEYCHAIN:-$work/sf-signing.keychain-db}
+keychain=${RUNNER_TEMP:-$work}/sf-signing.keychain-db # (CI: the workflow's always() step deletes this path too)
 searchlist=$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')
 cleanup() {
   [ -f "$keychain" ] && security delete-keychain "$keychain" >/dev/null 2>&1 || true
