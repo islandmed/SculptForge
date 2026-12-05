@@ -1,0 +1,31 @@
+# A held F (the OS repeating the key: SDL's repeat flag) is one press. Only a real second press within the window fits the
+# outline tighter; repeats must not cycle normal -> tight -> normal, which would make the view jump while the key is held
+# (a tablet's express key mapped to F, or a finger resting on F during a drag).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+input_style classic
+mouse_move 0.5 0.5
+wait 0.5
+key_down f
+remember camera_distance held
+expect_value silhouette_empty_pct > 3
+key_repeat f 8
+expect_value camera_distance == $held
+expect_value silhouette_empty_pct > 3
+wait 0.5
+key_repeat f 8
+expect_value camera_distance == $held
+key_up f
+# A real second press: tighter, once; repeats of that press leave it.
+wait 0.3
+key_down f
+expect_value camera_distance < $held
+remember camera_distance tight
+key_repeat f 8
+expect_value camera_distance == $tight
+key_up f
+# A third real press goes back, as before.
+wait 0.3
+key f
+expect_value camera_distance == $held
+shot frame_key_repeat

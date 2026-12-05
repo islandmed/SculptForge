@@ -5,6 +5,8 @@
 // with the SculptForge orange kept for the one current tool or mode in each group.
 #pragma once
 
+#include "app/LookSchemes.h"
+
 #include <imgui.h>
 
 #include <string>
@@ -47,7 +49,7 @@ inline ImVec4 text = rgb(0xd8d8d8);
 inline ImVec4 textBright = rgb(0xf2f2f2); // labels of options that are on
 inline ImVec4 textOff = rgb(0xb6b6b6);   // labels of options that are off: 6.9:1 on toggleOff
 inline ImVec4 textDim = rgb(0x8d8d8d);    // secondary text and disabled labels
-inline ImVec4 textOnAccent = rgb(0xffffff);
+inline ImVec4 textOnAccent = rgb(0x101010); // the label on the accent fill and its hover: 7.5:1 on the orange (white was 2.5:1)
 inline ImVec4 textHover = rgb(0xffffff);   // hovered or open labels on a header (not on the accent)
 inline ImVec4 border = rgb(0x121212);    // 1 px between regions
 inline ImVec4 danger = rgb(0xe5604a);    // errors
@@ -86,6 +88,12 @@ inline const ImVec4& edge(Role r) { return roleEdge[int(r)]; }
 inline const ImVec4& ink(Role r) { return roleInk[int(r)]; }
 // `c`, moved towards `toward` only as far as it takes to reach `ratio` (WCAG contrast) on `bg`.
 ImVec4 readableOn(const ImVec4& c, const ImVec4& bg, const ImVec4& toward, float ratio);
+// WCAG contrast ratio of two colours, and the label colour (near-black or white) that reads best on both fills `a` and `b`
+// (a button and its hover). The accent's own label is textOnAccent, already picked that way per look.
+float contrastRatio(const ImVec4& a, const ImVec4& b);
+ImVec4 textOnFills(const ImVec4& a, const ImVec4& b);
+// The label colour that reads 4.5:1 on a fill that is not the accent (textOnAccent if it does).
+ImVec4 labelOnFill(const ImVec4& fill);
 const char* roleIcon(Role r); // Lucide: lightbulb, graduation cap, sparkles, triangle alert, octagon alert
 
 inline ImU32 u32(const ImVec4& c, float alpha = 1.0f) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
@@ -105,9 +113,13 @@ struct LookStyle {
     bool upperHeaders = false; // palette headers in capitals
     int outlines = 1;         // tiled looks' panel borders: 0 off, 1 subtle (the default), 2 on (LookSettings)
     float outlineOpacity = 1.0f; // Outline opacity (LookSettings), 0-1; the hover rings follow both
+    bool custom = false;      // Custom colours are on: Classic draws its colours from the tokens, not its fixed greys (classicGreys)
     bool monochrome = false;  // Forge Terminal's Monochrome colours: no hue anywhere in the viewport cues either (brush ring, tags)
 };
 inline LookStyle look;
+// Classic keeps a few hand-picked greys where the tokens would do something else; Custom colours turn them off, so
+// every colour of the look comes from the three chosen ones.
+inline bool classicGreys() { return look.id == 0 && !look.custom; }
 
 // Monochrome has no hue: a hard-coded orange in the chrome (an underline, an "on" fill, a highlight) becomes the accent,
 // white there, and keeps its alpha. Every other look returns it as it is.
@@ -135,6 +147,8 @@ void applyStyle();
 struct LookSettings {
     int look = 1;                        // looks::LookId: 0 Classic, 1 Forge Terminal (the default), Phosphor, Blueprint
     std::string scheme = "neutral";      // Forge Terminal's colour scheme (looks::schemes); Tokyo Night before 0.10.9
+    bool custom = false;                 // Custom colours: customColours below, in every look (Classic included)
+    looks::CustomColours customColours;
     bool matchOmarchy = false;           // Forge Terminal: the colours of the current Omarchy theme (Linux, read-only)
     bool amber = false;                  // Phosphor: amber instead of green
     bool effects = false;                // Phosphor: scanlines and glow on the chrome (never on the 3D view)

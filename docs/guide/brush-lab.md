@@ -49,6 +49,10 @@ With **Refine the selected brush** ticked, your next message changes the active 
 creating a new one: "sharper", "less buildup", "make the scales smaller". The model sees the current recipe and
 your conversation so far. **Clear chat** starts a new conversation.
 
+Brush Lab never replaces a brush of yours. When the reply to a refine comes back under the same name, it is saved
+as a copy called "NAME (refined)" and the original stays as it was (refining the copy again updates the copy). A new
+brush whose name is already taken gets a number: "NAME (2)".
+
 ### Tune a brush with sliders
 
 Open the **Recipe** section of Brush Lab to see every value of the active custom brush. The same editor
@@ -59,7 +63,7 @@ description.
 |---|---|---|
 | **Direction** | normal, inflate, view, stroke | Which way the surface moves: out of the surface, outward in every direction, toward the camera, or along the stroke. |
 | **Depth** | -1 to 1 | Adds material (positive) or carves it away (negative). |
-| **Plane** | none, clay, flatten, fill, scrape | Planar behaviour: flat-topped clay layers, levelling, raising only low spots, or cutting only high spots. |
+| **Plane** | none, clay, flatten, fill, scrape | Planar behaviour: flat-topped clay layers, levelling, raising only low spots, or cutting only high spots. Invert swaps scrape and fill. |
 | **Plane amount** | 0 to 1 | Strength of the plane behaviour. |
 | **Pinch** | -1 to 1 | Pulls the surface toward the stroke for crisp creases (negative spreads it apart). |
 | **Drag** | 0 to 1 | Smears the surface along the stroke, like a palette knife. |

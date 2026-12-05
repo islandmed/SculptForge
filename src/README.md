@@ -6,7 +6,7 @@ of the code can be built and tested without a window or a GPU.
 | Folder | What it is | Built as |
 |---|---|---|
 | [core](core/README.md) | The engine: mesh, brushes, undo, remeshing, projects, the command registry. No UI, no GPU | `sculptforge_core` |
-| [io](io/README.md) | File formats (OBJ, FBX, glTF, PLY, STL, USD) and the Blender and Maya exchange | compiled into `sculptforge_core` |
+| [io](io/README.md) | File formats (OBJ, FBX, glTF, PLY, STL, USD) and the Blender, Maya and 3ds Max exchange | compiled into `sculptforge_core` |
 | [ai](ai/README.md) | HTTPS client, AI services, ComfyUI, and helpers that start other programs | `sculptforge_ai` |
 | [link](link/README.md) | Local links: the AI live-mode pipe, phone link, Unreal and Maya | `sculptforge_phone` (phone link), `sculptforge_mcp` (live mode, Maya), `sculptforge_ai` (sockets, Unreal) |
 | [cli](cli/README.md) | `sculptforge-cli` and the MCP server | `sculptforge_mcp`, `sculptforge-cli` |

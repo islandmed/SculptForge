@@ -13,6 +13,7 @@ env SF_FOCUS_DETAIL 0
 wait_idle 120
 camera 0 0
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 wait_idle 30
 remember micro_step before
 remember micro_widen_deferrals deferred

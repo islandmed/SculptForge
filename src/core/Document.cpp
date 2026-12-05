@@ -3,11 +3,13 @@
 #include "core/Document.h"
 
 #include "core/Multires.h"
+#include "core/SelectionSets.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <new>
@@ -158,10 +160,18 @@ int Document::partIndex(uint32_t id) const {
 }
 
 bool Document::applyPartStep(PartStep& step) {
-    if (step.isTransform) {
+    if (step.isTransform || step.isArray) {
         const int i = partIndex(step.id);
         if (i < 0) return false;
-        std::swap(parts[size_t(i)].transform, step.transform);
+        if (step.isTransform) std::swap(parts[size_t(i)].transform, step.transform);
+        else std::swap(parts[size_t(i)].array, step.array);
+        modified = true;
+        return true;
+    }
+    if (step.isGlass) {
+        const int i = partIndex(step.id);
+        if (i < 0) return false;
+        std::swap(parts[size_t(i)].glass, step.glass);
         modified = true;
         return true;
     }
@@ -196,6 +206,15 @@ bool Document::applyPartStep(PartStep& step) {
     if (activePart > i) --activePart;
     modified = true;
     return true;
+}
+
+bool Document::awayRedoValid() const {
+    return awayRedo.step && awayRedo.step->stashed && partIndex(awayRedo.step->id) < 0 &&
+           awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
+}
+
+const std::string& Document::redoLabel() const {
+    return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
 }
 
 bool Document::extractPreviewCurrent() const {
@@ -311,6 +330,54 @@ AABB Document::partBounds(int i) const {
     return b;
 }
 
+// Every vertex that a shown triangle uses, in the scene (the Part's transform applied).
+template <class F> static void forShownVertices(const Mesh& m, const Part& part, F&& f) {
+    const bool moved = part.moved();
+    const glm::mat4& t = part.transform;
+    auto at = [&](const glm::vec3& p) { f(moved ? glm::vec3(t * glm::vec4(p, 1.0f)) : p); };
+    if (!m.hasHidden()) {
+        for (const glm::vec3& p : m.positions) at(p);
+        return;
+    }
+    std::vector<uint8_t> seen(m.positions.size(), 0);
+    for (size_t k = 0; k < m.triangles.size(); ++k) {
+        if (m.triangleHidden(uint32_t(k))) continue;
+        for (int c = 0; c < 3; ++c) {
+            const uint32_t v = m.triangles[k][c];
+            if (!seen[v]) seen[v] = 1, at(m.positions[v]);
+        }
+    }
+}
+
+void Document::shownSphere(int only, glm::vec3& centre, float& radius) const {
+    AABB box;
+    auto parts_ = [&](auto&& f) {
+        for (int i = 0; i < partCount(); ++i)
+            if (only < 0 ? parts[size_t(i)].visible : i == only) forShownVertices(partMesh(i), parts[size_t(i)], f);
+    };
+    parts_([&](const glm::vec3& p) { box.expand(p); });
+    centre = glm::vec3(0.0f);
+    radius = -1.0f;
+    if (!box.valid()) return;
+    // The box's middle is the centre of a ball that holds every point, but a lopsided shape (half a head) needs a smaller one
+    // off-centre: the centre steps toward the farthest point a few times (Badoiu-Clarkson, step 1/(k+1)); the radius is
+    // always the true farthest distance, so nothing is ever outside, and the best of the passes is kept.
+    centre = box.center();
+    radius = -1.0f;
+    glm::vec3 c = centre;
+    for (int k = 1; k <= 6; ++k) {
+        float r2 = 0.0f;
+        glm::vec3 far = c;
+        parts_([&](const glm::vec3& p) {
+            const glm::vec3 d = p - c;
+            const float d2 = glm::dot(d, d);
+            if (d2 > r2) r2 = d2, far = p;
+        });
+        if (radius < 0.0f || std::sqrt(r2) < radius) centre = c, radius = std::sqrt(r2);
+        c += (far - c) / float(k + 1);
+    }
+}
+
 std::string Document::buriedPartNote(uint32_t* otherId) const {
     if (!activePartInfo().visible) return {};
     const size_t mine = std::max<size_t>(mesh.triangleCount(), 1);
@@ -337,8 +404,18 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
 
 AABB Document::visibleBounds() const {
     AABB b;
-    for (int i = 0; i < partCount(); ++i)
-        if (parts[size_t(i)].visible && partMesh(i).vertexCount()) b.expand(partBounds(i));
+    for (int i = 0; i < partCount(); ++i) {
+        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount()) continue;
+        b.expand(partBounds(i));
+        // Its array's copies are shown too (core/PartArray.h).
+        if (const std::vector<glm::mat4> copies = partArrayCopies(*this, i); !copies.empty()) {
+            const AABB local = partMesh(i).bounds();
+            for (const glm::mat4& t : copies)
+                for (int c = 0; c < 8; ++c)
+                    b.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
+                                                     c & 4 ? local.max.z : local.min.z, 1.0f)));
+        }
+    }
     return b;
 }
 
@@ -372,7 +449,9 @@ int Document::linkedDuplicate(int i, const glm::vec3& offset) {
                            glm::translate(glm::mat4(1.0f), offset) * parts[size_t(i)].transform, i + 1);
     parts[size_t(at)].visible = parts[size_t(at - 1)].visible;
     parts[size_t(at)].shading = parts[size_t(at - 1)].shading;
+    parts[size_t(at)].glass = parts[size_t(at - 1)].glass;
     parts[size_t(at)].boolean = parts[size_t(at - 1)].boolean;
+    parts[size_t(at)].booleanBlend = parts[size_t(at - 1)].booleanBlend;
     parts[size_t(at)].ai = parts[size_t(at - 1)].ai;
     selectPart(at);
     // One step in the shared history: undo takes the copy away again (applyPartStep).
@@ -422,6 +501,35 @@ void Document::setPartTransform(int i, const glm::mat4& transform, const std::st
     r.part->isTransform = true;
     r.part->transform = parts[size_t(i)].transform;
     parts[size_t(i)].transform = transform;
+    partUndo(i).push(std::move(r));
+    modified = true;
+}
+
+void Document::setPartArray(int i, ArraySpec array, const std::string& label) {
+    if (i < 0 || i >= partCount()) return;
+    clampArraySpec(array);
+    if (array.rule == ArrayRule::None) array = ArraySpec(); // (no rule: nothing else of it is kept)
+    if (parts[size_t(i)].array == array) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isArray = true;
+    r.part->array = parts[size_t(i)].array;
+    parts[size_t(i)].array = array;
+    partUndo(i).push(std::move(r));
+    modified = true;
+}
+
+void Document::setPartGlass(int i, const PartGlass& glass, const std::string& label) {
+    if (i < 0 || i >= partCount() || parts[size_t(i)].glass == glass) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isGlass = true;
+    r.part->glass = parts[size_t(i)].glass;
+    parts[size_t(i)].glass = glass;
     partUndo(i).push(std::move(r));
     modified = true;
 }
@@ -497,7 +605,8 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, BVH tree) {
 
 void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH* tree) {
     if (!m.selectionSets) m.selectionSets = mesh.selectionSets; // the Part keeps its sets (restoring checks they fit)
-    if (m.localAxes == glm::mat3(1.0f)) m.localAxes = mesh.localAxes; // and its turn (a remesh keeps Local symmetry's axes)
+    if (m.frame.identity()) m.frame = mesh.frame; // and where it is (a remesh keeps Local symmetry's axes)
+    if (!m.frozen) m.frozen = mesh.frozen; // and its frozen levels (a remesh of the base is what they are for)
     if (m.multires && !subdivMatches(m)) m.multires.reset();
     if (mesh.multires && !m.multires) {
         // A tool rebuilt the mesh from the current level: the levels go, the undo step keeps them.
@@ -513,6 +622,8 @@ void Document::replaceMeshUndoable(Mesh m, std::string label, bool keepTree, BVH
     bvh = BVH();
     mesh = std::move(m);
     mesh.topologyDirty = true;
+    // The sets stored for the old topology go (the step's old mesh keeps them: undo brings them back).
+    if (const size_t stale = dropStaleSelectionSets(mesh)) addNotice(staleSelectionSetsNote(stale, true));
     try {
         if (tree && tree->nodeCount()) bvh = std::move(*tree);
         else bvh.build(mesh);

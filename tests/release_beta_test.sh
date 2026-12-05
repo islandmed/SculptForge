@@ -20,6 +20,12 @@ trap 'rm -rf "$S"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 quiet() { "$@" >"$S/out.log" 2>&1 || { cat "$S/out.log" >&2; fail "$*"; }; }
 
+# CI checks out with filter: blob:none, and the sandbox clone below (--shared) cannot fetch what is missing: the guide is built from
+# the last release's tag (build_site.py --docs-ref), whose pages a branch editing the guide changed. Read them here first, where the
+# promisor remote can fetch them (a branch that edits a guide page was red on "invalid object" for it).
+tag=$(git -C "$ROOT" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' HEAD 2>/dev/null) &&
+    git -C "$ROOT" archive "$tag" docs/guide >/dev/null 2>&1 || true
+
 # --- the sandbox -----------------------------------------------------------------------------------------------------
 git clone -q --shared --no-checkout "$ROOT" "$S/repo"
 cd "$S/repo"
@@ -279,6 +285,11 @@ holdfn 9.0.2 hold_main_lift
 [ -f "$HOLD" ] || fail "another version's promote lifted the 9.0.1 hold"
 holdfn 9.0.1 hold_main_lift
 [ ! -f "$HOLD" ] || fail "the 9.0.1 promote did not lift its hold"
+# a landing's CI-window hold (scripts/merge-queue.sh staging, retro 40) is taken over by a stage, not kept as a hand-set one
+printf 'who: merge-queue.sh staging abcd1234 (pid 1)\n' > "$HOLD"
+holdfn 9.0.3 hold_main_set
+grep -q '^who: release.sh --stage 9.0.3 ' "$HOLD" || fail "a stage did not take over a landing's hold-main: $(cat "$HOLD")"
+rm -f "$HOLD"
 git switch -q main && git merge -q --ff-only origin/main
 quiet scripts/release.sh 9.0.1 --only bump # promoting: main already carries it
 grep -q 'already carries 9.0.1' "$S/out.log" || fail "promote bump: $(cat "$S/out.log")"

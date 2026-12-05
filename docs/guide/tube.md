@@ -40,7 +40,7 @@ will be. Press **Draw Tube** again, <kbd>Esc</kbd>, any brush, or **Draw** / **M
 | **Snap to surfaces** | On by default: where the pen is over a surface, the tube lies on it, half sunk in, and off it the stroke carries on in the air from where it left the surface. Off: every point lies on the drawing plane |
 | **Shape** | The cross-section and taper (below) |
 | **Ends** | **Rounded** or **Flat** |
-| **Result** | **New Part**: each stroke is a Tube Part you can edit. **Merge**: the stroke goes into the active Part. **Curve**: each stroke is a Curve Part (below) |
+| **Result** | **New Part**: each stroke is a Tube Part you can edit. **Merge**: the stroke goes into the active Part. **Subtract**: the stroke is carved out of the active Part (below). **Curve**: each stroke is a Curve Part (below) |
 | **Line** | **Smooth**: a smooth curve through the points. **Straight**: straight spans with sharp corners, a polyline. Switch at any time; the points stay |
 
 **Symmetry** (<kbd>X</kbd>) draws the mirror copy across the X plane too, and keeps it as you edit the tube.
@@ -74,11 +74,16 @@ change on the tube as you drag it, and letting go is one undo step.
 
 ## Profiles and modifiers
 
-Beside **Circle**, **Square**, **Triangle** and **Ribbon**, three profiles build more than an outline:
+Beside **Circle**, **Square**, **Triangle** and **Ribbon**, four profiles build more than a plain outline:
 
 - **Rope**: three round strands wound round the curve (rope, cable, twine).
 - **Braid**: round strands twisted over and under each other (braided cord, plaits, hair); two to begin with.
 - **Sleeve**: a hollow tube with open ends (sleeves, pipes, bracelets, hoses).
+- **Star**: a star-shaped cross-section (fluted columns, spikes, trim). **Star points** sets how many, 3 to 12 (5 to begin
+  with); one point faces the way a square's flat side does, and the star turns with the curve like every profile.
+
+**Corner** (with Square) rounds the square's corners: 0 keeps them sharp, 1 makes the section a circle. Ribbon's
+**Thickness** sets how flat it is, down to a thin strap.
 
 For any profile but Circle, **Twist** turns the cross-section a set number of degrees from the start to the end, and
 **Spin** turns it steadily, so many degrees per tube radius of length (a screw thread). **Spread** sets a rope's
@@ -145,6 +150,26 @@ dot you drag over another Part lands on it too. **Delete Point** removes every s
 
 *Requested by Hameron and GABO.*
 
+### A curve from edges of the model
+
+A curve can come from the model itself: open **Tool > Geometry > Edges**, turn on **Edges mode**, double-click an
+edge to take its loop (or pick edges one by one), and press **Curve from Edges**. A Curve Part follows the selected
+edges, one point on each vertex, and becomes the active Part. An edge loop that goes all the way round stays a closed
+loop, smooth where it meets itself: the line round a wrist, a neck or an eye socket. Separate lines of edges, or
+lines that branch, make one curve each, all in one undo step (the model stays the active Part then; pick a curve in
+**Parts** to edit it). Double-click needs quads to follow a loop round; on a triangle mesh pick the edges one by one.
+
+The curve is as thick as half an edge is long. It then works as any curve: **Resample** for an even point count,
+**Fit Smooth** for fewer points, **Tube from curve** for a band, a seam or piping that sits exactly on the form.
+
+### Fit Smooth: fewer points, a smooth line
+
+**Fit Smooth** (Tool > Tube, with a Tube or Curve Part selected) keeps the fewest points whose smooth curve stays
+within half a radius of the line the curve has now, and makes the line **Smooth**. A polyline of many points, from
+edges or from clicks, becomes a flowing curve with a handful of points that is easy to move and reshape. Undo brings
+the points back. Unlike **Simplify**, which takes out a third of the points per press, Fit Smooth goes straight to
+as few as the shape needs.
+
 ## Edit the points
 
 A Tube Part's control points show as dots joined by a thin line. With Draw Tube on, the dots of every visible Tube
@@ -180,6 +205,20 @@ subdivision levels or a micro level can't take a merged tube; draw a new Part an
 > **Tip:** for clay-like strands, draw with Merge into a Part with dynamic topology on, then smooth and blend the
 > joins with the brushes.
 
+## Subtract: carve a groove
+
+**Result > Subtract** cuts instead of adding: each stroke is subtracted from the active Part with the same exact
+Boolean the [Parts](parts.md) list uses. A tube lying on the surface cuts a groove as deep as its radius (with Snap to
+surfaces on, Subtract puts the tube's axis on the surface, so the depth is the radius you see in the cursor); one that
+runs through the Part cuts a channel. The view shows the cut while you draw (on a Part of up to 100,000 triangles; a denser one shows the pen's
+trail and cuts when you let go), and one undo step takes it back. The faces the cut leaves get a face group of their
+own, so you can select, mask or smooth just the groove.
+
+The result is a plain mesh: the Part's mask, hidden faces and creases don't carry over, and a Part with subdivision
+levels, a micro level or sculpt layers, or more than 600,000 triangles, can't be carved (draw a new Part and use
+the Parts list's Subtract instead). The cut is exact, so the Part must be closed and the stroke must not cross itself; otherwise nothing changes and the status line says why (close the
+Part's holes first, or draw the tube as a new Part).
+
 ## From a script
 
 The `tube_*` commands do the same from the Console, scripts and AI assistants:
@@ -197,12 +236,16 @@ tube_new points="0,0,0 1,0.5,0 2,0,0.4" curve=true
 tube_resample count=24
 tube_from_curve radius=0.08 profile=rope twist=180 spread=0.6
 tube_bake uniform=true
+tube_new points="-1.6,1,0 1.6,1,0" radius=0.15 subtract=true
 tube_new points="0,0,0" radius=0.05 curve=true straight=true
 tube_add_point position="1,0,0"
 tube_add_point position="1,1,0" snap=true
 tube_set straight=false
 tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
+tube_fit tolerance=0.5
+edge_select op=loop edge=120
+curve_from_edges radius=0.02
 ```
 
 `profile` is `round`, `square`, `triangle`, `ribbon`, `rope`, `braid` or `sleeve` (with `twist`, `spin`, `spread`); `up="x,y,z"` sets which way the cross-section's first flat
@@ -212,4 +255,7 @@ Each point is `x,y,z` or `x,y,z,radius`. With `smooth=0.5` the points are treate
 simplified into control points, as a drawn stroke is (`spacing=` sets how far apart, in radii). `merge=true` puts the tube into the active Part.
 `straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_add_point` adds a point
 at the end (or after `index`; `snap=true` puts it on the nearest other Part); `tube_delete_point indices=` removes
-several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it).
+several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it). `tube_fit` keeps the
+fewest points whose smooth curve stays within `tolerance` radii of the line now (default 0.5). `curve_from_edges`
+makes a Curve Part from the active Part's selected edges (`edge_select` picks them; `straight=true` keeps the edges
+exactly, `radius` defaults to half their average length).

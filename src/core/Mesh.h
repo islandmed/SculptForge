@@ -20,6 +20,7 @@ namespace sf {
 
 struct PaintTexture;
 struct MultiresStack;
+struct FrozenLevels;
 struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
@@ -100,9 +101,11 @@ struct TubeShape {
     bool mirrorX = false;  // a mirror copy across x = 0 (symmetry X)
     float edge = 0.0f;     // target edge length; 0 = from the radius (16 sides around the average)
     // Rope, Braid (three strands) and Sleeve (a hollow tube, open ends) are built from the round sweep, not one outline.
-    enum class Profile : uint8_t { Round, Square, Triangle, Ribbon, Rope, Braid, Sleeve };
+    enum class Profile : uint8_t { Round, Square, Triangle, Ribbon, Rope, Braid, Sleeve, Star };
     Profile profile = Profile::Round; // the cross-section (its "radius" is half its width)
     float thickness = 0.25f;          // Ribbon: its thickness as a fraction of its width
+    float corner = 0.0f;              // Square: the corners' radius as a fraction of the half width (0 sharp, 1 round)
+    int starPoints = 5;               // Star: how many points (3..12)
     float roll = 0.0f;                // degrees the cross-section is turned about the curve (the Turn slider)
     glm::vec3 up{0.0f};               // the first ring's orientation (0: automatic)
     float taperStart = 0.0f, taperEnd = 0.0f; // fraction of the length narrowing to a point at each end
@@ -113,6 +116,19 @@ struct TubeShape {
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
+};
+
+// A Part's frame: `axes` (columns, orthonormal, right-handed; turned by whole-Part rotations), `origin` (where the Part's own
+// origin has gone: the point a whole-Part transform moves like any other) and `scale` (the uniform size the Part was given;
+// for a non-uniform scale the cube root of the volume change, so approximate there). local = axes^T (world - origin) / scale.
+// Identity for a Part nobody moved. Local symmetry reads the axes; its planes go through the Part's centre (symmetryPivot).
+struct PartFrame {
+    glm::mat3 axes{1.0f};
+    glm::vec3 origin{0.0f};
+    float scale = 1.0f;
+    bool identity() const { return axes == glm::mat3(1.0f) && origin == glm::vec3(0.0f) && scale == 1.0f; }
+    bool operator==(const PartFrame& o) const { return axes == o.axes && origin == o.origin && scale == o.scale; }
+    bool operator!=(const PartFrame& o) const { return !(*this == o); }
 };
 
 class Mesh {
@@ -240,6 +256,10 @@ public:
     // Subdivision levels (core/Multires.h): the stack this mesh is one level of, shared copy-on-write by
     // copies of the mesh. Null = a plain mesh. sanitizeAttributes() drops it if the topology no longer fits.
     std::shared_ptr<MultiresStack> multires;
+    // Frozen subdivision levels (core/Multires.h, Freeze Levels): the top level's surface, kept while the Part is its
+    // plain base so the base's topology can be edited; Unfreeze Levels puts the detail back. Belongs to the Part (tools
+    // that rebuild the mesh keep it). Null = not frozen.
+    std::shared_ptr<const FrozenLevels> frozen;
 
     // Micro-displacement level (core/Micro.h): above this mesh (the base, its highest subdivision level), a grid of
     // scalar displacements per triangle that the brushes and the renderer use instead of the mesh. Shared
@@ -260,10 +280,10 @@ public:
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
 
-    // The Part's own axes (columns, orthonormal; identity until the whole Part is turned): Local symmetry mirrors
-    // across the planes of these axes through the Part's centre (Symmetry::frame). Whole-Part rotations update it
-    // (TransformSession); undo steps swap it (UndoRecord::axes). In memory only: a project loads it as identity.
-    glm::mat3 localAxes{1.0f};
+    // Where the Part is, in its own terms: a frame that whole-Part transforms (the Gizmo, `transform`, unmasked) and Mirror
+    // keep up to date, so what follows the Part (Local symmetry's planes, a triplanar projection) follows it. Undo steps swap
+    // it (UndoRecord::frame); projects save it (the optional Part field "frame").
+    PartFrame frame;
 
     size_t vertexCount() const { return positions.size(); }
     size_t triangleCount() const { return triangles.size(); }
@@ -345,6 +365,9 @@ public:
     // renumbered, so possibly >= triangleCount()) since the last upload. A renderer can patch those instead of
     // a full upload; topologyDirty still means everything. Cleared by clearDirty().
     std::vector<uint32_t> changedTriangles;
+    // The Face group brush (core/FaceGroups.h faceGroupDab): triangles whose face group changed since the last upload.
+    // A renderer re-sends just those groups; facesDirty still means every per-triangle state. Cleared by clearDirty().
+    std::vector<uint32_t> groupChanged;
 
     void markDirty(uint32_t v) {
         dirtyBegin = std::min(dirtyBegin, v);

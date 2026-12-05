@@ -38,7 +38,7 @@ namespace {
 
 // Theme tokens (docs/ui-design.md section 10): the Classic look's values, or the current look's tokens.
 ImU32 lookColor(ImU32 classic, const ImVec4& token, float alpha = 1.0f) {
-    return theme::look.id == 0 ? classic : theme::u32(token, alpha);
+    return theme::classicGreys() ? classic : theme::u32(token, alpha);
 }
 ImU32 kAccent() { return lookColor(IM_COL32(240, 136, 46, 255), theme::accent); }
 ImU32 kTileBg() { return lookColor(IM_COL32(42, 42, 46, 255), theme::tile); }
@@ -421,6 +421,8 @@ std::string BrushItem::id() const {
         return "file:" + path;
     case Kind::Guides:
         return "qremesh_guides";
+    case Kind::FaceGroup:
+        return "facegroup";
     }
     return {};
 }
@@ -437,6 +439,8 @@ std::string brushActionId(const BrushItem& item) {
         return "brush.file." + item.path;
     case BrushItem::Kind::Guides:
         return "brush.qremesh_guides";
+    case BrushItem::Kind::FaceGroup:
+        return "brush.facegroup";
     }
     return {};
 }
@@ -517,6 +521,13 @@ std::vector<BrushItem> PickerUi::brushItems(App& app, bool libraryFiles) {
     paint.name = "Paint";
     paint.description = brushTypeDescription(kPaintBrush);
     items.push_back(std::move(paint));
+    BrushItem faceGroup;
+    faceGroup.kind = BrushItem::Kind::FaceGroup;
+    faceGroup.name = "Face Group";
+    faceGroup.description = "Face group brush: a stroke gives the triangles under the brush a face group (a new group each stroke, or "
+                            "the one you picked with Shift+click). Respects the mask, hidden parts and symmetry. Alt+drag takes the "
+                            "group you press on back to its neighbour.";
+    items.push_back(std::move(faceGroup));
     BrushItem guides;
     guides.kind = BrushItem::Kind::Guides;
     guides.name = "Quad Remesh Guides";
@@ -580,15 +591,17 @@ std::vector<BrushItem> PickerUi::brushItems(App& app, bool libraryFiles) {
 bool PickerUi::isActive(const App& app, const BrushItem& item) {
     switch (item.kind) {
     case BrushItem::Kind::Type:
-        return !app.paintMode_ && !app.guidesMode_ && app.doc_.activeBrush < 0 && int(app.brush_) == item.index;
+        return !app.paintMode_ && !app.guidesMode_ && !app.faceGroupMode_ && app.doc_.activeBrush < 0 && int(app.brush_) == item.index;
     case BrushItem::Kind::Paint:
-        return app.paintMode_ && !app.guidesMode_;
+        return app.paintMode_ && !app.guidesMode_ && !app.faceGroupMode_;
     case BrushItem::Kind::Recipe:
-        return !app.paintMode_ && !app.guidesMode_ && app.doc_.activeBrush == item.index;
+        return !app.paintMode_ && !app.guidesMode_ && !app.faceGroupMode_ && app.doc_.activeBrush == item.index;
     case BrushItem::Kind::File:
         return false;
     case BrushItem::Kind::Guides:
-        return app.guidesMode_;
+        return app.guidesMode_ && !app.guidesFold_;
+    case BrushItem::Kind::FaceGroup:
+        return app.faceGroupMode_;
     }
     return false;
 }
@@ -597,6 +610,7 @@ void PickerUi::select(App& app, const BrushItem& item) {
     const std::string guides = item.kind != BrushItem::Kind::Guides ? app.leaveGuides() : std::string();
     std::string left = app.leaveDrawModes(); // Draw Tube and Append > Insert end, the same brush again too
     if (!guides.empty()) left += left.empty() ? guides : " and " + guides;
+    if (item.kind != BrushItem::Kind::FaceGroup) app.leaveFaceGroup(); // (another brush: sculpting again says enough)
     app.edgesMode_ = false; // picking any brush leaves Edges mode (PanelEdges.cpp)
     switch (item.kind) {
     case BrushItem::Kind::Type:
@@ -623,6 +637,9 @@ void PickerUi::select(App& app, const BrushItem& item) {
     case BrushItem::Kind::Guides:
         app.setGuidesMode(true);
         break;
+    case BrushItem::Kind::FaceGroup:
+        app.setFaceGroupMode(true);
+        break;
     }
     if (!left.empty()) app.status_ = "Left " + left + ". " + app.status_;
 }
@@ -639,6 +656,7 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
                    : ImTextureID(0);
     case BrushItem::Kind::File:
     case BrushItem::Kind::Guides:
+    case BrushItem::Kind::FaceGroup:
         return ImTextureID(0);
     }
     return ImTextureID(0);
@@ -761,15 +779,17 @@ void drawBrushGrid(App& app, GridMode mode) {
             if (idx == i) badge[0] = char(std::toupper(static_cast<unsigned char>(c)));
         const std::string id = b.name + "##" + section + std::to_string(i);
         const ImTextureID tex = PickerUi::thumbnail(app, b);
-        const char* glyph = b.kind == BrushItem::Kind::Paint    ? ICON_LC_PAINTBRUSH
-                            : b.kind == BrushItem::Kind::Guides ? ICON_LC_SPLINE
-                                                                : ICON_LC_BRUSH;
+        const char* glyph = b.kind == BrushItem::Kind::Paint       ? ICON_LC_PAINTBRUSH
+                            : b.kind == BrushItem::Kind::Guides    ? ICON_LC_SPLINE
+                            : b.kind == BrushItem::Kind::FaceGroup ? ICON_LC_SHAPES
+                                                                   : ICON_LC_BRUSH;
         const bool picked = AssetTile(id.c_str(), tex, glyph, b.name, tile, PickerUi::isActive(app, b),
                                       badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
         std::string footer = b.kind == BrushItem::Kind::Recipe
                                  ? brushOriginText(app.doc_.brushes[size_t(b.index)])
                              : b.kind == BrushItem::Kind::File   ? "Library file - pick to load it"
                              : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
+                             : b.kind == BrushItem::Kind::FaceGroup ? "Tool > Face Groups"
                                                                  : "Built-in brush";
         if (b.kind == BrushItem::Kind::Recipe && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             BrushAlpha::prefetch(app.doc_.brushes[size_t(b.index)].alpha); // (a Creature Skin alpha, made by the click)
@@ -848,7 +868,8 @@ void drawBrushGrid(App& app, GridMode mode) {
     std::vector<Section> sections = {
         {"Built-in",
          [](const BrushItem& b) {
-             return b.kind == BrushItem::Kind::Type || b.kind == BrushItem::Kind::Paint || b.kind == BrushItem::Kind::Guides;
+             return b.kind == BrushItem::Kind::Type || b.kind == BrushItem::Kind::Paint || b.kind == BrushItem::Kind::Guides ||
+                    b.kind == BrushItem::Kind::FaceGroup;
          }},
         {"Custom", [](const BrushItem& b) { return b.kind == BrushItem::Kind::Recipe && b.pack.empty(); }},
     };
@@ -1008,7 +1029,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
     std::vector<ListSortKey> keys;
     std::vector<size_t> kept;
     for (size_t i = 0; i < entries.size(); ++i) {
-        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos) continue;
+        // (the plain round tip is also found by "no alpha", the way people look for it)
+        if (!f.empty() && lower(entries[i].name).find(f) == std::string::npos &&
+            !(entries[i].builtin == 0 && (lower(tr("No alpha")).find(f) != std::string::npos || lower("No alpha").find(f) != std::string::npos)))
+            continue;
         kept.push_back(i);
         // Round is "no alpha": it stays first in every order (the pack order puts it with the built-ins).
         const Entry& e = entries[i];
@@ -1053,13 +1077,14 @@ void drawAlphaGrid(App& app, GridMode mode) {
         default: tex = app.thumbs_.file(e.path); break;
         }
         const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) + e.path;
-        if (AssetTile(id.c_str(), tex, glyph, e.name, tile, on)) {
+        const bool plain = e.kind == Entry::Kind::Builtin && e.builtin == 0; // Round = no alpha
+        if (AssetTile(id.c_str(), tex, glyph, plain ? std::string(tr("No alpha")) : e.name, tile, on)) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
             else if (e.kind != Entry::Kind::Current)
                 app.runCommand("brush_set_alpha", {{"path", e.path}, {"invert", app.alphaInvert_}});
         }
         if (e.kind == Entry::Kind::Builtin && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) BrushAlpha::prefetch(e.name);
-        quickInfo(tex, glyph, e.name, e.help, e.path);
+        quickInfo(tex, glyph, plain ? std::string(tr("Round (no alpha)")) : e.name, e.help, e.path);
         ui::HelpText(e.name.c_str(), nullptr, e.help.c_str(), "Alpha");
         if (ImGui::BeginPopupContextItem(("##alphapoolmenu" + id).c_str())) { // the alpha pool (core/AlphaOptions.h)
             ImGui::TextDisabled("%s", e.name.c_str());
@@ -1327,8 +1352,10 @@ void drawPickers(App& app) {
     // Remember what was picked recently, from anywhere (picker, shelf, keys, scripts).
     {
         BrushItem active;
-        if (app.guidesMode_)
+        if (app.guidesMode_ && !app.guidesFold_)
             active.kind = BrushItem::Kind::Guides;
+        else if (app.faceGroupMode_)
+            active.kind = BrushItem::Kind::FaceGroup;
         else if (app.paintMode_)
             active.kind = BrushItem::Kind::Paint;
         else if (app.doc_.activeBrush >= 0 && app.doc_.activeBrush < int(app.doc_.brushes.size())) {
@@ -1791,7 +1818,7 @@ void App::drawColorWidget(float width, float fit) {
     ImGui::PopID();
     if (fieldIndent > 0.0f) ImGui::Unindent(fieldIndent);
     ImGui::EndGroup();
-    ui::HelpText("Colour", "C", "The vertex paint colour (C over the model picks one).", "Left shelf");
+    ui::HelpTextKey(*this, "Colour", "color.pick", "The vertex paint colour (C over the model picks one).", "Left shelf");
 
     // Two swatches main and secondary colour: clicking either swaps them ("Alternate"). Equal halves of
     // the column, main on the left, the same gap as between the square and the strip.

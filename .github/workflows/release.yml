@@ -350,7 +350,7 @@ jobs:
     environment: release # UPDATE_SIGNING_KEY lives only here (and in member-release): deployments from tags v* only
     permissions:
       contents: write
-      actions: read
+      actions: write # the Website workflow's dispatch below
     env:
       HAS_REPO_KEY: ${{ secrets.REPO_SIGNING_KEY != '' }}
     steps:
@@ -424,8 +424,11 @@ jobs:
         run: |
           python3 addons/blender/build_addon.py --check --out dist
           cp dist/sculptforge_bridge-*[0-9].zip dist/sculptforge_bridge.zip
-      - name: Maya shelf script (Python source and its README; nothing to build)
-        run: python3 -m zipfile -c dist/sculptforge_maya.zip integrations/maya/sculptforge_maya.py integrations/maya/README.md
+      - name: Maya shelf script (Python source and its README; nothing to build; under its own version, plus a version-less copy)
+        run: |
+          MV=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' integrations/maya/sculptforge_maya.py)
+          python3 -m zipfile -c "dist/sculptforge_maya-$MV.zip" integrations/maya/sculptforge_maya.py integrations/maya/README.md
+          cp "dist/sculptforge_maya-$MV.zip" dist/sculptforge_maya.zip
       - name: Software bill of materials (CycloneDX; covered by the checksums and their signature)
         run: python3 tools/release/sbom.py --version "${TAG#v}" --out "dist/SculptForge-${TAG#v}-sbom.cdx.json"
       # The apt and dnf repositories (sculptforge.app/apt and /rpm, docs/design/package-repos.md): signed metadata for
@@ -457,6 +460,13 @@ jobs:
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "SculptForge ${TAG#v}" --notes-file notes.md
           gh release upload "$TAG" dist/* --clobber
+      # The site's download links name this release's versioned files (pages.yml, tools/release/site_download_names.py),
+      # so they follow a release only when the site is deployed after it. A release made with the workflow token starts
+      # no `release` event, so dispatch the Website workflow now that every asset is up (integrations.yml does the same).
+      - name: Website (download links name this release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
 
   # The Python package (pip install sculptforge; packages.yml job wheels) from the same tested run: TestPyPI, a clean
   # install from there, then PyPI. Trusted Publishing (OIDC): no token is stored anywhere; pypi.org and test.pypi.org
@@ -578,7 +588,8 @@ jobs:
           V=${TAG#v}
           V=${V%%-*} # a beta's packages carry its version without the prerelease (the app shows it)
           python3 addons/blender/build_addon.py --check --version "$V" --out dist
-          python3 -m zipfile -c dist/sculptforge_maya.zip integrations/maya/sculptforge_maya.py integrations/maya/README.md
+          MV=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' integrations/maya/sculptforge_maya.py)
+          python3 -m zipfile -c "dist/sculptforge_maya-$MV.zip" integrations/maya/sculptforge_maya.py integrations/maya/README.md
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Sign the checksums (one-click update checks SHA256SUMS.txt.sig, src/core/SelfUpdate.h)

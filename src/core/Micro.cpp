@@ -12,6 +12,7 @@
 #include "core/BakeImage.h"
 #include "core/BVH.h"
 #include "core/Multires.h"
+#include "core/Noise.h"
 #include "core/ThreadPool.h"
 #include "core/TierConfig.h"
 
@@ -1628,29 +1629,6 @@ bool microExportDisplacement(const Mesh& m, const std::string& path, int size, b
 // Procedural detail
 // ---------------------------------------------------------------------------
 
-namespace {
-
-float hashFloat(int x, int y, int z, uint32_t seed) {
-    uint32_t h = uint32_t(x) * 0x8da6b343u ^ uint32_t(y) * 0xd8163841u ^ uint32_t(z) * 0xcb1ab31fu ^ seed * 0x9E3779B9u;
-    h ^= h >> 13;
-    h *= 0x85EBCA6Bu;
-    h ^= h >> 16;
-    return float(h & 0xFFFFFF) / float(0xFFFFFF) * 2.0f - 1.0f;
-}
-
-float valueNoise(const glm::vec3& p, uint32_t seed) {
-    const glm::vec3 f = glm::floor(p);
-    const glm::vec3 t = p - f;
-    const glm::vec3 u = t * t * (3.0f - 2.0f * t);
-    const int x = int(f.x), y = int(f.y), z = int(f.z);
-    auto h = [&](int dx, int dy, int dz) { return hashFloat(x + dx, y + dy, z + dz, seed); };
-    const float a = glm::mix(glm::mix(h(0, 0, 0), h(1, 0, 0), u.x), glm::mix(h(0, 1, 0), h(1, 1, 0), u.x), u.y);
-    const float b = glm::mix(glm::mix(h(0, 0, 1), h(1, 0, 1), u.x), glm::mix(h(0, 1, 1), h(1, 1, 1), u.x), u.y);
-    return glm::mix(a, b, u.z);
-}
-
-} // namespace
-
 void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed) {
     if (!m.micro) return;
     MicroMesh& mm = mutableMicro(m);
@@ -1674,8 +1652,8 @@ void microNoise(Mesh& m, float amplitude, float frequency, uint32_t seed) {
                     T.eval(i, j, s, nn);
                     const glm::vec3 p = s * frequency;
                     // three octaves, ridged a little so it reads as skin-like pores and wrinkles
-                    float v = valueNoise(p, seed) * 0.6f + valueNoise(p * 2.03f, seed + 1) * 0.28f +
-                              valueNoise(p * 4.11f, seed + 2) * 0.12f;
+                    float v = valueNoise3(p, seed) * 0.6f + valueNoise3(p * 2.03f, seed + 1) * 0.28f +
+                              valueNoise3(p * 4.11f, seed + 2) * 0.12f;
                     v = 1.0f - std::abs(v) * 2.0f;
                     float d = float(g[idx]) * mm.step + amplitude * v * (mk ? 1.0f - float(mk[idx]) / 255.0f : 1.0f);
                     const long q = std::clamp(std::lround(d / mm.step), -32767L, 32767L);

@@ -4,6 +4,9 @@
 
 #include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/EdgeSelect.h"
+#include "core/MeshBoolean.h"
+#include "core/Multires.h"
 #include "core/Parts.h"
 #include "core/PathStroke.h"
 #include "core/SurfaceQuery.h"
@@ -41,6 +44,28 @@ std::vector<TubePoint> distinctPoints(const std::vector<TubePoint>& in) {
     return out;
 }
 
+// A curve whose last point is its first (a loop, e.g. from a closed edge loop): its spline wraps round there, so the
+// join is as smooth as the rest. Needs three distinct points besides.
+bool closedPoints(const std::vector<TubePoint>& p) {
+    if (p.size() < 4) return false;
+    float rmax = 0.0f;
+    for (const TubePoint& q : p) rmax = std::max(rmax, q.radius);
+    return glm::distance(p.front().position, p.back().position) <= std::max(rmax, 1e-6f) * 1e-4f;
+}
+
+// Control point i of the spline through `p` (distinct points), with the phantom points past the ends: mirrored
+// neighbours, or for a closed curve the points on the other side of the join.
+TubePoint splinePoint(const std::vector<TubePoint>& p, bool closed, long i) {
+    const long n = long(p.size());
+    if (closed) {
+        if (i < 0) return p[size_t(n - 2)];
+        if (i >= n) return p[1];
+    }
+    if (i < 0) return {2.0f * p[0].position - p[1].position, p[0].radius};
+    if (i >= n) return {2.0f * p[size_t(n - 1)].position - p[size_t(n - 2)].position, p[size_t(n - 1)].radius};
+    return p[size_t(i)];
+}
+
 // Barry-Goldman evaluation of a centripetal Catmull-Rom span (p1 -> p2) at knot t in [t1, t2].
 template <class V> V lerpKnots(const V& a, const V& b, float ta, float tb, float t) {
     const float d = tb - ta;
@@ -65,18 +90,32 @@ using Profile = TubeShape::Profile;
 // of the way round by length, counter-clockwise. Every outline is symmetric across its u axis (v -> -v), so the X
 // mirror's sweep (roll negated) is the exact mirror image; corners fall on vertices when the sides are a multiple
 // of profileStep.
-float profilePerimeter(Profile p, float thickness) {
+struct ProfileParams {
+    float thickness = 0.25f; // Ribbon
+    float corner = 0.0f;     // Square: corner radius, a fraction of the half width
+    int points = 5;          // Star
+};
+constexpr float kStarInner = 0.45f; // a star's valleys, as a fraction of its tips' reach
+float starEdge(int n) { // one edge from a tip (1, 0) to the next valley
+    const float a = kPi / float(n);
+    return std::hypot(1.0f - kStarInner * std::cos(a), kStarInner * std::sin(a));
+}
+float profilePerimeter(Profile p, const ProfileParams& k) {
     switch (p) {
-    case Profile::Square: return 8.0f;
+    case Profile::Square: return 8.0f - 8.0f * k.corner + 2.0f * kPi * k.corner;
     case Profile::Triangle: return 6.0f;
-    case Profile::Ribbon: return 4.0f * (1.0f - thickness) + 2.0f * kPi * thickness;
+    case Profile::Ribbon: return 4.0f * (1.0f - k.thickness) + 2.0f * kPi * k.thickness;
+    case Profile::Star: return 2.0f * float(k.points) * starEdge(k.points);
     case Profile::Round: case Profile::Rope: case Profile::Braid: case Profile::Sleeve: break;
     }
     return 2.0f * kPi;
 }
-int profileStep(Profile p) { return p == Profile::Square ? 4 : p == Profile::Triangle ? 6 : 2; }
-glm::vec2 profilePoint(Profile p, float thickness, float s) {
+int profileStep(Profile p, const ProfileParams& k) {
+    return p == Profile::Square ? 4 : p == Profile::Triangle ? 6 : p == Profile::Star ? 2 * k.points : 2;
+}
+glm::vec2 profilePoint(Profile p, const ProfileParams& k, float s) {
     s -= std::floor(s);
+    const float thickness = k.thickness;
     const auto along = [](const glm::vec2* corners, size_t n, float d) { // a polygon with sides 2 long
         const float e = d / 2.0f;
         const size_t i = std::min(size_t(e), n - 1);
@@ -86,17 +125,40 @@ glm::vec2 profilePoint(Profile p, float thickness, float s) {
     static const float in = 1.0f / std::sqrt(3.0f); // centred on the centroid; a flat side faces n
     static const glm::vec2 triangle[] = {{in, -1}, {in, 1}, {-2.0f * in, 0}};
     switch (p) {
-    case Profile::Square: return along(square, 4, 8.0f * s);
+    case Profile::Square: {
+        if (k.corner <= 0.0f) return along(square, 4, 8.0f * s);
+        // Rounded: from the middle of the side facing n, a quarter at a time (side, corner arc, side), turned 90 degrees
+        // for each quarter; symmetric across u, so the vertices mirror.
+        const float r = k.corner, side = 1.0f - r, arc = 0.5f * kPi * r;
+        const float quarter = 2.0f * side + arc;
+        float d = s * 4.0f * quarter;
+        const int turns = std::min(int(d / quarter), 3);
+        d -= float(turns) * quarter;
+        glm::vec2 q;
+        if (d < side) q = {1.0f, d};
+        else if ((d -= side) < arc) q = {side + r * std::cos(d / r), side + r * std::sin(d / r)};
+        else q = {side - (d - arc), 1.0f};
+        for (int t = 0; t < turns; ++t) q = {-q.y, q.x};
+        return q;
+    }
     case Profile::Triangle: return along(triangle, 3, 6.0f * s);
     case Profile::Ribbon: { // a flat stadium: thin along u, wide along v
         const float h = thickness, l = 1.0f - h;
-        float d = s * profilePerimeter(p, h);
+        float d = s * profilePerimeter(p, k);
         const float arc = kPi * h;
         if (d < l) return {h, d};
         if ((d -= l) < arc) return {h * std::cos(d / h), l + h * std::sin(d / h)};
         if ((d -= arc) < 2.0f * l) return {-h, l - d};
         if ((d -= 2.0f * l) < arc) return {-h * std::cos(d / h), -l - h * std::sin(d / h)};
         return {h, -l + (d - arc)};
+    }
+    case Profile::Star: { // tips at radius 1 (one on +u), valleys between them; every edge the same length
+        const int n = k.points, e = std::min(int(s * float(2 * n)), 2 * n - 1);
+        const auto vertex = [&](int i) {
+            const float a = kPi * float(i) / float(n), r = i % 2 ? kStarInner : 1.0f;
+            return glm::vec2(r * std::cos(a), r * std::sin(a));
+        };
+        return glm::mix(vertex(e), vertex(e + 1), s * float(2 * n) - float(e));
     }
     case Profile::Round: case Profile::Rope: case Profile::Braid: case Profile::Sleeve: break;
     }
@@ -117,7 +179,7 @@ struct Builder {
     std::vector<uint32_t> groups;
     bool quads = true; // pair matching bands into quads (not for even-edge sweeps: triangles for dynamic topology)
     Profile profile = Profile::Round;
-    float thickness = 1.0f;
+    ProfileParams pp;
     // A sweep that would make more than `budget` triangles stops before it allocates them (`overflow`): a stretched
     // or thickened point on a rope or braid (strands times rings times sides) once asked for tens of millions.
     size_t budget = kTubeMaxTriangles, planned = 0;
@@ -142,7 +204,7 @@ struct Builder {
                 m.positions.push_back(r.center + r.radius * (std::cos(a) * r.n + std::sin(a) * r.b));
                 continue;
             }
-            const glm::vec2 q = profilePoint(profile, thickness, float(j) / float(r.sides));
+            const glm::vec2 q = profilePoint(profile, pp, float(j) / float(r.sides));
             m.positions.push_back(r.center + r.radius * (q.x * n + q.y * b));
         }
         return first;
@@ -183,14 +245,16 @@ struct Builder {
     void sweepLine(const std::vector<TubeSample>& line, const std::vector<float>& angle, Profile prof, bool uniform, float edge,
                    uint32_t groupOffset, bool flat, const vec3& shapeUp, float wall) {
         profile = prof;
-        const float perimeter = profilePerimeter(profile, thickness);
-        const int step = profileStep(profile);
+        const float perimeter = profilePerimeter(profile, pp);
+        const int step = profileStep(profile, pp);
         auto multiple = [&](int n) { return profile == Profile::Round ? n : (n + step - 1) / step * step; };
         float rmax = 0.0f;
         for (const TubeSample& s : line) rmax = std::max(rmax, s.radius);
         const int leastBody = profile == Profile::Ribbon ? 12 : 6;
         int fixedSides = std::clamp(int(std::lround(perimeter * rmax / edge)), leastBody, kMaxSides);
         fixedSides = profile == Profile::Round ? fixedSides + (fixedSides & 1) : multiple(fixedSides);
+        if (profile == Profile::Square && pp.corner > 0.0f) // (at least 4 segments round each corner, up to kMaxSides)
+            fixedSides = std::max(fixedSides, multiple(std::min(int(std::ceil(8.0f * perimeter / (kPi * pp.corner))), 96)));
         auto sidesFor = [&](float radius, int least) {
             if (radius <= 0.0f) return 1;
             return uniform ? multiple(std::clamp(int(std::lround(perimeter * radius / edge)), least, kMaxSides)) : fixedSides;
@@ -286,7 +350,9 @@ struct Builder {
         if (line.empty()) return;
         quads = !uniform;
         const bool flat = shape.flatCaps && line.size() > 1;
-        thickness = std::clamp(shape.thickness, 0.05f, 1.0f);
+        pp.thickness = std::clamp(shape.thickness, 0.05f, 1.0f);
+        pp.corner = std::clamp(shape.corner, 0.0f, 1.0f);
+        pp.points = std::clamp(shape.starPoints, 3, kTubeMaxStarPoints);
         float mean = 0.0f;
         for (const TubePoint& p : shape.points) mean += p.radius;
         mean /= float(shape.points.size());
@@ -460,13 +526,14 @@ const char* tubeProfileName(TubeShape::Profile p) {
     case Profile::Rope: return "rope";
     case Profile::Braid: return "braid";
     case Profile::Sleeve: return "sleeve";
+    case Profile::Star: return "star";
     case Profile::Round: break;
     }
     return "round";
 }
 
 bool parseTubeProfile(const std::string& name, TubeShape::Profile& out) {
-    for (Profile p : {Profile::Round, Profile::Square, Profile::Triangle, Profile::Ribbon, Profile::Rope, Profile::Braid, Profile::Sleeve})
+    for (Profile p : {Profile::Round, Profile::Square, Profile::Triangle, Profile::Ribbon, Profile::Rope, Profile::Braid, Profile::Sleeve, Profile::Star})
         if (name == tubeProfileName(p)) {
             out = p;
             return true;
@@ -483,6 +550,8 @@ std::string tubeValidate(const TubeShape& s) {
     }
     if (!(s.edge >= 0.0f) || !std::isfinite(s.edge)) return "edge length must be 0 (automatic) or more";
     if (!(s.thickness > 0.0f && s.thickness <= 1.0f)) return "thickness must be above 0 and at most 1";
+    if (!(s.corner >= 0.0f && s.corner <= 1.0f)) return "corner must be from 0 to 1";
+    if (s.starPoints < 3 || s.starPoints > kTubeMaxStarPoints) return "star points must be from 3 to " + std::to_string(kTubeMaxStarPoints);
     if (!std::isfinite(s.roll) || std::abs(s.roll) > 3600.0f) return "turn must be finite degrees";
     if (!finite(s.up)) return "up must be finite";
     if (!std::isfinite(s.twist) || std::abs(s.twist) > 36000.0f) return "twist must be finite degrees";
@@ -551,6 +620,16 @@ std::vector<TubePoint> tubeFromStroke(const std::vector<TubePoint>& samples, flo
     return out;
 }
 
+// The smooth curve through `p` (distinct points) on span i (from p[i] to p[i + 1]) at fraction f of its knot interval.
+static vec3 spanAt(const std::vector<TubePoint>& p, bool closed, size_t i, float f) {
+    const vec3 a = splinePoint(p, closed, long(i) - 1).position, b = p[i].position, c = p[i + 1].position,
+               d = splinePoint(p, closed, long(i) + 2).position;
+    const float t1 = std::max(std::sqrt(glm::distance(a, b)), 1e-6f);
+    const float t2 = t1 + std::max(std::sqrt(glm::distance(b, c)), 1e-6f);
+    const float t3 = t2 + std::max(std::sqrt(glm::distance(c, d)), 1e-6f);
+    return catmullRom(a, b, c, d, 0.0f, t1, t2, t3, t1 + (t2 - t1) * f);
+}
+
 std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t count, bool straight) {
     count = std::clamp<size_t>(count, 2, kTubeMaxPoints);
     TubeShape shape;
@@ -577,6 +656,53 @@ std::vector<TubePoint> tubeResample(const std::vector<TubePoint>& points, size_t
     out.front() = points.front(); // the ends stay exactly where they were
     out.back() = points.back();
     return out;
+}
+
+std::vector<TubePoint> tubeFit(const std::vector<TubePoint>& points, bool straight, float tolerance) {
+    const std::vector<TubePoint> p = distinctPoints(points);
+    const size_t n = p.size();
+    if (n < 3 || !(tolerance > 0.0f) || !std::isfinite(tolerance)) return p;
+    // The line to stay near: the points, and the middle of each span of the line now (straight or smooth).
+    std::vector<vec3> target(2 * n - 1);
+    {
+        const bool closed = closedPoints(p);
+        for (size_t i = 0; i < n; ++i) target[2 * i] = p[i].position;
+        for (size_t i = 0; i + 1 < n; ++i)
+            target[2 * i + 1] = straight ? 0.5f * (p[i].position + p[i + 1].position)
+                                         : spanAt(p, closed, i, 0.5f);
+    }
+    // Kept points (indices into p): the ends, and for a loop the point halfway round, so it stays a loop.
+    std::vector<size_t> keep{0, n - 1};
+    if (closedPoints(p)) keep.insert(keep.begin() + 1, n / 2);
+    constexpr int kSteps = 24; // samples per span of the fitted curve
+    for (;;) {
+        std::vector<TubePoint> k;
+        for (size_t i : keep) k.push_back(p[i]);
+        const bool closed = closedPoints(k);
+        // Per kept span: the target sample farthest from the fitted span (the fitted points lie on it exactly).
+        float worst = 0.0f;
+        size_t insertAt = 0, insertPoint = 0;
+        for (size_t j = 0; j + 1 < keep.size(); ++j) {
+            std::vector<vec3> fitted(kSteps + 1);
+            for (int s = 0; s <= kSteps; ++s) fitted[size_t(s)] = spanAt(k, closed, j, float(s) / float(kSteps));
+            for (size_t t = 2 * keep[j] + 1; t < 2 * keep[j + 1]; ++t) {
+                float d = std::numeric_limits<float>::infinity();
+                for (int s = 0; s < kSteps; ++s) {
+                    const vec3 a = fitted[size_t(s)], ab = fitted[size_t(s) + 1] - a;
+                    const float l2 = glm::dot(ab, ab);
+                    const float u = l2 > 0.0f ? std::clamp(glm::dot(target[t] - a, ab) / l2, 0.0f, 1.0f) : 0.0f;
+                    d = std::min(d, glm::distance(target[t], a + u * ab));
+                }
+                if (d > worst) {
+                    // A point between the kept ones: the target point itself, or the nearer end of its span.
+                    const size_t at = t % 2 == 0 ? t / 2 : (t / 2 == keep[j] ? t / 2 + 1 : t / 2);
+                    if (at > keep[j] && at < keep[j + 1]) worst = d, insertAt = j + 1, insertPoint = at;
+                }
+            }
+        }
+        if (worst <= tolerance || insertAt == 0) return k;
+        keep.insert(keep.begin() + long(insertAt), insertPoint);
+    }
 }
 
 std::vector<TubePoint> tubeSimplify(const std::vector<TubePoint>& points, float keep, float tolerance) {
@@ -627,13 +753,10 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
     for (size_t i = 1; i < p.size(); ++i) length += glm::distance(p[i - 1].position, p[i].position);
     if (length / edge > double(kMaxRings)) edge = float(length / double(kMaxRings));
 
-    // Dense samples along each span (centripetal knots; phantom ends mirror the neighbours).
+    // Dense samples along each span (centripetal knots; phantom ends mirror the neighbours, or wrap round a closed curve).
     const size_t n = p.size();
-    auto P = [&](long i) -> TubePoint {
-        if (i < 0) return {2.0f * p[0].position - p[1].position, p[0].radius};
-        if (i >= long(n)) return {2.0f * p[n - 1].position - p[n - 2].position, p[n - 1].radius};
-        return p[size_t(i)];
-    };
+    const bool closed = closedPoints(p);
+    auto P = [&](long i) { return splinePoint(p, closed, i); };
     std::vector<vec3> dp;
     std::vector<float> dr;
     for (size_t i = 0; i + 1 < n; ++i) {
@@ -664,6 +787,10 @@ std::vector<TubeSample> tubeCenterline(const TubeShape& shape, float edge) {
     for (size_t i = 0; i < dp.size(); ++i) {
         const vec3 d = dp[std::min(i + 1, dp.size() - 1)] - dp[i > 0 ? i - 1 : 0];
         dt[i] = glm::length(d) > 1e-12f ? glm::normalize(d) : (i > 0 ? dt[i - 1] : vec3(0, 0, 1));
+    }
+    if (closed && !shape.straight && dp.size() > 2) { // one tangent across the join
+        const vec3 d = dp[1] - dp[dp.size() - 2];
+        if (glm::length(d) > 1e-12f) dt.front() = dt.back() = glm::normalize(d);
     }
     // Rings: an edge length apart, closer where the curve turns. A polyline gets a ring on every corner (its tangent
     // halfway between the two spans: a mitre), whatever the spacing.
@@ -781,6 +908,110 @@ Mesh tubeMesh(const TubeShape& shape, size_t maxTriangles) {
     return m;
 }
 
+namespace {
+
+// One tube (no mirror copy) carved out of `target`.
+bool carveOne(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error) {
+    if (const std::string err = tubeValidate(shape); !err.empty()) {
+        error = "Tube: " + err;
+        return false;
+    }
+    if (shape.curve) {
+        error = "Tube: a curve is only a guide line; make it a tube (tube_from_curve) to subtract";
+        return false;
+    }
+    if (target.multires || target.micro || !target.layers.empty() || !target.forgespheres.empty()) {
+        error = "Tube: the active Part has subdivision levels, a micro level, sculpt layers or Forge Spheres; draw the tube as a new Part";
+        return false;
+    }
+    if (target.triangleCount() == 0) {
+        error = "Tube: the active Part has no faces to carve";
+        return false;
+    }
+    if (target.triangleCount() > kTubeSubtractMaxTriangles) {
+        const auto millions = [](size_t n) { char t[32]; std::snprintf(t, sizeof t, "%.2f", double(n) / 1e6); return std::string(t); };
+        error = "Tube Subtract can't cut here: this Part has " + millions(target.triangleCount()) + " million triangles, more than the " +
+                millions(kTubeSubtractMaxTriangles) + " million it carves without stalling the window. Draw the tube as a new Part and use the Parts list's Subtract, or reduce the Part first";
+        return false;
+    }
+    // The tube in the Part's own space (the Part may be moved, turned or scaled in the scene).
+    TubeShape local = shape;
+    if (placement != glm::mat4(1.0f)) {
+        const glm::mat4 inv = glm::inverse(placement);
+        const float scale = std::cbrt(std::abs(glm::determinant(glm::mat3(inv))));
+        for (TubePoint& p : local.points) {
+            p.position = glm::vec3(inv * glm::vec4(p.position, 1.0f));
+            p.radius *= scale;
+        }
+        local.up = glm::vec3(inv * glm::vec4(local.up, 0.0f));
+        if (glm::length(local.up) > 0.0f) local.up = glm::normalize(local.up);
+    }
+    const float own = averageEdge(target), r = averageRadius(local);
+    const float edge = local.edge > 0.0f ? local.edge
+                                         : std::clamp(own > 0.0f ? own : tubeEdgeLength(local), 2.0f * kPi * r / 48.0f,
+                                                      2.0f * kPi * r / 8.0f);
+    Mesh tube = tubeSweep(local, true, edge);
+    if (tube.triangleCount() == 0) {
+        error = "Tube: nothing to sweep";
+        return false;
+    }
+    Mesh a;
+    a.positions = target.positions;
+    a.triangles = target.triangles;
+    a.facegroups = target.facegroups;
+    a.colors = target.colors;
+    a.uvs = target.uvs;
+    uint32_t top = 0;
+    for (uint32_t g : a.facegroups) top = std::max(top, g);
+    tube.facegroups.assign(tube.triangleCount(), a.facegroups.empty() ? 1u : top + 1); // what the cut leaves: its own group
+    if (a.facegroups.empty()) a.facegroups.assign(a.triangleCount(), 0u);
+    // Exact only: the voxel fallback would remesh the whole Part (flat facets, every triangle lost) from one stroke.
+    BooleanOptions options;
+    options.voxelFallback = false;
+    std::string why;
+    if (!booleanExact(a, tube, BooleanOp::Subtract, out, why, options)) {
+        if (why.find("isn't closed") != std::string::npos)
+            why = "this Part isn't closed (it has open borders or edges shared by more than two faces)";
+        else if (why.find("runs through itself") != std::string::npos)
+            why = "the tube crosses itself, or the Part does, where they meet";
+        else if (why.rfind("Boolean: ", 0) == 0)
+            why.erase(0, 9);
+        error = "Tube Subtract can't cut here: " + why + ". It needs a closed Part and a stroke that doesn't cross itself (close the Part's holes first, or draw the tube as a new Part)";
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool tubeCarveMesh(const Mesh& target, const glm::mat4& placement, const TubeShape& shape, Mesh& out, std::string& error) {
+    if (!shape.mirrorX) return carveOne(target, placement, shape, out, error);
+    // Symmetry X: the two copies cross at x = 0 (one mesh of them would run through itself), so each is carved in turn.
+    TubeShape first = shape;
+    first.mirrorX = false;
+    float xmax = 0.0f, rmax = 0.0f; // (a tube on the plane has no mirror copy, as in tubeSweep)
+    for (const TubePoint& p : first.points) {
+        xmax = std::max(xmax, std::abs(p.position.x));
+        rmax = std::max(rmax, p.radius);
+    }
+    if (!(xmax > 1e-4f * rmax)) return carveOne(target, placement, first, out, error);
+    Mesh half;
+    return carveOne(target, placement, first, half, error) && carveOne(half, placement, tubeMirrored(first), out, error);
+}
+
+CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited) {
+    Mesh out;
+    std::string error;
+    const bool wasTube = !doc.mesh.tube.empty();
+    if (!tubeCarveMesh(doc.mesh, doc.activePartInfo().transform, shape, out, error)) return {false, error};
+    const size_t triangles = out.triangleCount();
+    out.topologyDirty = true;
+    doc.replaceMeshUndoable(std::move(out), "Tube Subtract");
+    if (edited) *edited = doc.activePart;
+    return {true, "Tube subtracted from \"" + doc.activePartInfo().name + "\": " + std::to_string(triangles) + " triangles" +
+                      (wasTube ? " (that Part's own tube is baked now)" : "")};
+}
+
 CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const std::string& name, int* edited, bool select) {
     if (const std::string err = tubeValidate(shape); !err.empty()) return {false, "Tube: " + err};
     if (merge && shape.curve) return {false, "Tube: a curve is only a guide line; make it a tube (tube_from_curve) to merge"};
@@ -823,6 +1054,66 @@ CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const s
     if (edited) *edited = at;
     return {true, std::string("Added ") + (shape.curve ? "Curve" : "Tube") + " Part \"" + partName + "\": " + std::to_string(shape.points.size()) + " points, " +
                       std::to_string(faces) + " faces"};
+}
+
+CommandResult curveFromEdges(Document& doc, float radius, bool straight, const std::string& name) {
+    const Mesh& m = doc.mesh;
+    if (m.triangleCount() == 0) return {false, "Curve from edges: the active Part has no faces"};
+    if (subdivCurrentLevel(m) > 0)
+        return {false, "Curve from edges: edges are selected on the base level (Level 1): step down with Lower Level first"};
+    if (!std::isfinite(radius)) return {false, "Curve from edges: radius must be a number"};
+    EdgeSelection& sel = doc.edgeSelection;
+    const EdgeTopology& topo = sel.sync(m);
+    if (sel.count == 0) return {false, "Curve from edges: no edges selected (Tool > Geometry > Edges, or edge_select)"};
+    const std::vector<EdgeChain> chains = edgeChains(topo, sel.selected);
+    if (chains.size() > kCurveFromEdgesMax)
+        return {false, "Curve from edges: the selection is " + std::to_string(chains.size()) + " separate lines; at most " +
+                           std::to_string(kCurveFromEdgesMax) + " (select whole loops, not scattered edges)"};
+    const Part& me = doc.activePartInfo();
+    auto placed = [&](uint32_t v) { return me.moved() ? vec3(me.transform * glm::vec4(m.positions[v], 1.0f)) : m.positions[v]; };
+    if (!(radius > 0.0f)) { // half the selected edges' average length: a tube from it is about as thick as an edge is long
+        double sum = 0.0;
+        size_t edges = 0;
+        for (const EdgeChain& c : chains)
+            for (size_t i = 0; i + 1 < c.vertices.size() + c.closed; ++i, ++edges)
+                sum += glm::distance(placed(c.vertices[i]), placed(c.vertices[(i + 1) % c.vertices.size()]));
+        radius = edges ? float(0.5 * sum / double(edges)) : 0.0f;
+        if (!(radius > 0.0f)) return {false, "Curve from edges: the selected edges have no length"};
+    }
+    std::vector<TubeShape> shapes;
+    size_t resampled = 0;
+    for (const EdgeChain& c : chains) {
+        TubeShape s;
+        s.curve = true;
+        s.straight = straight;
+        for (uint32_t v : c.vertices) s.points.push_back({placed(v), radius});
+        if (c.closed) s.points.push_back(s.points.front());
+        if (s.points.size() > kTubeMaxPoints) {
+            s.points = tubeResample(s.points, kTubeMaxPoints, straight);
+            ++resampled;
+        }
+        if (!tubeValidate(s).empty() || s.points.size() < 2) continue; // (degenerate: edges of no length)
+        shapes.push_back(std::move(s));
+    }
+    if (shapes.empty()) return {false, "Curve from edges: the selected edges have no length"};
+    // One line: the curve is made active (its step in its own history, as a drawn curve's: undo removes it and goes
+    // back). Several: they stay in this Part's history, one undo (and redo) step together, and this Part stays active.
+    UndoBatchScope batch;
+    std::string first;
+    const bool select = shapes.size() == 1;
+    // Longest last: each new Part goes right after the active one, so the longest ends up first.
+    for (size_t i = shapes.size(); i-- > 0;) {
+        int at = -1;
+        const CommandResult r = tubeAdd(doc, shapes[i], false, name.empty() ? "Curve" : name, &at, select);
+        if (!r.ok) return r;
+        if (i == 0) first = doc.parts[size_t(at)].name;
+    }
+    const TubeShape& s = shapes.front();
+    const bool loop = s.points.size() > 3 && s.points.front().position == s.points.back().position;
+    std::string out = shapes.size() == 1 ? "Curve from edges: \"" + first + "\", " + std::to_string(s.points.size()) + " points" + (loop ? " (a loop)" : "")
+                                         : "Curve from edges: " + std::to_string(shapes.size()) + " Curve Parts, the longest \"" + first + "\" (" + std::to_string(s.points.size()) + " points)";
+    if (resampled) out += "; " + std::to_string(resampled) + " resampled to " + std::to_string(kTubeMaxPoints) + " points";
+    return {true, out};
 }
 
 CommandResult tubeRepeat(Document& doc, int source, float spacing, float turn, float scale, int* made) {
@@ -1050,6 +1341,8 @@ Json tubeToJson(const TubeShape& s) {
     if (s.edge > 0.0f) out.set("edge", double(s.edge));
     if (s.profile != Profile::Round) out.set("profile", std::string(tubeProfileName(s.profile)));
     if (s.profile == Profile::Ribbon) out.set("thickness", double(s.thickness));
+    if (s.profile == Profile::Square && s.corner > 0.0f) out.set("corner", double(s.corner));
+    if (s.profile == Profile::Star && s.starPoints != 5) out.set("star_points", double(s.starPoints));
     if (s.roll != 0.0f) out.set("roll", double(s.roll));
     if (s.twist != 0.0f) out.set("twist", double(s.twist));
     if (s.spin != 0.0f) out.set("spin", double(s.spin));
@@ -1079,6 +1372,8 @@ TubeShape tubeFromJson(const Json& json) {
     s.edge = float(json["edge"].asNumber(0.0));
     if (json["profile"].isString() && !parseTubeProfile(json["profile"].asString(), s.profile)) return {};
     s.thickness = float(json["thickness"].asNumber(0.25));
+    s.corner = float(json["corner"].asNumber(0.0));
+    s.starPoints = int(json["star_points"].asNumber(5.0));
     s.roll = float(json["roll"].asNumber(0.0));
     s.twist = float(json["twist"].asNumber(0.0));
     s.spin = float(json["spin"].asNumber(0.0));
@@ -1136,8 +1431,10 @@ bool validPoint(const TubeShape& s, int i) { return i >= 0 && size_t(i) < s.poin
 std::string applyOptions(TubeShape& s, const Args& a) {
     if (a.contains("caps")) s.flatCaps = argString(a, "caps") == "flat";
     if (a.contains("profile") && !parseTubeProfile(argString(a, "profile"), s.profile))
-        return "profile must be round, square, triangle, ribbon, rope, braid or sleeve";
+        return "profile must be round, square, triangle, ribbon, rope, braid, sleeve or star";
     if (a.contains("thickness")) s.thickness = float(argNumber(a, "thickness", 0.25));
+    if (a.contains("corner")) s.corner = float(argNumber(a, "corner", 0.0));
+    if (a.contains("star_points")) s.starPoints = int(std::lround(argNumber(a, "star_points", 5.0)));
     if (a.contains("turn")) s.roll = float(argNumber(a, "turn", 0.0));
     if (a.contains("twist")) s.twist = float(argNumber(a, "twist", 0.0));
     if (a.contains("spin")) s.spin = float(argNumber(a, "spin", 0.0));
@@ -1185,9 +1482,11 @@ void registerTubeCommands(CommandRegistry& reg) {
     const ParamSpec edgeParam{"edge", T::Number, "Target edge length (0 = automatic, from the radius).", false};
     const std::vector<ParamSpec> shapeParams{
         {"profile", T::String,
-         "Cross-section: \"round\" (default), \"square\", \"triangle\", \"ribbon\", \"rope\" or \"braid\" (three strands round the curve), or \"sleeve\" (hollow, open ends).",
+         "Cross-section: \"round\" (default), \"square\", \"triangle\", \"ribbon\", \"rope\" or \"braid\" (three strands round the curve), \"sleeve\" (hollow, open ends) or \"star\" (a star-shaped section).",
          false},
         {"thickness", T::Number, "Ribbon: its thickness as a fraction of its width (0.05 to 1, default 0.25).", false},
+        {"corner", T::Number, "Square: how round the corners are, as a fraction of the half width (0 sharp, the default; 1 a circle).", false},
+        {"star_points", T::Number, "Star: how many points (3 to 12, default 5).", false},
         {"turn", T::Number, "Degrees the cross-section is turned about the curve (default 0).", false},
         {"twist", T::Number, "Degrees the cross-section turns from the start to the end of the tube (default 0).", false},
         {"spin", T::Number, "Degrees the cross-section turns per average radius of length (default 0).", false},
@@ -1206,7 +1505,7 @@ void registerTubeCommands(CommandRegistry& reg) {
              "Tube: sweep a clay tube along a smooth curve through 3D points (like drawing with a 3D pen). By default "
              "a new Tube Part whose points stay editable (tube_set_point, tube_insert_point, tube_delete_point) "
              "until tube_bake; with merge=true it goes into the active Part with even edge lengths (good for dynamic "
-             "topology). One undo step either way.",
+             "topology), or with subtract=true it is carved out of the active Part. One undo step either way.",
              withShape({{"points", T::String, "Points \"x,y,z[,radius] x,y,z[,radius] ...\" (spaces, ';' or '|' between them).", true},
               {"radius", T::Number, "Radius for points given without one (default 0.05).", false},
               {"smooth", T::Number,
@@ -1216,6 +1515,10 @@ void registerTubeCommands(CommandRegistry& reg) {
               {"spacing", T::Number, "With smooth: how far apart the control points are, in radii (0.5 to 8, default 1.25).", false},
               capsParam, symParam, edgeParam,
               {"merge", T::Bool, "Merge into the active Part instead of adding a Tube Part (default false).", false},
+              {"subtract", T::Bool,
+               "Carve the tube out of the active Part (a boolean subtract: a groove as deep as the tube's radius where it "
+               "lies over the surface, a channel where it runs through); one undo step (default false).",
+               false},
               {"curve", T::Bool,
                "true: add a Curve Part, only the guide line (a thin wire) to place, edit and tube_resample; tube_from_curve "
                "then makes the tube (default false).",
@@ -1236,6 +1539,7 @@ void registerTubeCommands(CommandRegistry& reg) {
                  }
                  if (const std::string e = applyOptions(s, a); !e.empty()) return {false, "Tube: " + e};
                  s.curve = argBool(a, "curve", false);
+                 if (argBool(a, "subtract", false)) return tubeSubtract(doc, s);
                  return tubeAdd(doc, s, argBool(a, "merge", false), argString(a, "name", s.curve ? "Curve" : "Tube"));
              }});
     reg.add({"tube_list", "List the active Tube Part's control points (index, position, radius) and options.", {},
@@ -1248,6 +1552,8 @@ void registerTubeCommands(CommandRegistry& reg) {
                                    (s.profile == Profile::Round ? std::string()
                                                                 : std::string(tubeProfileName(s.profile)) + " profile" +
                                                                       (s.profile == Profile::Ribbon ? " (thickness " + num(s.thickness) + ")" : "") +
+                                                                      (s.profile == Profile::Square && s.corner > 0.0f ? " (corner " + num(s.corner) + ")" : "") +
+                                                                      (s.profile == Profile::Star ? " (" + std::to_string(s.starPoints) + " points)" : "") +
                                                                       (s.roll != 0.0f ? ", turned " + num(s.roll) + " degrees" : "") + ", ") +
                                    (s.flatCaps ? "flat" : "round") + " caps" + (s.mirrorX ? ", mirrored in X" : "") +
                                    (s.taperStart > 0.0f ? ", taper start " + num(s.taperStart) : "") +
@@ -1394,6 +1700,34 @@ void registerTubeCommands(CommandRegistry& reg) {
                  CommandResult r = tubeEdit(doc, std::move(s), "Resample curve");
                  if (r.ok) r.message = "Resampled: " + std::to_string(before) + " -> " + std::to_string(doc.mesh.tube.points.size()) + " points";
                  return r;
+             }});
+    reg.add({"tube_fit",
+             "Fit a smooth curve to the active Tube or Curve Part: the fewest of its points whose smooth curve stays within "
+             "`tolerance` of its line now (a polyline from edges or clicks becomes a smooth curve that is easy to edit; "
+             "the ends stay). One undo step.",
+             {{"tolerance", T::Number, "How far the curve may move, in radii of its points (default 0.5).", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 TubeShape s = doc.mesh.tube;
+                 if (s.empty()) return {false, kNotTube};
+                 const double tol = argNumber(a, "tolerance", 0.5);
+                 if (!(tol > 0.0) || !std::isfinite(tol)) return {false, "tolerance must be above 0"};
+                 const size_t before = s.points.size();
+                 s.points = tubeFit(s.points, s.straight, float(tol) * averageRadius(s));
+                 if (s.points.size() == before && !s.straight) return {false, "Tube: already as few points as fit (" + std::to_string(before) + ")"};
+                 s.straight = false;
+                 CommandResult r = tubeEdit(doc, std::move(s), "Fit curve");
+                 if (r.ok) r.message = "Fit: " + std::to_string(before) + " -> " + std::to_string(doc.mesh.tube.points.size()) + " points, a smooth curve";
+                 return r;
+             }});
+    reg.add({"curve_from_edges",
+             "Curve from edges: a Curve Part along the selected edges of the active Part's base level (edge_select picks "
+             "them, e.g. op=loop): its points are the edges' vertices, a closed loop stays closed. Separate lines of edges "
+             "make one Curve Part each (one undo step; a single curve is made active). Resample, Fit and Tube from curve work on it. One undo step.",
+             {{"radius", T::Number, "The curve's radius, the tube's thickness for Tube from curve (default: half the edges' average length).", false},
+              {"straight", T::Bool, "true: straight spans between the vertices (the edges exactly); default false: a smooth curve through them.", false},
+              {"name", T::String, "Part name (default \"Curve\").", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 return curveFromEdges(doc, float(argNumber(a, "radius", 0.0)), argBool(a, "straight", false), argString(a, "name", "Curve"));
              }});
     reg.add({"tube_from_curve",
              "Tube from curve: make the active Curve Part a tube (the Tube tool's sweep, with the options below). Without "

@@ -68,6 +68,64 @@ MeshReport checkMesh(const Mesh& mesh);
 // Returns false (and leaves `out` alone) when there was nothing to fix.
 bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed);
 
+// The Holes fix on its own, for the Holes row, Fill Holes' siblings and "Fill Holes First" before a remesh. An imported
+// mesh's open boundaries are mostly not clean holes, so before capping it sews what only looks like one: doubled points on
+// the open edges are merged (a seam that came unwelded) and a point lying on the open edge of a neighbour (a T-junction
+// crack) splits that neighbour's triangle there. Then every simple loop is capped (loops pinched together at a point are
+// cut apart first); a cap that would land on other triangles or run against their winding is dropped (the edge of a loose
+// sheet or fin), and a piece the caps closed that turns out wound inside out is turned outward (it could not be told
+// while it was open). Returns false (`out` untouched) when nothing changed.
+struct HoleFixStats {
+    size_t found = 0;    // holes before (as checkMesh counts them)
+    size_t closed = 0;   // loops capped
+    size_t split = 0;    // non-manifold edges loosened first (HoleFixOptions::splitNonManifold)
+    size_t rejoined = 0; // points of loosened fins that no cap could close, joined back onto their edge (no open rim left on the surface)
+    size_t rewound = 0;  // triangles turned to match their neighbours after that
+    size_t sewn = 0;     // T-junction cracks sewn
+    size_t welded = 0;   // doubled points merged
+    size_t turned = 0;   // triangles turned outward (pieces the caps closed that were inside out)
+    size_t stray = 0;    // loose single triangles removed (HoleFixOptions::dropStray)
+    size_t loose = 0;    // loops left open: a cap would lie on other triangles (a loose sheet, a fin, a doubled surface)
+    size_t other = 0;    // holes left whose rim is not a closed loop (it runs along non-manifold edges)
+    size_t left = 0;     // holes after
+    size_t nonManifoldLeft = 0; // non-manifold edges after (what the status can still point at)
+};
+struct HoleFixOptions {
+    bool refine = true;   // the caps are split and curved to the surface around them (false: plain triangulation)
+    bool newGroup = true; // the caps get a face group of their own
+    bool dropStray = false; // delete loose single triangles (all three edges open: a cap could only repeat them) first
+    bool splitNonManifold = false; // (Find Problems > Holes > Fix: true) loosen the extra triangles of non-manifold edges first (a hole along one can't be capped otherwise)
+};
+bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOptions& options = {});
+// "Closed 20 holes (sewed 3 cracks); 2 couldn't be closed: ..." ("" when there were none).
+std::string holeFixSummary(const HoleFixStats& stats);
+// Does the mesh have an open edge (one triangle on it)? For the remesh notes and "Fill Holes First".
+bool hasOpenBoundary(const Mesh& mesh);
+
+// Budgets (see orientWinding): meshes over kOrientFullPassLimit triangles, containment work kOrientNestWork.
+inline constexpr size_t kOrientFullPassLimit = 8000000;
+inline constexpr size_t kOrientNestWork = 80000000;
+// How many triangles Find Problems > Flipped triangles > Fix would turn (the Flipped count of checkMesh, alone, with the
+// containment step bounded as below: closed pieces wound inward in a huge scene may not be counted).
+size_t countFlipped(const Mesh& mesh);
+// "N flipped triangles show as pits, not holes: Find Problems > Flipped triangles > Fix turns the ones it can" ("" for 0): what Fill
+// Holes and Find Problems add when the pits someone sees are triangles wound the wrong way (Fill Holes can't close those).
+std::string flippedHint(size_t flipped);
+
+// Import (OBJ, glTF, ...): the Flipped fix as a one-way change of `mesh` itself. Each piece is wound one way and a
+// closed piece faces outward, as Find Problems > Flipped > Fix does; nothing is welded or deleted. Returns how many
+// triangles were turned (0: the mesh is untouched). `left` (optional) gets how many still disagree with their neighbours
+// afterwards: pieces that can't be wound one way (a twisted band, non-manifold edges), which Find Problems lists too.
+// Import costs (about 0.2 us per triangle on the floor tier): a mesh over kOrientFullPassLimit triangles is only checked
+// by one parallel pass (hasSameWayNeighbours) and left alone when nothing disagrees; the closed-piece containment test
+// stops at kOrientNestWork box checks and ray tests (`nestSkipped`: pieces still keep their majority winding, but one
+// wound inward inside a hull may not be turned outward); the `left` recount is skipped on a mesh that big.
+struct OrientInfo {
+    bool quick = false;       // a huge consistent mesh: nothing was done
+    bool nestSkipped = false; // the containment budget ran out
+};
+size_t orientWinding(Mesh& mesh, size_t* left = nullptr, OrientInfo* info = nullptr);
+
 // Fix all: every issue but holes, in passes until a re-check finds none (a fix can make another issue: a collapse
 // can leave a duplicate or a fin, loosening a fin opens holes), at most kMaxFixPasses; a pass that leaves no fewer
 // problems is dropped. `fixed` gets the elements changed per issue and `left` (optional) the re-check of `out`

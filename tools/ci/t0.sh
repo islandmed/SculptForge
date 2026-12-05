@@ -4,7 +4,7 @@
 # merge base with origin/main), CPU only (Mesa llvmpipe, SDL offscreen). t0.yml runs it as jobs: one build, N test jobs
 # (the tests split by measured duration, tools/ci/shard.py), one verdict. Each phase is one mode of this script:
 #   tools/ci/t0.sh --warm                 the build only (t0.yml on main: saves the compiler cache every T0 starts from)
-#   tools/ci/t0.sh --build [DIR]          marks, gallery gate, configure, build, test selection, shard plan -> DIR/plan.json
+#   tools/ci/t0.sh --build [DIR]          marks, gallery gate, slop check (report-only), configure, build, test selection, shard plan -> DIR/plan.json
 #                                         (DIR/result.json too when the run ended here: red, or green with no tests)
 #   tools/ci/t0.sh --iwyu PLAN_DIR [DIR]  iwyu_lite on the changed files -> DIR/iwyu.json
 #   tools/ci/t0.sh --test K PLAN_DIR [DIR] shard K of the plan -> DIR/shard.json (+ ctest.log, times.tsv, failed.txt, output.txt)
@@ -51,6 +51,15 @@ finish() {
 if [ $mode = build ] || [ $mode = warm ]; then
   # Marks first (as t0.sh): another app's name in a comment is red before anything is built.
   if [ $mode = build ] && ! python3 -I tools/check_marks.py > "$out/output.txt" 2>&1; then failed=check_marks; finish; fi
+  # The guide as build_site.py makes it, checked too (retro 45, 11-30: table cells apart in docs/guide met in the generated search
+  # index, and the push guard refused the landing after its T0): ~2 s, into a scratch folder, nothing in the tree changes.
+  if [ $mode = build ]; then
+    gsite=$(mktemp -d)
+    if ! { python3 -I tools/guide/build_site.py --out "$gsite" && python3 -I tools/check_marks.py --dir "$gsite"; } > "$out/output.txt" 2>&1; then
+      rm -rf "$gsite"; failed=check_marks_guide; finish
+    fi
+    rm -rf "$gsite"
+  fi
   # Production code never reads what only the ImGui test hook fills (tools/ci/check_test_hook.py): seconds, no build.
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_hook.py > "$out/output.txt" 2>&1; then failed=test_hook_guard; finish; fi
   : > "$out/output.txt"
@@ -62,6 +71,14 @@ if [ $mode = build ] || [ $mode = warm ]; then
   stage=gallery
   if [ $mode = build ] && ! bash tools/ci/gallery_gate.sh "$base" "$tip" > "$out/output.txt" 2>&1; then failed=gallery_published; finish; fi
   cat "$out/output.txt"; : > "$out/output.txt"
+  # Slop check (tools/ci/slop_check.py, docs/testing-flow.md): the branch's added lines only, no build, seconds. Report-only (exit 0,
+  # the run summary lists the hits) until its ENFORCE names rules; exit 1 then fails T0 with the report.
+  stage=slop
+  if [ $mode = build ] && [ -f tools/ci/slop_check.py ]; then
+    python3 -I tools/ci/slop_check.py > "$out/slop.txt" 2>&1; slop_rc=$?
+    cat "$out/slop.txt"
+    if [ $slop_rc -eq 1 ]; then failed=slop_check; cp "$out/slop.txt" "$out/output.txt"; finish; fi
+  fi
   stage=configure
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
     -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
@@ -109,7 +126,9 @@ if [ $mode = build ] || [ $mode = warm ]; then
   echo "T0 ($tier): ${#files[@]} changed file(s) -> ${regex:-no tests}${unit_areas:+ (unit cases of: $unit_areas)}"
   if [ -z "$regex" ] && [ "$iwyu" = false ]; then result=green; finish; fi
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).
-  git log -1 --format=%s "$tip" | grep -qF '[t0 full]' && { regex=.; echo "T0: [t0 full] in the commit subject: every test"; }
+  # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
+  subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
+  grep -qF '[t0 full]' <<< "$subj" && { regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
   n=0
   if [ -n "$regex" ]; then
     python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "${SF_T0_MAX_SHARDS:-8}" || {

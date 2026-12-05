@@ -1,0 +1,97 @@
+# Transform gizmo, Rotate mode: in every axis view (numpad 1 / 3 / 7 and Ctrl: Front, Right, Top, Back, Left, Bottom),
+# orthographic or perspective, the ring facing the camera and the view ring can each be hovered and dragged (a member
+# could not pick the camera-facing ring in orthographic Front, 0.15.3).
+run new_sphere subdivisions=5 ; transform scale=3,0.7,0.7 pivot=origin
+key f
+run gizmo_mode mode=rotate
+expect_value gizmo_mode == 3
+
+key numpad1
+wait 0.3
+expect_value camera_ortho == 1
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+shot ortho-front
+
+snapshot
+# A drag on the view ring and on the facing ring turns the model (the readout names the ring), one undo step each.
+gizmo_drag rotate_view 60 40
+expect_status Gizmo Rotate
+expect_value moved > 1000
+key ctrl+z
+expect_value moved == 0
+gizmo_drag rotate_z 60 40
+expect_status Gizmo Rotate
+expect_value moved > 1000
+key ctrl+z
+expect_value moved == 0
+expect_value camera_ortho == 1
+
+key ctrl+numpad1
+wait 0.3
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+
+key numpad7
+wait 0.3
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+gizmo_drag rotate_y 60 40
+expect_value moved > 1000
+key ctrl+z
+
+key ctrl+numpad7
+wait 0.3
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+
+key numpad3
+wait 0.3
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+gizmo_drag rotate_x 60 40
+expect_value moved > 1000
+key ctrl+z
+
+key ctrl+numpad3
+wait 0.3
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+
+# Perspective, Front.
+key numpad1
+key numpad5
+expect_value camera_ortho == 0
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+
+# All mode (Shift+W, "Tutto"), orthographic Front: the facing ring and the view ring pick and turn the model too.
+run gizmo_mode mode=all
+key numpad1
+wait 0.3
+expect_value camera_ortho == 1
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+snapshot
+gizmo_drag rotate_z 60 40
+expect_value moved > 1000
+key ctrl+z
+gizmo_drag rotate_view 60 40
+expect_value moved > 1000
+key ctrl+z

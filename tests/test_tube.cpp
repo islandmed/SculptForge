@@ -7,11 +7,14 @@
 
 #include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/MeshBoolean.h"
+#include "core/EdgeSelect.h"
 #include "core/MeshTransform.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/SurfaceQuery.h"
 #include "core/Tube.h"
+#include "core/UndoBatch.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -334,10 +337,12 @@ TEST(tube_profiles_watertight) {
     // Every cross-section, swept in quads and in even edges, with round and flat ends, tapered or not, on a bending
     // curve and as a one-point ball: closed, consistently wound, facing out.
     using P = TubeShape::Profile;
-    for (P p : {P::Round, P::Square, P::Triangle, P::Ribbon})
+    for (P p : {P::Round, P::Square, P::Triangle, P::Ribbon, P::Star})
         for (int variant = 0; variant < 8; ++variant) {
             TubeShape s = curvy();
             s.profile = p;
+            s.corner = (variant & 2) ? 0.4f : 0.0f; // (a rounded square on half of them)
+            s.starPoints = 3 + variant;             // (three to ten points)
             s.flatCaps = variant & 1;
             s.roll = (variant & 2) ? 30.0f : 0.0f;
             if (variant & 4) s.taperStart = 0.3f, s.taperEnd = 0.9f; // (over 1 together: shared out)
@@ -397,6 +402,165 @@ TEST(tube_profile_outlines) {
         if (v.x > 0.4f && v.x < 0.6f) mid = std::max(mid, r);
     }
     CHECK(mid > 0.099f && tip < 0.025f);
+}
+
+TEST(tube_invariant_square_corner_radius_rounds_the_corners_only) {
+    // A straight tube along X (radius 0.1, up = +Y): ring outlines lie in the YZ plane, flat sides facing +-Y and +-Z.
+    const float R = 0.1f;
+    TubeShape s = line(2.0f, R);
+    s.up = vec3(0, 1, 0);
+    s.profile = TubeShape::Profile::Square;
+    const auto middle = [&](const Mesh& m) {
+        std::vector<vec3> out;
+        for (const vec3& v : m.positions)
+            if (v.x > 0.5f && v.x < 1.5f) out.push_back(v);
+        return out;
+    };
+    const double sharp = signedVolume(tubeSweep(s));
+    for (float c : {0.25f, 0.5f, 1.0f}) {
+        s.corner = c;
+        const Mesh m = tubeSweep(s);
+        CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+        const float rr = c * R, centre = R - rr; // the corner arc's radius and its centre (both coordinates)
+        float reach = 0.0f;
+        int flat = 0, arc = 0;
+        for (const vec3& v : middle(m)) {
+            const float y = std::abs(v.y), z = std::abs(v.z);
+            CHECK(y < R + 1e-5f && z < R + 1e-5f); // never outside the square
+            reach = std::max(reach, std::hypot(y, z));
+            if (y > centre + 1e-5f && z > centre + 1e-5f) {
+                ++arc; // in a corner: on the arc round its centre
+                CHECK(std::abs(std::hypot(y - centre, z - centre) - rr) < 1e-4f);
+            } else {
+                ++flat; // else on a flat side
+                CHECK(std::abs(y - R) < 1e-4f || std::abs(z - R) < 1e-4f);
+            }
+        }
+        // The corner is cut: the far point is the arc's, not the square's corner (R * sqrt 2).
+        // (vertices sample the arc: the far one is at most the arc's apex and, with a vertex or two on each arc, near it)
+        const float apex = centre * 1.41421356f + rr;
+        CHECK(reach <= apex + 1e-4f && reach > apex - 0.1f * rr - 1e-4f);
+        CHECK(c >= 1.0f || reach < R * 1.4142f - 0.05f * rr);
+        CHECK(arc >= 4 && flat >= 4);
+        int ringArc = 0; // one ring (the first vertex's x): each of the four corners has several segments, so it does not look faceted
+        const float ringX = middle(m).front().x;
+        for (const vec3& v : middle(m))
+            if (std::abs(v.x - ringX) < 1e-5f && std::abs(v.y) > centre + 1e-5f && std::abs(v.z) > centre + 1e-5f) ++ringArc;
+        CHECK(ringArc >= 4 * 3); // (4 segments per corner: 3 vertices inside each arc)
+        CHECK(signedVolume(m) < sharp); // trimmed corners hold less
+        if (c >= 1.0f) { // corner 1: a circle (every vertex on the circle of radius R)
+            for (const vec3& v : middle(m)) CHECK(std::abs(std::hypot(v.y, v.z) - R) < 1e-4f);
+        }
+    }
+    // 0 is the sharp square, unchanged: its corners are vertices.
+    s.corner = 0.0f;
+    float corner = 0.0f;
+    for (const vec3& v : middle(tubeSweep(s))) corner = std::max(corner, std::min(std::abs(v.y), std::abs(v.z)));
+    CHECK(std::abs(corner - R) < 1e-4f);
+    // It is saved, listed and refused out of range.
+    s.corner = 0.3f;
+    CHECK(std::abs(tubeFromJson(tubeToJson(s)).corner - 0.3f) < 1e-6f);
+    s.corner = 1.5f;
+    CHECK(!tubeValidate(s).empty());
+}
+
+TEST(tube_invariant_star_profile_points_orientation_and_follows_the_frame) {
+    const float R = 0.1f;
+    for (int n : {3, 5, 8, 12}) {
+        TubeShape s = line(2.0f, R);
+        s.up = vec3(0, 1, 0);
+        s.profile = TubeShape::Profile::Star;
+        s.starPoints = n;
+        const Mesh m = tubeSweep(s);
+        CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+        // The middle ring (the vertices sharing one x): 2n vertices at least, a multiple of 2n; n tips at R and valleys inside.
+        std::map<int, std::vector<vec3>> rings;
+        for (const vec3& v : m.positions)
+            if (v.x > 0.5f && v.x < 1.5f) rings[int(std::lround(v.x * 1000.0f))].push_back(v);
+        CHECK(!rings.empty());
+        for (const auto& [x, ring] : rings) {
+            CHECK(ring.size() % size_t(2 * n) == 0 && ring.size() >= size_t(2 * n));
+            int tips = 0, valleys = 0;
+            bool onUp = false; // a tip faces +Y (the frame's normal)
+            for (const vec3& v : ring) {
+                const float r = std::hypot(v.y, v.z);
+                CHECK(r < R + 1e-5f);
+                if (std::abs(r - R) < 1e-5f) {
+                    ++tips;
+                    if (std::abs(v.y - R) < 1e-5f && std::abs(v.z) < 1e-5f) onUp = true;
+                } else if (std::abs(r - 0.45f * R) < 1e-5f) ++valleys;
+            }
+            CHECK(tips == n && valleys == n && onUp);
+        }
+    }
+    // Turned about the curve: a quarter turn puts the first tip on +Z (right-handed about the tangent), and the star
+    // keeps following the frame round a bend (watertight, every ring's tips at right angles to the tangent).
+    TubeShape s = line(2.0f, R);
+    s.up = vec3(0, 1, 0);
+    s.profile = TubeShape::Profile::Star;
+    s.roll = 90.0f;
+    bool tipOnZ = false;
+    for (const vec3& v : tubeSweep(s).positions)
+        if (v.x > 0.5f && v.x < 1.5f && std::abs(std::abs(v.z) - R) < 1e-4f && std::abs(v.y) < 1e-4f) tipOnZ = true;
+    CHECK(tipOnZ);
+    TubeShape bent = curvy();
+    bent.profile = TubeShape::Profile::Star;
+    bent.starPoints = 6;
+    const std::vector<TubeSample> centre = tubeCenterline(bent, tubeEdgeLength(bent));
+    const Mesh m = tubeSweep(bent);
+    CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+    // Every vertex lies in some ring's plane at its own radius: the ring of sample i is the vertices with
+    // |dot(v - c, t)| ~ 0 and distance <= radius; a sample of the middle must have a full ring (>= 12) there.
+    const TubeSample& mid = centre[centre.size() / 2];
+    int inPlane = 0;
+    for (const vec3& v : m.positions)
+        if (std::abs(glm::dot(v - mid.position, mid.tangent)) < 1e-4f && glm::distance(v, mid.position) <= mid.radius + 1e-4f) ++inPlane;
+    CHECK(inPlane >= 12);
+}
+
+TEST(tube_star_and_corner_commands_save_and_mirror) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 1,0.3,0 2,0,0.4")}, {"radius", 0.1},
+                                        {"profile", std::string("star")}, {"star_points", 7.0}}).ok);
+    doc.selectPart(1);
+    CHECK(doc.mesh.tube.profile == TubeShape::Profile::Star && doc.mesh.tube.starPoints == 7 && watertight(doc.mesh));
+    CHECK(!reg.execute(doc, "tube_set", {{"star_points", 2.0}}).ok && !reg.execute(doc, "tube_set", {{"star_points", 13.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set", {{"profile", std::string("square")}, {"corner", 1.2}}).ok);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("square")}, {"corner", 0.35}}).ok);
+    CHECK(std::abs(doc.mesh.tube.corner - 0.35f) < 1e-6f && reg.execute(doc, "tube_list").message.find("corner 0.35") != std::string::npos);
+    CHECK(reg.execute(doc, "undo").ok && doc.mesh.tube.profile == TubeShape::Profile::Star && doc.mesh.tube.starPoints == 7);
+    const std::string path = tempPath("sf_tube_star.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partMesh(1).tube.profile == TubeShape::Profile::Star && back.partMesh(1).tube.starPoints == 7);
+    back.selectPart(1);
+    CHECK(tubeMatchesMesh(back.mesh));
+    std::filesystem::remove(path);
+    // The X mirror copy of a rounded square and of a star is the exact mirror image.
+    for (int k = 0; k < 2; ++k) {
+        TubeShape s = curvy();
+        for (TubePoint& p : s.points) p.position.x += 1.0f;
+        s.profile = k ? TubeShape::Profile::Star : TubeShape::Profile::Square;
+        s.corner = 0.4f;
+        s.starPoints = 5;
+        s.roll = 25.0f;
+        s.up = vec3(0.3f, 1.0f, 0.2f);
+        TubeShape one = s;
+        s.mirrorX = true;
+        const Mesh a = tubeSweep(one), both = tubeSweep(s);
+        CHECK(both.vertexCount() == 2 * a.vertexCount() && watertight(both) && signedVolume(both) > 0.0);
+        float worst = 0.0f;
+        for (size_t i = 0; i < a.vertexCount(); i += 5) {
+            const vec3 mir(-a.positions[i].x, a.positions[i].y, a.positions[i].z);
+            float best = 1e9f;
+            for (size_t j = a.vertexCount(); j < both.vertexCount(); ++j) best = std::min(best, glm::distance(mir, both.positions[j]));
+            worst = std::max(worst, best);
+        }
+        CHECK(worst < 1e-4f);
+    }
 }
 
 TEST(tube_profile_mirror_exact) {
@@ -1417,4 +1581,308 @@ TEST(tube_invariant_straight_sweep_hugs_the_polyline_and_point_edits_keep_the_cu
             CHECK(off <= 1.05f * rmaxE);
         }
     }
+}
+
+// Curve from edges (member request: curves as their own objects). A dense curved mesh: the quad sphere of radius 1.
+namespace {
+
+// An edge of the active Part whose two ends both pass `on` (e.g. lie on the equator).
+uint32_t edgeWhere(Document& doc, bool (*on)(const vec3&)) {
+    const EdgeTopology& topo = doc.edgeSelection.sync(doc.mesh);
+    for (uint32_t e = 0; e < topo.edgeCount(); ++e)
+        if (on(doc.mesh.positions[topo.ends[e].x]) && on(doc.mesh.positions[topo.ends[e].y])) return e;
+    return kNoEdge;
+}
+bool onEquator(const vec3& p) { return std::abs(p.y) < 1e-5f; }
+bool onMeridian(const vec3& p) { return std::abs(p.x) < 1e-5f; }
+
+// The largest turn between neighbouring tangents of a centre line, in degrees (the join of a loop included when `loop`).
+float largestTurn(const std::vector<TubeSample>& line, bool loop) {
+    float worst = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i)
+        worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(line[i - 1].tangent, line[i].tangent), -1.0f, 1.0f))));
+    if (loop) worst = std::max(worst, glm::degrees(std::acos(std::clamp(glm::dot(line.back().tangent, line.front().tangent), -1.0f, 1.0f))));
+    return worst;
+}
+
+} // namespace
+
+TEST(curve_from_edges_invariant_equator_loop_is_a_closed_smooth_curve_on_the_vertices) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(24, 2.0f));
+    const uint32_t e = edgeWhere(doc, onEquator);
+    CHECK(e != kNoEdge);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("loop")}, {"edge", double(e)}}).ok);
+    const size_t loopEdges = doc.edgeSelection.count;
+    CHECK(loopEdges >= 48);
+    const CommandResult r = reg.execute(doc, "curve_from_edges");
+    CHECK(r.ok && r.message.find("(a loop)") != std::string::npos);
+    // One Curve Part, made active; its points are the loop's vertices (on the sphere, on the equator), closed.
+    CHECK(doc.partCount() == 2 && doc.activePart == 1);
+    const TubeShape& s = doc.mesh.tube;
+    CHECK(s.curve && !s.straight && s.points.size() == loopEdges + 1);
+    CHECK(s.points.front().position == s.points.back().position);
+    for (const TubePoint& p : s.points) CHECK(std::abs(p.position.y) < 1e-5f && std::abs(glm::length(p.position) - 1.0f) < 1e-4f);
+    float edgeLen = 0.0f;
+    for (size_t i = 1; i < s.points.size(); ++i) edgeLen += glm::distance(s.points[i - 1].position, s.points[i].position);
+    edgeLen /= float(s.points.size() - 1);
+    CHECK(std::abs(s.points[0].radius - 0.5f * edgeLen) < 1e-3f * edgeLen); // half the average edge length
+    // The smooth curve hugs the circle and turns evenly, through the join too (no kink where the loop closes).
+    const std::vector<TubeSample> line = tubeCenterline(s, 0.25f * edgeLen);
+    for (const TubeSample& t : line) CHECK(std::abs(glm::length(t.position) - 1.0f) < 0.002f && std::abs(t.position.y) < 1e-5f);
+    CHECK(largestTurn(line, true) < 12.0f);
+    // Tube from curve: a tube round the equator, every vertex its radius from the circle.
+    CHECK(reg.execute(doc, "tube_from_curve").ok && !doc.mesh.tube.curve);
+    for (const vec3& p : doc.mesh.positions) {
+        const float ring = glm::length(glm::vec2(p.x, p.z));
+        if (glm::distance(p, s.points[0].position) < 2.0f * s.points[0].radius) continue; // (the two round caps meet inside each other there)
+        CHECK(std::abs(glm::length(glm::vec2(ring - 1.0f, p.y)) - s.points[0].radius) < 0.15f * s.points[0].radius + 0.002f);
+    }
+    // Undo: the tube is a curve again; once more, the curve is gone and the sphere is active again.
+    CHECK(undoStepOrBatch(doc) && doc.mesh.tube.curve);
+    CHECK(undoStepOrBatch(doc) && doc.partCount() == 1 && doc.activePart == 0 && doc.mesh.tube.empty());
+}
+
+TEST(curve_from_edges_separate_lines_branches_and_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(24, 2.0f));
+    const uint32_t eq = edgeWhere(doc, onEquator), mer = edgeWhere(doc, onMeridian);
+    CHECK(eq != kNoEdge && mer != kNoEdge);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("loop")}, {"edge", double(eq)}}).ok);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("loop")}, {"edge", double(mer)}, {"add", true}}).ok);
+    // Two loops crossing twice: four lines between the two crossings, every selected edge in exactly one.
+    const std::vector<EdgeChain> chains = edgeChains(*doc.edgeSelection.topo, doc.edgeSelection.selected);
+    CHECK(chains.size() == 4);
+    size_t edges = 0;
+    for (const EdgeChain& c : chains) {
+        CHECK(!c.closed && c.vertices.size() >= 2);
+        edges += c.vertices.size() - 1;
+        CHECK(std::abs(doc.mesh.positions[c.vertices.front()].y) < 1e-5f && std::abs(doc.mesh.positions[c.vertices.front()].x) < 1e-5f);
+    }
+    CHECK(edges == doc.edgeSelection.count);
+    CHECK(reg.execute(doc, "curve_from_edges", {{"radius", 0.02}, {"straight", true}}).ok);
+    CHECK(doc.partCount() == 5);
+    for (int i = 1; i < 5; ++i) {
+        const TubeShape& t = doc.partMesh(i).tube;
+        CHECK(t.curve && t.straight && t.points.front().radius == 0.02f);
+    }
+    CHECK(doc.activePart == 0); // (several: the sphere stays active, and its history has them)
+    // All four go with one undo, and come back with one redo.
+    CHECK(undoStepOrBatch(doc) && doc.partCount() == 1);
+    CHECK(redoStepOrBatch(doc) && doc.partCount() == 5);
+}
+
+TEST(curve_from_edges_refusals_and_a_moved_part) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(makeQuadSphere(16, 2.0f));
+    CHECK(!reg.execute(doc, "curve_from_edges").ok); // nothing selected
+    const uint32_t e = edgeWhere(doc, onEquator);
+    CHECK(reg.execute(doc, "edge_select", {{"op", std::string("edge")}, {"edge", double(e)}}).ok);
+    CHECK(!reg.execute(doc, "curve_from_edges", {{"radius", std::nan("")}}).ok);
+    // A placed (linked) Part: the curve lies where the edges are seen, in the scene.
+    doc.parts[0].transform = glm::translate(glm::mat4(1.0f), vec3(5, 0, 0));
+    const vec3 a = doc.mesh.positions[doc.edgeSelection.topo->ends[e].x];
+    CHECK(reg.execute(doc, "curve_from_edges").ok && doc.partCount() == 2);
+    const TubeShape& s = doc.mesh.tube;
+    CHECK(s.points.size() == 2 && !(s.points.front().position.x < 4.0f));
+    CHECK(glm::distance(s.points.front().position, a + vec3(5, 0, 0)) < 1e-5f || glm::distance(s.points.back().position, a + vec3(5, 0, 0)) < 1e-5f);
+    // Above the base level: refused (edges live on Level 1).
+    doc.selectPart(0);
+    CHECK(reg.execute(doc, "subdiv_divide").ok);
+    CHECK(!reg.execute(doc, "curve_from_edges").ok);
+}
+
+TEST(tube_fit_invariant_few_points_within_tolerance) {
+    // A dense polyline round a circle of radius 1 (96 points, closed) and an open S.
+    std::vector<TubePoint> circle;
+    for (int i = 0; i <= 96; ++i) {
+        const float a = 2.0f * 3.14159265f * float(i % 96) / 96.0f;
+        circle.push_back({vec3(std::cos(a), 0, std::sin(a)), 0.03f});
+    }
+    std::vector<TubePoint> wave;
+    for (int i = 0; i <= 200; ++i) wave.push_back({vec3(float(i) * 0.02f, 0.5f * std::sin(float(i) * 0.05f), 0), 0.03f});
+    for (const std::vector<TubePoint>* in : {&circle, &wave}) {
+        const float tol = 0.01f;
+        const std::vector<TubePoint> fit = tubeFit(*in, true, tol);
+        CHECK(fit.size() >= 3 && fit.size() < in->size() / 4);
+        CHECK(fit.front().position == in->front().position && fit.back().position == in->back().position); // the ends stay
+        // Every point of the polyline lies within the tolerance of the fitted smooth curve (a little slack: sampling).
+        TubeShape s;
+        s.points = fit;
+        const std::vector<TubeSample> line = tubeCenterline(s, 0.005f);
+        float worst = 0.0f;
+        for (const TubePoint& p : *in) {
+            float d = 1e30f;
+            for (size_t i = 1; i < line.size(); ++i) {
+                const vec3 ab = line[i].position - line[i - 1].position;
+                const float u = std::clamp(glm::dot(p.position - line[i - 1].position, ab) / std::max(glm::dot(ab, ab), 1e-20f), 0.0f, 1.0f);
+                d = std::min(d, glm::distance(p.position, line[i - 1].position + u * ab));
+            }
+            worst = std::max(worst, d);
+        }
+        CHECK(worst < 1.2f * tol);
+        if (in == &circle) CHECK(largestTurn(line, true) < 15.0f); // still a smooth loop
+    }
+    // A tighter tolerance keeps more points; a straight line needs only its ends.
+    CHECK(tubeFit(wave, true, 0.001f).size() > tubeFit(wave, true, 0.01f).size());
+    std::vector<TubePoint> straight;
+    for (int i = 0; i < 10; ++i) straight.push_back({vec3(float(i), 0, 0), 0.1f});
+    CHECK(tubeFit(straight, true, 0.01f).size() == 2);
+    // The command: one undo step, a polyline becomes smooth; a bad tolerance is refused.
+    Document doc;
+    CommandRegistry reg;
+    std::string pts;
+    for (const TubePoint& p : wave) pts += std::to_string(p.position.x) + "," + std::to_string(p.position.y) + ",0 ";
+    CHECK(reg.execute(doc, "tube_new", {{"points", pts}, {"radius", 0.03}, {"curve", true}, {"straight", true}}).ok);
+    doc.selectPart(1);
+    CHECK(!reg.execute(doc, "tube_fit", {{"tolerance", 0.0}}).ok);
+    const CommandResult r = reg.execute(doc, "tube_fit");
+    CHECK(r.ok && !doc.mesh.tube.straight && doc.mesh.tube.points.size() < 50 && tubeMatchesMesh(doc.mesh));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.straight && doc.mesh.tube.points.size() == wave.size());
+}
+
+// Subtract: a tube drawn along the top of a sphere carves a groove as deep as its radius, watertight, one undo step.
+TEST(tube_subtract_invariant_groove_depth_is_the_tube_radius_and_the_result_is_manifold) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f); // radius 1 about the origin, closed
+    const Mesh before = doc.mesh;
+    CHECK(watertight(before));
+    const float r = 0.15f;
+    // Along x at the top of the sphere (its axis on the surface), well past both sides.
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 -0.5,1,0 0.5,1,0 1.6,1,0")},
+                                                           {"radius", double(r)}, {"subtract", true}});
+    CHECK(res.ok);
+    CHECK(res.message.find("voxel") == std::string::npos); // the exact path made it
+    CHECK(doc.partCount() == 1 && doc.mesh.tube.empty());
+    CHECK(watertight(doc.mesh));
+    float nearest = 1e9f, farthest = 0.0f;
+    for (const vec3& p : doc.mesh.positions) {
+        nearest = std::min(nearest, glm::length(p));
+        farthest = std::max(farthest, glm::length(p));
+    }
+    std::printf("tube_subtract: deepest %.4f of %.4f radius (depth %.4f), outermost %.4f\n", nearest, 1.0f, 1.0f - nearest, farthest);
+    CHECK(std::abs((1.0f - nearest) - r) < 0.02f); // the floor of the groove: radius below the surface
+    CHECK(farthest < 1.002f);                      // nothing rose
+    CHECK(meshVolume(doc.mesh) < meshVolume(before) - 0.01);
+    // The cut's walls are a face group of their own.
+    uint32_t top = 0, cut = 0;
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) top = std::max(top, doc.mesh.facegroupAt(t));
+    for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) cut += doc.mesh.facegroupAt(t) == top;
+    CHECK(top >= 1 && cut > 0);
+    // One undo step.
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.triangleCount() == before.triangleCount());
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangleCount() == before.triangleCount());
+}
+
+TEST(tube_subtract_a_moved_part_and_refusals) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f);
+    doc.parts[size_t(doc.activePart)].transform = glm::translate(glm::mat4(1.0f), vec3(5.0f, 0.0f, 0.0f));
+    // Drawn in the scene (the sphere is at x = 5): the groove is as deep as the radius in the Part's own space too.
+    const float r = 0.2f;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("3.4,1,0 4.5,1,0 5.5,1,0 6.6,1,0")}, {"radius", double(r)},
+                                        {"subtract", true}}).ok);
+    float nearest = 1e9f;
+    for (const vec3& p : doc.mesh.positions) nearest = std::min(nearest, glm::length(p));
+    CHECK(std::abs((1.0f - nearest) - r) < 0.025f);
+    CHECK(watertight(doc.mesh));
+    // A curve is only a guide line: it says so and changes nothing.
+    const size_t tris = doc.mesh.triangleCount();
+    CHECK(!reg.execute(doc, "tube_new", {{"points", std::string("3.4,1,0 6.6,1,0")}, {"curve", true}, {"subtract", true}}).ok);
+    CHECK(doc.mesh.triangleCount() == tris);
+}
+
+TEST(tube_subtract_symmetry_x_carves_both_copies_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeIcosphere(4, 1.0f);
+    const double before = meshVolume(doc.mesh);
+    // A stroke that crosses x = 0: its mirror copy runs through it, so the two are carved one after the other.
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.3,0.85,0.43 0,0.95,0.31 0.5,0.8,0.33")},
+                                                           {"radius", 0.08}, {"symmetry", std::string("x")}, {"subtract", true}});
+    CHECK(res.ok);
+    CHECK(res.message.find("voxel") == std::string::npos);
+    CHECK(watertight(doc.mesh));
+    // Both sides are cut: the volume lost is symmetric about x (the centroid's x stays near 0).
+    double cx = 0.0, w = 0.0;
+    for (const glm::uvec3& t : doc.mesh.triangles) {
+        const vec3 a = doc.mesh.positions[t.x], b = doc.mesh.positions[t.y], c = doc.mesh.positions[t.z];
+        const double v = double(glm::dot(a, glm::cross(b, c))) / 6.0;
+        cx += v * double(a.x + b.x + c.x) / 4.0;
+        w += v;
+    }
+    CHECK(meshVolume(doc.mesh) < before - 0.005);
+    CHECK(std::abs(cx / w) < 1e-3);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && std::abs(meshVolume(doc.mesh) - before) < 1e-6);
+}
+
+TEST(tube_subtract_refuses_an_open_part_without_remeshing_it) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makePlane(24, 2.0f); // open: an exact cut can't run, and a voxel rebuild would throw the Part's triangles away
+    const Mesh before = doc.mesh;
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-1.5,0,0 0,0,0 1.5,0,0")}, {"radius", 0.1},
+                                                           {"subtract", true}});
+    CHECK(!res.ok);
+    CHECK(res.message.rfind("Tube Subtract can't cut here", 0) == 0); // (the reason comes first: the status line is short)
+    CHECK(doc.mesh.positions == before.positions && doc.mesh.triangles == before.triangles);
+    CHECK(!doc.undo.undo(doc.mesh, doc.bvh) || doc.mesh.triangles == before.triangles); // no step was added
+}
+
+// Opt-in bench (labels bench + nightly): SF_TUBE_SUBTRACT_BENCH=1 times Tube Subtract on closed quad spheres of ~100k, ~1M and
+// ~5M triangles: the copy the preview makes at stroke start, one preview run (tubeCarveMesh), and the release (tubeSubtract:
+// the carve + the undo record), with the process's peak resident memory after each size.
+TEST(nightly_tube_subtract_bench) {
+    if (!std::getenv("SF_TUBE_SUBTRACT_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const auto peakMb = [] {
+        long kb = 0;
+        if (FILE* f = std::fopen("/proc/self/status", "r")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f))
+                if (std::sscanf(line, "VmHWM: %ld kB", &kb) == 1) break;
+            std::fclose(f);
+        }
+        return double(kb) / 1024.0;
+    };
+    for (int res : {91, 144, 200, 223, 646}) { // 6 * 2 * res^2 triangles: ~100k, ~250k, ~480k, ~600k (the release cap), ~5M (refused)
+        Document doc;
+        doc.mesh = makeQuadSphere(res, 2.0f);
+        const size_t tris = doc.mesh.triangleCount();
+        TubeShape s; // along the top, a tenth of the radius thick
+        for (int i = 0; i < 5; ++i) s.points.push_back({vec3(-0.5f + 0.25f * float(i), 1.0f, 0.0f), 0.1f});
+        const auto t0 = std::chrono::steady_clock::now();
+        const Mesh copy = doc.mesh; // (the preview's copy at stroke start)
+        const double copyMs = ms(t0);
+        Mesh out;
+        std::string error;
+        const auto t1 = std::chrono::steady_clock::now();
+        const bool ok = tubeCarveMesh(copy, glm::mat4(1.0f), s, out, error);
+        const double runMs = ms(t1);
+        std::printf("tube subtract bench: %zu triangles: copy %.0f ms, preview run %.0f ms (%s, %zu triangles out)", tris, copyMs, runMs,
+                    ok ? "ok" : error.c_str(), out.triangleCount());
+        out = Mesh();
+        const auto t2 = std::chrono::steady_clock::now();
+        const CommandResult r = tubeSubtract(doc, s);
+        std::printf(", release %.0f ms (%s), peak RSS %.0f MB\n", ms(t2), r.ok ? "ok" : r.message.c_str(), peakMb());
+        CHECK(ok == r.ok && ok == (tris <= kTubeSubtractMaxTriangles)); // (above the budget both refuse)
+    }
+}
+
+TEST(tube_subtract_refuses_a_part_over_the_triangle_budget_and_says_so_first) {
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(240, 2.0f); // 691k triangles: over kTubeSubtractMaxTriangles
+    CHECK(doc.mesh.triangleCount() > kTubeSubtractMaxTriangles);
+    const size_t tris = doc.mesh.triangleCount();
+    const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.5,1,0 0.5,1,0")}, {"radius", 0.1}, {"subtract", true}});
+    CHECK(!res.ok && res.message.rfind("Tube Subtract can't cut here: this Part has", 0) == 0);
+    CHECK(doc.mesh.triangleCount() == tris);
 }

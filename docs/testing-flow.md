@@ -234,6 +234,14 @@ it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastIt
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
 
+**Slop check** (tools/ci/slop_check.py, T0 `--build`, no build, seconds; `ctest -R slop_check` runs its fixtures). Looks at the branch's
+ADDED lines only and names file:line, the rule and why: a function that grew past 150 lines, a block of 10+ lines already in src/ or
+tools/ (whitespace and comments ignored), a new function with another one's body, a TODO/FIXME/XXX with no `#issue` or queue id, a new
+src/ file no test or areas.map line names, a new `constexpr bool` / CMake option / environment variable nothing else mentions.
+REPORT-ONLY: exit 0, the run summary lists the hits (locally they go to ~/Work/.sf/stats/slop.tsv) until `ENFORCE` in the script names
+rules; a rule that catches nothing real in 30 days is deleted. There is no escape comment: a false positive is fixed in the rule.
+`~/Work/.sf/stats/code_health.py` (weekly timer) counts the same things per area into stats/code-health.md.
+
 ## Modes and the monkey
 
 A mode that won't let go (Draw Tube or Append > Insert taking every drag after another brush was picked) breaks the
@@ -330,7 +338,12 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
 
 - `TEST(nightly_*)` cases (tests/test_main.cpp) are left out of every shard. They run in
   `sculptforge_tests_nightly`. The `tests/perf/*.sfui` scripts are `perf_*` (labels ui and nightly).
-- `.github/workflows/nightly.yml` runs the nightly tests that don't need a GPU (`-L nightly -LE ui`) once a day.
+- `.github/workflows/nightly.yml` runs, once a day on main, on free standard runners (each job capped at 45 minutes):
+  the nightly tests that don't need a GPU (`-L nightly -LE ui`); the UI checks labelled nightly that don't measure the
+  GPU (`ui_serve_leak`; `ui_monkey_many` once it is green again) under Xvfb + Mesa; and `sf_fuzz_parsers` (tests/fuzz/fuzz_parsers.cpp) built
+  with ASan + UBSan + `_GLIBCXX_ASSERTIONS`: every file reader (project, PNG, EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD,
+  stored ZIP) under damaged copies of a good file for up to 15 minutes, a new seed each day. A failure uploads the input
+  that stopped it (artifact `fuzz-failure`); `sf_fuzz_parsers --replay FILE --only NAME` runs it again.
 - `~/Work/.sf/nightly.sh` is run by hand at the end of the day, not from cron. It runs `ctest -L nightly` on the PC's GPU, the whole suite with no
   cache, floor-tier stroke benchmarks on the laptop (`SF_HW_SIMULATE=floor`, only at load < 2), and, only on request
   (`SF_NIGHTLY_WIN=1`: it opens a window on that desktop), an idle and calibration check on the Windows desktop

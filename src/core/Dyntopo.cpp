@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <cstdlib>
 #include <chrono>
 #include <cmath>
@@ -1083,6 +1084,60 @@ glm::vec3 DynamicTopology::faceNormalAt(uint32_t v) const {
     return len > 1e-30f ? n / len : glm::vec3(0.0f);
 }
 
+bool DynamicTopology::trace() {
+    static const bool on = std::getenv("SF_DYN_TRACE") != nullptr;
+    return on;
+}
+
+size_t DynamicTopology::foldsAround(std::initializer_list<uint32_t> verts) const {
+    const Mesh& m = *mesh_;
+    std::vector<uint32_t> tris;
+    for (uint32_t v : verts) {
+        if (v >= m.vertexCount() || deadV_[v]) continue;
+        const IndexRing r = m.vertexTriangles(v);
+        tris.insert(tris.end(), r.begin(), r.end());
+    }
+    std::sort(tris.begin(), tris.end());
+    tris.erase(std::unique(tris.begin(), tris.end()), tris.end());
+    size_t folds = 0;
+    uint32_t on[4];
+    auto normal = [&](uint32_t t) {
+        const glm::uvec3& tri = m.triangles[t];
+        const glm::vec3 n = glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+        const float l = glm::length(n);
+        return l > 0.0f ? n / l : glm::vec3(0.0f);
+    };
+    // A triangle of some shape (not a sliver, which the passes repair) against the average of its edge neighbours, where
+    // those agree among themselves (a sharp crease is not a fold: the wall across it is one of three neighbours).
+    for (uint32_t t : tris) {
+        const glm::uvec3& tri = m.triangles[t];
+        if (quality(m.positions[tri.x], m.positions[tri.y], m.positions[tri.z]) < 0.05f) continue;
+        glm::vec3 avg(0.0f);
+        int seen = 0;
+        for (int c = 0; c < 3; ++c) {
+            const int k = edgeTriangles(tri[c], tri[(c + 1) % 3], on);
+            for (int i = 0; i < k && i < 4; ++i)
+                if (on[i] != t) avg += normal(on[i]), ++seen;
+        }
+        if (seen > 0 && glm::length(avg) > 0.5f * float(seen) && glm::dot(normal(t), avg) < 0.0f) ++folds;
+    }
+    return folds;
+}
+
+namespace {
+std::string& guardsOff() {
+    static std::string names;
+    return names;
+}
+} // namespace
+
+void DynamicTopology::disableGuardsForTests(std::string names) { guardsOff() = std::move(names); }
+
+bool DynamicTopology::guardOff(const char* name) {
+    const std::string& off = guardsOff();
+    return !off.empty() && off.find(name) != std::string::npos;
+}
+
 // ---------------------------------------------------------------------------
 // Symmetry
 // ---------------------------------------------------------------------------
@@ -1242,7 +1297,43 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
         if (!std::isfinite(len)) bend = glm::vec3(0.0f);
         else if (len > limit) bend *= limit / len;
     }
-    const glm::vec3 mid = (pa + pb) * 0.5f + bend;
+    // A corner across the edge gains a spoke: splitting a long sliver over and over gave its apex one spoke per split (a fan of
+    // thousands in one Clay dab on the painted head, #244), so an apex at kMaxValence is left (the collapse and flip passes
+    // reshape the sliver; one that does not shrink is left, as a needle is).
+    if (!guardOff("valence"))
+        for (int i = 0; i < n; ++i) {
+            const glm::uvec3& tri = m.triangles[tris[i]];
+            for (int k = 0; k < 3; ++k)
+                if (tri[k] != a && tri[k] != b && m.vertexTriangles(tri[k]).size() >= kMaxValence) return kNone;
+        }
+    glm::vec3 mid = (pa + pb) * 0.5f + bend;
+    // The bend must leave the four new triangles facing the way their neighbours do (where the end normals are off, as at
+    // a fold or a crease the brush just made, a bent midpoint can turn one against the surface); else the chord's midpoint.
+    if (bend != glm::vec3(0.0f) && !guardOff("split")) {
+        const float minArea0 = 1e-4f * target_ * target_;
+        glm::vec3 across[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+        uint32_t c[2] = {kNone, kNone};
+        for (int i = 0; i < n; ++i) {
+            const glm::uvec3& tri = m.triangles[tris[i]];
+            for (int k = 0; k < 3; ++k)
+                if (tri[k] != a && tri[k] != b) c[i] = tri[k];
+            across[i] = glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+        }
+        bool fold = false;
+        for (int i = 0; i < n && !fold; ++i) {
+            const float l = glm::length(across[i]);
+            if (l < minArea0) continue;
+            const glm::vec3 pc = m.positions[c[i]];
+            // The two halves, wound like their parent (the parent's normal is `across[i]`): each must face as the parent did.
+            const glm::vec3 h1 = glm::cross(mid - pa, pc - pa), h2 = glm::cross(pb - mid, pc - mid);
+            const glm::vec3 parent = glm::dot(glm::cross(pb - pa, pc - pa), across[i]) >= 0.0f ? across[i] : -across[i];
+            for (const glm::vec3& h : {h1, h2}) {
+                const float lh = glm::length(h);
+                if (lh >= minArea0 && glm::dot(h, parent) < kFoldDot * lh * l) fold = true;
+            }
+        }
+        if (fold) mid = (pa + pb) * 0.5f;
+    }
     // Splitting a triangle squashed flat only makes more flat ones (collapses and flips repair those).
     const float minArea = 1e-6f * target_ * target_;
     for (int i = 0; i < n; ++i) {
@@ -1253,9 +1344,10 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
         const glm::vec3 pc = m.positions[c];
         if (glm::length(glm::cross(mid - pa, pc - pa)) < minArea || glm::length(glm::cross(pb - mid, pc - mid)) < minArea) return kNone;
     }
+    const size_t foldsBefore = trace() ? foldsAround({a, b}) : 0;
     const uint32_t v = newVertex();
     interpolateVertex(v, a, b, 0.5f, mid);
-    if (!m.base.empty()) m.base[v] += bend; // (sculpt layers: positions stay base + offsets)
+    if (!m.base.empty()) m.base[v] += mid - (pa + pb) * 0.5f; // (sculpt layers: positions stay base + offsets)
     for (int i = 0; i < n; ++i) {
         const uint32_t t = tris[i];
         glm::uvec3 tri = m.triangles[t];
@@ -1271,6 +1363,22 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
     }
     ++stats.splits;
     ++ops_;
+    if (trace()) {
+        for (uint32_t w : {a, b}) {
+            ring(w, ringB_);
+            if (ringB_.size() > 12) std::printf("[dyn] split %u-%u left %u at valence %zu%s\n", a, b, w, ringB_.size(), boundaryVertex(w) ? " (boundary)" : "");
+        }
+        for (int i = 0; i < n; ++i)
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t w = m.triangles[tris[i]][k];
+                if (w == a || w == b || w == v) continue;
+                ring(w, ringB_);
+                if (ringB_.size() > 12) std::printf("[dyn] split %u-%u left corner %u at valence %zu%s\n", a, b, w, ringB_.size(), boundaryVertex(w) ? " (boundary)" : "");
+            }
+        const size_t after = foldsAround({a, b, v});
+        if (after > foldsBefore)
+            std::printf("[dyn] split %u-%u -> %u made a fold (%zu -> %zu), bend %.3f of the edge\n", a, b, v, foldsBefore, after, glm::length(mid - (pa + pb) * 0.5f) / std::max(glm::length(pb - pa), 1e-12f));
+    }
     return v;
 }
 
@@ -1381,6 +1489,13 @@ void DynamicTopology::splitPass() {
         const int n = edgeTriangles(e.a, e.b, tris);
         if (n < 1 || n > 2 || len2(e.a, e.b) <= splitLen2_) continue;
         if (locked(e.a) || locked(e.b)) continue;
+        // A long edge of needles only (a hair-thin strand, a sliver fan): splitting it makes two needles and a vertex more,
+        // every dab, at one vertex (#244's fan and its triangle count); the collapse and dissolve passes take needles apart.
+        if (!guardOff("needle") && !refineOnly) {
+            bool needles = true;
+            for (int i = 0; i < n && needles; ++i) needles = needleTriangle(tris[i]);
+            if (needles) continue;
+        }
         splitOrbit(e.a, e.b, 0);
     }
 }
@@ -1474,6 +1589,13 @@ bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3&
                 const float l = glm::dot(d, d);
                 if (l >= splitLen2_ && l > len2(u, end) * 1.0001f) return false;
             }
+    // No fan: the merged vertex's triangles (both ends' less the shared ones) stay within kMaxCollapseValence, unless an end was past it
+    // already and this does not make it worse (a hub the collapses grew, each one walking the whole fan: seconds a dab, #244).
+    if (!guardOff("valence")) {
+        const size_t tk = m.vertexTriangles(keep).size(), td = m.vertexTriangles(drop).size();
+        const size_t merged = tk + td - size_t(2 * n);
+        if (merged > kMaxCollapseValence && merged > std::max(tk, td)) return false;
+    }
     const float minArea = 1e-4f * target_ * target_;
     for (uint32_t v : {keep, drop})
         for (uint32_t t : m.vertexTriangles(v)) {
@@ -1499,6 +1621,7 @@ bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3&
 void DynamicTopology::collapse(uint32_t keep, uint32_t drop, const glm::vec3& p) {
     Mesh& m = *mesh_;
     uint32_t tris[4];
+    const size_t foldsBefore = trace() ? foldsAround({keep, drop}) : 0;
     const int n = edgeTriangles(keep, drop, tris);
     for (int i = 0; i < n && i < 2; ++i) killTriangle(tris[i]);
     const IndexRing around = m.vertexTriangles(drop);
@@ -1516,6 +1639,12 @@ void DynamicTopology::collapse(uint32_t keep, uint32_t drop, const glm::vec3& p)
     killVertex(drop);
     ++stats.collapses;
     ++ops_;
+    if (trace()) {
+        const size_t after = foldsAround({keep});
+        if (after > foldsBefore) std::printf("[dyn] collapse %u<-%u (%s) made a fold (%zu -> %zu)\n", keep, drop, midpoint ? "midpoint" : "onto keep", foldsBefore, after);
+        ring(keep, ringB_);
+        if (ringB_.size() > 12) std::printf("[dyn] collapse %u<-%u (%s) left valence %zu%s\n", keep, drop, midpoint ? "midpoint" : "onto keep", ringB_.size(), boundaryVertex(keep) ? " (boundary)" : "");
+    }
 }
 
 void DynamicTopology::collapsePass() {
@@ -1637,7 +1766,10 @@ void DynamicTopology::dissolvePass() {
         const uint32_t v = work[i];
         if (deadV_[v] || locked(v) || !allNeedles(v)) continue;
         uint32_t other[2];
-        if (featureEdges(v, other) != 0) continue;
+        const int features = featureEdges(v, other);
+        // A free vertex goes onto any neighbour; one on a feature curve (an open edge: #244's needle off a surface edge) only
+        // onto the next vertex along it (as collapseTarget has it); corners and lone feature ends stay.
+        if (features != 0 && (features != 2 || guardOff("edge"))) continue;
         ++tries;
         ring(v, neighbours);
         // The neighbour with the most ordinary triangles first (ties: the lowest index, so the result is the same on any thread count).
@@ -1649,6 +1781,7 @@ void DynamicTopology::dissolvePass() {
         }
         std::sort(order.begin(), order.end());
         for (const auto& [solid, u] : order) {
+            if (features == 2 && u != other[0] && u != other[1]) continue;
             if (locked(u) || !collapseKeepsTopology(u, v)) continue;
             orbit(v, u, edges);
             if (edges.size() > 1 && orbitSharesTriangle(edges)) break; // at the symmetry plane: leave it
@@ -1703,6 +1836,7 @@ bool DynamicTopology::flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d)
     // A sliver (a triangle squashed flat, its normal meaningless) is flipped whenever that makes both clearly
     // better, whatever the valences: collapses can't always reach it, and splitting it only makes more.
     if (qOld < 0.05f) {
+        if (!guardOff("valence") && (m.vertexTriangles(c).size() >= kMaxValence || m.vertexTriangles(d).size() >= kMaxValence)) return false; // (no fan)
         ring(a, ringC_);
         if (ringC_.size() <= 3) return false;
         ring(b, ringC_);
@@ -1739,10 +1873,15 @@ void DynamicTopology::flip(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
         while (k < 3 && tri[k] != a) ++k;
         if (tri[(k + 1) % 3] != b) std::swap(t1, t2);
     }
+    const size_t foldsBefore = trace() ? foldsAround({a, b, c, d}) : 0;
     setTriangle(t1, glm::uvec3(c, a, d));
     setTriangle(t2, glm::uvec3(d, b, c));
     ++stats.flips;
     ++ops_;
+    if (trace()) {
+        const size_t after = foldsAround({a, b, c, d});
+        if (after > foldsBefore) std::printf("[dyn] flip %u-%u -> %u-%u made a fold (%zu -> %zu)\n", a, b, c, d, foldsBefore, after);
+    }
 }
 
 void DynamicTopology::flipPass() {
@@ -1864,9 +2003,11 @@ void DynamicTopology::relaxPass() {
             }
         }
         if (!ok) continue;
+        const size_t foldsBefore = trace() ? foldsAround({v}) : 0;
         saveVertexUvs(v);
         recordVertex(v);
         m.positions[v] = to;
+        if (trace() && foldsAround({v}) > foldsBefore) std::printf("[dyn] relax %u made a fold\n", v);
         if (!m.base.empty()) m.base[v] += d;
     }
 }

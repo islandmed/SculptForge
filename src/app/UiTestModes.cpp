@@ -76,6 +76,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(strokeLatch() == StrokeLatch::Mask, "mode: Mask latch");
     add(strokeLatch() == StrokeLatch::Select, "mode: Select latch");
     add(guidesMode_, "mode: QRemesh Guides");
+    add(faceGroupMode_, "mode: Face group brush");
     // Polygon mode holds the viewport (clicks and drags select; PanelPolygon.cpp) except while a gizmo mode is on, which is
     // named above and works inside it (W / E / R move the selection; Draw, Esc and a brush leave both).
     add(polyMode_ && gizmo_.mode == GizmoMode::Off, "mode: Polygon");
@@ -86,6 +87,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(gradient_.armed || gradient_.placed, "mode: Line Gradient");
     add(capture_.armed, "mode: Capture from view");
     add(facePlacing_, "mode: Place Landmarks");
+    add(flying_, "mode: Fly");
     // Input still captured: a drag that never ended, an ImGui item still holding the mouse.
     if (drag_ != Drag::None) out.push_back("input: drag " + std::to_string(int(drag_)));
     if (const ImGuiContext* g = ImGui::GetCurrentContext(); g && g->ActiveId != 0 && g->ActiveIdMouseButton >= 0)
@@ -114,6 +116,7 @@ void App::unlatchForTest() {
     gizmo_.hover = GizmoHandle::None;
     strokeLatch_ = {};
     guidesMode_ = false;
+    faceGroupMode_ = false;
     if (polyMode_) setPolyMode(false); // (restores the wireframe toggle too)
     maskBrush_.on = false;
     stencil_.adjust = false;
@@ -122,6 +125,7 @@ void App::unlatchForTest() {
     gradient_.handle = -1;
     capture_.armed = capture_.open = false;
     facePlacing_ = false;
+    if (flying_) setFly(false);
     packs_.newOpen = false; // (a floating window Esc leaves open, over the model: it would hide later cases' strokes)
     showBrushGallery_ = false; // (the same: Community brushes and AI Brush float over the model and survive Esc; a monkey
     showBrushLab_ = false;     // sequence that opened one lost its final stroke to the window on the Actions runner, 11-24)

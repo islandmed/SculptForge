@@ -48,18 +48,24 @@ jobs:
       - name: Media takedown
         run: python3 tools/media_takedown.py website
       # The integration lanes (integrations.yml): the download links name the newest blender-v*/maya-v* release
-      # once it exists, else the app's latest release, which carries the add-on too.
+      # once it exists, else the app's latest release, which carries the add-on too; every link names its versioned file.
       - name: Integration downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The links name the versioned files (what people save says which version it is): the app's latest release
+          # and, for the add-ons, their own newest release (tools/release/site_download_names.py).
+          d=$RUNNER_TEMP/dl; mkdir -p "$d"
+          app=$(gh release view --json tagName -q .tagName 2>/dev/null) || { echo "No release yet: links stay"; exit 0; }
+          gh release view "$app" --json assets -q '.assets[].name' > "$d/app.txt"
+          args=(--app "$app:$d/app.txt")
           for lane in blender maya; do
             t=$(git tag -l "$lane-v[0-9]*" --sort=-v:refname | head -1)
             [ -n "$t" ] && gh release view "$t" >/dev/null 2>&1 || continue
-            f=sculptforge_maya.zip; [ $lane = maya ] || f=sculptforge_bridge.zip
-            grep -rl --include='*.html' "releases/latest/download/$f" website | xargs -r sed -i "s#releases/latest/download/$f#releases/download/$t/$f#g"
-            echo "$f -> $t"
+            gh release view "$t" --json assets -q '.assets[].name' > "$d/$lane.txt"
+            args+=("--$lane" "$t:$d/$lane.txt")
           done
+          python3 -I tools/release/site_download_names.py website "${args[@]}"
       # The apt and dnf repositories (sculptforge.app/apt and /rpm): the latest published release's signed metadata
       # and its .deb and .rpm files, each checked against that release's SHA256SUMS.txt (docs/design/package-repos.md).
       # Nothing until a release carries the metadata (it needs the REPO_SIGNING_KEY secret).
@@ -68,7 +74,7 @@ jobs:
       # fresh fetch) are put together by the very same script, so the signature and every checksum are checked again.
       # Without a kept copy the deploy still fails: a site without /apt and /rpm would break every apt and dnf user.
       - name: Package repositories (the last good assets)
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .package-repos
           key: package-repos-restore-only # (never saved under this name: the newest package-repos-<tag> is restored)
@@ -100,7 +106,7 @@ jobs:
           fi
       - name: Package repositories (keep this release's assets)
         if: steps.repos.outputs.save != '' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .package-repos
           key: package-repos-${{ steps.repos.outputs.save }}
@@ -200,18 +206,24 @@ jobs:
       - name: Media takedown
         run: python3 tools/media_takedown.py website
       # The integration lanes (integrations.yml): the download links name the newest blender-v*/maya-v* release
-      # once it exists, else the app's latest release, which carries the add-on too.
+      # once it exists, else the app's latest release, which carries the add-on too; every link names its versioned file.
       - name: Integration downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The links name the versioned files (what people save says which version it is): the app's latest release
+          # and, for the add-ons, their own newest release (tools/release/site_download_names.py).
+          d=$RUNNER_TEMP/dl; mkdir -p "$d"
+          app=$(gh release view --json tagName -q .tagName 2>/dev/null) || { echo "No release yet: links stay"; exit 0; }
+          gh release view "$app" --json assets -q '.assets[].name' > "$d/app.txt"
+          args=(--app "$app:$d/app.txt")
           for lane in blender maya; do
             t=$(git tag -l "$lane-v[0-9]*" --sort=-v:refname | head -1)
             [ -n "$t" ] && gh release view "$t" >/dev/null 2>&1 || continue
-            f=sculptforge_maya.zip; [ $lane = maya ] || f=sculptforge_bridge.zip
-            grep -rl --include='*.html' "releases/latest/download/$f" website | xargs -r sed -i "s#releases/latest/download/$f#releases/download/$t/$f#g"
-            echo "$f -> $t"
+            gh release view "$t" --json assets -q '.assets[].name' > "$d/$lane.txt"
+            args+=("--$lane" "$t:$d/$lane.txt")
           done
+          python3 -I tools/release/site_download_names.py website "${args[@]}"
       - name: Push website/ to islandmed/islandmed.github.io
         env:
           KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}

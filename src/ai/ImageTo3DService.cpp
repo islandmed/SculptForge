@@ -282,6 +282,10 @@ GeneratorResult runHuggingFace(const AiSettings& s, const std::string& imagePath
         preset = &resolveHfPreset(s, text, &result.note);
         if (!result.note.empty()) status(p, result.note);
     }
+    if (!text && std::string_view(preset->id) == "trellis-2" && s.resolvedHfToken().empty()) {
+        result.error = kTrellisNoTokenNote; // stops here: nothing is sent, no other model runs
+        return result;
+    }
     status(p, "Connecting to " + std::string(preset->label) + "...");
     GradioClient client;
     if (!client.connect(preset->space, s.resolvedHfToken(), result.error)) return result;
@@ -357,6 +361,7 @@ GeneratorResult runHuggingFaceWithFallback(const AiSettings& s, const std::strin
     const HfPreset& first = resolveHfPreset(s, !prompt.empty(), &note);
     GeneratorResult r = runHuggingFace(s, imagePath, prompt, outputStem, p, &first);
     r.note = note;
+    // TRELLIS.2 never hands over to another model (the Hunyuan3D licence excludes the EU, UK and South Korea, where artists pick TRELLIS.2): when it can't run, its own error says so.
     if (r.ok || !hunyuanModel(first.id) || !gradioSpaceUnavailable(r.error)) return r;
     const auto& presets = prompt.empty() ? hfPresets() : hfTextPresets();
     for (const HfPreset& next : presets) {
@@ -416,7 +421,7 @@ const std::vector<RecommendedModel>& recommendedModels() {
          "https://fal.ai/dashboard/keys", true},
         {"huggingface", "hunyuan3d-2.1", "Hunyuan3D 2.1", "Free", "Shared GPUs with a daily allowance: no key, no account.", "", false},
         {"huggingface", "hunyuan3d-2-turbo", "Hunyuan3D 2 mini Turbo", "Free", "The fastest free one; works from text too.", "", true},
-        {"huggingface", "trellis-2", "TRELLIS.2", "Free", "The best free detail; needs a free Hugging Face token.",
+        {"huggingface", "trellis-2", "TRELLIS.2", "HF PRO", "The best detail; needs a Hugging Face PRO token.",
          "https://huggingface.co/settings/tokens", false},
     };
     return list;
@@ -436,7 +441,7 @@ const char* kHunyuanLicenceNote =
     "South Korea. There, choose TRELLIS.2 (free token) or another model.";
 
 const char* kTrellisNoTokenNote =
-    "TRELLIS.2 needs a free Hugging Face token (Preferences > AI); used Hunyuan3D 2.1 instead.";
+    "TRELLIS.2 needs a Hugging Face PRO token (Edit > Preferences > AI). Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D.";
 
 const HfPreset& resolveHfPreset(const AiSettings& s, bool text, std::string* note) {
     const auto& presets = text ? hfTextPresets() : hfPresets();
@@ -445,14 +450,11 @@ const HfPreset& resolveHfPreset(const AiSettings& s, bool text, std::string* not
             if (id == h.id) return &h;
         return nullptr;
     };
-    if (!text && s.hfModel == "trellis-2" && s.resolvedHfToken().empty()) {
-        if (note) *note = kTrellisNoTokenNote;
-        return *find("hunyuan3d-2.1");
-    }
     const HfPreset* preset = find(s.hfModel);
     if (!preset) preset = &presets[0];
     // The feed says this Space is switched off: the first that is up runs instead, with the reason (no hang).
-    if (health::of(preset->id).state == health::State::Off) {
+    // (never from TRELLIS.2: no automatic switch to another model, the panel shows why Generate is off)
+    if (health::of(preset->id).state == health::State::Off && std::string_view(preset->id) != "trellis-2") {
         const bool token = !s.resolvedHfToken().empty();
         for (const HfPreset& next : presets) {
             if (&next == preset || health::of(next.id).state == health::State::Off) continue;
@@ -527,14 +529,14 @@ const std::vector<HfPreset>& hfTextPresets() {
 
 const std::vector<HfPreset>& hfPresets() {
     static const std::vector<HfPreset> presets = {
-        // Hunyuan3D 2.1 first: the default, works with no token. resolveHfPreset() falls back to it.
+        // Hunyuan3D 2.1 first: the default, works with no token.
         {"hunyuan3d-2.1", "Hunyuan3D 2.1 (Tencent) - free, no token", "https://tencent-hunyuan3d-2-1.hf.space",
          {{"shape_generation", {}, {{"Image", "image", "$IMG"}, kNoPrompt}}}},
-        {"trellis-2", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs token)", "https://microsoft-trellis-2.hf.space",
+        {"trellis-2", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)", "https://microsoft-trellis-2.hf.space",
          {{"start_session", {}},
           {"preprocess_image", {}, {{"", "image", "$IMG"}}},
-          {"image_to_3d", {}, {{"", "image", "$OUT1"}}},
-          {"extract_glb", {}}}},
+          // 12-02: the Space merged image_to_3d + extract_glb into one generate_glb (image, seed, resolution, 12 sampler sliders, decimation, texture size).
+          {"generate_glb", {}, {{"", "image", "$OUT1"}}}}},
         {"hunyuan3d-2-turbo", "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "https://tencent-hunyuan3d-2mini-turbo.hf.space",
          {{"shape_generation", {}, {{"Image", "image", "$IMG"}, kNoPrompt}}}},
         {"hunyuan3d-2", "Hunyuan3D 2 (Tencent) - free", "https://tencent-hunyuan3d-2.hf.space",
@@ -773,6 +775,8 @@ GeneratorResult generate3DOnce(const AiSettings& s, const std::string& imagePath
                                GenerationProgress* progress) {
     if (!aiEnabled()) return {false, {}, aiOffError()};
     if (std::string why; !serviceAllowed(s, why)) return {false, {}, why};
+    if (s.generatorService == "huggingface" && s.hfModel == "trellis-2" && s.resolvedHfToken().empty())
+        return {false, {}, kTrellisNoTokenNote}; // before any consent question: nothing is sent, no other model runs
     if (std::string why; !generateKeyMissing(s) && !checkSendAllowed(s, generateTarget(s, false), why))
         return {false, {}, why}; // nothing sent before Allow (ai/Consent.h)
     if (GeneratorResult r; stubbed(outputStem, progress, r)) return r;

@@ -5,6 +5,232 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.5
+
+```features
+date: 2026-12-04
+tagline: A two-way 3ds Max bridge, smooth Voxel Remesh on torn scans, a clean Quad Remesh symmetry seam, plus more fixes asked for by the community.
+highlight: A two-way 3ds Max bridge (requested by a member)
+highlight: Voxel Remesh is smooth on scans with flipped faces
+highlight: Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)
+highlight: Mask with View falloff and Back faces skips covered surface
+highlight: Brush Lab never overwrites your brush
+highlight: A two-way 3ds Max bridge (requested by a member) (requested by a member)
+title: 3ds Max bridge
+line: File > 3ds Max sends your sculpt back into the same 3ds Max objects; transform, material and modifiers stay.
+action: guide:max.md
+```
+
+- **3ds Max bridge**: sculpt your 3ds Max meshes in SculptForge and send them back into the same objects. Choose
+  **File > 3ds Max > Exchange folder...** (and the same folder in the SculptForge script in 3ds Max), send from Max,
+  sculpt, then **File > 3ds Max > Send to 3ds Max**. Requested by a member. *Requested by a member*
+- **Brush Lab never overwrites your brush**: a refine that comes back under the same name is saved as "NAME
+  (refined)", and a new brush with a taken name gets a number. *Requested by a member*
+- **Mask brush with View falloff**: with **Back faces** ticked, a mask stroke no longer reaches the surface the model
+  covers (the chest under the chin from the top view). **Ctrl**+drag on the background says it zooms while nothing is
+  masked.
+- **Polygon mode**: the symmetry toggles (X, Y, Z, R, Local) are greyed out while Polygon mode is on, and their
+  tooltip says why: polygon operations and moves with the gizmo don't mirror yet.
+
+## Version 0.15.4
+
+```features
+date: 2026-12-03
+tagline: Holes close on scans, Voxel Remesh seals torn models, plus more fixes asked for by the community.
+highlight: Holes > Fix closes far more holes on scans and generated models
+highlight: Voxel Remesh seals torn and scanned models
+highlight: Mask shapes follow Back faces, View angle and Visible surface only (requested by a member)
+highlight: Brush Lab Scrape and Fill recipes follow Invert
+highlight: TRELLIS.2 asks for a Hugging Face PRO token instead of switching models
+title: Holes close on scans
+line: Tool > Geometry > Find Problems > Holes > Fix loosens extra triangles standing on an edge first, so many more holes close on scanned and generated models.
+action: guide:geometry.md#find-problems
+```
+
+- **Find Problems > Holes > Fix** also handles holes beside extra triangles standing on an edge (scans and generated models): it loosens those triangles first (nothing is deleted), so many more holes close, and the status says which holes stay open and why. Reported by Fenix.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps now comes out whole at every Resolution, not as a lumpy core. Reported by Fenix.
+- **Mask shapes follow Back faces, View angle and Visible surface only**: a <kbd>Ctrl</kbd>-drag rectangle, Lasso Mask or Circle Mask no longer masks through the model when you ticked them. Requested by a member.
+- **Brush Lab recipes with a Scrape or Fill plane follow Invert** (Alt, or the pen's eraser end): an inverted Scrape fills the low spots, an inverted Fill scrapes the high ones. Reported by Fenix.
+- **Gizmo, All mode**: rest the pointer on the end of a ring seen edge-on and the status bar says to use **Rotate** (R) or turn the view a little. Reported by Fenix.
+- **Generate 3D with TRELLIS.2**: works with the Space's new interface; without a Hugging Face PRO token it stops and asks you to pick another model, instead of running Hunyuan3D 2.1 on its own.
+
+## Version 0.15.3
+
+```features
+date: 2026-12-02
+tagline: Per-brush auto-masking, Freeze Levels, a Noise window, USD files that stay in step and Multires in Blender, plus many fixes asked for by the community.
+highlight: Per-brush auto-masking
+highlight: Freeze Levels: remesh the base cage and keep the sculpted detail
+highlight: Noise window: procedural or alpha noise with a curve and live preview
+highlight: Watch a USD file
+highlight: Divide levels become a Multires modifier in Blender and back
+highlight: Frozen views to compare angles
+highlight: Watch a USD file (requested by a member)
+title: Auto-masking
+line: Sculpt > Brush > Auto-masking keeps each brush to the surface you want, without painting a mask: back faces, cavities, a face group, the connected surface or the view angle.
+action: guide:sculpting.md#auto-masking
+title: Freeze Levels
+line: Tool > Geometry > Freeze Levels lets you remesh or edit the base of a Part with levels; Unfreeze Levels puts the sculpted detail back.
+action: guide:subdivision-levels.md#freeze-levels-change-the-base-keep-the-detail
+title: Noise window
+line: Tool > Reshape > Noise > Make Noise adds Bumps, Ridges, Cells or a tiled alpha over the Part, with a curve and a live preview until Apply.
+action: guide:sculpting.md#noise
+```
+
+- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by _wacom.
+- **Freeze Levels**: change the base of a Part with subdivision levels (remesh it, edit its polygons) and **Unfreeze Levels** puts the sculpted detail back on new levels (**Tool > Geometry**, Levels).
+- **Noise** (**Tool > Reshape > Noise > Make Noise**): Bumps, Ridges, Cells or a tiled alpha over the whole Part, with a curve, a live preview that changes nothing until **Apply**, **Mask** and **Unmask by noise**, and presets you can save in the Library. Works on micro levels too.
+- **Watch a USD file** (**File > Watch USD file...**): opens a USD file as Parts and reloads them each time the file is saved again, so a scene from another program stays in step while you sculpt. A Part you changed here asks first.
+- **Divide levels in Blender**: send a Part with Divide levels to Blender and it arrives with a **Multires** modifier of the same number of levels; a Multires modifier's levels come back as Divide levels.
+- **Frozen views** (**View > Frozen views > Stamp view**): freeze the current view as a picture at the edge of the canvas, turn the model and stamp again to compare angles side by side.
+- **Cut > Split** (**Tool > Cut**): draw a line or a shape and the faces it crosses are cut along it; what lies inside becomes a new Face group. Nothing is removed.
+- **Symmetry in the Quick Menu**: X, Y, Z and R under the X-Ray controls. Requested by Fenix.
+- **Forge Spheres**: a **Child size** slider sets how big a new sphere is, and **Drag places child** shows faint in-between spheres along the link as you place it.
+- **Frame (F)** fits only what you can see: hidden Parts, Solo, Isolate and hidden areas no longer count, and the model fills the view with a smaller border.
+- **Holes close on imported scenes**: **Find Problems > Holes > Fix** now closes the small gaps an imported mesh has and says how many could not be closed and why.
+- **Quad Remesh with symmetry no longer tears** on the quad sphere or the starter heads, and **a whole slit seam** comes through from end to end (Blender add-on 1.2.1). Reported by @maxyui77.
+- **Voxel Remesh with Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the seam.
+- **Selection Sets after a remesh**: Decimate, Remesh, Dynamic strokes and removed levels clear the sets they leave behind (with a note; Undo brings them back), so projects no longer keep sets sized for an old mesh.
+- **Dynamic topology** takes a knot of small triangles apart a little more readily.
+- **Voxel Remesh** with **Keep Masked** after Dynamic strokes next to the mask no longer leaves spiky fans along the
+  seam, so redrawing the mask isn't needed.
+- **Quad Remesh keeps a whole slit seam**: a seam that ends inside a UV island now comes through from end to end, with
+  no stray edges, in the remeshed Part and in Blender (add-on 1.2.1).
+- The **Quick Menu** has the symmetry switches **X**, **Y**, **Z** and **R** under the X-Ray controls. *Requested by a
+  member*
+
+## Version 0.15.2
+
+```features
+date: 2026-12-01
+tagline: New scenes start with the classic sphere again.
+highlight: New scenes start with the classic sphere again (Quad Sphere under Parts > Append)
+title: The classic sphere is back
+line: New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.
+action: guide:parts.md
+```
+
+- **New scenes start with the classic sphere again; the Quad Sphere is under Parts > Append.** Quad Remesh with X symmetry on 0.15.1's quad start sphere left poles and stretched quads along the mirror seam. Reported by Fenix.
+
+## Version 0.15.1
+
+```features
+date: 2026-12-01
+tagline: Arrays, a Morph panel, fly navigation, Tube grooves and your own interface colours, plus many fixes asked for by the community.
+highlight: Arrays: live rings, rows, grids and spirals of a Part
+highlight: Morph panel: store a shape, blend back to it
+highlight: Fly through the scene with W A S D
+highlight: Carve grooves with the Tube tool
+highlight: Custom interface colours
+highlight: Fold guides: steer where cloth folds (requested by a member)
+highlight: Hide and show each shelf on its own
+highlight: Stored masks: keep, merge and reorder
+highlight: Tube: star profile and rounded square corners
+highlight: Pick the View Figure: head, skull or your own model
+title: Arrays
+line: Tool > Parts > Array shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes.
+action: guide:linked-duplicates.md#arrays
+title: Morph panel
+line: Tool > Morph stores a Part's shape. The Morph slider blends back to it, per axis, and Project Morph snaps onto it.
+action: guide:selection-sets.md#the-morph-panel
+title: Fly through the scene
+line: Tap Ctrl+Shift+F, then W A S D move, Q and E go down and up, and the mouse looks around. Esc or a click lands.
+action: guide:navigation.md#fly-through-the-scene
+```
+
+- **Arrays**: **Tool > Parts > Array** shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes; **Apply** makes them linked Parts, **Merge** one mesh.
+- **Morph panel** (**Tool > Morph**): store a Part's shape, then blend back to it with the Morph slider, per axis with Width, Height and Distance, or snap onto it with **Project Morph**.
+- **Fly through the scene**: tap <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> (rebind it in **Edit > Preferences > Navigation**), then W A S D move, Q / E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Esc or a click lands.
+- **Tube > Result > Subtract**: draw a tube that carves into the active Part, a groove as deep as the tube is wide, with a live preview.
+- **Star tubes and rounded squares**: **Tool > Tube > Shape** has a **Star** profile with 3 to 12 points, and **Square** gets a **Corner** slider from sharp to a full circle.
+- **Custom colours** (**Edit > Preferences > Interface > Look**): pick an accent, a panel and a text colour of your own, in any look and either layout, with a warning when they fall below WCAG AA contrast.
+- **Fold guides** (**Tool > Cloth**): draw curves on a cloth Part and the Cloth brush and Drape fold the fabric along them.
+- **Stored Masks** (**Tool > Stored Masks**): keep masks by name, load them back with Replace, Union, Intersect or Subtract, merge several into one, flatten soft edges, reorder, delete or wipe them.
+- **Visible surface only** (**Sculpt > Brush**, off at first): a brush moves only the surface you can see, so a stroke across an eye or the mouth no longer reaches the hidden inside of the opening. Requested by _wacom.
+- **Mask strokes follow the stroke type and the alpha**: <kbd>Ctrl</kbd>+drag with Drag Stamp, Slide Stamp, Spray or Lazy Stroke masks the way those sculpt, and the brush's alpha shapes the mask.
+- **View Figure** can be the head, a built-in skull or your own model: **Draw > Camera > View Figure**.
+- **File > Export FBX...** saves the visible Parts as a plain FBX with no LOD copies, so the file stays small, and **File > Active Part only** makes every export write just the Part you're on.
+- **Screencast keys** (**Sculpt > Draw & Tablet > Camera**): the keys, mouse buttons and pen buttons you press show in a corner of the canvas, for talks and tutorials.
+- **Frame, edge to edge**: press <kbd>F</kbd> a second time and the model fills the view, fitted by its outline on screen. Requested by _wacom.
+- **Hide any shelf, any combination**: <kbd>Tab</kbd> over a shelf hides that shelf alone; a small tab on the canvas edge, or **Edit > Preferences**, brings each back. Thanks to ebarranco (#169).
+- **Tooltips show the key**: hover Size, Intensity, Falloff or any button and its tooltip names the key, like "Size (S)", following your own bindings. Thanks to DorienG.
+- **Quad start sphere**: new scenes start with an even quad sphere instead of a triangle ball, so strokes no longer spike at its poles. Requested by @SonicBlue555 (#212).
+- **See-through slider in the Quick Menu**, under the X-Ray button. Requested by Fenix.
+- **Models with mixed triangle windings open clean**: an OBJ, glTF, FBX or USD file whose triangles face different ways no longer shows holes; opening turns them the right way and the status line says how many. Requested by Fenix.
+- **Four-finger tap on Android** hides the panels for a clean canvas, and a second tap brings them back. Requested by ebarranco.
+- **Dynamic topology** no longer knots a detailed head into a hub of thin triangles that freezes the brush. Thanks to @cheteron (#244).
+- **Voxel Remesh repeated keeps its detail**: remeshing again on a surface you haven't changed gives the same wireframe and the same creases.
+- **Short seams survive Quad Remesh**, with the UVs split along them.
+- **Split Groups** and **Split Parts** keep the Part's glass and shading on every piece.
+- **Tool > Geometry** puts Symmetry right under Levels, so a flip no longer needs a scroll to the bottom of the tray.
+- Button labels on the orange accent are now dark for easier reading (Classic and Streamlined).
+- **What's New** reads better on a new install: cards without a picture show their words alone, and the What's New card no longer blinks while it opens.
+- **File > Active Part only** makes exports write just the Part you're on, not every visible Part.
+- **Readable buttons on the orange**: the label on an orange button (Got it, Unwrap, Become a member, the active tool
+  and mode buttons) is dark, so it reads clearly in every look and colour scheme.
+- The **Quick Menu** has the X-Ray **See-through** slider under the X-Ray button. *Requested by a member*
+
+## Version 0.15.0
+
+```features
+date: 2026-11-30
+tagline: Glass, water and diamond Parts, a Face group brush, Paint blend modes, 18 new primitives and many requests from the community.
+highlight: Glass, water and diamond Parts
+highlight: Face group brush: paint face groups straight onto the model
+highlight: Paint blend modes: Multiply, Screen, Overlay and more on the Paint brush
+highlight: 18 new primitives: gears, bevelled boxes, coils, stairs and more
+highlight: Quad Remesh fuses a kitbash in one click
+highlight: Touch gestures for undo, redo, fullscreen, brush Size and Intensity (requested by a member)
+highlight: Accumulate off, so a stroke never piles up over itself
+highlight: Paint face groups with a brush
+highlight: Glass, water and diamond Parts (requested by a member)
+highlight: Bind a key tapped twice (A then A) (requested by a member)
+highlight: Paint brush blend modes: Multiply, Screen, Overlay, Add and more
+highlight: Curves from edge loops, and Fit Smooth (requested by a member)
+highlight: See which faces From mask will take
+title: Glass, water and diamond
+line: Render > Materials > This Part makes a Part see-through, with an index of refraction that bends the scene behind it, like water, glass or diamond.
+action: guide:pbr-painting.md
+title: Face group brush
+line: Pick Face Group in the brush picker and drag over the surface: the triangles under the brush join the group.
+action: guide:sculpting.md
+title: Paint blend modes
+line: Blend in Sculpt > Draw & Tablet sets how the Paint brush's colour mixes with what is there: Multiply, Screen, Overlay, Add, Darken, Lighten, or Erase.
+action: guide:vertex-paint.md
+```
+
+- **Glass, water and diamond**: **Render > Materials > This Part** makes a Part see-through, with an index of refraction (water, glass, diamond) that bends the scene behind it.
+- **Shape pack**: **Tool > Parts > Append** has 18 more primitives: rounded and bevelled boxes, gears, coils, stairs and more.
+- **Curves from edge loops**: **Tool > Geometry > Edges > Curve from Edges**, ready for Resample and Tube from curve, and **Fit Smooth**.
+- **Fuse Overlapping Pieces** (**Tool > Remesh > Quad Remesh**) fuses pieces that cross or sit inside one another.
+- **Remesh after each stroke** keeps a painted texture and asks first on a Part with levels.
+- **Face group brush**: paint face groups straight onto the model: pick **Face Group** in the brush picker (or **Tool > Face Groups**) and drag over the surface.
+- **Paint blend modes**: **Blend** in Sculpt > Draw & Tablet sets how the Paint brush's colour mixes with what is there: Multiply, Screen, Overlay, Add, Darken, Lighten and more, or Erase.
+- **Accumulate** (Sculpt > Brush): off, a stroke that crosses itself or turns back no longer piles up on the building brushes.
+- **Touch gestures** on a touch screen: two fingers undo, three redo, four go fullscreen; three-finger drags set the brush Size and Strength. *Requested by a member*
+- **Mask Pen** (<kbd>Ctrl</kbd>+drag) masks only what faces you; untick **Tool > Masking > Front faces only** to paint through.
+- **From mask preview**: hover **Face groups > From mask** and the faces it will take are outlined.
+- **Place at origin** (**Parts > Append**): a new Part's centre lands on the world origin, so symmetry works at once. *Requested by a member*
+- **Quick Menu view toggles**: **X-Ray**, **Cursor** and **PBR** under the Brush, Stroke, Alpha and Material tiles. *Requested by a member*
+- **Same key twice**: a two-key shortcut can be one key tapped twice, like A then A. *Requested by a member*
+- **Micro** button on the right shelf hides the micro detail to see the surface under it.
+- **F twice frames tighter**; **Tab over a shelf** hides only that shelf.
+- **Strokes on heavy meshes** follow the pen more closely, with no fewer dabs.
+- **Voxel Remesh** with **Keep Masked** joins a finely detailed mask with an even strip at a low Resolution.
+- **Fixed**: Redo after undoing Make Boolean Mesh brings the Part back; a project saved on Smooth no longer hands Smooth's settings to the next brush; a generator command that exits with an error after writing its mesh is imported with a note.
+- **Downloads carry their version** in the file name.
+- **Curves, part 3**: **Tool > Geometry > Edges > Curve from Edges** makes a curve along the selected edges of the
+  model (an edge loop stays a closed loop, smooth where it meets itself), ready for Resample and Tube from curve;
+  **Tool > Tube > Fit Smooth** turns a polyline of many points into a smooth curve with as few points as it needs.
+  *Requested by a member*
+- **Tab over a shelf**: with the cursor over a shelf, <kbd>Tab</kbd> hides only that shelf; <kbd>Tab</kbd> anywhere
+  else still hides every shelf and tray, and <kbd>Tab</kbd> again brings back what it hid.
+- **Brush after Smooth**: a project saved on Smooth no longer hands Smooth's size, falloff and tip to the next brush
+  you pick.
+- **My generator command**: a command that exits with an error code after writing its mesh is imported with a note,
+  and a failure says the exit code and the last line it printed.
+- **Redo after undoing Make Boolean Mesh** brings the made Part back (it stayed gone before).
+
 ## Version 0.14.8
 
 ```features

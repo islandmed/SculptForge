@@ -569,6 +569,9 @@ Poly extractLattice(const Proxy& p, const Frames& fr, const GridMap& map, float 
                     u = v;
                     if (face.size() > 64) break;
                 }
+                // A walk that ends on a half-edge of the piece before it (not back at its own start) is the leftover of an outside walk
+                // cut at 64: not a face, its closing edge would be made up
+                if (face.size() <= 64 && !(u == u0 && k == k0)) continue; // (a leftover of an outside walk longer than 64: its closing edge would be made up, as a triangle from chin to neck on the starter head)
                 std::unordered_map<uint64_t, int> seen;
                 for (size_t a = 0; a < face.size(); ++a) {
                     const uint64_t key = edgeKey(face[a], face[(a + 1) % face.size()]);
@@ -1694,6 +1697,56 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             smooth.P.swap(next);
         }
         sframes.build(smooth);
+        // A symmetry cut is an open boundary, and the field tends to put its singularities
+        // right next to it. There the lattice degenerates: the extraction repaired 5-6% of
+        // its cells and each repair left a valence-3/5 vertex on the seam (a sphere went
+        // from 8 poles to 140 at 5k quads with X symmetry). Keeping the field tangent to
+        // the seam for kSymmetryBand quads inward moves the singularities out of the
+        // boundary layer. Five quads keeps a sphere at 12/20 poles (5k/10k), from 140/88,
+        // and the starter head at 68/94 against 53/62 without symmetry; wider (8-10) is
+        // cleaner on a sphere but pushes the head's poles up, so it stays at five.
+        // Scoped to the symmetry cut: every other feature line already carries the
+        // direction it must keep.
+        if (axis >= 0) {
+            // A fixed number of quads would shrink with density relative to the half's radius, so the
+            // band grows as sqrt(quads): 5 quads at a 5k target, 7 at 10k, 10 at 20k. The floor keeps
+            // the head's seam at its plain-run quality; the cap keeps the band from covering the half.
+            const float kSymmetryBand = tune("SF_QR2_SEAMBAND",
+                std::clamp(5.0f * std::sqrt(float(wantQuads) / 2500.0f), 5.0f, 12.0f));
+            auto onPlane = [&](uint32_t v) { return std::abs(smooth.P[v][axis]) < 0.05f * h0; };
+            std::vector<std::pair<uint32_t, uint32_t>> seamEdges;
+            for (uint32_t c = 0; c < smooth.opp.size(); ++c) {
+                if (smooth.opp[c] != kNone) continue;
+                const uint32_t t = c / 3, a = smooth.T[t][c % 3], b = smooth.T[t][(c % 3 + 1) % 3];
+                if (onPlane(a) && onPlane(b)) seamEdges.push_back({a, b});
+            }
+            if (!seamEdges.empty()) {
+                fs.fixedAngle.assign(smooth.T.size(), std::numeric_limits<float>::quiet_NaN());
+                for (uint32_t t = 0; t < smooth.T.size(); ++t) {
+                    // A guide on this triangle is the user's direction: leave it alone.
+                    if (t < fs.guideAngle.size() && !std::isnan(fs.guideAngle[t]) && fs.guideWeight[t] > 0.0f) continue;
+                    const glm::uvec3 tri = smooth.T[t];
+                    const vec3 c = (smooth.P[tri.x] + smooth.P[tri.y] + smooth.P[tri.z]) / 3.0f;
+                    if (std::abs(c[axis]) > kSymmetryBand * h0) continue;
+                    float bestD = 1e30f;
+                    vec3 bestDir(0.0f);
+                    for (auto [a, b] : seamEdges) {
+                        const vec3 e = smooth.P[b] - smooth.P[a];
+                        const float ee = glm::dot(e, e);
+                        const float u = ee > 0.0f ? glm::clamp(glm::dot(c - smooth.P[a], e) / ee, 0.0f, 1.0f) : 0.0f;
+                        const vec3 q = smooth.P[a] + e * u;
+                        const float d = glm::dot(c - q, c - q);
+                        if (d < bestD) bestD = d, bestDir = e;
+                    }
+                    const vec3 n = sframes.n[t];
+                    vec3 dir = bestDir - n * glm::dot(n, bestDir);
+                    if (glm::dot(dir, dir) > 1e-20f) {
+                        dir = glm::normalize(dir);
+                        fs.fixedAngle[t] = std::atan2(glm::dot(dir, sframes.e2[t]), glm::dot(dir, sframes.e1[t]));
+                    }
+                }
+            }
+        }
         const Curvature scurv = computeCurvature(smooth, sframes, tune("SF_QR2_SCURV", 0.5f) * curvRadius);
         if (!solveCrossField(smooth, sframes, scurv, fs, field, isCancelled)) return false;
         // Sharp tips where the field put a singularity of index 2/4 or more (one no quad vertex can be): the field points

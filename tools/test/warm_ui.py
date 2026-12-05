@@ -503,7 +503,7 @@ def cmd_suite(a):
 
 def cmd_leak_check(a):
     """A server must not keep what its scripts used: after N scripts (the first N of tests/ui that run warm) its resident
-    memory is under --max-mb. Software Mesa (the Actions runner) keeps textures in RAM: ~330 MB after 40 now, 2180 MB when Renderer::shutdown left its capture targets behind. Hardware GPU: ~130."""
+    memory is under --max-mb. Software Mesa (the Actions runner) keeps textures in RAM: ~700-760 MB after 40 (12-02, runner measured on two mains), 2180 MB when Renderer::shutdown left its capture targets behind. Hardware GPU: ~130."""
     if not os.path.exists("/proc/self/status"):
         print("leak-check: no /proc here; skipped")
         return 0

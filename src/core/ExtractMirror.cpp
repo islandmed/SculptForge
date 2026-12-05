@@ -4,6 +4,7 @@
 
 #include "core/Commands.h"
 #include "core/Document.h"
+#include "core/MeshCheck.h"
 #include "core/PaintLayer.h"
 
 #include <algorithm>
@@ -234,6 +235,17 @@ Mesh extractShell(const Mesh& mesh, const ExtractOptions& o, std::string& error)
     std::vector<glm::vec3> p(np);
     for (uint32_t i = 0; i < np; ++i) p[i] = mesh.positions[kept[i]];
 
+    // A source with triangles wound against their neighbours (a file opened before import turned them, Find problems >
+    // Flipped triangles) would give a shell with the same pits: the patch is wound one way first (its triangles
+    // keep their order, so quad pairs and groups still match). A consistent patch is left as it is.
+    {
+        Mesh probe;
+        probe.positions = p;
+        probe.triangles = tris;
+        probe.rebuildTopology();
+        if (orientWinding(probe)) tris = std::move(probe.triangles);
+    }
+
     // Edge Smooth: Taubin smoothing along the patch's edge, which follows the triangles' staircase, so it doesn't shrink.
     const auto boundary = boundaryEdges(tris);
     if (o.smooth > 0 && !boundary.empty()) smoothPatchEdge(p, tris, boundary, o.smooth);
@@ -261,7 +273,9 @@ Mesh extractShell(const Mesh& mesh, const ExtractOptions& o, std::string& error)
             glm::vec3 sum(0.0f);
             for (uint32_t t : mesh.vertexTriangles(kept[v])) {
                 const glm::uvec3 c = mesh.triangles[t];
-                sum += glm::cross(mesh.positions[c.y] - mesh.positions[c.x], mesh.positions[c.z] - mesh.positions[c.x]);
+                glm::vec3 n = glm::cross(mesh.positions[c.y] - mesh.positions[c.x], mesh.positions[c.z] - mesh.positions[c.x]);
+                if (glm::dot(n, patch.normals[v]) < 0.0f) n = -n; // a flipped source triangle still leans the way the patch faces
+                sum += n;
             }
             if (glm::length(sum) > 0.0f) offsetDir[v] = glm::normalize(sum);
         }
@@ -514,11 +528,13 @@ Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
     for (auto& p : out.tube.points) p.position[axis] = 2.0f * pivot - p.position[axis];
     for (auto& t : out.triangles) std::swap(t.y, t.z);
     for (size_t t = 0; t * 3 + 2 < out.uvs.size(); ++t) std::swap(out.uvs[3 * t + 1], out.uvs[3 * t + 2]);
-    if (out.localAxes != glm::mat3(1.0f)) { // the Part's own axes flip with it: S F S stays a proper rotation (det +1)
+    // The Part's frame flips with it: the axes become S F S (still a proper rotation, det +1), its origin is reflected, its scale stays.
+    if (out.frame.axes != glm::mat3(1.0f)) {
         glm::mat3 flip(1.0f);
         flip[axis][axis] = -1.0f;
-        out.localAxes = flip * out.localAxes * flip;
+        out.frame.axes = flip * out.frame.axes * flip;
     }
+    out.frame.origin[axis] = 2.0f * pivot - out.frame.origin[axis];
     out.rebuildTopology();
     out.recomputeAllNormals();
     return out;
@@ -609,7 +625,7 @@ bool mirrorSeveralParts(Document& doc, bool visibleOnly, const std::vector<int>&
     if (!activeFlipped) { // a hidden (or empty) active Part: it still gets a step in the batch, or its Undo would take its own last one
         UndoRecord mark;
         mark.label = "Mirror";
-        mark.axes = std::make_unique<glm::mat3>(doc.mesh.localAxes); // (undo and redo swap it with itself: nothing changes)
+        mark.frame = std::make_unique<PartFrame>(doc.mesh.frame); // (undo and redo swap it with itself: nothing changes)
         doc.undo.push(std::move(mark));
     }
     return true;

@@ -126,6 +126,28 @@ TEST(mcp_recipes_are_prompts) {
     CHECK(missing.has("error")); // its description is required
 }
 
+// gh#254: the headless pictures follow the Part's shading (flat = faceted), as the viewport draws it.
+TEST(mcp_pictures_follow_part_shading) {
+    CommandRegistry reg;
+    Document d;
+    std::string err;
+    handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"name":"new_sphere","arguments":{"subdivisions":2}}})");
+    const auto picture = [&](bool closeup) {
+        Json content;
+        Json args;
+        Json::parse(closeup ? R"({"point":"0,0,1","span":1.0,"size":256})" : R"({"size":256,"preset":"front"})", args, err);
+        CHECK(closeup ? renderCloseup(d, args, content, err) : renderViewportImage(d, args, content, err));
+        return content[0]["data"].asString();
+    };
+    const std::string smooth = picture(false), smoothClose = picture(true);
+    handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"part_shading","arguments":{"mode":"flat"}}})");
+    CHECK(d.parts[0].shading == Shading::Flat);
+    CHECK(picture(false) != smooth);      // faceted: not the smooth picture
+    CHECK(picture(true) != smoothClose);  // view_closeup too
+    handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"part_shading","arguments":{"mode":"default"}}})");
+    CHECK(picture(false) == smooth);      // back to the scene's (smooth)
+}
+
 TEST(mcp_viewport_image_headless) {
     CommandRegistry reg;
     Document d;

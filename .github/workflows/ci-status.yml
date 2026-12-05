@@ -1,6 +1,6 @@
 name: CI status
 
-# Writes one line per finished run of CI, T0, Packages and Release to status.tsv on the ci-status branch (tools/ci/ci_status.sh), so
+# Writes one line per finished run of CI, T0, Packages, Release and Nightly to status.tsv on the ci-status branch (tools/ci/ci_status.sh), so
 # the maintainers' scripts learn "run N finished: conclusion" with `git fetch origin ci-status` instead of polling the REST API
 # (5000 calls an hour for every agent together; 11-11 it ran out and blocked a release). Its own workflow because it needs
 # contents: write on ONE branch (ci-status), which T0 must never have (tools/release/check_workflows.py). It checks out nothing
@@ -8,7 +8,7 @@ name: CI status
 
 on:
   workflow_run:
-    workflows: [CI, T0, Packages, Release]
+    workflows: [CI, T0, Packages, Release, Nightly]
     types: [completed]
 
 permissions:

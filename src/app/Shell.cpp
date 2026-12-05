@@ -18,6 +18,7 @@
 #include "app/I18n.h"
 #include "core/LitSphere.h"
 #include "core/MemoryGuard.h"
+#include "core/PartArray.h"
 #include "core/Micro.h"
 #include "core/Multires.h"
 #include "core/VertexPaint.h"
@@ -340,7 +341,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     const std::string id = label + "##" + a.id;
     const float s = app.uiScale_;
     const int type = brushTypeOfAction(a.id);
-    const int look = type >= 0 || a.id == "draw.paint" ? 3 : 2; // picture tile, or icon over caption
+    const int look = type >= 0 || a.id == "draw.paint" || a.id == "brush.facegroup" ? 3 : 2; // picture tile, or icon over caption
     // Icon over a caption (right shelf) and thumbnail tiles (left and bottom shelves).
     if (size.x <= 0.0f) size.x = 44.0f * s;
     if (size.y <= 0.0f) size.y = 40.0f * s;
@@ -371,7 +372,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
         const ImU32 fg = theme::u32(on ? (mode ? theme::textOnAccent : theme::textBright) : hovered || !a.checked ? theme::text : theme::textOff, alpha);
         if (!leftShelf && size.y < kCaptionTileH * s) { // shrunk to fit a short window: the icon alone
             centredText(dl, app.fontIcons_, p0, p1, fg, a.icon ? a.icon : "?");
-            if (hovered && !ImGui::GetIO().KeyCtrl) ui::DelayedTooltip(label.c_str());
+            if (hovered) ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true); // (icon alone: the name, and its key)
             return clicked;
         }
         centredText(dl, app.fontIcons_, p0, ImVec2(p1.x, p1.y - capH + 2.0f * s), fg, a.icon ? a.icon : "?");
@@ -383,7 +384,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
             centredText(dl, caption, ImVec2(p0.x, p1.y - capH), ImVec2(p1.x, p1.y - 1.0f * s), fg,
                         elide(caption ? caption : ImGui::GetFont(), shown, size.x - 2.0f * s).c_str());
         else if (!fitCaption(dl, caption, ImVec2(p0.x + 1.0f * s, p1.y - capH), ImVec2(p1.x - 1.0f * s, p1.y - 1.0f * s), fg, label) && hovered)
-            ui::DelayedTooltip(label.c_str());
+            ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true);
         return clicked;
     }
     // Tile: a square picture (brush thumbnail or icon) with the name under it.
@@ -403,6 +404,10 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
                             ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)), theme::rounding(4.0f * s));
     } else if (type >= 0) {
         drawBrushIcon(dl, ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, type);
+    } else if (a.id == "brush.facegroup") { // the Face group brush: a disc in the colour of the group it paints next
+        const glm::vec3 gc = linearToSrgb(facegroupColor(app.faceGroupShown()));
+        dl->AddCircleFilled(ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, theme::u32(ImVec4(gc.x, gc.y, gc.z, 1.0f), alpha), 32);
+        centredText(dl, app.fontIcons_, q0, q1, IM_COL32(40, 40, 40, int(230 * alpha)), a.icon ? a.icon : "?");
     } else {
         dl->AddCircleFilled(ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), pic * 0.36f, theme::u32(theme::tile), 32);
         centredText(dl, app.fontIcons_, q0, q1, theme::u32(on ? theme::accent : theme::text, alpha), a.icon ? a.icon : "?");
@@ -429,7 +434,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
     if (leftShelf) {
         if (!fitCaption(dl, caption, ImVec2(p0.x, p1.y - capH), p1, theme::u32(on ? theme::accent : theme::text, alpha), label) &&
             hovered)
-            ui::DelayedTooltip(label.c_str());
+            ui::ShortcutTooltip(label, app.actions().shortcutText(a.id), true);
     } else {
         centredText(dl, caption, ImVec2(p0.x, p1.y - capH), p1, theme::u32(on ? theme::accent : theme::text, alpha),
                     elide(caption ? caption : ImGui::GetFont(), label, size.x).c_str());
@@ -444,7 +449,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
 void App::registerShellActions() {
     auto add = [this](Action a) { actions_.add(std::move(a)); };
     auto flag = [this](std::string id, std::string label, const char* icon, std::string palette, std::string shortcut,
-                       bool* value, std::string description) {
+                       bool* value, std::string description, std::function<bool()> enabled = nullptr) {
         Action a;
         a.id = std::move(id);
         a.label = std::move(label);
@@ -454,6 +459,7 @@ void App::registerShellActions() {
         a.description = std::move(description);
         a.run = [value] { *value = !*value; };
         a.checked = [value] { return *value; };
+        a.enabled = std::move(enabled);
         actions_.add(std::move(a));
     };
 
@@ -501,13 +507,14 @@ void App::registerShellActions() {
             paintMode_ = false;
             const std::string guides = leaveGuides(); // leaves the QRemesh Guides brush
             edgesMode_ = false;  // and Edges mode
+            faceGroupMode_ = false; // and the Face group brush
             if (polyMode_) setPolyMode(false); // and Polygon mode (PanelPolygon.cpp)
             maskBrush_.on = false;
             // and Draw Tube / Append > Insert, the same brush picked again too; the status says what was left
             if (leaveDrawModesStatus().empty() && !guides.empty()) status_ = "Left " + guides + ": brushes sculpt again";
             if (gizmoActive()) setGizmoMode(GizmoMode::Off); // and the gizmo: the brush sculpts again
         };
-        a.checked = [this, type] { return brush_ == type && doc_.activeBrush < 0 && !paintMode_ && !guidesMode_; };
+        a.checked = [this, type] { return brush_ == type && doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_; };
         add(std::move(a));
     }
     add({"draw.sculpt", "Sculpt", nullptr,
@@ -527,10 +534,19 @@ void App::registerShellActions() {
          "Brushes only reach the surface joined to the point under the cursor, within the brush size: the other leg, "
          "the next finger or a lip across a gap stay as they are. Saved with the "
          "preferences and the project.");
+    flag("draw.accumulate", "Accumulate", nullptr, "Brush", "", &accumulate_,
+         "This brush's own switch. Off: within one stroke a point moves at most as far as a single dab moves it, so a crossing "
+         "or a second pass over the same spot leaves what one dab would, and a single pass is shallower too (its own dabs "
+         "overlap): raise Intensity to make up for it. On (the default): strokes pile up as before. Only for the brushes that "
+         "build on the surface.");
     flag("draw.view_falloff", "View falloff", nullptr, "Brush", "", &uiPrefs_.viewFalloff,
          "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
          "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "
          "radii behind the surface under the cursor. Turn on Connected only too to keep it to one piece.");
+    flag("draw.visible_surface", "Visible surface only", nullptr, "Brush", "", &uiPrefs_.visibleOnly,
+         "A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth "
+         "behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside "
+         "the brush. Saved with the preferences, the project and brush files.");
     flag("draw.contact_facing", "Contact facing", nullptr, "Brush", "", &uiPrefs_.contactFacing,
          "The surface under the cursor decides what moves: the falloff is measured along the surface, so the far wall "
          "of a narrow slot or the other side of a fold stays as it is while the rim under the cursor follows. Facing "
@@ -605,22 +621,41 @@ void App::registerShellActions() {
             "Remove nothing: press the shaded side of a line, or everything outside a lasso or rectangle, flat onto "
             "the shape's outline, through the whole Part (#102). Hard-surface planes and clean silhouettes; the mask "
             "holds parts back.");
+    cutMode("cut.split", "Split", 4,
+            "Remove nothing: cut the faces along the shape's outline and give what lies inside it (the left of a line) a "
+            "new Face group, for each group it crosses. Use it to mark a region, then hide, mask or Split it.");
     flag("draw.pressure_strength", "Pressure > Strength", nullptr, "Draw > Tablet", "", &pressureStrength_,
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,
          "Pen pressure scales the brush size.");
-    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).");
-    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).");
-    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).");
+    // Polygon mode's operations and gizmo moves don't read symmetry (yet): the toggles grey out there (ui::HelpAction says why).
+    const auto symmetryApplies = [this] { return !polyMode_; };
+    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).", symmetryApplies);
+    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).", symmetryApplies);
+    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).", symmetryApplies);
     flag("transform.symmetry_radial", "R", nullptr, "Transform", "", &symmetry_.radialEnabled,
-         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
+         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).", symmetryApplies);
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
-         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
+         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.", symmetryApplies);
+    add({"transform.set_local_axes", "Set local axes from gizmo", nullptr,
+         "Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it "
+         "(Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror "
+         "planes of Local symmetry take the gizmo's axes. One undo step; saved with the project.",
+         "Transform", "", "set_local_axes",
+         [this] {
+             const glm::mat3 f = gizmoFrame();
+             char buf[192];
+             std::snprintf(buf, sizeof buf, "%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", double(f[0].x), double(f[0].y),
+                           double(f[0].z), double(f[1].x), double(f[1].y), double(f[1].z), double(f[2].x), double(f[2].y),
+                           double(f[2].z));
+             runCommand("set_local_axes", {{"matrix", std::string(buf)}});
+         },
+         nullptr, [this] { return gizmoActive() && gizmo_.orientSurface; }});
     add({"transform.reset_local_axes", "Reset local axes", nullptr,
          "Local symmetry follows the active Part's position and turn (turning the whole Part turns its axes): set its "
          "axes back to the world's X, Y and Z. One undo step.",
          "Transform", "", "reset_local_axes", [this] { runCommand("reset_local_axes", {}); }, nullptr,
-         [this] { return doc_.mesh.localAxes != glm::mat3(1.0f); }});
+         [this] { return doc_.mesh.frame.axes != glm::mat3(1.0f); }});
     for (int axis = 0; axis < 3; ++axis) { // the axis radial copies turn around
         Action a;
         a.id = std::string("transform.radial_axis_") + char('x' + axis);
@@ -686,6 +721,8 @@ void App::registerShellActions() {
          "with the project.",
          "Render", "Alt+L", "set_unlit", [this] { runCommand("set_unlit", {}); },
          [this] { return renderSettings_.unlit; }, nullptr});
+    flag("view.micro", "Micro", ICON_LC_MICROSCOPE, "Render", "", &renderSettings_.showMicro,
+         "Show or hide the micro detail: off draws the surface under it, faster on a big level. Strokes on a micro level wait while it is hidden; the level itself is kept.");
     flag("view.vertexpaint", "Paint", ICON_LC_PALETTE, "Render", "", &renderSettings_.showVertexPaint,
          "Show vertex paint colours (off: plain material).");
     // Shading (Material palette, Tool > Viewport Look): the scene's, and the active Part's own.
@@ -702,6 +739,12 @@ void App::registerShellActions() {
          "and metallic set here.",
          "Material > Viewport Shading", "", "viewport_shading",
          [this] { runCommand("viewport_shading", {{"mode", std::string("pbr")}}); },
+         [this] { return renderSettings_.pbr(); }, nullptr});
+    add({"view.pbr_toggle", "PBR", nullptr,
+         "The PBR view on and off: on shows the texture's material channels lit by an environment, off is the Lit "
+         "Sphere shading again (the same as Material > Viewport Shading).",
+         "Quick Menu", "", "viewport_shading",
+         [this] { runCommand("viewport_shading", {{"mode", std::string(renderSettings_.pbr() ? "lit_sphere" : "pbr")}}); },
          [this] { return renderSettings_.pbr(); }, nullptr});
     add({"material.smooth", "Smooth", nullptr,
          "Smooth shading (the default): normals blend across polygons, so the surface reads as one form.", "Material", "",
@@ -734,6 +777,28 @@ void App::registerShellActions() {
                    "The active Part always shades smooth, whatever the scene's shading. Saved in the project.");
     partShading("part.shading_flat", "Flat", Shading::Flat,
                    "The active Part always shades flat (faceted), whatever the scene's shading. Saved in the project.");
+    // Glass, water, diamond (core/PartGlass.h): a preset sets the look, the sliders below the row refine it.
+    auto partGlass = [this, &add](const char* id, const char* label, const char* preset, const char* description) {
+        const std::string name = preset;
+        add({id, label, nullptr, description, "Material > This Part", "", "part_glass",
+             [this, name] { runCommand("part_glass", {{"preset", name}}); },
+             [this, name] {
+                 const PartGlass& g = doc_.activePartInfo().glass;
+                 GlassPreset p;
+                 return name == "none" ? !g.active() : g.active() && parseGlassPreset(name, p) && std::abs(g.ior - glassPresetIor(p)) < 0.005f;
+             },
+             nullptr});
+    };
+    partGlass("part.glass_off", "Off", "none", "The active Part is an ordinary opaque Part again.");
+    partGlass("part.glass_water", "Water", "water",
+              "Make the active Part water: see-through with an index of 1.33 and a faint blue-green tint that deepens where it is thick. "
+              "The view bends the scene behind it by that index (screen space) with Fresnel reflections. Saved in the project and in glTF.");
+    partGlass("part.glass_glass", "Glass", "glass",
+              "Make the active Part glass: see-through with an index of 1.5. The view bends the scene behind it by that index "
+              "(screen space) with Fresnel reflections. Saved in the project and in glTF.");
+    partGlass("part.glass_diamond", "Diamond", "diamond",
+              "Make the active Part diamond: see-through with an index of 2.42, so its edges mirror the environment strongly. "
+              "Fire and caustics are not drawn in the view: the Render Bridge renders those. Saved in the project and in glTF.");
     flag("view.mesh", "Show Mesh", ICON_LC_BOX, "Render", "", &renderSettings_.showMesh, "Draw the sculpt.");
     add({"view.fullscreen", "Fullscreen", ICON_LC_MAXIMIZE, "Fill the screen with SculptForge (again: back to a window).",
          "Render", "F11", "",
@@ -785,12 +850,32 @@ void App::registerShellActions() {
                  this, window_, filters, 2, nullptr, false);
          },
          nullptr, nullptr});
+    add({"file.watch_usd", "Watch USD file...", nullptr,
+         "Open a USD file as Parts and reload them each time the file is saved again (a scene another program keeps saving, a script's "
+         "output). A Part you changed here asks first. Local files only.",
+         "File", "", "",
+         [this] {
+             static const SDL_DialogFileFilter filters[] = {{"USD files", "usda;usd;usdz"}, {"All files", "*"}};
+             sf::dialogs::openFile(
+                 [](void* user, const char* const* files, int) {
+                     wakeMainLoop();
+                     if (files && files[0]) static_cast<App*>(user)->queueFile(FileAction::WatchUsd, files[0]);
+                 },
+                 this, window_, filters, 2, nullptr, false);
+         },
+         nullptr, [this] { return !usdWatch_.active(); }});
+    add({"file.stop_watch_usd", "Stop watching USD file", nullptr,
+         "Leave the watched USD file's Parts as they are: they no longer reload when it is saved.", "File", "", "",
+         [this] { stopUsdWatch(); }, nullptr, [this] { return usdWatch_.active(); }});
     add({"file.export_obj", "Export OBJ...", nullptr, "Save the visible Parts as Wavefront OBJ.", "File", "", "",
          [this] { saveFileDialog(FileAction::SaveObj); }, nullptr, nullptr});
     add({"file.export_lods", "Export LOD Chain...", nullptr, "One GLB per level of detail.", "File", "", "",
          [this] { saveFileDialog(FileAction::ExportLods); }, nullptr, nullptr});
     add({"file.export_usd", "Export USD / USDZ...", nullptr, "OpenUSD for Apple, Omniverse and film pipelines.", "File",
          "", "", [this] { saveFileDialog(FileAction::ExportUsd); }, nullptr, nullptr});
+    add({"file.export_fbx_plain", "Export FBX...", nullptr,
+         "Save the visible Parts as a plain FBX: UVs, layers as blend shapes, the painted texture beside it; no LODs.",
+         "File", "", "", [this] { saveFileDialog(FileAction::ExportFbx); }, nullptr, nullptr});
     add({"file.export_fbx", "Export FBX for Unreal...", nullptr, "FBX sized and named for Unreal Engine, with LODs.",
          "File", "", "", [this] { saveFileDialog(FileAction::ExportUnreal); }, nullptr, nullptr});
     add({"file.save_splats", "Save Splats...", nullptr, "Save the Gaussian splats (PLY, glTF or USD).", "File", "", "",
@@ -798,7 +883,7 @@ void App::registerShellActions() {
     add({"file.quit", "Quit", ICON_LC_LOG_OUT, "Close SculptForge (asks to save changes first).", "File", "Ctrl+Q", "",
          [this] { requestQuit(); }, nullptr, nullptr});
     add({"geometry.remesh", "Voxel Remesh", nullptr,
-         "Rebuild as an even, watertight surface (like Voxel Remesh): merges parts, fixes scans and generated models.",
+         "Rebuild as an even surface: merges parts, fixes scans and generated models. Gaps under about a voxel close; wider gaps stay open, so run Fill Holes first (Solidify for a flat shell).",
          "Tool > Remesh", "", "remesh",
          [this] { startVoxelRemesh(); }, nullptr, [this] { return !voxelRemesh_; }});
     // Quick Remesh (#121): Shift+R, and N held while clicking or dragging on the background (quickRemeshDragDown).
@@ -832,13 +917,51 @@ void App::registerShellActions() {
          }, nullptr, nullptr});
 
     // The shell itself.
-    add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE, "Hide or show the shelves and trays around the canvas.", "Preferences",
-         "Tab", "",
+    add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
+         "Hide or show the shelves and trays around the canvas.", "Preferences", "Tab", "",
          [this] {
-             layout_.shelvesVisible = !layout_.shelvesVisible;
+             // Over a shelf: that shelf alone goes, in any combination with the others. Over the tab where one went: that
+             // shelf comes back. Anywhere else: what shelf-by-shelf presses hid comes back, else everything hides (as before).
+             const ImVec2 m = ImGui::GetIO().MousePos;
+             const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
+             int over = -1;
+             bool onHandle = false;
+             if (layout_.shelvesVisible && !layout_.customize)
+                 for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom}) {
+                     const CanvasRect& h = shell_.shelfHandle[k];
+                     if (h.w > 0.0f && h.h > 0.0f && h.contains(m.x, m.y)) over = k, onHandle = true;
+                     else if (!onHandle && shelves[k]->w > 0.0f && shelves[k]->h > 0.0f && shelves[k]->contains(m.x, m.y)) over = k;
+                 }
+             if (over >= 0) {
+                 setShelfHidden(over, !onHandle);
+                 return;
+             }
+             if (layout_.shelvesHidden) {
+                 layout_.shelvesHidden = 0;
+             } else {
+                 layout_.shelvesVisible = !layout_.shelvesVisible;
+             }
              updateCameraAspect();
          },
          [this] { return layout_.shelvesVisible; }, nullptr});
+    // Each shelf on its own (Preferences > Saving & Layouts, the tabs on the canvas edge): any combination, saved with the layout.
+    {
+        static const char* const kNames[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+        static const char* const kIds[] = {"ui.shelf.top", "ui.shelf.left", "ui.shelf.right", "ui.shelf.bottom"};
+        for (int k = 0; k < kShelfCount; ++k)
+            add({kIds[k], kNames[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+                 "Preferences", "", "",
+                 [this, k] {
+                     if (!layout_.shelvesVisible) { // everything was hidden: asking for one shelf brings back that one
+                         layout_.shelvesVisible = true;
+                         layout_.shelvesHidden = 15 & ~(1 << k);
+                         updateCameraAspect();
+                     } else {
+                         setShelfHidden(k, !(layout_.shelvesHidden & (1 << k)));
+                     }
+                 },
+                 [this, k] { return layout_.shelvesVisible && !(layout_.shelvesHidden & (1 << k)); }, nullptr});
+    }
     add({"ui.menus", "Menus", ICON_LC_MENU, "Show or hide the palette bar under the title.", "Preferences", "", "",
          [this] {
              layout_.paletteBarVisible = !layout_.paletteBarVisible;
@@ -887,6 +1010,10 @@ void App::registerShellActions() {
                     {"scheme", ParamSpec::Type::String,
                      "Forge Terminal's colours: neutral, tokyo_night, catppuccin_mocha, gruvbox_dark, nord, rose_pine, kanagawa or everforest.",
                      false},
+                    {"custom", ParamSpec::Type::Bool, "Custom colours on or off (accent, panel and text below; any look).", false},
+                    {"accent", ParamSpec::Type::String, "Custom colours: the accent as #rrggbb.", false},
+                    {"panel", ParamSpec::Type::String, "Custom colours: the panel background as #rrggbb.", false},
+                    {"text", ParamSpec::Type::String, "Custom colours: the text as #rrggbb.", false},
                     {"match_omarchy", ParamSpec::Type::Bool, "Forge Terminal: match the desktop theme (the current Omarchy theme's colours, Linux).", false},
                     {"phosphor", ParamSpec::Type::String, "Phosphor's colour: green or amber.", false},
                     {"effects", ParamSpec::Type::Bool, "Phosphor's scanlines and glow (on the interface only).", false},
@@ -910,6 +1037,12 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "scheme");
                            if (!looks::findScheme(key)) return {false, "Unknown scheme " + key};
                            l.scheme = key;
+                       }
+                       if (a.contains("custom")) l.custom = argBool(a, "custom", false);
+                       for (const auto& [key, field] : {std::pair{"accent", &l.customColours.accent}, std::pair{"panel", &l.customColours.panel},
+                                                        std::pair{"text", &l.customColours.text}}) {
+                           if (!a.contains(key)) continue;
+                           if (!looks::parseHex(argString(a, key), *field)) return {false, std::string(key) + " must be a colour like \"#f0882e\" (quote it in a script: 5e81ac alone reads as a number)"};
                        }
                        if (a.contains("match_omarchy")) l.matchOmarchy = argBool(a, "match_omarchy", false);
                        if (a.contains("phosphor")) l.amber = argString(a, "phosphor") == "amber";
@@ -1109,7 +1242,65 @@ glm::vec4 App::freeCanvasArea() const {
     return glm::vec4(0.0f, (top - c.y) / c.h, 1.0f, (bottom - c.y) / c.h);
 }
 
-void App::frameView(const AABB& box) { camera_.frame(box, freeCanvasArea()); }
+void App::frameView(const AABB& box, bool tight) {
+    camera_.frame(box, freeCanvasArea(), tight ? Camera::kTightFramePad : 1.1f);
+}
+
+// Every point the view shows, in world space: the corners of each shown Part's triangles that are not hidden (its array's
+// copies too), and a box round the splats. `part` >= 0: that Part alone.
+void App::forEachShownPoint(int part, const std::function<void(const glm::vec3&)>& fn) const {
+    const auto addMesh = [&fn](const Mesh& m, const glm::mat4& t, bool moved) {
+        const auto put = [&](uint32_t v) { fn(moved ? glm::vec3(t * glm::vec4(m.positions[v], 1.0f)) : m.positions[v]); };
+        if (m.hasHidden()) {
+            for (size_t i = 0; i < m.triangles.size(); ++i)
+                if (!m.triangleHidden(uint32_t(i))) put(m.triangles[i].x), put(m.triangles[i].y), put(m.triangles[i].z);
+        } else {
+            for (uint32_t v = 0; v < m.positions.size(); ++v) put(v);
+        }
+    };
+    for (int i = 0; i < doc_.partCount(); ++i) {
+        if (part >= 0 ? i != part : !doc_.parts[size_t(i)].visible) continue;
+        const Mesh& m = doc_.partMesh(i);
+        if (!m.vertexCount()) continue;
+        addMesh(m, doc_.parts[size_t(i)].transform, doc_.parts[size_t(i)].moved());
+        for (const glm::mat4& t : partArrayCopies(doc_, i)) addMesh(m, t, true);
+    }
+    if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) {
+        const AABB b = doc_.splats.bounds(0.9f);
+        if (b.valid())
+            for (int c = 0; c < 8; ++c) fn(glm::vec3(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z));
+    }
+}
+
+// The second F in a row: this view's own angle and lens, as close as the shown geometry's projected outline allows
+// (nothing clipped, about 1% of the free area left over on the limiting axis). `part` -1 = every shown Part.
+// False when there is nothing to fit.
+bool App::frameSilhouette(int part) {
+    Camera::SilhouetteFit fit(camera_, freeCanvasArea());
+    forEachShownPoint(part, [&fit](const glm::vec3& p) { fit.add(p); });
+    return fit.apply(camera_);
+}
+
+void App::frameShown(int part, bool tight) {
+    glm::vec3 centre;
+    float radius;
+    doc_.shownSphere(part, centre, radius);
+    if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) { // the splats' main body too
+        const AABB s = doc_.splats.bounds(0.9f);
+        if (s.valid()) {
+            if (radius < 0.0f) centre = s.center(), radius = 0.0f;
+            for (int c = 0; c < 8; ++c)
+                radius = std::max(radius, glm::length(glm::vec3(c & 1 ? s.max.x : s.min.x, c & 2 ? s.max.y : s.min.y,
+                                                                c & 4 ? s.max.z : s.min.z) - centre));
+        }
+    }
+    if (radius < 0.0f) { // nothing shown (everything hidden): the old fit, so F still goes somewhere
+        frameView(part < 0 ? sceneBounds() : doc_.partBounds(part), tight);
+        return;
+    }
+    camera_.frameSphere(centre, radius, freeCanvasArea(),
+                         tight ? Camera::kTightShownMargin : Camera::kShownMargin);
+}
 
 void App::canvasRay(float x, float y, glm::vec3& origin, glm::vec3& dir) const {
     const CanvasRect c = canvasRect();
@@ -1410,7 +1601,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::headerHover);
         if (ImGui::Button((name + "##docname").c_str(), ImVec2(0, buttonH))) saveProjectAs(false);
         ImGui::PopStyleColor(2);
-        ui::HelpText("Project", "Ctrl+S", "Click to save the project. * means it has unsaved changes.", "Title");
+        ui::HelpTextKey(*this, "Project", "file.save", "Click to save the project. * means it has unsaved changes.", "Title");
         barSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
     }
 
@@ -1540,7 +1731,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         if (clicked) {
             if (const Action* a = actions_.find("ui.command_palette"); a && a->run) a->run();
         }
-        ui::HelpText("Search", "F3", "Find any command, brush or material by name and run it.", "Title");
+        ui::HelpTextKey(*this, "Search", "ui.command_palette", "Find any command, brush or material by name and run it.", "Title");
     }
     // Window controls: minimise, and close (asks to save changes first).
     ImGui::SameLine(0.0f, 10.0f * s);
@@ -1649,12 +1840,16 @@ void App::setCleanView(bool on) {
         if (!full) SDL_SetWindowFullscreen(window_, true);
         dropdown_.clear(); // (a menu open under the bar goes with it)
         openDropdown_ = false;
+#ifdef __ANDROID__
+        toastInViewport(tr("Tap with four fingers to leave Clean view"), 2.5); // (no Esc key on a touch screen)
+#else
         std::string key = "Esc";
         const std::vector<Chord> chords = parseChords(actions_.shortcutText("view.clean"));
         if (!chords.empty()) key = chordText(chords.front());
         std::string hint = tr("Press %s to leave Clean view");
         if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
         toastInViewport(hint, 2.0);
+#endif
     } else {
         viewportToast_.clear(); // (the "Press ... to leave" note goes with it)
         if (!cleanViewWasFullscreen_ && full) SDL_SetWindowFullscreen(window_, false);
@@ -2371,7 +2566,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         if (clicked) {
             if (const Action* a = actions_.find("ui.command_palette"); a && a->run) a->run();
         }
-        ui::HelpText("Search", "F3", "Find any command, palette, brush or material by name and run it.", "Title");
+        ui::HelpTextKey(*this, "Search", "ui.command_palette", "Find any command, palette, brush or material by name and run it.", "Title");
     }
 
     // Window controls: minimise, and close (asks to save changes first).
@@ -2382,7 +2577,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 p = ImGui::GetItemRectMin();
         if (hovered) dl->AddRectFilled(p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(close ? theme::danger : theme::frameHover));
-        centredText(dl, nullptr, p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(hovered && close ? theme::textOnAccent : theme::textDim),
+        centredText(dl, nullptr, p, ImVec2(p.x + winW, p.y + buttonH), theme::u32(hovered && close ? theme::labelOnFill(theme::danger) : theme::textDim),
                     close ? ICON_LC_X : ICON_LC_MINUS);
         if (close) {
             if (clicked) requestQuit();
@@ -2860,6 +3055,53 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImGui::End();
 }
 
+void App::setShelfHidden(int shelf, bool hidden) {
+    const int bit = 1 << shelf;
+    layout_.shelvesHidden = hidden ? (layout_.shelvesHidden | bit) : (layout_.shelvesHidden & ~bit);
+    updateCameraAspect();
+}
+
+// A small tab on the canvas edge for each shelf Tab hid: click or tap it to bring that shelf back (pen and touch have no Tab).
+// It sits over the canvas edge only, and only while its shelf is hidden.
+void App::drawShelfHandles() {
+    static const char* const kLabels[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
+    static const char* const kIds[] = {"##shelfhandle.top", "##shelfhandle.left", "##shelfhandle.right", "##shelfhandle.bottom"};
+    static const char* const kWindows[] = {"##ShelfHandleTop", "##ShelfHandleLeft", "##ShelfHandleRight", "##ShelfHandleBottom"};
+    const float s = uiScale_;
+    for (int k = 0; k < kShelfCount; ++k) {
+        const CanvasRect& r = shell_.shelfHandle[k];
+        if (r.w <= 0.0f || r.h <= 0.0f) continue;
+        ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+        ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+        const bool open = ImGui::Begin(kWindows[k], nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+        if (open) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip, a tray's edge or a pop-up's backdrop
+            if (ImGui::InvisibleButton(kIds[k], ImVec2(r.w, r.h))) setShelfHidden(k, false);
+            const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const bool horizontal = k == kShelfTop || k == kShelfBottom;
+            // A bright pill on a dark halo, a few px in from the edge: grey on the dark canvas read as part of the tray's resize bar
+            // beside it (artist-qa).
+            const float pill = 5.0f * s, gap = 4.0f * s, along = horizontal ? r.w : r.h;
+            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y + gap : r.y + r.h - pill - gap)
+                                        : ImVec2(k == kShelfLeft ? r.x + gap : r.x + r.w - pill - gap, r.y);
+            const ImVec2 b(a.x + (horizontal ? along : pill), a.y + (horizontal ? pill : along));
+            const float halo = 2.0f * s;
+            dl->AddRectFilled(ImVec2(a.x - halo, a.y - halo), ImVec2(b.x + halo, b.y + halo), theme::u32(theme::shellBg, 0.8f),
+                              theme::rounding(3.0f * s));
+            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textBright, hot ? 1.0f : 0.85f), theme::rounding(2.0f * s));
+        }
+        ImGui::End();
+    }
+}
+
 // The left shelf's inner edge: drag to widen or narrow the column (the colour field and its swatches grow with it, a
 // member couldn't manage the colours in the 88 px column), double-click for the default width. Kept in the layout.
 // Called inside the shelf's own window (a window of its own under the shelf never got the mouse): the strip lies in the
@@ -3130,6 +3372,7 @@ bool App::shelfItemShown(int shelf, const std::string& item) const {
         return it == pinnedControls_.end() || !it->second.missing;
     }
     if (item == "view.splats") return !doc_.splats.empty(); // only when there's a capture
+    if (item == "view.micro") return doc_.mesh.micro != nullptr; // only on a Part with a micro level
     if (item == "draw.paint_vertex" || item == "draw.paint_texture") return hasTexture(doc_.mesh); // paint target
     if (item == "draw.new_texture") return !hasTexture(doc_.mesh) && (paintMode_ || paintRgb_ || autoUv_); // start one
     if (item == "widget.dyntopo_detail") return doc_.sculptor.dyntopo.enabled; // with Dynamic on
@@ -3650,25 +3893,41 @@ void App::drawDynamicOffer() {
         Demo::pushScope("Levels");
         if (!doc_.mesh.multires) {
             levelsProceed_ = nullptr;
+            levelsCancelled_ = nullptr;
             ImGui::CloseCurrentPopup();
         } else {
             const int n = subdivLevelCount(doc_.mesh);
-            ImGui::Text(n == 1 ? tr("This drops %d subdivision level. %s keeps the level shown as one plain mesh.")
-                               : tr("This drops %d subdivision levels. %s keeps the level shown as one plain mesh."),
-                        n, tr(levelsOperation_.c_str()));
-            ImGui::TextDisabled("%s", tr("Undo brings the levels back."));
+            const char* op = tr(levelsOperation_.c_str());
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
+            ImGui::Text(n == 1 ? tr("This Part has %d subdivision level, and %s works on one plain mesh.")
+                               : tr("This Part has %d subdivision levels, and %s works on one plain mesh."),
+                        n, op);
+            // What each button does (areas/mesh.md 11-30: the old single button dropped the levels under a Freeze label).
+            ImGui::TextDisabled("%s", tr("With Freeze Levels and Proceed, the detail is kept: Unfreeze Levels puts it back on new levels afterwards."));
+            ImGui::TextDisabled(tr("With Proceed, %s works on the level shown and the levels go (Undo brings them back)."), op);
+            ImGui::PopTextWrapPos();
             bool ask = !uiPrefs_.confirmRemeshLevels;
             if (ImGui::Checkbox(tr("Don't ask again##remesh_levels"), &ask)) uiPrefs_.confirmRemeshLevels = !ask;
             ImGui::Spacing();
-            if (ImGui::Button(tr("Freeze Levels and Proceed"))) {
+            const auto go = [this](bool freeze) {
                 ImGui::CloseCurrentPopup();
+                levelsCancelled_ = nullptr;
+                std::function<void()> proceed = std::exchange(levelsProceed_, nullptr);
+                if (freeze) {
+                    runCommand("subdiv_freeze_detail");
+                    if (!lastCommandOk_) return;
+                }
                 levelsConfirmed_ = true;
-                if (std::function<void()> proceed = std::exchange(levelsProceed_, nullptr)) proceed();
+                if (proceed) proceed();
                 levelsConfirmed_ = false;
-            }
+            };
+            if (ImGui::Button(tr("Freeze Levels and Proceed"))) go(true);
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Proceed##remesh_levels"))) go(false);
             ImGui::SameLine();
             if (ImGui::Button(tr("Cancel##remesh_levels")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 levelsProceed_ = nullptr;
+                if (std::function<void()> cancelled = std::exchange(levelsCancelled_, nullptr)) cancelled();
                 ImGui::CloseCurrentPopup();
             }
         }
@@ -3775,7 +4034,7 @@ bool App::canvasNavButton(const char* id, const char* icon, const char* englishL
     const ImU32 fg = theme::u32(active ? theme::textOnAccent : theme::text);
     if (size.y < kCaptionTileH * s) { // a right shelf shrunk to fit: the icon alone, the name in the tooltip
         centredText(dl, fontIcons_, a, b, fg, icon);
-        if (hovered && !ImGui::GetIO().KeyCtrl) ui::DelayedTooltip(label);
+        if (hovered) ui::ShortcutTooltip(label, actions().shortcutText(id), true);
     } else {
         centredText(dl, fontIcons_, a, ImVec2(b.x, b.y - capH + 2.0f * s), fg, icon);
         centredText(dl, fontTiny_, ImVec2(a.x, b.y - capH), ImVec2(b.x, b.y - 1.0f * s), fg, label);
@@ -3842,7 +4101,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
             ImGui::GetWindowDrawList()->AddImageRounded(tex, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, theme::rounding(4.0f * s));
         }
         if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-        ui::HelpText("Brush", "B", "Ctrl held: the Ctrl brush (Ctrl+click a brush on the bottom shelf sets it). Click to pick "
+        ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "Ctrl held: the Ctrl brush (Ctrl+click a brush on the bottom shelf sets it). Click to pick "
                      "a mask brush instead, and Ctrl masks again.", "Left shelf");
         return;
     }
@@ -3853,17 +4112,17 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, held->brush, s, a, b);
         drawHeldBrushIcon(ImGui::GetWindowDrawList(), a, b, held->icon, heldBrush() == HeldBrush::Select);
         if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-        ui::HelpText("Brush", "B", "Ctrl held: the mask brush (Ctrl+Shift: the selection brush). Click, or press B with Ctrl "
+        ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "Ctrl held: the mask brush (Ctrl+Shift: the selection brush). Click, or press B with Ctrl "
                      "held, to pick Mask Pen, Lasso Mask, Rectangle Mask or Circle Mask (Select Rectangle, Lasso or Circle).", "Left shelf");
         return;
     }
     const BrushRecipe* recipe = activeRecipe();
-    const std::string name = guidesMode_ ? "Quad Remesh Guides" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
+    const std::string name = guidesMode_ ? guidesFold_ ? "Fold Guides" : "Quad Remesh Guides" : faceGroupMode_ ? "Face Group" : paintMode_ ? "Paint" : recipe ? recipe->name : brushLabel(brush_);
     ImVec2 a, b;
     ui::TileLiftScope lift;
     const bool clicked = tileFrame(id, size, lift.lift, fontSmall_, name, s, a, b);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImTextureID tex = paintMode_ || guidesMode_ ? ImTextureID(0) : recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
+    ImTextureID tex = paintMode_ || guidesMode_ || faceGroupMode_ ? ImTextureID(0) : recipe ? recipeThumbnail(*recipe) : brushThumbnail(int(brush_));
     const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
     const float r = (b.x - a.x) * 0.36f;
     if (tex) {
@@ -3873,6 +4132,10 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
     } else if (guidesMode_) { // QRemesh Guides (PanelRetopo.cpp)
         dl->AddCircleFilled(c, r, theme::u32(theme::tile), 32);
         centredText(dl, fontIcons_, a, b, theme::ink(IM_COL32(255, 196, 64, 255)), ICON_LC_SPLINE);
+    } else if (faceGroupMode_) { // the Face group brush: the group's colour (PanelFaceGroupBrush.cpp)
+        const glm::vec3 gc = linearToSrgb(facegroupColor(faceGroupShown()));
+        dl->AddCircleFilled(c, r, theme::u32(ImVec4(gc.x, gc.y, gc.z, 1.0f)), 32);
+        centredText(dl, fontIcons_, a, b, IM_COL32(40, 40, 40, 230), ICON_LC_SHAPES);
     } else if (paintMode_) {
         const glm::vec3 pc = linearToSrgb(doc_.paintColor);
         dl->AddCircleFilled(c, r, theme::u32(ImVec4(pc.x, pc.y, pc.z, 1.0f)), 32);
@@ -3883,7 +4146,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
                                 theme::u32(theme::accent), ICON_LC_SPARKLE);
     }
     if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-    ui::HelpText("Brush", "B", "The active brush. Click for the brush picker; the bottom shelf holds favourites.", "Left shelf");
+    ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "The active brush. Click for the brush picker; the bottom shelf holds favourites.", "Left shelf");
 }
 
 void App::drawStrokeIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, StrokeType type) {
@@ -4030,7 +4293,7 @@ void App::drawMaterialTile(const char* id, ImVec2 size) {
         }
     }
     if (clicked) openPicker(Picker::Material, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
-    ui::HelpText("Material", "M", "How the model is shaded in the view. Click for the material picker.", "Left shelf");
+    ui::HelpTextKey(*this, "Material", "ui.picker.material", "How the model is shaded in the view. Click for the material picker.", "Left shelf");
 }
 
 // drawColorWidget (the left tray's colour field) is in Pickers.cpp.
@@ -4047,11 +4310,12 @@ bool App::unhideAllows(const char* operation, std::function<void()> proceed, boo
     return false;
 }
 
-bool App::levelsAllow(const char* operation, std::function<void()> proceed, bool skip) {
+bool App::levelsAllow(const char* operation, std::function<void()> proceed, bool skip, std::function<void()> cancelled) {
     if (levelsConfirmed_) return true;
     if (skip || !doc_.mesh.multires || subdivLevelCount(doc_.mesh) == 0 || !uiPrefs_.confirmRemeshLevels) return true;
     levelsOperation_ = operation;
     levelsProceed_ = std::move(proceed);
+    levelsCancelled_ = std::move(cancelled);
     openLevelsConfirm_ = true;
     return false;
 }

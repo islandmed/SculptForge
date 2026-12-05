@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "frosted_glass",
+  "name": "Frosted Glass",
+  "description": "Frosted glass: clear glass (index 1.5) with a roughness of 0.4, so the scene behind it shows blurred and the reflections soften. Needs no texture: it sets the Part's own look.",
+  "material": {
+    "transmission": 1.0,
+    "ior": 1.5,
+    "tint": [
+      1,
+      1,
+      1
+    ],
+    "thickness_scale": 1.0,
+    "roughness": 0.4
+  }
+}

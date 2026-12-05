@@ -100,7 +100,7 @@ std::string gradioModelUrl(const Json& config, const std::string& apiName, const
             const std::string type = dep && i < (*dep)["outputs"].size() ? typeOf((*dep)["outputs"][i].asNumber()) : std::string();
             const bool modelType = type == "model3d" || type == "litmodel3d";
             if (pass == 0 && !modelType) continue;
-            if (pass == 1 && type != "file") continue;
+            if (pass == 1 && type != "file" && type != "downloadbutton") continue; // TRELLIS.2 generate_glb returns a download button
             if (firstFile(outputs[i], pass < 2, found)) return urlOf(found);
         }
     return {};
@@ -109,6 +109,9 @@ std::string gradioModelUrl(const Json& config, const std::string& apiName, const
 std::string friendlyGradioError(const std::string& raw) {
     if (raw.find("Text to 3D is disable") != std::string::npos)
         return "This free Hugging Face Space has switched Text to 3D off. Use Image to 3D (or another provider) for now.";
+    if (raw.find("GPU duration") != std::string::npos && raw.find("larger than the maximum") != std::string::npos)
+        return "This Space asks for a longer GPU slot than a free Hugging Face account can use (it needs Hugging Face PRO). "
+               "Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D.";
     if (raw.find("ZeroGPU") != std::string::npos || raw.find("GPU quota") != std::string::npos)
         return "Hugging Face's free GPU time is used up for now. Add a free Hugging Face token "
                "(huggingface.co/settings/tokens) for a bigger daily allowance, wait for it to refill, or pick another model. (" +
@@ -117,6 +120,10 @@ std::string friendlyGradioError(const std::string& raw) {
         return "The Hugging Face Space is asleep or restarting - try again in a minute, or pick another model. (" +
                raw.substr(0, 160) + ")";
     return raw;
+}
+
+bool gradioNeedsPro(const std::string& e) {
+    return e.find("needs Hugging Face PRO") != std::string::npos;
 }
 
 bool gradioSpaceUnavailable(const std::string& e) {

@@ -403,7 +403,11 @@ inline void compositeTexel(const PaintTexture& t, size_t i, uint8_t* out) {
 }
 
 // Writes paint of weight `w` into texel `px` of the target (Base / plain when `layer` < 0), starting from `orig`.
-inline void paintTexel(uint8_t* px, const uint8_t* orig, bool layer, const glm::vec3& color, float w, bool erase) {
+inline void paintTexel(uint8_t* px, const uint8_t* orig, bool layer, const glm::vec3& paint, float w, bool erase,
+                       BlendMode mode = BlendMode::Normal) {
+    // The brush's blend mode works against what the texel held when the stroke began (as paintVertex does).
+    const glm::vec3 color =
+        erase || mode == BlendMode::Normal ? paint : blendedPaintColor(mode, linearRgb(orig), layer ? float(orig[3]) / 255.0f : 1.0f, paint);
     if (!layer) {
         putLinear(px, glm::mix(linearRgb(orig), erase ? glm::vec3(1.0f) : color, w));
         px[3] = 255;
@@ -1539,7 +1543,7 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
         std::vector<std::pair<glm::ivec2, glm::ivec2>> rects;
         const size_t changed = dabTiles(ctx, [&](Tile& t, size_t li, int x, int y, float acc, float) {
             if (paintColor)
-                paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert);
+                paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert, p.paintBlend);
             for (const ChanJob& j : jobs) {
                 const ChannelTile& ct = t.channels[size_t(j.c)];
                 paintChannelTexel(ct.texels + li * size_t(j.tb), ct.origTexels + li * size_t(ct.origStride), j.n, j.bits,
@@ -1657,7 +1661,7 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
                 float& acc = t.coverage[li];
                 acc += std::min(wgt, 1.0f) * (1.0f - acc);
                 if (paintColor)
-                    paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert);
+                    paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert, p.paintBlend);
                 for (const ChanJob& j : jobs) {
                     const ChannelTile& ct = t.channels[size_t(j.c)];
                     paintChannelTexel(ct.texels + li * size_t(j.tb), ct.origTexels + li * size_t(ct.origStride), j.n, j.bits,
@@ -2390,6 +2394,66 @@ size_t textureFill(Mesh& m, const glm::vec3& color, const std::vector<float>& vw
         paintTexel(px, orig, onLayer, color, wgt, false);
         ++changed;
     });
+    compositeTextureAll(tex);
+    return changed;
+}
+
+size_t textureFill(Mesh& m, const BrushMaterial& material, bool fillColour, const std::vector<float>& vw) {
+    if (!hasTexture(m) || vw.size() != m.vertexCount()) return 0;
+    PaintTexture& tex = mutableTexture(m);
+    const int layer = tex.layers.empty() ? -1 : tex.activeLayer;
+    if (!textureLayerEditable(tex, layer)) return 0;
+    std::vector<uint8_t>& target = tex.target(layer);
+    const bool onLayer = layer >= 0;
+    // The material channels to write: the brush's, on this texture, with an image on the target layer.
+    struct Job {
+        TileImage* img;
+        int n;
+        bool normal;
+        float val[4];
+    };
+    std::vector<Job> jobs;
+    for (int c = 1; c < kChannelCount; ++c) {
+        if (!(material.channels & (1u << c)) || !channelEnabled(tex, Channel(c))) continue;
+        TileImage* img = onLayer ? &tex.layers[size_t(layer)].channels[size_t(c)].image : &tex.channels[size_t(c)].base;
+        if (!img->valid() || img->width() != tex.width || img->height() != tex.height) continue;
+        Job j{img, channelFormat(c).components, c == int(Channel::Normal), {}};
+        const std::array<float, 4> v = material.encoded(Channel(c));
+        for (int k = 0; k < 4; ++k) j.val[k] = v[size_t(k)];
+        jobs.push_back(j);
+    }
+    size_t changed = 0;
+    bakeTexels(m, tex, [&](uint32_t t, float b0, float b1, float b2, int x, int y) {
+        const glm::uvec3& tv = m.triangles[t];
+        const float wgt = std::clamp(vw[tv.x] * b0 + vw[tv.y] * b1 + vw[tv.z] * b2, 0.0f, 1.0f);
+        if (wgt <= 0.0f) return;
+        if (fillColour) {
+            uint8_t* px = &target[(size_t(y) * size_t(tex.width) + size_t(x)) * 4];
+            uint8_t orig[4];
+            std::memcpy(orig, px, 4);
+            paintTexel(px, orig, onLayer, material.color, wgt, false);
+        }
+        for (const Job& j : jobs) { // (as paintChannelTexel: Base mixes towards the value, a layer paints over its coverage)
+            float o[4] = {}, v[4] = {};
+            j.img->values(x, y, o);
+            if (!onLayer) {
+                for (int k = 0; k < j.n; ++k) v[k] = o[k] + (j.val[k] - o[k]) * wgt;
+            } else {
+                const float a = o[j.n], na = a + wgt * (1.0f - a);
+                for (int k = 0; k < j.n; ++k) v[k] = na > 0.0f ? (o[k] * (a * (1.0f - wgt)) + j.val[k] * wgt) / na : j.val[k];
+                v[j.n] = na;
+            }
+            if (j.normal) {
+                glm::vec3 d(v[0] * 2.0f - 1.0f, v[1] * 2.0f - 1.0f, v[2] * 2.0f - 1.0f);
+                const float len = glm::length(d);
+                d = len > 1e-6f ? d / len : glm::vec3(0, 0, 1);
+                v[0] = d.x * 0.5f + 0.5f, v[1] = d.y * 0.5f + 0.5f, v[2] = d.z * 0.5f + 0.5f;
+            }
+            j.img->setValues(x, y, v);
+        }
+        ++changed;
+    });
+    if (!jobs.empty() && !tex.layers.empty()) compositeChannels(tex, 0, 0, tex.width, tex.height);
     compositeTextureAll(tex);
     return changed;
 }

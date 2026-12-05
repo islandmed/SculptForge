@@ -56,6 +56,8 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "d
 # Struct tables whose fields are shown through tr(): table name -> field indices (a nested {...} field: each literal).
 # Strings tr() gets from a variable the search can't follow: the code that picks them, then the strings.
 DYNAMIC = {
+    "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
+                                               "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
     "Tablet.cpp pressureStatus": ["Pressure: no pen seen yet", "Pressure: on", "Pressure: not detected",
                                   "Pressure: touch the tablet to check"],
@@ -82,7 +84,7 @@ DYNAMIC = {
         "Reads %s (outside the project folder and the files you picked)", "Saves over the project",
         "Replaces the scene: your unsaved changes would be lost"],
     "ai/ImageTo3DService.cpp hfPresets, falModels labels and kHunyuanLicenceNote (App::drawImageTo3D)": [
-        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs token)",
+        "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)",
         "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "Hunyuan3D 2 (Tencent) - free",
         "Stable Fast 3D (Stability AI) - free, quick and simple", "TRELLIS.2 (Microsoft) - detailed, open model",
         "Hunyuan3D 3.1 Pro (Tencent)", "Hunyuan3D 3.1 Rapid (Tencent) - fast", "Meshy 6", "Rodin 2.5 (Hyper3D)",
@@ -100,7 +102,7 @@ DYNAMIC = {
         "The most photographic look.",
         "Shared GPUs with a daily allowance: no key, no account.",
         "The fastest free one; works from text too.",
-        "The best free detail; needs a free Hugging Face token.",
+        "The best detail; needs a Hugging Face PRO token.",
         "Switched off", "May be slow to start"],
     "ai/AiPolicy.h kPrivacyLine (PanelAi.cpp)": [
         "Your art is never uploaded or used for training. AI features run only when you use them and can be turned off."],
@@ -110,6 +112,18 @@ DYNAMIC = {
         "Early builds", "Monthly feature vote", "Requests built first", "$5 a month or $48 a year",
         "Closes this. It opens again the next time you start SculptForge.", "Can't pay right now? Sharing helps too.",
         "Cyclops by fxrtst"],
+    # Parts > Append and the Primitive settings (PanelParts.cpp): the kinds' names, the menu's sections and the sliders'
+    # labels come from primitiveLabel / primitiveGroups / primitiveControls in src/core.
+    "core/PrimitiveKit.cpp + PrimitivePack.cpp names, sections and slider labels": [
+        "Sphere", "Cube", "Plane", "Cylinder", "Cone", "Torus", "Capsule", "Pipe", "Icosphere", "Quad Sphere",
+        "Rounded Box", "Rounded Cylinder", "Dome", "Bowl", "Egg", "Tapered Box", "Prism", "Star", "Gear", "Arch",
+        "Stairs", "I-Beam", "L-Beam", "U-Channel", "Threaded Rod", "Coil", "Knot", "Chain Link",
+        "Rounded", "Hard surface", "Curves",
+        "Segments %d", "Cells %d", "Subdivisions %d", "Rings %d", "Radius %.2f", "Height %.2f", "Top radius %.2f",
+        "Tube radius %.2f", "Inner radius %.2f", "Bevel steps %d", "Bevel %.2f", "Depth %.2f", "Top size %.2f", "Wall %.2f",
+        "Taper %.2f", "Sides %d", "Hole %.2f", "Points %d", "Teeth %d", "Tooth depth %.2f", "Turns %d",
+        "Thread depth %.2f", "Wire radius %.2f", "Loops %d", "Twists %d", "Width %.2f", "Length %.2f", "Legs %.2f",
+        "Steps %d", "Thickness %.2f"],
     "core/RadialMenu.cpp radialButtonLabel": ["None", "Middle mouse button", "Mouse back button", "Mouse forward button",
                                               "Pen lower button", "Pen upper button", "Pen third button",
                                               "Right mouse button"],

@@ -70,6 +70,12 @@ def file_time(path):
         return 0
 
 
+def plain_file_name(name):
+    """True for a plain file name in the same folder (SculptForge's plainFileName: no separators, no drive, no '..')."""
+    return (isinstance(name, str) and bool(name) and os.path.basename(name) == name and name not in (".", "..")
+            and "/" not in name and "\\" not in name and ":" not in name and "\0" not in name)
+
+
 def read_manifest(folder):
     """The manifest in `folder` as a dict, or None when there is none. Raises ValueError when it is bad."""
     try:
@@ -84,9 +90,16 @@ def read_manifest(folder):
     if data.get("version", 1) > VERSION:
         raise ValueError("The manifest is from a newer SculptForge; update the add-on")
     for obj in data.get("objects", []) + data.get("splats", []):
-        name = obj.get("file", "")
-        if not name or os.path.basename(name) != name or name in (".", ".."):
-            raise ValueError("The manifest names a bad file: %r" % name)
+        names = [obj.get("file", "")]
+        names += [obj.get(k) for k in ("shapes",) if obj.get(k)]
+        multires = obj.get("multires")
+        if multires:
+            if not isinstance(multires, dict):
+                raise ValueError("The manifest has a bad multires entry")
+            names += [multires.get("top", ""), multires.get("pure", "")]
+        for name in names:
+            if not plain_file_name(name):
+                raise ValueError("The manifest names a bad file: %r" % (name,))
     return data
 
 
@@ -246,6 +259,80 @@ def corner_map(sent_faces, received_faces):
 
 
 # --------------------------------------------------------------------------------------------------
+# Divide levels <-> Multires (docs/blender.md): SculptForge sends the base mesh, the number of levels, the top level
+# and the same level without detail ("pure", the base subdivided smoothly). Blender numbers the vertices of a
+# subdivided mesh its own way, so each of SculptForge's vertices goes to the vertex of Blender's pure level nearest
+# to it, and the pairing is used only when the two levels' faces then agree.
+# --------------------------------------------------------------------------------------------------
+
+
+def nearest_vertices(a, b):
+    """For each point of `a` the nearest point of `b`: (index, distance). Plain numpy, for small meshes (the add-on
+    passes a KD tree)."""
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    index = np.empty(len(a), dtype=np.int64)
+    dist = np.empty(len(a))
+    bb = (b * b).sum(axis=1)
+    for s in range(0, len(a), 512):
+        chunk = a[s:s + 512]
+        d = (chunk * chunk).sum(axis=1)[:, None] - 2.0 * chunk @ b.T + bb[None, :]
+        index[s:s + 512] = d.argmin(axis=1)
+        dist[s:s + 512] = np.sqrt(np.maximum(d.min(axis=1), 0.0))
+    return index, dist
+
+
+def mean_edge_length(co, faces):
+    """The mean length of the first edge of (up to 100000 of) the faces."""
+    f = np.asarray(faces, dtype=np.int64)[:100000]
+    return float(np.linalg.norm(co[f[:, 0]] - co[f[:, 1]], axis=1).mean()) if len(f) else 0.0
+
+
+def _face_rows(faces):
+    f = np.sort(np.asarray(faces, dtype=np.int64), axis=1)  # NO_INDEX sorts last
+    return f[np.lexsort(f.T[::-1])]
+
+
+def multires_pairing(mine, my_faces, theirs, their_faces, nearest=nearest_vertices):
+    """`mine` (SculptForge's pure level, its order) -> `theirs` (Blender's, its order): the index in `theirs` of each
+    vertex of `mine`. ValueError (saying why) when the levels cannot be paired."""
+    mine, theirs = np.asarray(mine, dtype=np.float64), np.asarray(theirs, dtype=np.float64)
+    if len(mine) != len(theirs) or len(mine) == 0:
+        raise ValueError("the levels have different numbers of vertices (%d and %d)" % (len(mine), len(theirs)))
+    if len(my_faces) != len(their_faces):
+        raise ValueError("the levels have different numbers of faces (%d and %d)" % (len(my_faces), len(their_faces)))
+    cell = mean_edge_length(theirs, their_faces)
+    if not cell > 1e-12:
+        raise ValueError("the level has no usable size")
+    pair, dist = nearest(mine, theirs)
+    pair = np.asarray(pair, dtype=np.int64)
+    if np.asarray(dist).max() > cell:
+        raise ValueError("a vertex has no counterpart nearby")
+    if len(np.unique(pair)) != len(pair):
+        raise ValueError("two vertices share a counterpart")
+    f = np.asarray(my_faces, dtype=np.int64)
+    mapped = np.where(f == NO_INDEX, NO_INDEX, pair[np.minimum(f, len(pair) - 1)])
+    if not np.array_equal(_face_rows(mapped), _face_rows(their_faces)):
+        raise ValueError("the two subdivisions do not have the same faces")
+    return pair
+
+
+MULTIRES_MAX_FACES = 4000000  # SculptForge's cap on a carried top level (kBlenderMultiresMaxTriangles)
+
+
+def multires_too_big(base_faces, levels):
+    """True when `levels` Catmull-Clark levels of `base_faces` polygons would pass MULTIRES_MAX_FACES (each level
+    makes four times the faces), checked before anything is subdivided."""
+    return levels < 1 or levels > 16 or int(base_faces) * 4 ** int(levels) > MULTIRES_MAX_FACES
+
+
+def multires_target(top, pair):
+    """SculptForge's top level `top` (its order) in Blender's order: row pair[i] is top[i]."""
+    out = np.empty_like(np.asarray(top, dtype=np.float64))
+    out[pair] = top
+    return out
+
+
+# --------------------------------------------------------------------------------------------------
 # Bridge files (docs/bridge-format.md)
 # --------------------------------------------------------------------------------------------------
 
@@ -380,13 +467,165 @@ def carry_pieces(starts, totals, loop_vert, loop_edge, seam, layers):
 CARRY_INSET = 0.02  # a new corner looks up the old surface this far (of the way to its face's centre) inside its face, to pick its side of a seam
 
 
+def closest_on_triangles(p, a, b, c):
+    """The closest point to `p` (n, 3) on each triangle a, b, c (each (n, 3)) (Ericson, Real-Time Collision Detection 5.1.5)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(1), (ac * ap).sum(1)
+    bp = p - b
+    d3, d4 = (ab * bp).sum(1), (ac * bp).sum(1)
+    cp = p - c
+    d5, d6 = (ab * cp).sum(1), (ac * cp).sum(1)
+    vc, vb, va = d1 * d4 - d3 * d2, d5 * d2 - d1 * d6, d3 * d6 - d5 * d4
+    out = np.zeros_like(a)
+    done = np.zeros(len(a), dtype=bool)
+
+    def put(mask, value):
+        nonlocal done
+        mask = mask & ~done
+        out[mask] = value[mask]
+        done |= mask
+
+    put((d1 <= 0) & (d2 <= 0), a)
+    put((d3 >= 0) & (d4 <= d3), b)
+    put((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + (d1 / np.maximum(d1 - d3, 1e-30))[:, None] * ab)
+    put((d6 >= 0) & (d5 <= d6), c)
+    put((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + (d2 / np.maximum(d2 - d6, 1e-30))[:, None] * ac)
+    put((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0), b + (((d4 - d3) / np.maximum((d4 - d3) + (d5 - d6), 1e-30))[:, None]) * (c - b))
+    den = 1.0 / np.maximum(va + vb + vc, 1e-30)
+    put(np.ones(len(a), dtype=bool), a + ab * (vb * den)[:, None] + ac * (vc * den)[:, None])
+    return out
+
+
+def chart_graph(tri_verts, tri_loops, uv, eps=1e-5):
+    """The old triangles' neighbours across edges with a triangle on each side: (t1, t2, joined, (from, to)) per such edge,
+    `joined` where both ends have the same UV (within `eps`) in both triangles, i.e. the edge is not a UV border; the
+    edge's two vertices run the way t1 has it."""
+    nt = len(tri_verts)
+    nxt = np.array([1, 2, 0])
+    a = np.concatenate([tri_verts[:, k] for k in range(3)]).astype(np.int64)
+    b = np.concatenate([tri_verts[:, nxt[k]] for k in range(3)]).astype(np.int64)
+    key = np.minimum(a, b) * (int(tri_verts.max()) + 1) + np.maximum(a, b)
+    order = np.argsort(key, kind="stable")
+    sorted_key = key[order]
+    first = np.flatnonzero(np.r_[True, sorted_key[1:] != sorted_key[:-1]])
+    two = first[np.diff(np.r_[first, len(order)]) == 2]
+    e1, e2 = order[two], order[two + 1]
+    t1, k1, t2, k2 = e1 % nt, e1 // nt, e2 % nt, e2 // nt
+    same = tri_verts[t2, k2] == tri_verts[t1, k1]  # (a mirrored neighbour runs the edge the same way)
+    ua1, ub1 = uv[tri_loops[t1, k1]], uv[tri_loops[t1, nxt[k1]]]
+    ua2 = np.where(same[:, None], uv[tri_loops[t2, k2]], uv[tri_loops[t2, nxt[k2]]])
+    ub2 = np.where(same[:, None], uv[tri_loops[t2, nxt[k2]]], uv[tri_loops[t2, k2]])
+    joined = (np.abs(ua1 - ua2).max(axis=1) <= eps) & (np.abs(ub1 - ub2).max(axis=1) <= eps)
+    return t1, t2, joined, (a[e1], b[e1])
+
+
+def slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre, anchor_tri, got, nearest):
+    """Corners that read the far lip of a slit. A seam that ends inside an island (a short vertical seam joined to a
+    longer one) does not split its piece: the surface goes on round its end, so the closest point of the piece to a
+    corner by a slit can lie across it, and a face over the slit would take its UVs from both lips. A face near a
+    slit (a UV border between two triangles of one piece) looks again among the old triangles round its own (the one
+    under its centre): those reached without crossing a UV border and within reach of the face. A corner takes the
+    closest point of those that is not across one of the slit's edges from the face's own triangle (the way from its
+    closest point on that triangle to the candidate's crosses the edge: a corner beyond the slit has that point ON the
+    edge, one beyond the slit's end is not across). It stays on its side of the slit. Returns `got` with the corners of
+    those faces replaced."""
+    old, tv, tl = src["co"], src["tri_verts"], src["tri_loops"]
+    t1, t2, joined, (ea, eb) = chart_graph(tv, tl, uv)
+    in_piece = tri_piece[t1] == tri_piece[t2]
+    slit = in_piece & ~joined
+    if not slit.any():
+        return got
+    nt = len(tv)
+    near = np.zeros(nt, dtype=bool)
+    near[t1[slit]] = near[t2[slit]] = True
+    edge_len = np.maximum(np.linalg.norm(old[tv[:, 1]] - old[tv[:, 0]], axis=1),
+                          np.maximum(np.linalg.norm(old[tv[:, 2]] - old[tv[:, 1]], axis=1), np.linalg.norm(old[tv[:, 0]] - old[tv[:, 2]], axis=1)))
+    nl = len(face_of)
+    new_edge = float(np.linalg.norm(corner[np.arange(nl)] - corner[next_loop(starts, totals)], axis=1).mean())
+    rings = 4 + int(min(40.0, np.ceil(3.0 * new_edge / max(float(edge_len.mean()) * 2.0 / 3.0, 1e-30))))
+    for _ in range(rings):  # (as many rings of triangles as a new face is long in old edges)
+        grown = near.copy()
+        grown[t2[near[t1] & in_piece]] = True
+        grown[t1[near[t2] & in_piece]] = True
+        if (grown == near).all():
+            break
+        near = grown
+    faces = np.unique(face_of[near[anchor_tri][face_of]])
+    if not len(faces):
+        return got
+    both = np.concatenate([t1[joined], t2[joined]]), np.concatenate([t2[joined], t1[joined]])
+    sort = np.argsort(both[0], kind="stable")
+    link = both[1][sort]
+    start = np.searchsorted(both[0][sort], np.arange(nt + 1))
+    # the slit's edges: where they start, their direction and length, and the way across them (in the surface)
+    s_from, s_to = old[ea[slit]], old[eb[slit]]
+    s_len = np.linalg.norm(s_to - s_from, axis=1)
+    s_dir = (s_to - s_from) / np.maximum(s_len, 1e-30)[:, None]
+    normal = np.cross(old[tv[t1[slit], 1]] - old[tv[t1[slit], 0]], old[tv[t1[slit], 2]] - old[tv[t1[slit], 0]])
+    s_side = np.cross(normal, s_dir)
+    s_side /= np.maximum(np.linalg.norm(s_side, axis=1), 1e-30)[:, None]
+    s_ok = (s_len > 1e-12) & (np.linalg.norm(normal, axis=1) > 1e-20)
+    of_tri = {}
+    for i, (x, y) in enumerate(zip(t1[slit].tolist(), t2[slit].tolist())):
+        if s_ok[i]:
+            of_tri.setdefault(x, []).append(i)
+            of_tri.setdefault(y, []).append(i)
+    diam = np.zeros(len(starts))
+    np.maximum.at(diam, face_of, np.linalg.norm(corner - centre[face_of], axis=1))
+    got = got.copy()
+    for f in faces.tolist():
+        anchor = int(anchor_tri[f])
+        reach = 2.5 * diam[f]
+        patch, seen, frontier = [anchor], {anchor}, [anchor]
+        while frontier and len(patch) < 768:  # the triangles within reach of the face, reached without crossing a UV border
+            cand = sorted({nb for tri in frontier for nb in link[start[tri]:start[tri + 1]].tolist() if nb not in seen})
+            seen.update(cand)
+            if not cand:
+                break
+            cand = np.array(cand)
+            at = closest_on_triangles(np.broadcast_to(centre[f], (len(cand), 3)), old[tv[cand, 0]], old[tv[cand, 1]], old[tv[cand, 2]])
+            frontier = cand[np.linalg.norm(at - centre[f], axis=1) <= reach].tolist()
+            patch += frontier
+        patch = np.array(patch)
+        edges = np.unique([i for tri in patch.tolist() for i in of_tri.get(tri, [])]).astype(int)
+        ef, ed, el, es = s_from[edges], s_dir[edges], s_len[edges], s_side[edges]
+        inside = old[tv[anchor]].mean(axis=0)
+        margin = 1e-4 * diam[f]
+        pa, pb, pc = old[tv[patch, 0]], old[tv[patch, 1]], old[tv[patch, 2]]
+        for loop in range(starts[f], starts[f] + totals[f]):
+            x = corner[loop]
+            points = closest_on_triangles(np.broadcast_to(x, pa.shape), pa, pb, pc)
+            dist = np.linalg.norm(points - x, axis=1)
+            own = points[0]  # (the anchor is first)
+            chosen = 0
+            for k in np.argsort(dist, kind="stable").tolist():
+                if k == 0 or dist[k] >= dist[0] - 1e-5 * diam[f]:
+                    break  # (a tie stays on the anchor's lip)
+                p = points[k]
+                if len(edges):
+                    s_inside = ((inside - ef) * es).sum(axis=1)
+                    s_own = ((own - ef) * es).sum(axis=1)
+                    s_p = ((p - ef) * es).sum(axis=1)
+                    lam = np.where((np.abs(s_own) <= margin) | (s_own * s_inside <= 0.0), 0.0, np.clip(s_own / np.where(s_own == s_p, 1.0, s_own - s_p), 0.0, 1.0))
+                    along = ((own + (p - own) * lam[:, None] - ef) * ed).sum(axis=1)
+                    if ((np.abs(s_p) > margin) & (s_inside * s_p < 0.0) & (along >= -margin) & (along <= el + margin)).any():
+                        continue  # across the slit
+                chosen = k
+                break
+            hv, hl = tv[patch[chosen]], tl[patch[chosen]]
+            w = barycentric(points[chosen][None, :], old[hv[None, 0]], old[hv[None, 1]], old[hv[None, 2]])[0]
+            got[loop] = uv[hl[0]] * w[0] + uv[hl[1]] * w[1] + uv[hl[2]] * w[2]
+    return got
+
+
 def carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, nearest):
     """UV maps and seams for a rebuilt mesh (positions `co`, corners `loop_vert`, polygons `starts` / `totals`, the
     edge of each corner `loop_edge`, `ne` edges) from `carry_source`'s `src`. `nearest(tris, points)` gives, for
     each point, the closest old triangle among `tris` (None = all) and the closest point on it.
 
     Every new face takes its island of each UV map from the old face under its centre, and every corner the UVs of
-    the closest point of that island alone, so a face next to a seam never reads the island across it. A new edge is
+    the closest point of that island alone, so a face next to a seam never reads the island across it (and a face next
+    to a short seam that ends inside its island, a slit, reads only its own side of it: `slit_corrections`). A new edge is
     a seam when the faces on its two sides lie in different pieces of the old surface (cut by its seams), or, next
     to an old seam, when the UVs (of `sent_uv`, the active map SculptForge sent, else the first carried map) split there.
     Returns ({name: UVs per corner}, per-edge seam flags or None)."""
@@ -413,6 +652,7 @@ def carry_maps(src, co, loop_vert, starts, totals, loop_edge, ne, sent_uv, neare
             tv, tl = src["tri_verts"][hit_tri], src["tri_loops"][hit_tri]
             w = barycentric(hit, old[tv[:, 0]], old[tv[:, 1]], old[tv[:, 2]])
             got[sel] = uv[tl[:, 0]] * w[:, :1] + uv[tl[:, 1]] * w[:, 1:2] + uv[tl[:, 2]] * w[:, 2:3]
+        got = slit_corrections(src, uv, tri_piece, face_of, starts, totals, corner, centre, anchor_tri, got, nearest)
         edge_uv = np.linalg.norm(got[nxt] - got, axis=1)
         typical = float(np.median(edge_uv)) if nl else 0.0
         maps[name] = weld_uvs(loop_vert, loop_piece, got, 0.2 * typical)

@@ -13,6 +13,7 @@
 #include "core/Project.h"
 #include "core/SelectionSets.h"
 #include "io/UsdIO.h"
+#include "io/Zip.h"
 
 #include <algorithm>
 #include <cmath>
@@ -321,6 +322,147 @@ TEST(selection_sets_morph_brush_and_morph_to_set) {
     CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == "Rest");
 }
 
+// Tool > Morph: Store / Delete / Apply, the Morph slider (live blend), the per-axis sliders and Project Morph.
+TEST(morph_panel_store_apply_slider_axes_project) {
+    Document d = makeDoc(makeIcosphere(4));
+    const std::vector<glm::vec3> stored = d.mesh.positions;
+    CHECK(!registry().execute(d, "morph_apply", {{"amount", 1.0}}).ok); // no target yet
+    CHECK(!registry().execute(d, "morph_delete").ok);
+    CHECK(run(d, "morph_store").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    CHECK(setCount(d.mesh) == 1);
+    // One undo step: set and target together.
+    CHECK(run(d, "undo").ok);
+    CHECK(!d.mesh.selectionSets);
+    CHECK(run(d, "redo").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    for (int i = 0; i < 1; ++i)
+        CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Standard"}, {"radius", 0.5}, {"strength", 1.0}}).ok);
+    const std::vector<glm::vec3> current = d.mesh.positions;
+    CHECK(maxDistance(current, stored) > 0.01f);
+    // The slider's two ends: 0 is the current shape, 1 the stored one.
+    CHECK(run(d, "morph_apply", {{"amount", 0.0}}).ok);
+    CHECK(d.mesh.positions == current);
+    MorphBlend blend;
+    std::string msg;
+    CHECK(blend.begin(d, MorphAxes{}, msg));
+    blend.set(d, 1.0f);
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    blend.set(d, 0.5f);
+    for (size_t v = 0; v < current.size(); ++v) CHECK(glm::length(d.mesh.positions[v] - (current[v] + stored[v]) * 0.5f) < 1e-5f);
+    blend.set(d, 0.0f); // dragging back is exact
+    CHECK(d.mesh.positions == current);
+    blend.set(d, 1.0f);
+    CHECK(blend.commit(d, msg));
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    CHECK(run(d, "undo").ok); // the whole drag is one step
+    CHECK(d.mesh.positions == current);
+    CHECK(run(d, "redo").ok);
+    CHECK(maxDistance(d.mesh.positions, stored) < 1e-5f);
+    CHECK(run(d, "undo").ok);
+    // Cancel puts the surface back and leaves no undo step.
+    CHECK(blend.begin(d, MorphAxes{}, msg));
+    blend.set(d, 0.7f);
+    blend.cancel(d);
+    CHECK(d.mesh.positions == current);
+    // Axes: Width 0 keeps every x, Height and Distance move.
+    CHECK(run(d, "morph_apply", {{"amount", 1.0}, {"width", 0.0}}).ok);
+    for (size_t v = 0; v < current.size(); ++v) {
+        CHECK(d.mesh.positions[v].x == current[v].x);
+        CHECK(std::abs(d.mesh.positions[v].y - stored[v].y) < 1e-5f);
+        CHECK(std::abs(d.mesh.positions[v].z - stored[v].z) < 1e-5f);
+    }
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // The mask holds vertices back.
+    d.mesh.ensureMask();
+    for (size_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = d.mesh.positions[v].x > 0.1f ? 1.0f : 0.0f;
+    CHECK(run(d, "morph_apply").ok);
+    for (size_t v = 0; v < current.size(); ++v) {
+        if (d.mesh.mask[v] == 1.0f) CHECK(d.mesh.positions[v] == current[v]);
+        else CHECK(glm::length(d.mesh.positions[v] - stored[v]) < 1e-5f);
+    }
+    CHECK(run(d, "undo").ok);
+    d.mesh.clearMask();
+    // Project Morph: the surface ends on the stored shape's surface (here the bump goes back).
+    CHECK(run(d, "morph_project", {{"distance", 0.2}}).ok);
+    // (Vertices slide along their normals onto the sphere, so judge the radius, not the distance to their own stored place.)
+    float bumpHeight = 0.0f, offSphere = 0.0f;
+    for (size_t v = 0; v < current.size(); ++v) {
+        bumpHeight = std::max(bumpHeight, std::abs(glm::length(current[v]) - glm::length(stored[v])));
+        offSphere = std::max(offSphere, std::abs(glm::length(d.mesh.positions[v]) - glm::length(stored[v])));
+    }
+    CHECK(bumpHeight > 0.05f);
+    CHECK(offSphere < bumpHeight * 0.5f);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // The pull fades toward Reach: with a Reach that ends inside the bump, the move is continuous across its edge (no step
+    // between neighbouring vertices anywhere near the size of the move itself; a hard edge made a cliff, artist-qa 11-30).
+    CHECK(run(d, "morph_project", {{"distance", 0.04}}).ok);
+    const float reach = 0.04f * glm::length(d.mesh.bounds().extent());
+    auto radial = [&](uint32_t v) { return std::abs(glm::length(current[v]) - glm::length(stored[v])); };
+    auto move = [&](uint32_t v) { return d.mesh.positions[v] - current[v]; };
+    float maxMove = 0.0f, nearEdge = 0.0f, edgeStep = 0.0f;
+    for (uint32_t v = 0; v < current.size(); ++v) {
+        maxMove = std::max(maxMove, glm::length(move(v)));
+        if (radial(v) > 0.85f * reach) nearEdge = std::max(nearEdge, glm::length(move(v))); // a hard edge moved these all the way
+    }
+    // Across the edge of what projects the move changes by a small part of Reach from one neighbour to the next (a hard edge:
+    // by the whole move).
+    for (const glm::uvec3& t : d.mesh.triangles)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = t[k], b = t[(k + 1) % 3];
+            if (radial(a) > 0.7f * reach || radial(b) > 0.7f * reach) edgeStep = std::max(edgeStep, glm::length(move(a) - move(b)));
+        }
+    CHECK(maxMove > 0.02f);
+    CHECK(nearEdge < 0.3f * reach);
+    CHECK(edgeStep < 0.3f * reach);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.positions == current);
+    // Delete takes the set and the target; undo brings both back; the project keeps them.
+    CHECK(run(d, "morph_delete").ok);
+    CHECK(!d.mesh.selectionSets);
+    CHECK(run(d, "undo").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+}
+
+// Project Morph on the two shapes artist-qa found rough: a ring-shaped bump and a bump cut with crease lines. Whatever Reach, the move
+// changes by a small part of itself from one vertex to its neighbour (no saw-toothed ring, no torn lines).
+TEST(morph_project_ring_and_creased_bump_move_is_smooth) {
+    for (const bool creased : {false, true}) {
+        Document d = makeDoc(makeIcosphere(5));
+        CHECK(run(d, "morph_store").ok);
+        std::string ring;
+        for (int k = 0; k <= 24; ++k) {
+            const float a = 6.2831853f * float(k) / 24.0f;
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%s%.3f,%.3f,2", k ? " " : "", double(0.45f * std::cos(a)), double(0.45f * std::sin(a)));
+            ring += buf;
+        }
+        for (int i = 0; i < 2; ++i) CHECK(run(d, "stroke", {{"points", ring}, {"brush", "Inflate"}, {"radius", 0.3}, {"strength", 1.0}}).ok);
+        if (creased)
+            for (const char* line : {"-0.5,-0.4,2 0.5,0.4,2", "-0.5,0.4,2 0.5,-0.4,2", "0,-0.6,2 0,0.6,2"})
+                CHECK(run(d, "stroke", {{"points", line}, {"brush", "Crease"}, {"radius", 0.08}, {"strength", 1.0}}).ok);
+        const std::vector<glm::vec3> current = d.mesh.positions;
+        CHECK(maxDistance(current, d.mesh.selectionSets->sets[0]->positions) > 0.05f);
+        for (const double distance : {0.05, 0.15}) {
+            CHECK(run(d, "morph_project", {{"distance", distance}}).ok);
+            float maxMove = 0.0f, maxStep = 0.0f;
+            for (size_t v = 0; v < current.size(); ++v) maxMove = std::max(maxMove, glm::length(d.mesh.positions[v] - current[v]));
+            for (const glm::uvec3& t : d.mesh.triangles)
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t a = t[k], b = t[(k + 1) % 3];
+                    maxStep = std::max(maxStep, glm::length((d.mesh.positions[a] - current[a]) - (d.mesh.positions[b] - current[b])));
+                }
+            const float reach = float(distance) * glm::length(d.mesh.bounds().extent());
+            CHECK(maxMove > 0.01f);
+            CHECK(maxStep < 0.15f * reach); // (a per-vertex fade without smoothing: 0.26 at Reach 0.05)
+            CHECK(run(d, "undo").ok);
+            CHECK(d.mesh.positions == current);
+        }
+    }
+}
+
 TEST(selection_sets_morph_across_levels) {
     Document d = makeDoc(makeCube(3));
     CHECK(run(d, "subdiv_divide").ok); // levels 1..2, at the top
@@ -443,4 +585,260 @@ TEST(selection_sets_usd_roundtrip) {
         CHECK(a.mask.size() == expected.mask.size() && diff < 1e-5f);
     }
     std::filesystem::remove(path);
+}
+
+// Stored masks (Tool > Stored Masks): store-load round trip, reorder, merge = per-vertex max, flatten, wipe, project.
+TEST(stored_masks_roundtrip_merge_flatten_wipe_order) {
+    Document d = makeDoc(makeIcosphere(3));
+    Mesh& m = d.mesh;
+    m.ensureMask();
+    // Mask A: top half soft (0.5); mask B: right half (x > 0) with a graded 0.25 band; mask C: nothing.
+    for (size_t v = 0; v < m.vertexCount(); ++v) m.mask[v] = m.positions[v].y > 0.0f ? 0.5f : 0.0f;
+    CHECK(run(d, "selection_set_store", {{"name", "A"}, {"channels", "mask"}}).ok);
+    const std::vector<float> maskA = m.mask;
+    for (size_t v = 0; v < m.vertexCount(); ++v) m.mask[v] = m.positions[v].x > 0.2f ? 1.0f : (m.positions[v].x > 0.0f ? 0.25f : 0.0f);
+    CHECK(run(d, "selection_set_store", {{"name", "B"}, {"channels", "mask"}}).ok);
+    const std::vector<float> maskB = m.mask;
+    m.clearMask();
+    CHECK(run(d, "selection_set_store", {{"name", "C"}, {"channels", "mask"}}).ok);
+    CHECK(setCount(m) == 3);
+
+    // Store-load round trip: clear, load, identical.
+    CHECK(run(d, "selection_set_restore", {{"name", "A"}, {"channels", "mask"}}).ok);
+    CHECK(m.mask == maskA);
+
+    // Merge = max of the masks at every vertex; sources stay; one undo step.
+    CHECK(run(d, "selection_set_merge", {{"names", "A|B"}, {"into", "AB"}, {"channels", "mask"}}).ok);
+    CHECK(setCount(m) == 4);
+    SelectionSetData ab;
+    decodeSelectionSet(*setNamed(m, "AB"), kSetMask, ab);
+    bool allMax = ab.mask.size() == maskA.size();
+    for (size_t v = 0; allMax && v < maskA.size(); ++v) allMax = ab.mask[v] == std::max(maskA[v], maskB[v]);
+    CHECK(allMax);
+    CHECK(setNamed(m, "A") && setNamed(m, "B"));
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(m) == 3);
+    CHECK(run(d, "redo").ok);
+    CHECK(!registry().execute(d, "selection_set_merge", {{"names", "A"}}).ok);      // needs two
+    CHECK(!registry().execute(d, "selection_set_merge", {{"names", "A|Nope"}}).ok); // unknown
+
+    // Flatten: soft values go hard (>= 0.5 -> 1), in place, and only the mask sets change.
+    CHECK(run(d, "selection_set_flatten", {{"names", "A|B"}}).ok);
+    SelectionSetData fa, fb;
+    decodeSelectionSet(*setNamed(m, "A"), kSetMask, fa);
+    decodeSelectionSet(*setNamed(m, "B"), kSetMask, fb);
+    bool hard = true;
+    for (size_t v = 0; v < fa.mask.size(); ++v) hard = hard && fa.mask[v] == (maskA[v] >= 0.5f ? 1.0f : 0.0f);
+    for (size_t v = 0; v < fb.mask.size(); ++v) hard = hard && fb.mask[v] == (maskB[v] >= 0.5f ? 1.0f : 0.0f);
+    CHECK(hard);
+    CHECK(setCount(m) == 4);
+    CHECK(run(d, "undo").ok);
+    SelectionSetData ua;
+    decodeSelectionSet(*setNamed(m, "A"), kSetMask, ua);
+    CHECK(ua.mask == maskA);
+    CHECK(run(d, "redo").ok);
+
+    // Reorder: move C to the front, and the order stays through undo and a saved project.
+    CHECK(run(d, "selection_set_move", {{"name", "C"}, {"position", 1.0}}).ok);
+    CHECK(m.selectionSets->sets.front()->name == "C");
+    CHECK(run(d, "undo").ok);
+    CHECK(m.selectionSets->sets.front()->name == "A");
+    CHECK(run(d, "redo").ok);
+    CHECK(run(d, "selection_set_move", {{"name", "C"}, {"position", 99.0}}).ok); // clamps to the end
+    CHECK(m.selectionSets->sets.back()->name == "C");
+    CHECK(run(d, "selection_set_move", {{"name", "C"}, {"position", 2.0}}).ok);
+    std::vector<std::string> order;
+    for (const auto& s : m.selectionSets->sets) order.push_back(s->name);
+    const std::string path = tempPath("sf_stored_masks.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    std::vector<std::string> loaded;
+    if (back.mesh.selectionSets)
+        for (const auto& s : back.mesh.selectionSets->sets) loaded.push_back(s->name);
+    CHECK(loaded == order);
+    SelectionSetData la;
+    if (setNamed(back.mesh, "AB")) decodeSelectionSet(*setNamed(back.mesh, "AB"), kSetMask, la);
+    CHECK(la.mask == ab.mask); // merged before flatten: soft values survive the project
+    std::filesystem::remove(path);
+
+    // Wipe: some by name, then the mask-only ones, never the sets holding more.
+    CHECK(run(d, "selection_set_store", {{"name", "Big"}, {"channels", "mask,visibility"}}).ok);
+    CHECK(run(d, "selection_set_wipe", {{"names", "C"}}).ok);
+    CHECK(!setNamed(m, "C") && setCount(m) == 4);
+    CHECK(run(d, "selection_set_wipe", {{"mask_only", true}}).ok);
+    CHECK(setCount(m) == 1 && setNamed(m, "Big"));
+    CHECK(run(d, "undo").ok); // one step brings every wiped mask back
+    CHECK(setCount(m) == 4);
+    CHECK(run(d, "selection_set_wipe").ok);
+    CHECK(setCount(m) == 0);
+    CHECK(!m.selectionSets);
+    CHECK(run(d, "selection_set_wipe").ok); // nothing left: harmless
+}
+
+// A set is sized for one topology: Decimate (or any op that rebuilds the mesh) clears the sets it no longer fits, with
+// a note and an undo step; the saved project doesn't carry them.
+TEST(selection_sets_invariant_cleared_when_the_mesh_changes) {
+    Document d = makeDoc(makeIcosphere(5)); // 10k triangles
+    paintState(d.mesh);
+    CHECK(run(d, "selection_set_store", {{"name", "Big A"}, {"channels", "all"}}).ok);
+    CHECK(run(d, "selection_set_store", {{"name", "Big B"}, {"channels", "mask,morph"}}).ok);
+    CHECK(run(d, "selection_set_morph_target", {{"name", "Big B"}}).ok);
+    CHECK(setCount(d.mesh) == 2);
+    const std::string path = tempPath("sf_stale_sets_big.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    const auto withSets = std::filesystem::file_size(path);
+
+    const CommandResult r = run(d, "decimate", {{"triangles", 200.0}});
+    CHECK(r.ok);
+    CHECK(r.message.find("2 selection sets cleared: the mesh changed") != std::string::npos);
+    CHECK(setCount(d.mesh) == 0 && !d.mesh.selectionSets);
+    const std::string small = tempPath("sf_stale_sets_small.sfproj");
+    CHECK(saveProject(small, d, err));
+    CHECK(std::filesystem::file_size(small) * 10 < withSets);
+    Document back;
+    CHECK(loadProject(small, back, err));
+    CHECK(setCount(back.mesh) == 0);
+
+    // Undo brings the sets (and the target) back with the mesh; redo clears them again.
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(d.mesh) == 2 && d.mesh.selectionSets->morphTarget == "Big B");
+    CHECK(run(d, "redo").ok);
+    CHECK(setCount(d.mesh) == 0);
+    std::filesystem::remove(path);
+    std::filesystem::remove(small);
+}
+
+TEST(selection_sets_invariant_survive_levels_but_not_removed_levels) {
+    Document d = makeDoc(makeCube(3));
+    CHECK(run(d, "selection_set_store", {{"name", "Base"}, {"channels", "mask,visibility"}}).ok);
+    CHECK(run(d, "subdiv_divide").ok); // maps between the levels: stays
+    CHECK(setCount(d.mesh) == 1);
+    const CommandResult r = run(d, "subdiv_delete_lower"); // the level it was stored on goes
+    CHECK(r.ok && r.message.find("1 selection set cleared") != std::string::npos);
+    CHECK(setCount(d.mesh) == 0);
+    CHECK(run(d, "undo").ok);
+    CHECK(setCount(d.mesh) == 1 && subdivLevelCount(d.mesh) == 2);
+    CHECK(run(d, "redo").ok);
+    CHECK(setCount(d.mesh) == 0);
+}
+
+// A list that holds a set for another mesh (a file from before this) never reaches a saved project, and one that
+// does reach a loaded project is dropped with a note.
+TEST(selection_sets_invariant_for_another_mesh_are_not_saved_or_loaded) {
+    Document d = makeDoc(makeIcosphere(3));
+    CHECK(run(d, "selection_set_store", {{"name", "Fits"}, {"channels", "mask"}}).ok);
+    Mesh other = makeIcosphere(5);
+    paintState(other);
+    auto list = std::make_shared<SelectionSetList>(*d.mesh.selectionSets);
+    list->sets.push_back(std::make_shared<const SelectionSet>(captureSelectionSet(other, "Stale", kSetAllChannels)));
+    list->morphTarget = "Stale";
+    d.mesh.selectionSets = list;
+    CHECK(!selectionSetFits(d.mesh, *list->sets[1]));
+    const std::string path = tempPath("sf_stale_sets_guard.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(setCount(back.mesh) == 1 && setNamed(back.mesh, "Fits") && back.mesh.selectionSets->morphTarget.empty());
+    CHECK(back.notice.find("selection set") == std::string::npos);
+
+    // An older file that carries one: swap a set's packed data for one sized for a bigger mesh.
+    std::vector<ZipEntry> entries;
+    CHECK(readStoredZip(path, entries, err));
+    const std::vector<uint8_t> stale = packSelectionSet(*list->sets[1]);
+    bool swapped = false;
+    for (ZipEntry& e : entries)
+        if (e.name == "parts/0/sets/0.bin") {
+            e.external = nullptr;
+            e.externalSize = 0;
+            e.data = stale;
+            swapped = true;
+        }
+    CHECK(swapped);
+    bool patched = false;
+    for (ZipEntry& e : entries)
+        if (e.name == "manifest.json") {
+            std::string manifest(reinterpret_cast<const char*>(e.bytes()), e.size());
+            const size_t file = manifest.find("\"parts/0/sets/0.bin\""); // its descriptor: file, type, components, count
+            const std::string key = "\"count\":";
+            const size_t at = file == std::string::npos ? file : manifest.find(key, file);
+            if (at != std::string::npos) {
+                const size_t from = at + key.size();
+                manifest.replace(from, manifest.find_first_of(",}", from) - from, std::to_string(stale.size()));
+                e.external = nullptr;
+                e.externalSize = 0;
+                e.data.assign(manifest.begin(), manifest.end());
+                patched = true;
+            }
+        }
+    CHECK(patched);
+    const std::string old = tempPath("sf_stale_sets_old.sfproj");
+    CHECK(writeStoredZip(old, entries, 1, err));
+    Document loaded;
+    CHECK(loadProject(old, loaded, err)); // no crash
+    CHECK(setCount(loaded.mesh) == 0);
+    CHECK(loaded.notice.find("1 selection set cleared") != std::string::npos);
+    std::filesystem::remove(path);
+    std::filesystem::remove(old);
+}
+
+// The invariant behind all of it: whatever rebuilds the mesh, no set the Part holds is sized for another mesh, and
+// undo / redo keep it true.
+TEST(selection_sets_invariant_every_set_fits_after_any_topology_change) {
+    auto allFit = [](const Mesh& m) {
+        if (!m.selectionSets) return true;
+        for (const auto& s : m.selectionSets->sets)
+            if (!selectionSetFits(m, *s)) return false;
+        return m.selectionSets->morphTarget.empty() || m.selectionSets->find(m.selectionSets->morphTarget) >= 0;
+    };
+    const std::vector<std::pair<std::string, Args>> ops = {
+        {"decimate", {{"ratio", 0.4}}}, {"remesh", {{"resolution", 24.0}}}, {"subdivide", {}}, {"mirror", {}}};
+    for (const auto& [op, args] : ops) {
+        Document d = makeDoc(makeIcosphere(3));
+        paintState(d.mesh);
+        CHECK(run(d, "selection_set_store", {{"name", "A"}, {"channels", "all"}}).ok);
+        CHECK(run(d, "selection_set_morph_target", {{"name", "A"}}).ok);
+        const CommandResult r = registry().execute(d, op, args);
+        if (!r.ok) std::printf("  (%s unavailable here: %s)\n", op.c_str(), r.message.c_str());
+        CHECK(allFit(d.mesh));
+        if (r.ok && d.undo.canUndo()) {
+            CHECK(run(d, "undo").ok);
+            CHECK(allFit(d.mesh));
+            CHECK(run(d, "redo").ok);
+            CHECK(allFit(d.mesh));
+        }
+    }
+}
+
+// The Morph panel's stored shape is a set like the others (the "Morph Target" set): Decimate clears it and the target
+// pointer, a project never holds it for a mesh it doesn't fit, and a stale one in a file is dropped on load.
+TEST(selection_sets_invariant_morph_target_follows_the_mesh) {
+    Document d = makeDoc(makeIcosphere(5));
+    CHECK(run(d, "morph_store").ok);
+    CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
+    const std::string big = tempPath("sf_stale_morph_big.sfproj"), small = tempPath("sf_stale_morph_small.sfproj");
+    std::string err;
+    CHECK(saveProject(big, d, err));
+    CHECK(run(d, "decimate", {{"triangles", 200.0}}).ok);
+    CHECK(!d.mesh.selectionSets); // the target and its shape are gone together
+    CHECK(saveProject(small, d, err));
+    CHECK(std::filesystem::file_size(small) * 4 < std::filesystem::file_size(big)); // (200 triangles and no 10k-vertex shape)
+    Document back;
+    CHECK(loadProject(small, back, err));
+    CHECK(!back.mesh.selectionSets);
+    // The Morph panel's stored shape of a mesh that then changed under it (a list put back by hand): not saved either.
+    d.mesh.selectionSets = std::make_shared<SelectionSetList>(*[&] {
+        Document o = makeDoc(makeIcosphere(5));
+        run(o, "morph_store");
+        return o.mesh.selectionSets;
+    }());
+    CHECK(saveProject(small, d, err));
+    Document again;
+    CHECK(loadProject(small, again, err));
+    CHECK(!again.mesh.selectionSets);
+    std::filesystem::remove(big);
+    std::filesystem::remove(small);
 }

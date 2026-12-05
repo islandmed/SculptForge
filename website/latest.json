@@ -1,15 +1,19 @@
 {
-  "version": "0.14.8",
+  "version": "0.15.5",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Quad Remesh keeps the UV map: islands and seams come back on the remeshed Part and in Blender (#246)",
-    "Bridge sends a model to the other app again on Windows and macOS (#245)"
+    "A two-way 3ds Max bridge (requested by a member)",
+    "Voxel Remesh is smooth on scans with flipped faces",
+    "Quad Remesh with symmetry keeps a clean seam (thanks @SonicBlue555)",
+    "Mask with View falloff and Back faces skips covered surface",
+    "Brush Lab never overwrites your brush"
   ],
   "support": {
     "founding": {
-      "taken": 18,
+      "taken": 22,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 3
   }
 }

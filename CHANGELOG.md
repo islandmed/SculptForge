@@ -6,6 +6,491 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-04
+
+### Added
+- **3ds Max bridge**: `integrations/max/sculptforge_max.py` (one Python file, pymxs, 3ds Max 2022 or newer: a
+  SculptForge menu and macros to send the selected meshes, get what SculptForge sends back, and watch for it) and
+  **File > 3ds Max** (Send to 3ds Max, Get from 3ds Max, Get automatically, Exchange folder...). The Maya bridge's
+  folder design: one folder chosen in both apps, OBJ files with quads and UVs and a strictly checked manifest, no
+  ports, nothing in the folder is run, off until a folder is chosen. Each object replaces the mesh of the Max node of
+  the same name (transform, parent, material and modifiers stay; the whole Get is one undo step), new objects become
+  Editable Polys; 3ds Max's Z-up is turned to Y-up and back. Commands `max_send` / `max_receive`. The folder protocol
+  is now shared with the Maya bridge (`io/FolderBridge`), unchanged for Maya. Guide: Working with 3ds Max.
+
+### Changed
+- In the SculptForge input style, the first **Ctrl**+drag on the background that zooms (nothing masked) shows a note
+  that **Rectangle Mask** or the Classic sculpting keys draw a mask rectangle.
+- **Polygon mode and symmetry**: Polygon's operations and gizmo moves of a selection don't read symmetry, so the
+  top-bar X / Y / Z, R and Local toggles used to do nothing there without saying so. They are now greyed out in
+  Polygon mode, with the tooltip "Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)", and work
+  again when you leave it (their on / off state is kept). The guide's Polygon page says so. Reported by rand_gogh.
+- Voxel Remesh and Quick Remesh help and the guide no longer say they always seal an open Part: gaps under about a
+  voxel close, wider gaps stay open, so run **Fill Holes** (or **Solidify** for a flat shell) first.
+
+### Fixed
+- Brush Lab with **Refine the selected brush** ticked could overwrite the selected brush (a Scraper) when the reply
+  used its name, losing the original. The reply is now stored as "NAME (refined)" (a number for any other taken name)
+  and the original stays; the MCP brush_ai command does the same.
+- The Mask brush and the sculpt brushes with **View falloff** and **Back faces** both on took every vertex in the
+  brush's cylinder through the model, including surface hidden behind it; they now skip what other surface covers
+  along the view, the **Visible surface only** test. View falloff alone still reaches through.
+- **Quad Remesh with symmetry no longer leaves a chain of poles along the mirror seam.** On a quad sphere the seam
+  kept a row of valence-3/5 vertices (140 poles at 5k quads where the sphere needs 8), and a real model's centreline
+  showed pinched quads. Thanks @SonicBlue555.
+- Opening a tray section below an open one (Parts, then Garments or Geometry) no longer scrolls the tray past the
+  section you clicked. Its header stays where you clicked it, or at the top of the tray when the closed section above
+  was longer than the scroll. Shift+click is unchanged.
+- **Voxel Remesh of a scan with flipped faces**: where a scanned or generated model has patches of faces turned inside
+  out (common on torn scans), the remesh came out in square stair steps over those patches instead of following the
+  surface, worse at higher Resolutions. The remesh now reads those faces the right way round, so the whole surface
+  comes out smooth. Reported by Fenix.
+
+## [0.15.4] - 2026-12-03
+
+### Changed
+- **Gizmo All mode**: resting the pointer on the end of a ring seen edge-on (the faint line, not pickable) shows "X
+  ring is edge-on: use Rotate (R) or turn the view" in the status bar (per axis, translated), and the guide's Gizmo
+  page explains it.
+- The website's user guide shows the text of the latest release; pages for features still to ship appear with the
+  release that brings them. Wording fixes that can't wait (installation help) are published at once.
+- User guide, Generate 3D: the licence warning and the command-line example now say TRELLIS.2 needs a Hugging Face PRO
+  token, and that without one it stops and asks you to pick another model.
+- **Generate 3D with TRELLIS.2**: without a Hugging Face PRO token, TRELLIS.2 no longer switches to Hunyuan3D 2.1 on
+  its own. It stops before anything is sent and says "TRELLIS.2 needs a Hugging Face PRO token (Edit > Preferences >
+  AI). Pick another model, e.g. Hunyuan3D 2.1 or Stable Fast 3D." The same goes when its free Space asks for more GPU
+  time than the account has. A model runs only if you pick it, which matters where the Hunyuan3D licence doesn't apply
+  (EU, UK, South Korea).
+
+### Fixed
+- A Ctrl-drag mask rectangle (and Lasso Mask, Circle Mask) masked straight through the model, ignoring **Back faces**,
+  **View angle** and **Visible surface only** from the brush. Now it honours them when they are ticked; with all off
+  it masks through as before.
+- **Holes > Fix on scanned or layered models**: holes whose rim ran along a non-manifold edge (extra triangles
+  standing on an edge, a doubled skin) were left open with "Fix non-manifold edges first". The Holes Fix now loosens
+  those triangles itself (nothing is deleted), turns each piece to one winding, then caps every clean rim, and puts a
+  fin no cap can close back on its edge (no crack along the surface); on a 1.8M-triangle scan 16,005 holes close
+  instead of 2,444. The status also counts the holes left open consistently and says when a rim is pinched or tangled,
+  and that a Voxel Remesh builds one closed surface from loose sheets. Reported by Fenix.
+- **Brush Lab recipes with a Scrape or Fill plane now follow Invert** (Alt, the pen's eraser end): an inverted Scrape
+  fills the low spots and an inverted Fill scrapes the high ones, as the built-in brushes flip. Before, an inverted
+  Scrape brush kept cutting only the high spots and never filled. Reported by a member.
+- **Generate 3D with TRELLIS.2 (free Hugging Face preset)**: the Space changed its interface and every TRELLIS.2 job
+  failed with "no endpoint". Generate 3D now uses the Space's new single call. The Space now also asks for a GPU slot
+  longer than a free Hugging Face account may have; then Generate 3D says so and asks you to pick another model (no
+  more "GPU time is used up" for it). The TRELLIS.2 entry now says it needs a Hugging Face PRO token, so nobody picks
+  it expecting free.
+- **Voxel Remesh of a torn or scanned model**: a Part with many cracks and loose flaps that Fill Holes can't close (an
+  imported scan, a generated model) came out as a lumpy core of itself (only the middle repaired) or was refused at
+  the default Resolution. The remesh now widens the closing of the gaps until the cracks are sealed, on every
+  Resolution, so one Voxel Remesh gives the whole surface. A closed Part is remeshed as before. Reported by Fenix.
+
+## [0.15.3] - 2026-12-02
+
+### Added
+- **Auto-masking** (Sculpt > Brush > Auto-masking; requested by foirgairwolf on Discord): per brush, Back faces,
+  Cavity (Invert: ridges and peaks), Face group, Connected surface and View angle (Limit angle), each with its own
+  Strength and Curve; they combine with each other and the painted mask. Kept with the brush's settings (Save Brush
+  Settings), on the sculpt brushes, custom brushes and Move; scripts and the AI use `brush_auto_mask`. The Mask brush
+  takes them too (a mask stroke from the top view with View angle on stays on what faces you; reported by _wacom), and
+  Visible surface only.
+- **Forge Spheres** **Child size** (Tool > Forge Spheres, 0.10 to 1.50 of the parent's radius, 0.50 as before) sets
+  the size of a sphere added by a Draw click or by Drag places child; while Drag places child (or Ctrl+drag) places a
+  sphere, faint circles along its link show the in-between spheres, their sizes blending from the parent's to the new
+  one's.
+- **Freeze Levels** and **Unfreeze Levels** (Tool > Geometry, Levels; `subdiv_freeze_detail`, `subdiv_unfreeze`):
+  Freeze keeps the top level's detail aside and leaves the level shown (Level 1 for the base cage) as a plain mesh, so
+  Voxel Remesh, Quad Remesh and polygon edits can change its topology; Unfreeze adds levels until the top is about as
+  fine as before and projects the detail back (vertex paint too), the lower levels following it. New forms far from
+  the old surface stay smooth. Each is one undo step; projects keep a frozen Part.
+- **Frozen views** (View > Frozen views): **Stamp view** freezes the current view as a flat picture down the canvas
+  edge; turn and stamp up to four, the oldest goes. Pictures only (at most 640 px on a side, about 2 MB of graphics
+  memory at most each, no mesh memory), not editable, never in renders, exports or saved projects. **Clear all**
+  removes them.
+- **Noise window** (Tool > Reshape > Noise > Make Noise): procedural noise (Bumps, Ridges, Cells) or an alpha tiled
+  over the surface from three sides, with Scale, Strength (negative for dents), Detail, Seed, Symmetric and a curve
+  that shapes it. The active Part previews it as you set it, with nothing changed until **Apply** (one undo step; on a
+  micro level at full micro resolution). **Mask by noise** and **Unmask by noise**; **Mask Magnify** sets what the
+  mask does (holds, ignored, or stronger noise where masked). Built-in presets and your own, saved as `.sfnoise` in
+  the Library's Noise folder. Commands `noise_apply` and `mask_by_noise` for scripts and the AI.
+- **Watch USD file** (File > Watch USD file..., Classic: with Show newer menu rows): opens a `.usda`, `.usd` or
+  `.usdz` file as Parts and reloads them when the file is saved again (its time and size are looked at once a second;
+  the change is read once it has stopped changing for a moment; local files only). Each Part reloads as one undo step;
+  a Part changed here is not replaced until you choose Reload from file or Keep mine. New objects become new Parts.
+  File > Stop watching USD file ends it.
+- **Fill Holes First** (Quad Remesh, `qremesh fill_holes=true`): caps the Part's open holes as Find Problems > Holes >
+  Fix does, and removes loose single triangles, before remeshing, so the quads come out watertight. Voxel Remesh uses
+  the same sewing before it seals an open Part, so cracks no longer stop it. Without the option, Quad Remesh on an
+  open Part says so in the status. Reported by Fenix.
+- **Symmetry switches in the Quick Menu**: X, Y, Z and R (radial) in a row under the See-through slider, the same
+  switches as the toolbar's (one state, one undo behaviour, the same key hints), so symmetry can be turned off under
+  the pointer. Requested by Fenix.
+- **Divide levels through the Blender bridge**: a Part with smooth Catmull-Clark Divide levels is sent as its base
+  mesh plus the top level, and the add-on rebuilds a **Multires** modifier with the same number of levels and the top
+  level's shape; a Multires modifier in Blender comes back as Divide levels the same way. The two programs number a
+  subdivided mesh differently, so they pair the vertices by position and use the result only when both subdivisions
+  have the same faces (otherwise the base or the current level goes as before, and the status line says why). Lower
+  levels follow from the top one in each program (Blender samples its top level). Add-on and SculptForge
+  (docs/blender.md, Blender guide).
+- **Split mode for Cut** (Tool > Cut, `cut` with `mode=split`): the faces the shape's outline crosses are split along
+  it and what lies inside the shape (the left of a line) gets a new Face group, one for each group it crosses. Nothing
+  is removed and the Part stays closed.
+
+### Changed
+- **Frame** (F, Frame Part, Frame scene) fits the visible geometry only: hidden Parts and hidden triangles (Isolate,
+  Solo, hide by mask or lasso) are left out, so an isolated region is framed by itself. The view is fitted to the
+  sphere round what is shown, with a 7% border, instead of the bounds' box diagonal with 10%: the model fills more of
+  the view. Requested by _wacom.
+- The question before Voxel Remesh, Quad Remesh, Decimate and the other one-mesh tools on a Part with levels says what
+  each button does: both work on the level shown; **Freeze Levels and Proceed** now keeps the detail (Unfreeze Levels
+  puts it back afterwards), and the new **Proceed** drops the levels, as the old button did.
+- **Developer tooling**: the merge queue's batch run now merges exactly the commit each pull request's checks ran on,
+  drops a pull request whose head moved, and always cleans up its temporary worktree; a new test runs a whole batch
+  against a local origin.
+- Nothing a user sees: UI-test hooks only (`pen_drag ... release` lets go of Alt mid-drag, `view_trace zoom`,
+  `key_repeat`), with tests that pin the zoom after an Alt release over pen streams and that a held F (key repeat) is
+  one Frame press.
+
+### Fixed
+- **Dynamic topology** takes a knot of small triangles apart a little more readily: two neighbouring vertices that
+  already have 11 or 12 triangles each may be merged (up to 32 at the merged vertex, was 16), so a brush stroke clears
+  more of such a cluster than 0.15.1 did, with no hub that slows the stroke (part of #244)
+- **Find Problems > Holes > Fix** closed nothing on some imported meshes. A crack between triangles (a point on a
+  neighbour's edge) was "capped" with a flat sliver the check then threw away, a seam of doubled points was capped
+  twice, two holes pinched at a point or a hole with a thin neck gave a cap on an edge that was taken already, and a
+  piece wound inside out as a whole (an open piece has no inside to tell) had every cap refused. Fix now sews the
+  cracks (the neighbour's triangle is split at the point), merges doubled points on the open edges, cuts pinched holes
+  apart, keeps cap edges off edges the Part has, and turns a piece the caps closed that is inside out. The status says
+  how many holes stayed open and why (the edge of a loose triangle or sheet: a cap would only repeat it). Reported by
+  Fenix.
+- Voxel Remesh with Keep Masked on a mesh that Dynamic topology had refined next to the mask left spiky fans and knots
+  along the seam (and again after a small change to the mesh, until the mask was redrawn). The mask's edge sat in
+  triangles several times finer than the new polygons, with in-between mask values that no longer followed the
+  surface. Those values are now smoothed over a new polygon before the kept triangles are chosen, the new surface is
+  refined towards a finer kept edge (the surface itself stays where it was), and the cut is made close to that edge,
+  so the strip is a row of even triangles. On a sphere with a soft wavy mask and Dynamic strokes along its edge at
+  Resolution 96, the seam's most-connected vertex has 12 edges (was 18), 55 seam triangles fold (was 192) and 5 are
+  thin (was 315). Reported by @cheteron (#244).
+- **Quad Remesh with X symmetry on an open model** (the starter head, a bust): the outline of the cut half was traced
+  in pieces and the leftover piece was closed with a made-up triangle 20 times the usual edge, which tore the layout
+  along the mirror seam. The model now stays on Quad Remesh 2 with about as many poles as without symmetry (50 against
+  53 on the head at Target 5000, it was 408 after the fallback) and no stretched quads.
+- Quad Remesh kept only the middle of a seam that ends inside a UV island (a 3-edge seam down the side of a rounded
+  cube: about 40% of its length, both ends missing, plus a short stray branch, and the second UV map distorted beside
+  it). The new faces near a slit read only their own side of it, and a corner beyond the slit is held on its lip, so
+  the seam now covers the whole slit, with no branches, and every UV map follows (#246). The Blender add-on is version
+  1.2.1. Reported by @maxyui77.
+- **Quad Remesh with X symmetry on a quad sphere** (#212, reported on 0.15.1): a result with quads about 35 times the
+  usual edge across the mirror seam (Target 5000 on the 82-cell quad sphere) is now detected in symmetric runs (quads
+  over 30 times the usual edge) and the piece is remeshed with the legacy method instead. Runs without symmetry, and
+  the starter heads, are untouched.
+- **Selection Sets kept for an old mesh** inflated projects: sets (and the Morph target) stored before Decimate,
+  Remesh, Quad Remesh, a Dynamic stroke or Remove Below/Above stayed in the file, so a 3,350-triangle sculpt saved at
+  24 MB, and Save Visible Parts As wrote them too. Those operations now clear the sets that no longer fit the mesh
+  (status line note, one undo step), saving skips any set that doesn't fit, and loading an older project drops them
+  with a note. Thanks _wacom on Discord.
+
+## [0.15.2] - 2026-12-01
+
+### Changed
+- **Start sphere** (#212): `new_sphere` makes the classic icosphere again (as before 0.15.1); `new_sphere quad=true`
+  makes the quad sphere, which **Parts > Append > Quad Sphere** also adds. Quad Remesh with X symmetry on the quad
+  sphere left a chain of poles and stretched quads along the X = 0 seam (reported on 0.15.1).
+
+## [0.15.1] - 2026-12-01
+
+### Added
+- **Active Part only** (File > Import / Export): OBJ, STL, GLB, LOD chain, USD, FBX and the Unreal exports write only
+  the active Part, shown or not; remembered between sessions, off by default. Scripts: `only_active=true` on
+  `save_obj`, `export_glb`, `export_usd`, `export_fbx`, `export_stl`, `export_ply`, `export_lods` and `export_unreal`.
+  Requested by @HG4Science.
+- **File > Export FBX...**: a plain FBX of the visible Parts (one model per Part, quads, UVs, layers as blend shapes,
+  the painted texture as a PNG beside it) without LOD copies; the Unreal export keeps its LOD chain. Also in the Quick
+  Menu search. Requested by Fenix.
+- **Fold guides** (Tool > Cloth > Fold guides, `fold_guide`): draw curves on a cloth Part with the Fold Guides brush
+  (a curve that ends where it started is a loop; symmetry mirrors it; Alt+click deletes one) and the Cloth brush and
+  Drape buckle the fabric along them, folds running parallel to each curve. **Fold strength** sets how firmly (0
+  ignores the curves) and **Fold width** how far from a curve it reaches; masked areas stay pinned and never fold. The
+  curves are saved with the Part and ignored by Quad Remesh. The `cloth_drape` command takes fold_strength and
+  fold_width. Set up on a dense cloth stays quick (the curves are looked up through a grid) and Face guides keep the
+  Part's Fold guides.
+- **Custom colours** (Preferences > Interface > Look): an accent, a panel background and a text colour of your own in
+  place of the look's scheme, in every look (Classic included) and both layouts. The shelves, buttons, borders and
+  hovers are worked out from the panel and the text. A contrast check warns when text on the panel is below WCAG AA
+  (4.5:1) or the accent below 3:1, and changes nothing. **Reset colours** returns to Neutral's three. Saved in the
+  preferences (`look.custom` in ui.json); the `ui_look` command takes `custom`, `accent`, `panel` and `text`.
+- **Quad start sphere** (#212, @SonicBlue555): the ball every new scene starts with (first launch, File > New Sphere,
+  Library > Sphere, `new_sphere` in the CLI and MCP) is a cube-projected quad sphere, 82 cells per side (40,346
+  vertices, about as many as the 40,962 of the triangle icosphere it replaces), with a vertex line on the X = 0 mirror
+  seam. `new_sphere subdivisions=N` still makes the triangle icosphere. Closes #212.
+- **Morph panel** (Tool > Morph): Store Morph Target and Delete Morph Target (per Part, saved in the project, one undo
+  step each), a live Morph slider from the current shape (0) to the stored one (1), Width / Height / Distance sliders
+  for the share of the move along X / Y / Z, Apply, and Project Morph (each vertex onto the stored shape's surface
+  within Reach). The target is the one the Morph brush pulls toward, apart from sculpt layers. Commands `morph_store`,
+  `morph_delete`, `morph_apply` and `morph_project` for scripts and the AI assistant.
+- **Arrays** (Tool > Parts > Array): copies of the active Part placed by a rule, Radial (count, axis, span, radius,
+  centre), Linear (count, offset), Grid (X, Y, Z counts and spacing) or Spiral (count, axis, turns, rise, radius), up
+  to 1024 items. The copies are drawn from the Part's own mesh, so sculpting it changes them all and they cost almost
+  no memory. Apply turns them into linked Parts, Merge into one mesh, Remove takes them away; each change is one undo
+  step. Saved in projects (older versions open the Part alone); exports write the copies (glTF, GLB and USD as
+  instances). A glass Part's copies draw as glass too (up to 64, fewer for a dense Part; the rest show solid and the
+  panel says so). Commands `part_array`, `part_array_apply`, `part_array_remove`.
+- **Screencast keys** (Draw > Camera, off by default): a small stack at the bottom right of the canvas shows the key
+  combos (Ctrl+Shift+Z), the mouse buttons with their modifiers, the scroll wheel and the pen's tip and buttons as
+  they are pressed; each stays while held and fades a moment after. Keys typed into a text field are never shown.
+  Saved in the preferences.
+- **Each shelf on its own** (#169, ebarranco on Discord): Tab over a shelf hides that shelf alone, and Tab over a
+  second one hides that too, so any combination of the four can be closed (they are saved with the layout). A small
+  tab sits on the canvas edge where each hidden shelf was: click or tap it, or press Tab over it, to bring just that
+  shelf back; pen and touch need no keyboard. **Edit > Preferences > Saving & Layouts** has a Shelves checkbox for
+  each one (also bindable to a key in Preferences > Hotkeys). Tab over the canvas is as before: it brings back what
+  was hidden, or hides all the shelves and trays.
+- **Stored Masks** (Tool > Stored Masks): a small list of the Part's masks. Store keeps just the mask, Restore loads
+  it (Replace, Union, Intersect or Subtract), Merge makes a new mask from the picked ones (the larger value at every
+  vertex), Flatten makes soft edges hard, Up and Down reorder, Delete and Wipe All remove. Ctrl+click and Shift+click
+  pick several. It is the Selection Sets list narrowed to masks, so the masks are saved in the project, work at any
+  subdivision level and never touch face groups.
+- **Selection Sets** (Tool > Selection Sets) take several picks too, and gain Merge, Flatten, Up, Down and Wipe All.
+  New commands `selection_set_move`, `selection_set_merge`, `selection_set_flatten` and `selection_set_wipe` for
+  scripts, the CLI and MCP.
+- **Shortcut keys in tooltips** (thanks to DorienG on Discord): hovering a control that has a key shows it after its
+  name, "Size (S)", for the Size, Intensity, Falloff and Colour intensity sliders and every toolbar, shelf and panel
+  button. The key is read when the tooltip is drawn, so a rebind in Preferences > Hotkeys or the Classic sculpting
+  keys, Blender or Maya setups show their own key; a control with no key shows its name without parentheses. The key
+  text is not translated.
+- **Star** tube profile and **Corner** for Square (Tool > Tube > Shape): a star-shaped cross-section with 3 to 12
+  points (`tube_set profile=star star_points=`), and a square whose corners are rounded from sharp (0) to a circle (1)
+  (`corner=`). Both turn with the curve like the other profiles, mirror exactly with symmetry X, and are saved with
+  the project.
+- **Tube Subtract** (Tool > Tube > Result): each stroke is subtracted from the active Part with the exact Boolean, so
+  a tube lying on the surface cuts a groove as deep as its radius and one running through cuts a channel. The view
+  previews the cut while you draw, one undo step takes it back, and the faces the cut leaves get a face group of their
+  own. `tube_new subtract=true` does the same from the Console and scripts.
+- **View Figure choices** (Draw > Camera > View Figure): the small figure in the corner is the head (as before, the
+  default), a skull built into SculptForge, or a model of yours, the active Part or an .obj file (**Use active Part**,
+  **Choose OBJ...**), decimated to at most 4000 triangles and fitted to the corner (the Part itself is not touched).
+  The choice is saved in the preferences; a model is kept as a small .obj in the user folder.
+- **Fly** navigation (Ctrl+Shift+F, rebindable in Preferences > Navigation > View keys): W A S D fly along the view, Q
+  / E down and up, the mouse turns the view about the eye, the wheel sets the speed, Shift is four times faster. Tap
+  the key to start and press it again, Esc or click to land, or hold it to fly only while it is down. The keys are the
+  flight's alone while flying, by position on the keyboard (any layout). Landing makes the surface in the middle of
+  the view the orbit centre. Perspective view only: with Orthographic on it says so and stays off.
+- **Visible surface only** (Sculpt > Brush): a brush skips what the model covers along the view (the inside of an eye
+  socket or the mouth behind the lips, the far wall of a deep fold), with Symmetry too. Off at first; saved with the
+  preferences, the project and brush files. Reported on Discord.
+- **Mask strokes** (Ctrl+drag on the model) follow the brush's stroke type: **Drag Stamp** masks one stamp sized by
+  the drag, **Slide Stamp** one stamp of the brush Size, with symmetry, as **Spray** and **Lazy Stroke** already did.
+  The brush's alpha (and its angle options) now shapes the mask, not only a round tip. Ctrl+drag that starts off the
+  model still draws the mask rectangle. On a Micro level the stamp types work but the alpha does not shape the mask
+  yet (round tip). In the alpha picker the plain round tip is labelled **No alpha** (and found by searching "no
+  alpha").
+- **See-through slider in the Quick Menu**: X-Ray's amount (0 solid to 100 a faint ghost) right under the X-Ray
+  button, the same setting as the Parts panel's slider (grey while X-Ray is off). Requested by Fenix.
+
+### Changed
+- **Developer tooling**: more automatic checks on every change and every night: the macOS build now runs a set of
+  interface tests and keeps their screenshots, the Mac updater's replace, rollback and quarantine steps are tested
+  with the real system tools, and each night every file reader is tried against thousands of damaged files under
+  memory-error checkers.
+- **Frame, edge to edge on a second press**: F (Blender style: Home) pressed again within 1.5 s with the view where
+  the first press left it now fits the outline of what is shown, as it looks from this angle (perspective or
+  orthographic), to the free area of the view, with about 1% to spare, instead of halving the margin round the
+  bounding sphere. A third press goes back to the normal frame.
+- **Build tooling**: Android signature checks of two release tags can run at the same time without cancelling each
+  other, and the release script starts one new check when the last one was cancelled.
+- **Tool > Geometry** now puts Symmetry (Make Symmetric and Mirror) right under Levels, so a flip no longer needs a
+  scroll to the bottom of the long tray. Every control is still there, in the same groups.
+- What's New is drawn in the frame the UI library hides its pop-up, and its body is solid from the first frame; a
+  brief blink of the whole UI on some Windows first starts is still being traced.
+- **Build tooling**: the release script checks What's New and the highlights for unbacked performance figures before
+  it stages, and regenerating the CJK UI fonts gives identical files unless the glyph set changed.
+
+### Fixed
+- **Android four-finger tap** did nothing (the app already fills an Android screen, so Fullscreen had nothing to
+  change): it now toggles Clean view, the 3D view alone, and a second tap brings the panels back. Four fingers may
+  land up to a quarter of a second apart (was 0.15 s) and still count as a tap.
+- Dynamic topology on a dense, painted head could grow one vertex into a hub of thousands of spokes (a long sliver
+  split again and again, each split giving its apex one more spoke, or a dense patch collapsed onto one vertex), and
+  every later operation walked that fan: a single Clay or Smooth dab took 3 to 100 seconds on some machines. A split,
+  a collapse and a sliver flip no longer grow one vertex past 16 triangles; the other passes reshape the sliver
+  instead. On 24 painted-head trajectories the slowest dab went from 18 s to 0.15 s and no fan grew past 16 (#244).
+  Reported by @cheteron (#244).
+- **Speckled holes in imported models**: a model file whose triangles were wound against their neighbours (or whole
+  pieces inside out) showed the background through the surface, and Find problems counted them as inverted triangles.
+  Opening or appending an OBJ, glTF, FBX, USD, PLY or STL now turns each connected piece to one winding, closed pieces
+  facing outward, as Find problems > Flipped triangles > Fix does (the status line says "Turned N triangles to face
+  outward"). Each object is handled on its own: nothing is merged across Parts, no vertex is added or removed. Off in
+  Preferences > Interface > Fix triangle winding on import, or `keep_winding` on the open, open_obj and part_append
+  commands. **Extract** now winds the patch it copies one way too, so a model that was already open with flipped
+  triangles gives a shell without pits, and **Fill Holes** and **Find Problems** say when the pits you see are flipped
+  triangles (Fill Holes can't close those; **Flipped triangles > Fix** turns them). Reported by Fenix.
+- Quad Remesh lost a short seam that ends inside a UV island (3 edges on the side of a rounded cube, joined to the
+  seam round the top): the surface goes on round its tip, so the island stayed one and the new faces on both sides of
+  it read the same lip. The remeshed Part (and Blender's **Carry seams and UV maps**, per UV map) now reads each new
+  face from its own side of the slit, so a row of new edges is a seam and the UVs are split across it; faces over the
+  slit no longer take UVs from both sides (#246). The Blender add-on is version 1.2.0. Reported by @maxyui77.
+- **Split Groups** and **Split Parts** keep the Part's glass and shading on every piece (they came out as ordinary
+  Parts).
+- **Labels on the accent colour**: white text on the light orange of the Classic look was about 2.5:1; the label on
+  the accent fill and its hover now reads at least 4.5:1 (WCAG AA) in every look, colour scheme and light or dark
+  theme, and the window's Close button when hovered.
+- Repeating Voxel Remesh on an unchanged Part (10 to 20 times) slowly smoothed away sharp creases and changed the
+  whole wireframe each time, because the voxel grid was laid out from the Part's own bounds, which differ a little
+  after every remesh. The grid is now fixed in space (the voxel size on a fixed step (within 1% of what you asked),
+  its corner a whole number of voxels), and a new point that lands within a quarter voxel of a point of a surface that
+  is itself a remesh result keeps that point, so the surface settles instead of drifting (after 20 passes on a deeply
+  creased test sphere: mean drift from the first remesh 0.068 to 0.005 voxel, crease depth lost 0.64 to 0.23 voxel,
+  every point kept by the last pass) (#240). Reported by @nino3thd.
+- What's New cards of a release with no pictures drew a row of placeholder tiles; they are now words alone, and the
+  card is only as tall as they need. The check on the picture files (`ui_whats_new_fresh`) fails when a picture a card
+  names does not load.
+- The Read more and Try it buttons on the orange had white labels at about 2:1 contrast in the Classic look; the label
+  is now whichever of near-black and white reads better on the button and its hover (4.5:1 or better in every look).
+- "Memory is tight" showed in the status bar on a blank scene right after a first start: the memory guard counted the
+  first run's own measuring as a computer short of memory. It now waits for the measuring and 20 seconds after it;
+  real memory pressure after that still steps the tier down.
+
+## [0.15.0] - 2026-11-30
+
+### Added
+- **Touch gestures** (Preferences > Input): over the 3D view a two-finger tap undoes, a three-finger tap redoes, a
+  four-finger tap toggles fullscreen, and three fingers dragging up or down change the brush Size and left or right
+  the Intensity (the drag locks to the way it starts). A tap is short and still, so two-finger pan, pinch and twist
+  navigate as before. One switch for each gesture; on by default on Android, off on a desktop touch screen.
+- **Append at origin** (Parts > Append > Place at origin): the new Part's bounding-box centre lands on 0, 0, 0 instead
+  of beside the visible model on +X; for primitives and **From file...** (a file with several objects is centred as a
+  group). Off by default; saved in the preferences. `part_append at_origin=true`.
+- **Accumulate** (**Sculpt > Brush**, the action `draw.accumulate`): each brush's own switch, on by default (as
+  before). Off, within one stroke a vertex ends no further from where the stroke found it than the strongest single
+  dab moved it, so crossings and passes back over the same spot leave one dab's worth; a single pass is shallower too,
+  as its own dabs overlap (raise Intensity); the next stroke builds on it again. For Draw, Clay, Inflate, Crease,
+  Pinch and Sharp Crease (the checkbox is hidden for the others and for custom brushes). While a stroke runs with
+  Accumulate off it holds 20 bytes per vertex (about 0.56 GB on a 28-million-vertex Part), freed when the stroke ends;
+  on holds nothing extra. Kept per brush by Save Brush Settings and in the project; not with dynamic topology or on
+  micro levels.
+- **Frame, tighter on a second press**: F (Blender style: Home) pressed again within 1.5 s with the camera where the
+  first press left it frames the same target with about half the margin (5% instead of 10%); a third press returns to
+  the normal margin, and so does a press after the view moved. With several Parts in the Classic sculpting keys, F
+  twice quickly still frames the whole scene.
+- **Face group brush** (Brush picker, Tool > Face Groups, bottom shelf): a stroke gives the triangles under the brush
+  a face group, a new group each stroke or the group you picked (Shift+click it on the model, or C over it). Alt+drag
+  takes the group you press on back to its neighbour. It respects the mask, hidden parts, symmetry and Front faces
+  only, works with Dynamic on and on micro levels (the base triangles), and is one undo step per stroke. The brush
+  card and the ring show the group's colour.
+- **Glass, water and diamond** (Render > Materials > This Part, `part_glass`): a Part can be see-through.
+  **Transmission**, **Index** (presets Water 1.33, Glass 1.5, Diamond 2.42), **Roughness**, **Tint** and **Depth** are
+  saved per Part in the project (older files read as ordinary Parts) and are one undo step. The view draws glass Parts
+  after the opaque ones, farthest first, each its back faces and then its front faces: the opaque scene behind a Part
+  is seen through the view ray bent by its index (screen-space refraction from one copy of the frame, made only while
+  a glass Part is on screen; where the bent ray leaves the view the Part shows what is straight behind it), a frosted
+  Part blurs it by its roughness, a Fresnel opacity from the index reflects the environment at the edges, and a
+  back-face depth pass tints thick glass deeper. Nothing is ray traced; dispersion and caustics are left to the Render
+  Bridge. A Part with Adaptive Detail levels is glass like any other. **Edit > Preferences > Performance > Glass
+  Refraction** turns the bending off on a slow GPU. glTF export and import carry `KHR_materials_transmission`,
+  `KHR_materials_ior` and `KHR_materials_volume` (listed as used, never required); USD export writes the index as
+  `ior` on the Part's UsdPreviewSurface and leaves `opacity` at 1 (a cut-out is not glass: set the renderer's
+  transmission from the index). Scenes with no glass Part draw exactly as before. A graphics chip that can't make the
+  back-face depth target draws the glass clear, one that can't copy the frame shows the scene behind straight, and the
+  panel says so.
+- **Material Recipes, version 2** (`material_recipe`, Tool > Paint Layers > Material Recipe, Render > Materials > This
+  Part > Glass recipe): a recipe can set the Part's own look with a `material` object (`transmission`, `ior`, `tint`,
+  `thickness_scale`, `roughness`) beside or instead of its Fill layers, so it needs no texture. Built in: **Clear
+  Glass**, **Water**, **Diamond**, **Frosted Glass** (roughness 0.4). Saving a glass Part's recipe writes version 2;
+  version 1 files are unchanged and older versions report a version 2 file as from a newer SculptForge.
+- **Set local axes from gizmo** (Symmetry > Local): for a head that is already turned (imported turned, or saved by an
+  older version), turn the gizmo to match it (Surface, then Alt+drag a rotate ring) and click once; Local symmetry
+  then mirrors across the head's own middle. Projects now save where each Part is (its frame), so a turned head keeps
+  mirroring right after you reopen it.
+- **Micro display toggle**: a **Micro** button in the right shelf (shown while the active Part has a micro level)
+  draws the surface under the micro level instead of the micro detail, and back. The level is kept; strokes on a micro
+  level wait while it is hidden, with a note in the status line. On by default; not saved with the project.
+- **Same key twice as a shortcut** (Preferences > Hotkeys, the >> button beside an action's key): A then A, a double
+  tap inside the Two-key window with the key let go between the two presses. A held key (or its repeat) is one press
+  and never a double tap, a single A still runs on its own once the window is up when nothing else follows, and the
+  same key with other modifiers (A then Shift+A) is still not a sequence. The Hotkeys list says in the key's help when
+  a key waits for a two-key shortcut.
+- **Paint blend modes** (**Sculpt > Draw & Tablet > Blend**): the Paint brush, and sculpt brushes with Rgb on, mix
+  their colour with the colour already there by the same maths as paint layers (Normal as before, Multiply, Screen,
+  Overlay, Soft Light, Add, Subtract, Darken, Lighten, Difference), plus Erase. Works on vertex paint, paint layers
+  and painted textures. Kept per brush (Save Brush Settings stores it) and in the project; scripts use
+  `brush_paint_blend`.
+- **Shape pack** (Tool > Parts > Append > Rounded, Hard surface, Curves): rounded box, rounded cylinder, dome, bowl,
+  egg, tapered box, prism, star, gear, arch, stairs, I-beam, L-beam, U-channel, threaded rod, coil, knot and chain
+  link, each with an outline icon in the menu. Like the first ten, their settings (bevel, teeth, turns, steps,
+  thickness...) show in the Parts panel and rebuild the Part until it is sculpted, Low-poly or Dense, along any axis;
+  every shape is closed, quads but for cap fans, one face group per logical part. `part_append` / `part_primitive`
+  take `count`, `count2` and `amount` for them.
+- **Fuse Overlapping Pieces** (Tool > Remesh > Quad Remesh, `qremesh fuse_overlapping=true`): pieces that cross or sit
+  inside one another first become one closed surface (their exact boolean union, so the seams stay crisp edges with a
+  loop along them; voxels for a piece that isn't closed), then Quad Remesh lays its quads over it, so a kitbash comes
+  out as one clean quad shell with no faces inside. Pieces that touch nothing stay separate and are remeshed as
+  before. Off by default.
+- **Quick Menu view toggles**: the right-click / Space Quick Menu (Classic and SculptForge layout) has **X-Ray**,
+  **Cursor** (the brush ring lies on the surface, Preferences > Cursor) and **PBR** (Material > Viewport Shading)
+  buttons in the free space under the tiles. Same switches as their menus, one ring as before.
+- **Standalone curves, part 3**: **Curve from Edges** (Tool > Geometry > Edges, `curve_from_edges`) makes a Curve Part
+  along the selected edges of the active Part's base level, one point on each vertex; a closed edge loop stays a
+  closed loop, and a curve whose last point is its first is now smooth through that join. Separate or branching lines
+  of edges make one Curve Part each, all one undo step; a single curve is made active. **Fit Smooth** (Tool > Tube >
+  Edit, `tube_fit tolerance=`) keeps the fewest points whose smooth curve stays within half a radius of the line now
+  and makes the line Smooth. Requested by Hameron and GABO.
+- **Tab hides one shelf**: with the cursor over a shelf, <kbd>Tab</kbd> hides only that shelf and leaves the trays and
+  the other shelves; elsewhere it hides all as before, and pressing it again brings back what it hid. Saved with the
+  layout.
+- **Mask Pen** (Ctrl+drag) masks only the side facing you by default: **Front faces only** is on for it, and in **Tool
+  > Masking** it shows with Mask Pen picked. Lasso, Rectangle and Circle masks keep theirs off. A new preference
+  (`maskPenFrontFaces`), saved once changed.
+- **From mask preview** (Face groups): while the pointer is on the From mask button (or Group from Mask on a shelf or
+  My Panel), or the button has keyboard focus, the faces it would put in the new group are outlined and tinted on the
+  model, the same faces the command takes (a quad counts once, hidden faces are left out; a Micro level shows its base
+  faces). The mask itself is blended across each face, so a sharpened mask still shows a soft band: now you can see
+  where the border falls before you click. Nothing is drawn or kept once the pointer leaves. Requested by RichardAMcC
+  on Discord.
+- **Remesh after each stroke** carries a painted texture over (Keep Texture) instead of skipping the Part, and on a
+  Part with subdivision levels it asks first (Freeze Levels and Proceed; Cancel is remembered for the Part). Parts
+  with sculpt layers are still skipped. The Quick Remesh keys (Shift+R, N held) are unchanged: on in the SculptForge
+  layout, a tick in Tool > Remesh in Classic. Requested by a member.
+
+### Changed
+- The website's download links name the versioned release files (macOS .dmg, Windows, Linux, the Claude Desktop
+  bundles and the Blender add-on) instead of the version-less copies, so a saved file says which version it is. The
+  Maya script zip is now `sculptforge_maya-X.Y.Z.zip` (the version-less `sculptforge_maya.zip` stays for fixed links).
+  Release assets and the update feed are unchanged.
+- **Test flow**: T0 now runs a report-only "slop check" on the lines a branch adds (a function grown past 150 lines, a
+  copied 10-line block, a duplicate helper, a TODO without an issue, a new file no test names, a new switch nothing
+  reads); it fails nothing yet. `[t0 full]` is also honoured when a branch is tested merged with its base.
+- **Windows build**: the compiler's float rules (no fused multiply-adds, no fast-math) were ignored by the Windows
+  compiler and now apply, as on Linux and macOS. No change for x86-64 PCs; Windows on ARM results now match the other
+  platforms.
+- The **Front faces only** tag by the brush cursor shows for about two seconds when the option is switched on, then
+  fades, instead of staying on every stroke. The Brush palette still says it is on.
+- Strokes with brushes up to 120 px keep at most 25 ms of dab work waiting (was 50 ms) before thinning the queue,
+  rising to 50 ms at 240 px: a 25 px brush's lag drops from about 91 to 68 ms on a 28M-triangle scan at the base
+  hardware tier (68 to 40 ms on an RTX 3060) with no fewer dabs placed; large brushes keep their dabs and feel as
+  before. The hardware profile's "queued stroke work (ms)" setting now takes effect.
+- Internal: the edge loop ring walk reports how many topology elements it read (a test hook); no change in behavior.
+
+### Fixed
+- Face group colours on a dense model no longer drop it to full detail while you orbit or zoom: the simplified view
+  shows the groups too (about 4x faster orbit on a 28M-triangle model), and the exact groups are back as soon as the
+  view is still.
+- **Brush settings stuck on Smooth's** (Discord): a brush not used yet took the live values of the brush before it, so
+  after opening a project saved with Smooth (or starting a session on it) Clay and the others kept Smooth's cursor
+  size, falloff, stroke and alpha until Standard (which had its own saved values) was picked. A brush not used yet now
+  takes the last other brush's values, or the defaults, never Smooth's; Smooth keeps its own.
+- **My generator command** (Generate 3D): a command that exited non-zero was an error even when it had written a valid
+  GLB (a script that fails at its very end); the mesh is now imported with a note. A real failure names the exit code
+  or signal (not the raw status, 256 for exit 1) and the last line the command wrote to stderr; the last 20 lines go
+  to the log.
+- Voxel Remesh with Keep Masked at a low Resolution on a dense mesh left a band of thin fan triangles around a finely
+  detailed mask: the mask's edge is several times denser than the new polygons, and the strip fanned each new corner
+  out to a dozen or more of them, some folded over. The new surface's edge along the mask is now split down to the
+  mask's spacing (the new surface stays where it was), so the strip is even. On an 81,920-triangle sphere with a wavy
+  mask at Resolution 32, the seam's most-connected vertex has 14 edges (was 39), 3 seam triangles fold (was 258) and
+  12 are thin (was 279). Reported by @cheteron (#244).
+- **Redo** after undoing **Make Boolean Mesh** (or the Boolean command that makes a Part) brings the made Part back,
+  active again with its sources hidden; before, Undo worked but Redo did nothing and Edit > Redo stayed grey.
+
 ## [0.14.8] - 2026-11-30
 
 ### Changed

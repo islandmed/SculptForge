@@ -236,6 +236,11 @@ void App::drawMeshCheckContents() {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", rows[i][1]);
             ImGui::PopID();
         }
+        if (meshReport_.count[int(MeshIssue::Flipped)]) { // pits in the surface look like holes; Fill Holes can't close them
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", tr("Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them."));
+            ImGui::PopStyleColor();
+        }
         if (!meshFixLeft_.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             ImGui::TextWrapped("%s %s", tr("Not fixed:"), meshFixLeft_.c_str());

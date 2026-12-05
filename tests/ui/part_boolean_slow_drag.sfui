@@ -1,0 +1,21 @@
+# The Boolean preview while a cutter is dragged and runs are too slow to follow (SF_BOOLEAN_LIVE_MS 0: every run counts
+# as slow): the last result stays in the view and the cutter is drawn as it is over it (no switch back to all the
+# Parts, which would upload each of them again); the release brings the new result.
+run new_cube
+run part_append type=sphere
+run transform translate=0.5,0.5,0.5
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 0 30
+env SF_BOOLEAN_LIVE_MS 0
+remember boolean_preview_runs runs
+key w
+gizmo_drag move_x 60 0 0.5 keep
+expect_value boolean_preview > 0
+expect_value boolean_preview_raw == 0
+expect_value boolean_preview_raw_part > 0
+shot dragging
+release
+wait_value boolean_preview_runs > $runs 30
+expect_value boolean_preview_raw_part == 0
+expect_value boolean_preview > 0

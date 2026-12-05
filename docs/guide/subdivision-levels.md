@@ -23,6 +23,8 @@ Everything is in the **Levels** group at the top of **Tool > Geometry**, in the 
 | **Add Level** | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Adds a level above the highest one and steps to it |
 | **Smooth** | | Smooths the next new level (on by default) |
 | **Rebuild Lower Levels** | | Finds a lower level for a mesh that was subdivided elsewhere |
+| **Freeze Levels** | | Keeps the detail aside so you can change the base's topology |
+| **Unfreeze Levels** | | Adds levels to the edited base and puts the detail back |
 | **Remove Below** | | Deletes the levels below the current one (asks first) |
 | **Remove Above** | | Deletes the levels above the current one (asks first) |
 
@@ -35,8 +37,7 @@ have. The **Part** list shows the level of every Part that has them ("Level 3/5"
 can step back down at any time.
 
 - **Quads stay quads.** A mesh with quads is divided with Catmull-Clark subdivision: each quad becomes four
-  quads, and a triangle among them becomes three quads. A mesh of triangles only (a sphere from **New Sphere**,
-  a scan) is divided with Loop subdivision: each triangle becomes four.
+  quads, and a triangle among them becomes three quads. A mesh of triangles only (a scan, an icosphere) is divided with Loop subdivision: each triangle becomes four.
 - **Smooth** (next to Add Level) smooths the new level, rounding off the shape. Turn it off to
   divide flat: the new level keeps the hard edges and flat faces of the one below, for hard-surface pieces.
 - Add Level always adds the level on top. If you are at a lower level it steps to the highest first.
@@ -106,6 +107,29 @@ keeping the dense mesh exactly as it was. Press it again for more levels.
 > **Tip:** The **Cube** from **Tool > Parts > Append** is a regular quad grid, so Rebuild Lower Levels takes it
 > down to a 3 x 3 cube in four steps.
 
+## Freeze Levels: change the base, keep the detail
+
+Sometimes the base cage needs new topology after the detail is in: a cleaner flow from **Quad Remesh**, an even
+surface from **Voxel Remesh**, or polygons added or removed by hand. **Freeze Levels** keeps the sculpted detail of the
+top level aside and turns the level you are on into one plain mesh, so those tools can work on it.
+The palette then reads "4 levels frozen (detail kept)".
+
+1. Step to the level to edit: **Level 1** for the base cage, or a higher one to remesh the sculpted shape.
+2. Click **Freeze Levels** (**Tool > Geometry**, Levels group).
+3. Edit the mesh: remesh it, edit its polygons, move its points. Moving the whole Part (the Gizmo, Mirror) takes the
+   frozen detail along.
+4. Click **Unfreeze Levels**. It adds levels until the top one is about as fine as before, then puts the frozen
+   detail back on it; the lower levels follow, so stepping down shows the detail softened as usual. You land on the
+   top level.
+
+- The detail comes back where the new surface is near the old one. A form you added far from the old surface (a new
+  horn, a longer nose) stays smooth, ready to sculpt.
+- Vertex paint on the top level comes back with the detail.
+- Each step is one undo step, and projects save a frozen Part as it is.
+- When **Voxel Remesh**, **Quad Remesh**, **Decimate** and the other tools that need one plain mesh run on a Part with
+  levels, they ask first. Both buttons work on the level shown: **Freeze Levels and Proceed** keeps the detail
+  (Unfreeze Levels puts it back on new levels afterwards); **Proceed** lets the levels go (undo brings them back).
+
 ## Undo, projects and exporting
 
 - **Undo** (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) is one step per stroke at any level, and one step per level change,
@@ -142,6 +166,9 @@ Every control is a command you can run in the console, from a script or over MCP
 | `subdiv_lower`, `subdiv_higher` | Lower Level, Higher Level |
 | `subdiv_delete_lower`, `subdiv_delete_higher` | Remove Below, Remove Above |
 | `subdiv_reconstruct` | Rebuild Lower Levels |
+| `subdiv_freeze_detail` | Freeze Levels |
+| `subdiv_unfreeze distance=0.04` | Unfreeze Levels; `distance` is how far it looks for the detail (a fraction of the Part's size) |
+| `subdiv_freeze` | Keep the level shown as a plain mesh and delete the others (as before Dynamic topology) |
 | `subdiv_info` | List the levels and their triangle counts |
 | `subdiv_export path=base.obj level=1` | Export the visible Parts at a level |
 

@@ -1,0 +1,51 @@
+# The Ctrl mask stroke (Mask Pen) masks only what faces the camera by default, so painting over a thin part leaves its
+# far side unmasked. Unticking Front faces only (Tool > Masking, Mask Pen picked) paints through, as before. The brush's
+# own Front setting is not the one it reads, and Lasso / Rectangle / Circle keep their own (off).
+run new_sphere subdivisions=5
+camera 0 0
+key f
+zoom 0.56 # (Frame fits tight now: back out to the old border, so the brush at this size still reaches the far side)
+expect_value mask_pen_front_faces == 1
+click "Masking"
+click "Mask Pen##mask.pen"
+expect "Front faces only##maskpen"
+brush_size 600
+
+# Default: the near side is masked, the far side is not.
+hold ctrl
+stroke 0.5 0.5 0.55 0.5
+hold none
+expect_value masked > 100
+expect_value masked_far == 0
+key ctrl+z
+expect_value masked == 0
+
+# Off: the same stroke reaches through.
+click "Front faces only##maskpen"
+expect_value mask_pen_front_faces == 0
+hold ctrl
+stroke 0.5 0.5 0.55 0.5
+hold none
+expect_value masked_far > 0
+key ctrl+z
+expect_value masked == 0
+
+# On again; the brush's own Front (Brush palette) does not matter to the Mask Pen.
+click "Front faces only##maskpen"
+expect_value mask_pen_front_faces == 1
+hold ctrl
+stroke 0.5 0.5 0.55 0.5
+hold none
+expect_value masked > 100
+expect_value masked_far == 0
+
+# The shapes keep their own, off.
+click "Lasso Mask##mask.lasso"
+expect "Front faces only##mask"
+expect_not "Front faces only##maskpen"
+
+# Saved preferences: a stored "off" is kept; prefs from before the setting (no key) get the new default, on.
+restart data/prefs/ui_mask_pen_front_off.json
+expect_value mask_pen_front_faces == 0
+restart data/prefs/ui_mask_colour.json
+expect_value mask_pen_front_faces == 1

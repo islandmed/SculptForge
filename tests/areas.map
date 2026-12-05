@@ -16,7 +16,7 @@ mesh   | mesh operations: remesh, cut, crease, levels, tube, parts, face groups,
 cloth  | cloth, drape, garments
 ui     | shell, panels, menus, shortcuts, gizmos, layout, scale, tour, library, support cards
 render | viewport, camera, shading, environment, drivers
-io     | file formats, projects, bridges (Blender, Maya), packs, plugins, export
+io     | file formats, projects, bridges (Blender, Maya, 3ds Max), packs, plugins, export
 ai     | AI generation, consent, links, network, updates, Discord presence
 unit   | the sculptforge_tests shards: unit cases of every area (SF_TEST_AREA picks the cases; areas by [units])
 site   | i18n, docs, guide, website, release and CI tooling, marks and other repo checks
@@ -52,6 +52,7 @@ http_network_guard          ai
 ui_quit_during_request      ai
 ui_splat_train              ai
 ui_maya_*                   io
+ui_max_*                    io
 ui_blender_*                io
 ui_packs                    io
 ui_plugins                  io
@@ -181,6 +182,7 @@ remesh_bench                mesh
 python_api                  io
 blender_*                   io
 maya_*                      io
+max_*                       io
 brush_gallery_index         sculpt
 website_brush_packs         site
 link_worker                 ai
@@ -218,6 +220,7 @@ test_cloth                  cloth
 test_garment*               cloth
 test_actions                ui
 test_axis_gizmo             ui
+test_screencast_keys        ui
 test_gizmo_all              ui
 test_shell_layout           ui
 test_shell_quote            ui
@@ -252,6 +255,7 @@ test_blender_keymap         io
 test_blender_bridge         io
 test_bridge                 io
 test_maya_*                 io
+test_max_*                  io
 test_project                io
 test_portable_data          io
 test_malformed_files        io
@@ -265,6 +269,7 @@ test_layers_roundtrip       io
 test_map_export             io
 test_bake                   io
 test_camera                 render
+test_glass                  render
 test_backdrop               render
 test_environment            render
 test_ghost                  render
@@ -295,10 +300,12 @@ test_mesh_maps              mesh
 test_mesh_preview           mesh
 test_ink                    sculpt
 test_carve_pinch            sculpt
+test_brush_accumulate       sculpt
 test_micro                  mesh
 test_micro_history          sculpt
 test_micro_mask_grab        mesh
 test_move_front_faces       mesh
+test_visible_surface       sculpt
 test_micro_move_folds       mesh
 test_multires*              mesh
 test_part*                  mesh
@@ -337,6 +344,7 @@ src/app/PanelUpdate*               ai
 src/app/PanelSplatTrain*           ai
 src/app/PanelBlender*              io
 src/app/PanelMaya*                 io
+src/app/PanelMax*                  io
 src/app/PanelBridge*               io
 src/app/PanelPacks*                io
 src/app/PanelPlugins*              io
@@ -478,6 +486,7 @@ packaging/*                        site
 install/*                          site
 .github/*                          site
 integrations/maya/*                io
+integrations/max/*                 io
 addons/blender/*                   io
 services/*                         ai
 assets/*                           ui

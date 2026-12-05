@@ -45,6 +45,7 @@ BrushToolSettings App::liveBrushSettings() const {
     s.strength = strength_;
     s.focal = focalShift_;
     s.rgbIntensity = rgbIntensity_;
+    s.paintBlend = paintBlend_;
     s.stroke = strokeType_;
     s.sprayScatter = sprayScatter_;
     s.lazyRadius = lazyMouse_.radius;
@@ -55,6 +56,8 @@ BrushToolSettings App::liveBrushSettings() const {
     s.alphaOptions = alphaOptions_;
     s.pressureSize = penSize_;
     s.pressureStrength = penStrength_;
+    s.autoMask = autoMask_;
+    s.accumulate = accumulate_;
     return s;
 }
 
@@ -106,12 +109,15 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     strength_ = s.strength;
     focalShift_ = s.focal;
     rgbIntensity_ = s.rgbIntensity;
+    paintBlend_ = s.paintBlend;
     strokeType_ = s.stroke;
     sprayScatter_ = s.sprayScatter;
     lazyMouse_.radius = s.lazyRadius;
     alphaOptions_ = s.alphaOptions;
     penSize_ = s.pressureSize;
     penStrength_ = s.pressureStrength;
+    autoMask_ = s.autoMask;
+    accumulate_ = s.accumulate;
     // The alpha, loaded only when it differs; one that can't be loaded any more (a moved image) leaves the current.
     const BrushToolSettings live = liveBrushSettings();
     if (lower(live.alphaName) == lower(s.alphaName) && live.alphaPath == s.alphaPath && live.alphaInvert == s.alphaInvert)
@@ -132,9 +138,11 @@ void App::initBrushSettings() {
     brushSettingsOn_ = !recording && !options_.benchmark && options_.timelapsePath.empty() &&
                        options_.renderPath.empty() && options_.measureIdle <= 0.0f && options_.measureStroke <= 0.0f && !options_.measureKeyNav;
     brushSettingsKey_ = currentBrushKey();
+    registerPaintBlendCommand();
     registerAlphaOptionsCommand();
     registerAlphaPoolCommand();
     registerPenPressureCommand();
+    registerAutoMaskCommand();
     shippedPenPressure();
     if (!brushSettingsOn_) return;
     std::string err;
@@ -267,6 +275,23 @@ void App::syncAlphaTile() { // Tile lives on the alpha (a new alpha starts at 1 
     alphaOptions_.clamp();
     doc_.brushAlpha.tileX = alphaOptions_.tileX;
     doc_.brushAlpha.tileY = alphaOptions_.tileY;
+}
+
+void App::registerPaintBlendCommand() {
+    using T = ParamSpec::Type;
+    commands_.add({"brush_paint_blend",
+                   "The brush's Blend mode for painting colour (Draw palette; kept per brush): how the paint mixes with the colour "
+                   "already there, with the paint layers' maths. normal, multiply, screen, overlay, soft_light, add, subtract, "
+                   "darken, lighten, difference, or erase (paint back to white, a layer's coverage away).",
+                   {{"mode", T::String, "The blend mode.", true}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       uint8_t mode = 0;
+                       if (!parseBrushBlend(argString(a, "mode"), mode))
+                           return {false, "Unknown blend mode '" + argString(a, "mode") +
+                                              "' (normal, multiply, screen, overlay, soft_light, add, subtract, darken, lighten, difference, erase)"};
+                       paintBlend_ = mode;
+                       return {true, std::string("Paint blend: ") + brushBlendLabel(mode)};
+                   }});
 }
 
 void App::registerAlphaOptionsCommand() {

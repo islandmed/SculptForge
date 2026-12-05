@@ -25,8 +25,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
+#include <future>
 #include <limits>
+#include <optional>
 
 namespace sf {
 
@@ -175,12 +178,22 @@ void App::registerTubeUiActions() {
         "A hollow tube with open ends: sleeves, pipes, bracelets, hoses (for new tubes, and the active Tube Part). "
         "Spread sets how thick the wall is.",
         "tube_set");
-    add("tube.new_part", "New Part", [this] { tubeMerge_ = tubeCurve_ = false; }, nullptr,
-        [this] { return !tubeMerge_ && !tubeCurve_; }, "Each stroke makes a Tube Part whose points stay editable until Bake.");
-    add("tube.merge", "Merge", [this] { tubeMerge_ = true; tubeCurve_ = false; }, nullptr, [this] { return tubeMerge_; },
+    add("tube.profile_star", "Star", profile(TubeShape::Profile::Star), nullptr, isProfile(TubeShape::Profile::Star),
+        "A star-shaped cross-section, three to twelve points: fluted columns, spikes, decorative trim (for new tubes, "
+        "and the active Tube Part). Star points sets how many.",
+        "tube_set");
+    add("tube.new_part", "New Part", [this] { tubeMerge_ = tubeCurve_ = tubeSubtract_ = false; }, nullptr,
+        [this] { return !tubeMerge_ && !tubeCurve_ && !tubeSubtract_; }, "Each stroke makes a Tube Part whose points stay editable until Bake.");
+    add("tube.merge", "Merge", [this] { tubeMerge_ = true; tubeCurve_ = tubeSubtract_ = false; }, nullptr, [this] { return tubeMerge_; },
         "Each stroke goes into the active Part, with even edge lengths close to that Part's own, ready for dynamic "
         "topology.");
-    add("tube.curve", "Curve", [this] { tubeCurve_ = true; tubeMerge_ = false; }, nullptr, [this] { return tubeCurve_; },
+    add("tube.subtract", "Subtract", [this] { tubeSubtract_ = true; tubeMerge_ = tubeCurve_ = false; }, nullptr,
+        [this] { return tubeSubtract_; },
+        "Each stroke is carved out of the active Part: where the tube lies on the surface it cuts a groove as deep as its "
+        "radius, and where it runs through, a channel. The view previews the cut while you draw; one undo step. Needs a "
+        "Part with no subdivision levels (the result is a plain mesh).",
+        "tube_new");
+    add("tube.curve", "Curve", [this] { tubeCurve_ = true; tubeMerge_ = tubeSubtract_ = false; }, nullptr, [this] { return tubeCurve_; },
         "Each stroke makes a Curve Part: a guide line you can draw on or over the surface, move its points, Resample, and "
         "then turn into a tube with Tube from curve.",
         "tube_new");
@@ -218,6 +231,16 @@ void App::registerTubeUiActions() {
         "Fewer points: takes out about a third of them, the ones the curve needs least (the ends stay). Press again "
         "for fewer still; undo brings them back.",
         "tube_simplify");
+    add("tube.fit", "Fit Smooth",
+        [this] {
+            runCommand("tube_fit");
+            tubeClearSelection();
+        },
+        [this] { return tubeActive() && doc_.mesh.tube.points.size() > 2; }, nullptr,
+        "A smooth curve with as few points as it needs: keeps the fewest points that stay within half a radius of the line "
+        "now. A polyline of many points (from edges, or clicked point by point) becomes a smooth curve that is easy to "
+        "edit. Undo brings the points back.",
+        "tube_fit");
     add("tube.bake", "Bake",
         [this] {
             runCommand("tube_bake", {{"uniform", tubeBakeUniform_}});
@@ -259,6 +282,10 @@ std::string App::leaveDrawModes() {
     if (capture_.armed && drag_ != Drag::Capture) { // Brush > Capture from view waits for a square dragged on the model
         capture_.armed = false;
         left += left.empty() ? "Capture from view" : " and Capture from view";
+    }
+    if (flying_) { // Fly navigation (FlyNav.cpp): a brush, a tool or a mode picked lands it
+        setFly(false);
+        left += left.empty() ? "Fly" : " and Fly";
     }
     const int back = tubeReturnPart_;
     tubeReturnPart_ = -1;
@@ -331,7 +358,7 @@ void App::drawTubeContents() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s", tr("Result"));
     ImGui::SameLine();
-    ui::Segmented(*this, {"tube.new_part", "tube.merge", "tube.curve"});
+    ui::Segmented(*this, {"tube.new_part", "tube.merge", "tube.subtract", "tube.curve"});
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s", tr("Line"));
     ImGui::SameLine();
@@ -387,7 +414,9 @@ void App::drawTubeContents() {
     ui::ActionButton(*this, "tube.delete_point", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "tube.insert_point", ImVec2(-1, 0));
-    ui::ActionButton(*this, "tube.simplify", ImVec2(full, 0));
+    ui::ActionButton(*this, "tube.simplify", ImVec2(half, 0));
+    ImGui::SameLine();
+    ui::ActionButton(*this, "tube.fit", ImVec2(-1, 0));
     ui::ActionButton(*this, "tube.snap_points", ImVec2(full, 0));
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("%s", tr("Shift+click dots to select several; Move, Scale and Rotate (W, E, R) work on them."));
@@ -436,47 +465,75 @@ void App::drawTubeContents() {
 void App::drawTubeShapeControls(float full) {
     tray::GroupLabel(*this, "Shape");
     ui::Segmented(*this, {"tube.profile_round", "tube.profile_square", "tube.profile_triangle", "tube.profile_ribbon"}, full);
-    ui::Segmented(*this, {"tube.profile_rope", "tube.profile_braid", "tube.profile_sleeve"}, full);
+    ui::Segmented(*this, {"tube.profile_rope", "tube.profile_braid", "tube.profile_sleeve", "tube.profile_star"}, full);
     // A slider sets new tubes and, with a Tube Part active, previews on it while held: one undo step when let go.
     const bool active = tubeActive();
     const TubeShape& shown = active ? doc_.mesh.tube : tubeLook_;
+    // While a slider is held the active tube is re-swept coarsely with `apply`; letting go puts the tube back, and the
+    // command makes it one undo step.
+    const auto preview = [&](auto&& apply) {
+        if (!active || !(tubeLookEditing_ || tubeMatchesMesh(doc_.mesh))) return;
+        if (!tubeLookEditing_) {
+            tubeLookBefore_ = doc_.mesh;
+            tubeLookEditing_ = true;
+        }
+        TubeShape s = doc_.mesh.tube;
+        apply(s);
+        if (tubeValidate(s).empty()) {
+            Mesh m = tubeMesh(s, kTubePreviewTriangles);
+            if (m.triangleCount() > 0) {
+                doc_.mesh = std::move(m);
+                doc_.mesh.topologyDirty = true;
+                doc_.bvhDirty = true;
+            }
+        }
+    };
+    const auto endPreview = [&]() -> std::optional<TubeShape> { // the shape the preview showed, the tube put back as it was
+        if (!tubeLookEditing_) return std::nullopt;
+        TubeShape shownShape = doc_.mesh.tube;
+        doc_.mesh = std::move(tubeLookBefore_);
+        tubeLookBefore_ = {};
+        tubeLookEditing_ = false;
+        doc_.mesh.topologyDirty = true;
+        doc_.bvhDirty = true;
+        return shownShape;
+    };
     const auto slider = [&](const char* id, float TubeShape::*field, float lo, float hi, const char* format,
                             const char* arg, const char* title, const char* help) {
         float v = shown.*field;
         ImGui::SetNextItemWidth(full);
         if (ui::SliderInside(id, &v, lo, hi, tr(format))) {
             tubeLook_.*field = v;
-            if (active && (tubeLookEditing_ || tubeMatchesMesh(doc_.mesh))) {
-                if (!tubeLookEditing_) {
-                    tubeLookBefore_ = doc_.mesh;
-                    tubeLookEditing_ = true;
-                }
-                TubeShape s = doc_.mesh.tube;
-                s.*field = v;
-                if (tubeValidate(s).empty()) {
-                    Mesh m = tubeMesh(s, kTubePreviewTriangles);
-                    if (m.triangleCount() > 0) {
-                        doc_.mesh = std::move(m);
-                        doc_.mesh.topologyDirty = true;
-                        doc_.bvhDirty = true;
-                    }
-                }
-            }
+            preview([&](TubeShape& s) { s.*field = v; });
         }
-        if (ImGui::IsItemDeactivated() && tubeLookEditing_) {
-            const float value = doc_.mesh.tube.*field;
-            doc_.mesh = std::move(tubeLookBefore_);
-            tubeLookBefore_ = {};
-            tubeLookEditing_ = false;
-            doc_.mesh.topologyDirty = true;
-            doc_.bvhDirty = true;
-            if (value != doc_.mesh.tube.*field) runCommand("tube_set", {{arg, double(value)}});
+        if (ImGui::IsItemDeactivated()) {
+            if (const std::optional<TubeShape> was = endPreview(); was && (*was).*field != doc_.mesh.tube.*field)
+                runCommand("tube_set", {{arg, double((*was).*field)}});
         }
         ui::HelpText(title, nullptr, help, kTubePath);
     };
     if (shown.profile == TubeShape::Profile::Ribbon)
         slider("##tubethick", &TubeShape::thickness, 0.05f, 1.0f, "Thickness %.2f", "thickness", "Thickness",
                "How thick the ribbon is, as a fraction of its width.");
+    if (shown.profile == TubeShape::Profile::Square)
+        slider("##tubecorner", &TubeShape::corner, 0.0f, 1.0f, "Corner %.2f", "corner", "Corner",
+               "How round the corners are: 0 is sharp, 1 makes the section a circle.");
+    if (shown.profile == TubeShape::Profile::Star) {
+        float n = tubeStarEdit_ > 0.0f ? tubeStarEdit_ : float(shown.starPoints);
+        ImGui::SetNextItemWidth(full);
+        if (ui::SliderInside("##tubestar", &n, 3.0f, float(kTubeMaxStarPoints), tr("Star points %.0f"))) {
+            tubeStarEdit_ = std::round(n);
+            tubeLook_.starPoints = int(tubeStarEdit_);
+            preview([&](TubeShape& t) { t.starPoints = int(tubeStarEdit_); });
+        }
+        if (ImGui::IsItemDeactivated() && tubeStarEdit_ > 0.0f) {
+            const std::optional<TubeShape> was = endPreview(); // (none: the tube was edited since it was drawn; the command re-sweeps it)
+            const int points = was ? was->starPoints : int(tubeStarEdit_);
+            if (active && points != doc_.mesh.tube.starPoints) runCommand("tube_set", {{"star_points", double(points)}});
+            tubeStarEdit_ = -1.0f;
+        }
+        ui::HelpText("Star points", nullptr, "How many points the star has.", kTubePath);
+    }
     if (shown.profile != TubeShape::Profile::Round)
         slider("##tuberoll", &TubeShape::roll, -180.0f, 180.0f, "Turn %.0f\xc2\xb0", "turn", "Turn",
                "Turns the cross-section about the curve, in degrees.");
@@ -646,7 +703,7 @@ void App::tubeDragTo(float x, float y) {
         glm::vec3 p = planeHit(o, dir, d.planePoint, d.planeNormal);
         RayHit hit;
         if (tubeSnap_ && pickPart(x, y, &hit) >= 0) {
-            p = hit.position + glm::normalize(hit.normal) * (0.5f * r);
+            p = hit.position + glm::normalize(hit.normal) * ((tubeSubtract_ ? 0.0f : 0.5f) * r); // (a cut is as deep as the radius)
             d.planePoint = p; // leaving the model, the stroke carries on in the air from here, not from the start
         }
         if (!d.samples.empty() && glm::distance(d.samples.back().position, p) < 0.1f * r) return;
@@ -681,6 +738,66 @@ void App::tubeDragTo(float x, float y) {
     d.changed = true;
 }
 
+TubeShape App::tubeStrokeShape(const TubeDrag& d) const {
+    TubeShape s = tubeLook_;
+    s.points = tubeFromStroke(d.samples, tubeSmoothing_, kTubeStrokePoints, tubeSpacing_);
+    s.up = d.planeNormal; // a ribbon lies flat towards the view it was drawn in
+    s.flatCaps = tubeFlatCaps_;
+    s.mirrorX = symmetry_.x;
+    s.curve = tubeCurve_;
+    s.straight = tubeLook_.straight;
+    return s;
+}
+
+// Subtract's preview: while its stroke is drawn, the active Part and the stroke so far go to another thread (one run at a
+// time; the next starts when it is done and the stroke has grown), and the cut is drawn in place of the Part. A run that
+// fails (a Part that can't be carved) shows nothing: the pen's trail stays, and the release says why.
+void App::updateTubeCarvePreview() {
+    const TubeDrag& d = tubeDrag_;
+    const bool on = tubeSubtract_ && !tubeCurve_ && drag_ == Drag::Tube && d.drawing && d.samples.size() >= 2 &&
+                    doc_.activePartInfo().id != 0 && doc_.mesh.triangleCount() <= kTubeCarvePreviewTriangles; // (a denser Part: the trail only)
+    if (!on) {
+        if (!tubeCarve_) return;
+        if (tubeCarve_->job.valid() && tubeCarve_->job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            tubeCarve_->shown.reset(); // (a run is still going: it is dropped when it lands)
+            tubeCarve_->target.reset();
+            tubeCarve_->sampled = 0;
+            if (tubeCarve_->stroke == tubeCarve_->started) ++tubeCarve_->stroke;
+        } else {
+            tubeCarve_.reset();
+        }
+        return;
+    }
+    if (!tubeCarve_) tubeCarve_ = std::make_unique<TubeCarvePreview>();
+    TubeCarvePreview& p = *tubeCarve_;
+    if (p.job.valid() && p.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        auto [stroke, mesh] = p.job.get();
+        if (stroke == p.stroke) p.shown = std::move(mesh);
+    }
+    if (p.job.valid() || d.samples.size() == p.sampled) return;
+    if (!p.target) { // (the Part doesn't change while its stroke is drawn)
+        p.target = std::make_shared<const Mesh>(doc_.mesh);
+        p.placement = doc_.activePartInfo().transform;
+    }
+    const TubeShape s = tubeStrokeShape(d);
+    if (s.points.empty()) return;
+    p.sampled = d.samples.size();
+    p.started = p.stroke;
+    p.job = std::async(std::launch::async, [target = p.target, placement = p.placement, s, stroke = p.stroke]() {
+        std::pair<uint64_t, std::shared_ptr<Mesh>> r{stroke, nullptr};
+        auto out = std::make_shared<Mesh>();
+        std::string error;
+        if (!tubeCarveMesh(*target, placement, s, *out, error)) return r; // (can't cut: nothing shown, the release says why)
+        out->topologyDirty = true;
+        r.second = std::move(out);
+        return r;
+    });
+}
+
+Mesh* App::tubeCarvePreviewMesh() {
+    return tubeCarve_ && tubeCarve_->shown ? tubeCarve_->shown.get() : nullptr;
+}
+
 void App::tubeRelease() {
     TubeDrag& d = tubeDrag_;
     if (d.placing) {
@@ -689,17 +806,11 @@ void App::tubeRelease() {
         return;
     }
     if (d.drawing) {
-        TubeShape s;
-        s = tubeLook_;
-        s.points = tubeFromStroke(d.samples, tubeSmoothing_, kTubeStrokePoints, tubeSpacing_);
-        s.up = d.planeNormal; // a ribbon lies flat towards the view it was drawn in
-        s.flatCaps = tubeFlatCaps_;
-        s.mirrorX = symmetry_.x;
-        s.curve = tubeCurve_;
-        s.straight = tubeLook_.straight;
+        TubeShape s = tubeStrokeShape(d);
         if (!s.points.empty()) {
             int edited = -1;
-            const CommandResult r = tubeAdd(doc_, s, tubeMerge_ && !tubeCurve_, tubeCurve_ ? "Curve" : "Tube", &edited);
+            const CommandResult r = tubeSubtract_ && !tubeCurve_ ? tubeSubtract(doc_, s, &edited)
+                                  : tubeAdd(doc_, s, tubeMerge_ && !tubeCurve_, tubeCurve_ ? "Curve" : "Tube", &edited);
             status_ = r.message;
             if (r.ok) {
                 tubeAnchor_ = s.points.back().position;

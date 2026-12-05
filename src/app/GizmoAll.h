@@ -37,6 +37,7 @@ constexpr float kPickPx = 8.0f;
 // and their pick distance) up to kRingRimDeg, and the arrow fades within kArrowFadeDeg of the view direction. (Rotate
 // about a faded ring's axis with the Rotate tool, or turn the view a little.)
 constexpr float kRingFadeDeg = 15.0f, kRingRimDeg = 35.0f, kArrowFadeDeg = 12.0f;
+constexpr float kHintMinR = 0.8f, kHintMaxR = 1.12f; // a faded ring's hint zone: its end, from here to there (in rings' radii)
 constexpr float kRimMin = 0.9f; // the rim: ring points this far (in rings' radii) from the centre on screen; the heads end at ~0.8
 
 // The handles, numbered as App::GizmoHandle.
@@ -142,6 +143,28 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
     return out;
 }
 
+// A faded (edge-on) ring is no handle, but the pointer resting on the end of its faint line (past the arrow heads, where
+// the facing ring crosses it) is told why: its axis, or -1. That end is no handle at all (pick() leaves the facing ring's
+// crossing there to the hint), so what is lit is never at odds with what the hint says.
+inline int fadedRingAt(const Screen& s, glm::vec2 p) {
+    const float r = glm::length(p - s.centre);
+    if (r < kHintMinR * s.unit || r > kHintMaxR * s.unit) return -1;
+    int axis = -1;
+    float best = kPickPx * s.scale * 0.75f;
+    for (int i = 0; i < 3; ++i) {
+        const Screen::Axis& a = s.axis[i];
+        if (a.ringPick != Screen::Axis::RingFaded) continue;
+        for (size_t k = 1; k < a.ring.size(); ++k) {
+            const float d = segmentDistance(p, a.ring[k - 1], a.ring[k]);
+            if (d < best) {
+                best = d;
+                axis = i;
+            }
+        }
+    }
+    return axis;
+}
+
 // The handle under p, as the drawing stacks them: the centre, the scale balls and the even-scale tabs each win anywhere
 // on themselves; then an arrow on its line; a plane square anywhere inside it; an arrow within the pick distance;
 // then the nearest ring (back halves count further away). Where two arrows or two squares cover each other (their
@@ -178,6 +201,7 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
             plane = i;
     if (plane >= 0) return Handle(PlaneYZ + plane);
     if (arrow >= 0) return Handle(MoveX + arrow);
+    if (fadedRingAt(s, p) >= 0) return None; // the end of a faint edge-on ring: its hint, not a ring (see fadedRingAt)
     Handle best = None;
     float bestD = pickPx;
     auto consider = [&](Handle h, float d) {
@@ -194,6 +218,18 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
     }
     consider(RotateView, std::abs(r - kViewRing * s.unit));
     return best;
+}
+
+// A point on axis i's faded ring where fadedRingAt says so (UI tests hover it); false when the ring is not faded.
+inline bool fadedRingPoint(const Screen& s, int i, glm::vec2& out) {
+    for (const glm::vec2& p : s.axis[i].ring) {
+        if (glm::length(p - s.centre) < 0.95f * s.unit || fadedRingAt(s, p) != i) continue;
+        if (pick(s, p) == None) {
+            out = p;
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace gizmo_all

@@ -5,11 +5,14 @@
 
 #include "core/PartBoolean.h"
 
+#include "core/Arrangement.h"
 #include "core/Commands.h"
 #include "core/Parts.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 
 namespace sf {
 
@@ -33,6 +36,7 @@ BooleanOperand operandOf(const Document& doc, int i, PartBoolean mode, bool ligh
         o.mesh.uvs = placed.uvs;
     }
     o.mode = mode;
+    o.blend = doc.parts[size_t(i)].booleanBlend;
     o.partId = doc.parts[size_t(i)].id;
     o.name = doc.parts[size_t(i)].name;
     return o;
@@ -40,14 +44,10 @@ BooleanOperand operandOf(const Document& doc, int i, PartBoolean mode, bool ligh
 
 std::string countText(size_t n) { return std::to_string(n) + (n == 1 ? " triangle" : " triangles"); }
 
-// The new Part from `operands` (Parts `sources`), as Make Boolean Mesh and boolean_parts make it.
-CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands, const std::vector<int>& sources,
-                             const BooleanSceneOptions& options, const char* label) {
-    const size_t count = operands.size();
-    Mesh out;
-    std::string error;
-    BooleanInfo info;
-    if (!combineOperands(std::move(operands), options, out, error, &info)) return {false, error};
+} // namespace
+
+CommandResult commitBooleanMesh(Document& doc, Mesh out, const BooleanInfo& info, size_t count, const std::vector<int>& sources,
+                                const char* label) {
     const int last = *std::max_element(sources.begin(), sources.end());
     const uint32_t returnTo = doc.activePartInfo().id;
     const uint32_t folder = doc.parts[size_t(last)].folder;
@@ -71,11 +71,26 @@ CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands
     doc.modified = true;
     std::string msg = std::string(label) + ": " + std::to_string(count) + " Parts -> " + doc.activePartInfo().name + ", " +
                       countText(triangles);
-    msg += info.voxel ? " (voxel: " + info.exactError + ")" : " (exact)";
+    msg += info.voxel ? " (voxel: " + info.exactError + ")" : info.blendMoved > 0 ? " (exact, blended)" : " (exact)";
     return {true, msg};
 }
 
-bool optionsFrom(const Args& a, BooleanSceneOptions& o, std::string& error) {
+namespace {
+
+// The new Part from `operands` (Parts `sources`), as Make Boolean Mesh and boolean_parts make it.
+CommandResult addBooleanPart(Document& doc, std::vector<BooleanOperand> operands, const std::vector<int>& sources,
+                             const BooleanSceneOptions& options, const char* label) {
+    const size_t count = operands.size();
+    Mesh out;
+    std::string error;
+    BooleanInfo info;
+    if (!combineOperands(std::move(operands), options, out, error, &info)) return {false, error};
+    return commitBooleanMesh(doc, std::move(out), info, count, sources, label);
+}
+
+} // namespace
+
+bool booleanOptionsFromArgs(const Args& a, BooleanSceneOptions& o, std::string& error) {
     o.weld = argBool(a, "weld", o.weld);
     o.keepGroups = argBool(a, "keep_groups", o.keepGroups);
     o.cutGroup = argBool(a, "cut_group", o.cutGroup);
@@ -89,6 +104,8 @@ bool optionsFrom(const Args& a, BooleanSceneOptions& o, std::string& error) {
     return true;
 }
 
+namespace {
+
 // A Part named by `key` in the args: its index (digits) or name.
 int partArg(const Document& doc, const Args& a, const std::string& key) {
     const std::string v = argString(a, key);
@@ -98,6 +115,128 @@ int partArg(const Document& doc, const Args& a, const std::string& key) {
         return i < doc.partCount() ? i : -1;
     }
     return doc.findPart(v);
+}
+
+// Cutters that don't reach each other can go in one step: Add and Subtract of shapes apart from each other give the
+// same result in any order, so the base is cut once for a set of them instead of once each (each cut reads the whole
+// base, however small the cutter). A cutter's step is the earliest after every cutter above it whose box meets its own
+// and has another mode (or the same mode: those are joined first). An Intersect, or a cutter that isn't closed, takes
+// a step of its own, in order. Within a step, the cutters of one mode go in together: apart, side by side in one mesh;
+// boxes that meet, joined first (small meshes: quick). A cutter with a blend goes alone (its fillet is its own). The Adds and Subtracts of one step don't meet, so they go in
+// one run too (booleanAddCut: each piece adds or cuts).
+struct CutterStep {
+    PartBoolean mode = PartBoolean::Add; // (mixed: Add and Subtract members, each its own)
+    std::vector<size_t> members;         // operand indices, in list order
+    bool mixed = false;
+};
+
+std::vector<CutterStep> cutterSteps(const std::vector<BooleanOperand>& operands) {
+    const size_t n = operands.size();
+    std::vector<AABB> box(n);
+    std::vector<uint8_t> alone(n, 0);
+    for (size_t k = 1; k < n; ++k) {
+        box[k] = operands[k].mesh.bounds();
+        // (a blend rounds the seam of its own step: alone too)
+        alone[k] = operands[k].mode == PartBoolean::Intersect || operands[k].blend > 0.0f || !arrange::closedMesh(operands[k].mesh);
+    }
+    auto meet = [&](size_t i, size_t j) {
+        const AABB& a = box[i];
+        const AABB& b = box[j];
+        return a.min.x <= b.max.x && b.min.x <= a.max.x && a.min.y <= b.max.y && b.min.y <= a.max.y && a.min.z <= b.max.z &&
+               b.min.z <= a.max.z;
+    };
+    std::vector<int> level(n, 0);
+    int barrier = 0; // the step after the last one taken alone: nothing after it goes before it
+    for (size_t k = 1; k < n; ++k) {
+        int l = barrier;
+        for (size_t j = 1; j < k; ++j)
+            if (alone[j] || meet(j, k)) l = std::max(l, level[j] + (alone[j] || alone[k] || operands[j].mode != operands[k].mode ? 1 : 0));
+        level[k] = l;
+        if (alone[k]) barrier = l + 1;
+    }
+    std::vector<CutterStep> steps;
+    const int top = n > 1 ? *std::max_element(level.begin() + 1, level.end()) : -1;
+    for (int l = 0; l <= top; ++l) {
+        CutterStep step; // this level's Adds and Subtracts
+        for (size_t k = 1; k < n; ++k)
+            if (level[k] == l) {
+                if (alone[k]) steps.push_back({operands[k].mode, {k}, false});
+                else step.members.push_back(k);
+            }
+        if (step.members.empty()) continue;
+        step.mode = operands[step.members.front()].mode;
+        for (size_t k : step.members) step.mixed = step.mixed || operands[k].mode != step.mode;
+        steps.push_back(std::move(step));
+    }
+    return steps;
+}
+
+// One step's cutter: its members' meshes, the ones whose boxes meet joined (Union), then all side by side. A lone member
+// is moved out; a set is copied, so a set that fails to join leaves its members for a step each.
+// `cuts` (a mixed step): per triangle of `out`, 1 where it is a Subtract's.
+bool stepCutter(std::vector<BooleanOperand>& operands, const CutterStep& step, const BooleanSceneOptions& options, Mesh& out,
+                std::vector<uint8_t>& cuts, std::string& error) {
+    cuts.clear();
+    if (step.members.size() == 1) {
+        out = std::move(operands[step.members[0]].mesh);
+        return true;
+    }
+    // Clusters of members whose boxes meet (a box grows as members join it).
+    std::vector<Mesh> clusters;
+    std::vector<AABB> boxes;
+    std::vector<PartBoolean> modes;
+    for (size_t k : step.members) {
+        Mesh m = operands[k].mesh;
+        AABB b = m.bounds();
+        bool joined = true;
+        while (joined) {
+            joined = false;
+            for (size_t c = 0; c < clusters.size(); ++c) {
+                if (modes[c] != operands[k].mode) continue; // (other modes in a step never meet)
+                const AABB& o = boxes[c];
+                if (!(b.min.x <= o.max.x && o.min.x <= b.max.x && b.min.y <= o.max.y && o.min.y <= b.max.y &&
+                      b.min.z <= o.max.z && o.min.z <= b.max.z))
+                    continue;
+                Mesh u;
+                BooleanOptions o2 = options;
+                o2.weld = true; // (one closed cutter)
+                if (!booleanExact(clusters[c], m, BooleanOp::Union, u, error, o2)) return false;
+                b.expand(boxes[c]);
+                m = std::move(u);
+                clusters.erase(clusters.begin() + std::ptrdiff_t(c));
+                boxes.erase(boxes.begin() + std::ptrdiff_t(c));
+                modes.erase(modes.begin() + std::ptrdiff_t(c));
+                joined = true;
+                break;
+            }
+        }
+        clusters.push_back(std::move(m));
+        boxes.push_back(b);
+        modes.push_back(operands[k].mode);
+    }
+    bool colors = false, uvs = false;
+    for (const Mesh& m : clusters) {
+        colors |= m.hasColors();
+        uvs |= m.hasUvs();
+    }
+    out = Mesh{};
+    for (size_t c = 0; c < clusters.size(); ++c) {
+        const Mesh& m = clusters[c];
+        if (step.mixed) cuts.insert(cuts.end(), m.triangleCount(), modes[c] == PartBoolean::Subtract ? 1 : 0);
+        const uint32_t first = uint32_t(out.positions.size());
+        out.positions.insert(out.positions.end(), m.positions.begin(), m.positions.end());
+        for (const glm::uvec3& t : m.triangles) out.triangles.push_back(t + glm::uvec3(first));
+        for (size_t t = 0; t < m.triangleCount(); ++t) out.facegroups.push_back(m.facegroupAt(uint32_t(t)));
+        if (colors) {
+            if (m.hasColors()) out.colors.insert(out.colors.end(), m.colors.begin(), m.colors.end());
+            else out.colors.resize(out.positions.size(), glm::vec3(1.0f));
+        }
+        if (uvs) {
+            if (m.hasUvs()) out.uvs.insert(out.uvs.end(), m.uvs.begin(), m.uvs.end());
+            else out.uvs.resize(out.triangles.size() * 3, glm::vec2(0.0f));
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -143,16 +282,48 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
     BooleanInfo last;
     bool voxel = false;
     Mesh current = std::move(operands[0].mesh);
-    for (size_t k = 1; k < operands.size(); ++k) {
-        Mesh result;
+    std::vector<CutterStep> steps = cutterSteps(operands);
+    for (size_t i = 0; i < steps.size(); ++i) {
+        const CutterStep step = steps[i];
+        Mesh cutter;
+        std::vector<uint8_t> cuts;
         std::string why;
-        if (!booleanMeshes(current, operands[k].mesh, opFor(operands[k].mode), result, why, options, &last)) {
-            error = why + " (at " + operands[k].name + ")";
+        if (!stepCutter(operands, step, options, cutter, cuts, why)) { // (two that meet didn't join: each on its own, in order)
+            std::vector<CutterStep> each;
+            for (size_t k : step.members) each.push_back({operands[k].mode, {k}, false});
+            steps.erase(steps.begin() + std::ptrdiff_t(i));
+            steps.insert(steps.begin() + std::ptrdiff_t(i), each.begin(), each.end());
+            --i;
+            continue;
+        }
+        Mesh result;
+        const std::string& at = operands[step.members.front()].name;
+        BooleanSceneOptions o = options;
+        o.firstClosed = i > 0 ? !voxel && !last.voxel : options.baseClosed; // (the last step's exact result is closed)
+        o.finish = false;                                 // (once, at the end)
+        o.blend = step.members.size() == 1 ? cleanBooleanBlend(operands[step.members[0]].blend) : 0.0; // (a blend: alone)
+        if (step.mixed) { // (Adds and Subtracts in one run; else an Add step and a Subtract step, as their own)
+            if (!booleanAddCut(current, cutter, cuts, result, why, o, &last)) {
+                std::vector<CutterStep> split(2);
+                split[0].mode = PartBoolean::Add;
+                split[1].mode = PartBoolean::Subtract;
+                for (size_t k : step.members) split[operands[k].mode == PartBoolean::Add ? 0 : 1].members.push_back(k);
+                steps.erase(steps.begin() + std::ptrdiff_t(i));
+                steps.insert(steps.begin() + std::ptrdiff_t(i), split.begin(), split.end());
+                --i;
+                continue;
+            }
+            current = std::move(result);
+            continue;
+        }
+        if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, o, &last)) {
+            error = last.cancelled ? why : why + " (at " + at + ")";
+            if (info) *info = last;
             return false;
         }
         if (last.voxel) {
             voxel = true;
-            if (info) info->exactError = last.exactError + " (at " + operands[k].name + ")";
+            if (info) info->exactError = last.exactError + " (at " + at + ")";
         }
         current = std::move(result);
     }
@@ -162,6 +333,9 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
         info->voxel = voxel;
         info->exactError = voxel ? why : std::string();
     }
+    current.rebuildTopology();
+    current.recomputeAllNormals();
+    current.sanitizeAttributes();
     out = std::move(current);
     return true;
 }
@@ -190,7 +364,10 @@ void registerBooleanCommands(CommandRegistry& reg) {
              "make_boolean_mesh turns it into a new Part.",
              {{"mode", T::String, "none, add, subtract or intersect.", true},
               {"index", T::Number, "Part index (0 = top of the list). Default: the active one.", false},
-              {"name", T::String, "Part name (instead of index).", false}},
+              {"name", T::String, "Part name (instead of index).", false},
+              {"blend", T::Number, "The blend where this Part meets the Parts above it: the radius of the soft fillet in "
+                                   "scene units (0 = sharp, the default). An Add fills the crease, a Subtract or "
+                                   "Intersect rounds the rim. Kept until changed.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  int i = doc.activePart;
                  if (a.contains("name")) i = doc.findPart(argString(a, "name"));
@@ -203,15 +380,30 @@ void registerBooleanCommands(CommandRegistry& reg) {
                      p.boolean = mode;
                      doc.modified = true;
                  }
+                 std::string blendText;
+                 if (a.contains("blend")) {
+                     const double blend = argNumber(a, "blend", 0.0);
+                     if (!(blend >= 0.0) || !std::isfinite(blend)) return {false, "Boolean: blend is 0 or more (scene units)"};
+                     const float clean = cleanBooleanBlend(blend); // (at most kMaxBooleanBlend)
+                     if (p.booleanBlend != clean) {
+                         p.booleanBlend = clean;
+                         doc.modified = true;
+                     }
+                     char buf[48];
+                     std::snprintf(buf, sizeof buf, ", blend %.3g", double(clean));
+                     blendText = buf;
+                 }
                  const size_t n = booleanPartIndices(doc).size();
-                 return {true, p.name + ": Boolean " + partBooleanName(mode) + " (" + std::to_string(n) + " shown Part" +
+                 return {true, p.name + ": Boolean " + partBooleanName(mode) + blendText + " (" + std::to_string(n) + " shown Part" +
                                    (n == 1 ? "" : "s") + " take part)"};
              }});
 
     std::vector<ParamSpec> pairParams = {
         {"op", T::String, "union, subtract or intersect (subtract: a minus b).", true},
         {"a", T::String, "The first Part: its name or list index.", true},
-        {"b", T::String, "The second Part: its name or list index.", true}};
+        {"b", T::String, "The second Part: its name or list index.", true},
+        {"blend", T::Number, "A soft fillet of this radius (scene units) where the two meet; default b's own Boolean "
+                             "blend (part_boolean), 0 = sharp.", false}};
     pairParams.insert(pairParams.end(), optionParams.begin(), optionParams.end());
     reg.add({"boolean_parts",
              "Boolean of two Parts into a new Part (made active; the two are left as they are, hidden). Exact: the "
@@ -225,13 +417,18 @@ void registerBooleanCommands(CommandRegistry& reg) {
                  if (ia == ib) return {false, "Boolean: a and b are the same Part"};
                  BooleanSceneOptions o;
                  std::string error;
-                 if (!optionsFrom(a, o, error)) return {false, error};
+                 if (!booleanOptionsFromArgs(a, o, error)) return {false, error};
                  const PartBoolean mode = op == BooleanOp::Subtract ? PartBoolean::Subtract
                                         : op == BooleanOp::Intersect ? PartBoolean::Intersect
                                                                      : PartBoolean::Add;
                  std::vector<BooleanOperand> ops;
                  ops.push_back(operandOf(doc, ia, PartBoolean::Add, false));
                  ops.push_back(operandOf(doc, ib, mode, false));
+                 if (a.contains("blend")) {
+                     const double blend = argNumber(a, "blend", 0.0);
+                     if (!(blend >= 0.0) || !std::isfinite(blend)) return {false, "Boolean: blend is 0 or more (scene units)"};
+                     ops.back().blend = cleanBooleanBlend(blend);
+                 }
                  const char* label = op == BooleanOp::Union ? "Boolean Union" : op == BooleanOp::Subtract ? "Boolean Subtract"
                                                                                                          : "Boolean Intersect";
                  return addBooleanPart(doc, std::move(ops), {ia, ib}, o, label);
@@ -244,7 +441,7 @@ void registerBooleanCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) -> CommandResult {
                  BooleanSceneOptions o;
                  std::string error;
-                 if (!optionsFrom(a, o, error)) return {false, error};
+                 if (!booleanOptionsFromArgs(a, o, error)) return {false, error};
                  return makeBooleanMesh(doc, o);
              }});
 }
