@@ -78,6 +78,7 @@ void App::updateBooleanPreview() {
     std::vector<BooleanOperand> ops = booleanOperands(doc_, true);
     BooleanSceneOptions o = booleanOptions_;
     o.weld = true;
+    o.cleanTouching = false; // (a few needles in a preview cost nothing; the exact run cleans them)
     o.voxelResolution = 128; // (the preview's fallback: quick)
     std::vector<uint32_t> ids;
     for (int i : parts) ids.push_back(doc_.parts[size_t(i)].id);

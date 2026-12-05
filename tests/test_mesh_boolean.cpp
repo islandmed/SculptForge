@@ -415,7 +415,9 @@ TEST(nightly_boolean_bench) {
             std::printf("  %-9s %8.1f ms  -> %zu triangles, %zu cut, %d run(s)\n", booleanOpName(op), best, tris,
                         info.cutTriangles, info.attempts);
         }
-        // The preview's path: copies of the shapes, combined (Subtract).
+        // The preview's path: copies of the shapes, combined (Subtract), without the touching-input clean-up.
+        BooleanSceneOptions previewOptions;
+        previewOptions.cleanTouching = false;
         double best = 1e30;
         for (int k = 0; k < 3; ++k) {
             const auto t0 = std::chrono::steady_clock::now();
@@ -427,9 +429,115 @@ TEST(nightly_boolean_bench) {
             ops[1].mode = PartBoolean::Subtract;
             Mesh out;
             std::string error;
-            CHECK(combineOperands(std::move(ops), {}, out, error));
+            CHECK(combineOperands(std::move(ops), previewOptions, out, error));
             best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
         }
         std::printf("  preview   %8.1f ms  (copy + Subtract + topology)\n", best);
+    }
+}
+
+namespace {
+
+// Triangles with (almost) no area, or two corners a hair apart (a needle): twice the area against the longest side
+// squared, and the shortest side against the Part's size.
+size_t degenerateTriangles(const Mesh& m) {
+    const double size = glm::length(glm::dvec3(m.bounds().extent()));
+    size_t n = 0;
+    for (const glm::uvec3& t : m.triangles) {
+        const glm::dvec3 p0(m.positions[t.x]), p1(m.positions[t.y]), p2(m.positions[t.z]);
+        const double a = glm::length(p1 - p0), b = glm::length(p2 - p1), c = glm::length(p0 - p2);
+        const double l = std::max({a, b, c});
+        if (!(l > 0.0) || std::min({a, b, c}) < 3e-6 * size || glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-6 * l * l) ++n;
+    }
+    return n;
+}
+
+// A box (a cube of `res` cells a side, stretched) from lo to hi.
+Mesh boxAt(int res, const glm::vec3& lo, const glm::vec3& hi) {
+    Mesh b = makeCube(res, 1.0f); // -0.5..0.5
+    for (glm::vec3& p : b.positions) p = lo + (p + glm::vec3(0.5f)) * (hi - lo);
+    b.recomputeAllNormals();
+    return b;
+}
+
+// All three operations: closed, no zero-area triangle, and the volume when `volumes` gives it (Union, Subtract,
+// Intersect; a negative entry skips the check, zero means nothing is left).
+void checkCoincident(const char* label, const Mesh& a, const Mesh& b, const double (&volumes)[3]) {
+    const BooleanOp ops[] = {BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect};
+    for (int k = 0; k < 3; ++k) {
+        Mesh out;
+        std::string error;
+        if (volumes[k] == 0.0) {
+            CHECK(!booleanExact(a, b, ops[k], out, error));
+            CHECK(error.find("overlap") != std::string::npos || error.find("nothing") != std::string::npos);
+            continue;
+        }
+        CHECK(booleanExact(a, b, ops[k], out, error));
+        CHECK(isWatertight(out));
+        const size_t flat = degenerateTriangles(out);
+        if (flat != 0) std::printf("  %s, %s: %zu zero-area triangles\n", label, booleanOpName(ops[k]), flat);
+        CHECK(flat == 0);
+        if (volumes[k] >= 0.0) CHECK(near(meshVolume(out), volumes[k], 1e-4));
+    }
+}
+
+} // namespace
+
+// Reported by fnord23: inputs that line up exactly left zero-area triangles (the nudge that tells them apart put each
+// crossing a hair from the vertex or the crossing it really is).
+TEST(boolean_invariant_coincident_no_degenerate_triangles) {
+    // A cutter whose end face lies in the plane of a ring of the surface's vertices: the cube's grid has vertex lines
+    // every 0.25, the box ends at x = 0.5, and its edges run through grid vertices of the cube's faces.
+    {
+        const Mesh a = makeCube(8); // -1..1
+        const Mesh b = boxAt(2, {0.5f, -0.25f, -0.25f}, {3.0f, 0.5f, 0.5f});
+        const double inside = 0.5 * 0.75 * 0.75, all = 2.5 * 0.75 * 0.75;
+        checkCoincident("cutter on a vertex line", a, b, {8.0 + all - inside, 8.0 - inside, inside});
+    }
+    // The same on a round surface: a quad sphere's vertices on the cutter's walls, its end at a vertex ring's height.
+    {
+        const Mesh a = makeQuadSphere(8, 2.0f);
+        float ring = 1e30f;
+        for (const glm::vec3& p : a.positions)
+            if (p.y > 0.2f) ring = std::min(ring, p.y);
+        const Mesh b = boxAt(2, {-0.3f, ring, -0.3f}, {0.3f, 3.0f, 0.3f});
+        checkCoincident("cutter on a ring of the sphere", a, b, {-1.0, -1.0, -1.0});
+    }
+    // Raised lettering: a stroke whose walls run through the surface's grid vertices.
+    {
+        const Mesh a = makeCube(8);
+        const Mesh b = boxAt(1, {0.25f, 0.75f, -0.5f}, {0.75f, 1.25f, 0.5f});
+        checkCoincident("lettering", a, b, {8.125, 7.875, 0.125});
+    }
+    // A peak whose tip rests on a vertex of the surface.
+    {
+        const Mesh a = makeCube(8);
+        Mesh tip = makeCone(8, 1.0f);
+        float lowest = 1e30f;
+        glm::vec3 low(0.0f);
+        for (const glm::vec3& p : tip.positions)
+            if (p.y < lowest) lowest = p.y, low = p;
+        for (glm::vec3& p : tip.positions) p += glm::vec3(0.25f - low.x, 1.0f - lowest, 0.25f - low.z);
+        checkCoincident("peak tip on a vertex", a, tip, {-1.0, 8.0, 0.0});
+        // A four-sided pyramid on the top's centre vertex: a point contact leaves the cube as it was.
+        {
+            Mesh pyramid = makeCone(4, 1.0f); // (apex up: turned over, its apex down)
+            for (glm::vec3& p : pyramid.positions) p.y = -p.y;
+            for (glm::uvec3& tri : pyramid.triangles) std::swap(tri.y, tri.z);
+            float low = 1e30f;
+            for (const glm::vec3& p : pyramid.positions) low = std::min(low, p.y);
+            for (glm::vec3& p : pyramid.positions) p += glm::vec3(0.0f, 1.0f - low, 0.0f);
+            Mesh out;
+            std::string error;
+            checkCoincident("pyramid tip on the top's centre", a, pyramid, {-1.0, 8.0, 0.0});
+            CHECK(booleanExact(a, pyramid, BooleanOp::Subtract, out, error));
+            CHECK(out.triangleCount() == a.triangleCount());
+        }
+        // The same tip on the middle of an edge, and in the middle of a face.
+        for (const glm::vec3& at : {glm::vec3(0.125f, 1.0f, 0.25f), glm::vec3(0.125f, 1.0f, 0.125f)}) {
+            Mesh t2 = tip;
+            for (glm::vec3& p : t2.positions) p += glm::vec3(at.x - 0.25f, 0.0f, at.z - 0.25f);
+            checkCoincident("peak tip on an edge or a face", a, t2, {-1.0, 8.0, 0.0});
+        }
     }
 }
