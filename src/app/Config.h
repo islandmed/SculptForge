@@ -91,6 +91,11 @@ struct UiPrefs {
     bool touchTapFullscreen = kTouchGesturesDefault;
     bool touchDragSize = kTouchGesturesDefault;
     bool touchDragIntensity = kTouchGesturesDefault;
+    // Fingers navigate, the pen sculpts (Touch.cpp): one finger on the 3D view orbits, two pan, pinch and twist, a
+    // two-finger tap undoes, and fingers beside the pen's hand are ignored. -1: on once a pen has been used here
+    // (not on Android, where a finger sculpts); 0 and 1 are the user's choice (saved only then).
+    int touchFingerNav = -1;
+    bool penEverSeen = false; // a pen has come near the window on this machine (saved only once true: -1 above then turns on)
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for

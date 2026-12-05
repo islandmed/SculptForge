@@ -67,6 +67,14 @@ Any Android phone or tablet, after the release that carries them (also a Windows
 - Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
 - If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
 
+# Testers: Fingers navigate, pen sculpts (Windows or Linux touch screen with a pen)
+After the release that carries it. Bring the pen near the screen once, then:
+- Drag **one finger** over the model: the view turns and nothing is sculpted. Draw with the **pen**: it sculpts.
+- **Two fingers** pan, pinch and twist; a quick **two-finger tap** undoes the last stroke.
+- Rest your palm on the screen while drawing: the view must never move or undo.
+- **Edit > Preferences > Input > Fingers navigate, pen sculpts**: switch it off, a finger sculpts again; restart, the choice is kept.
+- If something sculpts when it should turn the view (or the reverse), tell us the device and **Help > Copy log to clipboard**.
+
 # Testers: Windows, pen on a display tablet: Alt+drag, then let go of Alt (Wacom, Huion, XP-Pen, Ugee)
 For a member's report (0.15.2): Alt+pen drag, release Alt while the pen keeps touching, then drag to zoom: it stops and restarts. We can't reproduce it without a tablet, so we need what your pen does. Say which pen and driver, and whether Windows Ink is on in the driver's settings.
 - Press the keyboard's Alt, touch the pen to the empty background and drag a little (pan), let go of Alt, keep dragging up and down (zoom). Smooth, or does the view stall and jump? Does it happen on every try?
