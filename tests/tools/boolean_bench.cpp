@@ -114,6 +114,8 @@ std::vector<TubeShape> gTubes; // (--scene tube: the shape of each cutter, opera
 
 // Tube cutters: each a smooth curve of six points over the sphere (a stroke's worth) along a parallel of latitude (they don't
 // cross each other), its axis on the surface so the groove is as deep as the radius.
+bool gFold = false; // --fold: the first tube is thick, square and folded over itself (the retry path of booleanOperands' tubes)
+
 std::vector<BooleanOperand> tubeScene(size_t baseTris, int tubes) {
     std::vector<BooleanOperand> ops;
     ops.push_back(operand(bumpySphere(baseTris), PartBoolean::Add, 1));
@@ -125,9 +127,14 @@ std::vector<BooleanOperand> tubeScene(size_t baseTris, int tubes) {
             const glm::vec3 n(std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi));
             s.points.push_back({n * 1.0f, 0.04f});
         }
+        if (gFold && k == 0) {
+            s.points = {{{-0.3f, 0.98f, 0.1f}, 0.14f}, {{-0.1f, 1.0f, 0.0f}, 0.14f}, {{0.0f, 1.0f, 0.05f}, 0.14f}, {{0.1f, 1.0f, 0.0f}, 0.14f}, {{0.3f, 0.98f, 0.1f}, 0.14f}};
+            s.profile = TubeShape::Profile::Square;
+        }
         gTubes.push_back(s);
         Mesh m = tubeMesh(s, kTubePreviewTriangles);
         ops.push_back(operand(std::move(m), PartBoolean::Subtract, uint32_t(k + 2)));
+        ops.back().tubeFeature = gFold && k == 0 ? 0.14f : 0.04f;
     }
     return ops;
 }
@@ -215,8 +222,9 @@ int main(int argc, char** argv) {
         else if (a == "--cutters") cutters = std::max(1, std::atoi(next()));
         else if (a == "--scene") scene = next();
         else if (a == "--runs") runs = std::max(1, std::atoi(next()));
+        else if (a == "--fold") gFold = true;
         else {
-            std::fprintf(stderr, "usage: sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash|tube] [--runs R]\n");
+            std::fprintf(stderr, "usage: sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash|tube] [--runs R] [--fold]\n");
             return 2;
         }
     }

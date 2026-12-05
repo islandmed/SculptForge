@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -408,8 +409,13 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
                 why.find("leave") == std::string::npos) {
                 // Each resolution makes its own surface, and one that is clean for the exact Boolean is taken (the first that is).
                 bool done = false;
-                for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f, 1.07f, 0.94f, 1.27f, 0.81f, 1.55f, 0.68f, 0.6f, 1.8f}) {
-                    std::vector<BooleanOperand> trial = operands;
+                // (At most five resolutions, and none started after a second and a half: a tube that never comes out clean costs that, then the
+                // usual path runs. Only the step's own operands are copied: the base is not.)
+                const auto started = std::chrono::steady_clock::now();
+                for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f}) {
+                    if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(1500)) break;
+                    std::vector<BooleanOperand> trial(operands.size());
+                    for (size_t k : step.members) trial[k] = operands[k];
                     CutterStep trialStep = step;
                     trialStep.members.clear();
                     for (size_t k : step.members) {
