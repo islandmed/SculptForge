@@ -929,6 +929,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return sum / double((bx - ax) * (by - ay));
     }
     if (name == "triangles") return double(m.triangleCount());
+    if (name == "position_sum") { // the active Part's shape in one number (remember it, compare after a round trip)
+        double sum = 0.0;
+        for (const glm::vec3& p : m.positions) sum += double(p.x) + 3.0 * double(p.y) + 7.0 * double(p.z);
+        return sum;
+    }
     // Adaptive Detail tiles (core/MicroTiles.h): tiles alive on the active Part's Micro level; delta pages on the GPU.
     if (name == "micro_step") return m.micro ? double(m.micro->step) : -1.0; // (the grid's height unit: grows when a stroke widens it)
     if (name == "micro_tiles") return m.micro && m.micro->tiles ? double(m.micro->tiles->alive()) : 0.0;

@@ -301,8 +301,9 @@ window writes it out for you. Where `sculptforge-cli` is on your system: [Where 
   brush gallery). Deny and it is told not to retry. Installing or switching packs and the AI switch itself are
   never offered.
 - **Allow for this session**: for sculpt and edit steps only (today: starting a new scene over unsaved changes), the
-  dialog also offers this, so that kind of step stops asking until the AI tool disconnects. The badge lists what you
-  allowed, each with **Revoke**. Exports, deleting, files outside the project, overwrites, saving over the project,
+  dialog also offers this, so that kind of step stops asking until the AI tool disconnects. Before such a step replaces
+  your scene, SculptForge keeps a copy of it: **File > Recover AI-replaced scene** opens the latest one (the last 3 are
+  kept in the settings folder). The badge lists what you allowed, each with **Revoke**. Exports, deleting, files outside the project, overwrites, saving over the project,
   scripts, plugins and the network always ask. Nothing is saved: it ends when the AI tool disconnects or you quit.
 - **Reconnect**: if the link drops while both sides keep running, the same AI tool comes back on its next step
   within 10 minutes, without the dialog (the status line says **AI tool reconnected**, and the audit log notes it).

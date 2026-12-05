@@ -446,7 +446,12 @@ void App::pollAiLink() {
             if (d.verdict == link::AiVerdict::Allow && doc_.dirty() && replacesScene(name))
                 d = link::confirmBecause(link::kAskReplacesScene);
             const link::AiSessionClass* cls = link::sessionClassOf(d);
-            if (cls && s.sessionAllowed.count(cls->id)) d = {}; // the user allowed this kind of step for this link
+            bool keptScene = false;
+            if (cls && s.sessionAllowed.count(cls->id)) { // the user allowed this kind of step for this link
+                // A new scene clears the history: the old one is kept first (no copy, no step: it asks as usual).
+                keptScene = std::string(cls->id) == "replace_scene" && aiKeepReplacedScene();
+                if (keptScene || std::string(cls->id) != "replace_scene") d = {};
+            }
             if (d.verdict == link::AiVerdict::Deny) {
                 auditLive(s.session->client(), name, step.call.args, false, d.reason);
                 s.send(link::AiLinkSession::resultReply(step.call.id, false, d.reason));
@@ -459,6 +464,10 @@ void App::pollAiLink() {
                 status_ = std::string(tr("Your AI tool asks: ")) + shown;
             } else {
                 aiLinkExecute(step.call);
+                if (keptScene) {
+                    status_ = tr("Previous scene kept: File > Recover AI-replaced scene");
+                    consoleEcho("ai_live", {}, {true, "Previous scene kept: " + aiReplacedPath()});
+                }
             }
             break;
         }
