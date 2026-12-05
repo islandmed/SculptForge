@@ -19,6 +19,7 @@ namespace sf {
 struct BooleanSceneOptions : BooleanOptions {
     bool keepGroups = true; // each source keeps its face groups (apart from the others'); off: one group per source
     bool cutGroup = true;   // the faces a Subtract or Intersect Part leaves on the result get a new group per Part
+    bool baseClosed = false; // the caller knows the base (the first operand) is closed: its check is skipped
 };
 
 // One Part's mesh as it takes part: where it is in the scene, with the face groups the options give it.

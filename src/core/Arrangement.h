@@ -381,9 +381,10 @@ struct RegionTris {
 // id's position. Each change is checked against the surface as it is then (a collapse only where the two ends share
 // no neighbour but the two triangles on the edge), and later passes look at the flat triangles only. Keeps the
 // triangles as they were unless the result is still closed and manifold.
-template <class Pos>
+// `maybe(t)`: false for a triangle that can't be one (kept as the input had it, far from the cut: not looked at).
+template <class Pos, class Maybe>
 void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_t>& parents, std::vector<uint8_t>& touched,
-                  const Pos& pos) {
+                  const Pos& pos, const Maybe& maybe) {
     constexpr double kFlat = 1e-6;    // twice the area / the longest side squared
     constexpr double kShort = 1e-5;   // the shortest side / the longest
     auto isFlat = [&](const std::array<uint32_t, 3>& t) {
@@ -393,7 +394,7 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
     };
     std::vector<uint32_t> work;
     for (uint32_t t = 0; t < tris.size(); ++t)
-        if (isFlat(tris[t])) work.push_back(t);
+        if (maybe(t) && isFlat(tris[t])) work.push_back(t);
     if (work.empty()) return;
     std::vector<std::array<uint32_t, 3>> T = tris;
     std::vector<int64_t> P = parents;
@@ -573,6 +574,12 @@ void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_
     parents.swap(P);
     for (int64_t p : changedParents)
         if (p >= 0 && size_t(p) < touched.size()) touched[size_t(p)] = 1; // (its corners come from the weights now)
+}
+
+template <class Pos>
+void cleanSlivers(std::vector<std::array<uint32_t, 3>>& tris, std::vector<int64_t>& parents, std::vector<uint8_t>& touched,
+                  const Pos& pos) {
+    cleanSlivers(tris, parents, touched, pos, [](uint32_t) { return true; });
 }
 
 // Every directed edge of the triangles appears once, and so does its twin (a closed, consistently wound, manifold

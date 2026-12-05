@@ -13,6 +13,7 @@
 #include "core/Parts.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/SurfaceQuery.h"
 #include "core/UndoBatch.h"
 
 #include <atomic>
@@ -592,6 +593,107 @@ TEST(boolean_invariant_coincident_no_degenerate_triangles) {
     }
 }
 
+// Cutters apart from each other go into one step (PartBoolean.cpp cutterSteps): the result is closed, with the same
+// volume and surface (Hausdorff, both ways) as one cutter at a time, in list order, with cutters apart, cutters of one mode that meet, an Add that meets a later
+// Subtract (order matters there), and an Intersect (everything after it waits for it).
+TEST(boolean_scene_steps_match_one_at_a_time) {
+    const Mesh base = makeQuadSphere(40, 2.0f);
+    auto ball = [](const glm::vec3& at, float r) {
+        Mesh m = makeIcosphere(2, r);
+        for (glm::vec3& p : m.positions) p += at;
+        return m;
+    };
+    struct Cut {
+        Mesh mesh;
+        PartBoolean mode;
+    };
+    const std::vector<std::vector<Cut>> scenes = {
+        // apart: four Subtracts and two Adds around the sphere
+        {{ball({1, 0, 0}, 0.3f), PartBoolean::Subtract}, {ball({-1, 0, 0}, 0.3f), PartBoolean::Subtract},
+         {ball({0, 1, 0}, 0.3f), PartBoolean::Add}, {ball({0, -1, 0}, 0.3f), PartBoolean::Subtract},
+         {ball({0, 0, 1}, 0.3f), PartBoolean::Add}, {ball({0, 0, -1}, 0.3f), PartBoolean::Subtract}},
+        // two Subtracts that meet, then an Add over the hole they made and a Subtract through that Add
+        {{ball({1, 0, 0}, 0.35f), PartBoolean::Subtract}, {ball({1, 0.25f, 0}, 0.35f), PartBoolean::Subtract},
+         {ball({1.05f, 0.1f, 0}, 0.2f), PartBoolean::Add}, {ball({1.1f, 0.1f, 0}, 0.1f), PartBoolean::Subtract},
+         {ball({-1, 0, 0}, 0.3f), PartBoolean::Add}},
+        // an Intersect in the middle
+        {{ball({1, 0, 0}, 0.3f), PartBoolean::Subtract}, {makeCube(4, 1.8f), PartBoolean::Intersect},
+         {ball({0, 1, 0}, 0.3f), PartBoolean::Add}, {ball({-1, 0, 0}, 0.3f), PartBoolean::Subtract}},
+    };
+    for (const auto& cuts : scenes) {
+        std::vector<BooleanOperand> ops(1);
+        ops[0].mesh = base;
+        Mesh oneByOne = base;
+        for (size_t k = 0; k < cuts.size(); ++k) {
+            BooleanOperand o;
+            o.mesh = cuts[k].mesh;
+            o.mode = cuts[k].mode;
+            o.name = "cut " + std::to_string(k);
+            ops.push_back(o);
+            Mesh next;
+            std::string error;
+            const BooleanOp op = cuts[k].mode == PartBoolean::Add ? BooleanOp::Union
+                               : cuts[k].mode == PartBoolean::Subtract ? BooleanOp::Subtract
+                                                                       : BooleanOp::Intersect;
+            CHECK(booleanExact(oneByOne, cuts[k].mesh, op, next, error));
+            oneByOne = std::move(next);
+        }
+        Mesh grouped;
+        std::string error;
+        BooleanInfo info;
+        CHECK(combineOperands(std::move(ops), BooleanSceneOptions{}, grouped, error, &info));
+        CHECK(!info.voxel);
+        CHECK(isWatertight(grouped));
+        CHECK(near(meshVolume(grouped), meshVolume(oneByOne), 1e-6 * std::abs(meshVolume(oneByOne))));
+        CHECK(measureDeviation(grouped, oneByOne).max < 1e-5f); // (the same surface, both ways)
+    }
+}
+
+// The region run (BooleanOptions::region: triangles out of the other operand's box are kept as they are, the passes look
+// at the rest) gives the result the full run gives: closed, the same volume and surface, no needles, on a bumpy sculpt
+// with cutters around it and on flush plates over a box (shapes that touch).
+TEST(boolean_region_run_matches_full_run) {
+    Mesh bumpy = makeQuadSphere(60, 2.0f);
+    for (glm::vec3& p : bumpy.positions) {
+        const glm::vec3 n = glm::normalize(p);
+        p = n * (1.0f + 0.06f * std::sin(7.0f * n.x) * std::sin(5.0f * n.y) + 0.02f * std::sin(23.0f * n.z + 3.0f * n.x));
+    }
+    Mesh plate = boxAt(1, {-0.2f, 0.5f, -0.2f}, {0.2f, 0.7f, 0.2f}); // its bottom face on the box's top face
+    std::vector<std::pair<Mesh, std::vector<std::pair<Mesh, BooleanOp>>>> scenes;
+    {
+        std::vector<std::pair<Mesh, BooleanOp>> cuts;
+        for (int k = 0; k < 6; ++k) {
+            const float a = 1.047f * float(k);
+            Mesh c = makeIcosphere(2, 0.25f);
+            for (glm::vec3& p : c.positions) p += glm::vec3(std::cos(a), 0.3f * float(k % 2), std::sin(a));
+            cuts.push_back({c, k % 3 == 2 ? BooleanOp::Union : BooleanOp::Subtract});
+        }
+        Mesh box = boxAt(2, {-0.15f, 0.8f, -0.15f}, {0.15f, 1.3f, 0.15f});
+        cuts.push_back({box, BooleanOp::Subtract});
+        scenes.push_back({bumpy, cuts});
+    }
+    scenes.push_back({boxAt(8, {-1, -0.5f, -1}, {1, 0.5f, 1}), {{plate, BooleanOp::Union},
+                                                                 {boxAt(1, {0.5f, -0.2f, -0.1f}, {1.2f, 0.5f, 0.1f}), BooleanOp::Subtract}}});
+    for (const auto& [base, cuts] : scenes) {
+        Mesh region = base, full = base;
+        for (const auto& [cut, op] : cuts) {
+            BooleanOptions on, off;
+            off.region = false;
+            Mesh r, f;
+            std::string error;
+            BooleanInfo ri, fi;
+            CHECK(booleanExact(region, cut, op, r, error, on, &ri));
+            CHECK(booleanExact(full, cut, op, f, error, off, &fi));
+            region = std::move(r);
+            full = std::move(f);
+        }
+        CHECK(isWatertight(region));
+        CHECK(near(meshVolume(region), meshVolume(full), 1e-6 * std::abs(meshVolume(full))));
+        CHECK(measureDeviation(region, full).max < 1e-5f);
+        CHECK(degenerateTriangles(region) <= degenerateTriangles(full));
+    }
+}
+
 // Shapes that touch, in one run (MeshBoolean.cpp: the snapping run first): flush plates on a box and cutters ending on a
 // vertex ring of a dense sphere come out closed, with the volume they must have, and with no more needle triangles
 // than the plain run leaves.
@@ -635,4 +737,35 @@ TEST(boolean_invariant_touching_one_run) {
     CHECK(degenerateTriangles(out) <= degenerateTriangles(ref));
     CHECK(meshVolume(out) < before);
     CHECK(near(meshVolume(out), meshVolume(ref), 1e-6 * before));
+}
+
+// A cutter with a blend takes a step of its own among cutters that are grouped (its fillet rounds its own seam): the
+// scene Boolean gives what one cutter at a time gives.
+TEST(boolean_scene_steps_blend_alone) {
+    const Mesh base = makeQuadSphere(24, 2.0f);
+    std::vector<BooleanOperand> ops(1);
+    ops[0].mesh = base;
+    Mesh oneByOne = base;
+    const glm::vec3 at[3] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}};
+    for (int k = 0; k < 3; ++k) {
+        BooleanOperand o;
+        o.mesh = makeIcosphere(2, 0.3f);
+        for (glm::vec3& p : o.mesh.positions) p += at[k];
+        o.mode = PartBoolean::Subtract;
+        o.blend = k == 1 ? 0.05f : 0.0f;
+        o.name = "cut " + std::to_string(k);
+        BooleanOptions step;
+        step.blend = o.blend;
+        Mesh next;
+        std::string error;
+        CHECK(booleanExact(oneByOne, o.mesh, BooleanOp::Subtract, next, error, step));
+        oneByOne = std::move(next);
+        ops.push_back(std::move(o));
+    }
+    Mesh grouped;
+    std::string error;
+    CHECK(combineOperands(std::move(ops), BooleanSceneOptions{}, grouped, error));
+    CHECK(isWatertight(grouped));
+    CHECK(near(meshVolume(grouped), meshVolume(oneByOne), 1e-5 * std::abs(meshVolume(oneByOne))));
+    CHECK(measureDeviation(grouped, oneByOne).max < 1e-4f);
 }

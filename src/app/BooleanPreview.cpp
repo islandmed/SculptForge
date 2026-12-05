@@ -5,13 +5,16 @@
 // result in their place. The result is worked out on another thread from copies of the Parts' shapes, whenever any of
 // them changes (its history, its place, its Boolean, or its vertices this frame). While a stroke or a gizmo drag
 // changes an operand, runs follow it back to back when they are quick (live); when the last one took longer than a
-// frame budget, the Parts are drawn as they are until the edit ends and the exact result of the release lands.
+// frame budget, the last result stays and the Part being moved or sculpted is drawn as it is over it, until the edit
+// ends and the result of the release lands. (Sculpting the base itself: the Parts are drawn as they are meanwhile.
+// Switching the whole view back to the Parts would upload every one of them again: half a second on a 5M base.)
 
 #include "app/App.h"
 #include "app/BooleanPreview.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 
 namespace sf {
@@ -76,13 +79,19 @@ void App::updateBooleanPreview() {
             p.started = 0;
         } else {
             p.lastMs = r.ms;
+            p.closedBase = r.closedBase;
+            ++p.finished;
             p.shown = std::move(r);
         }
     } else if (p.job.valid() && p.blended && sig != p.started) {
         p.cancel->store(true); // a blended run for a state that has gone: stop it, a new one follows
     }
-    const bool slow = p.lastMs > kLiveMs;
-    p.raw = interacting && slow && p.shown.signature != sig;
+    const char* liveEnv = std::getenv("SF_BOOLEAN_LIVE_MS"); // (UI tests: runs this quick follow an edit; 0 = never)
+    const bool slow = p.lastMs > (liveEnv && *liveEnv ? std::atof(liveEnv) : kLiveMs);
+    const bool behind = interacting && slow && p.shown.signature != sig;
+    const bool baseEdited = doc_.activePart == parts.front();
+    p.raw = behind && baseEdited;
+    p.rawPart = behind && !baseEdited ? doc_.activePartInfo().id : 0;
     if (p.job.valid() || sig == p.started) return;
     if (interacting && slow) return; // (the release starts the exact run)
     p.started = sig;
@@ -95,9 +104,14 @@ void App::updateBooleanPreview() {
     o.cleanTouching = false; // (a few needles in a preview cost nothing; the exact run cleans them)
     o.voxelResolution = 128; // (the preview's fallback: quick)
     o.blendSegments = 4;     // (the fillet: coarser than Make Boolean Mesh's, quick)
+    // The base's closed check reads all of it: once per shape of it (a drag moves the others; a stroke keeps its triangles).
+    const Mesh& baseMesh = doc_.partMesh(parts.front());
+    const uint64_t baseKey = mix(mix(mix(0xBA5Eull, doc_.parts[size_t(parts.front())].id), doc_.partUndo(parts.front()).revision()),
+                                 baseMesh.vertexCount() * 31 + baseMesh.triangleCount());
+    o.baseClosed = p.closedBase == baseKey;
     std::vector<uint32_t> ids;
     for (int i : parts) ids.push_back(doc_.parts[size_t(i)].id);
-    p.job = std::async(std::launch::async, [ops = std::move(ops), o, sig, ids = std::move(ids), cancel = p.cancel]() mutable {
+    p.job = std::async(std::launch::async, [ops = std::move(ops), o, sig, ids = std::move(ids), cancel = p.cancel, baseKey]() mutable {
         BooleanPreviewResult r;
         const auto t0 = std::chrono::steady_clock::now();
         Mesh out;
@@ -108,6 +122,7 @@ void App::updateBooleanPreview() {
             r.mesh = std::make_shared<Mesh>(std::move(out));
             r.voxel = info.voxel;
             if (info.voxel) r.error = info.exactError;
+            else r.closedBase = baseKey; // (an exact result: every operand was closed)
         } else if (info.cancelled) {
             r.cancelled = true;
             r.error.clear();
@@ -131,6 +146,7 @@ Mesh* App::booleanPreviewMesh() {
 
 bool App::booleanPreviewDrawn(uint32_t partId) const {
     if (!booleanPreview_ || !boolPreview_ || boolPreview_->raw || !boolPreview_->shown.mesh) return false;
+    if (partId == boolPreview_->rawPart) return false; // (being moved or sculpted: drawn as it is)
     const auto& ids = boolPreview_->shown.ids;
     return std::find(ids.begin(), ids.end(), partId) != ids.end();
 }

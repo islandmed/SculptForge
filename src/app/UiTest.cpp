@@ -155,6 +155,10 @@
 //                            centre's x in the scene),
 //                            boolean_preview (triangles of the Boolean result the view shows in place of its Parts, 0
 //                            none), boolean_parts (shown Parts with a Boolean), boolean_blend (the active Part's Boolean blend radius),
+//                            boolean_preview_ms (the last preview run's time), boolean_preview_runs (preview runs finished), boolean_preview_raw (1 while
+//                            the base is being edited and runs are too slow to follow: the Parts are drawn as they
+//                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
+//                            runs are too slow to follow its edit, else 0),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
@@ -488,6 +492,7 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "app/App.h"
+#include "app/BooleanPreview.h"
 #include "app/Python.h"
 #include "app/OsModifiers.h"
 #include "ai/Http.h"
@@ -1897,6 +1902,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
     if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
         return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;
+    if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time
+    if (name == "boolean_preview_runs") return app_.boolPreview_ ? double(app_.boolPreview_->finished) : 0.0; // runs finished
+    if (name == "boolean_preview_raw") return app_.boolPreview_ && app_.boolPreview_->raw ? 1.0 : 0.0; // Parts drawn as they are
+    if (name == "boolean_preview_raw_part") return app_.boolPreview_ ? double(app_.boolPreview_->rawPart) : 0.0; // drawn over it
     if (name == "open_edges") {
         std::map<std::pair<uint32_t, uint32_t>, int> edges;
         for (const auto& t : m.triangles)

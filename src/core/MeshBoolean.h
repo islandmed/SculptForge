@@ -20,6 +20,7 @@
 
 #include <atomic>
 #include <string>
+#include <vector>
 
 namespace sf {
 
@@ -50,6 +51,15 @@ struct BooleanOptions {
     // false with BooleanInfo::cancelled and no fallback). Both owned by the caller, which outlives the run.
     std::atomic<float>* progress = nullptr;
     const std::atomic<bool>* cancel = nullptr;
+    // The work goes where the operands meet: triangles out of the other's box are kept (or dropped) as they are, and
+    // only the rest are looked at for sides, needles and the closed check. Off: every triangle, as before (the tests
+    // compare the two).
+    bool region = true;
+    // The caller knows the first operand is closed (a Boolean's own result): its check is skipped.
+    bool firstClosed = false;
+    // Build the result's topology and normals. Off: a step whose result only goes into the next step (the scene
+    // Boolean finishes the last one).
+    bool finish = true;
 };
 
 struct BooleanInfo {
@@ -67,6 +77,11 @@ struct BooleanInfo {
 // False with `error` when the operands aren't closed, intersect themselves, or the result would be empty.
 bool booleanExact(const Mesh& a, const Mesh& b, BooleanOp op, Mesh& out, std::string& error,
                   const BooleanOptions& options = {}, BooleanInfo* info = nullptr);
+
+// Add and Subtract in one run: `b` is pieces that each add to `a` or cut it (`cuts`, per triangle of b: 1 = cuts),
+// pieces that don't overlap each other (the scene Boolean's step of shapes apart). As booleanExact otherwise.
+bool booleanAddCut(const Mesh& a, const Mesh& b, const std::vector<uint8_t>& cuts, Mesh& out, std::string& error,
+                   const BooleanOptions& options = {}, BooleanInfo* info = nullptr);
 
 // The voxel boolean of `a` and `b` at `resolution` (32-512), its seam blended over `blend` scene units (a smooth
 // minimum of the two fields). False with `error` when an operand has holes too big to close or the result is empty.
