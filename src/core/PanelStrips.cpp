@@ -228,6 +228,12 @@ void useSurfaceNormals(const Mesh& src, std::span<const uint32_t> region, const 
                         if (d < best) best = d, bestV = v;
                     }
                 }
+        if (bestV == ~0u) { // (a mitre corner far from every vertex of the region: the nearest one by a plain scan, rare)
+            for (uint32_t v : verts) {
+                const float d = glm::dot(src.positions[v] - p, src.positions[v] - p);
+                if (d < best) best = d, bestV = v;
+            }
+        }
         if (bestV == ~0u) continue;
         const glm::vec3 n = src.normals[bestV];
         if (glm::length(n) > 1e-6f) mv.dir = glm::normalize(n);
@@ -457,6 +463,14 @@ Mesh panelRegionMesh(const Mesh& mesh, std::span<const uint32_t> region, std::ve
         }
     if (patch.hasQuads()) patch.quadPartners.resize(patch.triangles.size(), Mesh::kNoQuad);
     finish(patch);
+    // The Part's own normals at the border (smooth across it), not the ones the region's faces alone give: the panel's direction
+    // there comes from them, and the preview must stand where Make panel will.
+    if (mesh.normals.size() == nv) {
+        std::vector<uint32_t> back(patch.vertexCount());
+        for (uint32_t v = 0; v < nv; ++v)
+            if (remap[v] != ~0u) back[remap[v]] = v;
+        for (uint32_t i = 0; i < patch.vertexCount(); ++i) patch.normals[i] = mesh.normals[back[i]];
+    }
     return patch;
 }
 
@@ -669,7 +683,8 @@ void registerPanelStripsCommands(CommandRegistry& reg) {
                  PanelOptions o = panelOptionsFor(m, float(std::clamp(argNumber(a, "gap", 0.01), 0.0, 0.5)),
                                                   float(std::clamp(argNumber(a, "depth", 0.02), -0.5, 0.5)),
                                                   float(std::clamp(argNumber(a, "bevel", 0.0), 0.0, 0.5)),
-                                                  int(std::lround(argNumber(a, "bevel_segments", 2.0))), int(std::lround(argNumber(a, "smooth", 6.0))));
+                                                  int(std::lround(std::clamp(argNumber(a, "bevel_segments", 2.0), 1.0, 24.0))),
+                                                  int(std::lround(std::clamp(argNumber(a, "smooth", 6.0), 0.0, 50.0))));
                  o.newPart = argBool(a, "new_part", false);
                  const bool inPlace = !o.newPart;
                  PanelResult r = inPlace ? panelInPlace(m, region, o) : panelSolid(m, region, o);

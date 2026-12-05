@@ -305,9 +305,12 @@ TEST(panel_strips_the_preview_patch_is_the_same_geometry_as_the_step) {
             CHECK(whole.mesh.vertexCount() - m.vertexCount() == local.mesh.vertexCount() - patch.vertexCount());
             CHECK(std::abs(whole.gapUsed - local.gapUsed) < 1e-6f);
             CHECK(std::abs(whole.bevelUsed - local.bevelUsed) < 1e-6f);
-            // The patch's open border is the region's: its vertices on the border stay where they were.
-            std::set<uint32_t> inPatch(map.begin(), map.end());
-            CHECK(local.mesh.positions.size() >= patch.positions.size());
+            // The preview stands where the step does: the highest point and the lowest agree (the panel's direction at the border
+            // comes from the Part's own normals, which the patch carries).
+            float whole_hi = 0.0f, local_hi = 0.0f, whole_lo = 9.0f, local_lo = 9.0f;
+            for (const glm::vec3& p : whole.mesh.positions) whole_hi = std::max(whole_hi, radius(p)), whole_lo = std::min(whole_lo, radius(p));
+            for (const glm::vec3& p : local.mesh.positions) local_hi = std::max(local_hi, radius(p)), local_lo = std::min(local_lo, radius(p));
+            CHECK(std::abs(whole_hi - local_hi) < 1e-4f && std::abs(whole_lo - local_lo) < 1e-4f);
         }
     }
 }
@@ -436,9 +439,10 @@ TEST(panel_strips_a_staircase_border_from_a_mask_rectangle_makes_no_spikes) {
     const Mesh m = doc.mesh;
     const std::vector<uint32_t> region = panelRegion(m, PanelSource::FaceGroup, 1);
     CHECK(region.size() > 1000);
+    const Mesh patch = panelRegionMesh(m, region);
     for (int smooth : {0, 12})
         for (float gap : {0.0f, 0.03f, 0.06f})
-            for (float depth : {0.07f, -0.07f}) {
+            for (float depth : {0.07f, -0.07f, -0.2f, 0.2f}) {
                 PanelOptions o = options(gap, depth);
                 o.smooth = smooth;
                 const PanelResult r = panelInPlace(m, region, o);
@@ -448,5 +452,32 @@ TEST(panel_strips_a_staircase_border_from_a_mask_rectangle_makes_no_spikes) {
                 CHECK(hi < 1.0f + std::max(depth, 0.0f) * 1.2f + 0.02f);
                 CHECK(lo > 1.0f + std::min(depth, 0.0f) * 1.2f - 0.02f);
                 CHECK(watertight(r.mesh, "rectangle"));
+                // The live preview (the patch alone) stands where the step stands: no spike the step doesn't have.
+                const PanelResult local = panelPatch(patch, o);
+                CHECK(local.ok);
+                float lhi = 0.0f, llo = 9.0f;
+                for (const glm::vec3& p : local.mesh.positions) lhi = std::max(lhi, radius(p)), llo = std::min(llo, radius(p));
+                CHECK(std::abs(lhi - hi) < 2e-3f && std::abs(llo - lo) < 2e-3f);
             }
+}
+
+TEST(panel_strips_a_mitre_corner_far_from_the_region_still_goes_the_right_way) {
+    // The corners of a masked rectangle on a dense sphere: the inset puts a vertex far from every vertex of the region, and its
+    // direction must still be the surface's (a sunk panel once grew a spike outward there, 0.2 long).
+    static CommandRegistry registry;
+    Document doc;
+    registry.execute(doc, "new_sphere", {{"subdivisions", 7.0}});
+    registry.execute(doc, "mask_rect", {{"x0", -0.45}, {"y0", -0.35}, {"x1", 0.45}, {"y1", 0.5}});
+    registry.execute(doc, "facegroup_from_mask");
+    const Mesh m = doc.mesh;
+    const std::vector<uint32_t> region = panelRegion(m, PanelSource::FaceGroup, 1);
+    for (int smooth : {0, 6}) {
+        PanelOptions o = options(0.02f, -0.2f, 0.0f, 2);
+        o.smooth = smooth;
+        const PanelResult r = panelInPlace(m, region, o);
+        float hi = 0.0f, lo = 9.0f;
+        for (const glm::vec3& p : r.mesh.positions) hi = std::max(hi, radius(p)), lo = std::min(lo, radius(p));
+        CHECK(r.ok && hi < 1.02f && lo > 0.78f);
+        CHECK(watertight(r.mesh, "corner"));
+    }
 }
