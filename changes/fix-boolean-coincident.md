@@ -5,4 +5,4 @@ testers:
   - Any OS: make a Boolean that Subtracts a box whose end face lies exactly in the plane of a ring of the surface's vertices; the cut has no needle-thin triangles.
   - Any OS: Union a cone whose tip rests on a vertex of a cube; the result is one clean surface.
 ---
-Reviewers: see REPORT.md.
+Zero-area triangles don't show in wireframe; the invariant test (boolean_invariant_coincident_no_degenerate_triangles) is the check.

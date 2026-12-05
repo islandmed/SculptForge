@@ -480,7 +480,7 @@ void checkCoincident(const char* label, const Mesh& a, const Mesh& b, const doub
 
 // Reported by fnord23: inputs that line up exactly left zero-area triangles (the nudge that tells them apart put each
 // crossing a hair from the vertex or the crossing it really is).
-TEST(boolean_coincident_no_degenerate_triangles) {
+TEST(boolean_invariant_coincident_no_degenerate_triangles) {
     // A cutter whose end face lies in the plane of a ring of the surface's vertices: the cube's grid has vertex lines
     // every 0.25, the box ends at x = 0.5, and its edges run through grid vertices of the cube's faces.
     {
