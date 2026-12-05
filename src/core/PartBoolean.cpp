@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <map>
 
 namespace sf {
 
@@ -321,23 +322,19 @@ namespace {
 // A tube's sweep runs through itself where its path bends more sharply than its radius allows (a point dragged close to its
 // neighbours, a fold that welds into edges of three faces): the exact Boolean can't tell its inside, and the voxel path would remesh the whole base. The tube alone is made
 // a clean solid instead (voxels about a quarter of its thinnest radius), and the cut stays exact on the base.
-bool solidifyTube(Mesh& m, float feature) {
+bool solidifyTube(Mesh& m, float feature, float scale) {
     const AABB box = m.bounds();
     const glm::vec3 e = box.extent();
     const float longest = std::max({e.x, e.y, e.z});
     if (!(feature > 0.0f) || !(longest > 0.0f)) return false;
     const int res = std::clamp(int(std::ceil(longest / (0.25f * feature))), 48, 256);
-    // (a marching-cubes surface can come out with an edge of four faces at one resolution and not at the next)
-    for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f}) {
-        Mesh solid;
-        std::string why;
-        if (!booleanVoxel(m, m, BooleanOp::Intersect, std::clamp(int(float(res) * scale), 40, 320), solid, why)) return false;
-        if (!arrange::closedMesh(solid)) continue; // (a thin hollow wall can come out open too: the tube then stays as it was)
-        solid.facegroups.assign(solid.triangleCount(), m.facegroupAt(0));
-        m = std::move(solid);
-        return true;
-    }
-    return false;
+    Mesh solid;
+    std::string why;
+    if (!booleanVoxel(m, m, BooleanOp::Intersect, std::clamp(int(float(res) * scale), 40, 320), solid, why)) return false;
+    if (!arrange::closedMesh(solid)) return false; // (a marching-cubes surface can come out with an edge of four faces at one resolution and not at the next)
+    solid.facegroups.assign(solid.triangleCount(), m.facegroupAt(0));
+    m = std::move(solid);
+    return true;
 }
 
 } // namespace
@@ -409,15 +406,32 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
             exactOnly.voxelFallback = false;
             if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, exactOnly, &last) && !last.cancelled &&
                 why.find("leave") == std::string::npos) {
-                bool any = false;
-                for (size_t k : step.members) {
-                    if (!(operands[k].tubeFeature > 0.0f)) continue;
-                    if (step.members.size() == 1) operands[k].mesh = cutter; // (stepCutter moved it out)
-                    if (solidifyTube(operands[k].mesh, operands[k].tubeFeature)) any = true;
-                    operands[k].tubeFeature = 0.0f;
+                // Each resolution makes its own surface, and one that is clean for the exact Boolean is taken (the first that is).
+                bool done = false;
+                for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f, 1.07f, 0.94f, 1.27f, 0.81f, 1.55f, 0.68f, 0.6f, 1.8f}) {
+                    std::vector<BooleanOperand> trial = operands;
+                    bool all = true;
+                    for (size_t k : step.members) {
+                        if (!(trial[k].tubeFeature > 0.0f)) continue;
+                        if (step.members.size() == 1) trial[k].mesh = cutter;
+                        all = all && solidifyTube(trial[k].mesh, trial[k].tubeFeature, scale);
+                    }
+                    if (!all) continue;
+                    Mesh solidCutter;
+                    std::vector<uint8_t> noCuts;
+                    std::string trialWhy;
+                    if (!stepCutter(trial, step, options, solidCutter, noCuts, trialWhy)) continue;
+                    BooleanInfo tryInfo;
+                    if (!booleanMeshes(current, solidCutter, opFor(step.mode), result, trialWhy, exactOnly, &tryInfo)) {
+                        if (tryInfo.cancelled) break;
+                        continue;
+                    }
+                    last = tryInfo;
+                    done = true;
+                    break;
                 }
-                if (any) {
-                    --i;
+                if (done) {
+                    current = std::move(result);
                     continue;
                 }
             } else if (!last.cancelled && !result.triangles.empty()) {
