@@ -19,7 +19,7 @@ namespace sf {
 //
 // Android (fingers, not a mouse): `displayScale` is the density (dp = px / density), and the desktop layout is made half
 // again as large so its rows and buttons are about 30 dp tall (the density alone makes them 20 dp). On a big tablet that
-// overflowed (Lenovo 12.1in, 2560x1600, density ~1.6: 1067x667 logical px, @sabrjenpho_xyz 12-03), so touchUiScale
+// overflowed (Lenovo 12.1in, 2560x1600, density ~1.6: 1067x667 logical px, a Discord report 12-03), so touchUiScale
 // also looks at the window's size in pixels (0 = unknown: the plain 1.5).
 inline float touchUiScale(float density, float pixelW, float pixelH) {
     const float d = density > 0.0f && std::isfinite(density) ? density : 1.0f;

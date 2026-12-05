@@ -661,7 +661,7 @@ void App::drawPalette_Edit() {
         ui::HelpAction(*this, "ui.my_panel");
     }
     // A tablet: the interface size one tap away (the same slider as Preferences > Interface > UI scale), for a screen
-    // where the automatic size is not the one wanted (@sabrjenpho_xyz 12-03: no way found to make it smaller).
+    // where the automatic size is not the one wanted (a Discord report 12-03: no way found to make it smaller).
     if (touchSizeControls()) {
         ImGui::Separator();
         const std::string sizeLabel = std::string(tr("Interface size")) + "...##edit.ui_size";

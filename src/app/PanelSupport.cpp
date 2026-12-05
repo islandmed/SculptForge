@@ -225,7 +225,7 @@ bool App::touchSizeControls() const {
 #endif
 }
 
-// The welcome's size row (a tablet whose automatic size came out too large or too small, @sabrjenpho_xyz 12-03): smaller
+// The welcome's size row (a tablet whose automatic size came out too large or too small, a Discord report 12-03): smaller
 // and larger in 10 % steps, applied at once (the welcome stays open and the UI rebuilds around it), Automatic to go back.
 void App::drawUiSizeRow() {
     const float pref = uiScalePreference();
