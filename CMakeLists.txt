@@ -229,7 +229,7 @@ add_library(sculptforge_core STATIC
   src/core/QRemesh2Field.cpp
   src/core/QRemesh2Param.cpp
   src/core/QuadQuality.cpp
-  src/core/ForgeSpheres.cpp src/core/AgentTools.cpp src/core/DetailPass.cpp
+  src/core/ForgeSpheres.cpp src/core/Mannequins.cpp src/core/AgentTools.cpp src/core/DetailPass.cpp
   src/core/Tube.cpp
   src/core/Scatter.cpp
   src/core/Projection.cpp
@@ -619,6 +619,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelRetopo.cpp
     src/app/PanelGenerate3D.cpp
     src/app/PanelForgeSpheres.cpp
+    src/app/PanelMannequins.cpp
     src/app/PanelTube.cpp
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp

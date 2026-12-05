@@ -2044,7 +2044,7 @@ private:
     uint64_t guideVisibleKey_ = 0;
     // Forge Spheres (PanelForge Spheres.cpp, core/Forge Spheres.h): while a Forge Sphere Part is active, clicks on it draw, move,
     // scale or delete spheres instead of sculpting; each drag is one undo step.
-    enum class ForgeSphereMode { Draw, Move, Scale };
+    enum class ForgeSphereMode { Draw, Move, Scale, Pose }; // Pose (Mannequins): a drag turns the joint's branch about its parent
     void registerForgeSphereUiActions();
     void drawForgeSpheresContents();                          // Tool > Forge Spheres
     bool forgesphereMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
@@ -2081,6 +2081,18 @@ private:
     void forgesphereEdit(ForgeSphereEdit edit, int i);
     int forgesphereSelection() const; // Forge SphereSelected_ when it is still a sphere, else -1
     int forgesphereResolution_ = 128;                         // Make Mesh resolution
+    // Mannequins (PanelMannequins.cpp, core/Mannequins.h, requested by nana on Discord): ready-made posable Forge Sphere figures,
+    // inserted from Library > Tool > Mannequins or F3, posed in Pose mode or from a pose list (starter + saved).
+    void registerMannequinUiActions();
+    void drawMannequinPoseContents();  // Tool > Forge Spheres > Pose
+    void showMannequins();             // the Library at Tool > Mannequins
+    bool ensureMannequinFiles();       // the Library's figure files (written on first use); false if they can't be
+    std::vector<std::string> savedPoses() const; // pose files in <library>/Poses, by name
+    int poseChoice_ = 0;               // the pose list's pick
+    char poseName_[64] = "My Pose";    // Save Pose's name
+    bool mannequinFilesTried_ = false;
+    mutable std::vector<std::string> savedPosesCache_; // savedPoses(), listed again once a second at most
+    mutable uint64_t savedPosesAt_ = 0;                // SDL_GetTicks() of that listing (0 = list it now)
     struct ForgeSphereDrag {
         ForgeSphereMode op = ForgeSphereMode::Draw; // what this drag does (a Draw click on a link then moves the new joint)
         int sphere = -1;               // the sphere being drawn, moved or scaled
@@ -2098,6 +2110,7 @@ private:
         bool pendingMove = false;      // a pointer move waits for the frame (flushForgeSphereDrag)
         float atX = 0.0f, atY = 0.0f;  // ... where the pointer is
         bool keepLength = false;       // Move: Shift held at the last update (its link keeps its length)
+        bool twist = false;            // Pose: Shift held at the last update (the drag twists the branch about its link)
     } zsDrag_;
     // Tube (PanelTube.cpp, core/Tube.h): with Draw Tube on, a left-drag anywhere draws a clay tube in the air (on a
     // plane facing the view, or snapped onto surfaces), or in Points style each click adds a point to the curve being

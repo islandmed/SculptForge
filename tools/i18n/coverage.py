@@ -59,6 +59,8 @@ DYNAMIC = {
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
                                                "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
+    "PanelMannequins.cpp starter pose names (core/Mannequins.cpp)": ["Standing", "A-pose", "T-pose", "Sitting", "Walking",
+                                                                      "Open", "Fist", "Point"],
     "Tablet.cpp pressureStatus": ["Pressure: no pen seen yet", "Pressure: on", "Pressure: not detected",
                                   "Pressure: touch the tablet to check"],
     "PanelUvEditor.cpp mode, colour and image labels": ["Vertex", "Edge", "Face", "Island", "Islands", "Stretch",

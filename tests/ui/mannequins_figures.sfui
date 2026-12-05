@@ -1,0 +1,83 @@
+# Mannequins, art check (artist-qa): every figure's skin (Preview) from three-quarters front, alone in the view, then
+# the neutral body in Walking and Sitting and the hand in Fist. The figures are our own, from general proportion rules.
+run new_sphere
+run mannequin_insert figure=body-neutral
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-body-neutral
+run part_solo
+run mannequin_insert figure=body-male
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-body-male
+run part_solo
+run mannequin_insert figure=body-female
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-body-female
+run part_solo
+run mannequin_insert figure=hand
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-hand
+run part_solo
+run mannequin_insert figure=head
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-head
+run part_solo
+run mannequin_insert figure=quadruped
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-quadruped
+run part_solo
+run mannequin_insert figure=bird
+run forgesphere_preview on=true
+run part_solo
+camera 30 8
+action view.frame
+wait 0.3
+shot mannequin-bird
+run part_solo
+run mannequin_insert figure=body-neutral pose=walking
+run forgesphere_preview on=true
+run part_solo
+camera 60 5
+action view.frame
+wait 0.3
+shot mannequin-body-neutral-walking
+run part_solo
+run mannequin_insert figure=body-neutral pose=sitting
+run forgesphere_preview on=true
+run part_solo
+camera 45 5
+action view.frame
+wait 0.3
+shot mannequin-body-neutral-sitting
+run part_solo
+run mannequin_insert figure=hand pose=fist
+run forgesphere_preview on=true
+run part_solo
+camera 20 10
+action view.frame
+wait 0.3
+shot mannequin-hand-fist
+run part_solo

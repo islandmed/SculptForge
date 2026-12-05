@@ -515,6 +515,8 @@
 #include "core/BrushLibrary.h"
 #include "core/CloseHoles.h"
 #include "core/FaceGroups.h"
+#include "core/ForgeSpheres.h"
+#include "core/Mannequins.h"
 #include "core/ListSort.h"
 #include "core/UploadOrder.h"
 #include "core/Micro.h"
@@ -1173,6 +1175,21 @@ double Demo::query(const std::string& name, bool& known) const {
         return 1000.0 * double(glm::dot(m.forgespheres[i].center - c.position(), glm::normalize(c.forward())));
     }
     if (name == "forgesphere_snap") return app_.forgesphereSnap_ ? 1.0 : 0.0;
+    if (name == "forgesphere_mode") return double(int(app_.forgesphereMode_)); // 0 Draw, 1 Move, 2 Scale, 3 Pose
+    if (name.rfind("joint_", 0) == 0 && name.size() > 8 && name[7] == ':') { // joint_y:left_elbow: a named joint's centre, x1000
+        const int i = forgesphereNamed(m.forgespheres, name.substr(8));
+        const int axis = name[6] == 'x' ? 0 : name[6] == 'y' ? 1 : name[6] == 'z' ? 2 : -1;
+        if (i < 0 || axis < 0) return -1e9;
+        return 1000.0 * double(m.forgespheres[size_t(i)].center[axis]);
+    }
+    if (name == "pose_mirror_error") { // the worst gap between a mannequin joint and its twin's mirror image, x1000
+        double worst = 0.0;
+        for (size_t i = 0; i < m.forgespheres.size(); ++i)
+            if (const int t = mannequinTwin(m.forgespheres, int(i)); t >= 0)
+                worst = std::max(worst, 1000.0 * double(glm::distance(m.forgespheres[size_t(t)].center,
+                                                                      m.forgespheres[i].center * glm::vec3(-1, 1, 1))));
+        return worst;
+    }
     if (name.rfind("forgesphere_surface", 0) == 0) { // forgesphere_surface2: sphere 2's centre's gap to the nearest other sphere's surface, x1000
         const size_t i = size_t(std::atoi(name.c_str() + 19));
         if (i >= m.forgespheres.size()) return -1.0;
