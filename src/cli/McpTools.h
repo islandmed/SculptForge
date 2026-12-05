@@ -27,10 +27,14 @@ Json mcpPromptList();
 // prompts/get: fills `result` ({description, messages}) or `error` (unknown recipe, a required argument missing).
 bool mcpPromptGet(const std::string& name, const Json& args, Json& result, std::string& error);
 
-// Live mode's window tools (viewport_image, view_set, view_turntable, view_closeup, stroke_screen), for tools/list: the app
+// Live mode's window tools (viewport_image, view_set, view_turntable, view_closeup, stroke_screen, and the window command
+// viewport_shading), for tools/list: the app
 // serves them once paired, and `--attach` lists the same ones before.
 Json mcpLiveTools();
 bool mcpIsLiveTool(const std::string& name);
+// A command only the window has (viewport_shading) that mcpLiveTools() lists as well, for the list before pairing.
+// The window runs it as any command; mcpIsLiveTool is false for it.
+bool mcpIsWindowCommand(const std::string& name);
 
 // The viewport_image tool definition ({name, description, inputSchema}), for tools/list.
 Json viewportImageTool();

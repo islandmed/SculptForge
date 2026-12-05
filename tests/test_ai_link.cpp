@@ -16,6 +16,7 @@
 #include "link/AiLink.h"
 #include "link/AiLinkSession.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <vector>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -361,10 +363,11 @@ TEST(ai_link_attach_end_to_end) {
                 std::set<std::string> names;
                 for (const Json& t : replies[id]["result"]["tools"].items()) names.insert(t["name"].asString());
                 CHECK(names.count("part_list") == 1);
+                CHECK(names.count("viewport_shading") == 1); // (the Lit Sphere / PBR switch: listed before pairing too)
                 for (const char* gone : {"batch", "checkpoint_save", "checkpoint_list", "checkpoint_restore"})
                     CHECK(names.count(gone) == 0);
                 for (const std::string& n : names) // (PanelAiLink.cpp's dispatcher: a registry command or a window tool)
-                    CHECK(n == "live_connect" || n == "live_disconnect" || registry.find(n) || mcpIsLiveTool(n));
+                    CHECK(n == "live_connect" || n == "live_disconnect" || registry.find(n) || mcpIsLiveTool(n) || mcpIsWindowCommand(n));
             }
         }
         CHECK(replies[2]["result"]["isError"].asBool(false)); // a tool before pairing: the plain line, not a silent pairing
@@ -389,6 +392,155 @@ TEST(ai_link_attach_end_to_end) {
     CHECK(o.find("notifications/tools/list_changed") != std::string::npos);
     CHECK(o.rfind("Not connected to SculptForge yet") > o.find("ran mesh_info")); // after Disconnect, refused again
     CHECK(o.find("Already connected to SculptForge") != std::string::npos);
+    listener.close();
+    std::filesystem::remove(std::filesystem::path(endpoint).parent_path());
+}
+
+// Member bug (#21): a call that ran for minutes (export_ply of 1.6M triangles) dropped the link. The client's pings and
+// cancels went unread while the call waited for the window, and nothing told a client that times a request out that
+// the server was alive. Now: a ping is answered at once, progress notifications go out for a call that came with a
+// progressToken, a cancel drops the answer, and the call's reply still arrives.
+TEST(ai_link_attach_long_call_keeps_the_client_served) {
+    const std::string run = scratchDir("sf_ai_link_long");
+    const char* old = std::getenv("XDG_RUNTIME_DIR");
+    const std::string saved = old ? old : "";
+    setenv("XDG_RUNTIME_DIR", run.c_str(), 1);
+    std::string err;
+    const std::string endpoint = aiLinkEndpoint(err);
+    if (old) setenv("XDG_RUNTIME_DIR", saved.c_str(), 1);
+    else unsetenv("XDG_RUNTIME_DIR");
+    AiLinkListener listener;
+    CHECK(listener.open(endpoint, err));
+    CommandRegistry registry;
+    std::thread app([&] {
+        AiLinkConn conn;
+        if (!listener.accept(conn, 5000)) return;
+        AiLinkSession s("314159");
+        std::string line;
+        while (conn.readLine(line, 5000) == 1) {
+            const auto st = s.handle(line, 0.0);
+            if (st.kind == Kind::Execute) {
+                if (st.call.name == "export_ply") std::this_thread::sleep_for(std::chrono::milliseconds(900)); // the window busy
+                conn.writeLine(AiLinkSession::resultReply(st.call.id, true, "ran " + st.call.name));
+            } else if (!st.reply.empty()) {
+                conn.writeLine(st.reply);
+            }
+            if (st.kind == Kind::Close) break;
+        }
+    });
+    std::stringstream in, out;
+    in << R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"Tester"}}})" << "\n"
+       << call(2, "live_connect", R"({"code":"314159"})") << "\n"
+       << R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"_meta":{"progressToken":"slow"},"name":"export_ply","arguments":{}}})" << "\n"
+       << R"({"jsonrpc":"2.0","id":4,"method":"ping"})" << "\n"                                   // while id 3 runs
+       << R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"_meta":{"progressToken":7},"name":"export_ply","arguments":{}}})" << "\n"
+       << R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}})" << "\n" // the client gave up on id 5
+       << call(6, "mesh_info") << "\n";
+    McpAttachOptions options;
+    options.progressEveryMs = 100;
+    runMcpAttach(in, out, endpoint, &registry, options);
+    app.join();
+    std::vector<Json> lines;
+    {
+        std::istringstream all(out.str());
+        for (std::string l; std::getline(all, l);) {
+            Json j;
+            std::string perr;
+            CHECK(Json::parse(l, j, perr));
+            lines.push_back(j);
+        }
+    }
+    auto indexOfReply = [&](int id) {
+        for (size_t i = 0; i < lines.size(); ++i)
+            if (lines[i].has("id") && int(lines[i]["id"].asNumber(-1)) == id) return int(i);
+        return -1;
+    };
+    const int reply3 = indexOfReply(3), ping = indexOfReply(4);
+    CHECK(reply3 >= 0 && ping >= 0);
+    CHECK(ping < reply3); // the ping was answered while the call ran
+    CHECK(lines[size_t(reply3)]["result"]["content"][0]["text"].asString() == "ran export_ply");
+    double lastProgress = 0;
+    int progress = 0;
+    for (int i = 0; i < reply3; ++i)
+        if (lines[size_t(i)]["method"].asString() == "notifications/progress") {
+            CHECK(lines[size_t(i)]["params"]["progressToken"].asString() == "slow");
+            const double p = lines[size_t(i)]["params"]["progress"].asNumber();
+            CHECK(p > lastProgress); // (only ever increases)
+            lastProgress = p;
+            ++progress;
+        }
+    CHECK(progress >= 2); // a call of 0.9 s with a note every 0.1 s
+    CHECK(indexOfReply(5) < 0); // cancelled: no answer
+    const int reply6 = indexOfReply(6);
+    CHECK(reply6 >= 0 && lines[size_t(reply6)]["result"]["content"][0]["text"].asString() == "ran mesh_info");
+    listener.close();
+    std::filesystem::remove(std::filesystem::path(endpoint).parent_path());
+}
+
+// A client that floods the attach side while a call runs (pings, cancels, a huge line) is held back, not buffered without
+// limit: 300 pings through a queue of 8 lines are all answered, the huge line gets a parse error, the calls still run;
+// and an input that closes ends the server.
+TEST(ai_link_attach_bounds_what_a_client_queues) {
+    {
+        std::stringstream in, out; // closed input: returns at once
+        CHECK(runMcpAttach(in, out, {}, nullptr) == 0);
+        CHECK(out.str().empty());
+    }
+    const std::string run = scratchDir("sf_ai_link_flood");
+    const char* old = std::getenv("XDG_RUNTIME_DIR");
+    const std::string saved = old ? old : "";
+    setenv("XDG_RUNTIME_DIR", run.c_str(), 1);
+    std::string err;
+    const std::string endpoint = aiLinkEndpoint(err);
+    if (old) setenv("XDG_RUNTIME_DIR", saved.c_str(), 1);
+    else unsetenv("XDG_RUNTIME_DIR");
+    AiLinkListener listener;
+    CHECK(listener.open(endpoint, err));
+    CommandRegistry registry;
+    std::thread app([&] {
+        AiLinkConn conn;
+        if (!listener.accept(conn, 5000)) return;
+        AiLinkSession s("314159");
+        std::string line;
+        while (conn.readLine(line, 5000) == 1) {
+            const auto st = s.handle(line, 0.0);
+            if (st.kind == Kind::Execute) {
+                if (st.call.name == "export_ply") std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                conn.writeLine(AiLinkSession::resultReply(st.call.id, true, "ran " + st.call.name));
+            } else if (!st.reply.empty()) {
+                conn.writeLine(st.reply);
+            }
+            if (st.kind == Kind::Close) break;
+        }
+    });
+    std::stringstream in, out;
+    in << R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"Tester"}}})" << "\n"
+       << call(2, "live_connect", R"({"code":"314159"})") << "\n"
+       << call(3, "export_ply") << "\n";
+    for (int i = 0; i < 300; ++i) in << R"({"jsonrpc":"2.0","id":)" << 100 + i << R"(,"method":"ping"})" << "\n";
+    for (int i = 0; i < 300; ++i) in << R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":)" << 9000 + i << "}}\n";
+    in << std::string(5000, 'x') << "\n" << call(4, "mesh_info") << "\n";
+    McpAttachOptions options;
+    options.maxQueuedLines = 8;
+    options.maxLineBytes = 2000;
+    runMcpAttach(in, out, endpoint, &registry, options);
+    app.join();
+    int pings = 0, parseErrors = 0;
+    bool call3 = false, call4 = false;
+    std::istringstream all(out.str());
+    for (std::string l; std::getline(all, l);) {
+        Json j;
+        std::string perr;
+        CHECK(Json::parse(l, j, perr));
+        const int id = j.has("id") && j["id"].isNumber() ? int(j["id"].asNumber()) : -1;
+        if (id >= 100 && id < 400) ++pings;
+        else if (id == 3) call3 = true;
+        else if (id == 4) call4 = j["result"]["content"][0]["text"].asString() == "ran mesh_info";
+        else if (j["error"]["code"].asNumber(0) == -32700) ++parseErrors;
+    }
+    CHECK(pings == 300);
+    CHECK(call3 && call4);
+    CHECK(parseErrors == 1);
     listener.close();
     std::filesystem::remove(std::filesystem::path(endpoint).parent_path());
 }

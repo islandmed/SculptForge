@@ -170,6 +170,7 @@ material channels is still saved as format 6, so older versions keep opening it.
 | --- | --- |
 | `texture_channels enable=roughness,metallic,normal` | Turn channels on (`disable=...` off; no arguments lists them) |
 | `paint_material roughness=0.2 metallic=1 color=c0c0c8` | Set the brush material; `channels=all` / `channels=roughness` say exactly what it paints |
+| `paint_fill` | Fills the active layer with the colour and the channels the brush material paints, with `area` and `strength` as for the colour |
 | `texture_layer_channel channel=normal blend=normal_combine` | A layer's channel settings (`enabled`, `blend`, `opacity`; `layer` or `index`) |
 | `channel_view channel=roughness` | Solo a channel in the viewport (`off` to go back) |
 | `export_maps preset=unreal folder=...` | Write the maps ([Export presets](export-presets.md)) |

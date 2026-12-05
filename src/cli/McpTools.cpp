@@ -562,8 +562,29 @@ Json mcpLiveTools() {
          {"strength", schemaProp("number", "0-1 (default 0.5; a detail preset's own).")},
          {"invert", schemaProp("boolean", "Carve instead of build (like holding Alt).")},
          {"symmetry", schemaProp("string", "Mirror across these world planes, e.g. \"x\" (default none).")}}));
+    // A window command (the app registers it; the headless registry has none): listed here too so the list a client reads
+    // before pairing already has it. Once paired the app's own definition replaces this one (mcpAppToolList).
+    tools.push(liveTool(
+        "viewport_shading",
+        "Viewport shading: lit_sphere (the material sphere or studio lights, the default) or pbr (the texture's material "
+        "channels lit by an environment: GGX reflections, diffuse light from the environment, exposure and a tone map). "
+        "Only changes what the view shows.",
+        {{"mode", schemaProp("string", "lit_sphere or pbr (default: unchanged).")},
+         {"environment", schemaProp("string", "studio, photo_studio, small_studio, outdoor_sky, a file name from SCULPTFORGE_HDRI_PATH or an "
+                                              "HDRI added with add_hdri.")},
+         {"rotation", schemaProp("number", "Environment rotation in degrees about the up axis.")},
+         {"fixed", schemaProp("string", "What the environment is fixed to: world (the default) or view.")},
+         {"exposure", schemaProp("number", "Exposure in stops (-6 to 6; default 0).")},
+         {"tone_map", schemaProp("string", "aces (default), agx, reinhard or none.")},
+         {"background", schemaProp("boolean", "Show the environment behind the model.")},
+         {"blur", schemaProp("number", "Background blur, 0 (sharp) to 1.")},
+         {"roughness", schemaProp("number", "Roughness of meshes without a material texture (0-1).")},
+         {"metallic", schemaProp("number", "Metallic of meshes without a material texture (0-1).")},
+         {"cavity", schemaProp("number", "How much creases darken under PBR, 0-1 (default 0.5).")}}));
     return tools;
 }
+
+bool mcpIsWindowCommand(const std::string& name) { return name == "viewport_shading"; }
 
 bool mcpIsLiveTool(const std::string& name) {
     return name == "viewport_image" || name == "view_set" || name == "view_turntable" || name == "view_closeup" ||
