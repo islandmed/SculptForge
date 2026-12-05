@@ -1958,6 +1958,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube Subtract: a stroke carved out of the Part with the Boolean, one undo step, closed result (tests/ui/tube_subtract.sfui).
     sculptforge_ui_test(tube_subtract_1440 tube_subtract --size 1440x900)
     sculptforge_ui_test(tube_subtract_2880 tube_subtract --size 2880x1800)
+    # Cut with tube: a Tube Part as a Boolean Subtract cutter, the cut following a dragged point (tests/ui/tube_cut.sfui).
+    sculptforge_ui_test(tube_cut_1440 tube_cut --size 1440x900)
+    sculptforge_ui_test(tube_cut_2880 tube_cut --size 2880x1800)
     # #215: dragging and resizing points of a long tube (full mesh over 60,000 triangles), undo, drag again (tests/ui/tube_long_drag.sfui).
     sculptforge_ui_test(tube_long_drag_1440 tube_long_drag --size 1440x900)
     sculptforge_ui_test(tube_long_drag_2880 tube_long_drag --size 2880x1800)

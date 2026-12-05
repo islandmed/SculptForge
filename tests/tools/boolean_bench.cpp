@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_boolean_bench: the scene Boolean (core/PartBoolean.h) on a sculpted base with many cutters, timed the way the app runs it.
-//   sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash] [--runs R]
+//   sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash|tube] [--runs R]
 // --base: triangles of the base (a bumpy quad sphere, like a rough sculpt); --cutters: cube, sphere and slot cutters in turn,
 // half sunk into the surface along a spiral (every fifth one adds, the rest subtract); --scene kitbash: a low box with
-// added cylinders and plates and cut slots and holes (hard surface; --base and --cutters size it).
+// added cylinders and plates and cut slots and holes (hard surface; --base and --cutters size it); --scene tube: --cutters Tube
+// Parts (core/Tube.h) drawn along the base, each a Subtract (Cut with tube); there the move row re-sweeps the tube with one point
+// moved (as dragging a point does, at the preview's triangle budget) before the preview run.
 // Rows (median of --runs): gather (copying the Parts' shapes into operands, as the preview does every change), preview (the
 // preview's first run: shapes only, no touching clean-up), move (the preview after one cutter moves), stroke (the preview
 // after a stroke-sized patch of the base moves; these two know the base is closed, as the app does after its first run), make (Make Boolean Mesh: full options), then the result: triangles, voxel or
@@ -13,6 +15,7 @@
 #include "core/MeshBoolean.h"
 #include "core/PartBoolean.h"
 #include "core/Primitives.h"
+#include "core/Tube.h"
 
 #include <algorithm>
 #include <chrono>
@@ -107,6 +110,28 @@ std::vector<BooleanOperand> sculptScene(size_t baseTris, int cutters) {
     return ops;
 }
 
+std::vector<TubeShape> gTubes; // (--scene tube: the shape of each cutter, operand k + 1)
+
+// Tube cutters: each a smooth curve of six points over the sphere (a stroke's worth) along a parallel of latitude (they don't
+// cross each other), its axis on the surface so the groove is as deep as the radius.
+std::vector<BooleanOperand> tubeScene(size_t baseTris, int tubes) {
+    std::vector<BooleanOperand> ops;
+    ops.push_back(operand(bumpySphere(baseTris), PartBoolean::Add, 1));
+    for (int k = 0; k < tubes; ++k) {
+        const float theta = 0.4f + 2.3f * (float(k) + 0.5f) / float(tubes); // the polar angle of this parallel
+        TubeShape s;
+        for (int i = 0; i < 6; ++i) {
+            const float phi = 0.3f + 2.2f * float(i) / 5.0f + 0.7f * float(k);
+            const glm::vec3 n(std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi));
+            s.points.push_back({n * 1.0f, 0.04f});
+        }
+        gTubes.push_back(s);
+        Mesh m = tubeMesh(s, kTubePreviewTriangles);
+        ops.push_back(operand(std::move(m), PartBoolean::Subtract, uint32_t(k + 2)));
+    }
+    return ops;
+}
+
 std::vector<BooleanOperand> kitbashScene(size_t baseTris, int pieces) {
     std::vector<BooleanOperand> ops;
     const int res = std::max(2, int(std::lround(std::sqrt(double(baseTris) / 12.0))));
@@ -191,11 +216,13 @@ int main(int argc, char** argv) {
         else if (a == "--scene") scene = next();
         else if (a == "--runs") runs = std::max(1, std::atoi(next()));
         else {
-            std::fprintf(stderr, "usage: sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash] [--runs R]\n");
+            std::fprintf(stderr, "usage: sf_boolean_bench [--base TRIS] [--cutters N] [--scene sculpt|kitbash|tube] [--runs R]\n");
             return 2;
         }
     }
-    const std::vector<BooleanOperand> ops = scene == "kitbash" ? kitbashScene(baseTris, cutters) : sculptScene(baseTris, cutters);
+    const std::vector<BooleanOperand> ops = scene == "kitbash" ? kitbashScene(baseTris, cutters)
+                                          : scene == "tube"  ? tubeScene(baseTris, cutters)
+                                                              : sculptScene(baseTris, cutters);
     size_t cutterTris = 0;
     for (size_t i = 1; i < ops.size(); ++i) cutterTris += ops[i].mesh.triangleCount();
 
@@ -222,8 +249,17 @@ int main(int argc, char** argv) {
         prev.push_back(msSince(t) + gather.back());
         // One cutter moves a little.
         c = lightCopy(ops);
-        for (glm::vec3& p : c[1 + size_t(r) % (ops.size() - 1)].mesh.positions) p += glm::vec3(0.01f * float(r + 1), 0, 0);
         t = Clock::now();
+        if (scene == "tube") { // (a dragged point: the tube is swept again at the preview's budget, then the preview runs)
+            const size_t k = size_t(r) % gTubes.size();
+            TubeShape s = gTubes[k];
+            s.points[2].position += glm::vec3(0.0f, 0.0f, 0.02f * float(r + 1));
+            Mesh m = tubeMesh(s, kTubePreviewTriangles);
+            c[k + 1].mesh.positions = std::move(m.positions);
+            c[k + 1].mesh.triangles = std::move(m.triangles);
+        } else {
+            for (glm::vec3& p : c[1 + size_t(r) % (ops.size() - 1)].mesh.positions) p += glm::vec3(0.01f * float(r + 1), 0, 0);
+        }
         ok &= combineOperands(std::move(c), again, out, error);
         move.push_back(msSince(t) + gather.back());
         // A stroke: the base's vertices within 0.1 of one of its vertices pushed out a little (from the centre).

@@ -7,7 +7,9 @@
 
 #include "core/BVH.h"
 #include "core/Commands.h"
+#include "core/Arrangement.h"
 #include "core/MeshBoolean.h"
+#include "core/PartBoolean.h"
 #include "core/EdgeSelect.h"
 #include "core/MeshTransform.h"
 #include "core/Primitives.h"
@@ -1885,4 +1887,172 @@ TEST(tube_subtract_refuses_a_part_over_the_triangle_budget_and_says_so_first) {
     const CommandResult res = reg.execute(doc, "tube_new", {{"points", std::string("-0.5,1,0 0.5,1,0")}, {"radius", 0.1}, {"subtract", true}});
     CHECK(!res.ok && res.message.rfind("Tube Subtract can't cut here: this Part has", 0) == 0);
     CHECK(doc.mesh.triangleCount() == tris);
+}
+
+// Cut with tube (tube_cut): the Tube Part stays a Tube Part and is the scene Boolean's Subtract cutter, so the result follows its edits.
+namespace {
+
+// The scene's Boolean result (what the view shows), exact.
+bool sceneResult(const Document& doc, Mesh& out) {
+    std::string error;
+    BooleanSceneOptions o;
+    o.voxelFallback = false;
+    BooleanInfo info;
+    const bool ok = combineOperands(booleanOperands(doc, true), o, out, error, &info);
+    if (!ok) std::printf("scene boolean: %s\n", error.c_str());
+    return ok && !info.voxel;
+}
+
+// A unit sphere (Part 0) with a tube drawn along its top (Part 1, active), ready for tube_cut.
+void sphereAndTube(Document& doc, CommandRegistry& reg, float r = 0.15f) {
+    doc.mesh = makeIcosphere(4, 1.0f);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 -0.5,1,0 0.5,1,0 1.6,1,0")}, {"radius", double(r)}}).ok);
+    doc.selectPart(1);
+}
+
+} // namespace
+
+TEST(tube_cut_invariant_the_scene_boolean_carves_what_tube_subtract_carves_and_the_tube_stays_editable) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    const Mesh sphere = doc.partMesh(0);
+    const double sphereVolume = meshVolume(sphere);
+    CHECK(booleanPartIndices(doc).empty()); // (no Boolean yet: nothing to combine)
+    const CommandResult cut = reg.execute(doc, "tube_cut", {});
+    CHECK(cut.ok);
+    CHECK(doc.parts[0].boolean == PartBoolean::Add && doc.parts[1].boolean == PartBoolean::Subtract);
+    CHECK(doc.partCount() == 2 && !doc.partMesh(1).tube.empty() && doc.partMesh(1).tube.points.size() == 4); // still a Tube Part
+    Mesh result;
+    CHECK(sceneResult(doc, result));
+    CHECK(watertight(result) && oriented(result));
+    // The same groove Tube Subtract makes: as deep as the radius, nothing rises, the sphere's own Part is untouched.
+    Mesh carved;
+    std::string error;
+    CHECK(tubeCarveMesh(sphere, glm::mat4(1.0f), doc.partMesh(1).tube, carved, error));
+    CHECK(std::abs(meshVolume(result) / meshVolume(carved) - 1.0) < 1e-3);
+    float nearest = 1e9f, farthest = 0.0f;
+    for (const vec3& p : result.positions) {
+        nearest = std::min(nearest, glm::length(p));
+        farthest = std::max(farthest, glm::length(p));
+    }
+    CHECK(std::abs((1.0f - nearest) - 0.15f) < 0.02f); // the floor of the groove: radius below the surface
+    CHECK(farthest < 1.002f);                          // no vertex rises
+    CHECK(meshVolume(result) < sphereVolume - 0.01);   // volume removed
+    CHECK(doc.partMesh(0).triangleCount() == sphere.triangleCount() && meshVolume(doc.partMesh(0)) == sphereVolume);
+}
+
+TEST(tube_cut_invariant_a_curve_edit_updates_the_cut) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh a, b, c, d, e;
+    CHECK(sceneResult(doc, a));
+    const double sphereVolume = meshVolume(doc.partMesh(0));
+    const double groove = sphereVolume - meshVolume(a);
+    CHECK(groove > 0.01);
+    // A fatter tube cuts more.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"radius", 0.3}}).ok);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"radius", 0.3}}).ok);
+    CHECK(sceneResult(doc, b) && watertight(b));
+    CHECK(sphereVolume - meshVolume(b) > groove * 1.5);
+    // Moved away from the sphere: nothing is cut, the result is the sphere as it was.
+    for (int i = 0; i < 4; ++i)
+        CHECK(reg.execute(doc, "tube_set_point", {{"index", double(i)}, {"position", std::string(i == 0 ? "-1.6,3,0" : i == 1 ? "-0.5,3,0" : i == 2 ? "0.5,3,0" : "1.6,3,0")}}).ok);
+    CHECK(sceneResult(doc, c));
+    CHECK(std::abs(meshVolume(c) / sphereVolume - 1.0) < 1e-4);
+    // Back down: the cut returns (undo of the moves, then the radius edits).
+    for (int i = 0; i < 4; ++i) CHECK(doc.undo.undo(doc.mesh, doc.bvh));
+    CHECK(sceneResult(doc, d) && std::abs(meshVolume(d) - meshVolume(b)) < 1e-3);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.undo.undo(doc.mesh, doc.bvh));
+    CHECK(sceneResult(doc, e) && std::abs(meshVolume(e) - meshVolume(a)) < 1e-3);
+}
+
+TEST(tube_cut_orders_the_tube_below_its_target_and_make_boolean_mesh_keeps_the_cut) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    // The tube above the sphere in the list (moved up): tube_cut puts it back below.
+    doc.movePart(1, -1);
+    CHECK(!doc.partMesh(0).tube.empty()); // (the tube is the top Part now)
+    CHECK(reg.execute(doc, "tube_cut", {{"target", std::string("1")}}).ok);
+    int tubeAt = -1, sphereAt = -1;
+    for (int i = 0; i < 2; ++i) (doc.partMesh(i).tube.empty() ? sphereAt : tubeAt) = i;
+    CHECK(tubeAt == sphereAt + 1);
+    CHECK(doc.parts[size_t(sphereAt)].boolean == PartBoolean::Add && doc.parts[size_t(tubeAt)].boolean == PartBoolean::Subtract);
+    Mesh preview;
+    CHECK(sceneResult(doc, preview));
+    // Make Boolean Mesh gives the preview's shape as a new Part; the sources stay as they are (hidden), one undo step.
+    const CommandResult make = reg.execute(doc, "make_boolean_mesh", {});
+    CHECK(make.ok);
+    CHECK(doc.partCount() == 3);
+    const Mesh& made = doc.partMesh(doc.activePart);
+    CHECK(watertight(made) && std::abs(meshVolume(made) / meshVolume(preview) - 1.0) < 1e-3);
+    CHECK(!doc.partMesh(tubeAt).tube.empty());
+}
+
+TEST(tube_cut_refusals_leave_everything_as_it_was) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    // A curve is only a guide line.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-1.6,1,0 1.6,1,0")}, {"curve", true}}).ok);
+    doc.selectPart(2);
+    CHECK(!reg.execute(doc, "tube_cut", {}).ok);
+    // A tube far from every other Part has nothing to cut; a plain Part is no cutter; a bad target is named.
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("20,0,0 22,0,0")}, {"radius", 0.1}}).ok);
+    doc.selectPart(3);
+    CHECK(!reg.execute(doc, "tube_cut", {}).ok);
+    doc.selectPart(0);
+    CHECK(!reg.execute(doc, "tube_cut", {}).ok);
+    doc.selectPart(1);
+    CHECK(!reg.execute(doc, "tube_cut", {{"target", std::string("Nothing")}}).ok);
+    for (int i = 0; i < doc.partCount(); ++i) CHECK(doc.parts[size_t(i)].boolean == PartBoolean::None);
+}
+
+TEST(tube_cut_a_sleeve_cuts_a_ring_and_a_mirrored_tube_cuts_both_sides) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg, 0.2f);
+    CHECK(reg.execute(doc, "tube_set", {{"profile", std::string("sleeve")}}).ok);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh ring;
+    CHECK(sceneResult(doc, ring) && watertight(ring));
+    CHECK(meshVolume(ring) < meshVolume(doc.partMesh(0)) - 1e-3);
+    // Symmetry X: the tube's mirror copy crosses the plane at x = 0, so the one swept mesh runs through itself there; the Boolean still
+    // carves both sides, exactly or by voxels.
+    Document mirrored;
+    mirrored.mesh = makeIcosphere(4, 1.0f);
+    CHECK(reg.execute(mirrored, "tube_new", {{"points", std::string("0.1,1,0 0.5,0.9,0.4 1.2,0.2,0.3")}, {"radius", 0.12}, {"symmetry", std::string("x")}}).ok);
+    mirrored.selectPart(1);
+    CHECK(reg.execute(mirrored, "tube_cut", {}).ok);
+    std::string error;
+    BooleanSceneOptions o;
+    Mesh both;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(mirrored, true), o, both, error, &info));
+    std::printf("mirrored cutter: voxel %d (%s), %zu triangles, tube mesh closed %d\n", int(info.voxel), info.exactError.c_str(), both.triangleCount(),
+                int(arrange::closedMesh(mirrored.partMesh(1))));
+    CHECK(watertight(both));
+    int left = 0, right = 0;
+    for (const vec3& p : both.positions) (p.x < 0.0f ? left : right) += glm::length(p) < 0.97f ? 1 : 0;
+    CHECK(left > 0 && right > 0);
+}
+
+TEST(tube_cut_two_tubes_that_cross_cut_exactly) {
+    Document doc;
+    CommandRegistry reg;
+    sphereAndTube(doc, reg);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,1,-1.6 0,1,-0.5 0,1,0.5 0,1,1.6")}, {"radius", 0.12}, {"symmetry", std::string("none")}}).ok);
+    doc.selectPart(2);
+    CHECK(reg.execute(doc, "tube_cut", {}).ok);
+    Mesh cross;
+    std::string error;
+    BooleanSceneOptions o;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, true), o, cross, error, &info));
+    std::printf("two crossing tubes: voxel %d (%s), %zu triangles\n", int(info.voxel), info.exactError.c_str(), cross.triangleCount());
+    CHECK(!info.voxel && watertight(cross));
 }

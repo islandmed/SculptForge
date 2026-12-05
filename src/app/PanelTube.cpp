@@ -117,6 +117,17 @@ void App::registerTubeUiActions() {
         "Put the selected points (or all of them) on the nearest surface of the other visible Parts: a curve lies on "
         "it, a tube half sunk in. One undo step. With Snap to surfaces on, a curve's dot dragged over a Part lands on it too.",
         "tube_snap_points");
+    add("tube.cut", "Cut with tube",
+        [this] {
+            if (tubeActive() && doc_.activePartInfo().boolean == PartBoolean::Subtract) runCommand("part_boolean", {{"mode", std::string("none")}});
+            else runCommand("tube_cut");
+        },
+        [this] { return tubeActive() && !doc_.mesh.tube.curve; },
+        [this] { return tubeActive() && doc_.activePartInfo().boolean == PartBoolean::Subtract; },
+        "Make this tube a cutter: the Part it lies on is shown with the tube carved out (Boolean Subtract), and the cut follows "
+        "every edit of the tube's points, radii and shape. Unlike Result > Subtract the tube stays a tube, so you can keep "
+        "reshaping the cut. Click again to stop cutting. Make Boolean Mesh keeps the result as a Part.",
+        "tube_cut");
     const auto depth = [this](TubeDepth d) {
         return [this, d] {
             tubeDepth_ = d;
@@ -418,6 +429,7 @@ void App::drawTubeContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "tube.fit", ImVec2(-1, 0));
     ui::ActionButton(*this, "tube.snap_points", ImVec2(full, 0));
+    ui::ActionButton(*this, "tube.cut", ImVec2(full, 0));
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("%s", tr("Shift+click dots to select several; Move, Scale and Rotate (W, E, R) work on them."));
     ImGui::PopTextWrapPos();

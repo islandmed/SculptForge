@@ -8,6 +8,7 @@
 #include "core/Arrangement.h"
 #include "core/Commands.h"
 #include "core/Parts.h"
+#include "core/Tube.h"
 
 #include <algorithm>
 #include <cctype>
@@ -250,9 +251,60 @@ std::vector<int> booleanPartIndices(const Document& doc) {
     return out;
 }
 
+namespace {
+
+// The triangles of `m` that `keep` says yes to, with their vertices (and the rest of the per-vertex data) compacted.
+template <class F> Mesh subMesh(const Mesh& m, F&& keep) {
+    Mesh out;
+    std::vector<uint32_t> map(m.positions.size(), UINT32_MAX);
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        if (!keep(t)) continue;
+        glm::uvec3 tri = m.triangles[t];
+        for (int k = 0; k < 3; ++k) {
+            uint32_t& to = map[tri[k]];
+            if (to == UINT32_MAX) {
+                to = uint32_t(out.positions.size());
+                out.positions.push_back(m.positions[tri[k]]);
+                if (m.hasColors()) out.colors.push_back(m.colors[tri[k]]);
+            }
+            tri[k] = to;
+        }
+        out.triangles.push_back(tri);
+        if (m.hasFaceGroups()) out.facegroups.push_back(m.facegroupAt(uint32_t(t)));
+        if (m.hasUvs())
+            for (int k = 0; k < 3; ++k) out.uvs.push_back(m.uvs[t * 3 + size_t(k)]);
+    }
+    return out;
+}
+
+} // namespace
+
 std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
     std::vector<BooleanOperand> out;
-    for (int i : booleanPartIndices(doc)) out.push_back(operandOf(doc, i, doc.parts[size_t(i)].boolean, light));
+    for (int i : booleanPartIndices(doc)) {
+        // A tube drawn with Symmetry X is one Part of two sweeps (face groups 1-3, the mirror copy's 4-6) that cross where the stroke
+        // meets x = 0, and one mesh that runs through itself can't be cut with: each copy takes part on its own (cutters that
+        // meet are joined first, exactly).
+        const Mesh& own = doc.partMesh(i);
+        const bool mirrored = own.tube.mirrorX && !own.tube.curve && own.hasFaceGroups();
+        BooleanOperand o = operandOf(doc, i, doc.parts[size_t(i)].boolean, light && !mirrored);
+        uint32_t top = 0;
+        if (mirrored)
+            for (uint32_t t = 0; t < o.mesh.triangleCount(); ++t) top = std::max(top, o.mesh.facegroupAt(t));
+        if (top > kTubeEndCapGroup) {
+            BooleanOperand mirror = o;
+            const std::vector<uint32_t> groups = o.mesh.facegroups;
+            auto first = [&](size_t t) { return groups[t] <= kTubeEndCapGroup; };
+            o.mesh = subMesh(mirror.mesh, first);
+            mirror.mesh = subMesh(mirror.mesh, [&](size_t t) { return !first(t); });
+            if (light)
+                for (BooleanOperand* h : {&o, &mirror}) h->mesh.facegroups.clear(), h->mesh.colors.clear(), h->mesh.uvs.clear();
+            out.push_back(std::move(o));
+            out.push_back(std::move(mirror));
+        } else {
+            out.push_back(std::move(o));
+        }
+    }
     return out;
 }
 

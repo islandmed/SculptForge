@@ -290,6 +290,9 @@ where it meets the Parts above it, the way distance-field modellers round a merg
 - The blend is saved in the project with the Part's Boolean, and a duplicate keeps it. Scripts: `part_boolean` and
   `boolean_parts` take `blend`.
 
+A [tube](tube.md#cut-with-tube-a-cutter-you-can-keep-editing) can be the cutter: click **Cut with tube** in the Tube tool and the
+view carves the Part it lies on with the tube, following every edit of the tube's points and radii.
+
 The **...** button beside **Make Boolean Mesh** holds its options:
 
 | Option | What it does |
