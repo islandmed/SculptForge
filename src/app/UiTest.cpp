@@ -76,7 +76,7 @@
 //                            is saved (what waits), the defaults come back, then ui.json is read as at the start;
 //                            FILE (beside the script) replaces ui.json first (an older version's settings); the
 //                            tier card is shown again unless the saved hardware profile put it away
-//   env NAME VALUE           set an environment variable; $SCRIPT_DIR is the script's folder
+//   env NAME VALUE           set an environment variable; $SCRIPT_DIR is the script's folder, ${OTHER} another variable's value
 //   generator_stub SHAPE...  Generate 3D answers from a stub instead of any service (never the network): candidate
 //                            N (A first) gets the Nth shape (cycling): sphere cube torus capsule cone, or fail, textoff, nomodel (the free Spaces' real refusal / empty answers); off = the services
 //   key_nav_speed X          the pan and zoom key speed (Preferences > Input), 0.1 to 5
@@ -4798,6 +4798,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         std::string value = restOf(lineText_, 2);
         for (size_t at = value.find("$SCRIPT_DIR"); at != std::string::npos; at = value.find("$SCRIPT_DIR", at))
             value.replace(at, 11, scriptDir_);
+        for (size_t at = value.find("${"); at != std::string::npos; at = value.find("${", at)) {
+            const size_t end = value.find('}', at);
+            if (end == std::string::npos) break;
+            const char* other = std::getenv(value.substr(at + 2, end - at - 2).c_str());
+            value.replace(at, end - at + 1, other ? other : "");
+        }
         run([this, name = w[1], text = value] {
             const std::string value = expandLibrary(text);
 #if defined(_WIN32)

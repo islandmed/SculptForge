@@ -6,6 +6,7 @@
 // ffmpeg (tests/tools/fake_splat_tools.cpp).
 #include "TestHarness.h"
 
+#include "ai/Process.h"
 #include "ai/SplatTrainer.h"
 #include "core/SplatCapture.h"
 #include "io/PlyIO.h"
@@ -275,6 +276,47 @@ TEST(splat_capture_brush_arguments) {
 }
 
 #ifndef SF_IOS // (the iPad trains no splats: it starts no tools at all)
+TEST(splat_train_ffmpeg_install_command_names_the_package_manager) {
+#if defined(_WIN32)
+    CHECK(ai::ffmpegInstallCommand() == "winget install Gyan.FFmpeg");
+#elif defined(__APPLE__)
+    CHECK(ai::ffmpegInstallCommand() == "brew install ffmpeg");
+#else
+    CHECK(ai::ffmpegInstallCommand("ID=ubuntu\nID_LIKE=debian\n") == "sudo apt install ffmpeg");
+    CHECK(ai::ffmpegInstallCommand("ID=arch\n") == "sudo pacman -S ffmpeg");
+    CHECK(ai::ffmpegInstallCommand("NAME=\"CachyOS\"\nID=cachyos\nID_LIKE=\"arch\"\n") == "sudo pacman -S ffmpeg");
+    CHECK(ai::ffmpegInstallCommand("ID=fedora\n") == "sudo dnf install ffmpeg");
+    CHECK(ai::ffmpegInstallCommand("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n") == "sudo zypper install ffmpeg");
+    CHECK(ai::ffmpegInstallCommand("ID=somethingelse\n") == "sudo apt install ffmpeg");
+#endif
+    // The error a video without ffmpeg gets names that command.
+    const fs::path video = freshDir("sf_train_hint_video") / "walk.mp4";
+    std::ofstream(video) << "x";
+    ai::SplatTrainJob job;
+    ai::TrainRequest r = fakeRequest(video, freshDir("sf_train_hint_out"));
+    r.ffmpeg.clear();
+    std::string err;
+    CHECK(!job.start(r, err));
+    CHECK(err.find(ai::ffmpegInstallCommand()) != std::string::npos && err.find("folder of photos") != std::string::npos);
+}
+
+TEST(splat_train_finds_ffmpeg_in_winget_package_folders) {
+    // winget unpacks Gyan.FFmpeg to Packages/Gyan.FFmpeg_<hash>/ffmpeg-<version>-full_build/bin: found with no PATH change.
+    const fs::path root = freshDir("sf_winget_packages");
+    const fs::path bin = root / "Gyan.FFmpeg_8wekyb3d8bbwe" / "ffmpeg-7.1.1-full_build" / "bin";
+    fs::create_directories(bin);
+    fs::create_directories(root / "Other.Package_1" / "bin");
+    CHECK(ai::findProgramIn({(root / "Gyan.FFmpeg*" / "ffmpeg*" / "bin").string()}, "ffmpeg.exe").empty()); // not there yet
+    std::ofstream(bin / "ffmpeg.exe") << "x";
+    const std::string found = ai::findProgramIn({(root / "Gyan.FFmpeg*" / "ffmpeg*" / "bin").string()}, "ffmpeg.exe");
+    CHECK(!found.empty() && fs::path(found).filename() == "ffmpeg.exe");
+    // A newer package folder wins.
+    const fs::path newer = root / "Gyan.FFmpeg_8wekyb3d8bbwe" / "ffmpeg-8.0-full_build" / "bin";
+    fs::create_directories(newer);
+    std::ofstream(newer / "ffmpeg.exe") << "x";
+    CHECK(ai::findProgramIn({(root / "Gyan.FFmpeg*" / "ffmpeg*" / "bin").string()}, "ffmpeg.exe").find("ffmpeg-8.0") != std::string::npos);
+}
+
 TEST(splat_train_job_reports_missing_tools) {
     const fs::path photos = photoFolder("sf_train_missing", 4);
     ai::SplatTrainJob job;

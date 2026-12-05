@@ -103,6 +103,10 @@ std::string findOnPath(const std::string& name);
 // Scoop; Linux: Homebrew on Linux, snap). "" when it isn't installed.
 std::string findFfmpegExe();
 
+// The first regular file `name` in each directory of `dirs`; a "*" ending a folder name matches any folder with that
+// prefix (winget's Gyan.FFmpeg_<hash>/ffmpeg-<version>-full_build/bin), newest name first.
+std::string findProgramIn(const std::vector<std::string>& dirs, const std::string& name);
+
 // Runs a program to completion with its output in `output` (both streams). Returns the exit code, or -1 if it
 // could not start (`output` then holds the reason). For short tools only (version checks, tar).
 int runProcess(const std::string& program, const std::vector<std::string>& args, std::string& output,

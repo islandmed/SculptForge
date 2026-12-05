@@ -19,6 +19,7 @@
 #include "core/Dyntopo.h"
 #include "core/EnginePresets.h"
 #include "core/ExtractMirror.h"
+#include "core/CutterPresets.h"
 #include "core/PrimitiveKit.h"
 #include "core/Solidify.h"
 #include "core/Face.h"
@@ -39,6 +40,7 @@
 #include "core/MeshTransform.h"
 #include "core/MeshCheck.h"
 #include "core/PathStroke.h"
+#include "core/CurveBrush.h"
 #include "core/FaceGroups.h"
 #include "core/SelectionSets.h"
 #include "core/PartBoolean.h"
@@ -808,6 +810,7 @@ CommandRegistry::CommandRegistry() {
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
+    registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
     registerScatterCommands(*this);          // scatter (Scatter.cpp)
     registerAgentTools(*this);               // blockout, measure, scene_overview (core/AgentTools.cpp)
     registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
@@ -1030,6 +1033,7 @@ CommandRegistry::CommandRegistry() {
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
     registerSolidifyCommands(*this); // solidify (core/Solidify.h)
     registerPrimitiveCommands(*this); // part_primitive (core/PrimitiveKit.h)
+    registerCutterCommands(*this); // cutter_list, cutter_preset, cutter_save (core/CutterPresets.h)
     registerMeshCheckCommands(*this);     // weld_points, mesh_check, mesh_fix (core/MeshCheck.h)
     registerPerformanceCommands(*this); // perf_info, set_multithreading (core/Benchmark.cpp)
     registerHardwareProfileCommands(*this); // performance_profile, calibrate, set_performance_override (core/HardwareProfile.cpp)

@@ -33,8 +33,9 @@ struct Image {
     // Box-filtered copy whose longer side is at most `maxSide` (unchanged if already smaller).
     Image downscaled(int maxSide) const;
     // Crops to the opaque subject plus `margin` (fraction of its size) and centres
-    // it on a transparent square canvas. Unchanged if there is no transparency.
-    Image framedSubject(float margin) const;
+    // it on a transparent square canvas (or, with `square` off, on a canvas of the subject's own proportions).
+    // Unchanged if there is no transparency.
+    Image framedSubject(float margin, bool square = true) const;
     // A picture with no transparency whose background is plain (a flat colour, a vignette, or a plate with rounded
     // corners behind one object): the same picture with that background made transparent, so the subject can be framed
     // and a reconstruction model doesn't build the backdrop too. Flooded from a ring just inside the border with a

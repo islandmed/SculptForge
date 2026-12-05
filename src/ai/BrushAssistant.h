@@ -53,6 +53,7 @@ struct AiSettings {
     std::string tripoKey;     // Tripo direct (ai/Tripo.h): the keychain only - no environment variable
     std::string tripoModel = "v3.1-20260211";
     std::string comfyUrl = "http://127.0.0.1:8188";
+    int comfyMaxImageSide = 1024; // the picture sent to a ComfyUI workflow keeps its proportions, up to this many px (1024-2048)
     std::string comfyImageWorkflow; // API-format workflow files; empty = the bundled default
     std::string comfyTextWorkflow;
     std::string resolvedFalKey() const;

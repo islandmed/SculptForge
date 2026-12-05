@@ -67,6 +67,10 @@ std::string findBrush(const SplatTrainSettings& settings);
 std::string findColmap(const SplatTrainSettings& settings);
 std::string findFfmpeg(const SplatTrainSettings& settings);
 
+// The one command that installs ffmpeg on this computer (Windows: winget, macOS: Homebrew, Linux: the distribution's
+// package manager, from the contents of /etc/os-release; "" reads the file).
+std::string ffmpegInstallCommand(const std::string& osRelease = {});
+
 // Downloads, checks the SHA-256 and unpacks (with the system's tar, which also reads .zip on Windows 10+).
 // Blocking; run on a worker thread. `exePath` receives the unpacked program.
 bool downloadTool(const ToolDownload& tool, std::string& exePath, std::string& error,
