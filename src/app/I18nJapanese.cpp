@@ -7259,6 +7259,8 @@ constexpr Entry kJapanese[] = {
      "チューブでカット"},
     {"Make this tube a cutter: the Part it lies on is shown with the tube carved out (Boolean Subtract), and the cut follows every edit of the tube's points, radii and shape. Unlike Result > Subtract the tube stays a tube, so you can keep reshaping the cut. Click again to stop cutting. Make Boolean Mesh keeps the result as a Part.",
      "このチューブをカッターにします：乗っているパーツはチューブ部分がくり抜かれた状態で表示され（ブーリアン差分）、チューブの点・半径・形状の編集にカットが追従します。「結果 > 差分」とは異なりチューブのまま残るため、カット形状を何度でも調整できます。もう一度クリックするとカットを停止します。「ブーリアンメッシュを作成」で結果をパーツとして保持できます。"},
+    {"The cut is approximate: the Boolean fell back to voxels. A tube that folds over itself at a tight bend (or a Part that isn't closed) does this: move the tube's points apart or make it thinner there.",
+     "カットは近似です：ブーリアンはボクセルに切り替わりました。チューブが急なカーブで自身に折り重なる場合（または閉じていないパーツ）に起こります：チューブのポイントを離すか、その部分を細くしてください。"},
     {"(%d selected)",
      "(%d 個を選択中)"},
     {"Drag to draw: the stroke becomes the tube or curve, smoothed and simplified into points.",

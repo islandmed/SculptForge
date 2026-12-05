@@ -6088,6 +6088,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "用管切割"},
     {"Make this tube a cutter: the Part it lies on is shown with the tube carved out (Boolean Subtract), and the cut follows every edit of the tube's points, radii and shape. Unlike Result > Subtract the tube stays a tube, so you can keep reshaping the cut. Click again to stop cutting. Make Boolean Mesh keeps the result as a Part.",
      "将此管设为切割器：它所在的部件会显示挖去管后的效果（Boolean 减去），且切割会随管的点、半径和形状编辑实时更新。与“结果 > 减去”不同，管仍保持为管，因此你可以继续重塑切割形状。再次点击以停止切割。“生成 Boolean 网格”会将结果保留为部件。"},
+    {"The cut is approximate: the Boolean fell back to voxels. A tube that folds over itself at a tight bend (or a Part that isn't closed) does this: move the tube's points apart or make it thinner there.",
+     "切割为近似结果：Boolean 已改用体素。管在急弯处自身折叠（或部件未封闭）会造成这种情况：请把管的点拉开，或在该处把管变细。"},
     {"(%d selected)",
      "(已选 %d 个)"},
     {"Drag to draw: the stroke becomes the tube or curve, smoothed and simplified into points.",

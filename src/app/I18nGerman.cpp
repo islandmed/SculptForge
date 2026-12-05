@@ -7397,6 +7397,8 @@ constexpr Entry kGerman[] = {
      "Mit Röhre schneiden"},
     {"Make this tube a cutter: the Part it lies on is shown with the tube carved out (Boolean Subtract), and the cut follows every edit of the tube's points, radii and shape. Unlike Result > Subtract the tube stays a tube, so you can keep reshaping the cut. Click again to stop cutting. Make Boolean Mesh keeps the result as a Part.",
      "Macht diese Röhre zum Schneidwerkzeug: Das Teil, auf dem sie liegt, wird mit herausgeschnittener Röhre angezeigt (Boolean Subtrahieren), und der Schnitt folgt jeder Änderung an Punkten, Radien und Form der Röhre. Anders als bei Ergebnis > Subtrahieren bleibt die Röhre eine Röhre, sodass sich der Schnitt weiter umformen lässt. Erneut klicken, um das Schneiden zu beenden. Boolesches Netz erstellen behält das Ergebnis als Teil bei."},
+    {"The cut is approximate: the Boolean fell back to voxels. A tube that folds over itself at a tight bend (or a Part that isn't closed) does this: move the tube's points apart or make it thinner there.",
+     "Der Schnitt ist angenähert: Boolean ist auf Voxel ausgewichen. Das passiert bei einer Röhre, die sich in einer engen Biegung über sich selbst faltet (oder einem Teil, das nicht geschlossen ist): Punkte der Röhre auseinanderziehen oder sie dort dünner machen."},
     {"(%d selected)",
      "(%d ausgewählt)"},
     {"Drag to draw: the stroke becomes the tube or curve, smoothed and simplified into points.",

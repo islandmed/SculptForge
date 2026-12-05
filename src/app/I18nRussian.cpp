@@ -7233,6 +7233,8 @@ constexpr Entry kRussian[] = {
      "Вырезать трубкой"},
     {"Make this tube a cutter: the Part it lies on is shown with the tube carved out (Boolean Subtract), and the cut follows every edit of the tube's points, radii and shape. Unlike Result > Subtract the tube stays a tube, so you can keep reshaping the cut. Click again to stop cutting. Make Boolean Mesh keeps the result as a Part.",
      "Делает эту трубку резаком: на Части, на которой она лежит, отображается вырез по форме трубки (Boolean Subtract), и вырез обновляется при каждом изменении точек, радиусов и формы трубки. В отличие от «Результат > Subtract», трубка остаётся трубкой, поэтому форму выреза можно продолжать менять. Нажмите ещё раз, чтобы прекратить вырезание. «Создать сетку Boolean» сохраняет результат как Часть."},
+    {"The cut is approximate: the Boolean fell back to voxels. A tube that folds over itself at a tight bend (or a Part that isn't closed) does this: move the tube's points apart or make it thinner there.",
+     "Вырез приблизительный: Boolean перешёл на воксели. Так бывает, если трубка складывается сама на себя на крутом изгибе (или Часть не замкнута): раздвиньте точки трубки или сделайте её тоньше в этом месте."},
     {"(%d selected)",
      "(выбрано: %d)"},
     {"Drag to draw: the stroke becomes the tube or curve, smoothed and simplified into points.",

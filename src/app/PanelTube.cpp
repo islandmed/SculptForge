@@ -16,6 +16,7 @@
 //     tube; Snap to surface puts them on the other Parts. Bake makes the Part a plain mesh to sculpt.
 // Alt+drag still navigates; every stroke and point drag is one undo step. Symmetry X draws the mirror copy too.
 #include "app/App.h"
+#include "app/BooleanPreview.h"
 #include "app/Demo.h"
 #include "app/Palettes.h"
 #include "app/Theme.h"
@@ -430,6 +431,11 @@ void App::drawTubeContents() {
     ui::ActionButton(*this, "tube.fit", ImVec2(-1, 0));
     ui::ActionButton(*this, "tube.snap_points", ImVec2(full, 0));
     ui::ActionButton(*this, "tube.cut", ImVec2(full, 0));
+    if (!t.curve && doc_.activePartInfo().boolean == PartBoolean::Subtract && boolPreview_ && boolPreview_->shown.mesh && boolPreview_->shown.voxel) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(theme::danger, "%s", tr("The cut is approximate: the Boolean fell back to voxels. A tube that folds over itself at a tight bend (or a Part that isn't closed) does this: move the tube's points apart or make it thinner there."));
+        ImGui::PopTextWrapPos();
+    }
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("%s", tr("Shift+click dots to select several; Move, Scale and Rotate (W, E, R) work on them."));
     ImGui::PopTextWrapPos();
