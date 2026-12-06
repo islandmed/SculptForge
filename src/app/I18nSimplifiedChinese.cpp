@@ -477,7 +477,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "插入可摆姿态的成年男性模型，身高 7.75 头身，肩宽臀窄。"},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "插入可摆姿态的成年女性模型，身高 7.25 头身，臀宽腰细。"},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "插入可摆姿态的四足动物: 包含脊椎、颈部、头部、耳朵、三段关节的尾巴，以及延伸至脚掌的四条腿。"},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "插入带颈部的可摆姿态头部，带有可张开的下颌，以及可定位的眼睛、鼻子、眉骨、脸颊与耳朵。"},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "插入一个带颈部、可摆姿势的头部：头骨、眉骨、可张开的下颌、下巴、鼻子和耳朵。"},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "插入可摆姿态的栖息鸟类，带有收拢的翅膀、尾巴以及前三后一的脚趾。"},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "插入可摆姿态的右手: 包含手腕、手掌，以及每根手指和拇指各三个关节 (姿态: 张开、握拳、指向)。"},
     {"Joint", "关节"},

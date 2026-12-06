@@ -477,7 +477,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "插入可擺姿勢的成年男性模型，身高 7.75 頭身，肩寬臀窄。"},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "插入可擺姿勢的成年女性模型，身高 7.25 頭身，臀寬腰細。"},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "插入可擺姿勢的四足動物: 包含脊椎、頸部、頭部、耳朵、三段關節的尾巴，以及延伸至腳掌的四肢。"},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "插入帶頸部的可擺姿勢頭部，具備可張開的下顎，以及可調整位置的眼睛、鼻子、眉骨、臉頰與耳朵。"},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "插入一個帶頸部、可擺姿勢的頭部：頭骨、眉骨、可張開的下顎、下巴、鼻子和耳朵。"},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "插入可擺姿勢的棲息鳥類，具備收攏的翅膀、尾巴，以及前三後一的腳趾。"},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "插入可擺姿勢的右手: 包含手腕、手掌，以及每根手指與拇指各三個關節 (姿勢: 張開、握拳、指向)。"},
     {"Joint", "關節"},

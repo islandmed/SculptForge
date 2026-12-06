@@ -564,7 +564,7 @@ constexpr Entry kFrench[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Insère un homme adulte articulé de 7.75 têtes de haut, aux épaules larges et aux hanches étroites."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "Insère une femme adulte articulée de 7.25 têtes de haut, aux hanches plus larges et à la taille plus fine."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "Insère un animal quadrupède articulé: colonne vertébrale, cou, tête, oreilles, queue à trois articulations et quatre membres jusqu'aux pattes."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "Insère une tête articulée sur son cou, avec une mâchoire qui s'ouvre ainsi que des yeux, un nez, des sourcils, des joues et des oreilles à placer."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "Insérer une tête articulée sur son cou : crâne, arcade sourcilière, une mâchoire qui s'ouvre, menton, nez et oreilles."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "Insère un oiseau perché articulé avec des ailes repliées, une queue et trois doigts vers l'avant et un vers l'arrière."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "Insère une main droite articulée: un poignet, une paume et trois articulations par doigt et pour le pouce (poses: Ouverte, Poing, Pointer)."},
     {"Joint", "Articulation"},

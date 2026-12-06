@@ -468,7 +468,7 @@ constexpr Entry kPortuguese[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Insere um homem adulto articulado com 7.75 cabeças de altura, ombros largos e quadris estreitos."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "Insere uma mulher adulta articulada com 7.25 cabeças de altura, quadris mais largos e cintura mais fina."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "Insere um animal quadrúpede articulado: coluna, pescoço, cabeça, orelhas, cauda de três juntas e quatro pernas até as patas."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "Insere uma cabeça articulada sobre o pescoço, com mandíbula que abre e olhos, nariz, sobrancelhas, bochechas e orelhas para posicionar."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "Insira uma cabeça articulada sobre o pescoço: crânio, arco superciliar, uma mandíbula que abre, queixo, nariz e orelhas."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "Insere um pássaro empoleirado articulado com asas recolhidas, cauda e três dedos para frente e um para trás."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "Insere uma mão direita articulada: pulso, palma e três juntas por dedo e no polegar (poses: Aberta, Punho, Apontar)."},
     {"Joint", "Junta"},

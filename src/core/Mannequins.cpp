@@ -140,19 +140,18 @@ std::vector<ForgeSphere> handRig() {
     return r.s;
 }
 
-// A head on its neck, about one unit chin to crown, facing +z.
+// A head on its neck, about one unit chin to crown, facing +z: a few large, smooth masses (skull, brow, jaw, chin) so
+// the skin reads as planes, and the neck centred under the skull.
 std::vector<ForgeSphere> headRig() {
     RigBuilder r;
-    r.add("neck_base", "", vec3(0, -0.62f, -0.1f), 0.22f);
-    r.add("neck", "neck_base", vec3(0, -0.3f, -0.08f), 0.19f);
-    r.add("cranium", "neck", vec3(0, 0.12f, -0.04f), 0.44f);
-    r.add("jaw", "cranium", vec3(0, -0.2f, 0.16f), 0.25f);
-    r.add("chin", "jaw", vec3(0, -0.34f, 0.28f), 0.13f);
-    r.add("nose", "cranium", vec3(0, -0.02f, 0.4f), 0.075f);
-    r.add("brow", "cranium", vec3(0, 0.14f, 0.3f), 0.16f);
-    r.add("left_eye", "cranium", vec3(0.15f, 0.05f, 0.32f), 0.085f);
-    r.add("left_cheek", "cranium", vec3(0.2f, -0.08f, 0.22f), 0.15f);
-    r.add("left_ear", "cranium", vec3(0.42f, 0.0f, -0.05f), 0.1f);
+    r.add("neck_base", "", vec3(0, -0.66f, -0.08f), 0.18f);
+    r.add("neck", "neck_base", vec3(0, -0.38f, -0.08f), 0.17f);
+    r.add("cranium", "neck", vec3(0, 0.13f, -0.06f), 0.41f);
+    r.add("brow", "cranium", vec3(0, 0.06f, 0.17f), 0.31f);
+    r.add("jaw", "cranium", vec3(0, -0.17f, 0.07f), 0.3f);
+    r.add("chin", "jaw", vec3(0, -0.33f, 0.2f), 0.16f);
+    r.add("nose", "brow", vec3(0, -0.06f, 0.38f), 0.07f);
+    r.add("left_ear", "cranium", vec3(0.4f, -0.02f, -0.05f), 0.09f);
     return r.s;
 }
 
@@ -162,13 +161,13 @@ std::vector<ForgeSphere> quadrupedRig() {
     r.add("pelvis", "", vec3(0, 0.62f, -0.45f), 0.17f);
     r.add("spine", "pelvis", vec3(0, 0.66f, -0.05f), 0.17f);
     r.add("chest", "spine", vec3(0, 0.64f, 0.35f), 0.21f);
-    r.add("neck", "chest", vec3(0, 0.86f, 0.55f), 0.12f);
-    r.add("head", "neck", vec3(0, 1.02f, 0.66f), 0.13f);
-    r.add("muzzle", "head", vec3(0, 0.97f, 0.84f), 0.07f);
-    r.add("left_ear", "head", vec3(0.07f, 1.14f, 0.62f), 0.05f);
-    r.add("tail_1", "pelvis", vec3(0, 0.67f, -0.63f), 0.07f);
-    r.add("tail_2", "tail_1", vec3(0, 0.63f, -0.81f), 0.05f);
-    r.add("tail_3", "tail_2", vec3(0, 0.56f, -0.98f), 0.035f);
+    r.add("neck", "chest", vec3(0, 0.8f, 0.56f), 0.12f);
+    r.add("head", "neck", vec3(0, 0.9f, 0.7f), 0.15f);
+    r.add("muzzle", "head", vec3(0, 0.84f, 0.9f), 0.08f);
+    r.add("left_ear", "head", vec3(0.1f, 1.1f, 0.66f), 0.055f);
+    r.add("tail_1", "pelvis", vec3(0, 0.7f, -0.68f), 0.06f);
+    r.add("tail_2", "tail_1", vec3(0, 0.68f, -0.9f), 0.045f);
+    r.add("tail_3", "tail_2", vec3(0, 0.6f, -1.08f), 0.035f);
     r.add("left_shoulder", "chest", vec3(0.13f, 0.58f, 0.38f), 0.1f);
     r.add("left_elbow", "left_shoulder", vec3(0.13f, 0.36f, 0.31f), 0.07f);
     r.add("left_wrist", "left_elbow", vec3(0.12f, 0.12f, 0.34f), 0.05f);
@@ -290,7 +289,7 @@ const std::vector<MannequinFigure>& mannequinFigures() {
         {"body-male", "Adult Body (Male)", "body", "A standing adult man, 7.75 heads tall, broad shoulders and narrow hips."},
         {"body-female", "Adult Body (Female)", "body", "A standing adult woman, 7.25 heads tall, wider hips and a narrower waist."},
         {"hand", "Hand", "hand", "A right hand, palm forward: a wrist, a palm and three joints per finger and thumb."},
-        {"head", "Head", "head", "A head on its neck with a jaw that opens, eyes, nose, brow, cheeks and ears to place."},
+        {"head", "Head", "head", "A head on its neck: skull, brow, a jaw that opens, chin, nose and ears to place."},
         {"quadruped", "Four-legged Animal", "quadruped",
          "A medium four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws."},
         {"bird", "Bird", "bird", "A perching bird with folded wings, a tail, and legs with three toes forward and one back."},

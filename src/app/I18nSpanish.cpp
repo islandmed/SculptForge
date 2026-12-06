@@ -530,7 +530,7 @@ constexpr Entry kSpanish[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Inserta un hombre adulto articulado de 7.75 cabezas de altura, con hombros anchos y caderas estrechas."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "Inserta una mujer adulta articulada de 7.25 cabezas de altura, con caderas más anchas y cintura más estrecha."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "Inserta un animal cuadrúpedo articulado: columna, cuello, cabeza, orejas, una cola de tres articulaciones y cuatro extremidades hasta las patas."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "Inserta una cabeza articulada sobre su cuello, con mandíbula que se abre y ojos, nariz, cejas, mejillas y orejas para colocar."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "Inserta una cabeza articulada sobre su cuello: cráneo, arco superciliar, una mandíbula que se abre, mentón, nariz y orejas."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "Inserta un ave posada articulada con alas plegadas, cola y tres dedos hacia delante y uno hacia atrás."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "Inserta una mano derecha articulada: muñeca, palma y tres articulaciones por dedo y pulgar (poses: Abierta, Puño, Señalar)."},
     {"Joint", "Articulación"},

@@ -559,7 +559,7 @@ constexpr Entry kRussian[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Вставить подвижную фигуру взрослого мужчины высотой 7.75 голов с широкими плечами и узкими бедрами."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "Вставить подвижную фигуру взрослой женщины высотой 7.25 голов с более широкими бедрами и узкой талией."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "Вставить подвижное четвероногое животное: позвоночник, шея, голова, уши, хвост из трех суставов и четыре ноги до самых лап."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "Вставить подвижную голову на шее с открывающейся челюстью, а также глазами, носом, бровями, щеками и ушами для расстановки."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "Вставить подвижную голову на шее: череп, надбровье, открывающаяся челюсть, подбородок, нос и уши."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "Вставить подвижную сидящую птицу со сложенными крыльями, хвостом и лапами с тремя пальцами вперед и одним назад."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "Вставить подвижную правую руку: запястье, ладонь и по три сустава на каждом пальце и большом пальце (позы: Открытая, Кулак, Указать)."},
     {"Joint", "Сустав"},

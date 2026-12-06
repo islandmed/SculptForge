@@ -853,7 +853,7 @@ constexpr Entry kJapanese[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "広い肩幅と狭い腰を持つ、7.75頭身のポーズ可能な成人男性を挿入します。"},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "広めの腰と細いウエストを持つ、7.25頭身のポーズ可能な成人女性を挿入します。"},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "ポーズ可能な四足動物を挿入します: 背骨、首、頭、耳、3関節の尾、足先までの4本の脚を備えています。"},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "首付きのポーズ可能な頭部を挿入します。開閉できる顎に加え、目、鼻、眉、頬、耳を配置できます。"},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "首付きのポーズ可能な頭部を挿入します：頭蓋骨、眉弓、開閉する顎、顎先、鼻、耳。"},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "畳んだ翼、尾、前3本・後ろ1本の足指を持つ、ポーズ可能な止まり木の鳥を挿入します。"},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "ポーズ可能な右手を挿入します: 手首、手のひら、親指と各指に3つのジョイントを備えています (ポーズ: 開く、握り拳、指差し)。"},
     {"Joint", "ジョイント"},

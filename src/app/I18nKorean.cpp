@@ -535,7 +535,7 @@ constexpr Entry kKorean[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "넓은 어깨와 좁은 골반을 가진 7.75등신 포즈 가능 성인 남성 피규어를 삽입합니다."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "넓은 골반과 가는 허리를 가진 7.25등신 포즈 가능 성인 여성 피규어를 삽입합니다."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "포즈 가능 사족보행 동물을 삽입합니다: 척추, 목, 머리, 귀, 3관절 꼬리, 발끝까지 이어지는 네 다리로 구성됩니다."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "목 위의 포즈 가능 머리를 삽입합니다. 열리는 턱과 배치할 수 있는 눈, 코, 눈썹, 볼, 귀가 포함됩니다."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "목 위의 포즈 가능한 머리 삽입: 두개골, 눈썹뼈, 열리는 턱, 턱끝, 코와 귀."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "접힌 날개, 꼬리, 앞쪽 발가락 세 개와 뒤쪽 발가락 하나를 가진 포즈 가능 앉은 새를 삽입합니다."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "포즈 가능 오른손을 삽입합니다: 손목, 손바닥, 엄지와 각 손가락마다 세 개의 관절이 있습니다 (포즈: 펼치기, 주먹, 가리키기)."},
     {"Joint", "관절"},

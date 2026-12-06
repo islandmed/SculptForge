@@ -468,7 +468,7 @@ constexpr Entry kItalian[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Inserisce un uomo adulto snodabile alto 7.75 teste, con spalle larghe e fianchi stretti."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "Inserisce una donna adulta snodabile alta 7.25 teste, con fianchi più larghi e vita più stretta."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "Inserisce un animale quadrupede snodabile: colonna vertebrale, collo, testa, orecchie, coda a tre giunti e quattro arti fino alle zampe."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "Inserisce una testa snodabile sul collo, con mascella apribile e occhi, naso, sopracciglia, guance e orecchie posizionabili."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "Inserisci una testa articolata sul collo: cranio, arcata sopracciliare, una mandibola che si apre, mento, naso e orecchie."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "Inserisce un uccello posato snodabile con ali ripiegate, coda e tre dita in avanti e uno indietro."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "Inserisce una mano destra snodabile: polso, palmo e tre giunti per ogni dito e per il pollice (pose: Aperta, Pugno, Indica)."},
     {"Joint", "Giunto"},

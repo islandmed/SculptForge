@@ -66,7 +66,7 @@ TEST(mannequins_every_figure_is_a_named_symmetric_armature) {
     for (const MannequinFigure& f : mannequinFigures()) {
         const std::vector<ForgeSphere> s = mannequinRig(f, 2.0f);
         CHECK(forgespheresValidate(s).empty());
-        CHECK(s.size() >= 12);
+        CHECK(s.size() >= 9);
         std::set<std::string> names;
         for (const ForgeSphere& z : s) {
             CHECK(!z.name.empty());

@@ -67,7 +67,7 @@ void App::registerMannequinUiActions() {
     add("mannequin.hand", "Mannequin: Hand", "hand",
         "Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).");
     add("mannequin.head", "Mannequin: Head", "head",
-        "Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.");
+        "Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.");
     add("mannequin.quadruped", "Mannequin: Four-legged Animal", "quadruped",
         "Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.");
     add("mannequin.bird", "Mannequin: Bird", "bird",

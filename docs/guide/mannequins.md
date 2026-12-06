@@ -26,7 +26,7 @@ sculpting.
 | **Adult Body (Male)** | 7.75 heads tall, broad shoulders, narrow hips |
 | **Adult Body (Female)** | 7.25 heads tall, wider hips, a narrower waist |
 | **Hand** | A right hand, palm forward: wrist, palm, three joints per finger and thumb |
-| **Head** | A head on its neck: a jaw that opens, eyes, nose, brow, cheeks, ears |
+| **Head** | A head on its neck: skull, brow, a jaw that opens, chin, nose, ears |
 | **Four-legged Animal** | Spine, neck, head, ears, a three-joint tail, four legs down to the paws |
 | **Bird** | A perching bird: folded wings, a tail, three toes forward and one back |
 

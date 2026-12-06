@@ -563,7 +563,7 @@ constexpr Entry kGerman[] = {
     {"Insert a posable adult man, 7.75 heads tall, with broad shoulders and narrow hips.", "Fügt einen posierbaren erwachsenen Mann mit 7.75 Kopfhöhen, breiten Schultern und schmalen Hüften ein."},
     {"Insert a posable adult woman, 7.25 heads tall, with wider hips and a narrower waist.", "Fügt eine posierbare erwachsene Frau mit 7.25 Kopfhöhen, breiteren Hüften und schmalerer Taille ein."},
     {"Insert a posable four-legged animal: spine, neck, head, ears, a three-joint tail and four legs down to the paws.", "Fügt ein posierbares vierbeiniges Tier ein: Wirbelsäule, Hals, Kopf, Ohren, ein dreigliedriger Schwanz und vier Beine bis zu den Pfoten."},
-    {"Insert a posable head on its neck, with a jaw that opens and eyes, nose, brow, cheeks and ears to place.", "Fügt einen posierbaren Kopf auf dem Hals ein, mit beweglichem Kiefer sowie platzierbaren Augen, Nase, Brauen, Wangen und Ohren."},
+    {"Insert a posable head on its neck: skull, brow, a jaw that opens, chin, nose and ears.", "Einen posierbaren Kopf auf seinem Hals einfügen: Schädel, Brauenbogen, ein sich öffnender Kiefer, Kinn, Nase und Ohren."},
     {"Insert a posable perching bird with folded wings, a tail and three toes forward and one back.", "Fügt einen posierbaren Sitzvogel mit angelegten Flügeln, Schwanz sowie drei Zehen nach vorn und einer nach hinten ein."},
     {"Insert a posable right hand: a wrist, a palm and three joints per finger and thumb (poses: Open, Fist, Point).", "Fügt eine posierbare rechte Hand ein: Handgelenk, Handfläche und je drei Gelenke pro Finger und Daumen (Posen: Offen, Faust, Zeigen)."},
     {"Joint", "Gelenk"},
