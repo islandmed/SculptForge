@@ -148,9 +148,25 @@ const MfApi& mf() {
 }
 
 // SF_VIDEO_TRACE=1 (the tests set it): the stages of a read on stderr, to see where a decoder fault happened.
+LONG WINAPI traceFilter(EXCEPTION_POINTERS* info) { // names the module a fault happened in (trace mode only)
+    const void* at = info->ExceptionRecord->ExceptionAddress;
+    HMODULE module = nullptr;
+    char name[MAX_PATH] = "?";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<LPCSTR>(at), &module))
+        GetModuleFileNameA(module, name, MAX_PATH);
+    std::fprintf(stderr, "[mf] FAULT code 0x%08lX at %p in %s + 0x%llX\n",
+                 static_cast<unsigned long>(info->ExceptionRecord->ExceptionCode), at, name,
+                 static_cast<unsigned long long>(reinterpret_cast<const char*>(at) - reinterpret_cast<const char*>(module)));
+    std::fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 void trace(const char* stage, long long value = 0) {
     const char* e = std::getenv("SF_VIDEO_TRACE");
     if (!e || *e != '1') return;
+    static const bool filtered = (SetUnhandledExceptionFilter(traceFilter), true);
+    (void)filtered;
     std::fprintf(stderr, "[mf] %s %lld\n", stage, value);
     std::fflush(stderr);
 }
@@ -255,15 +271,18 @@ bool copyRowsGuarded(const BYTE* top, LONG pitch, int x0, int y0, int w, int h, 
 // The BGRX pixels of one decoded sample as an opaque RGBA image (the displayed area only).
 bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::string& error) {
     ComPtr<IMFMediaBuffer> buffer;
+    trace("contiguous");
     if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || !buffer) {
         error = "Windows could not get a decoded frame";
         return false;
     }
+    trace("length");
     DWORD have = 0; // the bytes the decoder says the frame holds: never read past them
     if (FAILED(buffer->GetCurrentLength(&have))) {
         error = "Windows returned a frame of the wrong size";
         return false;
     }
+    trace("lock");
     const BYTE* top = nullptr; // the first (top) row
     LONG pitch = 0;
     ComPtr<IMF2DBuffer> flat;
@@ -291,6 +310,7 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
     // The last byte a row-by-row read touches must lie inside what the decoder gave us.
     const size_t rowBytes = size_t(pitch < 0 ? -pitch : pitch);
     const size_t lastByte = rowBytes * size_t(f.cropY + f.cropH - 1) + size_t(f.cropX + f.cropW) * 4;
+    trace("copy", (long long)lastByte);
     bool ok = true;
     if (rowBytes < size_t(f.width) * 4 || lastByte > size_t(have)) {
         error = "Windows returned a frame of the wrong size";
@@ -305,8 +325,10 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
             ok = false;
         }
     }
+    trace("unlock");
     if (locked2D) flat->Unlock2D();
     if (locked1D) buffer->Unlock();
+    trace("unlocked");
     return ok;
 }
 

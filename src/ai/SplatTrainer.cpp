@@ -320,6 +320,7 @@ void SplatTrainJob::fail(const std::string& error) {
 }
 
 bool SplatTrainJob::start(const TrainRequest& request, std::string& error) {
+    error.clear(); // (a caller reusing one string: an old message must not read as this start's refusal)
     if (running_) {
         error = "A splat is already training (cancel it first)";
         return false;
