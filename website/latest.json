@@ -1,18 +1,19 @@
 {
-  "version": "0.15.6",
+  "version": "0.15.7",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Soft blends on Booleans",
-    "Booleans that keep up with many cutters",
-    "One window, no second Restore Autosave",
-    "Fill Holes finds the holes in torn shells",
-    "Clean Booleans on touching shapes"
+    "Posable mannequins to start a figure from",
+    "Any brush along an editable curve",
+    "Ready-made cutters for Booleans",
+    "Bridge two curves into a live strip",
+    "Right-click any slider: Reset to default"
   ],
   "support": {
     "founding": {
       "taken": 22,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 2
   }
 }
