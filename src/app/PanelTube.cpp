@@ -16,6 +16,7 @@
 //     tube; Snap to surface puts them on the other Parts. Bake makes the Part a plain mesh to sculpt.
 // Alt+drag still navigates; every stroke and point drag is one undo step. Symmetry X draws the mirror copy too.
 #include "app/App.h"
+#include "app/BooleanPreview.h"
 #include "app/Demo.h"
 #include "app/Palettes.h"
 #include "app/Theme.h"
@@ -121,6 +122,17 @@ void App::registerTubeUiActions() {
         "Put the selected points (or all of them) on the nearest surface of the other visible Parts: a curve lies on "
         "it, a tube half sunk in. One undo step. With Snap to surfaces on, a curve's dot dragged over a Part lands on it too.",
         "tube_snap_points");
+    add("tube.cut", "Cut with tube",
+        [this] {
+            if (tubeActive() && doc_.activePartInfo().boolean == PartBoolean::Subtract) runCommand("part_boolean", {{"mode", std::string("none")}});
+            else runCommand("tube_cut");
+        },
+        [this] { return tubeActive() && !doc_.mesh.tube.curve; },
+        [this] { return tubeActive() && doc_.activePartInfo().boolean == PartBoolean::Subtract; },
+        "Make this tube a cutter: the Part it lies on is shown with the tube carved out (Boolean Subtract), and the cut follows "
+        "every edit of the tube's points, radii and shape. Unlike Result > Subtract the tube stays a tube, so you can keep "
+        "reshaping the cut. Click again to stop cutting. Make Boolean Mesh keeps the result as a Part.",
+        "tube_cut");
     const auto depth = [this](TubeDepth d) {
         return [this, d] {
             tubeDepth_ = d;
@@ -423,6 +435,12 @@ void App::drawTubeContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "tube.fit", ImVec2(-1, 0));
     ui::ActionButton(*this, "tube.snap_points", ImVec2(full, 0));
+    ui::ActionButton(*this, "tube.cut", ImVec2(full, 0));
+    if (!t.curve && doc_.activePartInfo().boolean == PartBoolean::Subtract && boolPreview_ && boolPreview_->shown.mesh && boolPreview_->shown.voxel) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(theme::danger, "%s", tr("The cut is approximate: the Boolean fell back to voxels. A tube that folds over itself at a tight bend (or a Part that isn't closed) does this: move the tube's points apart or make it thinner there."));
+        ImGui::PopTextWrapPos();
+    }
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("%s", tr("Shift+click dots to select several; Move, Scale and Rotate (W, E, R) work on them."));
     ImGui::PopTextWrapPos();

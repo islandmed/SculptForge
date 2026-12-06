@@ -323,6 +323,9 @@ normal, so the cut shows at once. If no Part had a Boolean yet, the Part you cli
   The file is a plain `.obj`: copy it to share it.
 - Scripts: `cutter_list`, `cutter_preset preset=bore x= y= z= nx= ny= nz= size= depth=`, and `cutter_save`.
 
+A [tube](tube.md#cut-with-tube-a-cutter-you-can-keep-editing) can be the cutter: click **Cut with tube** in the Tube tool and the
+view carves the Part it lies on with the tube, following every edit of the tube's points and radii.
+
 The **...** button beside **Make Boolean Mesh** holds its options:
 
 | Option | What it does |

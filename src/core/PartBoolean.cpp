@@ -8,11 +8,14 @@
 #include "core/Arrangement.h"
 #include "core/Commands.h"
 #include "core/Parts.h"
+#include "core/Tube.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <map>
 
 namespace sf {
 
@@ -253,11 +256,92 @@ std::vector<int> booleanPartIndices(const Document& doc) {
     return out;
 }
 
-std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
-    std::vector<BooleanOperand> out;
-    for (int i : booleanPartIndices(doc)) out.push_back(operandOf(doc, i, doc.parts[size_t(i)].boolean, light));
+namespace {
+
+// The triangles of `m` that `keep` says yes to, with their vertices (and the rest of the per-vertex data) compacted.
+template <class F> Mesh subMesh(const Mesh& m, F&& keep) {
+    Mesh out;
+    std::vector<uint32_t> map(m.positions.size(), UINT32_MAX);
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        if (!keep(t)) continue;
+        glm::uvec3 tri = m.triangles[t];
+        for (int k = 0; k < 3; ++k) {
+            uint32_t& to = map[tri[k]];
+            if (to == UINT32_MAX) {
+                to = uint32_t(out.positions.size());
+                out.positions.push_back(m.positions[tri[k]]);
+                if (m.hasColors()) out.colors.push_back(m.colors[tri[k]]);
+            }
+            tri[k] = to;
+        }
+        out.triangles.push_back(tri);
+        if (m.hasFaceGroups()) out.facegroups.push_back(m.facegroupAt(uint32_t(t)));
+        if (m.hasUvs())
+            for (int k = 0; k < 3; ++k) out.uvs.push_back(m.uvs[t * 3 + size_t(k)]);
+    }
     return out;
 }
+
+} // namespace
+
+std::vector<BooleanOperand> booleanOperands(const Document& doc, bool light) {
+    std::vector<BooleanOperand> out;
+    for (int i : booleanPartIndices(doc)) {
+        // A tube drawn with Symmetry X is one Part of two sweeps (face groups 1-3, the mirror copy's 4-6) that cross where the stroke
+        // meets x = 0, and one mesh that runs through itself can't be cut with: each copy takes part on its own (cutters that
+        // meet are joined first, exactly).
+        const Mesh& own = doc.partMesh(i);
+        const bool mirrored = own.tube.mirrorX && !own.tube.curve && own.hasFaceGroups();
+        BooleanOperand o = operandOf(doc, i, doc.parts[size_t(i)].boolean, light && !mirrored);
+        if (!own.tube.empty() && !own.tube.curve) {
+            float rmin = 1e30f;
+            for (const TubePoint& p : own.tube.points) rmin = std::min(rmin, p.radius);
+            const glm::mat3 lin(doc.parts[size_t(i)].transform);
+            // (a Sleeve's wall is the thinnest thing in it: Tube.cpp, `wall`)
+            const float wall = own.tube.profile == TubeShape::Profile::Sleeve ? std::clamp(0.5f * own.tube.spread, 0.03f, 0.9f) : 1.0f;
+            o.tubeFeature = rmin * wall * std::cbrt(std::max(std::abs(glm::determinant(lin)), 1e-12f));
+        }
+        uint32_t top = 0;
+        if (mirrored)
+            for (uint32_t t = 0; t < o.mesh.triangleCount(); ++t) top = std::max(top, o.mesh.facegroupAt(t));
+        if (top > kTubeEndCapGroup) {
+            BooleanOperand mirror = o;
+            const std::vector<uint32_t> groups = o.mesh.facegroups;
+            auto first = [&](size_t t) { return groups[t] <= kTubeEndCapGroup; };
+            o.mesh = subMesh(mirror.mesh, first);
+            mirror.mesh = subMesh(mirror.mesh, [&](size_t t) { return !first(t); });
+            if (light)
+                for (BooleanOperand* h : {&o, &mirror}) h->mesh.facegroups.clear(), h->mesh.colors.clear(), h->mesh.uvs.clear();
+            out.push_back(std::move(o));
+            out.push_back(std::move(mirror));
+        } else {
+            out.push_back(std::move(o));
+        }
+    }
+    return out;
+}
+
+namespace {
+
+// A tube's sweep runs through itself where its path bends more sharply than its radius allows (a point dragged close to its
+// neighbours, a fold that welds into edges of three faces): the exact Boolean can't tell its inside, and the voxel path would remesh the whole base. The tube alone is made
+// a clean solid instead (voxels about a quarter of its thinnest radius), and the cut stays exact on the base.
+bool solidifyTube(Mesh& m, float feature, float scale) {
+    const AABB box = m.bounds();
+    const glm::vec3 e = box.extent();
+    const float longest = std::max({e.x, e.y, e.z});
+    if (!(feature > 0.0f) || !(longest > 0.0f)) return false;
+    const int res = std::clamp(int(std::ceil(longest / (0.25f * feature))), 48, 256);
+    Mesh solid;
+    std::string why;
+    if (!booleanVoxel(m, m, BooleanOp::Intersect, std::clamp(int(float(res) * scale), 40, 320), solid, why)) return false;
+    if (!arrange::closedMesh(solid)) return false; // (a marching-cubes surface can come out with an edge of four faces at one resolution and not at the next)
+    solid.facegroups.assign(solid.triangleCount(), m.facegroupAt(0));
+    m = std::move(solid);
+    return true;
+}
+
+} // namespace
 
 bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOptions& options, Mesh& out,
                      std::string& error, BooleanInfo* info) {
@@ -318,6 +402,67 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
             }
             current = std::move(result);
             continue;
+        }
+        bool hasTube = false;
+        for (size_t k : step.members) hasTube = hasTube || operands[k].tubeFeature > 0.0f;
+        if (hasTube && options.voxelFallback) { // (exact first: a tube that runs through itself is made solid and tried again)
+            BooleanSceneOptions exactOnly = o;
+            exactOnly.voxelFallback = false;
+            if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, exactOnly, &last) && !last.cancelled &&
+                why.find("leave") == std::string::npos) {
+                // Each resolution makes its own surface, and one that is clean for the exact Boolean is taken (the first that is).
+                bool done = false;
+                // (A resolution whose surface isn't closed costs a voxel run of the tube alone; only a closed one is tried on the base, at most
+                // three of those, and none is started after a second and a half: a tube that never comes out clean costs that, then the usual
+                // path runs. Only the step's own operands are copied: the base is not.)
+                const auto started = std::chrono::steady_clock::now();
+                int exactTries = 0;
+                for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f, 1.07f, 0.94f, 1.27f, 0.81f, 1.55f, 0.68f, 0.6f, 1.8f}) {
+                    if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(1500) || exactTries >= 3) break;
+                    std::vector<BooleanOperand> trial(operands.size());
+                    for (size_t k : step.members) trial[k] = operands[k];
+                    CutterStep trialStep = step;
+                    trialStep.members.clear();
+                    for (size_t k : step.members) {
+                        if (step.members.size() == 1) trial[k].mesh = cutter; // (stepCutter moved it out)
+                        size_t first = k; // the Symmetry X halves of one tube are one solid (their union is not what the exact Boolean can take)
+                        for (size_t j : trialStep.members)
+                            if (trial[k].tubeFeature > 0.0f && trial[j].tubeFeature > 0.0f && operands[j].partId == operands[k].partId) first = j;
+                        if (first == k) {
+                            trialStep.members.push_back(k);
+                            continue;
+                        }
+                        Mesh& to = trial[first].mesh;
+                        const uint32_t offset = uint32_t(to.positions.size());
+                        to.positions.insert(to.positions.end(), trial[k].mesh.positions.begin(), trial[k].mesh.positions.end());
+                        for (const glm::uvec3& t : trial[k].mesh.triangles) to.triangles.push_back(t + glm::uvec3(offset));
+                    }
+                    bool all = true;
+                    for (size_t k : trialStep.members)
+                        if (trial[k].tubeFeature > 0.0f) all = all && solidifyTube(trial[k].mesh, trial[k].tubeFeature, scale);
+                    if (!all) continue;
+                    Mesh solidCutter;
+                    std::vector<uint8_t> noCuts;
+                    std::string trialWhy;
+                    if (!stepCutter(trial, trialStep, options, solidCutter, noCuts, trialWhy)) continue;
+                    BooleanInfo tryInfo;
+                    ++exactTries;
+                    if (!booleanMeshes(current, solidCutter, opFor(step.mode), result, trialWhy, exactOnly, &tryInfo)) {
+                        if (tryInfo.cancelled) break;
+                        continue;
+                    }
+                    last = tryInfo;
+                    done = true;
+                    break;
+                }
+                if (done) {
+                    current = std::move(result);
+                    continue;
+                }
+            } else if (!last.cancelled && !result.triangles.empty()) {
+                current = std::move(result);
+                continue;
+            }
         }
         if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, o, &last)) {
             error = last.cancelled ? why : why + " (at " + at + ")";
