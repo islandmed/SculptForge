@@ -50,7 +50,7 @@ std::string clock(double seconds) {
 std::string megabytes(long long bytes) { return std::to_string((bytes + 500'000) / 1'000'000) + " MB"; }
 
 // Native dialog results (any thread).
-enum class Pick { None, Video, Folder, Brush, Colmap };
+enum class Pick { None, Video, Folder, Brush, Colmap, Ffmpeg };
 std::mutex g_pickMutex;
 std::vector<std::pair<Pick, std::string>> g_picked;
 void SDLCALL onPicked(void* userdata, const char* const* files, int) {
@@ -133,10 +133,10 @@ static CommandResult startSplatTraining(SplatTrainUi& s, const std::string& sour
     std::string err;
     if (!s.job.start(r, err)) {
         const ai::TrainStatus st = s.job.status();
-        if (st.missingTrainer || (st.missingPoses && ai::colmapDownload())) {
+        if (st.missingTrainer || st.missingFfmpeg || (st.missingPoses && ai::colmapDownload())) {
             s.prompt = true;
             s.promptOpened = false;
-            s.promptFor = st.missingTrainer ? Pick::Brush : Pick::Colmap;
+            s.promptFor = st.missingTrainer ? Pick::Brush : st.missingFfmpeg ? Pick::Ffmpeg : Pick::Colmap;
             s.pendingSource = source;
             s.pendingOut = out;
             s.promptError.clear();
@@ -248,6 +248,7 @@ void App::pollSplatTrain() {
     }
     for (auto& [kind, path] : picked) {
         if (kind == Pick::Video || kind == Pick::Folder) {
+            s.prompt = false; // a new capture (or "Use photos instead"): the old prompt is moot
             runCommand("splat_train", {{"source", path}, {"preset", s.preset}});
         } else {
             (kind == Pick::Brush ? s.settings.brushPath : s.settings.colmapPath) = path;
@@ -379,13 +380,48 @@ void App::drawSplatTrainOverlay() {
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                    ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     // The tool prompt: what is downloaded, from where, how big. Nothing happens without a click.
-    if (s.prompt) {
+    if (s.prompt && s.promptFor == Pick::Ffmpeg) {
+        // ffmpeg is not downloaded: the exact command for this computer, a way around it, and a re-check.
+        const std::string command = ai::ffmpegInstallCommand();
+        ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.4f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(ImVec2(440 * scale, 0), ImGuiCond_Always);
+        if (ImGui::Begin("##splat_tool_prompt", nullptr, flags & ~ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::SeparatorText(tr("Videos need ffmpeg"));
+            ImGui::Spacing();
+            ImGui::TextWrapped("%s", tr("ffmpeg is a free program that reads the frames out of a video. It is not installed on "
+                                        "this computer. Run this command in a terminal, then press Check again (no restart "
+                                        "needed):"));
+            ImGui::Spacing();
+            ImGui::TextWrapped("%s", command.c_str()); // the text people copy: normal colour
+            if (!s.promptError.empty()) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", s.promptError.c_str());
+            ImGui::Spacing();
+            if (ImGui::Button(tr("Copy command"))) ImGui::SetClipboardText(command.c_str());
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Check again"))) {
+                s.findTools();
+                if (s.ffmpeg.empty()) {
+                    s.promptError = tr("ffmpeg is still not found.");
+                } else {
+                    s.prompt = false;
+                    s.promptError.clear();
+                    runCommand("splat_train", {{"source", s.pendingSource}, {"out", s.pendingOut}});
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Use a folder of photos instead")))
+                sf::dialogs::openFolder(onPicked, pickTag(Pick::Folder), window_, nullptr, false);
+            if (ImGui::Button(tr("Guide"))) sf::dialogs::openUrl("https://sculptforge.app/guide/scan-to-splat.html");
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Not now"))) s.prompt = false;
+        }
+        ImGui::End();
+    } else if (s.prompt) {
         const ai::ToolDownload* d = s.promptFor == Pick::Brush ? ai::brushDownload() : ai::colmapDownload();
         const char* tool = s.promptFor == Pick::Brush ? "Brush" : "COLMAP";
         ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.4f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(440 * scale, 0), ImGuiCond_Always);
         if (ImGui::Begin("##splat_tool_prompt", nullptr, flags & ~ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted(tr(s.promptFor == Pick::Brush ? "Splat training needs Brush" : "Splat training needs COLMAP"));
+            ImGui::SeparatorText(tr(s.promptFor == Pick::Brush ? "Splat training needs Brush" : "Splat training needs COLMAP"));
             ImGui::Spacing();
             if (s.promptFor == Pick::Brush)
                 ImGui::TextWrapped("%s", tr("Brush is a free, open-source Gaussian splat trainer (Apache-2.0) that runs on your "

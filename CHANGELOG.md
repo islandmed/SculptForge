@@ -6,6 +6,67 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-05
+
+### Added
+- **Boolean blend** (Tool > Parts, the **Blend** slider under the Boolean row): each Part below the base gets a soft
+  fillet of that radius (scene units, 0 = sharp) where it meets what the Parts above it made, the way distance-field
+  modellers round a merge or a cut. An Add fills the crease, a Subtract or Intersect rounds the rim. The preview
+  follows the slider; **Make Boolean Mesh** refines the faces along the seam and moves them onto the rounded surface,
+  and leaves everything farther than the radius from the seam bit for bit as it was (face groups, vertex paint and UVs
+  included); the result stays watertight. The voxel fallback blends the same way. Saved in projects with the Part's
+  Boolean; a duplicate keeps it. `part_boolean` and `boolean_parts` take `blend` (scripts, Python, MCP). A blend on
+  big Parts works in the background (progress in the Boolean row and the status bar) and **Cancel** leaves the Parts
+  as they are; a radius from a damaged project or a script is capped (finite, and at most the Parts' bounding
+  diagonal). Requested on Discord.
+- **Fingers navigate, pen sculpts** (Preferences > Input): on a desktop touch screen, one finger on the 3D view orbits
+  it (it no longer sculpts), two fingers pan, pinch and twist as before, a two-finger tap undoes, and fingers that
+  land beside the pen's hand are ignored; the pen sculpts as ever. On by default once a pen has been used on the
+  computer, off until then and on Android, where a finger sculpts; the setting overrides either way.
+- **Viewport shading for AI tools**: `viewport_shading` (Lit Sphere or PBR, environment, exposure, tone map) is on the
+  tool list an AI tool reads before it connects, not only after (Reported by Ohmio).
+
+### Changed
+- **Boolean**: cutters that don't reach each other are cut in one go, and each cut works only where the Parts meet.
+  The preview on a 1M-triangle sculpt with 30 cutters updates in 0.14 s, was 3.2 s; with 10 cutters 0.08 s, was 1.06 s
+  (Apple M1 Pro). Where runs are too slow to follow an edit, the last result stays and the cutter being moved or
+  sculpted is drawn as it is over it (a 5M-triangle scene: the slowest frame while dragging a cutter is 13 ms, was 0.4
+  s); sculpting the base of such a scene shows the Parts as they are until you let go, as before.
+- **Boolean**: Make Boolean Mesh and the preview are about twice as fast where shapes touch or lie flush (plates on a
+  face, cutters ending on a face): touching points are classified in one run, and the clean-up of needle-thin
+  triangles works only around them. A scene of a box with 30 flush plates, pipes, holes and slots: Make Boolean Mesh
+  353 ms, was 629 ms (measured on an Apple M1 Pro).
+
+### Fixed
+- **Boolean**: Union, Subtract and Intersect left zero-area triangles when the Parts lined up exactly (a cutter ending
+  on a vertex ring, a peak or raised lettering touching the surface at existing vertices); the touching points are now
+  one point, so the result is clean without a tiny offset. Reported by fnord23.
+- Fill Holes found no holes ("the Part has no holes") on a torn shell with triangles wound the other way here and
+  there, such as a face made from an image: those triangles broke every border loop. It now follows the open edges
+  whichever way their triangles run and closes every loop. Open edges it can't loop (edges of more than two triangles)
+  are counted in the status line instead of "no holes" (Reported by Fenix).
+- **AI tools in Live mode**: a tool that ran for minutes (a big export) could end with "AI tool disconnected": while
+  the window worked, the link didn't answer the AI tool's pings or tell it the call was still running. It now answers
+  at once, sends progress for calls that ask for it, and drops a call the AI tool cancelled before it started
+  (Reported by Ohmio).
+- **Fill with material channels**: `paint_fill` on a Part painted into a texture wrote the base colour only. It now
+  also fills the channels `paint_material` set (metallic, roughness, height...) on the active layer, with the same
+  strength and mask, in one undo step (Reported by Ohmio).
+- **AI pictures**: the headless MCP server's viewport_image and view_closeup now show a Part set to Flat shading
+  faceted, as the viewport draws it, so fine engraving can be checked by eye. Fixes #254. Reported by @fnord23.
+- `sculptforge-cli --schema` now lists the same tools as the MCP server's tool list: `viewport_image`, `view_closeup`,
+  `batch` and the checkpoint tools were missing from it, and it listed pack and plugin management tools the server
+  hides from agents. Both now come from one table (reported by @fnord23).
+- | **Second start**: opening SculptForge while it is already running started a second copy, which asked to Restore
+  the first one's Autosave. It now brings the running window to the front and opens the file it was given, if any (a
+  lock file in the settings folder; no network port). If the running copy is stuck, the second start says so.
+  **Texture baked from vertex paint** looked twice as dark: the vertex colours multiply the texture on screen and in
+  glTF. New **Ignore vertex colour** (Tool > Texture Image, `texture_ignore_vertex_color`) leaves them out wherever
+  the Part has a texture; off is as before, saved in the project. **Auto UV** gave "Auto UV produced no charts" on
+  clean closed meshes in small scene units (a sphere of radius 0.01 at 89,000 triangles; dense scans were hit at
+  843,000 and 4.5 million): the unwrapper's tolerances are absolute, so the model is now handed over at a fixed size.
+  (Reported by Ohmio.)
+
 ## [0.15.5] - 2026-12-04
 
 ### Added

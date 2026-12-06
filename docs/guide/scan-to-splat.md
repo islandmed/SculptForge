@@ -24,10 +24,17 @@ game engine. Nothing is uploaded: everything runs on your own computer.
 |---|---|---|
 | [Brush](https://github.com/ArthurBrussee/brush) (Apache-2.0) | Trains the splat | SculptForge offers to download it the first time (about 45 MB on Linux and macOS, 160 MB on Windows) |
 | [COLMAP](https://colmap.github.io) (BSD) | Works out where each photo was taken | Windows: offered as a download (128 MB). Linux: your distribution's `colmap` package. macOS: `brew install colmap` |
-| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Usually installed already; Linux: the `ffmpeg` package, macOS: `brew install ffmpeg` |
+| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Not installed with Windows or macOS. Windows: run `winget install Gyan.FFmpeg` in a terminal. macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
 
 Captures from the SculptForge phone link that carry the phone's own camera positions, and COLMAP or nerfstudio
-datasets, don't need COLMAP. Photo folders don't need ffmpeg.
+datasets, don't need COLMAP. Photo folders don't need ffmpeg. Neither does a video from the phone link: the phone
+cuts it into photos (5 a second, at most 240) before sending, and falls back to sending the video itself only if
+that phone's browser can't read it. A video file picked from your disk does need ffmpeg.
+
+If ffmpeg is missing when you start a video, a window shows the exact command for your computer with **Copy
+command**. Run it in a terminal, then click **Check again**: SculptForge looks again and starts the training, with
+no restart (it also finds the Windows winget install, which a running program's search path doesn't list). Or click
+**Use a folder of photos instead**.
 
 ## Capture tips
 
@@ -111,7 +118,8 @@ this order:
    the program). Studios can point every workstation at a shared, approved build this way.
 2. The program chosen with **Choose Brush...** or **Choose COLMAP...**.
 3. A download made by SculptForge, in the `tools` folder of SculptForge's settings folder.
-4. `brush_app`, `colmap` and `ffmpeg` on the `PATH`.
+4. `brush_app`, `colmap` and `ffmpeg` on the `PATH`; for ffmpeg also the folders installers use (winget, Homebrew,
+   Chocolatey, Scoop, `/usr/bin`).
 
 There is no ready-made Brush for Linux on ARM (for example Asahi Linux on an Apple silicon Mac) or for Intel
 Macs. Build it from its source with Rust (`cargo build --release` in a Brush checkout) and choose the

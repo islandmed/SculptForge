@@ -19,6 +19,7 @@
 #include "core/Dyntopo.h"
 #include "core/EnginePresets.h"
 #include "core/ExtractMirror.h"
+#include "core/CutterPresets.h"
 #include "core/PrimitiveKit.h"
 #include "core/Solidify.h"
 #include "core/Face.h"
@@ -39,6 +40,7 @@
 #include "core/MeshTransform.h"
 #include "core/MeshCheck.h"
 #include "core/PathStroke.h"
+#include "core/CurveBrush.h"
 #include "core/FaceGroups.h"
 #include "core/SelectionSets.h"
 #include "core/PartBoolean.h"
@@ -50,6 +52,7 @@
 #include "core/Project.h"
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
+#include "core/CurveBridge.h"
 #include "core/Tube.h"
 #include "core/Scatter.h"
 #include "core/Garment.h"
@@ -808,6 +811,8 @@ CommandRegistry::CommandRegistry() {
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
+    registerCurveBridgeCommands(*this);      // curve_bridge, ... (CurveBridge.cpp)
+    registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
     registerScatterCommands(*this);          // scatter (Scatter.cpp)
     registerAgentTools(*this);               // blockout, measure, scene_overview (core/AgentTools.cpp)
     registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
@@ -1030,6 +1035,7 @@ CommandRegistry::CommandRegistry() {
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
     registerSolidifyCommands(*this); // solidify (core/Solidify.h)
     registerPrimitiveCommands(*this); // part_primitive (core/PrimitiveKit.h)
+    registerCutterCommands(*this); // cutter_list, cutter_preset, cutter_save (core/CutterPresets.h)
     registerMeshCheckCommands(*this);     // weld_points, mesh_check, mesh_fix (core/MeshCheck.h)
     registerPerformanceCommands(*this); // perf_info, set_multithreading (core/Benchmark.cpp)
     registerHardwareProfileCommands(*this); // performance_profile, calibrate, set_performance_override (core/HardwareProfile.cpp)
@@ -1123,6 +1129,8 @@ CommandResult CommandRegistry::execute(Document& doc, const std::string& name, c
     CommandResult r = run(args);
     if (!r.ok && anyOldValue(args)) // a name value an older version used: try today's; keep the first answer if it fails too
         if (CommandResult again = run(modernizedArgs(args, true)); again.ok) r = std::move(again);
+    if (r.ok) bridgeRefresh(doc); // bridge strips follow their curves (core/CurveBridge.h)
+    if (r.ok) tubeRepeatRefresh(doc); // Repeat Parts follow their curve after any command (an undo, a point set, a Part moved)
     if (const std::string notice = doc.takeNotice(); !notice.empty() && r.ok) r.message += ". " + notice;
     return r;
 }

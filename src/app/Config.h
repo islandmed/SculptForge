@@ -91,6 +91,11 @@ struct UiPrefs {
     bool touchTapFullscreen = kTouchGesturesDefault;
     bool touchDragSize = kTouchGesturesDefault;
     bool touchDragIntensity = kTouchGesturesDefault;
+    // Fingers navigate, the pen sculpts (Touch.cpp): one finger on the 3D view orbits, two pan, pinch and twist, a
+    // two-finger tap undoes, and fingers beside the pen's hand are ignored. -1: on once a pen has been used here
+    // (not on Android, where a finger sculpts); 0 and 1 are the user's choice (saved only then).
+    int touchFingerNav = -1;
+    bool penEverSeen = false; // a pen has come near the window on this machine (saved only once true: -1 above then turns on)
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for
@@ -123,6 +128,11 @@ struct UiPrefs {
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
     bool visibleOnly = false;
+    // Append > Insert on the model > Mask the inserted piece: the piece arrives masked, so you sculpt around it without touching it.
+    bool insertMasked = false;
+    // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface
+    // the model covers along the view. Off at first: a shape goes through the whole model. Prefs from before it follow the brush's own.
+    bool maskShapeVisibleOnly = false;
     float facingAngle = 180.0f;
     // Dynamic topology: how much Smooth remeshes, 0-1 (DyntopoSettings::smoothRemesh; 1 as before).
     float dyntopoSmoothRemesh = 1.0f;

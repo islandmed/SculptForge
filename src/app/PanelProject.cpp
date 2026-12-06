@@ -24,6 +24,7 @@
 
 #include "core/LitSphere.h"
 #include "core/Project.h"
+#include "core/SingleInstance.h"
 
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
@@ -369,6 +370,42 @@ void App::rememberPaintColor(const glm::vec3& linear) {
     saveProjectPrefs();
 }
 
+std::string App::aiReplacedPath(int k) const {
+    return prefDir_.empty() ? std::string() : prefDir_ + (k ? "ai-replaced." + std::to_string(k) + ".sfproj" : "ai-replaced.sfproj");
+}
+
+bool App::aiKeepReplacedScene() {
+    if (prefDir_.empty()) return false;
+    std::error_code ec;
+    for (int k = 2; k >= 1; --k) // ai-replaced.sfproj -> .1 -> .2 (the oldest of 3 goes)
+        if (std::filesystem::is_regular_file(fsPath(aiReplacedPath(k - 1)), ec))
+            std::filesystem::rename(fsPath(aiReplacedPath(k - 1)), fsPath(aiReplacedPath(k)), ec);
+    storeProjectSettings();
+    std::string err;
+    if (!saveProject(aiReplacedPath(), doc_, err, /*autosave*/ true)) {
+        SDL_Log("AI-replaced scene not kept: %s", err.c_str());
+        return false;
+    }
+    return true;
+}
+
+void App::recoverAiReplaced() {
+    const std::string path = aiReplacedPath();
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::is_regular_file(fsPath(path), ec)) {
+        status_ = tr("No AI-replaced scene to recover");
+        return;
+    }
+    confirmDiscard([this, path] {
+        runCommand("open_project", {{"path", path}});
+        if (doc_.path == path) { // as Restore does with an autosave
+            doc_.path.clear();    // Save asks where to put it
+            doc_.modified = true; // still unsaved work
+            status_ = tr("AI-replaced scene recovered: save it to keep it");
+        }
+    });
+}
+
 void App::rememberRecent(const std::string& path) {
     if (path.empty() || prefDir_.empty()) return;
     std::error_code ec;
@@ -376,6 +413,8 @@ void App::rememberRecent(const std::string& path) {
     if (ec) full = path;
     if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
     if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
+    for (int k = 0; k < 3; ++k)
+        if (full == utf8(fsPath(aiReplacedPath(k)).lexically_normal())) return;
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
     saveProjectPrefs();
 }
@@ -399,9 +438,29 @@ void App::tickBigMeshTip() {
     }
 }
 
+// A second launch left a request (core/SingleInstance.h): come to the front and open its file, as if it had been dropped
+// on the window (it asks about unsaved work first). Asleep or awake, a few times a second.
+void App::pollInstanceRequest(float dt) {
+    instancePollTimer_ += dt;
+    if (instancePollTimer_ < 0.2f) return;
+    instancePollTimer_ = 0.0f;
+    if (!single_instance::requestPending(prefDir_)) return;
+    std::string path;
+    if (!single_instance::takeRequest(prefDir_, path)) return;
+    if (window_) {
+        SDL_ShowWindow(window_);
+        SDL_RestoreWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
+    activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 1.0);
+    std::error_code ec;
+    if (!path.empty() && std::filesystem::is_regular_file(fsPath(path), ec) && !capture::isVideoFile(path)) openPathConfirmed(path);
+}
+
 void App::tickProject(float dt) {
     updateTitle();
     if (!interactive() || prefDir_.empty()) return;
+    pollInstanceRequest(dt);
     if (!doc_.dirty()) {
         autosaveTimer_ = 0.0f;
         if (autosaveWritten_) { // nothing left to recover

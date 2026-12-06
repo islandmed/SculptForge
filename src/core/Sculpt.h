@@ -346,6 +346,9 @@ public:
 
     // Move brush: capture the region once, then drag it by world deltas.
     void beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    // The share of its weight the surface at the grabbed point kept, of the last beginGrab: below 1 only with Front faces only,
+    // where what faces away (a slit's wall) holds the surface round it still.
+    float grabFrontKeep() const { return grabFrontKeep_; }
     void grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta); // grabMove, then grabFinish
     // The two halves: the positions (each pointer sample: each vertex from its start by the whole move so far), then
     // the normals and the BVH of what moved (once a frame: they depend only on where the vertices ended up, so the
@@ -649,6 +652,10 @@ private:
     bool kelvinNearMask(const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float radius);
     bool kelvinOverBudget_ = false;  // the last kelvinletStep's region held more than kelvinlet.vertexBudget vertices
     uint64_t kelvinStroke_ = 0;
+    // Connected only: the vertex each mirror's grab first took hold of (the piece is the one it is joined to, however the pull then moves the point)
+    std::vector<uint32_t> kelvinSeed_;
+    uint64_t kelvinSeedStroke_ = ~uint64_t(0);
+    size_t kelvinCopy_ = 0; // (the mirror copy kelvinletSingle is on)
     size_t kelvinLastVerts_ = 0;     // the last move's region: its vertex count and reach (the next one's prediction)
     float kelvinLastCut_ = 0.0f;
     uint64_t snakeStroke_ = 0;
@@ -820,6 +827,7 @@ private:
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
     std::vector<float> grabInfluence_;
     std::vector<uint8_t> grabFirst_;
+    float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

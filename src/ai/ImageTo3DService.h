@@ -136,8 +136,10 @@ std::string falTextModel(const std::string& falModel);
 std::string meshyTextBody(const std::string& model, const std::string& prompt);
 std::string falTextBody(const std::string& prompt, const std::string& model = {});
 // The image as sent to services: a plain backdrop (flat, a vignette, a rounded plate) cut out first unless CUTPLAINBACKGROUND is
-// off, then the subject framed on a square, <= 1024 px, PNG.
-bool prepareImagePng(const std::string& imagePath, std::string& png, std::string& error, bool cutPlainBackground = true);
+// off, then the subject framed on a square, <= 1024 px, PNG. `keepAspect` (the local ComfyUI workflow) frames it on the
+// picture's own proportions instead of a square (padded, never cropped or stretched), up to `maxSide` px (1024-2048).
+bool prepareImagePng(const std::string& imagePath, std::string& png, std::string& error, bool cutPlainBackground = true,
+                     bool keepAspect = false, int maxSide = 1024);
 bool prepareImageDataUri(const std::string& imagePath, std::string& dataUri, std::string& error, bool cutPlainBackground = true);
 std::string falSubmitBody(const std::string& model, const std::string& dataUri);
 std::string meshySubmitBody(const std::string& model, const std::string& dataUri);

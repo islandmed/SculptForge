@@ -35,7 +35,7 @@ shot braid
 expect "Tube/Repeat along curve"
 run tube_repeat part=1 spacing=0.8 turn=90
 expect_status "Repeated"
-hover "Tube/Repeat along curve"
+hover "Tube/Stop following"
 wait 0.2
 shot repeat
 ui_scale 200

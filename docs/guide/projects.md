@@ -110,6 +110,10 @@ The recovery copy is `autosave.sfproj` in the SculptForge settings folder (see
 [Troubleshooting](troubleshooting.md) for where that is on your system). It is deleted once your work is saved or
 you discard the changes.
 
+SculptForge runs once per user. Starting it again (the icon, or a file you double-click) brings the open window to the
+front and opens that file in it, asking about unsaved changes first; it never starts a second copy that would offer to
+restore the first one's autosave. If the open copy doesn't answer within a few seconds, the second start says so.
+
 If SculptForge didn't close normally (a crash or power cut), the next start asks **Restore Autosave?**:
 
 - **Restore** opens the autosaved scene as an untitled, unsaved document. Save it to keep it.

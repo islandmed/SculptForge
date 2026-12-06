@@ -151,6 +151,8 @@ Json toJson(const UiPrefs& p) {
     j.set("touchTapFullscreen", p.touchTapFullscreen);
     j.set("touchDragSize", p.touchDragSize);
     j.set("touchDragIntensity", p.touchDragIntensity);
+    if (p.touchFingerNav >= 0) j.set("touchFingerNav", p.touchFingerNav);
+    if (p.penEverSeen) j.set("penEverSeen", true);
     j.set("keyNavSpeed", p.keyNavSpeed);
     j.set("twoKeyWindow", p.twoKeyWindow);
     // The effective value as before (the Classic golden file keeps its quickRemesh=false); an explicit off is its own key,
@@ -164,6 +166,8 @@ Json toJson(const UiPrefs& p) {
     j.set("viewFalloff", p.viewFalloff);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
+    j.set("insertMasked", p.insertMasked);
+    j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
     j.set("dyntopoSmoothRemesh", double(p.dyntopoSmoothRemesh));
     j.set("airStrokes", p.airStrokes);
@@ -301,6 +305,8 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.touchTapRedo = j["touchTapRedo"].asBool(p.touchTapRedo);
     p.touchTapFullscreen = j["touchTapFullscreen"].asBool(p.touchTapFullscreen);
     p.touchDragSize = j["touchDragSize"].asBool(p.touchDragSize);
+    p.touchFingerNav = std::clamp(int(j["touchFingerNav"].asNumber(-1)), -1, 1);
+    p.penEverSeen = j["penEverSeen"].asBool(false);
     p.touchDragIntensity = j["touchDragIntensity"].asBool(p.touchDragIntensity);
     p.twoKeyWindow = std::clamp(float(j["twoKeyWindow"].asNumber(p.twoKeyWindow)), kKeySequenceMin, kKeySequenceMax);
     p.keyNavSpeed = std::clamp(float(j["keyNavSpeed"].asNumber(p.keyNavSpeed)), 0.1f, 5.0f);
@@ -315,6 +321,8 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
+    p.insertMasked = j["insertMasked"].asBool(p.insertMasked);
+    p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
     p.dyntopoSmoothRemesh = std::clamp(float(j["dyntopoSmoothRemesh"].asNumber(p.dyntopoSmoothRemesh)), 0.0f, 1.0f);
     p.airStrokes = j["airStrokes"].asBool(p.airStrokes);
@@ -872,6 +880,14 @@ void App::initActions() {
         "Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time.");
     add("file.save_as", "Save As...", "File", "Ctrl+Shift+S", [this] { saveProjectAs(true); }, nullptr, nullptr, nullptr, nullptr,
         "Save the project under a new name.");
+    add("file.recover_ai_replaced", "Recover AI-replaced scene", "File", nullptr, [this] { recoverAiReplaced(); }, nullptr,
+        nullptr, nullptr,
+        [this] {
+            std::error_code ec;
+            return !aiReplacedPath().empty() && std::filesystem::is_regular_file(fsPath(aiReplacedPath()), ec);
+        },
+        "Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the "
+        "settings folder).");
     add("file.save_visible_parts", "Save Visible Parts As...", "File", nullptr, [this] { saveVisiblePartsAs(); }, nullptr, nullptr,
         nullptr, nullptr,
         "Save a copy of the project (.sfproj) with only the visible Parts, and their materials and layers. The open project stays as it is.");
@@ -1259,7 +1275,9 @@ void App::saveWindowState() const {
         SDL_GetWindowSize(window_, &st.w, &st.h);
         SDL_GetWindowPosition(window_, &st.x, &st.y);
         st.placed = true;
-        st.scale = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_));
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+        st.scale = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_), float(pw), float(ph));
     }
     Json j;
     j.set("w", double(st.w));
@@ -1902,6 +1920,44 @@ void App::drawViewportToast() {
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
+}
+
+void App::showUndoNote(const std::string& text, std::function<void()> undo, double seconds) {
+    undoNote_ = {text, ImGui::GetTime() + seconds, std::move(undo)};
+    redrawIn(seconds + 0.1); // it goes by itself
+}
+
+void App::drawUndoNote() {
+    if (!undoNote_.undo) return;
+    if (ImGui::GetTime() >= undoNote_.until) {
+        undoNote_ = {};
+        return;
+    }
+    const CanvasRect c = wholeCanvasRect();
+    const float s = uiScale_;
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.9f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * s, 6.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::rounding(4.0f * s));
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+    bool undo = false;
+    if (ImGui::Begin("##undo.note", nullptr, flags)) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
+        ImGui::TextUnformatted(undoNote_.text.c_str());
+        ImGui::PopStyleColor();
+        ImGui::SameLine(0.0f, 14.0f * s);
+        undo = ImGui::Button((std::string(tr("Undo")) + "##undo.note.button").c_str());
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    if (undo) {
+        std::function<void()> run = std::move(undoNote_.undo);
+        undoNote_ = {};
+        run();
+    }
 }
 
 void App::drawHintsSection() {

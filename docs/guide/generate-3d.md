@@ -221,6 +221,10 @@ sent anywhere else.
 4. Choose a **Workflow**: a bundled one, or **Other file (API format)...** for your own.
 5. Click **Generate 3D model**. The progress bar shows your place in ComfyUI's queue.
 
+ComfyUI gets your picture in its own proportions (a wide picture stays wide, with a little empty margin around the
+subject) at up to **Image size** 1024, 1536 or 2048 pixels on the longer side. The default is 1024; raise it if your
+GPU has the memory to spare.
+
 Bundled workflows:
 
 | Workflow | Tab | Needs |

@@ -1,0 +1,74 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Brush along curve: a sculpt brush applied along a Curve (or Tube) Part's line onto the active Part, the way a
+// steady hand would drag it: a crease down a seam, inflate along a vein, a groove round a wrist. Each dab lands on
+// the closest point of the active Part's surface to the curve (so a curve drawn on the surface, snapped to it or
+// taken from its edges is followed exactly, from any side, whatever the view), pressed along the surface normal
+// there. The dab's size is the curve's thickness at that point times `width` (or a fixed `radius`), so a point made
+// thicker or thinner (Ctrl+drag a dot) widens or narrows the brush there; with `followThickness` the pressure follows
+// it too (a taper fades the stroke out).
+//
+// The result follows the curve: the stroke is remembered (for this session, never saved), and applying it again from
+// the same curve after its points were moved first puts back the surface the last application changed, then strokes
+// the new line, all one undo step. That is exact for every brush (positions are restored, not subtracted). It only
+// happens when the surface is still exactly as that stroke left it: a stroke over it since, a remesh, dynamic topology,
+// sculpt layers or a micro level drop the link (the new stroke is then simply added, and the message says so).
+#pragma once
+
+#include "core/Sculpt.h"
+
+#include <cstddef>
+#include <string>
+
+namespace sf {
+
+class CommandRegistry;
+struct Document;
+struct BrushRecipe;
+struct CommandResult;
+
+constexpr size_t kCurveBrushMaxDabs = 20000; // a longer line is dabbed with a wider spacing
+
+struct CurveBrushOptions {
+    int curve = -1;          // the Curve or Tube Part (index in doc.parts); not the active Part
+    float width = 1.0f;      // dab radius = the curve's radius there times this
+    float radius = 0.0f;     // > 0: a fixed dab radius in scene units instead
+    float strength = 0.5f;   // 0..1
+    bool invert = false;
+    bool followThickness = false; // pressure = radius there / the thickest point's
+    float spacing = -1.0f;   // in dab radii; < 0: the recipe's (0.15 for built-ins)
+    Symmetry symmetry{false, false, false}; // (a curve with a mirror copy also strokes across X)
+    bool reapply = true;     // put back the last stroke from this curve first, when it can
+};
+
+struct CurveBrushResult {
+    int dabs = 0;            // dabs that reached the surface
+    bool replaced = false;   // the last stroke from this curve was put back first
+    bool linked = false;     // this stroke can be re-applied (see above)
+    std::string note;        // why an earlier stroke was kept (empty when nothing to say)
+};
+
+// Strokes the active Part along the curve with `recipe` (when not null) or the built-in `type`, one undo step.
+// False with `error` when it can't (no such curve, a curve of the active Part, an empty or Tube target, a grab brush,
+// or the curve never comes near the surface).
+bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, const CurveBrushOptions& options,
+                      CurveBrushResult& result, std::string& error);
+
+// Forgets the remembered strokes (a new scene, an open). Also bounded: the last kCurveBrushMemory strokes (an older one
+// of a curve is kept too: after an undo the surface is as it left it, and it is put back next).
+constexpr size_t kCurveBrushMemory = 16;
+void curveBrushForget();
+// True when the curve Part `curve` has a stroke that can be re-applied on the active Part now.
+bool curveBrushLinked(const Document& doc, int curve);
+// True when the last stroke from `curve` can be made again on the Part it was made on (active or not).
+bool curveBrushCanReapply(const Document& doc, int curve);
+// Makes it again with the same brush and settings: that Part is selected for the stroke, then the active Part is
+// selected again. With `join` the stroke and the curve Part's last undo step (its points moved) are one undo step.
+// False with `message` saying why when there is none, or the surface was changed since.
+bool curveBrushReapply(Document& doc, int curve, bool join, std::string& message);
+
+// curve_stroke, curve_reapply.
+void registerCurveBrushCommands(CommandRegistry& registry);
+
+} // namespace sf

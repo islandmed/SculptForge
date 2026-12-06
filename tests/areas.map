@@ -70,6 +70,7 @@ ui_remesh_*                 mesh
 ui_retopo                   mesh
 ui_cut_*                    mesh
 ui_tube*                    mesh
+ui_cutter_presets_*       mesh
 ui_part*                    mesh
 ui_job_keeps_part           mesh
 ui_forge*                   mesh
@@ -226,6 +227,7 @@ test_shell_layout           ui
 test_shell_quote            ui
 test_ui_scale               ui
 test_hooks_off              ui
+test_value_reset            ui
 test_radial_menu            ui
 test_mac_menu               ui
 test_support                ui
@@ -258,6 +260,7 @@ test_maya_*                 io
 test_max_*                  io
 test_project                io
 test_portable_data          io
+test_single_instance         io
 test_malformed_files        io
 test_stb_patch              io
 test_texture_io             io
@@ -291,6 +294,7 @@ test_poly_*                 mesh
 test_extract_mirror         mesh
 test_face*                  mesh
 test_figure_pose            mesh
+test_cutter_presets        mesh
 test_forgespheres           mesh
 test_generated_remesh       mesh
 test_linked_duplicate       mesh
@@ -320,6 +324,7 @@ test_selection_sets         mesh
 test_starter_meshes         mesh
 test_transform              mesh
 test_tube                   mesh
+test_curve_bridge           mesh
 test_voxel_crease           mesh
 test_uv_editor              mesh
 test_uv_transfer            mesh

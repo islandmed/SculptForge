@@ -499,6 +499,7 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
     shell->activeLayer = t->activeLayer;
     shell->channels = t->channels; // material channels: copy-on-write tiles, shared until either side edits them
     shell->heightNormalStrength = t->heightNormalStrength;
+    shell->ignoreVertexColor = t->ignoreVertexColor;
     shell->meshMaps = t->meshMaps;
     shell->layers.reserve(t->layers.size());
     for (const TextureLayer& l : t->layers) {
@@ -549,6 +550,7 @@ std::shared_ptr<PaintTexture> unpackTexture(const PaintTexture& shell, const std
     t->activeLayer = shell.activeLayer;
     t->channels = shell.channels;
     t->heightNormalStrength = shell.heightNormalStrength;
+    t->ignoreVertexColor = shell.ignoreVertexColor;
     t->meshMaps = ref && ref->width == shell.width && ref->height == shell.height ? ref->meshMaps : shell.meshMaps;
     t->layers = shell.layers;
     const size_t n = t->texelCount() * 4, stride = size_t(t->width) * 4;

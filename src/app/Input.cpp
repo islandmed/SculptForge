@@ -1020,6 +1020,15 @@ void App::drawInputSection() {
                  "Roll the view against your fingers when you twist two fingers on a touch screen or trackpad. Off: the "
                  "view rolls with them. A rotation lock (Turntable, X or Z axis) ignores the twist.",
                  "Preferences > Input");
+    {
+        bool fingersNav = touchFingersNavigate(); // (Auto shows what it is: on once a pen has been used here)
+        if (ui::Checkbox("Fingers navigate, pen sculpts##input.touch_finger_nav", &fingersNav)) uiPrefs_.touchFingerNav = fingersNav ? 1 : 0;
+        ui::HelpText("Fingers navigate, pen sculpts", nullptr,
+                     "On a touch screen with a pen: one finger turns the view, two fingers pan, pinch and twist it, a "
+                     "two-finger tap undoes, and fingers resting beside the pen are ignored. Only the pen sculpts. It "
+                     "starts on once a pen has been used on this computer (on Android a finger sculpts until you turn it on).",
+                     "Preferences > Input");
+    }
     ImGui::TextDisabled("%s", tr("Touch gestures (over the 3D view)"));
     ui::Checkbox("Two-finger tap undoes##input.touch_tap_undo", &uiPrefs_.touchTapUndo);
     ui::HelpText("Two-finger tap undoes", nullptr,
@@ -1168,6 +1177,7 @@ void App::drawZIntensitySlider(const char* id) {
     float& value = heldIntensity(); // the main one, Smooth's own, or the Shift / Ctrl brush's own (ModifierBrush.cpp)
     const std::string name = heldIntensityName();
     float shown = value * 100.0f;
+    ui::DefaultNextOf(value, 100.0f);
     if (ui::SliderInside(id, &shown, 1.0f, 100.0f, (name + " %.0f").c_str()))
         value = std::clamp(shown / 100.0f, 0.01f, 1.0f);
     ui::HelpTextKey(*this, name.c_str(), "ui.strength_popup",
@@ -1318,6 +1328,7 @@ void App::drawQuickMenu() {
         drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800), and in mm on the surface.");
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
+        ui::DefaultNextOf(focalShift_, 100.0f); // (right-click: Reset to default, ValueReset.h)
         if (ui::SliderInside("##qm_focal", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
         ui::HelpTextKey(*this, "Falloff", "ui.focal_popup", "Below 0: a broad, hard tip. Above 0: a soft point.", "Quick Menu");
         const bool smooth = activeBrush() == BrushType::Smooth;
@@ -1325,6 +1336,7 @@ void App::drawQuickMenu() {
         const std::string zName = heldIntensityName() + " %.0f";
         float z = zValue * 100.0f;
         ImGui::SetNextItemWidth(sw);
+        ui::DefaultNextOf(zValue, 100.0f);
         if (ui::SliderInside("##qm_z", &z, 1.0f, 100.0f, zName.c_str()))
             zValue = z / 100.0f;
         ui::HelpTextKey(*this, "Intensity", "ui.strength_popup",
@@ -1335,6 +1347,7 @@ void App::drawQuickMenu() {
         } else {
             float rgb = rgbIntensity_ * 100.0f;
             ImGui::SetNextItemWidth(sw);
+            ui::DefaultNextOf(rgbIntensity_, 100.0f);
             if (ui::SliderInside("##qm_rgb", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
             ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface.", "Quick Menu");
         }

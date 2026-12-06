@@ -1,7 +1,8 @@
 # Live mode (PanelAiLink.cpp): Preferences > AI > Let AI tools control this window. Off by default; a scripted AI
 # tool over the real local socket / pipe: refused before approval, a wrong code refused, the right code (or Approve)
 # connects, the badge shows, a step outside the project asks first, every step is in Undo labelled "AI:",
-# Disconnect cuts it, and turning AI features off stops it.
+# "Allow for this session" covers sculpt/edit asks only (a replaced scene is kept first, 3 per link) and Revoke takes it back, a dropped link reconnects without
+# the dialog (once; a wrong secret or a Disconnect gets the dialog), Disconnect cuts it, and turning AI features off stops it.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 expect_value ai_link_state == 0
@@ -47,9 +48,67 @@ ai_client send {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"e
 wait_value ai_link_state == 4 5
 expect_text "Allow this AI step?"
 expect_text "outside the project folder"
+expect_not "Allow for this session##ailink"
 shot ai-live-confirm
 click "Deny##ailinkconfirm"
 ai_client expect "declined export_glb"
+wait_value ai_link_state == 3 5
+
+# Allow for this session (sculpt/edit asks only): a new scene over unsaved changes stops asking; Revoke asks again.
+ai_client send {"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+wait_value ai_link_state == 4 5
+expect_text "Replaces the scene"
+expect_text "Allow for this session"
+shot ai-live-session-allow
+click "Allow for this session##ailink"
+ai_client expect id":20,
+wait_value ai_link_state == 3 5
+expect_value ai_session_allowed == 1
+ai_client send {"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"view_set","arguments":{"preset":"front","frame":"all"}}}
+ai_client expect id":21,
+ai_client send {"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":22,
+remember position_sum before_ai
+ai_client send {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":23,
+expect_value ai_link_state == 3
+expect_status "Previous scene kept: File > Recover AI-replaced scene"
+expect_value position_sum != $before_ai
+expect_text "Allowed for this session"
+shot ai-live-session-badge
+# The replaced scene was kept first: File > Recover AI-replaced scene brings it back as it was.
+action file.recover_ai_replaced
+expect_value position_sum == $before_ai
+expect_status "AI-replaced scene recovered"
+# The grant covers 3 scene replaces per link (the 3 copies kept then always hold the user's own scene): the 4th asks.
+ai_client send {"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":30,
+ai_client send {"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":31,
+expect_value ai_link_state == 3
+ai_client send {"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":32,
+ai_client send {"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":33,
+expect_value ai_link_state == 3
+ai_client send {"jsonrpc":"2.0","id":34,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":34,
+ai_client send {"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+wait_value ai_link_state == 4 5
+expect_text "Allow this AI step?"
+click "Deny##ailinkconfirm"
+ai_client expect "declined new_sphere"
+wait_value ai_link_state == 3 5
+click "Revoke##ailink_replace_scene"
+expect_value ai_session_allowed == 0
+ai_client send {"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"view_set","arguments":{"preset":"front","frame":"all"}}}
+ai_client expect id":24,
+ai_client send {"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":25,
+ai_client send {"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+wait_value ai_link_state == 4 5
+click "Deny##ailinkconfirm"
+ai_client expect "declined new_sphere"
 wait_value ai_link_state == 3 5
 
 # Packs and the AI switch are never offered.
@@ -57,10 +116,36 @@ ai_client send {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"a
 ai_client expect "Unknown tool: ai_features"
 expect_value ai_enabled == 1
 
+# Reconnect: a link that drops (the client's socket closes) comes back with its resume secret, without the dialog.
+ai_client close
+wait_value ai_link_state == 1 5
+ai_client connect
+ai_client send {"hello":"sculptforge-live","v":1,"client":"Claude Code","resume":"{resume}"}
+ai_client expect resumed
+wait_value ai_link_state == 3 5
+expect_status "AI tool reconnected: Claude Code"
+# A wrong secret: the Approve dialog, as for any new link.
+ai_client close
+wait_value ai_link_state == 1 5
+ai_client connect
+ai_client send {"hello":"sculptforge-live","v":1,"client":"Claude Code","resume":"0123456789abcdef0123456789abcdef"}
+ai_client expect refused
+wait_value ai_link_state == 2 5
+click "Approve##ailink"
+wait_value ai_link_state == 3 5
+
 # The kill switch.
 click "Disconnect##ailink"
 wait_value ai_link_state == 1 5
 expect_status "AI tool disconnected"
+ai_client close
+# Disconnect voids the secret: the same client gets the dialog.
+ai_client connect
+ai_client send {"hello":"sculptforge-live","v":1,"client":"Claude Code","resume":"{resume}"}
+ai_client expect refused
+wait_value ai_link_state == 2 5
+click "Deny##ailink"
+wait_value ai_link_state == 1 5
 ai_client close
 
 # AI features off: live mode stops (and the switch is hidden).

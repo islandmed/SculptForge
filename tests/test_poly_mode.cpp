@@ -120,6 +120,28 @@ TEST(poly_selection_counts_quads_once_and_converts) {
     CHECK(sel.total(changed) == 54);
 }
 
+// A selection synced on one mesh, read with a bigger one before anything syncs again (an undo grew the mesh; the
+// Polygon tray asked whether Extrude applies before the overlay re-synced): no selection, never a read past the old
+// topology (Windows CI 12-05: ui_polygon_extrude_1440 crashed reading cornerEdge after the undo of an edge extrude).
+TEST(poly_selection_reads_nothing_from_a_stale_topology) {
+    const Mesh small = makeCube(2);
+    const Mesh big = makeCube(3);
+    PolySelection sel;
+    sel.sync(small);
+    CHECK(sel.fits(small) && !sel.fits(big));
+    for (PolyElement e : {PolyElement::Points, PolyElement::Edges, PolyElement::Faces}) {
+        sel.setElement(small, e);
+        polySelectAll(sel, small, true);
+        CHECK(!sel.triangles(small).empty());
+        CHECK(sel.triangles(big).empty());
+        CHECK(sel.vertices(big).empty());
+        CHECK(sel.edgeList(big).empty());
+        CHECK(sel.weights(big).empty());
+    }
+    sel.sync(big); // syncing again starts over on the new mesh
+    CHECK(sel.fits(big) && sel.count() == 0);
+}
+
 TEST(poly_select_all_invert_grow_shrink) {
     const Mesh m = makeCube(4); // 96 faces, 16 per side (one face group per side)
     PolySelection sel;

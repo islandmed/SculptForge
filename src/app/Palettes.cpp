@@ -501,6 +501,7 @@ void App::drawPalette_Draw() {
     if (!paintMode_) { // (in Paint mode the Intensity above is the Colour intensity, #164)
         ImGui::SetNextItemWidth(-1);
         float rgb = rgbIntensity_ * 100.0f;
+        ui::DefaultNextOf(rgbIntensity_, 100.0f); // (right-click: Reset to default, ValueReset.h)
         if (ui::SliderInside("##rgbintensity", &rgb, 1.0f, 100.0f, "Colour intensity %.0f")) rgbIntensity_ = rgb / 100.0f;
         ui::HelpTextKey(*this, "Colour intensity", "ui.rgb_popup", "How strongly painting colours the surface (1-100); Ctrl+click to type.", "Draw");
     }
@@ -517,6 +518,7 @@ void App::drawPalette_Draw() {
                  "Draw");
     ImGui::SetNextItemWidth(-1);
     float focal = focalShift_ * 100.0f;
+    ui::DefaultNextOf(focalShift_, 100.0f);
     if (ui::SliderInside("##focalshift", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
     ui::HelpTextKey(*this, "Falloff", "ui.focal_popup",
                  "The brush falloff: below 0 a broad, hard tip, above 0 a soft point. The brush cursor's inner ring shows "
@@ -660,6 +662,14 @@ void App::drawPalette_Edit() {
         }
         ui::HelpAction(*this, "ui.my_panel");
     }
+    // A tablet: the interface size one tap away (the same slider as Preferences > Interface > UI scale), for a screen
+    // where the automatic size is not the one wanted (a Discord report 12-03: no way found to make it smaller).
+    if (touchSizeControls()) {
+        ImGui::Separator();
+        const std::string sizeLabel = std::string(tr("Interface size")) + "...##edit.ui_size";
+        if (ImGui::MenuItem(sizeLabel.c_str())) openPreferencesSection("preferences.interface");
+        ImGui::SetItemTooltip("%s", tr("The size of text and buttons, the same as Preferences > Interface > UI scale."));
+    }
 }
 
 const App::SizeBounds& App::sizeBounds() {
@@ -687,6 +697,19 @@ void App::drawExportSizeLine() {
                              std::string(obj ? obj->id : "custom units") + from +
                              ", glTF and USD metres, FBX centimetres. Units: Preferences > Interface.";
     ui::HelpText("Export size", nullptr, help.c_str(), "File");
+}
+
+// The Export button's list (Tool panel): the export formats of File > Import / Export, one click each (every one asks where to save).
+void App::drawExportFormats() {
+    if (exportFormatsRequested_) {
+        exportFormatsRequested_ = false;
+        ImGui::OpenPopup("##exportformats");
+    }
+    if (!ImGui::BeginPopup("##exportformats")) return;
+    for (const char* id : {"file.export_obj", "file.export_stl", "file.export_glb", "file.export_lods", "file.export_usd",
+                           "file.export_fbx_plain", "file.export_fbx"})
+        menuAction(*this, id);
+    ImGui::EndPopup();
 }
 
 // File > Import / Export > Active Part only (GH #184): OBJ, STL, glTF, LOD chain, USD, FBX and the Unreal export write the
@@ -1042,7 +1065,8 @@ void App::drawPalette_Tool() {
                          "Units; STL exports write it in millimetres.",
                          "Tool");
         }
-        actionRow(*this, {"file.open", "file.save", "file.import"});
+        actionRow(*this, {"file.open", "file.save", "file.import", "file.export"});
+        drawExportFormats();
         ImGui::Dummy(ImVec2(0, 2.0f * s));
     }
     // By what you do (fix/ip-palettes): make the Parts, shape them (levels, remesh, reshape, cut, layers), mask and

@@ -238,6 +238,8 @@
     "viewFalloff": false,
     "contactFacing": false,
     "visibleOnly": false,
+    "insertMasked": false,
+    "maskShapeVisibleOnly": false,
     "facingAngle": 180,
     "dyntopoSmoothRemesh": 1,
     "airStrokes": false,

@@ -92,9 +92,13 @@ faces you: the far side of the model and folds turned away from you are left as 
 image too when symmetry is on.
 
 The shapes also follow what you ticked for the brush: with **Back faces** or **View angle** on under Sculpt > Brush >
-Auto-masking, they hold back the surface turned away from you the way a stroke does, and with **Visible surface only** on
-(Sculpt > Brush) they skip what another part of the model covers. With all three off, a shape masks straight through the
-model.
+Auto-masking, they hold back the surface turned away from you the way a stroke does.
+
+Turn on **Visible surface only** (under the shape buttons, next to **Front faces only**) and a shape skips what another
+part of the model covers, the way the Mask Pen does: the inside of an eye or the mouth stays as it is. It is off at first,
+so a shape goes straight through the model (the way to mask a limb on both sides), and it is kept between sessions. While
+<kbd>Ctrl</kbd> is held, the little tag under the cursor's cross says **Visible surface only** when it is on; off, it says
+**Through the model** for a moment. With all of these off, a shape masks straight through the model.
 
 The cursor turns into a small cross while <kbd>Ctrl</kbd> is held, since the brush size doesn't matter for a
 selection.
