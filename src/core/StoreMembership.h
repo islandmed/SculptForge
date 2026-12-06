@@ -2,17 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Membership sold inside a store build (Google Play today; the App Store later): what the store said, what this device
-// remembers of it, and what the app allows. Pure and bounded (unit tested on every platform); the store glue is
-// app/StoreBilling.cpp, compiled into a billing build only (CMake SCULPTFORGE_STORE_BILLING; docs/design/android-stores.md).
+// remembers of it, and whether the members-only gate lets the person in. Pure and bounded (unit tested on every platform);
+// the store glue is app/StoreBilling.cpp, compiled into a billing build only (CMake SCULPTFORGE_STORE_BILLING;
+// docs/design/android-stores.md). Nothing here knows which store or build it serves, so another flavour can reuse it.
 //
 // The store side reports a small text snapshot ("sfstore 1" then key=value lines, at most kSnapshotMax bytes): whether
-// billing is up, whether the last purchases query answered, whether it holds a verified Member subscription, and the
-// store's own price text for the two plans. Purchases are verified (the store's signature) before they reach it.
+// billing is up, whether the last purchases query answered (and how many answers there have been: `gen`), whether it
+// holds a verified Member subscription, and the store's own price and trial text for the two plans. Purchases are verified
+// (the store's signature, package and product) before they reach it.
 //
-// Access: a member always has everything. Without the cut-over date (the default) everyone does. From the cut-over date
-// a non-member is Locked: the app still opens, shows, saves and exports their own files; sculpting asks for the membership.
-// Offline (billing not answering): the last confirmed membership holds for kOfflineGraceSeconds, and not at all once the
-// clock is more than kClockSlackSeconds behind the latest time this device has seen.
+// A member is someone the store's latest answer lists with a purchased Member subscription: a free trial, a paid period, a
+// cancelled one still inside the period it paid for, and the store's billing grace all count; an account on hold, a paused,
+// expired, refunded or revoked subscription is no longer listed, and a pending purchase is not one yet. While the store
+// doesn't answer, the last confirmed membership holds for kOfflineGraceSeconds, and not at all once the clock reads more than
+// kClockSlackSeconds before the latest time this device has seen.
+//
+// The gate (CMake SCULPTFORGE_STORE_GATE, a members-only build) opens at once when someone becomes a member, and closes
+// only at a decision point (the app starting or coming back to the front) on a store answer given after it: never in the
+// middle of a session. Locked, the app still opens, shows, saves and exports the person's own files.
 #pragma once
 
 #include <cstddef>
@@ -29,10 +36,10 @@ inline bool isMemberProduct(std::string_view id) { return id == kProductMonthly 
 
 inline constexpr size_t kSnapshotMax = 4096;            // bytes; a longer snapshot is refused as a whole
 inline constexpr size_t kValueMax = 48;                 // bytes per value (price text, error text), cut on a UTF-8 boundary
-inline constexpr int64_t kOfflineGraceSeconds = 7 * 86400;
+inline constexpr int64_t kOfflineGraceSeconds = 14 * 86400;
 inline constexpr int64_t kClockSlackSeconds = 86400;
 inline constexpr int64_t kRefreshSeconds = 6 * 3600;    // the purchases are asked again this often while the app runs
-inline constexpr int64_t kCutoverNoticeSeconds = 30 * 86400; // the notice shows this long before the cut-over date
+inline constexpr double kDecideWaitSeconds = 10.0;      // a decision point with no store answer decides from memory after this
 
 enum class Billing { Starting, Ready, Unavailable };
 enum class Query { Unknown, Ok, Error };   // the last purchases query
@@ -41,27 +48,31 @@ enum class Flow { Idle, Open, Done, Cancelled, Error }; // the last purchase win
 struct Snapshot {
     Billing billing = Billing::Starting;
     Query purchases = Query::Unknown;
-    bool member = false;         // a verified, purchased Member subscription (only meaningful when purchases == Ok)
+    uint32_t gen = 0;            // purchases answers so far, this run (0: none yet); non-numeric or huge: 0
+    bool member = false;         // a verified, purchased Member subscription (only when purchases == Ok)
     std::string product;         // its product id (one of the two above)
     bool renewing = false;       // it renews (false: cancelled, paid until the period ends)
     bool pending = false;        // a purchase waits for payment (not a member yet)
     std::string priceMonthly;    // the store's own text, e.g. "US$4.99" ("" until the store answered)
     std::string priceYearly;
-    std::string trialMonthly;    // a free-trial offer's length as ISO 8601 ("P7D"), "" for none
+    std::string trialMonthly;    // a free-trial offer's length as ISO 8601 ("P7D"), "" for none (or used up)
     std::string trialYearly;
     Flow flow = Flow::Idle;
     bool keyMissing = false;     // the build carries no store verification key: nothing can verify (fail closed)
     std::string error;           // the store's last error, short, for the window's small print
 };
 
-// "" and `out` filled, else why the text was refused (`out` left as it was). Unknown keys are skipped (newer glue).
+// "" and `out` filled, else why the text was refused (`out` left as it was). Unknown keys are skipped (newer glue);
+// a repeated key: the last one counts.
 std::string parseSnapshot(std::string_view text, Snapshot& out);
 
-// What this device remembers (project.json): when a membership was last confirmed, and the latest time it has seen.
+// What this device remembers (project.json): when a membership was last confirmed, the latest time it has seen, and
+// whether a membership it knew has ended since (the gate then says so).
 struct Cache {
     int64_t confirmedAt = 0;     // seconds since 1970; 0: never (or a store answer said "not a member" since)
     int64_t highestSeen = 0;
     std::string product;
+    bool ended = false;          // was a member here, and the store's answer no longer lists it
 };
 
 // Folds the store's latest answer in at `now`. True when the cache changed (worth saving).
@@ -74,13 +85,20 @@ bool isMember(const Cache& c, const Snapshot& s, int64_t now);
 // A free-trial length the store gives as ISO 8601 ("P7D", "P1W", "P14D") in days; 0 for none or anything else.
 int trialDays(std::string_view iso);
 
-// "YYYY-MM-DD" (UTC midnight) as seconds since 1970; -1 for "" or anything else.
-int64_t parseCutover(std::string_view date);
-
-enum class Access { Open, Member, Locked };
-// `cutoverAt` < 0: no cut-over. The cut-over is judged at the latest of `now` and the highest time seen (no clock trick).
-Access access(int64_t cutoverAt, bool member, const Cache& c, int64_t now);
-// The cut-over notice is due: a date is set, it's within kCutoverNoticeSeconds or past, and this isn't a member.
-bool cutoverNoticeDue(int64_t cutoverAt, bool member, const Cache& c, int64_t now);
+// --- The members-only gate ---
+enum class Gate { Checking, Member, Locked };
+// What the gate would say from this answer alone: Member, Locked (the store said no, or can't be asked and nothing is
+// remembered), or Checking (still waiting for the store; `waitedOut`: long enough, decide from what is known).
+Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut);
+struct GateLatch {
+    Gate state = Gate::Checking;
+    bool deciding = true;        // a decision point waits for a store answer newer than `afterGen`
+    uint32_t afterGen = 0;
+};
+// The app comes back to the front: the next store answer may close the gate (`gen`: the snapshot's answers so far).
+void gateResume(GateLatch& g, uint32_t gen);
+// Applies the latest answer: a membership opens the gate at once; anything else changes it only while deciding, on an
+// answer newer than the decision point (or once it waited out). True when the state changed.
+bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bool waitedOut);
 
 } // namespace sf::store

@@ -18,8 +18,8 @@
 #ifndef SF_STORE_BILLING
 #define SF_STORE_BILLING 0
 #endif
-#ifndef SF_STORE_CUTOVER
-#define SF_STORE_CUTOVER ""
+#ifndef SF_STORE_GATE
+#define SF_STORE_GATE 0
 #endif
 
 namespace sf::storebilling {
@@ -28,7 +28,8 @@ bool enabled() { return SF_STORE_BILLING != 0; }
 
 #if !SF_STORE_BILLING
 
-int64_t cutoverAt() { return -1; }
+bool gateOn() { return false; }
+bool fakeEnded() { return false; }
 void start() {}
 void refresh() {}
 bool buy(bool) { return false; }
@@ -37,7 +38,8 @@ std::string state() { return ""; }
 
 #elif defined(__ANDROID__)
 
-int64_t cutoverAt() { return store::parseCutover(SF_STORE_CUTOVER); }
+bool gateOn() { return SF_STORE_GATE != 0; }
+bool fakeEnded() { return false; }
 
 namespace {
 
@@ -132,28 +134,35 @@ std::mutex mu;
 bool member = std::getenv("SF_STORE_FAKE_MEMBER") != nullptr;
 const char* product = store::kProductYearly;
 const char* flow = "idle";
+unsigned gen = 0;
 } // namespace
 
-int64_t cutoverAt() {
-    const char* test = std::getenv("SF_STORE_FAKE_CUTOVER"); // (stand-in only: the locked state in a UI test)
-    return store::parseCutover(test ? test : SF_STORE_CUTOVER);
+bool gateOn() { return SF_STORE_GATE != 0 || std::getenv("SF_STORE_FAKE_GATE") != nullptr; } // (stand-in: UI tests)
+bool fakeEnded() { return std::getenv("SF_STORE_FAKE_ENDED") != nullptr; }
+void start() {
+    std::lock_guard<std::mutex> lock(mu);
+    if (gen == 0) gen = 1; // (the stand-in answers at once)
 }
-void start() {}
-void refresh() {}
+void refresh() {
+    std::lock_guard<std::mutex> lock(mu);
+    ++gen;
+}
 bool buy(bool yearly) {
     std::lock_guard<std::mutex> lock(mu);
     member = true;
     product = yearly ? store::kProductYearly : store::kProductMonthly;
     flow = "done";
+    ++gen;
     return true;
 }
 void manage() {}
 std::string state() {
     std::lock_guard<std::mutex> lock(mu);
-    std::string s = "sfstore 1\nbilling=ready\npurchases=ok\nprice.monthly=US$4.99\nprice.yearly=US$47.99\ntrial.monthly=P7D\n"
-                    "trial.yearly=P7D\nflow=";
+    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=US$4.99\nprice.yearly=US$47.99\nflow=";
     s += flow;
     s += "\n";
+    if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)
+    if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
     if (member) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
     return s;
 }

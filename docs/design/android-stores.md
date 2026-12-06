@@ -13,7 +13,7 @@ both need accounts (owner steps, below). Everything about the sideloaded APK sta
 | output | signed APK, arm64 + x86_64 | unsigned APK (F-Droid signs) | unsigned `.aab` (upload key signs) |
 | update check | on (turn off in Preferences) | none, the store updates | none |
 | payment links | on | off | off (Play's payments policy) |
-| membership | the website's | none | sold in the app through Play Billing |
+| membership | the website's | none | members-only: Play subscription (7-day free trial) |
 | permissions | INTERNET (the update check) | none | BILLING, ACCESS_NETWORK_STATE (the billing library's) |
 | targetSdk | 35 | 35 | 36 (Play's rule since 2026-08-31) |
 | commit stamp, source paths in the binary | as before | none, mapped out (reproducible) | same as F-Droid |
@@ -165,9 +165,10 @@ yet, and a Play build that adds one must update the form *before* the release an
 
 ## Membership in the Play build
 
-The Play build sells the Member subscription inside the app through Google Play Billing (Play's payments policy: digital
-features are paid for through Play only, and the app neither links to nor mentions another way to pay). F-Droid, the sideloaded
-APK and the desktop builds have no billing code at all: the website's membership stays theirs.
+The Play build is members-only (owner, 12-05): sculpting needs an active Member subscription bought in the app through Google
+Play Billing, its 7-day free trial included (Play's payments policy: digital features are paid for through Play only, and the
+app neither links to nor mentions another way to pay). Website members get a free Play promo code until the member sign-in
+exists. F-Droid and the desktop builds have no billing code at all; a sideloaded APK comes back only with this same gate.
 
 How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/app/src/play/java/org/sculptforge/app/PlayBilling.java`):
 
@@ -180,13 +181,18 @@ How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/a
 - **When the app asks Play:** at start, on returning to the foreground, every 6 hours, after a purchase, and on Restore
   purchases. A cancelled subscription stays listed until the paid period ends; a refund, an expiry or an account hold drops it at
   the next answer.
-- **Offline:** while Play doesn't answer, the last confirmed membership holds for 7 days on this device, and not at all once the
+- **Offline:** while Play doesn't answer, the last confirmed membership holds for 14 days on this device, and not at all once the
   clock is more than a day behind the latest time the app has seen.
 - **Network:** none of our own. The library talks to the Play Store app on the device; the Play build still has no INTERNET
   permission, so the Data safety answers above stay "no data collected" for the app itself.
-- **Cut-over (off):** `-DSCULPTFORGE_STORE_CUTOVER=YYYY-MM-DD` would make sculpting strokes need a membership from that date
-  (opening, viewing, saving and exporting files stay free; a notice shows from 30 days before). CMake refuses it today: the
-  other mesh-changing tools aren't gated yet and website members have no way to sign in. Switching it on is the owner's decision.
+- **The gate** (CMake `SCULPTFORGE_STORE_GATE`, on in `--play` once `android/play-license-key.txt` holds the key; CMake refuses it
+  without): a screen in front of everything explains the free trial, the price and how to cancel (Google Play > Subscriptions),
+  sells the two plans, restores purchases, and keeps the person's own files at hand (Open, Save As, Export OBJ / GLB). While it
+  is closed every input goes to that screen and nothing else (no tool, menu, shortcut or canvas). It opens the moment Play reports
+  a membership; it closes only at start or on coming back to the front, on Play's answer given after that moment, and never under
+  a held stroke: nobody is locked out mid-session. A membership that ended (cancelled to the end, expired, refunded, on hold)
+  shows "Your membership has ended" with the plans to subscribe again. Play unreachable at start with nothing remembered: the
+  screen says so and offers Try again (never a silent lock); after 10 s with no answer it decides from what is remembered.
 - **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
   for website members (a separate, reviewed design).
 
@@ -204,23 +210,48 @@ How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/a
    countries (Play converts) > Save > Activate.
 4. **Yearly:** the same with Product ID `org.sculptforge.app.member.yearly`, Name "SculptForge Member (yearly)", base plan ID
    `yearly`, Billing period Yearly, the website's yearly Member price > Save > Activate.
-5. **Free trial (optional, your call):** on a base plan > Add offer > Offer ID `trial-7d`, Eligibility "New customer
-   acquisition: never had this subscription", Phase Free trial, 7 days > Save > Activate.
-6. **Licence key:** Monetize with Play > Monetization setup > Licensing: copy the Base64-encoded RSA public key and send it to
-   us (it is public; it goes into `android/play-license-key.txt`). Until it is in a build, no purchase counts.
+5. **Free trial (required, on both subscriptions):** on each base plan > Add offer > Offer ID `trial-7d`, Eligibility "New
+   customer acquisition: never had this subscription", Phase Free trial, 7 days > Save > Activate. The app's first screen
+   promises it ("Try it free for 7 days"); it shows the trial only when Play offers it to that account.
+6. **Licence key:** done 12-05 (in `android/play-license-key.txt`; Monetize with Play > Monetization setup > Licensing).
+   **Promo codes for website members:** Monetize with Play > Products > Promo codes > Create promotion > subscription, the
+   monthly product, free period; one code per website member (sent privately).
 7. **Testers:** Settings > License testing: add the testers' Google accounts (License response: RESPOND_NORMALLY). Their test
    purchases cost nothing; a monthly test subscription renews every 5 minutes.
 
 Leave Family Library off and real-time developer notifications empty (no server in v1).
 
+### Internal track end-to-end (before Production)
+
+Run on a real device with a licence tester account, on the Internal testing track, and write each result (pass/fail, device,
+time) in the release's notes for the owner. Production waits for all of them.
+
+1. Fresh install, not a member: the gate screen shows the trial, the price and how to cancel; no tool, menu or shortcut acts
+   behind it. Open, Save As and Export (OBJ, GLB) of your own file work and the files round-trip.
+2. Start the monthly trial: unlocked at once; Play Console > Order management shows it acknowledged; nothing refunded after 3 days.
+3. Kill the app, reopen offline: still a member. Clock back 2 days: refused. Clock forward past 14 days: locked at the next start.
+4. Cancel in Play: stays a member until the test period ends (5 minutes), then the gate closes at the next start or return to
+   the front, with "Your membership has ended" and the plans to subscribe again. Never mid-stroke.
+5. Refund or revoke in Play Console: closed at the next start or return to the front.
+6. Account hold or a declined payment (test card "always declines"): closed after Play's grace period.
+7. Restore on a second device with the same Google account: unlocked. A different account: not unlocked.
+8. Yearly after monthly (upgrade or downgrade): one membership, never locked between the two.
+9. A pending purchase (test card "slow, approves"): "waiting to be completed", not a member until PURCHASED, then unlocked.
+10. Play Store app disabled or updating, or an old Play Store: a clear message and Try again, never a crash; a remembered
+    member stays in.
+11. The Play bundle installed on a device without Play (or a build with an empty key): fail closed with a message, no crash.
+12. Promo code redeemed in the Play Store app: unlocked (Restore purchases if the app was open).
+13. Resubscribe after the end: unlocked at once.
+14. `adb logcat` for the whole run holds no purchase token, order id or purchase JSON.
+
 ### Play Console declarations to change in the release that first ships billing
 
 The declarations filed for the free, offline store build say otherwise; change them together with the first Play release that
-has the Membership window (and again before any cut-over):
+has the Membership window:
 
 - **Content rating** (IARC): "Purchase digital goods" becomes **Yes**.
-- **App access** (Sign in details): today "nothing restricted". With the cut-over off nothing is locked, so it stays; before a
-  cut-over: the restricted parts (sculpting) and a review path for Google (a licence tester account).
+- **App access** (Sign in details): restricted: everything but the gate screen needs a membership. Give Google's reviewers a
+  path: a licence tester account (test purchases cost nothing), or a promo code, with the steps "Start the free trial".
 - **Data safety:** re-check with the billing library in the build: purchases go through Google Play (Play's own processing),
   the app has no INTERNET permission and sends nothing itself; if a website member sign-in ever ships, it collects an
   identifier and the form changes again before that release.

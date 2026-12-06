@@ -535,7 +535,10 @@ void App::drawSupportUi() {
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // (wraps: it was cut off on a tablet and a phone)
-            ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            if (kSiteMembershipShown)
+                ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            else if (storebilling::enabled()) // (a store build: its own membership, never the website's)
+                ImGui::TextWrapped("%s", tr("Members keep SculptForge growing (Help > Membership)."));
             ImGui::PopStyleColor();
             if (sheet) {
                 welcomeBodyH_ = ImGui::GetCursorPosY();
@@ -557,7 +560,9 @@ void App::drawSupportUi() {
                 welcomeScrollMax_ = welcomeScrollY_ = 0.0f;
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
-            const float rightW = ImGui::CalcTextSize(tr("Support SculptForge")).x + ImGui::CalcTextSize(tr("Close")).x +
+            // (a store build: Membership, the store's; F-Droid: neither)
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : storebilling::enabled() ? "Membership##welcome" : nullptr;
+            const float rightW = (support ? ImGui::CalcTextSize(tr(support), nullptr, true).x : 0.0f) + ImGui::CalcTextSize(tr("Close")).x +
                                  4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
             if (ImGui::Button(tr("User Guide##welcome"), ImVec2(0.0f, btnH))) {
                 guide_.open();
@@ -569,8 +574,8 @@ void App::drawSupportUi() {
             ImGui::SameLine(0.0f, 14.0f * s);
             drawSocialRow("welcome", ImVec2(ImGui::GetCursorScreenPos().x, guideMid)); // centred on the button
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - rightW));
-            if (kSiteMembershipShown || storebilling::enabled()) { // (a store build: its own membership; F-Droid: none)
-                if (ImGui::Button(tr("Support SculptForge##welcome"), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual);
+            if (support) {
+                if (ImGui::Button(tr(support), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
                 ImGui::SameLine();
             }
             if (ImGui::Button(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;

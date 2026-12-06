@@ -2152,6 +2152,9 @@ void App::dispatchEvent(const SDL_Event& event) {
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
     screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
+    // A members-only store build with its gate closed: every input goes to the gate screen (ImGui) and nothing else, no
+    // card, menu, shortcut or canvas (PanelStoreMembership.cpp). One place, so no tool can be reached around it.
+    if (storeGateEvent(e)) return;
     if (supportCardEvent(e)) return;  // the support card at launch takes clicks and keys while open
     if (whatsNewEvent(e)) return;     // so does What's New (WhatsNewPopup.cpp)
     if (radialMouseEvent(e)) return;  // clicks on an open radial menu, and the buttons that open one (RadialMenu.cpp)
@@ -3257,7 +3260,7 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
-    if (storeSculptLocked()) { // a store build after its cut-over, without a membership (PanelStoreMembership.cpp)
+    if (storeSculptLocked()) { // a members-only store build with its gate closed (PanelStoreMembership.cpp; normally no input gets here)
         drag_ = Drag::Orbit;
         return;
     }

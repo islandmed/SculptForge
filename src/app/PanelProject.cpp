@@ -168,6 +168,7 @@ void App::initProject() {
         storeCache_.highestSeen = int64_t(prefs["store_clock_seen"].asNumber(0));
         if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
             storeCache_.product = prefs["store_member_product"].asString();
+        storeCache_.ended = prefs["store_member_ended"].asBool(false);
         // A pasted member key, verified again now (Support.h restoreMemberKey): an edited one counts as none.
         restoreMemberKey(supportCardPrefs_, prefs["member_key"].isString() ? prefs["member_key"].asString() : std::string(),
                          memberkey::dayFromUnix(memberClock()));
@@ -327,6 +328,7 @@ void App::saveProjectPrefs() {
     if (storeCache_.confirmedAt > 0) prefs.set("store_member_confirmed_at", double(storeCache_.confirmedAt));
     if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
     if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
+    if (storeCache_.ended) prefs.set("store_member_ended", true);
     if (!supportCardPrefs_.memberKey.empty()) prefs.set("member_key", supportCardPrefs_.memberKey);
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {
@@ -1217,7 +1219,8 @@ void App::drawUpdateBanner() {
 #ifdef __ANDROID__
         ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
 #else
-        ImGui::TextWrapped("%s %s", kFreeReleaseNote, tr("Members get early builds, like SculptForge for Android today.")); // memberships (Support.h)
+        ImGui::TextWrapped("%s %s", kFreeReleaseNote,
+                           kSiteMembershipShown ? tr("Members get early builds, like SculptForge for Android today.") : ""); // (Support.h)
 #endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();
@@ -1279,7 +1282,8 @@ void App::drawUpdatesSection() {
     ImGui::EndDisabled();
     if (channelLocked) ui::ManagedBadge();
     ui::HelpText("Update channel", nullptr,
-                 "Members get early builds here when there are any. Right now this channel gets the same releases as Stable.",
+                 kSiteMembershipShown ? "Members get early builds here when there are any. Right now this channel gets the same releases as Stable."
+                                      : "Early builds come here when there are any. Right now this channel gets the same releases as Stable.",
                  "Preferences > Updates");
     if (changed) {
         updateChannel_ = channel ? UpdateChannel::Preview : UpdateChannel::Stable;

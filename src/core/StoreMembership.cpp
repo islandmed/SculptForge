@@ -49,6 +49,13 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
             else s.billing = Billing::Starting;
         } else if (k == "purchases") {
             s.purchases = v == "ok" ? Query::Ok : v == "error" ? Query::Error : Query::Unknown;
+        } else if (k == "gen") {
+            uint64_t n = 0;
+            bool ok = !v.empty() && v.size() <= 9;
+            for (const char ch : v) ok = ok && ch >= '0' && ch <= '9';
+            if (ok)
+                for (const char ch : v) n = n * 10 + uint64_t(ch - '0');
+            s.gen = ok ? uint32_t(n) : 0;
         } else if (k == "member") {
             s.member = flag(v);
         } else if (k == "product") {
@@ -87,12 +94,14 @@ bool observe(Cache& c, const Snapshot& s, int64_t now) {
         if (s.member) {
             c.confirmedAt = now;
             c.product = s.product;
+            c.ended = false;
         } else { // the store answered: not (or no longer) a member
+            if (!c.product.empty()) c.ended = true;
             c.confirmedAt = 0;
             c.product.clear();
         }
     }
-    return c.confirmedAt != before.confirmedAt || c.product != before.product ||
+    return c.confirmedAt != before.confirmedAt || c.product != before.product || c.ended != before.ended ||
            (c.highestSeen - before.highestSeen) >= 3600; // (the high-water mark is saved at most hourly)
 }
 
@@ -115,36 +124,29 @@ int trialDays(std::string_view iso) {
     return unit == 'D' ? n : unit == 'W' ? n * 7 : 0;
 }
 
-int64_t parseCutover(std::string_view d) {
-    if (d.size() != 10 || d[4] != '-' || d[7] != '-') return -1;
-    int v[3] = {0, 0, 0};
-    const size_t start[3] = {0, 5, 8}, len[3] = {4, 2, 2};
-    for (int i = 0; i < 3; ++i)
-        for (size_t k = 0; k < len[i]; ++k) {
-            const char ch = d[start[i] + k];
-            if (ch < '0' || ch > '9') return -1;
-            v[i] = v[i] * 10 + (ch - '0');
-        }
-    const int y = v[0], m = v[1], day = v[2];
-    static constexpr int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    if (y < 2026 || y > 2100 || m < 1 || m > 12 || day < 1 || day > kDays[m - 1] + (m == 2 && leap ? 1 : 0)) return -1;
-    // Days since 1970 (Howard Hinnant's days_from_civil).
-    const int yy = y - (m <= 2 ? 1 : 0);
-    const int era = yy / 400, yoe = yy - era * 400;
-    const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + day - 1;
-    const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return (int64_t(era) * 146097 + doe - 719468) * 86400;
+Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut) {
+    if (isMember(c, s, now)) return Gate::Member;
+    if (s.purchases == Query::Ok) return Gate::Locked; // the store answered: no membership
+    if (s.keyMissing || s.billing == Billing::Unavailable || s.purchases == Query::Error || waitedOut)
+        return Gate::Locked; // can't be asked, and nothing remembered (the window says why)
+    return Gate::Checking;
 }
 
-Access access(int64_t cutoverAt, bool member, const Cache& c, int64_t now) {
-    if (member) return Access::Member;
-    if (cutoverAt < 0 || latest(c, now) < cutoverAt) return Access::Open;
-    return Access::Locked;
+void gateResume(GateLatch& g, uint32_t gen) {
+    g.deciding = true;
+    g.afterGen = gen;
 }
 
-bool cutoverNoticeDue(int64_t cutoverAt, bool member, const Cache& c, int64_t now) {
-    return cutoverAt >= 0 && !member && latest(c, now) >= cutoverAt - kCutoverNoticeSeconds;
+bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bool waitedOut) {
+    const Gate before = g.state;
+    const Gate fresh = gateNow(s, c, now, waitedOut);
+    const bool newAnswer = s.gen > g.afterGen;
+    if (fresh == Gate::Member) g.state = Gate::Member; // (opening never waits)
+    if (g.deciding && (newAnswer || waitedOut) && fresh != Gate::Checking) {
+        g.state = fresh;
+        g.deciding = false;
+    }
+    return g.state != before;
 }
 
 } // namespace sf::store

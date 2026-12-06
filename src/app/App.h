@@ -717,13 +717,21 @@ private:
     int64_t storeNextRefresh_ = 0;               // memberClock() of the next purchases query
     bool storeStarted_ = false;
     bool showStoreMembership_ = false;           // the Membership window
-    bool storeNoticeDone_ = false;               // the cut-over notice showed this run
+    // The members-only gate (SCULPTFORGE_STORE_GATE): opens at once, closes only at start or back in front, never while
+    // a stroke or a drag is on (storeGateLocked_ follows the latch once nothing is held).
+    store::GateLatch storeGate_;
+    double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
+    bool storeGateLocked_ = false;
     void tickStoreMembership();
     void drawStoreMembership();
+    void drawStoreGate();                        // the gate screen: the trial, the plans, Restore, your files
     void drawStoreMembershipPrefs();             // Preferences > Membership
-    void storeForeground();                      // back in front: ask the store again
+    void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
-    bool storeSculptLocked();                    // after the cut-over, a non-member: opens the window, true
+    bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
+    bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
+    bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
     bool supportCardTestMode() const;            // tests, renders, demos, benchmarks, CI: never
     bool memberCardTestMode_ = false;            // UI tests: `member_card` lets the moments through
     void launchSupportCard(bool firstRun, int64_t now, bool testMode); // shows it if supportCardDue

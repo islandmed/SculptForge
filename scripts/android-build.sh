@@ -67,11 +67,18 @@ if [ -n "$store" ]; then
 fi
 # Play: the membership through Play Billing (docs/design/android-stores.md): the native glue (SCULPTFORGE_STORE_BILLING) and the
 # Java side with the library (Gradle sfPlay; the library is AndroidX). F-Droid and the sideloaded APK have neither.
+# The Play build is members-only (SCULPTFORGE_STORE_GATE) once the Play licence key is in android/play-license-key.txt; until
+# then it builds without the gate and says so (CMake refuses a gate without the key: no purchase could verify).
 if [ -n "$play" ]; then
   store_gradle+=(-PsfTargetSdk=36 -PsfPlay=1 -Pandroid.useAndroidX=true)
-  store_cmake+=(-DSCULPTFORGE_STORE_BILLING=ON)
+  if grep -qE '^[A-Za-z0-9+/=]{100,}$' android/play-license-key.txt; then
+    store_cmake+=(-DSCULPTFORGE_STORE_BILLING=ON -DSCULPTFORGE_STORE_GATE=ON)
+  else
+    store_cmake+=(-DSCULPTFORGE_STORE_BILLING=ON -DSCULPTFORGE_STORE_GATE=OFF)
+    echo "android-build.sh: WARNING: no Play licence key in android/play-license-key.txt: this Play build is NOT members-only" >&2
+  fi
 elif [ -n "$store" ]; then
-  store_cmake+=(-DSCULPTFORGE_STORE_BILLING=OFF) # (the same native folder as a Play build: back off)
+  store_cmake+=(-DSCULPTFORGE_STORE_BILLING=OFF -DSCULPTFORGE_STORE_GATE=OFF) # (the same native folder as a Play build: back off)
 fi
 deps_cmake=()
 if [ -n "$deps" ]; then

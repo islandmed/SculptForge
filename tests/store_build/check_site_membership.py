@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 # What opens or shows the website's membership.
 PATTERN = re.compile(r'openSupportPage\(|drawSupportPrefs\(\)|drawMemberKeyField\(|\bkSupportUrl\b|supportPageUrl\(|shopUrl\(|'
-                     r'kSupportUrlMember|kStudioPageUrl|help\.support')
+                     r'kSupportUrlMember|kStudioPageUrl|help\.support|Members get early builds|See memberships')
 GUARD = "kSiteMembershipShown"
 WINDOW = 12
 # (file, text on the line): why it never shows in a store build.

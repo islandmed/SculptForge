@@ -50,6 +50,7 @@ public final class PlayBilling {
     private static String billing = "starting", purchases = "unknown", flow = "idle", error = "";
     private static String memberProduct = "";
     private static boolean member, renewing, pending;
+    private static int gen; // purchases answers so far (the app closes its gate only on an answer newer than its resume)
     private static final Map<String, ProductDetails> details = new HashMap<>();
     private static final Map<String, String> prices = new HashMap<>(), trials = new HashMap<>();
 
@@ -78,12 +79,19 @@ public final class PlayBilling {
         c.startConnection(new BillingClientStateListener() {
             @Override
             public void onBillingSetupFinished(BillingResult result) {
-                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                final BillingClient c2;
+                synchronized (lock) { c2 = client; }
+                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && c2 != null
+                        && c2.isFeatureSupported(BillingClient.FeatureType.SUBSCRIPTIONS).getResponseCode()
+                                != BillingClient.BillingResponseCode.OK) {
+                    // An old Play Store app without subscriptions: say so (the app shows it), never a silent lock
+                    synchronized (lock) { billing = "unavailable"; error = "update the Play Store app"; ++gen; purchases = "error"; }
+                } else if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
                     synchronized (lock) { billing = "ready"; error = ""; }
                     queryProducts();
                     refresh();
                 } else {
-                    synchronized (lock) { billing = "unavailable"; error = shortText(result); }
+                    synchronized (lock) { billing = "unavailable"; error = shortText(result); purchases = "error"; ++gen; }
                 }
             }
 
@@ -206,7 +214,7 @@ public final class PlayBilling {
             return;
         }
         if (code != BillingClient.BillingResponseCode.OK || list == null) {
-            synchronized (lock) { purchases = "error"; error = shortText(result); }
+            synchronized (lock) { purchases = "error"; error = shortText(result); ++gen; }
             return;
         }
         boolean isMember = false, isRenewing = false, isPending = false;
@@ -228,6 +236,7 @@ public final class PlayBilling {
         }
         synchronized (lock) {
             purchases = "ok";
+            ++gen;
             member = isMember;
             renewing = isRenewing;
             pending = isPending && !isMember;
@@ -296,6 +305,7 @@ public final class PlayBilling {
             StringBuilder b = new StringBuilder("sfstore 1\n");
             b.append("billing=").append(billing).append('\n');
             b.append("purchases=").append(purchases).append('\n');
+            b.append("gen=").append(gen).append('\n');
             b.append("member=").append(member ? "1" : "0").append('\n');
             if (member) b.append("product=").append(memberProduct).append('\n');
             b.append("renewing=").append(renewing ? "1" : "0").append('\n');

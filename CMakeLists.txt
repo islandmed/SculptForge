@@ -43,32 +43,25 @@ option(SCULPTFORGE_ANDROID_UPDATE_CHECK "Android: check the website for a newer 
 # (scripts/android-build.sh --play), which also adds the Play Billing Library on the Java side (Gradle -PsfPlay). Never in the
 # desktop builds, the sideloaded APK or F-Droid. Needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF (no website membership in it).
 option(SCULPTFORGE_STORE_BILLING "Membership through the store's billing (the Google Play build only)" OFF)
-# The date from which a store build asks non-members for the membership before sculpting ("" = never: the default). The
-# owner's decision; the checks below keep it from being switched on before everything it needs exists.
-set(SCULPTFORGE_STORE_CUTOVER "" CACHE STRING "YYYY-MM-DD from which the store build needs a membership to sculpt (empty: never)")
+# A members-only store build (core/StoreMembership.h: the gate): sculpting needs an active store subscription, its free trial
+# included; opening, saving and exporting your own files never do. The owner's decision (12-05: the Play build is members-only).
+option(SCULPTFORGE_STORE_GATE "Members-only store build: the store subscription (or its trial) unlocks the app" OFF)
 if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)
   message(FATAL_ERROR "SCULPTFORGE_STORE_BILLING needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF (a store build sells only through the store)")
 endif()
-if(NOT SCULPTFORGE_STORE_CUTOVER STREQUAL "")
-  set(_sf_cutover_missing "")
+if(SCULPTFORGE_STORE_GATE)
+  # (cto review: never by accident, never without a way to become a member; the gate covers all input by construction,
+  # App::storeGateEvent, so every mesh-changing tool is behind it)
   if(NOT SCULPTFORGE_STORE_BILLING)
-    list(APPEND _sf_cutover_missing "SCULPTFORGE_STORE_BILLING is OFF (nothing to sell)")
-  endif()
-  if(NOT SCULPTFORGE_STORE_CUTOVER MATCHES "^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$")
-    list(APPEND _sf_cutover_missing "the date is not YYYY-MM-DD")
+    message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs SCULPTFORGE_STORE_BILLING (nothing to sell: everyone would be locked)")
   endif()
   file(READ "${CMAKE_CURRENT_SOURCE_DIR}/android/play-license-key.txt" _sf_play_key)
-  string(STRIP "${_sf_play_key}" _sf_play_key)
   string(REGEX REPLACE "(^|\n)#[^\n]*" "" _sf_play_key "${_sf_play_key}")
   string(STRIP "${_sf_play_key}" _sf_play_key)
-  if(_sf_play_key STREQUAL "")
-    list(APPEND _sf_cutover_missing "android/play-license-key.txt is empty (no purchase could verify: everyone would be locked)")
+  if(NOT _sf_play_key MATCHES "^[A-Za-z0-9+/=]+$" OR _sf_play_key STREQUAL "")
+    message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs the Play licence key in android/play-license-key.txt (no purchase could "
+                        "verify without it: everyone would be locked)")
   endif()
-  # Two parts that don't exist yet: their slices replace these lines when they land (cto review, feat/store-billing).
-  list(APPEND _sf_cutover_missing "only sculpting strokes are gated (the other mesh-changing tools are not)")
-  list(APPEND _sf_cutover_missing "the member sign-in for website members is not built (they would be locked out)")
-  list(JOIN _sf_cutover_missing "; " _sf_cutover_missing)
-  message(FATAL_ERROR "SCULPTFORGE_STORE_CUTOVER=${SCULPTFORGE_STORE_CUTOVER} can't be switched on yet: ${_sf_cutover_missing}")
 endif()
 option(SCULPTFORGE_GLES "Draw with OpenGL ES 3.2 instead of desktop OpenGL 3.3 (ON for Android)" ${ANDROID})
 if(ANDROID)
@@ -522,7 +515,7 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   # The store's billing and the cut-over: on this one file only (app/StoreBilling.h), so the Play and F-Droid builds of one
   # native folder differ by one object.
   set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
-    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_CUTOVER=\"${SCULPTFORGE_STORE_CUTOVER}\"")
+    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>")
   if(MSVC)
     target_compile_options(sculptforge_appshared PRIVATE /W4 /utf-8 /permissive-)
   else()

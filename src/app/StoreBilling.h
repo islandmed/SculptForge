@@ -15,8 +15,10 @@
 namespace sf::storebilling {
 
 bool enabled();
-// The cut-over (CMake SCULPTFORGE_STORE_CUTOVER, seconds since 1970); -1: none (the default).
-int64_t cutoverAt();
+// A members-only build (CMake SCULPTFORGE_STORE_GATE): the gate (core/StoreMembership.h) decides who sculpts.
+bool gateOn();
+// The desktop stand-in only (tests, screenshots): this device "had" a membership that has ended (SF_STORE_FAKE_ENDED).
+bool fakeEnded();
 void start();
 void refresh();        // asks for the purchases again (Restore, the return to the foreground, every few hours)
 bool buy(bool yearly); // opens the store's purchase window for a plan; false when the store isn't ready for it

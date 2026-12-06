@@ -62,5 +62,10 @@ android {
 dependencies {
     // Google Play Billing, the Play build only (pinned exactly; it brings BILLING and ACCESS_NETWORK_STATE into the manifest,
     // and the store overlay still removes INTERNET: billing talks to the Play Store app, not the network).
-    if (sfPlay) implementation 'com.android.billingclient:billing:9.1.0'
+    if (sfPlay) {
+        implementation 'com.android.billingclient:billing:9.1.0'
+        // Its dependencies bring kotlin-stdlib 1.8.22 and the old split jdk7/jdk8 jars (1.6.21), the same classes twice:
+        // the Kotlin BOM aligns them (since 1.8 the split jars are empty shells).
+        implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    }
 }
