@@ -5,6 +5,7 @@
 // pipelines and AI agents.
 #include "ai/AiCommands.h"
 #include "ai/AiPolicy.h"
+#include "ai/VideoFrames.h"
 #include "ai/Oidc.h"
 #include "ai/Secrets.h"
 #include "ai/RenderBridge.h"
@@ -75,6 +76,9 @@ void usage() {
 } // namespace
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+    if (sf::ai::isVideoFramesHelper(argc, argv)) return sf::ai::runVideoFramesHelper(); // (ai/VideoFrames.h)
+#endif
     sf::CommandRegistry registry;
     // AI commands use the same settings file as the app (keys can also come from the environment), and only
     // while AI is on there (Preferences > AI), SF_AI allows it and --no-ai isn't given (ai/AiPolicy.h).

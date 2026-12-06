@@ -12,6 +12,7 @@
 #include "core/UiTestSeed.h"
 #include "app/UiServe.h"
 #include "ai/AiPolicy.h"
+#include "ai/VideoFrames.h"
 #include "core/BenchPack.h"
 #include "core/BuildStamp.h"
 #include "core/UpdateCheck.h"
@@ -545,6 +546,10 @@ static void androidEnvironment() {
 #endif
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+    // The frame reader for Splats > Train videos runs as this program started again (ai/VideoFrames.h): no window, no GL.
+    if (sf::ai::isVideoFramesHelper(argc, argv)) return sf::ai::runVideoFramesHelper();
+#endif
     sf::driverenv::applyBeforeGl(); // before any OpenGL context (Mesa over D3D12: core/DriverEnv.h)
 #ifdef __ANDROID__
     androidEnvironment();

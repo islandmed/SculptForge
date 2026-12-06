@@ -10,6 +10,7 @@
 // tests/areas.map [units]; a file the map doesn't cover always runs. `--list-areas` prints "file<TAB>area" per file.
 #include "TestHarness.h"
 
+#include "ai/VideoFrames.h"
 #include "core/Keychain.h"
 
 #include <algorithm>
@@ -124,6 +125,9 @@ bool inShard(const char* name, int shard, int shards) {
 
 int main(int argc, char** argv) {
     using namespace sf::test;
+#if defined(_WIN32)
+    if (sf::ai::isVideoFramesHelper(argc, argv)) return sf::ai::runVideoFramesHelper(); // (ai/VideoFrames.h: the frame reader's own process)
+#endif
     sf::keychain::useMemoryForTests(true); // no test reads or writes the user's keychain (AI keys, sign-ins)
     int shard = 0, shards = 1;
     bool nightly = false;

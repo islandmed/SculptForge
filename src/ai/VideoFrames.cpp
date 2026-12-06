@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/VideoFrames.h"
 
+#include "ai/Process.h"
 #include "core/Image.h"
 
 #include <algorithm>
@@ -9,6 +10,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
+#include <fstream>
+#include <thread>
+#include <vector>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -18,6 +23,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 
 #include <mfapi.h>
 #include <mferror.h>
@@ -148,29 +154,6 @@ const MfApi& mf() {
 }
 
 // SF_VIDEO_TRACE=1 (the tests set it): the stages of a read on stderr, to see where a decoder fault happened.
-LONG WINAPI traceFilter(EXCEPTION_POINTERS* info) { // names the module a fault happened in (trace mode only)
-    const void* at = info->ExceptionRecord->ExceptionAddress;
-    HMODULE module = nullptr;
-    char name[MAX_PATH] = "?";
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           static_cast<LPCSTR>(at), &module))
-        GetModuleFileNameA(module, name, MAX_PATH);
-    std::fprintf(stderr, "[mf] FAULT code 0x%08lX at %p in %s + 0x%llX\n",
-                 static_cast<unsigned long>(info->ExceptionRecord->ExceptionCode), at, name,
-                 static_cast<unsigned long long>(reinterpret_cast<const char*>(at) - reinterpret_cast<const char*>(module)));
-    std::fflush(stderr);
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-
-void trace(const char* stage, long long value = 0) {
-    const char* e = std::getenv("SF_VIDEO_TRACE");
-    if (!e || *e != '1') return;
-    static const bool filtered = (SetUnhandledExceptionFilter(traceFilter), true);
-    (void)filtered;
-    std::fprintf(stderr, "[mf] %s %lld\n", stage, value);
-    std::fflush(stderr);
-}
-
 std::string hex(HRESULT hr) {
     char text[16];
     std::snprintf(text, sizeof text, "0x%08lX", static_cast<unsigned long>(hr));
@@ -236,63 +219,32 @@ bool queryFormat(IMFMediaType* type, FrameFormat& f) {
     return true;
 }
 
-// Windows' decoders run inside ReadSample, and a damaged file can make one fault: an access violation there (or in the copy
-// of its pixels) is turned into a failure of this read, with the stage and the exception code, never a crash of the app.
-// (No C++ objects live in these two functions: SEH and unwinding do not mix.)
-HRESULT readSampleGuarded(IMFSourceReader* reader, DWORD* flags, LONGLONG* stamp, IMFSample** sample, DWORD* fault) {
-    __try {
-        DWORD streamIndex = 0;
-        return reader->ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &streamIndex, flags, stamp, sample);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        *fault = GetExceptionCode();
-        return E_FAIL;
-    }
-}
-
-// The same for any one call into the OS (opening a damaged MP4 faulted inside mfmp4srcsnk.dll on the CI runner).
-template <class F> HRESULT guarded(F&& call, DWORD* fault) {
-    __try {
-        return call();
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        *fault = GetExceptionCode();
-        return E_FAIL;
-    }
-}
-
-bool copyRowsGuarded(const BYTE* top, LONG pitch, int x0, int y0, int w, int h, uint8_t* dst, DWORD* fault) {
-    __try {
-        for (int y = 0; y < h; ++y) {
-            const BYTE* src = top + ptrdiff_t(y + y0) * pitch + ptrdiff_t(x0) * 4;
-            uint8_t* row = dst + size_t(y) * size_t(w) * 4;
-            for (int x = 0; x < w; ++x, src += 4, row += 4) {
-                row[0] = src[2]; // RGB32 is B, G, R, unused
-                row[1] = src[1];
-                row[2] = src[0];
-                row[3] = 255;
-            }
+// The pixels of one frame as opaque RGBA, the displayed area only (rows read from the top; pitch < 0 = the image is bottom-up).
+void copyRows(const BYTE* top, LONG pitch, int x0, int y0, int w, int h, uint8_t* dst) {
+    for (int y = 0; y < h; ++y) {
+        const BYTE* src = top + ptrdiff_t(y + y0) * pitch + ptrdiff_t(x0) * 4;
+        uint8_t* row = dst + size_t(y) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x, src += 4, row += 4) {
+            row[0] = src[2]; // RGB32 is B, G, R, unused
+            row[1] = src[1];
+            row[2] = src[0];
+            row[3] = 255;
         }
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        *fault = GetExceptionCode();
-        return false;
     }
 }
 
 // The BGRX pixels of one decoded sample as an opaque RGBA image (the displayed area only).
 bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::string& error) {
     ComPtr<IMFMediaBuffer> buffer;
-    trace("contiguous");
     if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || !buffer) {
         error = "Windows could not get a decoded frame";
         return false;
     }
-    trace("length");
     DWORD have = 0; // the bytes the decoder says the frame holds: never read past them
     if (FAILED(buffer->GetCurrentLength(&have))) {
         error = "Windows returned a frame of the wrong size";
         return false;
     }
-    trace("lock");
     const BYTE* top = nullptr; // the first (top) row
     LONG pitch = 0;
     ComPtr<IMF2DBuffer> flat;
@@ -320,7 +272,6 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
     // The last byte a row-by-row read touches must lie inside what the decoder gave us.
     const size_t rowBytes = size_t(pitch < 0 ? -pitch : pitch);
     const size_t lastByte = rowBytes * size_t(f.cropY + f.cropH - 1) + size_t(f.cropX + f.cropW) * 4;
-    trace("copy", (long long)lastByte);
     bool ok = true;
     if (rowBytes < size_t(f.width) * 4 || lastByte > size_t(have)) {
         error = "Windows returned a frame of the wrong size";
@@ -329,20 +280,14 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
         out.width = f.cropW;
         out.height = f.cropH;
         out.rgba.resize(size_t(f.cropW) * size_t(f.cropH) * 4);
-        DWORD fault = 0;
-        if (!copyRowsGuarded(top, pitch, f.cropX, f.cropY, f.cropW, f.cropH, out.rgba.data(), &fault)) {
-            error = "Windows' video decoder returned a damaged frame (" + hex(HRESULT(fault)) + ")";
-            ok = false;
-        }
+        copyRows(top, pitch, f.cropX, f.cropY, f.cropW, f.cropH, out.rgba.data());
     }
-    trace("unlock");
     if (locked2D) flat->Unlock2D();
     if (locked1D) buffer->Unlock();
-    trace("unlocked");
     return ok;
 }
 
-bool decode(const std::string& video, const std::string& dir, const VideoFrameLimits& limits, const std::function<bool()>& shouldStop,
+bool decodeInProcess(const std::string& video, const std::string& dir, const VideoFrameLimits& limits, const std::function<bool()>& shouldStop,
             const std::function<void(int)>& onFrame, VideoFramesResult& result) {
     const auto started = std::chrono::steady_clock::now();
     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
@@ -364,57 +309,40 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
     if (FAILED(api.createAttributes(&attributes, 2)) || !attributes) return fail("Windows could not start its video reader");
     attributes->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE); // YUV (NV12 ...) -> RGB32 by the reader itself
     ComPtr<IMFSourceReader> reader;
-    ComPtr<IMFMediaType> native, current;
-    DWORD fault = 0;
-    // A fault inside Windows' own parser or decoder (a damaged file) ends this read as a failure. What the OS code held is
-    // then left alone (leaked, never released: releasing it could fault again).
-    auto faulted = [&] {
-        reader.Detach();
-        stream.Detach();
-        native.Detach();
-        current.Detach();
-        return fail("Windows' video reader failed on this file (code " + hex(HRESULT(fault)) + "): it may be damaged");
-    };
-    hr = guarded([&] { return api.createReader(stream.Get(), attributes.Get(), &reader); }, &fault);
-    if (fault) return faulted();
+    hr = api.createReader(stream.Get(), attributes.Get(), &reader);
     if (FAILED(hr) || !reader) return fail("Windows cannot read this video file (" + hex(hr) + "): it is not a format it knows");
 
     // Only the first video stream: no audio, tags, subtitles or other streams are read or decoded.
-    hr = guarded(
-        [&] {
-            reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
-            HRESULT h = reader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM, TRUE);
-            if (FAILED(h)) return h;
-            return reader->GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &native);
-        },
-        &fault);
-    if (fault) return faulted();
-    if (FAILED(hr) || !native) return fail("This file has no video stream");
+    reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
+    if (FAILED(reader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM, TRUE)))
+        return fail("This file has no video stream");
+    ComPtr<IMFMediaType> native;
+    if (FAILED(reader->GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &native)) || !native)
+        return fail("This file has no video stream");
     GUID subtype = {};
     if (SUCCEEDED(native->GetGUID(MF_MT_SUBTYPE, &subtype))) hevc = isHevc(subtype);
     FrameFormat format;
     if (!queryFormat(native.Get(), format)) return fail("Windows could not tell the size of this video");
-    if (format.width > limits.maxSourceSide || format.height > limits.maxSourceSide)
-        return fail("This video is too large (" + std::to_string(format.width) + " x " + std::to_string(format.height) +
-                    " px; the limit is " + std::to_string(limits.maxSourceSide) + " px a side)");
+    auto tooLarge = [&] {
+        return format.width > limits.maxSourceSide || format.height > limits.maxSourceSide;
+    };
+    auto tooLargeMessage = [&] {
+        return "This video is too large (" + std::to_string(format.width) + " x " + std::to_string(format.height) +
+               " px; the limit is " + std::to_string(limits.maxSourceSide) + " px a side)";
+    };
+    if (tooLarge()) return fail(tooLargeMessage());
 
     ComPtr<IMFMediaType> wanted;
     if (FAILED(api.createMediaType(&wanted)) || !wanted) return fail("Windows could not start its video reader");
     wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
     wanted->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-    hr = guarded(
-        [&] {
-            HRESULT h = reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, wanted.Get());
-            if (FAILED(h)) return h;
-            return reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current);
-        },
-        &fault);
-    if (fault) return faulted();
+    hr = reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, wanted.Get());
     if (FAILED(hr)) return fail("Windows cannot decode this video's format (" + hex(hr) + ")");
-    if (!current || !queryFormat(current.Get(), format)) return fail("Windows could not tell the size of this video");
-    if (format.width > limits.maxSourceSide || format.height > limits.maxSourceSide)
-        return fail("This video is too large (" + std::to_string(format.width) + " x " + std::to_string(format.height) +
-                    " px; the limit is " + std::to_string(limits.maxSourceSide) + " px a side)");
+    ComPtr<IMFMediaType> current;
+    if (FAILED(reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current)) || !current ||
+        !queryFormat(current.Get(), format))
+        return fail("Windows could not tell the size of this video");
+    if (tooLarge()) return fail(tooLargeMessage());
 
     FrameSampler sampler(limits.fps);
     uint64_t written = 0;
@@ -425,13 +353,10 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
         }
         if (elapsed() > limits.maxSeconds)
             return fail("Reading the video took longer than " + std::to_string(int(limits.maxSeconds)) + " seconds");
-        DWORD flags = 0;
-        fault = 0;
+        DWORD streamIndex = 0, flags = 0;
         LONGLONG stamp = 0;
         ComPtr<IMFSample> sample;
-        trace("read", result.frames);
-        hr = readSampleGuarded(reader.Get(), &flags, &stamp, sample.GetAddressOf(), &fault);
-        if (fault) return faulted();
+        hr = reader->ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &streamIndex, &flags, &stamp, &sample);
         if (FAILED(hr)) return fail("Windows stopped reading the video (" + hex(hr) + ")");
         if (flags & MF_SOURCE_READERF_ERROR) return fail("Windows stopped reading the video (a damaged file?)");
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
@@ -440,17 +365,14 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
             if (FAILED(reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current)) || !current ||
                 !queryFormat(current.Get(), format))
                 return fail("The video changes its size in a way Windows cannot follow");
-            if (format.width > limits.maxSourceSide || format.height > limits.maxSourceSide)
-                return fail("This video changes to a size over the limit of " + std::to_string(limits.maxSourceSide) + " px");
+            if (tooLarge()) return fail(tooLargeMessage());
         }
         if (!sample) continue; // a gap in the stream
         if (!sampler.take(double(stamp) / 1.0e7)) continue;
 
-        trace("convert", result.frames);
         Image frame;
         std::string error;
         if (!sampleToImage(sample.Get(), format, frame, error)) return fail(error);
-        trace("save", result.frames);
         const Image scaled = frame.downscaled(limits.maxOutputSide);
         char name[16];
         std::snprintf(name, sizeof name, "%05d.jpg", result.frames + 1);
@@ -471,29 +393,146 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
 
 bool videoFramesAvailable() { return mf().ok; }
 
+namespace {
+
+std::string wideToUtf8(const wchar_t* w, int n = -1) {
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, w, n, nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) return {};
+    std::string out(size_t(bytes), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w, n, out.data(), bytes, nullptr, nullptr);
+    while (!out.empty() && out.back() == '\0') out.pop_back();
+    return out;
+}
+
+// The limits travel to the helper as key=value arguments.
+std::vector<std::string> limitArguments(const VideoFrameLimits& l) {
+    return {"fps=" + std::to_string(l.fps),
+            "maxFrames=" + std::to_string(l.maxFrames),
+            "maxSourceSide=" + std::to_string(l.maxSourceSide),
+            "maxOutputSide=" + std::to_string(l.maxOutputSide),
+            "maxSeconds=" + std::to_string(l.maxSeconds),
+            "maxFileBytes=" + std::to_string(l.maxFileBytes),
+            "maxOutputBytes=" + std::to_string(l.maxOutputBytes),
+            "jpgQuality=" + std::to_string(l.jpgQuality)};
+}
+
+void applyLimit(VideoFrameLimits& l, const std::string& arg) {
+    const size_t eq = arg.find('=');
+    if (eq == std::string::npos) return;
+    const std::string key = arg.substr(0, eq);
+    const double v = std::atof(arg.c_str() + eq + 1);
+    if (key == "fps" && v > 0.0) l.fps = v;
+    else if (key == "maxFrames" && v > 0.0) l.maxFrames = int(v);
+    else if (key == "maxSourceSide" && v > 0.0) l.maxSourceSide = int(v);
+    else if (key == "maxOutputSide" && v > 0.0) l.maxOutputSide = int(v);
+    else if (key == "maxSeconds") l.maxSeconds = v;
+    else if (key == "maxFileBytes" && v > 0.0) l.maxFileBytes = uint64_t(v);
+    else if (key == "maxOutputBytes" && v > 0.0) l.maxOutputBytes = uint64_t(v);
+    else if (key == "jpgQuality" && v > 0.0) l.jpgQuality = int(v);
+}
+
+} // namespace
+
+bool isVideoFramesHelper(int argc, char** argv) { return argc >= 5 && std::string(argv[1]) == "--read-video-frames"; }
+
+// The helper: runs in a process of its own, so a fault inside Windows' parsers or decoders (a damaged file can cause
+// one) or a decoder that never returns costs this process only. VIDEO DIR RESULT-FILE [limits...] come from the command line
+// as the wide string Windows keeps (the narrow argv would lose non-English folder names).
+int runVideoFramesHelper() {
+    int count = 0;
+    LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!wide) return 3;
+    std::vector<std::string> args;
+    for (int i = 0; i < count; ++i) args.push_back(wideToUtf8(wide[i]));
+    LocalFree(wide);
+    size_t at = 0;
+    while (at < args.size() && args[at] != "--read-video-frames") ++at;
+    if (at + 3 >= args.size()) return 3;
+    const std::string video = args[at + 1], dir = args[at + 2], resultFile = args[at + 3];
+    VideoFrameLimits limits;
+    for (size_t i = at + 4; i < args.size(); ++i) applyLimit(limits, args[i]);
+
+    VideoFramesResult result;
+    bool ok = false;
+    if (!checkVideoFile(video, limits, result.error)) {
+        ok = false;
+    } else {
+        ComScope scope;
+        const HRESULT hr = scope.init();
+        if (FAILED(hr)) result.error = "Windows could not start its video reader (" + hex(hr) + ")";
+        else ok = decodeInProcess(video, dir, limits, {}, {}, result);
+    }
+    std::ofstream out(u8path(resultFile), std::ios::binary | std::ios::trunc);
+    if (ok) out << "ok " << result.frames << "\n";
+    else out << "error\n" << result.error << "\n";
+    return ok ? 0 : 2;
+}
+
 bool readVideoFrames(const std::string& video, const std::string& dir, const VideoFrameLimits& limits,
-                     const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame,
-                     VideoFramesResult& result) {
+                     const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame, VideoFramesResult& result) {
     result = VideoFramesResult();
     if (!checkVideoFile(video, limits, result.error)) return false;
-    trace("start");
     if (!mf().ok) {
         result.error = "This Windows has no Media Foundation (a Windows N edition needs the Media Feature Pack)";
         return false;
     }
-    bool ok = false;
-    {
-        ComScope scope; // outlives every COM object of decode()
-        const HRESULT hr = scope.init();
-        if (FAILED(hr)) {
-            result.error = "Windows could not start its video reader (" + hex(hr) + ")";
+    wchar_t exe[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, DWORD(std::size(exe)));
+    if (n == 0 || n >= std::size(exe)) {
+        result.error = "Windows could not start its video reader";
+        return false;
+    }
+    std::error_code ec;
+    const fs::path resultFile = u8path(dir) / "read.result";
+    fs::remove(resultFile, ec);
+    std::vector<std::string> args = {"--read-video-frames", video, dir, pathString(resultFile)};
+    for (const std::string& a : limitArguments(limits)) args.push_back(a);
+    ChildProcess child;
+    std::string error;
+    if (!child.start(wideToUtf8(exe, int(n)), args, pathString(u8path(dir) / "read.log"), {}, error)) {
+        result.error = "Windows could not start its video reader (" + error + ")";
+        return false;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    int shown = 0;
+    while (child.running()) {
+        const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        if (shouldStop && shouldStop()) {
+            child.kill();
+            result.cancelled = true;
+            return true;
+        }
+        if (elapsed > limits.maxSeconds + 10.0) { // the helper checks its own budget between frames; this is for one that hangs
+            child.kill();
+            result.error = "Reading the video took longer than " + std::to_string(int(limits.maxSeconds)) + " seconds";
             return false;
         }
-        ok = decode(video, dir, limits, shouldStop, onFrame, result);
-        trace("decoded", ok);
+        if (onFrame) {
+            int files = 0;
+            for (const auto& e : fs::directory_iterator(u8path(dir), ec))
+                if (e.path().extension() == ".jpg") ++files;
+            if (files != shown) onFrame(shown = files);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    trace("closed");
-    return ok;
+    std::ifstream in(resultFile, std::ios::binary);
+    std::string head;
+    std::getline(in, head);
+    if (head.rfind("ok ", 0) == 0) {
+        result.frames = std::atoi(head.c_str() + 3);
+        if (result.frames > 0) return true;
+        result.error = "No video frames could be read from this file";
+        return false;
+    }
+    if (head == "error") {
+        std::getline(in, result.error);
+        if (result.error.empty()) result.error = "Windows could not read this video";
+        return false;
+    }
+    // No answer: the helper died inside Windows' own code.
+    result.error = "Windows' video reader stopped on this file (code " + hex(HRESULT(child.exitCode())) +
+                   "): the file may be damaged";
+    return false;
 }
 
 #endif // _WIN32

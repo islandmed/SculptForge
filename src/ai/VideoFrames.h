@@ -59,4 +59,12 @@ private:
 bool readVideoFrames(const std::string& video, const std::string& dir, const VideoFrameLimits& limits,
                      const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame, VideoFramesResult& result);
 
+#if defined(_WIN32)
+// The Windows read runs in a helper process (this program started again with `--read-video-frames VIDEO DIR RESULT ...`),
+// so a fault inside Windows' own parser or decoder, or a decoder that hangs, costs the helper and not the app. Call
+// isVideoFramesHelper at the top of main(), before anything else starts, and return runVideoFramesHelper() when it is true.
+bool isVideoFramesHelper(int argc, char** argv);
+int runVideoFramesHelper();
+#endif
+
 } // namespace sf::ai
