@@ -90,12 +90,15 @@ the listing says.
 2. Create the app (name SculptForge, App, Free, English (United States)), accept Play App Signing (default and required for
    bundles). Do not use the sideload key as the upload key.
 3. Paste the forms below; add screenshots and the feature graphic (see "Pictures").
-4. First release: Internal testing track, upload the signed bundle by hand (below), then Production.
+4. First release (0.15.6, version code 15006): Internal testing track, the bundle signed by hand by the owner with an upload key he
+   keeps offline (RSA 4096, `keytool` then `jarsigner -sigalg SHA256withRSA -digestalg SHA-256`; he types the passwords), uploaded
+   by hand, then Production after a tester run on a real tablet. The CI custody below stays design only.
 
 ### Pictures Play wants (owner approval first: public art rule)
 
-Icon 512 (have), feature graphic 1024 x 500, 2 to 8 phone screenshots, 4 or more 7-inch and 10-inch tablet screenshots (Play
-ranks tablet-ready apps with them). Real device captures, taken by testers, then the owner's OK.
+Icon 512 (have), feature graphic 1024 x 500 (have, owner OK'd 12-05: `images/featureGraphic.png`, the cube, the wordmark and the
+tagline), 2 to 8 phone screenshots, 4 or more 7-inch and 10-inch tablet screenshots (Play ranks tablet-ready apps with them).
+Screenshots are real captures from a release build (a consenting artist's scene), then the owner's OK. Internal testing needs none.
 
 ### Signing: design (cto reviews; nothing below is in the repository or in CI)
 
