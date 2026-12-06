@@ -91,7 +91,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     </section>
     <div class="wrap">
       <div class="ha-picker" aria-labelledby="pk-t">
-        <div><h2 id="pk-t">Download SculptForge</h2><p>Free for everyone. Android is an early test build.</p></div>
+        <div><h2 id="pk-t">Download SculptForge</h2><p>Free for Windows, macOS and Linux. Android: coming to Google Play for members (7-day free trial).</p></div>
         <p style="text-align:right"><a href="guide/first-sculpt.html">New to sculpting? Start with the first-sculpt guide &rarr;</a></p>
         <div class="plat-row" role="group" aria-label="Download for your platform"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon and Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, for members</span></a></div>
       </div>
@@ -446,13 +446,13 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     (function () {
       var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "", u = navigator.userAgent || "", os = "";
       if (/android/i.test(u)) os = "android"; else if (/win/i.test(ua + u)) os = "windows"; else if (/mac|iphone|ipad/i.test(ua + u)) os = "macos"; else if (/linux|x11|cros/i.test(ua + u)) os = "linux";
-      var names = { windows: "Windows", macos: "macOS", linux: "Linux", android: "Android (early test build)" };
+      var names = { windows: "Windows", macos: "macOS", linux: "Linux", android: "Android" };
       document.querySelectorAll(".plat").forEach(function (p) { if (p.dataset.os === os) p.classList.add("here"); });
       var p = os && document.querySelector('.plat[data-os="' + os + '"]');
       if (!p) return;
       ["dl-main", "dl-main-2"].forEach(function (id) {
         var b = document.getElementById(id); if (!b) return;
-        b.textContent = b.dataset.label + " for " + names[os]; b.href = p.getAttribute("href");
+        b.textContent = os === "android" ? "Android: coming to Google Play" : b.dataset.label + " for " + names[os]; b.href = p.getAttribute("href");
       });
     })();
     // Challenge winners: from challenge-winners.json (month, theme, name, image, Discord post); hidden while the file has none.
