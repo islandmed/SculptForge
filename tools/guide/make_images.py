@@ -279,6 +279,27 @@ def first_sculpt(shots: pathlib.Path) -> list:
     return made
 
 
+# The lessons (learn-1-*.md, learn-2-*.md; tests/ui/learn_*.sfui): name -> crop in the 1600x960 window. The canvas crop
+# leaves out the shelves; "full" shots keep the shelves and menus.
+LEARN_CANVAS = (240, 128, 1085, 860)  # the viewport only: no timeline, shelves or tiles cut through
+LEARN_FULL = (0, 0, 1600, 960)
+LEARN = {
+    1: {"01-start": LEARN_FULL, "02-size": (150, 250, 1000, 700), "03-build": LEARN_CANVAS, "04-dig": LEARN_CANVAS,
+        "05-smooth": LEARN_CANVAS, "06-turned": LEARN_CANVAS, "07-mirror": LEARN_CANVAS, "08-undo": LEARN_CANVAS},
+    2: {"01-pulled": LEARN_CANVAS, "02-wire": LEARN_CANVAS, "03-remeshed": LEARN_CANVAS, "04-dynamic": LEARN_CANVAS,
+        "05-shaded": LEARN_CANVAS},
+}
+
+
+def learn(lesson: int, shots: pathlib.Path) -> list:
+    (OUT / f"learn-{lesson}").mkdir(parents=True, exist_ok=True)
+    made = []
+    for name, box in LEARN[lesson].items():
+        img = Image.open(shots / f"{name}.png").convert("RGB").crop(box)
+        made.append(save(img, f"learn-{lesson}/{name}", 960 if box == LEARN_FULL else 845))
+    return made
+
+
 # The quick tour (quick-tour.md, src/app/QuickTour.cpp; tests/ui/quick_tour.sfui): name -> crop in the 1600x960
 # window, each the whole model with the panel "Show me" opened, at the slide's shape (1170x674).
 def _crop(x0, y0):
@@ -306,6 +327,10 @@ def main() -> int:
     ap.add_argument("--only", action="append", help="make only this image (repeatable), e.g. --only qremesh-guides")
     ap.add_argument("--first-sculpt", action="store_true",
                     help="the shots are tests/ui/first_sculpt.sfui's: make images/first-sculpt/*.jpg")
+    ap.add_argument("--learn", type=int, choices=sorted(LEARN),
+                    help="the shots are tests/ui/learn_*.sfui's: make images/learn-N/*.jpg for lesson N")
+    ap.add_argument("--coming", action="store_true",
+                    help="the shots are tests/ui/learn_coming_from.sfui's: make images/learn/coming-classic.jpg")
     ap.add_argument("--quick-tour", action="store_true",
                     help="the shots are tests/ui/quick_tour.sfui's: make images/quick-tour/*.jpg")
     ap.add_argument("--whats-new", action="store_true", help="make only the What's New pictures (whats_new_shots.sfui)")
@@ -313,6 +338,15 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     if args.first_sculpt:
         for p in first_sculpt(args.shots):
+            print(f"{p.relative_to(ROOT)}  {p.stat().st_size // 1024} KB")
+        return 0
+    if args.coming:
+        (OUT / "learn").mkdir(parents=True, exist_ok=True)
+        p = save(Image.open(args.shots / "coming-classic.png").convert("RGB"), "learn/coming-classic", 960)
+        print(f"{p.relative_to(ROOT)}  {p.stat().st_size // 1024} KB")
+        return 0
+    if args.learn:
+        for p in learn(args.learn, args.shots):
             print(f"{p.relative_to(ROOT)}  {p.stat().st_size // 1024} KB")
         return 0
     if args.quick_tour:

@@ -15,10 +15,11 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 | Install it | [Install SculptForge](installing.md): downloads for Windows, macOS and Linux |
 | Set it up on Windows | [The Windows notes](installing.md#windows): SmartScreen, pen tablets (Windows Ink, Mouse mode), screen scaling |
 | Make your first sculpt | [Your first sculpt in 10 minutes](first-sculpt.md): a cute owl head from the default sphere |
+| Follow a lesson series | [Learn SculptForge](learn.md): short lessons, one skill each |
 | Start from a head or body | [Starter meshes](projects.md#start-from-a-starter-mesh): base meshes with clean quads, **File > New from Starter Mesh** |
 | Find your way around | [The interface](interface.md): the menus **File, Edit, Sculpt, Paint, Mesh, View, Render, Help**, the shelves and the Tool panel; [Navigating the view](navigation.md) |
 | Learn the brushes | [Sculpting and brushes](sculpting.md) |
-| Switch from another sculpting app | [Quick tour for experienced sculptors](quick-tour.md) (the Classic layout and keys) and the [Glossary](glossary.md) |
+| Switch from another sculpting app | [Coming from another sculpting app](coming-from-another-app.md), the [Quick tour for experienced sculptors](quick-tour.md) (the Classic layout and keys) and the [Glossary](glossary.md) |
 | Switch from Blender | [Blender keys](shortcuts.md#blender-keys), and [Working with Blender](blender.md) for the bridge add-on |
 | Fix a problem | [Troubleshooting](troubleshooting.md) |
 
@@ -28,6 +29,10 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 
 1. [Welcome to SculptForge](welcome.md)
 2. [Your first sculpt in 10 minutes](first-sculpt.md)
+    - [Learn SculptForge: a lesson series](learn.md)
+    - [Lesson 1: View, brush and symmetry](learn-1-view-and-brush.md)
+    - [Lesson 2: Block out, then remesh](learn-2-block-out-remesh.md)
+    - [Coming from another sculpting app](coming-from-another-app.md)
 3. [What's new](whats-new.md)
 4. [Quick tour for experienced sculptors](quick-tour.md)
 5. [Install SculptForge on Windows, macOS and Linux](installing.md)
