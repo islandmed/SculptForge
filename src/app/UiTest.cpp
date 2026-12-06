@@ -158,7 +158,9 @@
 //                            boolean_preview_ms (the last preview run's time), boolean_preview_runs (preview runs finished), boolean_preview_raw (1 while
 //                            the base is being edited and runs are too slow to follow: the Parts are drawn as they
 //                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
-//                            runs are too slow to follow its edit, else 0),
+//                            runs are too slow to follow its edit, else 0), boolean_preview_synced (1 while the base is
+//                            being sculpted and runs are too slow to follow: the last result shows, with the stroke's
+//                            vertices copied into it),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
@@ -253,6 +255,8 @@
 //                            auto_uv_running, qremesh_running (QRemesh working in the background),
 //                            toast_texts (texts the 3D view's toast has shown),
 //                            longest_frame_ms (the longest real time between two frames since the last read; resets),
+//                            curves_hidden (curve Parts Hide curve after apply keeps out of this view), curve_reapply_waiting
+//                            (1 while a moved curve's stroke waits to follow it),
 //                            frame_spike (the longest frame over the median frame since the last read, resets: a slow or loaded
 //                            machine moves both, so a bar on it needs no absolute ms; under 8 frames reads 1e6),
 //                            time_limit_scale (timeLimit()'s factor: 4 on CI or in a parallel ctest, else 1),
@@ -357,11 +361,13 @@
 //                            or ONE command); fails unless the desktop accepts (ok) or refuses (refused) it
 // A scripted AI tool for live mode (PanelAiLink.cpp), over the real local socket / pipe (link/AiLink.h):
 //   ai_client connect        connect to this window's live-mode endpoint (Preferences > AI > Let AI tools ...)
-//   ai_client send JSON      send one message as is (a hello, a code, a tools/call)
+//   ai_client send JSON      send one message as is (a hello, a code, a tools/call); {resume} in it becomes the last
+//                            resume secret the window sent (kept across close, as the attach process keeps it)
 //   ai_client expect TEXT [S]   wait until a reply holding TEXT has come (default 10 s)
 //   ai_client close          disconnect
 //   values: ai_link_state (0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking), ai_client_lines,
-//                            undo_ai (1: the next undo step is labelled "AI: ...")
+//                            undo_ai (1: the next undo step is labelled "AI: ..."), ai_session_allowed (the kinds
+//                            of step allowed for this link)
 //                            (tools/guide/update_shortcuts.py puts it into docs/guide/shortcuts.md)
 //
 // Simulated graphics tablet: real SDL3 pen events, each followed by the mouse event SDL 3.2 synthesizes
@@ -475,7 +481,7 @@
 //                            controller_held (buttons whose press ran an action and are still down)
 //   start_view               the camera as a fresh start has it, then the first frame's fit into the view (a phone's narrow one)
 //   ui_scale PERCENT | auto  Preferences > Interface > UI scale (applied live, #87); display_scale PERCENT: the display's
-//                            content scale changes, with SDL's event (Windows DPI, another monitor); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
+//                            content scale changes, with SDL's event (Windows DPI, another monitor); touch_display W H PERCENT | off: an Android screen of W x H px at that density (Automatic takes the touch path); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
 //   expect_value reset_backup_file (1 when ui.reset-backup.json exists), ui_state_hash (layout, shortcuts, radial menus and panel windows in use: remember it, reset, undo, compare), saved_layout (1 after Save my layout)
 //   expect_value ui_scale (percent built now), font_height (default font, px), frame_height, panel_width (right
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
@@ -642,6 +648,8 @@ struct AiTestClient {
     }
 };
 std::unique_ptr<AiTestClient> g_aiClient;
+std::mutex g_aiResumeMutex;
+std::string g_aiResume; // the last resume secret the window sent to ai_client
 
 // Splits a line into words; "double quoted" words may contain spaces.
 std::vector<std::string> splitWords(const std::string& line) {
@@ -926,6 +934,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return sum / double((bx - ax) * (by - ay));
     }
     if (name == "triangles") return double(m.triangleCount());
+    if (name == "position_sum") { // the active Part's shape in one number (remember it, compare after a round trip)
+        double sum = 0.0;
+        for (const glm::vec3& p : m.positions) sum += double(p.x) + 3.0 * double(p.y) + 7.0 * double(p.z);
+        return sum;
+    }
     // Adaptive Detail tiles (core/MicroTiles.h): tiles alive on the active Part's Micro level; delta pages on the GPU.
     if (name == "micro_step") return m.micro ? double(m.micro->step) : -1.0; // (the grid's height unit: grows when a stroke widens it)
     if (name == "micro_tiles") return m.micro && m.micro->tiles ? double(m.micro->tiles->alive()) : 0.0;
@@ -996,6 +1009,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "active_texture_layer") return hasTexture(m) && !m.texture->layers.empty() ? double(m.texture->activeLayer) : -1.0;
     if (name == "auto_uv_running") return app_.autoUv_ ? 1.0 : 0.0;
     if (name == "boolean_make_running") return app_.booleanMake_ ? 1.0 : 0.0; // Make Boolean Mesh with a blend, on its worker
+    if (name == "curves_hidden") {
+        int n = 0;
+        for (int i = 0; i < app_.doc_.partCount(); ++i) n += app_.curveHiddenInView(i);
+        return double(n);
+    }
+    if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
         std::vector<float> ms = std::exchange(frameMs_, {});
@@ -1188,6 +1207,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "connected_only") return app_.uiPrefs_.connectedOnly ? 1.0 : 0.0;
     if (name == "view_falloff") return app_.uiPrefs_.viewFalloff ? 1.0 : 0.0;
     if (name == "contact_facing") return app_.uiPrefs_.contactFacing ? 1.0 : 0.0;
+    if (name == "mask_shape_visible_only") return app_.uiPrefs_.maskShapeVisibleOnly ? 1.0 : 0.0;
+    if (name == "mask_shape_tag") return app_.maskShapeTag_;
+    if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
+    if (name == "insert_mask") return app_.uiPrefs_.insertMasked ? 1.0 : 0.0;
     if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
@@ -1495,6 +1518,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return conflicts;
     }
     if (name == "ai_link_state") return double(app_.aiLinkStateValue()); // live mode (PanelAiLink.cpp)
+    if (name == "ai_session_allowed") return double(app_.aiLinkSessionAllowedCount());
     if (name == "ai_client_lines") return g_aiClient ? double(g_aiClient->count()) : 0.0;
     if (name == "undo_ai") return app_.doc_.undo.canUndo() && app_.doc_.undo.undoLabel().rfind("AI: ", 0) == 0 ? 1.0 : 0.0;
     if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle
@@ -1907,6 +1931,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time
     if (name == "boolean_preview_runs") return app_.boolPreview_ ? double(app_.boolPreview_->finished) : 0.0; // runs finished
     if (name == "boolean_preview_raw") return app_.boolPreview_ && app_.boolPreview_->raw ? 1.0 : 0.0; // Parts drawn as they are
+    if (name == "boolean_preview_synced") return app_.boolPreview_ && app_.boolPreview_->synced ? 1.0 : 0.0; // stroke copied in
     if (name == "boolean_preview_raw_part") return app_.boolPreview_ ? double(app_.boolPreview_->rawPart) : 0.0; // drawn over it
     if (name == "open_edges") {
         std::map<std::pair<uint32_t, uint32_t>, int> edges;
@@ -2805,7 +2830,7 @@ enum class StepVerb { None,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
-    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, PixelDensity, LogicalWidth,
+    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, TouchDisplay, PixelDensity, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
@@ -2874,6 +2899,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"phone_upload", StepVerb::PhoneUpload}, {"phone_face", StepVerb::PhoneUpload}, {"phone_request", StepVerb::PhoneUpload},
         {"ui_scale", StepVerb::UiScale},
         {"display_scale", StepVerb::DisplayScale},
+        {"touch_display", StepVerb::TouchDisplay},
         {"pixel_density", StepVerb::PixelDensity},
         {"logical_width", StepVerb::LogicalWidth},
         {"palm_guard", StepVerb::PalmGuard},
@@ -4466,6 +4492,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                         const int got = raw->conn.readLine(l, 50, link::kAiLinkMaxReplyLine);
                         if (got < 0) break;
                         if (got > 0) {
+                            Json j;
+                            std::string jerr;
+                            if (Json::parse(l, j, jerr) && j["resume"].isString() && j["resume"].asString() != "refused") {
+                                std::lock_guard lock(g_aiResumeMutex);
+                                g_aiResume = j["resume"].asString();
+                            }
                             std::lock_guard lock(raw->mutex);
                             raw->lines.push_back(l);
                         }
@@ -4476,7 +4508,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         } else if (what == "send") {
             const std::string message = restOf(lineText_, 2);
             run([this, line, message] {
-                if (!g_aiClient || !g_aiClient->conn.writeLine(message)) fail(line, "ai_client isn't connected");
+                std::string m = message;
+                if (const size_t at = m.find("{resume}"); at != std::string::npos) {
+                    std::lock_guard lock(g_aiResumeMutex);
+                    m.replace(at, 8, g_aiResume);
+                }
+                if (!g_aiClient || !g_aiClient->conn.writeLine(m)) fail(line, "ai_client isn't connected");
             });
         } else if (what == "expect") {
             if (!need(2)) return false;
@@ -4622,6 +4659,24 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         run([this, v = num(1, 100) / 100.0f] {
             app_.displayScaleOverride_ = v;
+            SDL_Event e{};
+            e.type = SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED;
+            e.window.windowID = SDL_GetWindowID(app_.window_);
+            app_.handleEvent(e);
+        });
+        wait(0.2f);
+        break;
+    }
+    case StepVerb::TouchDisplay: {
+        // touch_display 2560 1600 160: an Android screen of this many pixels at this density (percent), so Automatic takes
+        // the touch path (touchUiScale, UiScale.h) whatever the window's size; the welcome's size row and View > Interface
+        // size show too. touch_display off: the window's own.
+        if (!need(1)) return false;
+        const bool off = w[1] == "off";
+        if (!off && !need(3)) return false;
+        run([this, off, pw = off ? 0 : int(num(1, 0)), ph = off ? 0 : int(num(2, 0)), d = off ? 0.0f : num(3, 100) / 100.0f] {
+            app_.touchDisplay_ = {pw, ph};
+            app_.displayScaleOverride_ = d;
             SDL_Event e{};
             e.type = SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED;
             e.window.windowID = SDL_GetWindowID(app_.window_);
@@ -4801,7 +4856,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             const size_t end = value.find('}', at);
             if (end == std::string::npos) break;
             const char* other = std::getenv(value.substr(at + 2, end - at - 2).c_str());
-            value.replace(at, end - at + 1, other ? other : "");
+            const std::string inserted = other ? other : "";
+            value.replace(at, end - at + 1, inserted);
+            at += inserted.size(); // never re-scan what was just inserted
         }
         run([this, name = w[1], text = value] {
             const std::string value = expandLibrary(text);

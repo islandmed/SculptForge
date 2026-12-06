@@ -79,6 +79,9 @@ Click **Append** and choose:
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.
+  Tick **Mask the inserted piece** at the top of that menu and the piece (and its mirrored copy) arrives masked, so you
+  can sculpt around it without touching it; clear the mask in **Tool > Masking** to sculpt it too. A saved preference,
+  off at first.
   To insert your own mesh, choose **Active Part's copy...** and pick another Part (it stays as it is), or
   **From file...** and pick an `.obj`, `.ply` or `.glb` file; then drag as with the shapes. The mesh is centred,
   scaled so its largest side matches the drag, and stood on the surface along its own up (+Y) axis. Esc, any
@@ -259,8 +262,9 @@ or keep only where they overlap.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
    Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
    so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while
-   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go;
-   sculpting the base of such a scene shows the Parts as they are until you let go. The text beside **Preview** says
+   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go.
+   Sculpting the base of such a scene sculpts the result you see, cuts and all; where the brush reaches a cut edge,
+   the edge catches up when you let go. The text beside **Preview** says
    how long the last result took, or that it can't be shown (point at it for why).
 4. Click **Make Boolean Mesh** (also in the command search, F3) to turn the result into a new Part called `Boolean`,
    below the last source, and make it active. The sources stay as they are, hidden: show one, change it and make the

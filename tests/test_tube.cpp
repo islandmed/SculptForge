@@ -2149,3 +2149,236 @@ TEST(tube_cut_a_folded_mirrored_tube_is_one_solid_and_cuts_exactly) {
     std::printf("folded mirrored: voxel %d (%s), %zu triangles (base %zu)\n", int(info.voxel), info.exactError.c_str(), result.triangleCount(), base);
     CHECK(!info.voxel && watertight(result) && result.triangleCount() > base * 9 / 10 && result.triangleCount() < base * 2);
 }
+
+// ---- Repeat along curve: size, surface and live following ----
+
+namespace {
+// A flat bar (0.6 long, 0.3 wide, 0.05 thick) as Part 0 of a fresh scene.
+Mesh repeatBar() {
+    Mesh bar = makeCube(2, 1.0f);
+    for (vec3& p : bar.positions) p *= vec3(0.6f, 0.3f, 0.05f);
+    bar.recomputeAllNormals();
+    return bar;
+}
+// The centre and x extent of copy k of a repeated Part made of `each` triangles per copy.
+void copyBox(const Mesh& m, size_t k, size_t each, vec3& centre, vec3& size) {
+    vec3 lo(1e9f), hi(-1e9f);
+    for (size_t i = k * each * 3; i < (k + 1) * each * 3; ++i) {
+        const vec3& p = m.positions[m.triangles[i / 3][i % 3]];
+        lo = glm::min(lo, p), hi = glm::max(hi, p);
+    }
+    centre = 0.5f * (lo + hi);
+    size = hi - lo;
+}
+} // namespace
+
+TEST(tube_repeat_invariant_spacing_count_and_even_centres) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 3,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    // 3 long, 0.6 pieces: 5 end to end, 10 at spacing 0.5, 6 at 0.85 (3 / 0.51 = 5.9), each run stretched to fill the curve.
+    for (const auto& [spacing, want] : std::vector<std::pair<double, size_t>>{{1.0, 5}, {0.5, 10}, {0.85, 6}}) {
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"spacing", spacing}}).ok);
+        const int at = doc.activePart + 1;
+        const Mesh& made = doc.partMesh(at);
+        CHECK(made.triangleCount() == want * each);
+        vec3 prev, size, c;
+        for (size_t k = 0; k < want; ++k) {
+            copyBox(made, k, each, c, size);
+            CHECK(std::abs(c.x - 3.0f * (float(k) + 0.5f) / float(want)) < 1e-3f);
+            CHECK(std::abs(size.x - 0.6f) < 1e-3f);
+        }
+        CHECK(reg.execute(doc, "undo").ok);
+    }
+}
+
+TEST(tube_repeat_taper_and_follow_radius) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 4,0,0,0.3")}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    // Taper: the copies shrink from 1 to 0.25 of the piece along the curve, each as long as its place says.
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"end_scale", 0.25}, {"live", false}}).ok);
+    Mesh made = doc.partMesh(doc.activePart + 1);
+    const size_t n = made.triangleCount() / each;
+    CHECK(n > 8);
+    vec3 c, size;
+    float lastWidth = 1e9f;
+    for (size_t k = 0; k < n; ++k) {
+        copyBox(made, k, each, c, size);
+        CHECK(size.x < lastWidth + 1e-6f);
+        CHECK(std::abs(size.y / size.x - 0.5f) < 0.02f || std::abs(size.z / size.x - 0.5f) < 0.02f); // (the shape holds: 0.3 wide / 0.6 long)
+        lastWidth = size.x;
+    }
+    copyBox(made, 0, each, c, size);
+    CHECK(size.x > 0.5f);
+    copyBox(made, n - 1, each, c, size);
+    CHECK(size.x < 0.25f);
+    CHECK(reg.execute(doc, "undo").ok);
+    // Follow the radius: radii 0.1 to 0.3 (mean 0.2) make the first copies about half, the last about one and a half times as big.
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"follow_radius", true}, {"live", false}}).ok);
+    made = doc.partMesh(doc.activePart + 1);
+    const size_t m = made.triangleCount() / each;
+    copyBox(made, 0, each, c, size);
+    const float first = size.x;
+    copyBox(made, m - 1, each, c, size);
+    CHECK(first < 0.4f && size.x > 0.75f && size.x / first > 2.0f);
+}
+
+TEST(tube_repeat_invariant_stands_on_the_surface) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    // A slab tilted 30 degrees about x under a curve along x; its top normal is (0, cos 30, sin 30).
+    Mesh slab = makeCube(2, 1.0f);
+    const glm::mat4 tilt = glm::rotate(glm::mat4(1.0f), glm::radians(30.0f), vec3(1, 0, 0));
+    for (vec3& p : slab.positions) p = vec3(tilt * glm::vec4(p * vec3(6.0f, 0.1f, 6.0f), 1.0f));
+    slab.recomputeAllNormals();
+    doc.addPart(std::move(slab), "Slab", false, 1);
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("-2,0.6,0 2,0.6,0")}, {"radius", 0.05}, {"curve", true}, {"up", std::string("0,1,0")}}).ok);
+    doc.selectPart(1); // (the curve went in after the bar, the slab is now last)
+    const vec3 normal(0.0f, std::cos(glm::radians(30.0f)), std::sin(glm::radians(30.0f)));
+    const auto thickness = [&](const Mesh& m, size_t k) { // a copy's extent along the surface normal
+        float lo = 1e9f, hi = -1e9f;
+        for (size_t i = k * each * 3; i < (k + 1) * each * 3; ++i) {
+            const float d = glm::dot(m.positions[m.triangles[i / 3][i % 3]], normal);
+            lo = std::min(lo, d), hi = std::max(hi, d);
+        }
+        return hi - lo;
+    };
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"live", false}}).ok);
+    Mesh flat = doc.partMesh(doc.activePart + 1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"surface", 1.0}, {"live", false}}).ok);
+    const Mesh stand = doc.partMesh(doc.activePart + 1);
+    const size_t n = stand.triangleCount() / each;
+    CHECK(n == flat.triangleCount() / each);
+    for (size_t k = 0; k < n; ++k) {
+        CHECK(std::abs(thickness(stand, k) - 0.05f) < 2e-3f); // the thin side lies on the slab
+        CHECK(thickness(flat, k) > 0.2f);                       // (turned the other way it does not)
+    }
+}
+
+TEST(tube_repeat_invariant_follows_the_curve_while_it_is_edited) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 3,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const int at = 2;
+    CHECK(doc.parts[size_t(at)].repeat.curve == doc.parts[1].id && doc.partMesh(at).triangleCount() == 5 * each);
+    // A point dragged out: the copies stretch with it (more of them, reaching the new end), with no second Repeat.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("6,0,0")}}).ok);
+    CHECK(doc.partMesh(at).triangleCount() == 10 * each);
+    vec3 lo(1e9f), hi(-1e9f);
+    for (const vec3& p : doc.partMesh(at).positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    CHECK(std::abs(hi.x - 6.0f) < 0.01f);
+    // The settings retune it; undo of the point edit puts the old copies back.
+    CHECK(reg.execute(doc, "tube_repeat_set", {{"part", double(at)}, {"spacing", 2.0}}).ok);
+    CHECK(doc.partMesh(at).triangleCount() == 5 * each);
+    CHECK(reg.execute(doc, "tube_repeat_set", {{"part", double(at)}, {"spacing", 1.0}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partMesh(at).triangleCount() == 5 * each);
+    // Stop following: the copies stay when the curve is edited again.
+    CHECK(reg.execute(doc, "tube_repeat_stop", {{"part", double(at)}}).ok && doc.parts[size_t(at)].repeat.curve == 0);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("6,0,0")}}).ok);
+    CHECK(doc.partMesh(at).triangleCount() == 5 * each);
+    CHECK(!reg.execute(doc, "tube_repeat_stop", {{"part", double(at)}}).ok);
+}
+
+TEST(tube_repeat_ends_its_link_when_sculpted_and_survives_deleting_the_curve) {
+    Document doc;
+    CommandRegistry reg;
+    doc.replaceActiveMesh(repeatBar());
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 3,0,0")}, {"radius", 0.05}, {"curve", true}}).ok);
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const float y0 = doc.partMesh(2).positions[0].y;
+    doc.partMesh(2).positions[0] += vec3(0.0f, 0.5f, 0.0f); // a brush moved a vertex
+    std::string note;
+    CHECK(tubeRepeatRefresh(doc, &note) == 0 && doc.parts[2].repeat.curve == 0 && !note.empty());
+    CHECK(std::abs(doc.partMesh(2).positions[0].y - y0 - 0.5f) < 1e-5f); // (the sculpt is kept)
+    // A second link whose curve goes away keeps its copies.
+    doc.selectPart(1);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    const size_t tris = doc.partMesh(2).triangleCount();
+    CHECK(reg.execute(doc, "part_delete", {{"part", 1.0}}).ok);
+    CHECK(tubeRepeatRefresh(doc) == 0);
+    CHECK(doc.partMesh(doc.findPart(doc.parts[0].name + " Repeat 2")).triangleCount() == tris);
+}
+
+// Opt-in bench (labels bench + nightly): SF_TUBE_REPEAT_BENCH=1 drags a point of a curve lying on a ~1M-triangle sphere with
+// a Repeat Part of ~200 copies (stand on surface, follow thickness) following it, and prints the slowest and the median
+// refresh (the frame cost of keeping the copies live; the pen only moves the point).
+TEST(nightly_tube_repeat_drag_bench) {
+    if (!std::getenv("SF_TUBE_REPEAT_BENCH")) return;
+    const auto ms = [](std::chrono::steady_clock::time_point t0) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    Document doc;
+    CommandRegistry reg;
+    doc.mesh = makeQuadSphere(290, 2.0f); // ~1M triangles
+    const size_t sphereTris = doc.mesh.triangleCount();
+    doc.bvhDirty = true;
+    Mesh stud = makeCube(2, 1.0f); // a stud (the sphere's radius is 1: the curve runs round it)
+    for (vec3& p : stud.positions) p *= vec3(0.0125f, 0.006f, 0.004f);
+    stud.recomputeAllNormals();
+    doc.addPart(std::move(stud), "Stud", false, 1);
+    std::string pts;
+    for (int i = 0; i < 8; ++i) {
+        const float a = 0.3f + 0.35f * float(i);
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s%.4f,%.4f,%.4f", i ? " " : "", 1.0f * std::cos(a), 1.0f * std::sin(a), 0.0f);
+        pts += buf;
+    }
+    CHECK(reg.execute(doc, "tube_new", {{"points", pts}, {"radius", 0.02}, {"curve", true}, {"snap", false}}).ok);
+    doc.selectPart(doc.partCount() - 1);
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (!doc.partMesh(i).tube.empty()) doc.selectPart(i);
+    CHECK(reg.execute(doc, "tube_snap_points", {}).ok);
+    const int stud0 = doc.findPart("Stud");
+    const auto t0 = std::chrono::steady_clock::now();
+    const CommandResult r = reg.execute(doc, "tube_repeat", {{"part", double(stud0)}, {"spacing", 1.0}, {"surface", 1.0}, {"follow_radius", true}});
+    CHECK(r.ok);
+    const double first = ms(t0);
+    int made = -1;
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.parts[size_t(i)].repeat.curve != 0) made = i;
+    CHECK(made >= 0);
+    const size_t copies = doc.partMesh(made).triangleCount() / makeCube(2, 1.0f).triangleCount();
+    std::vector<double> times;
+    for (int step = 0; step < 60; ++step) {
+        TubeShape s = doc.mesh.tube; // the drag: one point moves a little each frame (the preview sets the tube as the pen goes)
+        s.points[3].position += vec3(0.0f, 0.004f * ((step & 1) ? 1.0f : -1.0f) + 0.002f, 0.003f);
+        doc.mesh.tube = s;
+        const auto t = std::chrono::steady_clock::now();
+        const int laid = tubeRepeatRefresh(doc);
+        times.push_back(ms(t));
+        CHECK(laid == 1);
+    }
+    RepeatSpec flat = doc.parts[size_t(made)].repeat.spec; // the same without the surface lookups
+    flat.surface = 0.0f;
+    doc.parts[size_t(made)].repeat.spec = flat;
+    std::vector<double> flatTimes;
+    for (int step = 0; step < 20; ++step) {
+        TubeShape s = doc.mesh.tube;
+        s.points[3].position += vec3(0.0f, 0.003f, 0.0f);
+        doc.mesh.tube = s;
+        const auto t = std::chrono::steady_clock::now();
+        tubeRepeatRefresh(doc);
+        flatTimes.push_back(ms(t));
+    }
+    std::sort(flatTimes.begin(), flatTimes.end());
+    std::printf("tube repeat bench without the surface: median %.1f ms\n", flatTimes[flatTimes.size() / 2]);
+    std::sort(times.begin(), times.end());
+    std::printf("tube repeat bench: %zu triangle sphere, %zu copies: first %.1f ms, drag refresh median %.1f ms, slowest %.1f ms\n", sphereTris,
+                copies, first, times[times.size() / 2], times.back());
+}

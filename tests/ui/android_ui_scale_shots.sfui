@@ -1,0 +1,37 @@
+# The android_ui_scale.sfui steps at the 1440 and 2880 px widths the reviewers shoot (CMake: android_ui_scale_shots_1440/_2880): the
+# faked Android screen is still 2560x1600 at 160 %, so Automatic is 200 %; the window is 720 or 1440 logical px wide, so the shell
+# may be narrow here (the device sizes are in android_ui_scale*.sfui). Only the scale and the controls are checked.
+run new_sphere subdivisions=3
+touch_display 2560 1600 160
+ui_scale auto
+expect_value ui_scale == 200
+expect_value title_overlaps == 0
+shot tablet_landscape
+
+# The welcome's size row: a step is 10 %, applied at once; Automatic comes back to the screen's own.
+key f3
+type "##Command palette" "welcome"
+key enter
+expect_value welcome_open == 1
+expect_text "Interface size:"
+click "Smaller##welcome.size_smaller"
+expect_value ui_scale == 190
+click "Larger##welcome.size_larger"
+click "Larger##welcome.size_larger"
+expect_value ui_scale == 210
+shot welcome_size_210
+click "Automatic##welcome.size_auto"
+expect_value ui_scale == 200
+click "Close##welcome"
+
+# Edit > Interface size...: the slider, at once.
+click "Edit##menu.edit"
+click "Interface size...##edit.ui_size"
+expect "Automatic##ui_scale_auto"
+expect "##ui_scale"
+shot interface_size_open
+double_click "##ui_scale"
+type_here 160
+key enter
+wait 0.3
+expect_value ui_scale == 160

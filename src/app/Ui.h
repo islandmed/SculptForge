@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/Theme.h"
+#include "app/ValueReset.h"
 #include "core/AiProvenance.h"
 
 #include <imgui.h>

@@ -1,0 +1,3 @@
+# fdroiddata: srclibs/imgui.yml (Dear ImGui, MIT licence: the user interface)
+RepoType: git
+Repo: https://github.com/ocornut/imgui.git

@@ -6,7 +6,9 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <cstdint>
 #include <random>
+#include <utility>
 
 namespace sf::link {
 
@@ -95,6 +97,32 @@ bool AiLinkPolicy::allowedPath(const std::string& path) const {
     return false;
 }
 
+const char* const kAskReplacesScene = "Replaces the scene: your unsaved changes would be lost";
+
+namespace {
+// Each entry: the ask's English template (AiDecision::format) and its class. Only sculpt/edit asks belong here.
+struct SessionAsk {
+    const char* const* format;
+    AiSessionClass cls;
+};
+const SessionAsk kSessionAsks[] = {
+    {&kAskReplacesScene, {"replace_scene", "Start a new scene over unsaved changes"}},
+};
+} // namespace
+
+const AiSessionClass* sessionClassOf(const AiDecision& d) {
+    if (d.verdict != AiVerdict::Confirm || !d.format) return nullptr;
+    for (const SessionAsk& a : kSessionAsks)
+        if (std::string(d.format) == *a.format) return &a.cls;
+    return nullptr;
+}
+
+const AiSessionClass* sessionClassById(const std::string& id) {
+    for (const SessionAsk& a : kSessionAsks)
+        if (id == a.cls.id) return &a.cls;
+    return nullptr;
+}
+
 AiDecision confirmBecause(const char* format, const std::string& subject) {
     AiDecision d{AiVerdict::Confirm, format, format, subject};
     if (const size_t at = d.reason.find("%s"); at != std::string::npos) d.reason.replace(at, 2, subject);
@@ -155,6 +183,20 @@ bool RateLimiter::take(double now) {
 
 AiLinkSession::AiLinkSession(std::string code) : code_(std::move(code)) {}
 
+void AiLinkSession::expectResume(std::string secret, double validUntil) {
+    expected_ = std::move(secret);
+    expectedUntil_ = validUntil;
+}
+
+std::string AiLinkSession::issueResume() {
+    resume_ = makeResumeSecret();
+    Json r = Json::object();
+    r.set("paired", true);
+    if (resumed_) r.set("resumed", true);
+    r.set("resume", resume_);
+    return r.dump();
+}
+
 AiLinkSession::Step AiLinkSession::reject(Step s) {
     if (++rejected_ >= kMaxRejected) {
         s.kind = Step::Kind::Close;
@@ -182,9 +224,22 @@ AiLinkSession::Step AiLinkSession::handle(const std::string& line, double now) {
             return s;
         }
         client_ = sanitizeClientName(msg["client"].asString());
+        // One try at the resume secret, whatever the hello says: a second connection never gets another.
+        const std::string expected = std::exchange(expected_, std::string());
+        if (msg.has("resume")) {
+            resumeTried_ = true;
+            if (!expected.empty() && now <= expectedUntil_ && sameSecret(msg["resume"].asString(), expected)) {
+                state_ = State::Paired;
+                attemptsLeft_ = 0;
+                resumed_ = true;
+                s.kind = Step::Kind::Resumed;
+                s.reply = issueResume();
+                return s;
+            }
+        }
         state_ = State::Pairing;
         s.kind = Step::Kind::ShowApproval;
-        s.reply = R"({"pairing":"waiting"})";
+        s.reply = resumeTried_ ? R"({"pairing":"waiting","resume":"refused"})" : R"({"pairing":"waiting"})";
         return s;
     }
 
@@ -217,6 +272,11 @@ AiLinkSession::Step AiLinkSession::handle(const std::string& line, double now) {
     }
 
     // Paired: MCP requests.
+    if (msg.has("bye")) { // the client disconnects on purpose (live_disconnect): no reconnect after this
+        state_ = State::Closed;
+        s.kind = Step::Kind::Close;
+        return s;
+    }
     if (!msg.has("id")) return s; // a notification
     const Json& id = msg["id"];
     const std::string method = msg["method"].asString();
@@ -256,7 +316,7 @@ std::string AiLinkSession::approve() {
     if (state_ != State::Pairing) return {};
     state_ = State::Paired;
     attemptsLeft_ = 0;
-    return R"({"paired":true})";
+    return issueResume();
 }
 
 std::string AiLinkSession::deny() {
@@ -333,6 +393,23 @@ bool sameCode(const std::string& a, const std::string& b) {
     unsigned diff = unsigned(x.size() ^ y.size());
     for (size_t i = 0; i < y.size(); ++i) diff |= unsigned(i < x.size() ? x[i] ^ y[i] : 0xff);
     return diff == 0 && !y.empty();
+}
+
+std::string makeResumeSecret() {
+    std::random_device rd; // the OS's random source (32 bits a call)
+    static const char kHex[] = "0123456789abcdef";
+    std::string out;
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t v = uint32_t(rd());
+        for (int b = 28; b >= 0; b -= 4) out += kHex[(v >> b) & 0xf];
+    }
+    return out;
+}
+
+bool sameSecret(const std::string& a, const std::string& b) {
+    unsigned diff = unsigned(a.size() ^ b.size());
+    for (size_t i = 0; i < b.size(); ++i) diff |= unsigned(i < a.size() ? a[i] ^ b[i] : 0xff);
+    return diff == 0 && !b.empty();
 }
 
 std::string sanitizeClientName(const std::string& name) {

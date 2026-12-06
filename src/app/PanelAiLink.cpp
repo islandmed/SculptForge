@@ -6,7 +6,11 @@
 // open; no network port). The rules are link/AiLinkSession.h's; here they meet the window:
 //   - the Approve dialog, with the one-time code the user can read to the AI tool instead of clicking;
 //   - the "AI connected" badge with Disconnect (the kill switch; turning the switch or AI off also cuts it);
-//   - the Allow dialog before files outside the project, overwrites, scripts and the network;
+//   - the Allow dialog before files outside the project, overwrites, scripts and the network; for sculpt/edit asks
+//     only (link::sessionClassOf) also "Allow for this session", kept in memory for this link, listed in the badge
+//     with Revoke;
+//   - reconnect: after an unexpected drop the link's resume secret waits 10 minutes for the same client (one try);
+//     Disconnect, the switch, a new pairing or quitting voids it (link/AiLinkSession.h);
 //   - every command runs as if typed in the console (App::runCommand), its undo steps labelled "AI: ...";
 //   - the live-window tools: viewport_image (what the user sees, as an image), view_set (camera), view_turntable
 //     (the model from every side in one image), view_closeup (one spot up close, the user's camera untouched) and
@@ -36,6 +40,7 @@
 #include <cstring>
 #include <deque>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <mutex>
 #include <thread>
@@ -46,6 +51,10 @@ namespace sf {
 namespace {
 
 constexpr double kApprovalSeconds = 120.0; // an unanswered Approve dialog says no
+constexpr double kResumeSeconds = 600.0;   // a dropped link's client may come back without the dialog this long
+// Scene replaces one "Allow for this session" covers on a link: the copies kept (3) then always hold the user's own
+// scene, however often an AI tool replaces its own; the next one asks again.
+constexpr int kGrantedSceneReplaces = 3;
 
 double seconds() { return double(SDL_GetTicksNS()) * 1e-9; }
 
@@ -127,8 +136,21 @@ struct App::AiLinkState {
     struct Pending {
         link::AiLinkCall call;
         std::string reason;
+        std::string sessionClass; // link::AiSessionClass::id when "Allow for this session" may cover it, else ""
     };
     std::optional<Pending> confirm;
+    std::set<std::string> sessionAllowed; // classes the user allowed for this link (memory only)
+    int grantedReplaces = 0;              // scene replaces run under the replace_scene grant (kGrantedSceneReplaces)
+    // After an unexpected drop of a paired link: its client's resume secret, until when, and the link's grants.
+    struct Resume {
+        std::string secret;
+        double until = 0.0;
+        std::string client;
+        std::set<std::string> allowed;
+        int grantedReplaces = 0;
+    };
+    std::optional<Resume> resume;
+    bool closing = false; // aiLinkDisconnect: the coming close is on purpose (no reconnect)
     // A call whose command works on a worker (uv_auto: App::commandRunning): its reply, and the next call, wait for it.
     struct Running {
         link::AiLinkCall call;
@@ -220,6 +242,10 @@ void App::syncAiLink() {
     if (want == bool(aiLink_)) return;
     if (!want) {
         if (aiLink_ && aiLink_->session) consoleEcho("ai_live", {}, {true, "AI tool disconnected"});
+        if (aiLink_ && aiLink_->connected) {
+            std::lock_guard lock(aiLink_->connMutex);
+            aiLink_->conn.writeLine(R"({"closed":true})"); // (switched off: its client doesn't try to come back)
+        }
         aiLink_.reset();
         return;
     }
@@ -239,14 +265,26 @@ void App::syncAiLink() {
 }
 
 void App::aiLinkDisconnect(const std::string& why) {
-    if (!aiLink_ || !aiLink_->connected) return;
+    if (!aiLink_) return;
+    aiLink_->resume.reset(); // a link cut on purpose never comes back without the dialog
+    if (!aiLink_->connected) return;
+    aiLink_->closing = true;
     aiLink_->drop = true;
     {
         std::lock_guard lock(aiLink_->connMutex);
+        aiLink_->conn.writeLine(R"({"closed":true})"); // (the client forgets its resume secret)
         aiLink_->conn.shutdown();
     }
     status_ = why;
 }
+
+void App::aiLinkRevoke(const std::string& sessionClass) {
+    if (!aiLink_ || !aiLink_->sessionAllowed.erase(sessionClass)) return;
+    status_ = tr("AI tool asks again before this step");
+    consoleEcho("ai_live", {}, {true, "Allow for this session revoked: " + sessionClass});
+}
+
+int App::aiLinkSessionAllowedCount() const { return aiLink_ ? int(aiLink_->sessionAllowed.size()) : 0; }
 
 void App::aiLinkPicked(const std::string& path) {
     if (aiLink_ && aiLink_->session) aiLink_->session->policy.addPicked(path);
@@ -302,6 +340,11 @@ void App::pollAiLink() {
     for (auto& e : events) {
         if (e.kind == AiLinkState::Event::Kind::Connected) {
             s.session = std::make_unique<link::AiLinkSession>(link::makePairingCode());
+            if (s.resume && seconds() <= s.resume->until) s.session->expectResume(s.resume->secret, s.resume->until);
+            else s.resume.reset();
+            s.sessionAllowed.clear();
+            s.grantedReplaces = 0;
+            s.closing = false;
             s.running.reset();
             s.session->policy.projectDir = macroProjectDir();
             for (const std::string& p : aiLinkPickedPaths_) s.session->policy.addPicked(p);
@@ -313,7 +356,13 @@ void App::pollAiLink() {
             if (s.session && s.session->state() == link::AiLinkSession::State::Paired) {
                 status_ = tr("AI tool disconnected");
                 consoleEcho("ai_live", {}, {true, "AI tool disconnected"});
+                if (!s.closing && !s.session->resumeSecret().empty()) // dropped, not cut: its client may come back
+                    s.resume = AiLinkState::Resume{s.session->resumeSecret(), seconds() + kResumeSeconds,
+                                                   s.session->client(), s.sessionAllowed, s.grantedReplaces};
             }
+            if (s.closing) s.resume.reset();
+            s.closing = false;
+            s.sessionAllowed.clear();
             s.session.reset();
             s.waiting.clear();
             s.confirm.reset();
@@ -343,19 +392,34 @@ void App::pollAiLink() {
     // One message at a time; none while a dialog waits for the user or a command works on a worker.
     while (!s.waiting.empty() && !s.confirm && !s.running && s.session && s.session->state() != link::AiLinkSession::State::Closed) {
         const bool wasPairing = s.session->state() == link::AiLinkSession::State::Pairing;
+        const bool wasHello = s.session->state() == link::AiLinkSession::State::Hello;
         const std::string line = std::move(s.waiting.front());
         s.waiting.pop_front();
         link::AiLinkSession::Step step = s.session->handle(line, seconds());
         using K = link::AiLinkSession::Step::Kind;
         if (!step.reply.empty() && step.kind != K::Execute && step.kind != K::ListTools) s.send(step.reply);
+        if (wasHello && step.kind == K::Resumed) { // the dropped link's client is back: no dialog
+            const AiLinkState::Resume r = std::move(*s.resume);
+            s.resume.reset();
+            s.sessionAllowed = r.allowed;
+            s.grantedReplaces = r.grantedReplaces;
+            status_ = std::string(tr("AI tool reconnected: ")) + s.session->client();
+            consoleEcho("ai_live", {}, {true, "AI tool reconnected: " + s.session->client()});
+            auditLive(s.session->client(), "live_reconnect", {}, true, "reconnected (was " + r.client + ")");
+        } else if (wasHello && s.session->resumeTried()) { // a wrong or late secret: used up, the dialog as for any new link
+            s.resume.reset();
+            auditLive(s.session->client(), "live_reconnect", {}, false, "refused: wrong or expired resume secret");
+        }
         if (wasPairing && s.session->state() == link::AiLinkSession::State::Paired) { // the right code
+            s.resume.reset(); // (a new pairing voids an older link's secret)
             s.approving = false;
             status_ = std::string(tr("AI connected: ")) + s.session->client();
             consoleEcho("ai_live", {}, {true, "AI connected: " + s.session->client()});
         }
         switch (step.kind) {
         case K::None:
-        case K::Reply: break;
+        case K::Reply:
+        case K::Resumed: break;
         case K::Close:
             aiLinkDisconnect(tr("AI tool disconnected"));
             return;
@@ -387,7 +451,16 @@ void App::pollAiLink() {
             link::AiDecision d = s.session->policy.classify(mcpIsLiveTool(name) ? nullptr : cmd, name, step.call.args);
             // A new scene clears the history: unsaved work couldn't be undone back.
             if (d.verdict == link::AiVerdict::Allow && doc_.dirty() && replacesScene(name))
-                d = link::confirmBecause("Replaces the scene: your unsaved changes would be lost");
+                d = link::confirmBecause(link::kAskReplacesScene);
+            const link::AiSessionClass* cls = link::sessionClassOf(d);
+            bool keptScene = false;
+            if (cls && s.sessionAllowed.count(cls->id)) { // the user allowed this kind of step for this link
+                // A new scene clears the history: the old one is kept first (no copy, no step: it asks as usual).
+                const bool scene = std::string(cls->id) == "replace_scene";
+                keptScene = scene && s.grantedReplaces < kGrantedSceneReplaces && aiKeepReplacedScene();
+                if (keptScene) ++s.grantedReplaces;
+                if (keptScene || !scene) d = {};
+            }
             if (d.verdict == link::AiVerdict::Deny) {
                 auditLive(s.session->client(), name, step.call.args, false, d.reason);
                 s.send(link::AiLinkSession::resultReply(step.call.id, false, d.reason));
@@ -395,11 +468,15 @@ void App::pollAiLink() {
                 // The dialog and the status line in the interface language; the tool only ever gets English.
                 std::string shown = d.format ? tr(d.format) : d.reason;
                 if (const size_t at = shown.find("%s"); d.format && at != std::string::npos) shown.replace(at, 2, d.subject);
-                s.confirm = AiLinkState::Pending{std::move(step.call), shown};
+                s.confirm = AiLinkState::Pending{std::move(step.call), shown, cls ? cls->id : ""};
                 s.focusDialog = true;
                 status_ = std::string(tr("Your AI tool asks: ")) + shown;
             } else {
                 aiLinkExecute(step.call);
+                if (keptScene) {
+                    status_ = tr("Previous scene kept: File > Recover AI-replaced scene");
+                    consoleEcho("ai_live", {}, {true, "Previous scene kept: " + aiReplacedPath()});
+                }
             }
             break;
         }
@@ -713,6 +790,7 @@ void App::drawAiLink() {
             if (ImGui::Button(labels[1], size) || ImGui::IsKeyPressed(ImGuiKey_Escape)) open = false;
             if (approve) {
                 s.send(s.session->approve());
+                s.resume.reset(); // (a new pairing voids an older link's secret)
                 s.approving = false;
                 showConnectAi_ = false; // its steps are done; the badge takes over
                 status_ = std::string(tr("AI connected: ")) + s.session->client();
@@ -749,6 +827,16 @@ void App::drawAiLink() {
         ImGui::SameLine();
         if (ImGui::SmallButton(tr("Disconnect##ailink"))) aiLinkDisconnect(tr("AI tool disconnected"));
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Stop the AI tool now. Its steps stay in Undo."));
+        std::string revoke;
+        for (const std::string& id : s.sessionAllowed) { // what the user allowed for this link, each one revocable
+            const link::AiSessionClass* cls = link::sessionClassById(id);
+            if (!cls) continue;
+            ImGui::TextDisabled(tr("Allowed for this session: %s"), tr(cls->label));
+            ImGui::SameLine();
+            if (ImGui::SmallButton((std::string(tr("Revoke")) + "##ailink_" + id).c_str())) revoke = id;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Ask again before each of these steps."));
+        }
+        if (!revoke.empty()) aiLinkRevoke(revoke);
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -758,7 +846,7 @@ void App::drawAiLink() {
     ImGui::SetNextWindowPos(centre, ImGuiCond_Always, ImVec2(0.5f, 0.5f)); // (Appearing: an auto-sized window has no size yet)
     if (std::exchange(s.focusDialog, false)) ImGui::SetNextWindowFocus();
     bool open = true;
-    bool allow = false;
+    bool allow = false, allowSession = false;
     if (ImGui::Begin(tr("Allow this AI step?###ailinkconfirm"), nullptr, dialog)) {
         ImGui::PushTextWrapPos(kDialogWrap * sc);
         ImGui::TextWrapped(tr("%s wants to run:"), s.session->client().c_str());
@@ -775,8 +863,20 @@ void App::drawAiLink() {
         allow = ImGui::Button(labels[0], size);
         ImGui::SameLine();
         if (ImGui::Button(labels[1], size) || ImGui::IsKeyPressed(ImGuiKey_Escape)) open = false;
+        if (const link::AiSessionClass* cls = link::sessionClassById(s.confirm->sessionClass)) { // sculpt/edit asks only
+            if (ImGui::Button(tr("Allow for this session##ailink"))) allowSession = true;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(tr("Don't ask again until it disconnects: %s. Revoke it in the AI connected badge."),
+                                  tr(cls->label));
+        }
     }
     ImGui::End();
+    if (allowSession) {
+        s.sessionAllowed.insert(s.confirm->sessionClass);
+        s.grantedReplaces = 0; // (the user's own click: a fresh allowance)
+        consoleEcho("ai_live", {}, {true, "Allowed for this session: " + s.confirm->sessionClass});
+        allow = true;
+    }
     if (allow) {
         AiLinkState::Pending p = std::move(*s.confirm);
         s.confirm.reset();

@@ -100,17 +100,53 @@ Each one is a live slider on the selected Tube Part and one undo step.
 ## Repeat a Part along a curve
 
 **Repeat along curve** lays copies of another Part along the active Tube or Curve Part: chain links, beads, scales,
-studs, fence posts. Add the Part you want repeated first (a single link, say), select the curve, and in **Tool > Tube**
-pick the Part, set the two sliders and press **Repeat along curve**.
+studs, stitches, rivets, fence posts. Add the Part you want repeated first (a single link, say), select the curve, and in
+**Tool > Tube** pick the Part, set the sliders and press **Repeat along curve**.
 
 - **Spacing** is how far apart the copies are, in lengths of the Part: 1 puts them end to end, 0.8 overlaps them like
   chain links. It is adjusted a little so whole copies fill the curve.
 - **Turn** turns each copy that many degrees more than the one before, about the curve: 90 makes the links of a chain
-  alternate.
+  alternate. **Twist along** turns them in over the whole curve instead, so a row of fins winds like a screw.
+- **Size** scales the copies and **Size at the end** tapers them (or grows them) towards the end of the curve; spacing
+  follows their size, so a taper packs the small ones closer. **Follow thickness** also sizes them with the curve's point
+  radii: Ctrl-drag a dot to set its radius and the copies there grow or shrink with it.
+- **Stand on surface** leans the thinnest side of each copy towards the surface under it (1 is all the way). A flat
+  stitch or a zipper tooth then lies on a curved surface, and a rivet stands out of it. Snap the curve's points to the
+  surface first (**Snap points to surface**); copies follow the surface as it is when they are laid.
 
 The Part's longest side lies along the curve. The copies become one new Part named "<Part> Repeat" (the curve and the
-original are untouched, and undo removes it), which you can sculpt, move or merge. A repeat is capped at 5000 copies and
-4 million triangles; raise the spacing or use a lighter Part when it says so.
+original are untouched, and undo removes it), which you can sculpt, move or merge. **While you edit the curve the copies
+follow it**: drag a point, change its radius, insert or delete one, undo, and the chain is laid again at once. With the
+curve selected and the same Part picked, the sliders retune the copies the same way. **Stop following** keeps them as
+they are; so does sculpting the copies, or deleting the curve or the Part. A saved project keeps the copies as a plain Part.
+A repeat is capped at 5000 copies and 4 million triangles; raise the spacing or use a lighter Part when it says so.
+
+## Bridge two curves
+
+**Bridge curves** joins two curves with a strip of quads: a ribbon between two edge lines, a panel between two rails, a
+skin over the gap between two lips. Draw or make two Curve Parts (or use Tube Parts), select one, and in **Tool > Tube**,
+under **Bridge to another curve**, pick the other curve and press **Bridge curves**. The strip becomes a new Part named
+"Bridge" and the curve you were editing stays selected.
+
+- **Rows** is how many quads lie across the strip, from one curve to the other (1 to 32 here, 64 with the command).
+  The quads along it are set for you so they come out about square; the `segments` argument of the command sets them.
+- **Thickness** is 0 for an open sheet. Above 0 the strip becomes a closed, watertight solid that thick (a fraction of
+  the strip's width), ready to boolean, 3D print or sculpt.
+- **Follow surface** puts the rows between the curves on the nearest surface of the other Parts. Use it for curves you
+  drew on a model (Snap to surfaces); without it the rows run straight across, which suits curves in the air.
+
+The same fraction of each curve is joined, walked by length, so the strip follows the shape of both. If the curves were
+drawn in opposite directions they are matched start to start for you.
+
+The strip is **live**: while you move, add, delete or resize points of either curve (drag a dot, use the Gizmo, undo,
+redo, change Resample), it is rebuilt on the spot. Each curve in **Tool > Tube** lists its strips with their own Rows,
+Thickness and Follow surface settings, **Flip strip** (turns the front over) and **Bake strip**, which keeps the strip as
+it is as a plain Part you can sculpt. Sculpting the strip itself also lets it go, and so does deleting one of its curves
+(it stays as a plain Part). **Select strip** makes it the active Part, so Undo steps through its own settings. The curves are
+never changed by a bridge.
+
+Scripts and AI tools use `curve_bridge` (with `curve_a`, `curve_b`, `rows`, `segments`, `thickness`, `flip`,
+`follow_surface`), `curve_bridge_set` and `curve_bridge_bake`.
 
 ## Brush along curve: sculpt along a line
 
@@ -133,16 +169,26 @@ selected Part is a mesh and the scene has a Curve or Tube Part.
 The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
 symmetry does that by itself).
 
-**Change the line, the stroke follows.** Move, add or delete the curve's points, then select the model and press
-**Apply ... again**: the last stroke from that curve is put back and the new line is stroked, as one undo step
-(<kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old stroke back). This works for every brush, and as often as you like. It
-only happens while the surface is still exactly as that stroke left it: once you sculpt over it, remesh, or use
-dynamic topology, sculpt layers or a micro level there, the earlier stroke stays and the new one is added on top
-(the status line says so). The link is kept until SculptForge closes; it isn't saved in the project.
+**Change the line, the stroke follows.** With **Stroke follows curve** on (it is, to begin with), select the curve,
+drag one of its dots (or move several with the Transform gizmo) and let go: a moment later the last stroke from that
+curve is put back and made again along the new line, with the same brush and settings, on the Part it was made on.
+The move and the new stroke are one undo step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back the dot and the old stroke
+together, and the stroke still follows when you move a dot after that. Pressing **Apply ... again** with the model
+selected does the same after any change to the curve (points added or deleted, a new **Width**). This works for every
+brush, and as often as you like. It only happens while the surface is still exactly as that stroke left it: once you
+sculpt over it, remesh, or use dynamic topology, sculpt layers or a micro level there, the earlier stroke stays (the
+status line says so; **Apply** then adds the new one on top). The link is kept until SculptForge closes; it isn't saved
+in the project. Turn **Stroke follows curve** off to move a curve without touching its stroke.
+
+**See the stroke, not the curve.** With **Hide curve after apply** on (to begin with), a curve whose stroke is still
+on the surface isn't drawn up close, where its tube would sit on the stroke and hide it; zoomed far out, where it is a
+hairline, it shows again to say where the stroke runs. Selected, its dots and line still show, so you can keep moving
+it. Turn it off to see the curve all the time, or hide it yourself with its eye in **Parts**.
 
 From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` (`follow_thickness=true`,
 `invert=true`, `radius=` for a fixed size in scene units, `reapply=false` to add a stroke without putting the last
-one back).
+one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
+again along the new line, as one undo step with the move.
 
 ## Curves: draw first, tube later
 
@@ -293,6 +339,7 @@ tube_delete_point indices="1 3"
 tube_snap_points indices="0 2" sink=0.5
 tube_fit tolerance=0.5
 curve_stroke curve="Curve" brush=Crease width=1.5
+curve_reapply curve="Curve" join=true
 edge_select op=loop edge=120
 curve_from_edges radius=0.02
 ```

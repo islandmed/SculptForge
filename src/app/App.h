@@ -379,6 +379,11 @@ private:
     int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
     double frontFacesTagUntil_ = 0.0; // ImGui time: the cursor tag shows until then, fading over its last half second
     bool frontFacesTagShown_ = false; // the last cursor drawn carried the "Front faces only" tag (UI tests: front_faces_tag)
+    // The mask shapes' cross says whether Visible surface only is on: its tag stays while it is on; off, "Through the model" shows for about 2 s
+    // when the cross appears or the setting changes, then fades (UI tests: mask_shape_tag, 0 none, 1 Visible surface only, 2 Through the model).
+    int maskShapeTag_ = 0;
+    int maskShapeSeen_ = -1;          // the setting as the last cross saw it (-1: no cross yet)
+    double maskShapeTagUntil_ = 0.0;  // ImGui time: the "Through the model" tag shows until then, fading over its last half second
     bool ringShown_ = true;           // the last cursor drawn had its ring (UI tests: cursor_ring)
     void updateTitle();
 
@@ -388,6 +393,9 @@ private:
     float uiScale_ = 1.0f; // UI layout scale (fonts are rasterised at this scale)
     bool uiScaleDirty_ = false;          // the UI scale may have changed: applyUiScale before the next frame
     float displayScaleOverride_ = 0.0f;  // UI tests (display_scale): the display's content scale, 0 = the real one
+    struct TouchDisplay { int w = 0, h = 0; } touchDisplay_; // UI tests (touch_display): an Android screen's pixel size (0 = not faked)
+    bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
+    void drawUiSizeRow();           // the welcome's row: smaller / larger / Automatic, live (PanelSupport.cpp)
     float pixelDensityOverride_ = 0.0f;  // UI tests (pixel_density): the window's pixel density, 0 = the real one
     float fontDensity_ = 1.0f;           // framebuffer px per logical px the font atlas was rasterised at
     float targetFontDensity(float scale) const; // what fontDensity_ should be at UI scale `scale` (the window's display)
@@ -875,6 +883,13 @@ private:
     std::unique_ptr<PythonScripting> python_;
     void aiLinkDisconnect(const std::string& why); // the kill switch: closes the connection now
     void aiLinkPicked(const std::string& path);    // a file the user chose: an AI tool may use it without asking
+    void aiLinkRevoke(const std::string& sessionClass); // takes back an "Allow for this session"
+    // Before an AI step allowed for the session replaces the scene: a copy of it in the settings folder (the last 3 kept,
+    // PanelProject.cpp); File > Recover AI-replaced scene opens the newest. False: it couldn't be written (then it asks).
+    bool aiKeepReplacedScene();
+    void recoverAiReplaced();
+    std::string aiReplacedPath(int k = 0) const; // k = 0 newest
+    int aiLinkSessionAllowedCount() const;         // UI tests: the classes allowed for this link
     int aiLinkStateValue() const;  // UI tests: 0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking
     std::string aiLinkClient() const; // the connected (or asking) tool's name, "" without one
     std::vector<std::string> aiLinkPickedPaths_; // files the user chose this run (each connection starts with them)
@@ -2189,11 +2204,35 @@ private:
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
-    float tubeRepeatSpacing_ = 1.0f, tubeRepeatTurn_ = 0.0f; // ... how far apart the copies are, how far each is turned
+    RepeatSpec tubeRepeatSpec_;     // ... how far apart the copies are, how far each is turned, sized, twisted, leaned to the surface
+    uint32_t tubeBridgeCurve_ = 0;  // Bridge curves: the other curve (its Part id; 0 = none picked)
+    bool tubeBridgeSurface_ = false;  // ... follow the surface
+    float tubeBridgeRows_ = 6.0f, tubeBridgeThickness_ = 0.0f; // ... quads across the strip, thickness as a fraction of its width
+    struct BridgeEdit { uint32_t part = 0; float rows = 0.0f, thickness = 0.0f; };
+    BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
+    // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
+    // hairline on screen), where it would cover the stroke; while it is active its dots and line still show.
+    bool curveHideAfterApply_ = true;
+    bool curveFollowEdits_ = true; // Stroke follows curve: a point let go makes the stroke again (below)
+    std::vector<uint32_t> curveStrokeOn_; // curves (ids) whose last stroke is still on the surface (updateCurveHidden)
+    uint64_t curveStrokeKey_ = ~0ull;    // ... worked out for this sum of the histories' revisions
+    void updateCurveHidden();             // once a frame, outside a threaded stroke
+    bool curveHiddenInView(int part) const;
+    // A curve's point let go (a drag, the gizmo): its stroke is made again along the new line a moment later, one undo
+    // step with the point move (curve_reapply join). A press before then makes it at once, so each release is one step.
+    struct CurveReapply {
+        uint32_t curve = 0; // the Curve Part (id; 0 = none waiting)
+        uint64_t step = 0;  // the point move's undo step (seq): undone or changed again since, nothing is made
+        double due = 0.0;   // SDL_GetTicksNS seconds
+    } curveReapply_;
+    static constexpr double kCurveReapplyDelay = 0.12;
+    void curveReapplySoon();   // after a point move's undo step was pushed (the curve Part active)
+    void pollCurveReapply();   // once a frame
+    void flushCurveReapply();  // now (a press, a release)
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;
@@ -2265,6 +2304,8 @@ private:
     void watchUsdFile(const std::string& path);
     void stopUsdWatch();
     void pollUsdWatch();
+    void pollBridgeStrips(); // bridge strips follow their curves (PanelTube.cpp)
+    void drawBridgeControls(float full); // Tube panel: Bridge two curves (PanelTube.cpp)
     void drawUsdWatchConfirm();
     UsdWatch usdWatch_;
     Uint64 usdWatchPollNs_ = 0;
@@ -2744,6 +2785,7 @@ private:
     bool paletteHeader(const char* id, bool inTray, bool right); // false: collapsed
     void drawPaletteBody(const std::string& id);
     void movePaletteToTray(const std::string& id, bool right);
+    void leaveTray(const std::string& id); // a palette taken out of its tray by one click: an Undo note puts it back where it was (Shell.cpp)
     void setTrayOpen(bool right, bool open);
     bool trayShown(bool right) const;
     void removePaletteFromTrays(const std::string& id);
@@ -3145,6 +3187,10 @@ public:
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
     void drawExportActiveOnly(); // File > Import / Export: "Active Part only" (Palettes.cpp)
+    // The Tool panel's Export button: a list of the export formats. The button's action asks for it (exportFormatsRequested_); the Tool panel
+    // opens it under the button, so it stays inside a drop-down palette; asked from elsewhere (search, a shortcut), the root draws it at the pointer.
+    void drawExportFormats();
+    bool exportFormatsRequested_ = false;
     // The active Part's and the visible Parts' bounds for the size readouts (#148): walked again only when the undo
     // revision, the active Part, its vertex count or the Parts and their visibility changed, never every frame.
     struct SizeBounds {
@@ -3629,6 +3675,15 @@ private:
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
+    // A note at the bottom of the 3D view with an Undo button, for a change that is one click and easy to hit by accident (a palette taken out of
+    // its tray): Undo runs `undo` and closes the note; it closes by itself after a while, or when another note replaces it (Config.cpp).
+    void showUndoNote(const std::string& text, std::function<void()> undo, double seconds = 8.0);
+    void drawUndoNote();
+    struct UndoNote {
+        std::string text;
+        double until = 0.0;
+        std::function<void()> undo;
+    } undoNote_;
     void drawViewportToast();
     // Draw > Camera > Screencast keys (ScreencastKeys.cpp): every input event goes through screencastEvent (before the UI sees
     // it), drawScreencastKeys stacks what is pressed in the canvas corner.

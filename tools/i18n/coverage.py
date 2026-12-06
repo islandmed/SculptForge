@@ -83,6 +83,8 @@ DYNAMIC = {
         "Writes %s (outside the project folder and the files you picked)",
         "Reads %s (outside the project folder and the files you picked)", "Saves over the project",
         "Replaces the scene: your unsaved changes would be lost"],
+    "link/AiLinkSession.cpp kSessionAsks labels (the AI connected badge, PanelAiLink.cpp)": [
+        "Start a new scene over unsaved changes"],
     "ai/ImageTo3DService.cpp hfPresets, falModels labels and kHunyuanLicenceNote (App::drawImageTo3D)": [
         "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)",
         "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "Hunyuan3D 2 (Tencent) - free",

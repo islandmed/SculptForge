@@ -769,3 +769,30 @@ TEST(boolean_invariant_scene_steps_blend_alone) {
     CHECK(near(meshVolume(grouped), meshVolume(oneByOne), 1e-5 * std::abs(meshVolume(oneByOne))));
     CHECK(measureDeviation(grouped, oneByOne).max < 1e-4f);
 }
+
+// The result's vertices are numbered in the order its triangles first use them (MeshBoolean.cpp, the mesh): later steps
+// read that order (Quad Remesh's Fuse Overlapping Pieces left a folded edge on macOS when it changed), so the parallel
+// numbering must give what a scan of the triangles would, the region run and the whole run alike.
+TEST(boolean_invariant_vertices_in_first_use_order) {
+    const Mesh a = makeQuadSphere(40, 2.0f);
+    for (BooleanOp op : {BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect})
+        for (bool region : {true, false}) {
+            const Mesh b = moved(makeIcosphere(3, 0.5f), {0.8f, 0.3f, 0.2f});
+            BooleanOptions o;
+            o.region = region;
+            Mesh out;
+            std::string error;
+            CHECK(booleanExact(a, b, op, out, error, o));
+            uint32_t next = 0;
+            bool inOrder = true;
+            std::vector<uint8_t> seen(out.positions.size(), 0);
+            for (const glm::uvec3& t : out.triangles)
+                for (int k = 0; k < 3; ++k) {
+                    if (seen[t[k]]) continue;
+                    seen[t[k]] = 1;
+                    inOrder = inOrder && t[k] == next++;
+                }
+            CHECK(inOrder);
+            CHECK(next == out.positions.size());
+        }
+}
