@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 # What opens or shows the website's membership.
 PATTERN = re.compile(r'openSupportPage\(|drawSupportPrefs\(\)|drawMemberKeyField\(|\bkSupportUrl\b|supportPageUrl\(|shopUrl\(|'
-                     r'kSupportUrlMember|kStudioPageUrl|help\.support|Members get early builds|See memberships')
+                     r'kSupportUrlMember|kStudioPageUrl|help\.support|Members get early builds|See memberships|ever paywalled')
 GUARD = "kSiteMembershipShown"
 WINDOW = 12
 # (file, text on the line): why it never shows in a store build.
@@ -34,12 +34,32 @@ ALLOWED = [
     ("PanelSupportCard.cpp", "\"Get a quote##card.studio\", kStudioPageUrl", "the full card's table: showSupportCard refuses it"),
     ("PanelSupportCard.cpp", "drawMemberKeyField(\"member_card\")", "the small member card: pleaBlocked is always true there"),
     ("WhatsNewPopup.cpp", "openSupportPage(\"whats-new\")", "set only inside the guarded member note"),
+    ("PanelSupportCard.cpp", "nothing is ever paywalled", "the full card (drawSupportCard): showSupportCard refuses it in a store build"),
+    ("PanelSupportCard.cpp", "Nothing in the app is ever paywalled", "the small member card: memberMoment needs pleaBlocked false"),
     ("UserGuide.cpp", "app.openSupportPage(\"whats-new\")", "inside the guarded end of What's New, 14 lines up"),
 ]
 
 
+# While a members-only store build's gate is closed, nothing from outside may change the scene (cto 12-06): each of these
+# pollers runs only behind `outsideIn` (!storeGateBlocking()), in both of App.cpp's loops (interactive and --ui-test).
+OUTSIDE_POLLERS = ["pollBrushRequest", "pollGenerator", "pollUnreal", "pollBridge", "pollBlender", "pollUsdWatch", "pollMaya",
+                   "pollMax", "pollPhone", "pollAiLink"]
+
+
+def check_pollers(problems):
+    text = (ROOT / "src" / "app" / "App.cpp").read_text(encoding="utf-8")
+    for name in OUTSIDE_POLLERS:
+        calls = re.findall(r"^[ \t]*(.*)\b" + name + r"\(\);", text, re.M)
+        if not calls:
+            problems.append(f"App.cpp: {name}() is never called (update OUTSIDE_POLLERS)")
+        for prefix in calls:
+            if "outsideIn" not in prefix:
+                problems.append(f"App.cpp: {name}() runs without `if (outsideIn)`: it could change the scene behind a closed gate")
+
+
 def main():
     problems = []
+    check_pollers(problems)
     used = set()
     for path in sorted((ROOT / "src" / "app").glob("*.cpp")):
         if path.name.startswith("I18n"):
