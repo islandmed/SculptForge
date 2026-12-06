@@ -1145,6 +1145,9 @@ apk_verify_by_run() {
     apk_how="verified by run $src's signing job (VERIFIED-SHA256SUMS: every APK matches, the pin is ours)"
 }
 release_apk() {
+    # SF_SKIP_APK=1 (owner 12-05: no sideload APK from 0.15.7, Android ships through Google Play only): no APK upload to any
+    # release (public or members), no #members post. Releases before it keep theirs.
+    [ -z "${SF_SKIP_APK:-}" ] || { ok "Android APKs: skipped (SF_SKIP_APK: Android ships through Google Play)"; return 0; }
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
     local sha id c dir="$work/apk" abi f n=0 apk_how sums r lack targets=() todo=()
     rm -f "$work/apk-missing"
