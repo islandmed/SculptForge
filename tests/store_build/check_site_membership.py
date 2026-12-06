@@ -57,9 +57,25 @@ def check_pollers(problems):
                 problems.append(f"App.cpp: {name}() runs without `if (outsideIn)`: it could change the scene behind a closed gate")
 
 
+# Overlays that take their taps in their own event handlers (after App::storeGateEvent) must wait while the gate blocks,
+# or they show under it and can't be put away (the tier card on a Pixel 10, 12-05).
+OVERLAY_WAITS = [("PanelHardwareTier.cpp", "bool App::tierCardCovered() const"),
+                 ("WhatsNewPopup.cpp", "bool App::whatsNewEvent("), ("WhatsNewPopup.cpp", "void App::drawWhatsNew() {")]
+
+
+def check_overlays(problems):
+    for name, head in OVERLAY_WAITS:
+        text = (ROOT / "src" / "app" / name).read_text(encoding="utf-8")
+        at = text.find(head)
+        body = text[at:at + 400] if at >= 0 else ""
+        if "storeGateBlocking()" not in body:
+            problems.append(f"{name}: {head} doesn't wait for a closed store gate (storeGateBlocking())")
+
+
 def main():
     problems = []
     check_pollers(problems)
+    check_overlays(problems)
     used = set()
     for path in sorted((ROOT / "src" / "app").glob("*.cpp")):
         if path.name.startswith("I18n"):
