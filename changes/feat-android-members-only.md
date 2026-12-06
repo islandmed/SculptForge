@@ -1,0 +1,6 @@
+---
+whats_new: **Android is coming to Google Play** for members (7-day free trial, then $5 a month or $48 a year). There is no `.apk` to download any more; Windows, macOS and Linux stay free for everyone.
+changed: **Android: Google Play only**: the site, the README and the guide now say Android is coming to Google Play for members (7-day free trial, then Member at $5 a month or $48 a year), with no `.apk` download and no link until the Play listing is public. The release script publishes no `.apk` (the switch `SF_APK_PUBLISH=1` brings it back for the members' release only); the build and signing jobs are unchanged. Windows, macOS and Linux are unchanged and free for everyone.
+removed: **Public Android `.apk` downloads and the F-Droid plan**: the `.apk` files are no longer on the releases, and the F-Droid metadata (`packaging/fdroid`) is gone with no F-Droid submission planned, because an F-Droid build is made from the public source and would ship without the membership gate. The reproducible-build check stays.
+---
+The release script's `release_apk` is off by default behind SF_APK_PUBLISH; tests/release_apk_test.sh covers off and on (on: insiders only, the #members post carries the insiders link).

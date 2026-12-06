@@ -1,14 +1,14 @@
 # Support and membership
 
 > **In short:**
-> - SculptForge is free for everyone, and nothing is ever paywalled.
+> - The desktop app for Windows, macOS and Linux is free for everyone, and nothing in it is ever paywalled.
 > - Members get early builds (the next version before everyone else; from SculptForge 2027, each release about two weeks early), vote on what gets built, get their requests built first and are thanked by name.
 > - The desktop app has no payment code, no account and no licence check. A version from an app store sells the membership through the store instead ([below](#in-an-app-store-version)).
 > - **Help > Support SculptForge...** opens the membership page in your browser.
 
 ## What a membership adds
 
-Every release stays free for everyone. Bug-fix and security releases go out to everyone the same day.
+Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day. SculptForge for Android is coming to Google Play for members (7-day free trial).
 
 - **Early builds**: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
 - **A vote** on what gets built next.
