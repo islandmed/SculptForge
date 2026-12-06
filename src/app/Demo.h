@@ -293,6 +293,7 @@ private:
     std::vector<uint8_t> baseTexels_; // (snapshot: the texture's texels, for texture_changed)
     std::vector<int16_t> baseMicro_; // (snapshot: the micro level's grid, for micro_moved)
     std::map<std::string, double> remembered_;
+    std::set<std::string> rememberedNames_; // the names a script's remember / remember_min steps keep (expect_value reads them back)
     std::map<std::string, std::vector<std::string>> rememberedItems_; // remember_items NAME SCOPE
     // Simulated SpaceMouse (spacemouse* steps): an SDL virtual joystick with a SpaceMouse Compact's ids.
     SDL_JoystickID virtualSpaceMouse_ = 0;

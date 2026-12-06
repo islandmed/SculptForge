@@ -28,10 +28,21 @@ remember longest_frame_ms closed
 click "Geometry##tool.geometry"
 wait_value weld_count_ready == 1 60
 wait 0.5
+# A shared runner (Windows CI) spikes a frame at random, 36-70 ms against a closed frame of 8-11; the freeze this catches is in
+# every stroke. So the best of three open strokes is what is held to the bound.
 remember longest_frame_ms ignored2
 stroke 0.25 0.30 0.35 0.45 0.5
 wait_idle 30
 wait 1.5
-expect_value longest_frame_ms < $closed*4
+remember_min longest_frame_ms best_open
+stroke 0.25 0.30 0.35 0.45 0.5
+wait_idle 30
+wait 1.5
+remember_min longest_frame_ms best_open
+stroke 0.25 0.30 0.35 0.45 0.5
+wait_idle 30
+wait 1.5
+remember_min longest_frame_ms best_open
+expect_value best_open < $closed*4
 # (a wait_value inside the measured time would count the gaps between its own polls as frames)
 wait_value weld_count_ready == 1 60
