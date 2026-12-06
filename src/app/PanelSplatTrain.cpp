@@ -398,15 +398,13 @@ void App::drawSplatTrainOverlay() {
         ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.4f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(440 * scale, 0), ImGuiCond_Always);
         if (ImGui::Begin("##splat_tool_prompt", nullptr, flags & ~ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted(tr("Videos need ffmpeg"));
+            ImGui::SeparatorText(tr("Videos need ffmpeg"));
             ImGui::Spacing();
             ImGui::TextWrapped("%s", tr("ffmpeg is a free program that reads the frames out of a video. It is not installed on "
                                         "this computer. Run this command in a terminal, then press Check again (no restart "
                                         "needed):"));
             ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", command.c_str());
-            ImGui::PopStyleColor();
+            ImGui::TextWrapped("%s", command.c_str()); // the text people copy: normal colour
             if (!s.promptError.empty()) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", s.promptError.c_str());
             ImGui::Spacing();
             if (ImGui::Button(tr("Copy command"))) ImGui::SetClipboardText(command.c_str());
@@ -435,7 +433,7 @@ void App::drawSplatTrainOverlay() {
         ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.4f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(440 * scale, 0), ImGuiCond_Always);
         if (ImGui::Begin("##splat_tool_prompt", nullptr, flags & ~ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted(tr(s.promptFor == Pick::Brush ? "Splat training needs Brush" : "Splat training needs COLMAP"));
+            ImGui::SeparatorText(tr(s.promptFor == Pick::Brush ? "Splat training needs Brush" : "Splat training needs COLMAP"));
             ImGui::Spacing();
             if (s.promptFor == Pick::Brush)
                 ImGui::TextWrapped("%s", tr("Brush is a free, open-source Gaussian splat trainer (Apache-2.0) that runs on your "

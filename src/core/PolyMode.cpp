@@ -207,6 +207,10 @@ bool PolySelection::synced(const Mesh& m) const {
            topo->vertexOffsets.size() == m.vertexCount() + 1;
 }
 
+bool PolySelection::fits(const Mesh& m) const {
+    return topo && topo->cornerEdge.size() == m.triangleCount() * 3 && topo->vertexOffsets.size() == m.vertexCount() + 1;
+}
+
 const EdgeTopology& PolySelection::sync(const Mesh& m, const std::shared_ptr<const EdgeTopology>& reuse) {
     if (synced(m)) return *topo;
     clear();
@@ -274,7 +278,7 @@ size_t PolySelection::total(const Mesh& m) const {
 
 std::vector<uint32_t> PolySelection::vertices(const Mesh& m) const {
     std::vector<uint32_t> out;
-    if (!topo) return out;
+    if (!fits(m)) return out;
     if (element == PolyElement::Points) {
         for (uint32_t v = 0; v < points.size(); ++v)
             if (points[v]) out.push_back(v);
@@ -296,7 +300,7 @@ std::vector<uint32_t> PolySelection::vertices(const Mesh& m) const {
 
 std::vector<uint32_t> PolySelection::triangles(const Mesh& m) const {
     std::vector<uint32_t> out;
-    if (!topo) return out;
+    if (!fits(m)) return out;
     if (element == PolyElement::Faces) {
         for (uint32_t t = 0; t < faces.size() && t < m.triangleCount(); ++t)
             if (faces[t]) out.push_back(t);
@@ -327,7 +331,7 @@ std::vector<uint32_t> PolySelection::triangles(const Mesh& m) const {
 
 std::vector<uint32_t> PolySelection::edgeList(const Mesh& m) const {
     std::vector<uint32_t> out;
-    if (!topo) return out;
+    if (!fits(m)) return out;
     if (element == PolyElement::Edges) {
         for (uint32_t e = 0; e < edges.size(); ++e)
             if (edges[e]) out.push_back(e);

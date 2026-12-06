@@ -59,6 +59,8 @@ DYNAMIC = {
     "PanelNoise.cpp noise types and presets": ["Bumps", "Ridges", "Cells", "Alpha", "Fine Pores", "Wrinkles", "Rough Stone",
                                                "Pebbles", "Hammered"],
     "Input.cpp along-normal key": ["With Alt", "With Ctrl"],
+    "PanelMannequins.cpp starter pose names (core/Mannequins.cpp)": ["Standing", "A-pose", "T-pose", "Sitting", "Walking",
+                                                                      "Open", "Fist", "Point"],
     "Tablet.cpp pressureStatus": ["Pressure: no pen seen yet", "Pressure: on", "Pressure: not detected",
                                   "Pressure: touch the tablet to check"],
     "PanelUvEditor.cpp mode, colour and image labels": ["Vertex", "Edge", "Face", "Island", "Islands", "Stretch",
@@ -83,6 +85,8 @@ DYNAMIC = {
         "Writes %s (outside the project folder and the files you picked)",
         "Reads %s (outside the project folder and the files you picked)", "Saves over the project",
         "Replaces the scene: your unsaved changes would be lost"],
+    "link/AiLinkSession.cpp kSessionAsks labels (the AI connected badge, PanelAiLink.cpp)": [
+        "Start a new scene over unsaved changes"],
     "ai/ImageTo3DService.cpp hfPresets, falModels labels and kHunyuanLicenceNote (App::drawImageTo3D)": [
         "Hunyuan3D 2.1 (Tencent) - free, no token", "TRELLIS.2 (Microsoft, MIT) - Best detail (needs a Hugging Face PRO token)",
         "Hunyuan3D 2 mini Turbo (Tencent) - free, fastest", "Hunyuan3D 2 (Tencent) - free",

@@ -27,9 +27,10 @@ game engine. Nothing is uploaded: everything runs on your own computer.
 | [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Windows: not needed, Windows reads the video itself (optional: `winget install Gyan.FFmpeg`). macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
 
 Captures from the SculptForge phone link that carry the phone's own camera positions, and COLMAP or nerfstudio
-datasets, don't need COLMAP. Photo folders don't need ffmpeg, and neither does a photo burst from the phone link.
-A video, whether picked from disk or sent by the phone link, needs ffmpeg on Linux and macOS. **On Windows a video you
-pick works without it**: Windows reads the frames itself (free, nothing to install; if ffmpeg is installed it is used
+datasets, don't need COLMAP. Photo folders don't need ffmpeg. Neither does a video from the phone link: the phone
+cuts it into photos (5 a second, at most 240) before sending, and falls back to sending the video itself only if
+that phone's browser can't read it. A video file picked from your disk needs ffmpeg on Linux and macOS. **On Windows it
+works without it**: Windows reads the frames itself (free, nothing to install; if ffmpeg is installed it is used
 first). It reads files on your computer only, at most 4096 pixels a side, and gives up after two minutes. An iPhone
 `.mov` is usually HEVC, which Windows reads once the free **HEVC Video Extensions** from the Microsoft Store are
 installed (Windows N editions also need the Media Feature Pack).

@@ -1,0 +1,49 @@
+# F-Droid metadata for SculptForge (fdroiddata: metadata/org.sculptforge.app.yml). A DRAFT kept here so it is reviewed with the
+# build it describes; submitting it is the owner's step (a GitLab account and a merge request, README.md in this folder).
+# Title, summary, description, icon and changelogs come from the app's own repository (fastlane/metadata/android/en-US), so
+# they change with the app and not with fdroiddata.
+Categories:
+  - Graphics
+License: GPL-3.0-or-later
+AuthorName: The SculptForge contributors
+WebSite: https://sculptforge.app/
+SourceCode: https://github.com/islandmed/SculptForge
+IssueTracker: https://github.com/islandmed/SculptForge/issues
+Changelog: https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md
+
+RepoType: git
+Repo: https://github.com/islandmed/SculptForge.git
+
+Builds:
+  - versionName: 0.15.5
+    versionCode: 15005
+    commit: v0.15.5
+    # (the NDK r27 or newer: 16 KiB page support; Ninja and CMake 3.24+ come from Debian)
+    ndk: r27c
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake ninja-build
+    srclibs:
+      - SDL3@release-3.4.18
+      - imgui@v1.91.9
+      - glm@1.0.1
+    # scripts/android-build.sh --store: no update check, no payment links, no INTERNET permission, no commit stamp. --deps builds
+    # from the three srclibs (the versions cmake/Fetch.cmake pins) and downloads nothing; the Gradle plugin and its tools come from
+    # Google's and Maven Central's repositories, as for any Gradle app. Gradle must be 8.9 or newer (Android Gradle Plugin 8.7).
+    build:
+      - export ANDROID_NDK_HOME=$$NDK$$
+      - export PATH=$(ls -d /opt/gradle/versions/8.*/bin | sort -V | tail -1):$PATH
+      - mkdir -p build-deps
+      - cp -a $$SDL3$$ build-deps/SDL3
+      - cp -a $$imgui$$ build-deps/imgui
+      - cp -a $$glm$$ build-deps/glm
+      - scripts/android-build.sh --store --abi arm64-v8a --abi x86_64 --deps build-deps
+    output: build-android/SculptForge-*-android-*-unsigned.apk
+
+# Signed by F-Droid's own key for now. To publish OUR signature on the same APK (one key for F-Droid and the sideloaded builds),
+# the store APK must be byte-identical when F-Droid builds it: run the android.yml job "reproducible" until it is green, then add
+# Binaries: and AllowedAPKSigningKeys (README.md in this folder).
+AutoUpdateMode: None
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+CurrentVersion: 0.15.5
+CurrentVersionCode: 15005

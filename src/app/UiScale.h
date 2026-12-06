@@ -16,12 +16,28 @@ namespace sf {
 // The scale "Automatic" follows: the display's content scale over its pixel density. Pixel density (Retina, a scaled
 // Wayland output) is already covered by the framebuffer scale, so only the rest scales the UI. Windows (per-monitor
 // DPI v2) reports 1.5 / 1 at 150 %, macOS 2 / 2 on Retina.
-inline float automaticUiScale(float displayScale, float pixelDensity) {
+//
+// Android (fingers, not a mouse): `displayScale` is the density (dp = px / density), and the desktop layout is made half
+// again as large so its rows and buttons are about 30 dp tall (the density alone makes them 20 dp). On a big tablet that
+// overflowed (Lenovo 12.1in, 2560x1600, density ~1.6: 1067x667 logical px, a Discord report 12-03), so touchUiScale
+// also looks at the window's size in pixels (0 = unknown: the plain 1.5).
+inline float touchUiScale(float density, float pixelW, float pixelH) {
+    const float d = density > 0.0f && std::isfinite(density) ? density : 1.0f;
+    const float base = d * 1.5f;
+    const float shortPx = std::min(pixelW, pixelH);
+    if (!(shortPx > 0.0f) || shortPx / d < 720.0f) return base; // a phone or a small tablet: as before
+    // A big tablet: the logical short side stays near 800 (the desktop's 1600x900 shape: a landscape 12in panel is then
+    // 1280 wide and keeps both trays), but never below 1.2 x the density (rows about 26 dp, 30 dp at the Lenovo's).
+    return std::clamp(shortPx / 800.0f, d * 1.2f, base);
+}
+
+inline float automaticUiScale(float displayScale, float pixelDensity, float windowPixelW = 0.0f, float windowPixelH = 0.0f) {
     float s = displayScale / (pixelDensity > 0.0f ? pixelDensity : 1.0f);
 #ifdef __ANDROID__
-    // Fingers, not a mouse: the desktop layout half again as large, so its rows and buttons are about 30 dp tall
-    // (Android's display scale alone makes them 20 dp). The tablet layout (M2) sizes its own touch targets.
-    s *= 1.5f;
+    s = touchUiScale(s, windowPixelW, windowPixelH);
+#else
+    (void)windowPixelW;
+    (void)windowPixelH;
 #endif
     return s > 0.0f && std::isfinite(s) ? s : 1.0f;
 }

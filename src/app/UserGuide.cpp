@@ -509,6 +509,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
         return "retopology.md";
     if (starts("Brush packs")) return "brush-packs.md";
     if (starts("Tool > Parts") || starts("Tool > Part")) return "parts.md";
+    if (idStarts("mannequin.") || idStarts("pose.") || actionId == "forgesphere.pose") return "mannequins.md";
     if (starts("Tool > Forge Spheres") || starts("Tool > Forge Spheres")) return "forge-spheres.md";
     if (starts("Tool > Layers")) return "layers.md";
     if (starts("Tool > Facial Shapes")) return "facial-shapes.md";

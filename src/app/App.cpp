@@ -47,6 +47,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/ItemNotes.h"
+#include "app/ValueReset.h"
 #include "core/BuildStamp.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
@@ -71,6 +72,7 @@
 #include "core/Project.h"
 #include "core/Script.h"
 #include "core/TierConfig.h"
+#include "core/Tube.h"
 #include "io/BlenderBridge.h"
 #include "render/GL.h"
 #include "render/MicroFocus.h"
@@ -170,6 +172,7 @@ bool App::usesProfileThreads(const AppOptions& options) {
 }
 
 bool App::init(const AppOptions& options) {
+    ui::CapturePristine(this, sizeof(App)); // (what the members hold before anything is loaded: Reset to default, ValueReset.h)
     options_ = options;
     ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
     ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
@@ -332,6 +335,7 @@ bool App::init(const AppOptions& options) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::InstallValueReset(wakeMainLoop); // right-click a slider: Reset to default (ValueReset.h)
     ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
     // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).
@@ -748,6 +752,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollSculptingBase();
         pollBlender(); // (demo recordings leave the user's Blender bridge alone)
         pollUsdWatch(); // (PanelUsdWatch.cpp)
+        pollBridgeStrips(); // bridge strips follow their curves (core/CurveBridge.h)
         pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
         pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
         pollPhone();
@@ -761,6 +766,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollSplatTrain();
         pollRenderBridge();
         pollSculptable();
+        pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         tickKeySequence(dt);
         updateCameraAspect();
         updateSpaceMouse(dt);
@@ -1022,6 +1028,7 @@ int App::runRecording() {
         pollSplatTrain();
         pollRenderBridge();
         pollSculptable();
+        pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         updateCameraAspect();
 
         Demo::beginFrame();
@@ -1581,6 +1588,7 @@ int App::run() {
             pollBridge();
             pollBlender();
             pollUsdWatch();
+            pollBridgeStrips();
             pollMaya();
             pollMax();
             pollPhone();
@@ -1595,6 +1603,7 @@ int App::run() {
             pollSplatTrain();
             pollRenderBridge();
             pollSculptable();
+            pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         }
         tickProject(dt); // the title and autosave, asleep or not
         const double t = seconds();
@@ -1834,7 +1843,8 @@ void App::fitWindowToDisplay(const WindowState& saved) {
     const SDL_DisplayID display = saved.placed ? SDL_GetDisplayForPoint(&corner) : SDL_GetDisplayForWindow(window_);
     SDL_Rect usable;
     if (!display || !SDL_GetDisplayUsableBounds(display, &usable)) return;
-    const float scale = automaticUiScale(SDL_GetDisplayContentScale(display), SDL_GetWindowPixelDensity(window_));
+    const float scale = automaticUiScale(SDL_GetDisplayContentScale(display), SDL_GetWindowPixelDensity(window_), float(usable.w),
+                                         float(usable.h));
     WindowBorders b;
     if (!SDL_GetWindowBordersSize(window_, &b.top, &b.left, &b.bottom, &b.right) || b.top <= 0)
         b = {int(32.0f * scale), 0, 0, 0}; // not shown yet (X11): about a title bar
@@ -1852,7 +1862,14 @@ float App::targetUiScale() const {
     float automatic = 1.0f;
     if (displayScaleOverride_ > 0.0f) automatic = displayScaleOverride_; // UI tests: display_scale
     else if (!options_.recordPath.empty() || !options_.uiTest.empty()) automatic = float(options_.height) / 900.0f;
-    else if (window_) automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_));
+    else if (window_) {
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+        automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_), float(pw), float(ph));
+    }
+    if (touchDisplay_.w > 0) { // UI tests (touch_display): an Android device's density and pixel size, whatever the window is
+        automatic = touchUiScale(displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f, float(touchDisplay_.w), float(touchDisplay_.h));
+    }
     return resolveUiScale(uiScalePreference(), automatic);
 }
 
@@ -2538,6 +2555,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
             rightClick_.pending = false;
             return;
         }
+        flushCurveReapply(); // a curve's stroke waiting to follow its moved point: made now, before this press (PanelTube.cpp)
         if (forgesphereMouseDown(x, y, mod)) return; // a Forge Sphere Part takes clicks on it (PanelForge Spheres.cpp)
         if (tubeMouseDown(x, y, mod)) return;        // Draw Tube, a Tube Part's points (PanelTube.cpp)
         if (referenceMouseDown(x, y, nav)) return; // Adjust Reference: move, scale it (ReferenceImages.cpp)
@@ -3065,6 +3083,7 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            if (uiPrefs_.insertMasked) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -4201,12 +4220,18 @@ void App::syncScene() {
     Mesh& shown = displayedMesh();
     if (&shown != lastDisplayed_) shown.topologyDirty = true;
     lastDisplayed_ = &shown;
+    { // Repeat Parts follow their curve as its points are dragged (core/Tube.h); before the upload, like the previews below
+        std::string note;
+        tubeRepeatRefresh(doc_, &note);
+        if (!note.empty()) status_ = note;
+    }
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
     updateTubeCarvePreview();
     Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     updateNoisePreview();
     Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
+    updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4230,6 +4255,7 @@ void App::syncScene() {
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
+        if (curveHiddenInView(i)) scene.back().visible = false; // (Hide curve after apply, up close: PanelTube.cpp)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.
@@ -4439,6 +4465,8 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawViewportToast();
+    drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
+    drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)
     drawScreencastKeys(); // pressed keys and buttons, off by default (ScreencastKeys.cpp)
     if (drag_ == Drag::Insert) { // the size the insert will get
         insertPx_ = std::hypot(mouse.x - insertX_, mouse.y - insertY_);
@@ -6029,8 +6057,28 @@ void App::drawBrushCursor() {
         const float arm = 8.0f * uiScale_;
         dl->AddLine(ImVec2(c.x - arm, c.y), ImVec2(c.x + arm, c.y), IM_COL32(230, 230, 230, 220), 1.5f);
         dl->AddLine(ImVec2(c.x, c.y - arm), ImVec2(c.x, c.y + arm), IM_COL32(230, 230, 230, 220), 1.5f);
+        // Visible surface only (Tool > Masking): on, the tag says so while the cross is out; off, a short "Through the model" when the
+        // cross appears or the setting changes (a shape that skips the covered surface is easy to leave on, or to think is on).
+        const double now = ImGui::GetTime();
+        const bool visible = uiPrefs_.maskShapeVisibleOnly;
+        if (maskShapeSeen_ != int(visible)) maskShapeTagUntil_ = now + 2.0;
+        maskShapeSeen_ = int(visible);
+        const float fade = visible ? 1.0f : std::clamp(float((maskShapeTagUntil_ - now) / 0.5), 0.0f, 1.0f);
+        maskShapeTag_ = fade > 0.0f ? (visible ? 1 : 2) : 0;
+        if (!visible && fade > 0.0f) redrawIn(0.05); // (a frame for the fade, asleep or not)
+        if (maskShapeTag_) {
+            const char* label = tr(visible ? "Visible surface only" : "Through the model");
+            const ImVec2 size = ImGui::CalcTextSize(label);
+            const float pad = 3.0f * uiScale_;
+            const ImVec2 at0(c.x - size.x * 0.5f, c.y + arm + 6.0f * uiScale_);
+            dl->AddRectFilled(ImVec2(at0.x - pad, at0.y - pad), ImVec2(at0.x + size.x + pad, at0.y + size.y + pad),
+                              IM_COL32(20, 20, 24, int(190.0f * fade)), 3.0f * uiScale_);
+            dl->AddText(at0, IM_COL32(255, 210, 130, int(255.0f * fade)), label);
+        }
         return;
     }
+    maskShapeTag_ = 0;
+    maskShapeSeen_ = -1; // (the next cross is a new one: its tag shows again)
     const BrushType shownBrush = drag_ == Drag::Stroke ? strokeBrush_ : activeBrush(); // Shift mid-stroke draws a line
     ImU32 col = masking                                ? IM_COL32(230, 230, 230, 200)
                 : shownBrush == BrushType::Smooth    ? IM_COL32(120, 200, 255, 200)

@@ -52,6 +52,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Linked Duplicates](linked-duplicates.md)
     - [Garments: sewing patterns at real size](garments.md)
 14. [Forge Spheres](forge-spheres.md)
+    - [Mannequins: posable figures](mannequins.md)
     - [Tube: draw in 3D space](tube.md)
     - [Scatter: copies over a surface](scatter.md)
 15. [Vertex Paint and materials](vertex-paint.md)

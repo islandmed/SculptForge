@@ -47,6 +47,7 @@
     th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--grid); font-size: 0.92rem; }
     th { color: var(--muted); font-weight: 400; }
     td.n, th.n { text-align: right; }
+    [hidden] { display: none; }
     td.file { word-break: break-all; }
     .err { color: #ff8a80; }
     @media (max-width: 720px) {
@@ -64,9 +65,17 @@
   <div class="tiles" id="tiles"></div>
 
   <section class="card">
-    <h2>App downloads per day</h2>
-    <div class="chart" id="chart" role="img" aria-label="App downloads per day"><div class="tip" id="tip"></div></div>
+    <h2>Desktop downloads per day</h2>
+    <div class="chart" id="chart" role="img" aria-label="Desktop app downloads per day"><div class="tip" id="tip"></div></div>
     <div class="axis" id="axis"></div>
+  </section>
+
+  <section class="card" id="mobile" hidden>
+    <h2>Mobile</h2>
+    <table id="mobile-table"></table>
+    <details class="small" style="margin-top:12px"><summary class="muted">Android sideload, by release</summary>
+      <table id="mobile-sideload"></table></details>
+    <p class="muted small" id="mobile-note"></p>
   </section>
 
   <section class="card">
@@ -91,6 +100,7 @@
 </main>
 <script>
 const DATA = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/history.json";
+const MOBILE = "mobile.json";
 const COUNTS = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/counts.json";
 const RELEASES = "https://api.github.com/repos/islandmed/SculptForge/releases?per_page=100";
 const ZONE = "America/Vancouver";
@@ -100,11 +110,13 @@ const fmt = (n) => n.toLocaleString("en-US");
 function platform(file) {
   if (/bridge/i.test(file)) return "Blender add-on";
   if (/Export\.txt$/i.test(file)) return "Bridge plug-in";
+  if (/\.apk$/i.test(file)) return "Android (sideload)";
+  if (/android/i.test(file)) return "Android checksums";
   if (/windows|\.exe$/i.test(file)) return "Windows";
   if (/darwin|macos|\.dmg$/i.test(file)) return "macOS";
   return "Linux";
 }
-const isApp = (file) => ["Windows", "macOS", "Linux"].includes(platform(file));
+const isApp = (file) => ["Windows", "macOS", "Linux"].includes(platform(file)); // desktop; mobile has its own section
 
 function dayString(d) { return new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(d); } // YYYY-MM-DD
 function addDays(day, n) { const d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -124,7 +136,7 @@ function rows(h, period) {
   return [...sum];
 }
 const appTotal = (rs) => rs.filter(([k]) => isApp(k)).reduce((s, [, n]) => s + n, 0);
-const otherTotal = (rs) => rs.filter(([k]) => !isApp(k)).reduce((s, [, n]) => s + n, 0);
+const otherTotal = (rs) => rs.filter(([k]) => ["Blender add-on", "Bridge plug-in"].includes(platform(k))).reduce((s, [, n]) => s + n, 0);
 
 function table(el, head, list) {
   el.replaceChildren();
@@ -143,6 +155,37 @@ function group(rs, keyOf) {
   return [...m].sort((a, b) => b[1] - a[1]).map(([g, n]) => [g, fmt(n)]);
 }
 
+// Mobile: frozen sideload history + Google Play installs (kept by tools/play-stats.py) + iPad. Never an estimate: a
+// platform without measured numbers says so.
+async function loadMobile() {
+  try {
+    const r = await fetch(MOBILE + "?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const m = await r.json(), side = m.android_sideload, play = m.google_play, ipad = m.ipad;
+    const rows = [
+      ["Android · Google Play", play.status === "live" ? fmt(play.installs) : "Coming soon",
+       play.status === "live" ? `installs through ${label(play.through)}` : ""],
+      ["Android · sideload (GitHub)", fmt(side.total), `frozen ${label(side.frozen_on, { month: "short", day: "numeric", year: "numeric" })}, files removed`],
+      ["iPad · App Store", ipad.status === "live" ? fmt(ipad.installs) : "Coming", ""],
+    ];
+    const t = $("mobile-table");
+    t.replaceChildren();
+    const head = document.createElement("tr");
+    ["Platform", "Downloads", ""].forEach((c, i) => { const th = document.createElement("th"); th.textContent = c;
+      if (i === 1) th.className = "n"; head.append(th); });
+    t.append(head);
+    rows.forEach((cells) => { const tr = document.createElement("tr");
+      cells.forEach((c, i) => { const td = document.createElement("td"); td.textContent = c;
+        if (i === 1) td.className = "n"; if (i === 2) td.className = "muted small"; tr.append(td); }); t.append(tr); });
+    table($("mobile-sideload"), ["Release", "arm64", "x86_64", "Downloads"],
+          side.releases.slice().reverse().map((x) => [x.tag.replace(/^v/, ""), fmt(x["arm64-v8a"]), fmt(x["x86_64"]), fmt(x.downloads)]));
+    $("mobile-note").textContent = "Sideload = the .apk files that were on GitHub (counted hourly since " +
+      label(dayString(new Date("2026-10-28T12:00:00Z")), { month: "long", day: "numeric" }) +
+      "); they are gone, so this row no longer grows. Google Play and App Store numbers are installs from each store's own statistics, added as each store opens.";
+    $("mobile").hidden = false;
+  } catch (e) { $("mobile").hidden = true; }
+}
+
 function render(h) {
   // A period that starts before tracking began is partly unknown: say so rather than show a 0.
   const tracked = dayString(new Date(h.tracking_since)), today0 = dayString(new Date());
@@ -159,7 +202,7 @@ function render(h) {
       t.children[2].textContent = `not tracked yet (began ${label(tracked)})`;
     } else {
       t.children[1].textContent = fmt(appTotal(rs));
-      t.children[2].textContent = (early ? `since ${label(tracked)} · ` : "") + "app downloads" + (o ? ` · +${fmt(o)} add-ons` : "");
+      t.children[2].textContent = (early ? `since ${label(tracked)} · ` : "") + "desktop downloads" + (o ? ` · +${fmt(o)} add-ons` : "");
     }
     return t;
   }));
@@ -176,7 +219,7 @@ function render(h) {
   days.forEach((d, i) => {
     const b = document.createElement("div"), fill = document.createElement("i");
     b.className = "bar"; b.tabIndex = 0;
-    b.setAttribute("aria-label", `${label(d)}: ${values[i]} app downloads`);
+    b.setAttribute("aria-label", `${label(d)}: ${values[i]} desktop downloads`);
     fill.style.height = (values[i] / max * 100) + "%";
     b.append(fill);
     const show = () => { tip.textContent = `${label(d, { weekday: "short", month: "short", day: "numeric" })}: ${fmt(values[i])}`;
@@ -240,7 +283,9 @@ async function load() {
   }
 }
 load();
+loadMobile();
 setInterval(load, 10 * 60 * 1000);
+setInterval(loadMobile, 10 * 60 * 1000);
 </script>
 </body>
 </html>

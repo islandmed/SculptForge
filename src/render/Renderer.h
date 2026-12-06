@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <list>
 #include <memory>
 #include <string>
@@ -649,6 +650,10 @@ private:
         std::vector<uint8_t> coarseDirty;
         std::vector<uint32_t> coarsePending; // the dirty clusters, to update
         bool coarseTried = false, coarseEdited = false; // (coarseEdited: this sync marked some)
+        // A big mesh's levels are built on another thread (buildCoarse), from copies: the job, and the layout and the
+        // edits it started from (a new layout or an edit since: its levels are dropped and built again).
+        std::future<std::unique_ptr<CoarseLevels>> coarseJob;
+        uint64_t layoutSerial = 0, editSerial = 0, coarseJobLayout = 0, coarseJobEdits = 0;
         std::vector<uint32_t> drawnOrder; // the mesh triangle of each drawn triangle (meshes with UVs only)
         size_t drawnTriangles = 0;
         size_t vertexCapacity = 0;
@@ -720,6 +725,7 @@ private:
     void updateCoarse(MeshSlot& s, const Mesh& mesh);
     size_t lodBudget_ = 0; // the last still draw's triangle budget: sync builds the coarse levels of meshes over it
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
+    void installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs);
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
     void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent

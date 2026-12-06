@@ -370,6 +370,42 @@ void App::rememberPaintColor(const glm::vec3& linear) {
     saveProjectPrefs();
 }
 
+std::string App::aiReplacedPath(int k) const {
+    return prefDir_.empty() ? std::string() : prefDir_ + (k ? "ai-replaced." + std::to_string(k) + ".sfproj" : "ai-replaced.sfproj");
+}
+
+bool App::aiKeepReplacedScene() {
+    if (prefDir_.empty()) return false;
+    std::error_code ec;
+    for (int k = 2; k >= 1; --k) // ai-replaced.sfproj -> .1 -> .2 (the oldest of 3 goes)
+        if (std::filesystem::is_regular_file(fsPath(aiReplacedPath(k - 1)), ec))
+            std::filesystem::rename(fsPath(aiReplacedPath(k - 1)), fsPath(aiReplacedPath(k)), ec);
+    storeProjectSettings();
+    std::string err;
+    if (!saveProject(aiReplacedPath(), doc_, err, /*autosave*/ true)) {
+        SDL_Log("AI-replaced scene not kept: %s", err.c_str());
+        return false;
+    }
+    return true;
+}
+
+void App::recoverAiReplaced() {
+    const std::string path = aiReplacedPath();
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::is_regular_file(fsPath(path), ec)) {
+        status_ = tr("No AI-replaced scene to recover");
+        return;
+    }
+    confirmDiscard([this, path] {
+        runCommand("open_project", {{"path", path}});
+        if (doc_.path == path) { // as Restore does with an autosave
+            doc_.path.clear();    // Save asks where to put it
+            doc_.modified = true; // still unsaved work
+            status_ = tr("AI-replaced scene recovered: save it to keep it");
+        }
+    });
+}
+
 void App::rememberRecent(const std::string& path) {
     if (path.empty() || prefDir_.empty()) return;
     std::error_code ec;
@@ -377,6 +413,8 @@ void App::rememberRecent(const std::string& path) {
     if (ec) full = path;
     if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
     if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
+    for (int k = 0; k < 3; ++k)
+        if (full == utf8(fsPath(aiReplacedPath(k)).lexically_normal())) return;
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
     saveProjectPrefs();
 }
