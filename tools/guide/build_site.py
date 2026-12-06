@@ -745,7 +745,8 @@ class WhatsNewPage(Page):
                 more = (f'<a class="wn-more" href="{html.escape(href)}">'
                         f'{"Read more" if c["action"].startswith("guide:") else "How it works"}'
                         f'<span aria-hidden="true"> &rarr;</span></a>') if href else ""
-                items.append(f'<article class="wn-card"><div class="wn-pic">{img}</div><div class="wn-card-body">'
+                pic = f'<div class="wn-pic">{img}</div>' if img else ""  # never an empty picture slot: no image = a text-only card
+                items.append(f'<article class="wn-card{"" if img else " wn-text"}">{pic}<div class="wn-card-body">'
                              f'<h3>{inline(c["title"], [])}</h3><p>{inline(c["line"], [])}</p>{more}</div></article>')
             return f'<div class="wn-cards wn-n{len(items)}">' + "".join(items) + "</div>" if items else ""
 
@@ -827,8 +828,10 @@ def home_whats_new(page: "WhatsNewPage") -> str:
         if clip:  # the first card's clip plays on the home page too, its picture as the poster
             img = (f'<div class="wn-pic"><video src="guide/{html.escape(clip)}" poster="guide/{html.escape(pic)}" width="600" '
                    f'height="340" muted loop playsinline autoplay></video></div>')
-        items = "".join(f"<li>{inline(c['title'], [])}</li>" for c in v["cards"] if keep(c["title"])) or \
-            "".join(f"<li>{inline(r[:1].upper() + r[1:], [])}</li>" for _, r in map(split_highlight, v["highlights"]) if keep(r))
+        card_items = [c["title"] for c in v["cards"] if keep(c["title"])]
+        if not card_items or all(t in titles[:3] for t in card_items):  # the list would only repeat the heading: say what is new
+            card_items = [r[:1].upper() + r[1:] for _, r in map(split_highlight, v["highlights"]) if keep(r)][:4] or card_items
+        items = "".join(f"<li>{inline(t, [])}</li>" for t in card_items)
         tag = "" if n == 0 else home_tagline(v["tagline"])  # the newest release's tagline is the bar's, said once
         out.append(f'          <article class="wn-home-card"><a href="guide/whats-new.html#{v["anchor"]}">{img}'
                    f'<div class="wn-card-body"><h3>{html.escape(", ".join(titles[:3]) or "Version " + v["version"])} '
@@ -844,6 +847,18 @@ def home_whats_new(page: "WhatsNewPage") -> str:
                        f'<ul>{items}</ul><span>All changes &rarr;</span></a>')
         out.append("        </div>")
     return "\n".join(out)
+
+
+# A picture slot with nothing in it shows as an empty grey square (owner 12-06): a card with no approved image is text-only.
+EMPTY_SLOT = re.compile(r'<div class="wn-pic">\s*</div>|<(?:img|video)\b[^>]*\b(?:src|poster)=""', re.I)
+
+
+def empty_slots(markup: str) -> int:
+    """How many empty picture slots (a wn-pic with no picture, an img/video with a blank src) the markup has."""
+    return len(EMPTY_SLOT.findall(markup))
+
+
+assert empty_slots('<div class="wn-pic"></div>') == 1 and empty_slots('<div class="wn-pic"><img src="a.jpg"></div>') == 0
 
 
 def news_hero(page: "WhatsNewPage") -> str:
@@ -1205,6 +1220,8 @@ def check(index: Page, chapters) -> list:
         if newest and re.search(r"\w: ", newest.group(2)):
             problems.append(f"{WHATS_NEW}: Version {newest.group(1)}: the tagline is the headline and up to 2 short "
                             "items, sentence case, no 'X: verb' colon chains (the site bar, README and feed show it)")
+        if empty_slots(wn.body) or empty_slots(home_whats_new(wn)):
+            problems.append(f"{WHATS_NEW}: an empty picture slot in the What's New cards: a card without an image is text-only")
         for v in wn.versions:
             if not v["date"]:
                 problems.append(f"{WHATS_NEW}: Version {v['version']} has no ```features block with its date")
