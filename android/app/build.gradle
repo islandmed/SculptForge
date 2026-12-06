@@ -9,6 +9,12 @@ def sfVersion = (project.findProperty('sfVersion') ?: '0.0.0').toString()
 def sfVersionCode = (project.findProperty('sfVersionCode') ?: '1').toString().toInteger()
 // Google Play wants targetSdk 36 from 2026-08-31 (scripts/android-build.sh --play passes it); the sideloaded APK stays on 35.
 def sfTargetSdk = (project.findProperty('sfTargetSdk') ?: '35').toString().toInteger()
+// The Google Play build (scripts/android-build.sh --play passes -PsfPlay): the membership through Play Billing
+// (src/play/java/.../PlayBilling.java, docs/design/android-stores.md). No other build has the library or that code.
+def sfPlay = project.hasProperty('sfPlay')
+// The Play licence key (Play Console > Monetize with Play > Monetization setup): public, kept in android/play-license-key.txt
+// (lines starting with # are comments). Empty: no purchase can verify, so nothing counts as a membership (fail closed).
+def sfPlayLicenseKey = rootProject.file('play-license-key.txt').readLines().findAll { !it.trim().startsWith('#') }.join('').trim()
 
 android {
     namespace 'org.sculptforge.app'
@@ -19,6 +25,10 @@ android {
         targetSdk sfTargetSdk
         versionCode sfVersionCode
         versionName sfVersion
+        if (sfPlay) buildConfigField 'String', 'PLAY_LICENSE_KEY', "\"${sfPlayLicenseKey}\""
+    }
+    buildFeatures {
+        buildConfig sfPlay // (PlayBilling.java reads the licence key from it; the other builds stay as they were)
     }
     sourceSets {
         main {
@@ -29,6 +39,7 @@ android {
         }
         // Store builds (scripts/android-build.sh --store): this overlay takes the INTERNET permission out, nothing in them needs it.
         if (project.hasProperty('sfStore')) release { manifest.srcFile 'src/store/AndroidManifest.xml' }
+        if (sfPlay) main { java.srcDirs += 'src/play/java' }
     }
     buildTypes {
         release {
@@ -45,5 +56,16 @@ android {
     }
     packagingOptions {
         jniLibs { useLegacyPackaging false } // uncompressed and page-aligned: loaded straight from the APK
+    }
+}
+
+dependencies {
+    // Google Play Billing, the Play build only (pinned exactly; it brings BILLING and ACCESS_NETWORK_STATE into the manifest,
+    // and the store overlay still removes INTERNET: billing talks to the Play Store app, not the network).
+    if (sfPlay) {
+        implementation 'com.android.billingclient:billing:9.1.0'
+        // Its dependencies bring kotlin-stdlib 1.8.22 and the old split jdk7/jdk8 jars (1.6.21), the same classes twice:
+        // the Kotlin BOM aligns them (since 1.8 the split jars are empty shells).
+        implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     }
 }

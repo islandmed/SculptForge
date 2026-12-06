@@ -22,6 +22,7 @@
 #include "core/CutterPresets.h"
 #include "core/PrimitiveKit.h"
 #include "core/Solidify.h"
+#include "core/PanelStrips.h"
 #include "core/Face.h"
 #include "core/HardwareProfile.h"
 #include "core/ImageTo3D.h"
@@ -1036,6 +1037,7 @@ CommandRegistry::CommandRegistry() {
     registerFigurePoseCommands(*this); // figure_pose_* (core/FigurePose.h)
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
     registerSolidifyCommands(*this); // solidify (core/Solidify.h)
+    registerPanelStripsCommands(*this); // panel_strips (core/PanelStrips.h)
     registerPrimitiveCommands(*this); // part_primitive (core/PrimitiveKit.h)
     registerCutterCommands(*this); // cutter_list, cutter_preset, cutter_save (core/CutterPresets.h)
     registerMeshCheckCommands(*this);     // weld_points, mesh_check, mesh_fix (core/MeshCheck.h)

@@ -163,6 +163,12 @@ void App::initProject() {
         supportCardPrefs_.hiddenUntil = int64_t(prefs["member_card_hidden_until"].asNumber(0));
         supportCardPrefs_.appealHiddenUntil = int64_t(prefs["appeal_hidden_until"].asNumber(0));
         supportCardPrefs_.appealHero = int(prefs["appeal_hero"].asNumber(-1));
+        // A store build's remembered membership (core/StoreMembership.h; the store's own answer replaces it at each start).
+        storeCache_.confirmedAt = int64_t(prefs["store_member_confirmed_at"].asNumber(0));
+        storeCache_.highestSeen = int64_t(prefs["store_clock_seen"].asNumber(0));
+        if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
+            storeCache_.product = prefs["store_member_product"].asString();
+        storeCache_.ended = prefs["store_member_ended"].asBool(false);
         // A pasted member key, verified again now (Support.h restoreMemberKey): an edited one counts as none.
         restoreMemberKey(supportCardPrefs_, prefs["member_key"].isString() ? prefs["member_key"].asString() : std::string(),
                          memberkey::dayFromUnix(memberClock()));
@@ -319,6 +325,10 @@ void App::saveProjectPrefs() {
     prefs.set("member_card_hidden_until", double(supportCardPrefs_.hiddenUntil));
     if (supportCardPrefs_.appealHiddenUntil > 0) prefs.set("appeal_hidden_until", double(supportCardPrefs_.appealHiddenUntil));
     if (supportCardPrefs_.appealHero >= 0) prefs.set("appeal_hero", supportCardPrefs_.appealHero);
+    if (storeCache_.confirmedAt > 0) prefs.set("store_member_confirmed_at", double(storeCache_.confirmedAt));
+    if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
+    if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
+    if (storeCache_.ended) prefs.set("store_member_ended", true);
     if (!supportCardPrefs_.memberKey.empty()) prefs.set("member_key", supportCardPrefs_.memberKey);
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {
@@ -477,6 +487,7 @@ void App::tickProject(float dt) {
     // while it is set autosave every interval rather than trusting an unchanged revision.
     if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
+        panel_.hiding() ||     // (Make panel's preview holds the Part's faces hidden while a slider is held)
         (revision == autosaveRevision_ && !doc_.modified))
         return;
     autosaveTimer_ = 0.0f;
@@ -1209,7 +1220,8 @@ void App::drawUpdateBanner() {
 #ifdef __ANDROID__
         ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
 #else
-        ImGui::TextWrapped("%s %s", kFreeReleaseNote, tr("Members get early builds, like SculptForge for Android today.")); // memberships (Support.h)
+        ImGui::TextWrapped("%s %s", kFreeReleaseNote,
+                           kSiteMembershipShown ? tr("Members get early builds, like SculptForge for Android today.") : ""); // (Support.h)
 #endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();
@@ -1223,8 +1235,10 @@ void App::drawUpdateBanner() {
                 close = true;
             }
             ImGui::SameLine();
-            if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
-            ImGui::SameLine();
+            if (kSiteMembershipShown) {
+                if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
+                ImGui::SameLine();
+            }
             if (ImGui::Button(tr("Later"))) close = true;
             ImGui::SameLine();
             if (ImGui::Button(tr("Skip this version"))) {
@@ -1269,7 +1283,8 @@ void App::drawUpdatesSection() {
     ImGui::EndDisabled();
     if (channelLocked) ui::ManagedBadge();
     ui::HelpText("Update channel", nullptr,
-                 "Members get early builds here when there are any. Right now this channel gets the same releases as Stable.",
+                 kSiteMembershipShown ? "Members get early builds here when there are any. Right now this channel gets the same releases as Stable."
+                                      : "Early builds come here when there are any. Right now this channel gets the same releases as Stable.",
                  "Preferences > Updates");
     if (changed) {
         updateChannel_ = channel ? UpdateChannel::Preview : UpdateChannel::Stable;

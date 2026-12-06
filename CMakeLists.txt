@@ -39,6 +39,30 @@ option(SCULPTFORGE_MAC_SELF_UPDATE "The update banner's Update button replaces t
 # Android: the once-a-day update check (the banner links to the download page; no in-app APK install). ON for the
 # sideloaded APKs; a Play or F-Droid build sets it OFF (the store updates it).
 option(SCULPTFORGE_ANDROID_UPDATE_CHECK "Android: check the website for a newer version once a day (OFF for store builds)" ON)
+# Membership sold through the store's billing (core/StoreMembership.h, app/StoreBilling.h): ON only for the Google Play build
+# (scripts/android-build.sh --play), which also adds the Play Billing Library on the Java side (Gradle -PsfPlay). Never in the
+# desktop builds, the sideloaded APK or F-Droid. Needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF (no website membership in it).
+option(SCULPTFORGE_STORE_BILLING "Membership through the store's billing (the Google Play build only)" OFF)
+# A members-only store build (core/StoreMembership.h: the gate): sculpting needs an active store subscription, its free trial
+# included; opening, saving and exporting your own files never do. The owner's decision (12-05: the Play build is members-only).
+option(SCULPTFORGE_STORE_GATE "Members-only store build: the store subscription (or its trial) unlocks the app" OFF)
+if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)
+  message(FATAL_ERROR "SCULPTFORGE_STORE_BILLING needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF (a store build sells only through the store)")
+endif()
+if(SCULPTFORGE_STORE_GATE)
+  # (cto review: never by accident, never without a way to become a member; the gate covers all input by construction,
+  # App::storeGateEvent, so every mesh-changing tool is behind it)
+  if(NOT SCULPTFORGE_STORE_BILLING)
+    message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs SCULPTFORGE_STORE_BILLING (nothing to sell: everyone would be locked)")
+  endif()
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/android/play-license-key.txt" _sf_play_key)
+  string(REGEX REPLACE "(^|\n)#[^\n]*" "" _sf_play_key "${_sf_play_key}")
+  string(STRIP "${_sf_play_key}" _sf_play_key)
+  if(NOT _sf_play_key MATCHES "^[A-Za-z0-9+/=]+$" OR _sf_play_key STREQUAL "")
+    message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs the Play licence key in android/play-license-key.txt (no purchase could "
+                        "verify without it: everyone would be locked)")
+  endif()
+endif()
 option(SCULPTFORGE_GLES "Draw with OpenGL ES 3.2 instead of desktop OpenGL 3.3 (ON for Android)" ${ANDROID})
 if(ANDROID)
   set(SCULPTFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -114,6 +138,7 @@ add_library(sculptforge_core STATIC
   src/core/GarmentTemplates.cpp
   src/core/ExtractMirror.cpp
   src/core/Solidify.cpp
+  src/core/PanelStrips.cpp
   src/core/PrimitiveKit.cpp
   src/core/CutterPresets.cpp
   src/core/PrimitivePack.cpp
@@ -174,6 +199,7 @@ add_library(sculptforge_core STATIC
   src/core/Sha256.cpp
   src/core/Ed25519.cpp
   src/core/MemberKey.cpp
+  src/core/StoreMembership.cpp
   src/core/SelfUpdate.cpp
   src/core/MemberBuilds.cpp
   src/core/Keychain.cpp
@@ -486,11 +512,15 @@ target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sc
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
-    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
+    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
   if(ANDROID)
     target_link_libraries(sculptforge_appshared PUBLIC SDL3::SDL3) # (AndroidHttp.cpp: the activity's JNI)
   endif()
+  # The store's billing and the cut-over: on this one file only (app/StoreBilling.h), so the Play and F-Droid builds of one
+  # native folder differ by one object.
+  set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
+    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>")
   if(MSVC)
     target_compile_options(sculptforge_appshared PRIVATE /W4 /utf-8 /permissive-)
   else()
@@ -653,6 +683,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelAiLink.cpp
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
+    src/app/PanelStoreMembership.cpp
     src/app/PanelLaunchAppeal.cpp
   src/app/PanelFeatured.cpp
     src/app/PanelIntegrations.cpp
@@ -1191,6 +1222,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # The scene Boolean on a sculpted base with many cutters: preview per change, Make Boolean Mesh, peak RSS (tests/tools/boolean_bench.cpp).
   add_executable(sf_boolean_bench tests/tools/boolean_bench.cpp)
   target_link_libraries(sf_boolean_bench PRIVATE sculptforge_core)
+  # Make panel (core/PanelStrips.h): the live preview's per-change cost on a 1M-triangle Part and the step (tests/tools/panel_strips_bench.cpp).
+  add_executable(sf_panel_strips_bench tests/tools/panel_strips_bench.cpp)
+  target_link_libraries(sf_panel_strips_bench PRIVATE sculptforge_core)
   # Nightly (and the 3060 sanity row: pc.sh . -L nightly -R '^remesh_bench$' -V): the matrix at the UI defaults.
   add_test(NAME remesh_bench COMMAND sf_remesh_bench --runs 3 --tris 1000,10000,100000,1000000 --bumpy)
   set_tests_properties(remesh_bench PROPERTIES LABELS nightly TIMEOUT 1800)
@@ -1294,6 +1328,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Every interface label has a Spanish, a Traditional and a Simplified Chinese translation (or is a name kept in English,
     # tools/i18n/keep_english.txt): a new label without one fails here, not in a release.
     add_test(NAME i18n_coverage COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/i18n/coverage.py --check)
+    # A store build never shows the website's membership: every call site is behind kSiteMembershipShown or explained.
+    add_test(NAME store_site_membership COMMAND ${Python3_EXECUTABLE}
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_site_membership.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ...and no label reaches ImGui without tr() unless tools/i18n/raw_allow.txt lists it (names that stay English, and
     # the 11-06 backlog, which only shrinks): coverage can't see a label that never goes through tr().
     add_test(NAME i18n_raw_labels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/i18n/coverage.py --raw-check)
@@ -1357,6 +1394,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     endif()
     add_test(NAME release_workflows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py)
     add_test(NAME release_workflows_self_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py --self-test)
+    # Google Play releases from CI (.github/workflows/play.yml, docs/design/android-play-ci.md): the uploader against a fake Play API, and the
+    # upload-certificate check against throwaway keys (skipped without a JDK).
+    add_test(NAME android_play_upload COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_upload_test.py)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME android_play_verify COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_verify_test.sh)
+      set_tests_properties(android_play_verify PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    endif()
     # Every asset install/install.sh and install.ps1 download is one release.yml publishes (#159; release.sh checks
     # the real release's asset list too).
     add_test(NAME release_install_assets COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py)
@@ -1565,6 +1609,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/usd_watch(_streamlined)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -1724,6 +1769,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(keep_strokes_editable_checkbox_tablet keep_strokes_editable_checkbox --size 1024x768)
     sculptforge_ui_test(primitives_kit_1440 primitives_kit --size 1440x900) # Parts > Append primitive settings, Solidify
     sculptforge_ui_test(primitives_kit_2880 primitives_kit --size 2880x1800)
+    sculptforge_ui_test(panel_strips_1440 panel_strips --size 1440x900) # Tool > Parts > Extract > Panel strips
+    sculptforge_ui_test(panel_strips_2880 panel_strips --size 2880x1800)
     sculptforge_ui_test(part_array_1440 part_array --size 1440x900) # Parts > Array: radial, linear, grid; Apply, Merge
     sculptforge_ui_test(part_array_2880 part_array --size 2880x1800)
     sculptforge_ui_test(glass_array_1440 glass_array --size 1440x900) # an arrayed glass Part: every copy draws as glass
@@ -1819,6 +1866,14 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_hardware_tier ui_hardware_tier_2880 ui_hardware_tier_panel_1440 ui_hardware_tier_panel_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
     # Putting the first-run tier card away: every way, first press, any scale, nothing under it sculpted (#161).
+    # A members-only store build's gate and the first-run cards on a phone held upright (tests/ui/store: not in the default
+    # glob; only a billing build, whose desktop stand-in store sells instantly, has the gate).
+    if(SCULPTFORGE_STORE_BILLING)
+      add_test(NAME ui_store_gate_first_run COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/store_gate_first_run.sfui
+               --size 1080x2424 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_first_run)
+      set_tests_properties(ui_store_gate_first_run PROPERTIES ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+    endif()
     if(TEST ui_tier_card_click)
       set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
@@ -1966,6 +2021,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-use notice for online AI services (tests/ui/ai_consent.sfui, 100% and 200% inside).
     sculptforge_ui_test(ai_consent_1440 ai_consent --size 1440x900)
     sculptforge_ui_test(ai_consent_2880 ai_consent --size 2880x1800) # its 200% shots: 1440 px of UI
+    # The status line after an AI tool replaced the scene fits whole (tests/ui/ai_status_line.sfui).
+    sculptforge_ui_test(ai_status_line_1440 ai_status_line --size 1440x900)
+    sculptforge_ui_test(ai_status_line_2880 ai_status_line --size 2880x1800)
     sculptforge_ui_test(member_sign_in_1440 member_sign_in --size 1440x900) # Preferences > Updates > Member builds' messages
     sculptforge_ui_test(member_sign_in_2880 member_sign_in --size 2880x1800)
     sculptforge_ui_test(drag_stamp_footprint_1440 drag_stamp_footprint --size 1440x900) # #174's shots at 1440 and 2880 px
@@ -2038,6 +2096,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube Subtract: a stroke carved out of the Part with the Boolean, one undo step, closed result (tests/ui/tube_subtract.sfui).
     sculptforge_ui_test(tube_subtract_1440 tube_subtract --size 1440x900)
     sculptforge_ui_test(tube_subtract_2880 tube_subtract --size 2880x1800)
+    # Cut with tube: a Tube Part as a Boolean Subtract cutter, the cut following a dragged point (tests/ui/tube_cut.sfui).
+    sculptforge_ui_test(tube_cut_1440 tube_cut --size 1440x900)
+    sculptforge_ui_test(tube_cut_2880 tube_cut --size 2880x1800)
     # #215: dragging and resizing points of a long tube (full mesh over 60,000 triangles), undo, drag again (tests/ui/tube_long_drag.sfui).
     sculptforge_ui_test(tube_long_drag_1440 tube_long_drag --size 1440x900)
     sculptforge_ui_test(tube_long_drag_2880 tube_long_drag --size 2880x1800)

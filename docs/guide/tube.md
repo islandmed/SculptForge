@@ -297,6 +297,21 @@ levels, a micro level or sculpt layers, or more than 600,000 triangles, can't be
 the Parts list's Subtract instead). The cut is exact, so the Part must be closed and the stroke must not cross itself; otherwise nothing changes and the status line says why (close the
 Part's holes first, or draw the tube as a new Part).
 
+## Cut with tube: a cutter you can keep editing
+
+**Subtract** above cuts once and leaves a plain mesh. To keep reshaping the cut instead, draw the tube as a new Part
+(**Result > New Part**) and click **Cut with tube** in the Edit points section. The tube becomes a Boolean **Subtract**
+cutter of the Part it lies on (the Part takes part as the base, **Add**, unless it already has a Boolean), and the view
+shows that Part with the tube carved out. The tube stays a Tube Part: drag its points, make it thicker or thinner with
+Ctrl+drag, change its Shape or Profile, or move it with the gizmo, and the groove or channel follows. Click **Cut with
+tube** again to stop cutting; **Make Boolean Mesh** (Parts list) keeps the result as a new Part, and **Bake** is not needed.
+
+The tube goes right below the Part it cuts in the list, and it cuts everything above it that takes part in the [Boolean](parts.md#booleans).
+A curve is only a guide line (make it a tube first). A **Sleeve** cuts a ring. As with every Boolean, the
+view says **Voxel** when a Part isn't closed, and the cut is then approximate. A tube is made solid by itself where its sweep folds
+over itself at a tight bend, so the cut stays exact; if a fold is too tight for that (a thick tube bent back on itself), the row says **Voxel**
+and the cut loses detail: move the points apart or make the tube thinner there.
+
 ## From a script
 
 The `tube_*` commands do the same from the Console, scripts and AI assistants:
@@ -315,6 +330,7 @@ tube_resample count=24
 tube_from_curve radius=0.08 profile=rope twist=180 spread=0.6
 tube_bake uniform=true
 tube_new points="-1.6,1,0 1.6,1,0" radius=0.15 subtract=true
+tube_cut target=Sphere
 tube_new points="0,0,0" radius=0.05 curve=true straight=true
 tube_add_point position="1,0,0"
 tube_add_point position="1,1,0" snap=true
@@ -333,6 +349,7 @@ side faces.
 
 Each point is `x,y,z` or `x,y,z,radius`. With `smooth=0.5` the points are treated as raw pen samples: smoothed and
 simplified into control points, as a drawn stroke is (`spacing=` sets how far apart, in radii). `merge=true` puts the tube into the active Part.
+`tube_cut` makes the active Tube Part a Subtract cutter of `target` (a Part's name or index; default: the shown Part the tube reaches most), the same as the button.
 `straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_add_point` adds a point
 at the end (or after `index`; `snap=true` puts it on the nearest other Part); `tube_delete_point indices=` removes
 several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it). `tube_fit` keeps the

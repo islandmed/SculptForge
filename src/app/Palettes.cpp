@@ -7,6 +7,7 @@
 // Layers, Geometry, Remesh, Masking, Face groups, Visibility, Export and
 // Display sub-palettes.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/NativeDialog.h"
 
 #include "app/Config.h"
@@ -833,7 +834,7 @@ void App::drawPalette_Help() {
     menuAction(*this, "help.feedback");
     menuAction(*this, "help.benchmark");
     ImGui::Separator();
-    menuAction(*this, "help.support");
+    menuAction(*this, kSiteMembershipShown ? "help.support" : "help.membership"); // (a store build: its own; F-Droid: none)
     menuAction(*this, "help.about");
 }
 
@@ -933,7 +934,11 @@ void App::drawPalette_Preferences() {
         tray::Section section;
         drawIntegrationsPrefs(); // Show SculptForge on Discord (PanelIntegrations.cpp)
     }
-    if (subpalette("preferences.support", "Support")) {
+    if (storebilling::enabled() && subpalette("preferences.membership", "Membership")) {
+        tray::Section section;
+        drawStoreMembershipPrefs(); // a store build's membership (PanelStoreMembership.cpp)
+    }
+    if (kSiteMembershipShown && subpalette("preferences.support", "Support")) {
         tray::Section section;
         drawSupportPrefs(); // the support card at launch (PanelSupportCard.cpp)
     }

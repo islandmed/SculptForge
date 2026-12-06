@@ -24,12 +24,18 @@ using AutoUvProgress = std::function<bool(float fraction)>;
 struct AutoUvResult {
     std::vector<glm::vec2> uvs; // per triangle corner (Mesh::uvs layout), all in [0, 1]
     int charts = 0;
+    int splitQuads = 0; // quad pairs (the `quadMates` of computeAutoUv) still cut along their diagonal: 0 is the goal
 };
 
 // Unwraps `positions` / `triangles` for a `resolution` x `resolution` texture. False with `error` set on
-// failure or cancel.
+// failure or cancel. `quadMates` (empty, or per triangle the triangle it forms a quad with, ~0u for none: see
+// autoUvQuadMates) keeps every quad's two triangles in one island, so each quad keeps one UV per corner and
+// the exporters still write it as a quad; a pair that can't be kept whole is counted in splitQuads.
 bool computeAutoUv(const std::vector<glm::vec3>& positions, const std::vector<glm::uvec3>& triangles, int resolution,
-                   AutoUvResult& out, std::string& error, const AutoUvProgress& progress = {});
+                   AutoUvResult& out, std::string& error, const AutoUvProgress& progress = {},
+                   const std::vector<uint32_t>& quadMates = {});
+// The quad pairs of `mesh` as computeAutoUv takes them (what the exporters write as quads), or empty without quads.
+std::vector<uint32_t> autoUvQuadMates(const Mesh& mesh);
 // Only the charts xatlas would cut `triangles` into (per triangle, 0 .. charts - 1), for the UV Editor's unwrap of
 // pieces too tangled to cut into a disk by itself (core/UvUnwrap.cpp). False with `error` on failure.
 bool computeAutoCharts(const std::vector<glm::vec3>& positions, const std::vector<glm::uvec3>& triangles,

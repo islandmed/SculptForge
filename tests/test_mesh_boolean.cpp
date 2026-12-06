@@ -15,6 +15,7 @@
 #include "core/Project.h"
 #include "core/SurfaceQuery.h"
 #include "core/UndoBatch.h"
+#include "io/ObjIO.h"
 
 #include <atomic>
 #include <chrono>
@@ -768,6 +769,62 @@ TEST(boolean_invariant_scene_steps_blend_alone) {
     CHECK(isWatertight(grouped));
     CHECK(near(meshVolume(grouped), meshVolume(oneByOne), 1e-5 * std::abs(meshVolume(oneByOne))));
     CHECK(measureDeviation(grouped, oneByOne).max < 1e-4f);
+}
+
+// #256: the quads of the Parts a Boolean combines stay quads away from the cut (Mesh::quadPartners, which the exporters
+// and the Blender bridge read; a result without pairs came out as scattered triangles). Union, Subtract and a blended
+// Union, through the scene Boolean, the exact run alone, and the OBJ file the result is written to.
+TEST(boolean_invariant_quads_stay_quads) {
+    auto quadFaces = [](const Mesh& m) {
+        size_t quads = 0, tris = 0;
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+            glm::uvec4 q;
+            const int corners = m.exportFace(t, q);
+            quads += corners == 4;
+            tris += corners == 3;
+        }
+        return std::pair<size_t, size_t>(quads, tris);
+    };
+    size_t sharpQuads = 0;
+    for (int variant = 0; variant < 4; ++variant) {
+        const PartBoolean mode = variant == 1 ? PartBoolean::Subtract : PartBoolean::Add;
+        Document doc;
+        doc.setMesh(makeQuadSphere(24, 2.0f), "Base");
+        doc.addPart(moved(makeCube(6, 0.8f), {0.9f, 0.2f, 0.1f}), "Block", false);
+        CHECK(doc.partMesh(0).quadCount() * 2 == doc.partMesh(0).triangleCount());
+        doc.parts[0].boolean = PartBoolean::Add;
+        doc.parts[1].boolean = mode;
+        if (variant == 3) doc.parts[1].booleanBlend = 0.08f;
+        CHECK(makeBooleanMesh(doc, BooleanSceneOptions{}).ok);
+        const Mesh& r = doc.partMesh(doc.activePart);
+        CHECK(isWatertight(r));
+        const auto [quads, tris] = quadFaces(r);
+        // (a cut touches a few hundred triangles of 7000: the rest are quads, in pairs that share an edge; the fillet of a
+        // blend adds triangles of its own, so there the quads that stay are counted against the sharp result's)
+        if (variant == 0) sharpQuads = quads;
+        CHECK(variant == 3 ? quads * 100 >= sharpQuads * 80 : quads * 2 >= r.triangleCount() * 8 / 10);
+        CHECK(quads * 2 + tris == r.triangleCount());
+        if (variant == 0) {
+            const std::string path = "boolean_quads_256.obj";
+            std::string error;
+            CHECK(saveObj(path, r, error));
+            Mesh back;
+            CHECK(loadObj(path, back, error));
+            std::remove(path.c_str());
+            CHECK(back.quadCount() == quads);
+        }
+    }
+    // The exact run alone, and a chain: the result of one step is the base of the next.
+    Mesh base = makeCube(10, 2.0f);
+    Mesh chain = base;
+    for (int k = 0; k < 3; ++k) {
+        Mesh next;
+        std::string error;
+        const Mesh cutter = moved(makeCube(2, 0.5f), {0.8f * float(k) - 0.8f, 0.9f, 0.0f});
+        CHECK(booleanExact(chain, cutter, BooleanOp::Subtract, next, error));
+        chain = std::move(next);
+    }
+    CHECK(chain.quadCount() * 2 >= chain.triangleCount() * 7 / 10);
 }
 
 // The result's vertices are numbered in the order its triangles first use them (MeshBoolean.cpp, the mesh): later steps

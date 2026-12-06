@@ -31,6 +31,7 @@
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
+#include "core/StoreMembership.h"
 #include "core/BrushSets.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
@@ -46,6 +47,8 @@
 #include "core/Document.h"
 #include "core/Deform.h"
 #include "core/Noise.h"
+#include "core/PanelStrips.h"
+#include <future>
 #include "core/Drape.h"
 #include "core/Garment.h"
 #include "core/DiscordPresence.h"
@@ -708,6 +711,29 @@ private:
     struct SupportCardDelete { void operator()(SupportCard* c) const; }; // (defined where SupportCard is)
     std::unique_ptr<SupportCard, SupportCardDelete> supportCard_;
     SupportCardPrefs supportCardPrefs_;          // project.json
+    // Membership sold through the store (the Play build only: app/StoreBilling.h, core/StoreMembership.h,
+    // PanelStoreMembership.cpp). Off in every other build: nothing here runs.
+    store::Cache storeCache_;                    // project.json
+    store::Snapshot storeSnap_;                  // the store's latest answer
+    double storeNextPoll_ = 0.0;                 // ImGui time of the next look at the store's state
+    int64_t storeNextRefresh_ = 0;               // memberClock() of the next purchases query
+    bool storeStarted_ = false;
+    bool showStoreMembership_ = false;           // the Membership window
+    // The members-only gate (SCULPTFORGE_STORE_GATE): opens at once, closes only at start or back in front, never while
+    // a stroke or a drag is on (storeGateLocked_ follows the latch once nothing is held).
+    store::GateLatch storeGate_;
+    double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
+    bool storeGateLocked_ = false;
+    void tickStoreMembership();
+    void drawStoreMembership();
+    void drawStoreGate();                        // the gate screen: the trial, the plans, Restore, your files
+    void drawStoreMembershipPrefs();             // Preferences > Membership
+    void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void storeForeground();                      // back in front: ask the store again (a decision point)
+    bool storeMember() const;
+    bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
+    bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
+    bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
     bool supportCardTestMode() const;            // tests, renders, demos, benchmarks, CI: never
     bool memberCardTestMode_ = false;            // UI tests: `member_card` lets the moments through
     void launchSupportCard(bool firstRun, int64_t now, bool testMode); // shows it if supportCardDue
@@ -756,6 +782,7 @@ private:
     double milestoneCheckedAt_ = 0.0;           // seconds (ImGui clock): the sculpting hours, checked each minute
     // The top bar's heart (Help > Support SculptForge); a member's badge instead. False: no room or a studio build.
     bool drawSupportHeart(ImVec2 at, float size, ImDrawList* dl);
+    bool supportHeartShown() const;             // a Studio build or a store build without billing: no heart
     // A Studio member's build or studio mode (core/StudioProfile.h): no heart, no small cards.
     bool studioMembership() const { return isStudioBuild() || studioMode().active; }
     bool memberVerifying_ = false;              // the card's sign-in runs (shown in the card)
@@ -2582,6 +2609,8 @@ private:
     uint64_t autosaveRevision_ = ~uint64_t(0);
     bool autosaveWritten_ = false;
     std::string windowTitle_;
+    std::string statusWholeFor_; // a status_ whose message is kept whole in the SculptForge status bar (chips give way)
+    bool statusCut_ = false; // the status message was elided to fit beside the menus and chips (UI tests: status_cut)
     int statusChips_ = 0, statusMemChips_ = 0; // chips drawn in the status bar / the memory ones among them (UI tests: status_chips, status_mem_chips)
     float statusModulesX_ = 0.0f; // where the status bar's chips start, as drawn, plus the memory chips' width (UI tests: status_modules_x)
     float infoFontPx_ = 0.0f; // the title strip's info readout font size as drawn (UI tests: info_font_px)
@@ -3035,6 +3064,47 @@ private:
     bool extractTriBorder_ = false;         // Border: the whole rim triangles
     float solidifyThick_ = 0.03f;           // Solidify: thickness as a fraction of the Part's size (core/Solidify.h)
     bool solidifyBoth_ = false;             // Solidify: Centred
+    // Make panel (PanelExtract.cpp, core/PanelStrips.h): a face group, the mask or its border becomes a thick inset panel.
+    // While a slider is held the view shows the panel live: the region's faces are hidden on the Part for the length of the drag
+    // (a per-face flag, so nothing of the Part is copied or uploaded again) and the panel built on the region alone (panelPatch: the
+    // cost of the panel's own faces, not of the Part) is drawn over it. Letting go, or anything else happening, gives the Part its
+    // flags back; nothing of the Part changes until Make panel (one undo step). The region is made again when the Part, the source
+    // or the group changes; the panel again when a setting does.
+    struct PanelUi {
+        int source = 0;               // 0 face group, 1 mask, 2 mask border (PanelSource)
+        float gap = 0.01f, depth = 0.02f, bevel = 0.0f; // fractions of the Part's largest side
+        int segments = 2;
+        int smooth = 6;               // Edge Smooth
+        bool newPart = false;         // the panel as a closed solid of its own (a new Part)
+        bool want = false;            // a slider is held (set while the group is drawn; read by syncScene)
+        std::unique_ptr<Mesh> panel;  // the panel on the region's patch
+        std::shared_ptr<const Mesh> patch; // the region cut out of the Part (a worker reads it)
+        std::vector<uint32_t> region; // the region's triangles, hidden when the first panel is ready (no hole while it is built)
+        std::unique_ptr<PanelPatchCache> cache; // what a drag keeps between updates (core/PanelStrips.h); the worker holds it while it runs
+        struct Built {                // one panel update, built on a worker so a big region never stalls a frame
+            PanelResult result;
+            std::unique_ptr<PanelPatchCache> cache;
+            PanelOptions options;
+            uint64_t key = 0;
+            double ms = 0.0;
+        };
+        std::future<Built> job;
+        std::vector<uint32_t> hidden; // the triangles hidden on the Part for the preview
+        bool hadHiddenFlags = false;  // the Part had a hidden attribute before
+        bool hiding() const { return !hidden.empty(); }
+        uint64_t key = ~uint64_t(0);  // what `patch` and the hidden region were made for
+        PanelOptions shown;           // what `panel` has
+        bool shownValid = false;
+        double ms = 0.0;              // how long the last panel update took (the bench's number)
+        double setupMs = 0.0;         // the region, its patch and the hiding, once per drag
+        uint64_t updates = 0;         // panel updates so far (UI tests wait on it)
+        std::string note;             // why there is no preview
+    } panel_;
+    static constexpr uint32_t kPanelPatchKey = 0xFFFFFF04u; // its renderer slot (after Noise's)
+    void drawPanelStripsContents(float half);
+    void runPanelStrips();                 // Make panel with the group's settings
+    void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
+    void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
     bool mirrorAxes_[3] = {true, false, false};     // Symmetry > Mirror's X Y Z
     int mirrorPartsPick_ = -1;       // Symmetry > Mirror's choice: 0 This Part, 1 Visible Parts, -1 = not chosen (= This Part)

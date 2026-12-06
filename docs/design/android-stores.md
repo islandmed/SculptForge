@@ -1,5 +1,8 @@
 # Android stores: F-Droid and Google Play
 
+**F-Droid is not planned (owner, 12-05):** Android is members-only from 0.15.7, so a source build on F-Droid would ship ungated. The F-Droid
+material below (audit, metadata, the `reproducible` job) stays for reference; Google Play is the store.
+
 Status 12-05: the build, the F-Droid metadata and the Play bundle are prepared and checked by CI jobs
 (`android.yml`: `store`, and `reproducible` on request). **Not tried yet on F-Droid's build server or in Play Console**:
 both need accounts (owner steps, below). Everything about the sideloaded APK stays as it was
@@ -13,7 +16,8 @@ both need accounts (owner steps, below). Everything about the sideloaded APK sta
 | output | signed APK, arm64 + x86_64 | unsigned APK (F-Droid signs) | unsigned `.aab` (upload key signs) |
 | update check | on (turn off in Preferences) | none, the store updates | none |
 | payment links | on | off | off (Play's payments policy) |
-| permissions | INTERNET (the update check) | none | none |
+| membership | the website's | none | members-only: Play subscription (7-day free trial) |
+| permissions | INTERNET (the update check) | none | BILLING, ACCESS_NETWORK_STATE (the billing library's) |
 | targetSdk | 35 | 35 | 36 (Play's rule since 2026-08-31) |
 | commit stamp, source paths in the binary | as before | none, mapped out (reproducible) | same as F-Droid |
 
@@ -90,26 +94,41 @@ the listing says.
 2. Create the app (name SculptForge, App, Free, English (United States)), accept Play App Signing (default and required for
    bundles). Do not use the sideload key as the upload key.
 3. Paste the forms below; add screenshots and the feature graphic (see "Pictures").
-4. First release: Internal testing track, upload the signed bundle by hand (below), then Production.
+4. First release (0.15.6, version code 15006): Internal testing track, the bundle signed by hand by the owner with an upload key he
+   keeps offline (RSA 4096, `keytool` then `jarsigner -sigalg SHA256withRSA -digestalg SHA-256`; he types the passwords), uploaded
+   by hand, then Production after a tester run on a real tablet. The CI custody below stays design only.
 
 ### Pictures Play wants (owner approval first: public art rule)
 
-Icon 512 (have), feature graphic 1024 x 500, 2 to 8 phone screenshots, 4 or more 7-inch and 10-inch tablet screenshots (Play
-ranks tablet-ready apps with them). Real device captures, taken by testers, then the owner's OK.
+Icon 512 (have), feature graphic 1024 x 500 (have, owner OK'd 12-05: `images/featureGraphic.png`, the cube, the wordmark and the
+tagline), 2 to 8 phone screenshots, 4 or more 7-inch and 10-inch tablet screenshots (Play ranks tablet-ready apps with them).
+Screenshots are real captures from a release build (a consenting artist's scene), then the owner's OK. Internal testing needs none.
 
-### Signing: design (cto reviews; nothing below is in the repository or in CI)
+### Signing: design (cto reviewed 12-05; nothing below is in the repository or in CI)
 
-- Play App Signing: Google keeps the key that signs what users install. We keep an **upload key** (a fresh RSA 4096 or EC key,
-  not the key pinned in `scripts/android-cert.sha256`), kept by the owner offline and as a secret in a second GitHub environment.
-- A job `android-play-sign` next to `android-release-sign`, with the same locks: `environment: android-play` (the owner
-  approves each run), tags `v*` only (an `if:` as well), secrets `ANDROID_UPLOAD_KEYSTORE_B64` and `ANDROID_UPLOAD_KEY_PASSWORD`
-  read by that job only. It downloads the unsigned bundle of the tag's `store` job, decodes the keystore with `umask 077` into
-  `$RUNNER_TEMP`, runs `jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore ... -storepass:env ANDROID_UPLOAD_KEY_PASSWORD`,
-  checks the signer certificate against a pin (`scripts/android-upload-cert.sha256`, new), deletes the keystore in an
-  `if: always()` step, uploads the signed `.aab` as an artifact. No `set -x`, no password in an argument, no write permission.
-- `tools/release/check_workflows.py` today allows exactly one key-reading job (`android-release-sign`); it needs the same
-  rules for `android-play-sign` and for the two new secret names, and `tests/release_apk_test.sh`'s run-name/concurrency
-  lines stay as they are. The `store` job must also be built on tags (today it skips them): the sign job needs the tag's bundle.
+Design only until the owner OKs key custody (the upload key as a GitHub environment secret); his OK for the Play and GitLab
+accounts does not cover it. If he says yes, it is built on a follow-up branch and cto reviews that.
+
+- Play App Signing: Google keeps the key that signs what users install. We keep an **upload key**: a fresh **RSA 4096** key
+  (`jarsigner -sigalg SHA256withRSA` does not work with an EC key), not the key pinned in `scripts/android-cert.sha256`, generated
+  offline by the owner and kept as a secret in a second GitHub environment.
+- A job `android-play-sign` next to `android-release-sign`, with the same locks:
+  - `environment: android-play`: the owner is its only required reviewer (he approves each run), with a deployment rule for `v*`
+    tags as well as an `if:` limiting the job to `refs/tags/v*`.
+  - Permissions: `contents: read` and `actions: read`, nothing else (no write of any kind).
+  - Secrets `ANDROID_UPLOAD_KEYSTORE_B64` and `ANDROID_UPLOAD_KEY_PASSWORD`, read by this job only.
+  - It signs only **the tag's own bundle**: it downloads it from the `store` run of that tag and checks that the run's `head_sha`
+    equals the tag's commit; never "the latest" bundle.
+  - It decodes the keystore with `umask 077` into `$RUNNER_TEMP`, runs `jarsigner -sigalg SHA256withRSA -digestalg SHA-256
+    -keystore ... -storepass:env ANDROID_UPLOAD_KEY_PASSWORD`, and fails closed in this order: `jarsigner -verify -strict`, then
+    the signer certificate against a pin (`scripts/android-upload-cert.sha256`, new), and only then uploads the signed `.aab` as
+    an artifact kept 3 days at most. The keystore is deleted in an `if: always()` step. No `set -x`, no password in an argument,
+    no automatic upload to Play.
+- `tools/release/check_workflows.py` today allows exactly one key-reading job (`android-release-sign`). It gets the same rules for
+  `android-play-sign`, a rule that the two new secret names may appear **only** in that job, and a test that a second job reading
+  them fails. `tests/release_apk_test.sh`'s run-name and concurrency lines stay as they are.
+- The `store` job must also run on tags (today it skips them) so the sign job has the tag's bundle. It must not hold up the release
+  train: `scripts/release.sh` does not wait for it.
 - Upload: by hand in Play Console (the owner, per release) at first. Automatic upload needs a Play API service account key
   (a third secret, and a payment-adjacent account permission): decided later, by the owner.
 - Updating: Play delivers every update, so a Play install never gets the in-app banner (store builds have no update check).
@@ -118,7 +137,9 @@ ranks tablet-ready apps with them). Real device captures, taken by testers, then
 
 In `fastlane/metadata/android/en-US/` (single source). Category: **Art & Design**. Tags: 3D, sculpting, art, drawing tools.
 Contact: the support address from the website (email needs JavaScript there: use the shared mailbox the company sets up) and
-`https://sculptforge.app/`. No "alternative to", no other product's name, no price copy.
+`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-05): free to download, 7-day free trial, then Member $5 a month or
+$48 a year, billed through Google Play; open source stays a stated fact (GPL v3 or later), not a price claim. The line about members who
+joined on the site signing in waits for the member sign-in (slice 3).
 
 ### Content rating (IARC questionnaire: draft answers)
 
@@ -131,7 +152,7 @@ Category **Utility, productivity, communication or other**, an app for creating 
 | Profanity, controlled substances, gambling | No |
 | User-generated content or user-to-user communication | No. Nothing is shared inside the app; projects stay on the device |
 | Shares the user's location | No |
-| Digital purchases | No (no in-app purchases, no payment links in the store build) |
+| Digital purchases | Yes: the Member subscription through Google Play Billing (no other payment, no payment links) |
 | Ads | No |
 | Expected rating | Everyone (IARC) / PEGI 3 |
 
@@ -139,6 +160,13 @@ Other declarations: no ads; target audience 13 and over (a professional tool, no
 policy); app access: nothing is locked, no login; government app: no; health: no; financial features: no; news: no.
 
 ### Data safety (draft answers, store build)
+
+**Provisional (12-05, owner: members-only with a Play subscription).** The answers below were written for a free app with no account.
+Redo them against the final billing model before Production: Play Billing runs through the Play Store app, so the store build keeps
+INTERNET stripped and adds only `com.android.vending.BILLING`; check the merged manifest (`aapt2 dump permissions` on the bundle's APK set,
+the `store` job's permission check must then expect exactly that one permission and still fail on INTERNET) and read Google's current
+guidance on whether purchases made through Play Billing are declared. The member sign-in (slice 3) needs INTERNET, a cto security review
+and the owner's OK, and changes the form again (account identifiers, network traffic).
 
 The Play build has no INTERNET permission, so it cannot send anything.
 
@@ -161,6 +189,100 @@ yet, and a Play build that adds one must update the form *before* the release an
   when they press Send. Would be declared as "App activity / user content, shared, optional, not required".
 - Community brush gallery: lists and downloads brushes while its window is open; sends nothing about the user.
 - Phone link: a local pairing between the user's own devices.
+
+## Membership in the Play build
+
+The Play build is members-only (owner, 12-05): sculpting needs an active Member subscription bought in the app through Google
+Play Billing, its 7-day free trial included (Play's payments policy: digital features are paid for through Play only, and the
+app neither links to nor mentions another way to pay). Website members get a free Play promo code until the member sign-in
+exists. F-Droid and the desktop builds have no billing code at all; a sideloaded APK comes back only with this same gate.
+
+How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/app/src/play/java/org/sculptforge/app/PlayBilling.java`):
+
+- **Products:** two subscriptions, `org.sculptforge.app.member.monthly` (base plan `monthly`) and
+  `org.sculptforge.app.member.yearly` (base plan `yearly`), at the Play price that matches the website's Member price. An
+  optional free-trial offer on either base plan shows in the app as "Free for the first N days".
+- **Who is a member:** a purchase Play reports as PURCHASED (not pending) for one of the two products, whose signature checks out
+  against the Play licence key (`android/play-license-key.txt`, public) and whose package is ours. Only then is it acknowledged
+  (Play refunds a purchase nobody acknowledges within 3 days). With no licence key in the build, nothing counts.
+- **When the app asks Play:** at start, on returning to the foreground, every 6 hours, after a purchase, and on Restore
+  purchases. A cancelled subscription stays listed until the paid period ends; a refund, an expiry or an account hold drops it at
+  the next answer.
+- **Offline:** while Play doesn't answer, the last confirmed membership holds for 14 days on this device, and not at all once the
+  clock is more than a day behind the latest time the app has seen.
+- **Network:** none of our own. The library talks to the Play Store app on the device; the Play build still has no INTERNET
+  permission, so the Data safety answers above stay "no data collected" for the app itself.
+- **The gate** (CMake `SCULPTFORGE_STORE_GATE`, on in `--play` once `android/play-license-key.txt` holds the key; CMake refuses it
+  without): a screen in front of everything explains the free trial, the price and how to cancel (Google Play > Subscriptions),
+  sells the two plans, restores purchases, and keeps the person's own files at hand (Open, Save As, Export OBJ / GLB). While it
+  is closed every input goes to that screen and nothing else (no tool, menu, shortcut or canvas). It opens the moment Play reports
+  a membership; it closes only at start or on coming back to the front, on Play's answer given after that moment, and never under
+  a held stroke: nobody is locked out mid-session. A membership that ended (cancelled to the end, expired, refunded, on hold)
+  shows "Your membership has ended" with the plans to subscribe again. Play unreachable at start with nothing remembered: the
+  screen says so and offers Try again (never a silent lock); after 10 s with no answer it decides from what is remembered.
+- **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
+  for website members (a separate, reviewed design).
+
+### Owner: setting up the products in Play Console (the company account)
+
+1. **Payments profile:** Play Console > Settings > Payments profile: the company's legal name, bank account and tax forms
+   (W-8BEN-E; the GST/HST number). Sales can't start without it.
+2. **Upload a build first:** Play only lets you create subscriptions once a bundle with the BILLING permission is uploaded.
+   Testing > Internal testing > Create new release > upload the signed `-play.aab` (any version) > Save > Review release >
+   Start rollout to Internal testing.
+3. **Monthly:** Monetize with Play > Products > Subscriptions > Create subscription. Product ID
+   `org.sculptforge.app.member.monthly` (it can never change), Name "SculptForge Member (monthly)" > Create. Then
+   Add base plan: Base plan ID `monthly`, type Auto-renewing, Billing period Monthly, Grace period 3 days, Account hold on,
+   Resubscribe allowed > Set prices > the US price matching the website's monthly Member price > Update prices for the other
+   countries (Play converts) > Save > Activate.
+4. **Yearly:** the same with Product ID `org.sculptforge.app.member.yearly`, Name "SculptForge Member (yearly)", base plan ID
+   `yearly`, Billing period Yearly, the website's yearly Member price > Save > Activate.
+5. **Free trial (required, on both subscriptions):** on each base plan > Add offer > Offer ID `trial-7d`, Eligibility "New
+   customer acquisition: never had this subscription", Phase Free trial, 7 days > Save > Activate. The app's first screen
+   promises it ("Try it free for 7 days"); it shows the trial only when Play offers it to that account.
+6. **Licence key:** done 12-05 (in `android/play-license-key.txt`; Monetize with Play > Monetization setup > Licensing).
+   **Promo codes for website members:** Monetize with Play > Products > Promo codes > Create promotion > subscription, the
+   monthly product, free period; one code per website member (sent privately).
+7. **Testers:** Settings > License testing: add the testers' Google accounts (License response: RESPOND_NORMALLY). Their test
+   purchases cost nothing; a monthly test subscription renews every 5 minutes.
+
+Leave Family Library off and real-time developer notifications empty (no server in v1).
+
+### Internal track end-to-end (before Production)
+
+Run on a real device with a licence tester account, on the Internal testing track, and write each result (pass/fail, device,
+time) in the release's notes for the owner. Production waits for all of them.
+
+1. Fresh install, not a member: the gate screen shows the trial, the price and how to cancel; no tool, menu or shortcut acts
+   behind it. Open, Save As and Export (OBJ, GLB) of your own file work and the files round-trip.
+2. Start the monthly trial: unlocked at once; Play Console > Order management shows it acknowledged; nothing refunded after 3 days.
+3. Kill the app, reopen offline: still a member. Clock back 2 days: refused. Clock forward past 14 days: locked at the next start.
+4. Cancel in Play: stays a member until the test period ends (5 minutes), then the gate closes at the next start or return to
+   the front, with "Your membership has ended" and the plans to subscribe again. Never mid-stroke.
+5. Refund or revoke in Play Console: closed at the next start or return to the front.
+6. Account hold or a declined payment (test card "always declines"): closed after Play's grace period.
+7. Restore on a second device with the same Google account: unlocked. A different account: not unlocked.
+8. Yearly after monthly (upgrade or downgrade): one membership, never locked between the two.
+9. A pending purchase (test card "slow, approves"): "waiting to be completed", not a member until PURCHASED, then unlocked.
+10. Play Store app disabled or updating, or an old Play Store: a clear message and Try again, never a crash; a remembered
+    member stays in.
+11. The Play bundle installed on a device without Play (or a build with an empty key): fail closed with a message, no crash.
+12. Promo code redeemed in the Play Store app: unlocked (Restore purchases if the app was open).
+13. Resubscribe after the end: unlocked at once.
+14. `adb logcat` for the whole run holds no purchase token, order id or purchase JSON.
+
+### Play Console declarations to change in the release that first ships billing
+
+The declarations filed for the free, offline store build say otherwise; change them together with the first Play release that
+has the Membership window:
+
+- **Content rating** (IARC): "Purchase digital goods" becomes **Yes**.
+- **App access** (Sign in details): restricted: everything but the gate screen needs a membership. Give Google's reviewers a
+  path: a licence tester account (test purchases cost nothing), or a promo code, with the steps "Start the free trial".
+- **Data safety:** re-check with the billing library in the build: purchases go through Google Play (Play's own processing),
+  the app has no INTERNET permission and sends nothing itself; if a website member sign-in ever ships, it collects an
+  identifier and the form changes again before that release.
+- **Monetization:** the "Digital purchases" row in the content-rating table above.
 
 ## Releasing
 

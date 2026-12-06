@@ -216,7 +216,7 @@ void registerTextureCommands(CommandRegistry& reg) {
                  const int res = a.contains("resolution") ? int(argNumber(a, "resolution", kDefaultTextureSize))
                                  : doc.mesh.texture                ? std::max(doc.mesh.texture->width, doc.mesh.texture->height)
                                                                    : kDefaultTextureSize;
-                 if (!computeAutoUv(doc.mesh.positions, doc.mesh.triangles, res, result, err)) return {false, err};
+                 if (!computeAutoUv(doc.mesh.positions, doc.mesh.triangles, res, result, err, {}, autoUvQuadMates(doc.mesh))) return {false, err};
                  Mesh m = doc.mesh;
                  const std::string note = setUvsKeepingTexture(m, std::move(result.uvs), argBool(a, "keep_texture", true));
                  doc.replaceMeshUndoable(std::move(m), "Auto UV");

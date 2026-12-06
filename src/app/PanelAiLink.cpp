@@ -474,7 +474,8 @@ void App::pollAiLink() {
             } else {
                 aiLinkExecute(step.call);
                 if (keptScene) {
-                    status_ = tr("Previous scene kept: File > Recover AI-replaced scene");
+                    status_ = tr("Previous scene kept (File menu)");
+                    statusWholeFor_ = status_;
                     consoleEcho("ai_live", {}, {true, "Previous scene kept: " + aiReplacedPath()});
                 }
             }

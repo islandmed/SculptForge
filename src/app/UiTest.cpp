@@ -161,6 +161,8 @@
 //                            runs are too slow to follow its edit, else 0), boolean_preview_synced (1 while the base is
 //                            being sculpted and runs are too slow to follow: the last result shows, with the stroke's
 //                            vertices copied into it),
+//                            panel_preview (triangles of the Make panel preview's panel the view shows, 0 none), panel_ms (the last panel update's
+//                            time), panel_updates (panel updates so far), panel_setup_ms (the region, its patch and the hiding at the start of a drag),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
@@ -1377,6 +1379,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "emulate_3_button") return app_.uiPrefs_.emulate3Button ? 1.0 : 0.0; // Blender style (#77)
     if (name == "space_held") return app_.spaceHeld_ ? 1.0 : 0.0;
     if (name == "status_modules_x") return double(app_.statusModulesX_);
+    if (name == "status_cut") return app_.statusCut_ ? 1.0 : 0.0; // the status message is shown cut short ("...")
     if (name == "status_chips") return double(app_.statusChips_);
     if (name == "status_mem_chips") return double(app_.statusMemChips_);
     if (name == "nav_hold") return double(app_.navHoldMove_ + 1);        // a Hold to orbit / pan / zoom key down: 1 / 2 / 3, 0 none
@@ -1937,10 +1940,15 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "thumbnails_regenerated") return double(app_.thumbs_.regenerated());
     if (name == "active_part") return double(doc.activePart);
     if (name == "extract_preview") return doc.extractPreviewCurrent() ? 1.0 : 0.0;
+    if (name == "panel_preview") return app_.panel_.panel ? double(app_.panel_.panel->triangleCount()) : 0.0;
+    if (name == "panel_ms") return app_.panel_.ms;
+    if (name == "panel_setup_ms") return app_.panel_.setupMs;
+    if (name == "panel_updates") return double(app_.panel_.updates);
     if (name == "boolean_preview") {
         const Mesh* r = app_.booleanPreviewMesh();
         return r ? double(r->triangleCount()) : 0.0;
     }
+    if (name == "boolean_preview_voxel") return app_.boolPreview_ && app_.boolPreview_->shown.mesh && app_.boolPreview_->shown.voxel ? 1.0 : 0.0; // the shown result is a voxel one
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
     if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
         return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;

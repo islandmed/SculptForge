@@ -320,9 +320,12 @@ void App::drawTierCard() {
     const float s = uiScale_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     // Bottom right, over the canvas; it takes no focus and nothing waits for it.
-    const float w = 400.0f * s;
     // (Inside the 3D view when there is one, so it never covers the trays and shelves.)
     const CanvasRect& cv = shell_.canvas;
+    // Never wider than the room: on a phone held upright the 3D view is narrower than 400 dp, and the card ran off the
+    // left edge (Pixel 10, 12-05).
+    const float room = (cv.w > 0.0f ? cv.w : vp->WorkSize.x) - 32.0f * s;
+    const float w = std::max(160.0f * s, std::min(400.0f * s, room));
     const ImVec2 corner = cv.w > 0.0f && cv.h > 0.0f ? ImVec2(cv.x + cv.w - 16.0f * s, cv.y + cv.h - 16.0f * s)
                                                      : ImVec2(vp->WorkPos.x + vp->WorkSize.x - 24.0f * s, vp->WorkPos.y + vp->WorkSize.y - 48.0f * s);
     ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1.0f, 1.0f));
@@ -352,10 +355,12 @@ void App::drawTierCard() {
         ImGui::SameLine();
         if (fontBold_) ImGui::PushFont(fontBold_);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(tr("Tuned for your machine"));
-        if (fontBold_) ImGui::PopFont();
-        // The close, top right: puts it away like Got it.
+        // The close, top right: puts it away like Got it. (The title wraps short of it: a phone held upright.)
         const float cb = ImGui::GetFrameHeight();
+        ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x - cb - 6.0f * s);
+        ImGui::TextWrapped("%s", tr("Tuned for your machine"));
+        ImGui::PopTextWrapPos();
+        if (fontBold_) ImGui::PopFont();
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - cb);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         const bool closed = ui::GlyphButton("##tiercard.close", ICON_LC_X, ImVec2(cb, cb));
@@ -372,7 +377,9 @@ void App::drawTierCard() {
         for (const std::string& line : tierTurnsOn(hw.tier.hwTier, hw.tier.budgets)) bullet(line);
         ImGui::Spacing();
         ImGui::TextDisabled("%s", tr("Change it any time in"));
-        ImGui::SameLine(0.0f, 4.0f * s);
+        const float linkW = ImGui::CalcTextSize(tr("Preferences > Performance")).x;
+        if (ImGui::GetItemRectMax().x + 4.0f * s + linkW <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+            ImGui::SameLine(0.0f, 4.0f * s); // (else on its own line: a narrow screen)
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
         if (ImGui::Selectable(tr("Preferences > Performance"), false, 0, ImGui::CalcTextSize(tr("Preferences > Performance"))))
             openPerformancePrefs();
@@ -397,7 +404,9 @@ void App::drawTierCard() {
 
 // A modal card over the app (the membership card, What's New) is the one box that answers; the tier card waits under it
 // instead of sitting on top, unable to take a press (Android, ebarranco: Got it did nothing until the card below closed).
-bool App::tierCardCovered() const { return supportCardOpen() || whatsNewOpen(); }
+// (A members-only store build's closed gate covers it too: the card waits, hidden, until the gate opens. Its own tap
+// handling runs after the gate's input check, so under the gate it could be seen but never put away: Pixel 10, 12-05.)
+bool App::tierCardCovered() const { return supportCardOpen() || whatsNewOpen() || storeGateBlocking(); }
 
 void App::dismissTierCard() {
     if (!hwProfile_ || !hwProfile_->tierCard) return;

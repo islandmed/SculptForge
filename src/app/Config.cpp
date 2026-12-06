@@ -12,6 +12,7 @@
 #include "app/OrbitSpeed.h"
 
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/Demo.h"
 #include "app/UiServe.h"
 #include "app/CrashLog.h"
@@ -723,6 +724,21 @@ void App::initActions() {
     add("part.solidify_both", "Centred", "Tool > Parts", nullptr, [this] { solidifyBoth_ = !solidifyBoth_; }, nullptr, nullptr,
         [this] { return solidifyBoth_; }, nullptr,
         "Solidify centres the thickness on the surface, half in front and half behind, instead of all behind it.");
+    // Make panel (core/PanelStrips.h, PanelExtract.cpp): a face group, the mask or its border as a thick inset panel.
+    add("part.panel_make", "Make panel", "Tool > Parts", nullptr, [this] { runPanelStrips(); }, nullptr, "panel_strips", nullptr,
+        [this] { return doc_.mesh.triangleCount() > 0 && (panel_.source == 0 || doc_.mesh.hasMask()); },
+        "Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border "
+        "with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.");
+    add("part.panel_src_group", "Face group", "Tool > Parts", nullptr, [this] { panel_.source = 0; }, nullptr, nullptr,
+        [this] { return panel_.source == 0; }, nullptr, "Make the panel from the face group picked in Tool > Face groups.");
+    add("part.panel_src_mask", "Mask", "Tool > Parts", nullptr, [this] { panel_.source = 1; }, nullptr, nullptr,
+        [this] { return panel_.source == 1; }, nullptr, "Make the panel from the masked area (Ctrl+drag to mask).");
+    add("part.panel_src_border", "Mask border", "Tool > Parts", nullptr, [this] { panel_.source = 2; }, nullptr, nullptr,
+        [this] { return panel_.source == 2; }, nullptr,
+        "Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.");
+    add("part.panel_new_part", "As new Part", "Tool > Parts", nullptr, [this] { panel_.newPart = !panel_.newPart; }, nullptr, nullptr,
+        [this] { return panel_.newPart; }, nullptr,
+        "Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.");
     add("part.extract_double", "Both Sides", "Tool > Parts", nullptr,
         [this] {
             extractDouble_ = !extractDouble_;
@@ -1036,10 +1052,14 @@ void App::initActions() {
         "(Preferences > Updates).");
     add("help.about", "About SculptForge", "Help", nullptr, [this] { showAbout_ = true; }, ICON_LC_INFO, nullptr, nullptr, nullptr,
         "Version, licence and the open-source components SculptForge is built with.");
-    add("help.support", "Support SculptForge...", "Help", nullptr, [this] { openSupportPage("help-menu"); }, ICON_LC_HEART, nullptr,
-        nullptr, nullptr,
-        "SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request "
-        "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
+    if (kSiteMembershipShown) // (a store build: the store's membership instead, below; Support.h)
+        add("help.support", "Support SculptForge...", "Help", nullptr, [this] { openSupportPage("help-menu"); }, ICON_LC_HEART, nullptr,
+            nullptr, nullptr,
+            "SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request "
+            "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
+    if (storebilling::enabled())
+        add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,
+            nullptr, nullptr, "Become a member, restore a membership on this device or manage it in the store.");
     add("help.discord", "Join the Discord...", "Help", nullptr, [this] { openDiscordPage(); }, ICON_LC_MESSAGE_CIRCLE,
         nullptr, nullptr, nullptr,
         "The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in "

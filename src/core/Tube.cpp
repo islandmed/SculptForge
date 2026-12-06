@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Tube.h"
 
+#include "core/Arrangement.h"
 #include "core/BVH.h"
 #include "core/Commands.h"
 #include "core/EdgeSelect.h"
@@ -1012,6 +1013,48 @@ CommandResult tubeSubtract(Document& doc, const TubeShape& shape, int* edited) {
                       (wasTube ? " (that Part's own tube is baked now)" : "")};
 }
 
+CommandResult tubeCut(Document& doc, int target) {
+    const int me = doc.activePart;
+    if (doc.mesh.tube.empty()) return {false, "The active Part is not a Tube Part (tube_new makes one; a baked tube is a plain mesh)"};
+    if (doc.mesh.tube.curve) return {false, "Tube: a curve is a guide line and cuts nothing; tube_from_curve makes it a tube first"};
+    if (doc.mesh.triangleCount() == 0 || !arrange::closedMesh(doc.mesh))
+        return {false, "Tube: this tube isn't a closed shape, so it can't be a cutter (change its Shape or Ends)"};
+    auto usable = [&](int i) {
+        const Part& p = doc.parts[size_t(i)];
+        const Mesh& m = doc.partMesh(i);
+        return i != me && p.visible && m.triangleCount() > 0 && m.tube.empty() && m.forgespheres.empty();
+    };
+    if (target >= 0 && (target >= doc.partCount() || !usable(target)))
+        return {false, "Tube: the Part to cut must be another shown Part with a surface (not a tube or curve)"};
+    const AABB cutter = doc.partBounds(me);
+    if (target < 0) { // the shown Part the tube reaches most (a Part already in the Boolean first, then the nearer above it)
+        double best = 0.0;
+        for (int i = 0; i < doc.partCount(); ++i) {
+            if (!usable(i)) continue;
+            const AABB b = doc.partBounds(i);
+            if (!b.valid()) continue;
+            const glm::vec3 lo = glm::max(b.min, cutter.min), hi = glm::min(b.max, cutter.max);
+            if (hi.x < lo.x || hi.y < lo.y || hi.z < lo.z) continue;
+            const glm::vec3 d = glm::max(hi - lo, glm::vec3(1e-6f)); // (a flat overlap still counts)
+            double score = double(d.x) * double(d.y) * double(d.z);
+            if (doc.parts[size_t(i)].boolean != PartBoolean::None) score *= 4.0;
+            if (i < me) score *= 1.5;
+            if (score > best) best = score, target = i;
+        }
+        if (target < 0) return {false, "Tube: the tube doesn't reach any other shown Part; draw it over the Part to cut, or move it there"};
+    }
+    // The base is the first Part with a Boolean in list order, and a cutter cuts what is above it: the tube goes right below its target.
+    int at = me;
+    while (at < target && at + 1 < doc.partCount()) doc.movePart(at, 1), ++at;
+    while (at > target + 1) doc.movePart(at, -1), --at;
+    target = at - 1; // (a Part moved down past the target took its place)
+    if (doc.parts[size_t(target)].boolean == PartBoolean::None) doc.parts[size_t(target)].boolean = PartBoolean::Add;
+    doc.parts[size_t(at)].boolean = PartBoolean::Subtract;
+    doc.modified = true;
+    return {true, "\"" + doc.parts[size_t(at)].name + "\" cuts \"" + doc.parts[size_t(target)].name +
+                      "\" (Boolean Subtract): edit the tube's points and the cut follows; Make Boolean Mesh keeps the result"};
+}
+
 CommandResult tubeAdd(Document& doc, const TubeShape& shape, bool merge, const std::string& name, int* edited, bool select) {
     if (const std::string err = tubeValidate(shape); !err.empty()) return {false, "Tube: " + err};
     if (merge && shape.curve) return {false, "Tube: a curve is only a guide line; make it a tube (tube_from_curve) to merge"};
@@ -2010,6 +2053,23 @@ void registerTubeCommands(CommandRegistry& reg) {
              repeatParams,
              [=](Document& doc, const Args& a) -> CommandResult {
                  return tubeRepeat(doc, findPartArg(doc, a), repeatSpec(a, RepeatSpec{}), argBool(a, "live", true));
+             }});
+    reg.add({"tube_cut",
+             "Cut with tube: make the active Tube Part a Boolean Subtract cutter of another Part (the scene's Boolean, part_boolean). "
+             "The view shows that Part with the tube carved out and follows every edit of the tube's points, radii and profile; "
+             "make_boolean_mesh keeps the result as a new Part. The tube goes right below the Part it cuts in the list. Not for a "
+             "curve.",
+             {{"target", T::String, "The Part to cut: its name or list index. Default: the shown Part the tube reaches most.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 int target = -1;
+                 if (a.contains("target")) {
+                     const std::string v = argString(a, "target");
+                     target = !v.empty() && std::all_of(v.begin(), v.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })
+                                  ? std::atoi(v.c_str())
+                                  : doc.findPart(v);
+                     if (target < 0 || target >= doc.partCount()) return {false, "Tube: no Part \"" + v + "\" to cut"};
+                 }
+                 return tubeCut(doc, target);
              }});
     std::vector<ParamSpec> repeatSetParams{{"part", T::String, "The Repeat Part (name or index from part_list).", true}};
     repeatSetParams.insert(repeatSetParams.end(), repeatLook.begin(), repeatLook.end());

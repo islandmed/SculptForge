@@ -16,6 +16,7 @@ on:
       - 'src/render/GL.*'
       - 'src/app/NativeDialog.*'
       - 'src/app/AndroidHttp.*'
+      - 'src/app/StoreBilling.*'
       - 'src/app/main.cpp'
       - 'CMakeLists.txt'
       - 'cmake/**'
@@ -130,7 +131,12 @@ jobs:
           ls -l "$apk"
           unzip -l "$apk" | grep -E 'lib/${{ matrix.abi }}/lib(main|SDL3)\.so' | tee -a "$GITHUB_STEP_SUMMARY"
           unzip -l "$apk" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | tee -a "$GITHUB_STEP_SUMMARY" | wc -l | grep -qx 2 # the licence and the notices travel in the APK
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/aapt2 dump permissions "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          perms=$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/aapt2 dump permissions "$apk" | tee -a "$GITHUB_STEP_SUMMARY")
+          # No store billing in the sideloaded APK: not the library's classes, not its permissions (only the Play build has them).
+          # (Counts, not `! grep -q`: bash -e ignores a negated command's failure, and grep -q can cut unzip's pipe.)
+          bad=$(grep -cE 'ACCESS_NETWORK_STATE|vending\.BILLING' <<<"$perms" || true)
+          dex=$(unzip -p "$apk" 'classes*.dex' | grep -ac 'Lcom/android/billingclient/' || true)
+          if [ "$bad" != 0 ] || [ "$dex" != 0 ]; then echo "store billing in the sideloaded APK ($bad permissions, $dex dex hits)" >&2; exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sculptforge-android-${{ startsWith(github.ref, 'refs/tags/v') && 'unsigned' || 'test' }}-${{ matrix.abi }}
@@ -174,7 +180,7 @@ jobs:
           command -v gradle >/dev/null || { echo "gradle is not on the runner's PATH" >&2; exit 1; }
           for pause in 0 30 90; do
             sleep "$pause"
-            (cd android && gradle --no-daemon -q -I resolve-all.init.gradle sfResolveAll) && exit 0
+            (cd android && gradle --no-daemon -q -I resolve-all.init.gradle sfResolveAll -PsfPlay=1 -Pandroid.useAndroidX=true) && exit 0 # (the Play build's billing library too)
           done
           echo "Gradle dependencies: not resolved after 3 tries" >&2
           exit 1
@@ -196,7 +202,17 @@ jobs:
           ls -l "$apk" "$aab"
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           perms=$("$tools"/aapt2 dump permissions "$apk" | tee -a "$GITHUB_STEP_SUMMARY")
-          ! grep -q 'uses-permission' <<<"$perms" # (a store build asks for nothing)
+          # (Counts, not `! grep -q`: bash -e ignores a negated command's failure, and grep -q can cut unzip's pipe.)
+          count() { grep -ac "$1" || true; }
+          fail() { echo "store builds: $1" >&2; exit 1; }
+          [ "$(count 'uses-permission' <<<"$perms")" = 0 ] || fail "the F-Droid APK asks for a permission (BILLING? ACCESS_NETWORK_STATE?)"
+          [ "$(unzip -p "$apk" 'classes*.dex' | count 'Lcom/android/billingclient/')" = 0 ] || fail "billing code in the F-Droid APK"
+          # The Play bundle: Play Billing's classes and BILLING, still no INTERNET (billing talks to the Play Store app)
+          unzip -p "$aab" base/manifest/AndroidManifest.xml > play-manifest.pb
+          [ "$(count 'com.android.vending.BILLING' < play-manifest.pb)" != 0 ] || fail "the Play bundle lacks BILLING"
+          [ "$(count 'android.permission.INTERNET' < play-manifest.pb)" = 0 ] || fail "the Play bundle has INTERNET"
+          [ "$(unzip -p "$aab" 'base/dex/classes*.dex' | count 'Lorg/sculptforge/app/PlayBilling;')" != 0 ] || fail "no PlayBilling in the bundle"
+          [ "$(unzip -p "$aab" 'base/dex/classes*.dex' | count 'Lcom/android/billingclient/api/BillingClient;')" != 0 ] || fail "no billing library in the bundle"
           "$tools"/aapt2 dump badging "$apk" | grep -E "^package:|^targetSdkVersion|^sdkVersion" | tee -a "$GITHUB_STEP_SUMMARY"
           unzip -l "$apk" | grep -E 'lib/(arm64-v8a|x86_64)/lib(main|SDL3)\.so' | wc -l | grep -qx 4
           unzip -l "$apk" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | wc -l | grep -qx 2

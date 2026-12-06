@@ -247,6 +247,7 @@ test_video_encoder          ai
 test_update_check           ai
 test_self_update            ai
 test_member_key             ai
+test_store_membership       ui
 test_http_quit              ai
 test_splat_train            ai
 test_studio_*               ai
@@ -283,6 +284,7 @@ test_close_holes            mesh
 test_poly_span              mesh
 test_poly_bevel             mesh
 test_poly_inset             mesh
+test_panel_strips           mesh
 test_cut                    mesh
 test_decimate_valence       mesh
 test_edge_loop_insert       mesh
