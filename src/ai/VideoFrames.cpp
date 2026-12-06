@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 
 #if defined(_WIN32)
@@ -146,6 +147,14 @@ const MfApi& mf() {
     return api;
 }
 
+// SF_VIDEO_TRACE=1 (the tests set it): the stages of a read on stderr, to see where a decoder fault happened.
+void trace(const char* stage, long long value = 0) {
+    const char* e = std::getenv("SF_VIDEO_TRACE");
+    if (!e || *e != '1') return;
+    std::fprintf(stderr, "[mf] %s %lld\n", stage, value);
+    std::fflush(stderr);
+}
+
 std::string hex(HRESULT hr) {
     char text[16];
     std::snprintf(text, sizeof text, "0x%08lX", static_cast<unsigned long>(hr));
@@ -211,6 +220,38 @@ bool queryFormat(IMFMediaType* type, FrameFormat& f) {
     return true;
 }
 
+// Windows' decoders run inside ReadSample, and a damaged file can make one fault: an access violation there (or in the copy
+// of its pixels) is turned into a failure of this read, with the stage and the exception code, never a crash of the app.
+// (No C++ objects live in these two functions: SEH and unwinding do not mix.)
+HRESULT readSampleGuarded(IMFSourceReader* reader, DWORD* flags, LONGLONG* stamp, IMFSample** sample, DWORD* fault) {
+    __try {
+        DWORD streamIndex = 0;
+        return reader->ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &streamIndex, flags, stamp, sample);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *fault = GetExceptionCode();
+        return E_FAIL;
+    }
+}
+
+bool copyRowsGuarded(const BYTE* top, LONG pitch, int x0, int y0, int w, int h, uint8_t* dst, DWORD* fault) {
+    __try {
+        for (int y = 0; y < h; ++y) {
+            const BYTE* src = top + ptrdiff_t(y + y0) * pitch + ptrdiff_t(x0) * 4;
+            uint8_t* row = dst + size_t(y) * size_t(w) * 4;
+            for (int x = 0; x < w; ++x, src += 4, row += 4) {
+                row[0] = src[2]; // RGB32 is B, G, R, unused
+                row[1] = src[1];
+                row[2] = src[0];
+                row[3] = 255;
+            }
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *fault = GetExceptionCode();
+        return false;
+    }
+}
+
 // The BGRX pixels of one decoded sample as an opaque RGBA image (the displayed area only).
 bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::string& error) {
     ComPtr<IMFMediaBuffer> buffer;
@@ -219,7 +260,7 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
         return false;
     }
     DWORD have = 0; // the bytes the decoder says the frame holds: never read past them
-    if (FAILED(buffer->GetCurrentLength(&have)) || size_t(have) < size_t(f.width) * 4 * size_t(f.height)) {
+    if (FAILED(buffer->GetCurrentLength(&have))) {
         error = "Windows returned a frame of the wrong size";
         return false;
     }
@@ -242,33 +283,26 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
             return false;
         }
         locked1D = true;
+        have = curLen;
         pitch = f.stride;
         const size_t rowBytes = size_t(pitch < 0 ? -pitch : pitch);
-        if (rowBytes < size_t(f.width) * 4 || size_t(curLen) < rowBytes * size_t(f.height)) {
-            buffer->Unlock();
-            error = "Windows returned a frame of the wrong size";
-            return false;
-        }
         top = pitch < 0 ? p + rowBytes * size_t(f.height - 1) : p; // bottom-up: the first row in memory is the last on screen
     }
-    bool ok = true;
+    // The last byte a row-by-row read touches must lie inside what the decoder gave us.
     const size_t rowBytes = size_t(pitch < 0 ? -pitch : pitch);
-    if (rowBytes < size_t(f.width) * 4) {
+    const size_t lastByte = rowBytes * size_t(f.cropY + f.cropH - 1) + size_t(f.cropX + f.cropW) * 4;
+    bool ok = true;
+    if (rowBytes < size_t(f.width) * 4 || lastByte > size_t(have)) {
         error = "Windows returned a frame of the wrong size";
         ok = false;
     } else {
         out.width = f.cropW;
         out.height = f.cropH;
         out.rgba.resize(size_t(f.cropW) * size_t(f.cropH) * 4);
-        for (int y = 0; y < f.cropH; ++y) {
-            const BYTE* src = top + ptrdiff_t(y + f.cropY) * pitch + ptrdiff_t(f.cropX) * 4;
-            uint8_t* dst = out.rgba.data() + size_t(y) * size_t(f.cropW) * 4;
-            for (int x = 0; x < f.cropW; ++x, src += 4, dst += 4) {
-                dst[0] = src[2]; // RGB32 is B, G, R, unused
-                dst[1] = src[1];
-                dst[2] = src[0];
-                dst[3] = 255;
-            }
+        DWORD fault = 0;
+        if (!copyRowsGuarded(top, pitch, f.cropX, f.cropY, f.cropW, f.cropH, out.rgba.data(), &fault)) {
+            error = "Windows' video decoder returned a damaged frame (" + hex(HRESULT(fault)) + ")";
+            ok = false;
         }
     }
     if (locked2D) flat->Unlock2D();
@@ -339,10 +373,12 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
         }
         if (elapsed() > limits.maxSeconds)
             return fail("Reading the video took longer than " + std::to_string(int(limits.maxSeconds)) + " seconds");
-        DWORD streamIndex = 0, flags = 0;
+        DWORD flags = 0, fault = 0;
         LONGLONG stamp = 0;
         ComPtr<IMFSample> sample;
-        hr = reader->ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &streamIndex, &flags, &stamp, &sample);
+        trace("read", result.frames);
+        hr = readSampleGuarded(reader.Get(), &flags, &stamp, sample.GetAddressOf(), &fault);
+        if (fault) return fail("Windows' video decoder failed on this file (" + hex(HRESULT(fault)) + ")");
         if (FAILED(hr)) return fail("Windows stopped reading the video (" + hex(hr) + ")");
         if (flags & MF_SOURCE_READERF_ERROR) return fail("Windows stopped reading the video (a damaged file?)");
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
@@ -357,9 +393,11 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
         if (!sample) continue; // a gap in the stream
         if (!sampler.take(double(stamp) / 1.0e7)) continue;
 
+        trace("convert", result.frames);
         Image frame;
         std::string error;
         if (!sampleToImage(sample.Get(), format, frame, error)) return fail(error);
+        trace("save", result.frames);
         const Image scaled = frame.downscaled(limits.maxOutputSide);
         char name[16];
         std::snprintf(name, sizeof name, "%05d.jpg", result.frames + 1);
@@ -385,6 +423,7 @@ bool readVideoFrames(const std::string& video, const std::string& dir, const Vid
                      VideoFramesResult& result) {
     result = VideoFramesResult();
     if (!checkVideoFile(video, limits, result.error)) return false;
+    trace("start");
     if (!mf().ok) {
         result.error = "This Windows has no Media Foundation (a Windows N edition needs the Media Feature Pack)";
         return false;
@@ -398,7 +437,9 @@ bool readVideoFrames(const std::string& video, const std::string& dir, const Vid
             return false;
         }
         ok = decode(video, dir, limits, shouldStop, onFrame, result);
+        trace("decoded", ok);
     }
+    trace("closed");
     return ok;
 }
 

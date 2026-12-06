@@ -659,6 +659,7 @@ TEST(video_frames_windows_decoder_caps) {
 
 TEST(video_frames_windows_decoder_fails_cleanly_on_damaged_files) {
     if (!ai::videoFramesAvailable()) return;
+    setEnv("SF_VIDEO_TRACE", "1");
     const std::string good = readBytes(tinyVideo());
     CHECK(good.size() > 1000);
     ai::VideoFrameLimits limits;
