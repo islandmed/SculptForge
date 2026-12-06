@@ -249,6 +249,16 @@ HRESULT readSampleGuarded(IMFSourceReader* reader, DWORD* flags, LONGLONG* stamp
     }
 }
 
+// The same for any one call into the OS (opening a damaged MP4 faulted inside mfmp4srcsnk.dll on the CI runner).
+template <class F> HRESULT guarded(F&& call, DWORD* fault) {
+    __try {
+        return call();
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *fault = GetExceptionCode();
+        return E_FAIL;
+    }
+}
+
 bool copyRowsGuarded(const BYTE* top, LONG pitch, int x0, int y0, int w, int h, uint8_t* dst, DWORD* fault) {
     __try {
         for (int y = 0; y < h; ++y) {
@@ -354,16 +364,32 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
     if (FAILED(api.createAttributes(&attributes, 2)) || !attributes) return fail("Windows could not start its video reader");
     attributes->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE); // YUV (NV12 ...) -> RGB32 by the reader itself
     ComPtr<IMFSourceReader> reader;
-    hr = api.createReader(stream.Get(), attributes.Get(), &reader);
+    ComPtr<IMFMediaType> native, current;
+    DWORD fault = 0;
+    // A fault inside Windows' own parser or decoder (a damaged file) ends this read as a failure. What the OS code held is
+    // then left alone (leaked, never released: releasing it could fault again).
+    auto faulted = [&] {
+        reader.Detach();
+        stream.Detach();
+        native.Detach();
+        current.Detach();
+        return fail("Windows' video reader failed on this file (code " + hex(HRESULT(fault)) + "): it may be damaged");
+    };
+    hr = guarded([&] { return api.createReader(stream.Get(), attributes.Get(), &reader); }, &fault);
+    if (fault) return faulted();
     if (FAILED(hr) || !reader) return fail("Windows cannot read this video file (" + hex(hr) + "): it is not a format it knows");
 
     // Only the first video stream: no audio, tags, subtitles or other streams are read or decoded.
-    reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
-    if (FAILED(reader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM, TRUE)))
-        return fail("This file has no video stream");
-    ComPtr<IMFMediaType> native;
-    if (FAILED(reader->GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &native)) || !native)
-        return fail("This file has no video stream");
+    hr = guarded(
+        [&] {
+            reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
+            HRESULT h = reader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM, TRUE);
+            if (FAILED(h)) return h;
+            return reader->GetNativeMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &native);
+        },
+        &fault);
+    if (fault) return faulted();
+    if (FAILED(hr) || !native) return fail("This file has no video stream");
     GUID subtype = {};
     if (SUCCEEDED(native->GetGUID(MF_MT_SUBTYPE, &subtype))) hevc = isHevc(subtype);
     FrameFormat format;
@@ -376,12 +402,16 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
     if (FAILED(api.createMediaType(&wanted)) || !wanted) return fail("Windows could not start its video reader");
     wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
     wanted->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-    hr = reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, wanted.Get());
+    hr = guarded(
+        [&] {
+            HRESULT h = reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, wanted.Get());
+            if (FAILED(h)) return h;
+            return reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current);
+        },
+        &fault);
+    if (fault) return faulted();
     if (FAILED(hr)) return fail("Windows cannot decode this video's format (" + hex(hr) + ")");
-    ComPtr<IMFMediaType> current;
-    if (FAILED(reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current)) || !current ||
-        !queryFormat(current.Get(), format))
-        return fail("Windows could not tell the size of this video");
+    if (!current || !queryFormat(current.Get(), format)) return fail("Windows could not tell the size of this video");
     if (format.width > limits.maxSourceSide || format.height > limits.maxSourceSide)
         return fail("This video is too large (" + std::to_string(format.width) + " x " + std::to_string(format.height) +
                     " px; the limit is " + std::to_string(limits.maxSourceSide) + " px a side)");
@@ -395,12 +425,13 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
         }
         if (elapsed() > limits.maxSeconds)
             return fail("Reading the video took longer than " + std::to_string(int(limits.maxSeconds)) + " seconds");
-        DWORD flags = 0, fault = 0;
+        DWORD flags = 0;
+        fault = 0;
         LONGLONG stamp = 0;
         ComPtr<IMFSample> sample;
         trace("read", result.frames);
         hr = readSampleGuarded(reader.Get(), &flags, &stamp, sample.GetAddressOf(), &fault);
-        if (fault) return fail("Windows' video decoder failed on this file (" + hex(HRESULT(fault)) + ")");
+        if (fault) return faulted();
         if (FAILED(hr)) return fail("Windows stopped reading the video (" + hex(hr) + ")");
         if (flags & MF_SOURCE_READERF_ERROR) return fail("Windows stopped reading the video (a damaged file?)");
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
