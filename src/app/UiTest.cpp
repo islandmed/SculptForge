@@ -359,11 +359,13 @@
 //                            or ONE command); fails unless the desktop accepts (ok) or refuses (refused) it
 // A scripted AI tool for live mode (PanelAiLink.cpp), over the real local socket / pipe (link/AiLink.h):
 //   ai_client connect        connect to this window's live-mode endpoint (Preferences > AI > Let AI tools ...)
-//   ai_client send JSON      send one message as is (a hello, a code, a tools/call)
+//   ai_client send JSON      send one message as is (a hello, a code, a tools/call); {resume} in it becomes the last
+//                            resume secret the window sent (kept across close, as the attach process keeps it)
 //   ai_client expect TEXT [S]   wait until a reply holding TEXT has come (default 10 s)
 //   ai_client close          disconnect
 //   values: ai_link_state (0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking), ai_client_lines,
-//                            undo_ai (1: the next undo step is labelled "AI: ...")
+//                            undo_ai (1: the next undo step is labelled "AI: ..."), ai_session_allowed (the kinds
+//                            of step allowed for this link)
 //                            (tools/guide/update_shortcuts.py puts it into docs/guide/shortcuts.md)
 //
 // Simulated graphics tablet: real SDL3 pen events, each followed by the mouse event SDL 3.2 synthesizes
@@ -644,6 +646,8 @@ struct AiTestClient {
     }
 };
 std::unique_ptr<AiTestClient> g_aiClient;
+std::mutex g_aiResumeMutex;
+std::string g_aiResume; // the last resume secret the window sent to ai_client
 
 // Splits a line into words; "double quoted" words may contain spaces.
 std::vector<std::string> splitWords(const std::string& line) {
@@ -928,6 +932,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return sum / double((bx - ax) * (by - ay));
     }
     if (name == "triangles") return double(m.triangleCount());
+    if (name == "position_sum") { // the active Part's shape in one number (remember it, compare after a round trip)
+        double sum = 0.0;
+        for (const glm::vec3& p : m.positions) sum += double(p.x) + 3.0 * double(p.y) + 7.0 * double(p.z);
+        return sum;
+    }
     // Adaptive Detail tiles (core/MicroTiles.h): tiles alive on the active Part's Micro level; delta pages on the GPU.
     if (name == "micro_step") return m.micro ? double(m.micro->step) : -1.0; // (the grid's height unit: grows when a stroke widens it)
     if (name == "micro_tiles") return m.micro && m.micro->tiles ? double(m.micro->tiles->alive()) : 0.0;
@@ -1497,6 +1506,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return conflicts;
     }
     if (name == "ai_link_state") return double(app_.aiLinkStateValue()); // live mode (PanelAiLink.cpp)
+    if (name == "ai_session_allowed") return double(app_.aiLinkSessionAllowedCount());
     if (name == "ai_client_lines") return g_aiClient ? double(g_aiClient->count()) : 0.0;
     if (name == "undo_ai") return app_.doc_.undo.canUndo() && app_.doc_.undo.undoLabel().rfind("AI: ", 0) == 0 ? 1.0 : 0.0;
     if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle
@@ -4471,6 +4481,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                         const int got = raw->conn.readLine(l, 50, link::kAiLinkMaxReplyLine);
                         if (got < 0) break;
                         if (got > 0) {
+                            Json j;
+                            std::string jerr;
+                            if (Json::parse(l, j, jerr) && j["resume"].isString() && j["resume"].asString() != "refused") {
+                                std::lock_guard lock(g_aiResumeMutex);
+                                g_aiResume = j["resume"].asString();
+                            }
                             std::lock_guard lock(raw->mutex);
                             raw->lines.push_back(l);
                         }
@@ -4481,7 +4497,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         } else if (what == "send") {
             const std::string message = restOf(lineText_, 2);
             run([this, line, message] {
-                if (!g_aiClient || !g_aiClient->conn.writeLine(message)) fail(line, "ai_client isn't connected");
+                std::string m = message;
+                if (const size_t at = m.find("{resume}"); at != std::string::npos) {
+                    std::lock_guard lock(g_aiResumeMutex);
+                    m.replace(at, 8, g_aiResume);
+                }
+                if (!g_aiClient || !g_aiClient->conn.writeLine(m)) fail(line, "ai_client isn't connected");
             });
         } else if (what == "expect") {
             if (!need(2)) return false;
@@ -4806,7 +4827,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             const size_t end = value.find('}', at);
             if (end == std::string::npos) break;
             const char* other = std::getenv(value.substr(at + 2, end - at - 2).c_str());
-            value.replace(at, end - at + 1, other ? other : "");
+            const std::string inserted = other ? other : "";
+            value.replace(at, end - at + 1, inserted);
+            at += inserted.size(); // never re-scan what was just inserted
         }
         run([this, name = w[1], text = value] {
             const std::string value = expandLibrary(text);

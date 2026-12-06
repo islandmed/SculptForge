@@ -891,6 +891,14 @@ void App::initActions() {
         "Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time.");
     add("file.save_as", "Save As...", "File", "Ctrl+Shift+S", [this] { saveProjectAs(true); }, nullptr, nullptr, nullptr, nullptr,
         "Save the project under a new name.");
+    add("file.recover_ai_replaced", "Recover AI-replaced scene", "File", nullptr, [this] { recoverAiReplaced(); }, nullptr,
+        nullptr, nullptr,
+        [this] {
+            std::error_code ec;
+            return !aiReplacedPath().empty() && std::filesystem::is_regular_file(fsPath(aiReplacedPath()), ec);
+        },
+        "Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the "
+        "settings folder).");
     add("file.save_visible_parts", "Save Visible Parts As...", "File", nullptr, [this] { saveVisiblePartsAs(); }, nullptr, nullptr,
         nullptr, nullptr,
         "Save a copy of the project (.sfproj) with only the visible Parts, and their materials and layers. The open project stays as it is.");

@@ -232,6 +232,7 @@ add_library(sculptforge_core STATIC
   src/core/QuadQuality.cpp
   src/core/ForgeSpheres.cpp src/core/AgentTools.cpp src/core/DetailPass.cpp
   src/core/Tube.cpp
+  src/core/CurveBridge.cpp
   src/core/Scatter.cpp
   src/core/Projection.cpp
   src/core/RetopoCommands.cpp
@@ -1500,6 +1501,26 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
+    set(SF_UI_SHARED_DIR_SCRIPTS splat_train) # (see sculptforge_ui_test)
+    function(sf_check_ui_variant_dirs)
+      get_property(scripts GLOBAL PROPERTY SF_UI_SCRIPTS)
+      list(REMOVE_DUPLICATES scripts)
+      foreach(script ${scripts})
+        get_property(entries GLOBAL PROPERTY SF_UI_SCRIPT_TESTS_${script})
+        list(LENGTH entries n)
+        if(n GREATER 1 AND NOT script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
+          file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui lines)
+          foreach(line IN LISTS lines)
+            if(NOT line MATCHES "^[ \t]*#" AND line MATCHES "ui-shots/")
+              message(FATAL_ERROR "tests/ui/${script}.sfui names a fixed ui-shots/ folder (${line}) and runs as ${n} ctest entries "
+                      "(${entries}): they share that folder when ctest runs them at once. Add ${script} to SF_UI_SHARED_DIR_SCRIPTS "
+                      "in CMakeLists.txt (the entries then take turns) or give each its own folder.")
+            endif()
+          endforeach()
+        endif()
+      endforeach()
+    endfunction()
+    cmake_language(DEFER DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} CALL sf_check_ui_variant_dirs)
     function(sculptforge_ui_test name script)
       set(args --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/${script}.sfui ${ARGN}
                --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/${name})
@@ -1512,6 +1533,15 @@ if(SCULPTFORGE_BUILD_TESTS)
       # SF_NETWORK_GUARD=1 (ai/Http.h): a script that would reach the network ends with exit code 86, so it fails.
       # (ENVIRONMENT_MODIFICATION: a test's own ENVIRONMENT, set below, doesn't replace it.)
       set_tests_properties(ui_${name} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT_MODIFICATION "SF_NETWORK_GUARD=set:1")
+      # A script that names a fixed folder under ui-shots/ (not its test's own ui-out) shares it with its size variants: those
+      # must not run at once (splat_train.sfui's capture: "Good enough - stop" read Cancelled or Failed when two wiped each
+      # other's checkpoints). The scripts listed in SF_UI_SHARED_DIR_SCRIPTS take turns on one RESOURCE_LOCK; the check below
+      # fails the configure for a script with several entries that names such a folder and is not listed.
+      set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPT_TESTS_${script} ui_${name})
+      set_property(GLOBAL APPEND PROPERTY SF_UI_SCRIPTS ${script})
+      if(script IN_LIST SF_UI_SHARED_DIR_SCRIPTS)
+        set_tests_properties(ui_${name} PROPERTIES RESOURCE_LOCK sf_ui_dir_${script})
+      endif()
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
@@ -1745,7 +1775,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(e2e_record_clip PROPERTIES LABELS "ui;e2e" TIMEOUT 300 SKIP_RETURN_CODE 77)
     endif()
     # Splat training (also started by a phone scan) runs the fake Brush / COLMAP / ffmpeg.
-    foreach(t ui_splat_train ui_phone_link)
+    sculptforge_ui_test(splat_train_1440 splat_train --size 1440x900) # the tool prompts and the progress overlay (shots)
+    sculptforge_ui_test(splat_train_2880 splat_train --size 2880x1800)
+    foreach(t ui_splat_train ui_splat_train_1440 ui_splat_train_2880 ui_phone_link)
       if(TEST ${t})
         set_tests_properties(${t} PROPERTIES ENVIRONMENT
           "SCULPTFORGE_BRUSH=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_COLMAP=$<TARGET_FILE:sf_fake_splat_tools>;SCULPTFORGE_FFMPEG=$<TARGET_FILE:sf_fake_splat_tools>;SF_FAKE_SPLAT_TOOLS=$<TARGET_FILE:sf_fake_splat_tools>")
@@ -1963,6 +1995,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tube strands (a spring) and Repeat along curve at 1440 and 2880 px (tests/ui/tube_modifiers.sfui).
     sculptforge_ui_test(tube_modifiers_1440 tube_modifiers --size 1440x900)
     sculptforge_ui_test(tube_modifiers_2880 tube_modifiers --size 2880x1800)
+    # Bridge two curves: sheet, thickness, a curve edited, Bake (tests/ui/curve_bridge.sfui).
+    sculptforge_ui_test(curve_bridge_1440 curve_bridge --size 1440x900)
+    sculptforge_ui_test(curve_bridge_2880 curve_bridge --size 2880x1800)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)

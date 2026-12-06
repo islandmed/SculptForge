@@ -21,6 +21,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifndef SCULPTFORGE_VERSION
@@ -35,6 +36,7 @@ using link::AiLinkSession;
 
 constexpr int kApprovalWaitMs = 60 * 1000;      // live_connect waits this long for a click on Approve
 constexpr int kAnswerWaitMs = 30 * 60 * 1000;   // a tool call (a big remesh, or the user deciding in a dialog)
+constexpr auto kResumeFor = std::chrono::minutes(10); // a dropped link may come back without the dialog (the app's limit too)
 
 // The client's lines, read on a thread of their own so that a call waiting for the window never leaves the client's
 // next messages (a ping, a cancel) unread. Bounded: at most `maxLines` wait at once (the reader then waits for room, so
@@ -233,8 +235,19 @@ private:
         const bool was = paired_;
         conn_.close();
         paired_ = false;
-        if (was) listChanged();
+        if (was) {
+            droppedAt_ = std::chrono::steady_clock::now(); // (the resume secret, if any, is good for kResumeFor from now)
+            listChanged();
+        }
     }
+
+    // The resume secret for one try at reconnecting, "" when there is none or it is too old. Taken: never sent twice.
+    std::string takeResume() {
+        std::string secret = std::exchange(resume_, std::string());
+        if (std::chrono::steady_clock::now() - droppedAt_ > kResumeFor) secret.clear();
+        return secret;
+    }
+    bool canResume() const { return !resume_.empty() && std::chrono::steady_clock::now() - droppedAt_ <= kResumeFor; }
 
     void initialize(const Json& id, const Json& params) {
         client_ = params["clientInfo"]["name"].asString();
@@ -275,6 +288,7 @@ private:
         if (got == 0) return false;
         std::string err;
         if (!Json::parse(line, msg, err)) msg = Json::object();
+        if (msg.has("closed")) resume_.clear(); // the user cut the link (or turned live mode off): no reconnect
         return true;
     }
 
@@ -283,6 +297,7 @@ private:
         if (msg["paired"].asBool()) {
             paired_ = true;
             listChangedPending_ = true;
+            resume_ = msg["resume"].asString(); // (memory only; sent back to the app alone, once, after a drop)
             return {};
         }
         if (msg.has("paired")) {
@@ -323,14 +338,27 @@ private:
             return flushListChanged();
         }
         if (name == "live_disconnect") {
+            if (paired_) conn_.writeLine(R"({"bye":true})"); // on purpose: the app voids the link's resume secret
+            resume_.clear();
             dropConnection();
             return send(AiLinkSession::resultReply(id, true, "Disconnected from SculptForge"));
+        }
+        for (Json m; paired_ && readApp(m, 0);) {} // (sees a link that dropped since the last call: no reply is due now)
+        if (!paired_ && !conn_.valid() && canResume()) { // the link dropped: back without the dialog, one try
+            const std::string err = openLink();
+            if (!paired_)
+                return send(AiLinkSession::resultReply(
+                    id, false,
+                    conn_.valid() ? "The link to SculptForge dropped and couldn't resume: SculptForge asks the user to approve "
+                                    "again. Call live_connect (the user clicks Approve, or reads you the 6-digit code)."
+                                  : "Not connected to SculptForge: " + err));
         }
         if (!paired_)
             return send(AiLinkSession::resultReply(id, false, "Not connected to SculptForge yet: call live_connect (SculptForge must be open)"));
         if (cancelled_.erase(id.dump())) return; // the client cancelled it before it went to the window
         Json reply;
         if (forward(id, msg, reply)) send(reply.dump());
+        flushListChanged(); // (after a reconnect)
     }
 
     // Sends a request to the app and waits for its answer (the same id). False (answered here) if the app left, or
@@ -366,10 +394,16 @@ private:
                     sendProgress(token, std::chrono::duration<double>(now - start).count(), msg["params"]["name"].asString());
                 }
             }
+        } else {
+            for (Json m; conn_.valid() && readApp(m, 0);) {} // (what the app said before it closed: {"closed":true})
         }
         dropConnection();
-        send(AiLinkSession::resultReply(id, false, "SculptForge closed the connection (the user disconnected, turned live mode "
-                                                   "off or closed the window). Call live_connect to ask again."));
+        send(AiLinkSession::resultReply(id, false, canResume()
+                                                       ? "The link to SculptForge dropped during this call (it may or may not "
+                                                         "have run: check with scene_overview). Your next call reconnects "
+                                                         "within 10 minutes; a restarted SculptForge asks the user to approve again."
+                                                       : "SculptForge closed the connection (the user disconnected, turned live "
+                                                         "mode off or closed the window). Call live_connect to ask again."));
         return false;
     }
 
@@ -411,22 +445,32 @@ private:
         send(note.dump());
     }
 
+    // Connects and says hello, with the resume secret of a dropped link when there is one (one try). "" when the app
+    // answered: paired again at once (paired_), or waiting for approval; else what went wrong.
+    std::string openLink() {
+        std::string err, endpoint = endpoint_.empty() ? link::aiLinkEndpoint(err) : endpoint_;
+        if (endpoint.empty() || !link::aiLinkConnect(conn_, endpoint, err))
+            return "Can't reach SculptForge: " + err +
+                   ". Ask the user to open it and turn on Preferences > AI > Let AI tools control this window.";
+        Json hello = Json::object();
+        hello.set("hello", "sculptforge-live");
+        hello.set("v", 1);
+        hello.set("client", client_.empty() ? "AI tool" : client_);
+        if (const std::string secret = takeResume(); !secret.empty()) hello.set("resume", secret);
+        Json m;
+        if (conn_.writeLine(hello.dump()) && readApp(m, 10000)) {
+            if (m["paired"].asBool()) return pairingOutcome(m);
+            if (m["pairing"].asString() == "waiting") return {};
+        }
+        dropConnection();
+        return "SculptForge didn't accept the connection (is another AI tool connected?).";
+    }
+
     std::string connect(const std::string& code) {
         if (paired_) return "Already connected to SculptForge.";
         if (!conn_.valid()) {
-            std::string err, endpoint = endpoint_.empty() ? link::aiLinkEndpoint(err) : endpoint_;
-            if (endpoint.empty() || !link::aiLinkConnect(conn_, endpoint, err))
-                return "Can't reach SculptForge: " + err +
-                       ". Ask the user to open it and turn on Preferences > AI > Let AI tools control this window.";
-            Json hello = Json::object();
-            hello.set("hello", "sculptforge-live");
-            hello.set("v", 1);
-            hello.set("client", client_.empty() ? "AI tool" : client_);
-            Json m;
-            if (!conn_.writeLine(hello.dump()) || !readApp(m, 10000) || m["pairing"].asString() != "waiting") {
-                dropConnection();
-                return "SculptForge didn't accept the connection (is another AI tool connected?).";
-            }
+            if (const std::string err = openLink(); !err.empty()) return err;
+            if (paired_) return "Reconnected to SculptForge (the link had dropped). " + connectedText();
         }
         // An Approve click that came in since the last call.
         for (Json m; conn_.valid() && readApp(m, 0);)
@@ -465,6 +509,8 @@ private:
     McpAttachOptions options_;
     bool paired_ = false;
     bool listChangedPending_ = false;
+    std::string resume_; // the app's resume secret for this link: memory only, never shown to the client
+    std::chrono::steady_clock::time_point droppedAt_;
     std::set<std::string> cancelled_; // ids (as JSON) of requests the client cancelled and that wait for no answer
     int progressSent_ = 0;
 };

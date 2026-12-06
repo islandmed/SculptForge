@@ -1,0 +1,37 @@
+# Bridge two curves (Tool > Tube > Bridge to another curve, PanelTube.cpp, core/CurveBridge.cpp): a strip of quads between two
+# Curve Parts as a new Part that follows both while either is edited. Sheet, thickness, a curve edited, Follow surface on the model.
+# The shots feed the guide's Tube chapter.
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+run tube_new points=-1.6,1.5,0.4|-0.6,2.0,0.1|0.5,1.4,-0.2|1.6,1.9,0.3 radius=0.06 curve=true name=RailA
+run tube_new points=-1.6,0.3,0.4|-0.6,0.5,0.3|0.5,0.2,0.2|1.6,0.6,0.5 radius=0.06 curve=true name=RailB
+run part_select name=RailA
+key f
+wait 0.3
+expect "Tube/Bridge curves"
+run curve_bridge curve_b=RailB rows=6
+expect_status "Bridged"
+wait 0.3
+shot bridge-sheet
+# Thickness: a closed solid, one undo step on the strip.
+run curve_bridge_set part=Bridge thickness=0.2
+wait 0.2
+shot bridge-solid
+# The strip follows an edit of either curve.
+run tube_set_point index=1 position=-0.6,2.6,0.1
+wait 0.3
+shot bridge-follows
+hover "Tube/Bridge curves"
+wait 0.2
+shot bridge-panel
+ui_scale 200
+wait 0.3
+shot bridge-panel-200
+ui_scale 100
+wait 0.3
+# Bake: the strip stays as it is when the curve moves again.
+run curve_bridge_bake part=Bridge
+run tube_set_point index=1 position=-0.6,1.0,0.1
+wait 0.2
+shot bridge-baked

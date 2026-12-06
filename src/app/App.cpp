@@ -748,6 +748,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollSculptingBase();
         pollBlender(); // (demo recordings leave the user's Blender bridge alone)
         pollUsdWatch(); // (PanelUsdWatch.cpp)
+        pollBridgeStrips(); // bridge strips follow their curves (core/CurveBridge.h)
         pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
         pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
         pollPhone();
@@ -1581,6 +1582,7 @@ int App::run() {
             pollBridge();
             pollBlender();
             pollUsdWatch();
+            pollBridgeStrips();
             pollMaya();
             pollMax();
             pollPhone();
