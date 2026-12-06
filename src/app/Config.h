@@ -128,6 +128,11 @@ struct UiPrefs {
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
     bool visibleOnly = false;
+    // Append > Insert on the model > Mask the inserted piece: the piece arrives masked, so you sculpt around it without touching it.
+    bool insertMasked = false;
+    // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface
+    // the model covers along the view. Off at first: a shape goes through the whole model. Prefs from before it follow the brush's own.
+    bool maskShapeVisibleOnly = false;
     float facingAngle = 180.0f;
     // Dynamic topology: how much Smooth remeshes, 0-1 (DyntopoSettings::smoothRemesh; 1 as before).
     float dyntopoSmoothRemesh = 1.0f;

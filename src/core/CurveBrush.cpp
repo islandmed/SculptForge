@@ -21,7 +21,9 @@
 namespace sf {
 namespace {
 
-// What the last stroke from a curve changed: the vertices, where they were before it and where it left them.
+// A stroke from a curve: what it changed (the vertices, where they were before it and where it left them) and how it
+// was made (curve_stroke's arguments, to make it again). Newest last, several per curve: after an undo the surface is
+// as an earlier stroke left it, and that one is put back next.
 struct CurveStrokeMemory {
     const Document* doc = nullptr;
     uint32_t curveId = 0;
@@ -29,34 +31,44 @@ struct CurveStrokeMemory {
     size_t vertexCount = 0;
     std::vector<uint32_t> indices;
     std::vector<glm::vec3> before, after;
+    Args args; // (without "curve"; empty when it was not made by the command)
 };
 std::deque<CurveStrokeMemory>& memories() {
     static std::deque<CurveStrokeMemory> m;
     return m;
 }
 
-CurveStrokeMemory* findMemory(const Document& doc, uint32_t curveId) {
-    for (CurveStrokeMemory& m : memories())
-        if (m.doc == &doc && m.curveId == curveId) return &m;
-    return nullptr;
+// The Part the stroke was made on, or -1 when it is gone.
+int targetPart(const Document& doc, const CurveStrokeMemory& m) {
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.meshKey(i) == m.targetKey) return i;
+    return -1;
 }
 
-void dropMemory(const Document& doc, uint32_t curveId) {
-    auto& all = memories();
-    all.erase(std::remove_if(all.begin(), all.end(), [&](const CurveStrokeMemory& m) { return m.doc == &doc && m.curveId == curveId; }),
-              all.end());
-}
-
-// Whether the active Part's surface is still exactly as the remembered stroke left it (and plain enough to restore).
-bool stillAsLeft(const Document& doc, const CurveStrokeMemory& m, std::string& why) {
-    const Mesh& mesh = doc.mesh;
-    if (m.targetKey != doc.meshKey(doc.activePart)) return why = "it was made on another Part", false;
+// Whether Part `part`'s surface is still exactly as the remembered stroke left it (and plain enough to restore).
+bool stillAsLeft(const Document& doc, int part, const CurveStrokeMemory& m, std::string& why) {
+    if (part < 0 || part >= doc.partCount()) return why = "the Part it was made on is gone", false;
+    if (m.targetKey != doc.meshKey(part)) return why = "it was made on another Part", false;
+    const Mesh& mesh = doc.partMesh(part);
     if (mesh.vertexCount() != m.vertexCount) return why = "the Part's mesh has changed since", false;
     if (!mesh.layers.empty() || mesh.micro) return why = "the Part has sculpt layers or a micro level", false;
     for (size_t i = 0; i < m.indices.size(); ++i)
         if (m.indices[i] >= mesh.vertexCount() || mesh.positions[m.indices[i]] != m.after[i])
             return why = "the surface was sculpted there since", false;
     return true;
+}
+
+// The newest stroke from the curve that can be put back on `part` now (`part` < 0: on the Part it was made on, and one
+// made by the command), or null; `why` then says why the newest one can't (empty: the curve has none).
+const CurveStrokeMemory* findMemory(const Document& doc, uint32_t curveId, int part, std::string& why) {
+    const auto& all = memories();
+    for (auto it = all.rbegin(); it != all.rend(); ++it) {
+        if (it->doc != &doc || it->curveId != curveId || (part < 0 && it->args.empty())) continue;
+        std::string w;
+        if (stillAsLeft(doc, part < 0 ? targetPart(doc, *it) : part, *it, w)) return &*it;
+        if (why.empty()) why = w;
+    }
+    return nullptr;
 }
 
 // The closest point of `mesh` (visible triangles) to `p`, with its face normal; false when none is within `maxDistance`.
@@ -95,9 +107,14 @@ void curveBrushForget() { memories().clear(); }
 
 bool curveBrushLinked(const Document& doc, int curve) {
     if (curve < 0 || curve >= doc.partCount()) return false;
-    const CurveStrokeMemory* m = findMemory(doc, doc.parts[size_t(curve)].id);
     std::string why;
-    return m && stillAsLeft(doc, *m, why);
+    return findMemory(doc, doc.parts[size_t(curve)].id, doc.activePart, why) != nullptr;
+}
+
+bool curveBrushCanReapply(const Document& doc, int curve) {
+    if (curve < 0 || curve >= doc.partCount()) return false;
+    std::string why;
+    return findMemory(doc, doc.parts[size_t(curve)].id, -1, why) != nullptr;
 }
 
 bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, const CurveBrushOptions& o,
@@ -166,9 +183,10 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     // Put back what the last stroke from this curve did, when the surface is still as it left it.
     const uint32_t curveId = from.id;
     UndoChannel<glm::vec3> restored; // (the positions before the put-back: this step's undo puts them back again)
-    if (const CurveStrokeMemory* m = findMemory(doc, curveId); m && o.reapply) {
+    if (o.reapply) {
         std::string why;
-        if (stillAsLeft(doc, *m, why) && !doc.sculptor.dyntopo.enabled) {
+        const CurveStrokeMemory* m = findMemory(doc, curveId, doc.activePart, why);
+        if (m && !doc.sculptor.dyntopo.enabled) {
             for (size_t i = 0; i < m->indices.size(); ++i) {
                 restored.add(m->indices[i], mesh.positions[m->indices[i]]);
                 mesh.positions[m->indices[i]] = m->before[i];
@@ -176,10 +194,9 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
             mesh.updateNormals(m->indices);
             doc.bvh.refit(mesh, m->indices);
             result.replaced = true;
-        } else {
-            result.note = "The last stroke from this curve stays (" + (why.empty() ? std::string("dynamic topology is on") : why) + ")";
+        } else if (m || !why.empty()) {
+            result.note = "The last stroke from this curve stays (" + (m ? std::string("dynamic topology is on") : why) + ")";
         }
-        dropMemory(doc, curveId);
     }
 
     const std::string label = "Brush along curve";
@@ -281,6 +298,102 @@ bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, 
     return true;
 }
 
+namespace {
+
+// curve_stroke (and curve_reapply, with the arguments a stroke was made with).
+CommandResult curveStrokeCommand(Document& doc, const Args& a) {
+    const std::string which = argString(a, "curve");
+    int curve = which.empty() ? int(argNumber(a, "curve", -1.0)) : doc.findPart(which);
+    if (curve < 0 && !which.empty()) {
+        char* end = nullptr;
+        const long v = std::strtol(which.c_str(), &end, 10);
+        if (end != which.c_str() && *end == 0) curve = int(v);
+    }
+    if (curve < 0 || curve >= doc.partCount()) return {false, "No such Part: " + which};
+    CurveBrushOptions o;
+    o.curve = curve;
+    std::string err;
+    const std::string name = argString(a, "brush");
+    const DetailPreset* detail = findDetailPreset(name);
+    o.width = float(argNumber(a, "width", 1.0));
+    o.radius = float(argNumber(a, "radius", 0.0));
+    o.strength = float(argNumber(a, "strength", detail ? detail->strength : 0.5));
+    o.invert = argBool(a, "invert", false) != (detail && detail->invert);
+    o.followThickness = argBool(a, "follow_thickness", false);
+    o.spacing = float(argNumber(a, "spacing", detail ? detail->spacing : -1.0));
+    o.reapply = argBool(a, "reapply", true);
+    if (!symmetryArg(a, doc.mesh, o.symmetry, err)) return {false, err};
+
+    const BrushRecipe* recipe = nullptr;
+    BrushType type = BrushType::Standard;
+    CurveBrushResult r;
+    bool ok = false;
+    if (detail) {
+        BrushAlpha alpha; // (its alpha for this stroke only)
+        if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+        std::swap(doc.brushAlpha, alpha);
+        ok = curveBrushStroke(doc, nullptr, detail->type, o, r, err);
+        std::swap(doc.brushAlpha, alpha);
+    } else {
+        auto lower = [](std::string s) {
+            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            return s;
+        };
+        if (name.empty()) {
+            if (doc.activeBrush >= 0 && doc.activeBrush < int(doc.brushes.size())) recipe = &doc.brushes[size_t(doc.activeBrush)];
+        } else {
+            for (const auto& b : doc.brushes)
+                if (!recipe && lower(b.name) == lower(name)) recipe = &b;
+            if (!recipe && !brushFromName(name, type)) return {false, "No such brush: " + name};
+        }
+        ok = curveBrushStroke(doc, recipe, type, o, r, err);
+    }
+    if (!ok) return {false, err};
+    if (r.linked) { // how it was made, to make it again (curve_reapply): the brush by name, the curve by the caller
+        Args& kept = memories().back().args;
+        kept = a;
+        kept.erase("curve");
+        kept["reapply"] = true;
+        if (name.empty()) kept["brush"] = recipe ? recipe->name : std::string(brushName(type));
+    }
+    std::string msg = std::string(r.replaced ? "Re-applied" : "Stroked") + " along the curve: " + std::to_string(r.dabs) + " dabs";
+    if (!r.note.empty()) msg += ". " + r.note;
+    return {true, msg};
+}
+
+} // namespace
+
+bool curveBrushReapply(Document& doc, int curve, bool join, std::string& message) {
+    if (curve < 0 || curve >= doc.partCount()) return message = "Brush along curve: no such Part", false;
+    std::string why;
+    const CurveStrokeMemory* m = findMemory(doc, doc.parts[size_t(curve)].id, -1, why);
+    if (!m) {
+        message = why.empty() ? "Brush along curve: no stroke from this curve to re-apply"
+                              : "Brush along curve: the last stroke from this curve stays (" + why + ")";
+        return false;
+    }
+    const int target = targetPart(doc, *m);
+    Args a = m->args; // (a copy: the new stroke's memory may push this one out)
+    a["curve"] = double(curve);
+    const int back = doc.activePart;
+    UndoBatchScope batch; // (the new stroke's step carries its id)
+    doc.selectPart(target);
+    const CommandResult r = curveStrokeCommand(doc, a);
+    const UndoRecord* stroke = doc.undo.lastUndo();
+    const uint64_t strokeSeq = r.ok && stroke ? stroke->seq : 0;
+    doc.selectPart(back);
+    message = r.message;
+    if (!r.ok) return false;
+    // One step with the curve's last change: whichever batch id one of them has, both get.
+    UndoRecord* moved = doc.partUndo(curve).lastUndo();
+    UndoRecord* made = doc.partUndo(target).lastUndo();
+    if (join && moved && made && made->seq == strokeSeq && moved->seq < strokeSeq) {
+        if (moved->batch) made->batch = moved->batch;
+        else moved->batch = made->batch;
+    }
+    return true;
+}
+
 void registerCurveBrushCommands(CommandRegistry& reg) {
     using T = ParamSpec::Type;
     reg.add({"curve_stroke",
@@ -300,57 +413,20 @@ void registerCurveBrushCommands(CommandRegistry& reg) {
               {"spacing", T::Number, "Dab spacing in dab radii (default: the brush's own).", false},
               {"symmetry", T::String, "Mirror axes, e.g. \"x\" (default none; a curve with a mirror copy adds x).", false},
               {"reapply", T::Bool, "Put back the last stroke from this curve first, when the surface is still as it left it (default true).", false}},
+             curveStrokeCommand});
+    reg.add({"curve_reapply",
+             "Make the last curve_stroke from a Curve (or Tube) Part again along it, with the same brush and settings, on "
+             "the Part it was made on (active or not): the old stroke is put back first, so after moving the curve's "
+             "points (tube_set_point) the stroke follows the new line. Refused when that surface was changed since.",
+             {{"curve", T::String, "The Curve or Tube Part (name or index from part_list).", true},
+              {"join", T::Bool, "One undo step with the curve's last change, e.g. its point moved (default false).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string which = argString(a, "curve");
-                 int curve = which.empty() ? int(argNumber(a, "curve", -1.0)) : doc.findPart(which);
-                 if (curve < 0 && !which.empty()) {
-                     char* end = nullptr;
-                     const long v = std::strtol(which.c_str(), &end, 10);
-                     if (end != which.c_str() && *end == 0) curve = int(v);
-                 }
+                 const int curve = which.empty() ? int(argNumber(a, "curve", -1.0)) : doc.findPart(which);
                  if (curve < 0 || curve >= doc.partCount()) return {false, "No such Part: " + which};
-                 CurveBrushOptions o;
-                 o.curve = curve;
-                 std::string err;
-                 const std::string name = argString(a, "brush");
-                 const DetailPreset* detail = findDetailPreset(name);
-                 o.width = float(argNumber(a, "width", 1.0));
-                 o.radius = float(argNumber(a, "radius", 0.0));
-                 o.strength = float(argNumber(a, "strength", detail ? detail->strength : 0.5));
-                 o.invert = argBool(a, "invert", false) != (detail && detail->invert);
-                 o.followThickness = argBool(a, "follow_thickness", false);
-                 o.spacing = float(argNumber(a, "spacing", detail ? detail->spacing : -1.0));
-                 o.reapply = argBool(a, "reapply", true);
-                 if (!symmetryArg(a, doc.mesh, o.symmetry, err)) return {false, err};
-
-                 const BrushRecipe* recipe = nullptr;
-                 BrushType type = BrushType::Standard;
-                 CurveBrushResult r;
-                 bool ok = false;
-                 if (detail) {
-                     BrushAlpha alpha; // (its alpha for this stroke only)
-                     if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
-                     std::swap(doc.brushAlpha, alpha);
-                     ok = curveBrushStroke(doc, nullptr, detail->type, o, r, err);
-                     std::swap(doc.brushAlpha, alpha);
-                 } else {
-                     auto lower = [](std::string s) {
-                         std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-                         return s;
-                     };
-                     if (name.empty()) {
-                         if (doc.activeBrush >= 0 && doc.activeBrush < int(doc.brushes.size())) recipe = &doc.brushes[size_t(doc.activeBrush)];
-                     } else {
-                         for (const auto& b : doc.brushes)
-                             if (!recipe && lower(b.name) == lower(name)) recipe = &b;
-                         if (!recipe && !brushFromName(name, type)) return {false, "No such brush: " + name};
-                     }
-                     ok = curveBrushStroke(doc, recipe, type, o, r, err);
-                 }
-                 if (!ok) return {false, err};
-                 std::string msg = std::string(r.replaced ? "Re-applied" : "Stroked") + " along the curve: " + std::to_string(r.dabs) + " dabs";
-                 if (!r.note.empty()) msg += ". " + r.note;
-                 return {true, msg};
+                 std::string message;
+                 const bool ok = curveBrushReapply(doc, curve, argBool(a, "join", false), message);
+                 return {ok, message};
              }});
 }
 

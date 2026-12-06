@@ -114,6 +114,7 @@ bool App::drawPinnedControl(const std::string& entry, const MyPanelEntry& e, int
                             ImRect& rect, bool& remove) {
     const std::string scope = e.scope(), key = e.key();
     if (!paletteOfSection(scope)) return false;
+    const ui::HostedMenus hosted; // (its right-click menu offers Reset to default, ValueReset.h)
     const float s = uiScale_;
     const bool panel = host == ui::HostMyPanel;
     const float width = std::max(layoutWidth, 1.0f);

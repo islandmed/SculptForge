@@ -22,7 +22,7 @@ need a maintainer's review.
 | `t0.yml` | a branch pushed for a quick check | Builds the branch once, then runs only the tests the change can break (`tools/test/impacted.py`), plus the trademark check, split over runners by measured duration (jobs `build`, `test` x N, `iwyu`, `verdict`) |
 | `ci.yml` | push, pull request | The full matrix above |
 | `nightly.yml` | daily, main only | The tests labelled `nightly`: stress and benchmark checks left out of CI; the UI checks labelled nightly that don't measure the GPU; every file reader fuzzed under ASan + UBSan (`tests/fuzz/fuzz_parsers.cpp`). Each job is capped at 45 minutes |
-| `android.yml` | push, daily | The Android APK build (see [android](../android/README.md)) |
+| `android.yml` | push, daily | The Android APK build and the store builds (F-Droid APK, Play bundle; `reproducible_check` dispatch compares two builds) (see [android](../android/README.md)) |
 | `flatpak.yml`, `arch.yml`, `repos.yml` | packaging changes | Build and install the Flatpak, the Arch package, and the signed apt and dnf repositories from scratch |
 | `signing-selftest.yml` | by hand | The Windows code-signing checks, against a throwaway certificate |
 

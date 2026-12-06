@@ -1,0 +1,21 @@
+# The same tablet held upright (1600x2560 px, CMake --size 1600x2560): the short side is the same, so the same 200 %: 800
+# logical px wide, a narrow shell (one tray at a time) that still has every panel inside the window.
+run new_sphere subdivisions=3
+touch_display 1600 2560 160
+ui_scale auto
+expect_value ui_scale == 200
+# (The shelves scroll: the brush row's tail and the options row's last buttons are past the edge by design, so the items
+# past the edge are counted now and must not grow when a panel opens.)
+remember offscreen_items edge0
+# (And at 800 logical px the top shelf's brush Size slider is a little narrower than its "Size 60 px  184 mm" label, as on any
+# 800 px desktop window: counted now, and nothing else may join it.)
+remember clipped_labels clip0
+expect_value clipped_labels <= $clip0
+expect_value title_overlaps == 0
+shot tablet_portrait
+click "Edit##menu.edit"
+click "Interface size...##edit.ui_size"
+expect "##ui_scale"
+expect_value clipped_labels <= $clip0
+expect_value offscreen_items <= $edge0
+shot interface_size_open_portrait

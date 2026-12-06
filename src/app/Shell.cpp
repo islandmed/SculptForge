@@ -850,6 +850,9 @@ void App::registerShellActions() {
                  this, window_, filters, 2, nullptr, false);
          },
          nullptr, nullptr});
+    add({"file.export", "Export", ICON_LC_UPLOAD,
+         "Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).", "Tool", "", "",
+         [this] { exportFormatsRequested_ = true; }, nullptr, nullptr});
     add({"file.watch_usd", "Watch USD file...", nullptr,
          "Open a USD file as Parts and reload them each time the file is saved again (a scene another program keeps saving, a script's "
          "output). A Part you changed here asks first. Local files only.",
@@ -1411,6 +1414,32 @@ void App::autoCollapseTray(bool right, const std::string& keep) {
     for (const std::string& other : right ? layout_.rightTray : layout_.leftTray)
         if (other != keep && std::find(collapsedPalettes_.begin(), collapsedPalettes_.end(), other) == collapsedPalettes_.end())
             collapsedPalettes_.push_back(other);
+}
+
+void App::leaveTray(const std::string& id) {
+    int side = -1; // 0 left tray, 1 right
+    size_t at = 0;
+    for (int k = 0; k < 2; ++k) {
+        const std::vector<std::string>& tray = k ? layout_.rightTray : layout_.leftTray;
+        if (const auto it = std::find(tray.begin(), tray.end(), id); it != tray.end()) side = k, at = size_t(it - tray.begin());
+    }
+    const bool collapsed = std::count(collapsedPalettes_.begin(), collapsedPalettes_.end(), id) > 0;
+    removePaletteFromTrays(id);
+    noteLayoutChanged();
+    const PaletteDef* def = findPalette(id);
+    if (side < 0 || !def) return;
+    char text[192];
+    std::snprintf(text, sizeof text, tr("%s left the tray"), tr(paletteTitle(*def)));
+    showUndoNote(text, [this, id, side, at, collapsed] {
+        removePaletteFromTrays(id);
+        std::vector<std::string>& tray = side ? layout_.rightTray : layout_.leftTray;
+        tray.insert(tray.begin() + std::ptrdiff_t(std::min(at, tray.size())), id);
+        if (collapsed) collapsedPalettes_.push_back(id);
+        setTrayOpen(side == 1, true);
+        flashPalette_ = id;
+        flashStart_ = ImGui::GetTime();
+        noteLayoutChanged();
+    });
 }
 
 void App::movePaletteToTray(const std::string& id, bool right) {
@@ -2814,8 +2843,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     }
     if (iconClicked) {
         if (inTray) {
-            removePaletteFromTrays(id);
-            noteLayoutChanged();
+            leaveTray(id);
             return false;
         }
         movePaletteToTray(id, (SDL_GetModState() & SDL_KMOD_SHIFT) == 0);
@@ -3393,6 +3421,7 @@ bool App::shelfItemShown(int shelf, const std::string& item) const {
 }
 
 void App::drawShelfItem(int shelf, int index, const std::string& item, bool vertical) {
+    const ui::HostedMenus hosted; // (a slider here is reset from the item's own right-click menu below)
     const float s = uiScale_;
     const float winW = ImGui::GetWindowWidth();
     const float padX = ImGui::GetStyle().WindowPadding.x;
@@ -3713,7 +3742,9 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else {
         ImGui::Dummy(ImVec2(0, 0)); // an id this version doesn't know: keep its place in the list
     }
+    const ImGuiID itemId = ImGui::GetItemID();
     if (item != "sep" && ImGui::BeginPopupContextItem("##shelfitem")) {
+        ui::ResetMenuItem(itemId); // (a slider: Reset to default, ValueReset.h)
         if (ImGui::MenuItem(tr("Remove from shelf"))) {
             auto& list = shelf == kShelfTop    ? layout_.topShelf
                          : shelf == kShelfLeft  ? layout_.leftShelf

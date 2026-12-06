@@ -682,6 +682,12 @@ void App::drawPartsContents() {
             }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr("Insert on the model"))) { // #34: drag on the surface to place it
+            // The piece arrives masked, to sculpt around it without touching it (a member request).
+            ImGui::MenuItem(tr("Mask the inserted piece##insertmask"), nullptr, &uiPrefs_.insertMasked);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("The inserted piece is masked, so brushes leave it alone while you sculpt around it. "
+                                           "Clear the mask (Tool > Masking) to sculpt it too."));
+            ImGui::Separator();
             for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
                 std::string label = t;
                 label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
