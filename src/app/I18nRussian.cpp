@@ -8367,6 +8367,11 @@ constexpr Entry kRussian[] = {
      "Золото"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "Как страница показывает модель изначально; ваш клиент может переключить. Раскраска вершин видна в каждом стиле."},
+    // --- Surface distance (Move / Elastic Grab falloff along the surface) ---
+    {"Surface distance",
+     "Расстояние по поверхности"},
+    {"Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.",
+     "«Перемещение» и «Эластичный захват» измеряют спад вдоль поверхности от захваченной точки, а не через пространство: губа под курсором не тянет за собой другую губу, попавшую в круг кисти, а щека под носом следует за ней, пока нижняя губа остаётся на месте. Охват фиксируется при нажатии, поэтому длинное перетаскивание остаётся в захваченной области. Выключено (по умолчанию): спад измеряется в пространстве. Сохраняется вместе с настройками, проектом и файлами кистей."},
 };
 
 } // namespace

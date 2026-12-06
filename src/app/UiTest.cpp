@@ -1229,6 +1229,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mask_pen_front_faces") return app_.uiPrefs_.maskPenFrontFaces ? 1.0 : 0.0;
     if (name == "connected_only") return app_.uiPrefs_.connectedOnly ? 1.0 : 0.0;
     if (name == "view_falloff") return app_.uiPrefs_.viewFalloff ? 1.0 : 0.0;
+    if (name == "surface_distance") return app_.uiPrefs_.surfaceDistance ? 1.0 : 0.0;
     if (name == "contact_facing") return app_.uiPrefs_.contactFacing ? 1.0 : 0.0;
     if (name == "mask_shape_visible_only") return app_.uiPrefs_.maskShapeVisibleOnly ? 1.0 : 0.0;
     if (name == "mask_shape_tag") return app_.maskShapeTag_;

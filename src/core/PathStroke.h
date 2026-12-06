@@ -29,6 +29,7 @@ struct PathStroke {
     float alphaAngle = 0.0f; // the alpha turned by this much (radians, counter-clockwise on screen; Alpha > Angle)
     uint32_t seed = 1;     // recipe jitter is deterministic per seed
     Symmetry symmetry{false, false, false};
+    bool surfaceDistance = false; // Brush > Surface distance (DabParams::surfaceDistance)
     bool visibleOnly = false; // Brush > Visible surface only (DabParams::visibleOnly)
     bool contactFacing = false; // Brush > Contact facing (DabParams::contactFacing), with its Facing angle in degrees
     float facingAngle = 180.0f;

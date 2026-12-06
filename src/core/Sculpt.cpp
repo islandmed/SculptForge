@@ -195,6 +195,57 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
     }
 }
 
+void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& sc,
+                       std::vector<float>& dist) {
+    dist.clear();
+    if (verts.empty()) return;
+    const size_t n = mesh.vertexCount();
+    if (sc.stamp.size() < n) sc.stamp.resize(n, 0);
+    if (sc.dist.size() < n) sc.dist.resize(n, 0.0f);
+    if (sc.epoch >= 0xfffffff0u) {
+        std::fill(sc.stamp.begin(), sc.stamp.end(), 0u);
+        sc.epoch = 0;
+    }
+    const uint32_t inside = ++sc.epoch, settled = ++sc.epoch;
+    uint32_t start = verts[0];
+    float best = std::numeric_limits<float>::max();
+    for (uint32_t v : verts) {
+        sc.stamp[v] = inside;
+        sc.dist[v] = std::numeric_limits<float>::max();
+        const float d = glm::distance(mesh.positions[v], seed);
+        if (d < best) best = d, start = v;
+    }
+    using Item = std::pair<float, uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+    const float cap = limit * kSurfaceEdgeBias; // (the path may run longer than the distance it stands for)
+    sc.dist[start] = best;
+    open.push({best, start});
+    while (!open.empty()) {
+        const auto [d, u] = open.top();
+        open.pop();
+        if (d > sc.dist[u]) continue;
+        sc.stamp[u] = settled;
+        for (uint32_t w : mesh.neighbors(u)) {
+            if (sc.stamp[w] != inside) continue;
+            const float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]);
+            if (nd > cap || nd >= sc.dist[w]) continue;
+            sc.dist[w] = nd;
+            open.push({nd, w});
+        }
+    }
+    size_t kept = 0;
+    dist.reserve(verts.size());
+    for (uint32_t v : verts) {
+        if (sc.stamp[v] != settled) continue;
+        const float d = std::max(sc.dist[v] / kSurfaceEdgeBias, glm::distance(mesh.positions[v], seed));
+        if (d > limit) continue;
+        verts[kept++] = v;
+        dist.push_back(d);
+        sc.dist[v] = d; // (what the caller reads per vertex after other filters have thinned `verts`)
+    }
+    verts.resize(kept);
+}
+
 PieceStamps markClosedPieces(const Mesh& mesh, std::span<const uint32_t> all, ConnectedScratch& sc) {
     PieceStamps out;
     out.reached = sc.epoch;
@@ -3103,10 +3154,18 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     }
     for (const SymCopy& m : copies(sym)) {
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
-        brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
+        if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
+            brushRegion(mesh, bvh, c, view, p.radius, false, false, verts_, connected_);
+            keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_);
+        } else
+            brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
         if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
         // Front faces only: what faces away stays, and the surface towards it eases in (a hard cut tore it, on a thin part
         // such as an ear the facing alone still did): by its facing and by its distance from what faces away.
+        if (p.surfaceDistance) { // (each vertex's distance, once the other filters have thinned the list)
+            grabSurface_.resize(verts_.size());
+            for (size_t i = 0; i < verts_.size(); ++i) grabSurface_[i] = connected_.dist[verts_[i]];
+        }
         std::unordered_map<uint32_t, float> front;
         if (p.frontFacesOnly) {
             front = grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius);
@@ -3134,8 +3193,8 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
                 if (it != front.end()) k *= it->second;
             }
             if (k <= 0.0f) continue;
-            float w = brushFalloff(brushDistance(mesh.positions[v], c, view, p.viewFalloff), p.radius, p.focal) *
-                      std::clamp(p.strength * 2.0f, 0.0f, 1.0f) * k;
+            const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
+            float w = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f) * k;
             if (w <= 0.0f) continue;
             grabVerts_.push_back(v);
             grabWeights_.push_back(w);

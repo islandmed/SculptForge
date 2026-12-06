@@ -164,6 +164,7 @@ Json toJson(const UiPrefs& p) {
     j.set("connectedOnly", p.connectedOnly);
     j.set("maskPenFrontFaces", p.maskPenFrontFaces);
     j.set("viewFalloff", p.viewFalloff);
+    j.set("surfaceDistance", p.surfaceDistance);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
     j.set("insertMasked", p.insertMasked);
@@ -319,6 +320,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.connectedOnly = j["connectedOnly"].asBool(p.connectedOnly);
     p.maskPenFrontFaces = j["maskPenFrontFaces"].asBool(p.maskPenFrontFaces);
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
+    p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
     p.insertMasked = j["insertMasked"].asBool(p.insertMasked);

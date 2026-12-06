@@ -8493,6 +8493,11 @@ constexpr Entry kGerman[] = {
      "Gold"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "Wie die Seite das Modell zuerst anzeigt; Ihr Kunde kann wechseln. Vertex-Bemalung ist in jeder Darstellung sichtbar."},
+    // --- Surface distance (Move / Elastic Grab falloff along the surface) ---
+    {"Surface distance",
+     "Oberflächenabstand"},
+    {"Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.",
+     "Verschieben und Elastisch greifen messen den Abfall entlang der Oberfläche vom gegriffenen Punkt aus, nicht durch den Raum: Eine Lippe unter dem Cursor zieht die andere Lippe, die im Pinselkreis liegt, nicht mit, und die Wange unter der Nase folgt, während die Lippe darunter bleibt. Die Reichweite steht beim Drücken fest, ein langer Zug bleibt also bei dem Bereich, den er gegriffen hat. Aus (Standard): Der Abfall wird im Raum gemessen. Wird mit den Einstellungen, dem Projekt und den Pinseldateien gespeichert."},
 };
 
 } // namespace
