@@ -5,6 +5,20 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.8
+
+```features
+date: 2026-12-06
+tagline: SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community.
+highlight: SculptForge on Google Play for members (7-day free trial)
+highlight: Cut a Part with a tube drawn on its surface
+highlight: glTF and GLB models open with their colour
+highlight: Booleans keep their quads again
+title: Hard-surface panels
+line: Tool > Parts > Extract > Make panel turns a face group, the masked area or the strip along the mask's edge into a panel Part.
+action: guide:parts.md#panel-strips
+```
+
 ## Version 0.15.7
 
 ```features
@@ -17,8 +31,10 @@ highlight: Bridge two curves into a live strip
 highlight: Chains and stitches that follow the curve
 highlight: Right-click any slider: Reset to default
 highlight: Sculpt under your cuts
-highlight: Right-click any slider: Reset to default (requested by a member)
 highlight: A better fit on big Android tablets
+title: Posable mannequins
+line: Library > Tool > Mannequins (or F3) inserts a ready-made body, hand, head, animal or bird; Pose mode turns a joint, X symmetry mirrors it, and Make Mesh turns it into a sculpt.
+action: guide:mannequins.md#add-a-mannequin
 title: Brush along a curve
 line: Tool > Tube > Brush along curve sculpts with any brush along a curve you draw on the model, and follows the curve as you edit it.
 action: guide:tube.md#brush-along-curve-sculpt-along-a-line

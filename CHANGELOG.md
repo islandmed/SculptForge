@@ -12,8 +12,8 @@ All notable changes to SculptForge are listed here. The format follows
 - **Android store builds**: `scripts/android-build.sh --store` (F-Droid) and `--play` (an Android App Bundle for
   Google Play) build the app with no update check, no payment links and no permissions at all, from sources on disk
   without downloading anything (`--deps`). F-Droid metadata and the store listing text are in `packaging/fdroid` and
-  `fastlane/`; the audit, the signing design and the Play answers are in `docs/design/android-stores.md`. The
-  sideloaded APK is unchanged, apart from no longer carrying the build machine's source folder path.
+  `fastlane/`; the audit, the signing design and the Play answers are in `docs/design/android-stores.md`. Android
+  builds are no longer published here; SculptForge for Android is coming to Google Play for members.
 - **Learn SculptForge** lesson series in the guide (lessons 1 and 2, with UI tests that drive each lesson) and the
   guide page **Coming from another sculpting app** (setup, familiar gestures, where tasks live, what differs).
 - **Live mode reconnect**: when the link to an AI tool drops while both sides keep running, the same AI tool
@@ -99,7 +99,7 @@ All notable changes to SculptForge are listed here. The format follows
   variants can no longer share a capture folder unnoticed.
 
 ### Fixed
-- | **Interface too large on Android tablets** (reported by sabrjenpho_xyz on Discord): Automatic multiplied the
+- **Interface too large on Android tablets** (reported by sabrjenpho_xyz on Discord): Automatic multiplied the
   screen's scale by 1.5 on every Android device, so a 12.1-inch 2560 x 1600 tablet in landscape got a 1067 x 667
   window that overflowed, and there was no obvious way to make it smaller. On a big tablet (short side 720 dp or more)
   Automatic now keeps the short side near 800 logical pixels (never below 1.2 times the screen's scale), so landscape
