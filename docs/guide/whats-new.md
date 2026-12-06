@@ -5,6 +5,32 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.8
+
+```features
+date: 2026-12-06
+tagline: SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community.
+highlight: SculptForge on Google Play for members (7-day free trial)
+highlight: Cut a Part with a tube drawn on its surface
+highlight: glTF and GLB models open with their colour
+highlight: Booleans keep their quads again
+highlight: Hard-surface panels from a face group or a mask
+title: Hard-surface panels
+line: Tool > Parts > Extract > Make panel turns a face group, the masked area or the strip along the mask's edge into a panel Part.
+action: guide:parts.md#panel-strips
+```
+
+- **Cut with tube**: draw a tube along a surface, click Cut with tube, and the Part is shown carved by it. Drag the
+  tube's points, thicken it or change its shape and the groove or channel follows; Make Boolean Mesh keeps the result.
+  *Requested by a member*
+- **Panel strips**: **Make panel** under **Tool > Parts > Extract** turns a face group, the masked area or the strip
+  along the mask's edge into a thick inset panel: cut along its border with a **Gap**, pushed out or in by **Depth**,
+  the visible edge bevelled (**Bevel**, **Segments**), its outline evened out (**Edge Smooth**). The Part shows the
+  panel live while you drag a slider, even on a million-triangle sculpt; **As new Part** makes it a closed solid of
+  its own. One undo step.
+- **glTF and GLB** models now open with their colour: the base colour image and colour factor of the material are
+  read, so a textured model no longer loads grey.
+
 ## Version 0.15.7
 
 ```features
@@ -17,8 +43,10 @@ highlight: Bridge two curves into a live strip
 highlight: Chains and stitches that follow the curve
 highlight: Right-click any slider: Reset to default
 highlight: Sculpt under your cuts
-highlight: Right-click any slider: Reset to default (requested by a member)
 highlight: A better fit on big Android tablets
+title: Posable mannequins
+line: Library > Tool > Mannequins (or F3) inserts a ready-made body, hand, head, animal or bird; Pose mode turns a joint, X symmetry mirrors it, and Make Mesh turns it into a sculpt.
+action: guide:mannequins.md#add-a-mannequin
 title: Brush along a curve
 line: Tool > Tube > Brush along curve sculpts with any brush along a curve you draw on the model, and follows the curve as you edit it.
 action: guide:tube.md#brush-along-curve-sculpt-along-a-line

@@ -6,14 +6,68 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.8] - 2026-12-06
+
+### Added
+- **Android**: Google Play releases are built from the release tag, signed with the upload key and put on Play by an
+  approved workflow, so no one signs or uploads by hand.
+- **Android**: the store listing now has its feature graphic and the changelog for version code 15006
+  (`fastlane/metadata/android/en-US/`).
+- **Tube**: Cut with tube (also `tube_cut`) makes a Tube Part a Boolean Subtract cutter of the Part it lies on, so the
+  cut follows every edit of the tube; the tube stays editable (Result > Subtract still cuts once, as before).
+- **Panel strips** (Tool > Parts > Extract, under Solidify; `panel_strips` for scripts, Python and MCP): a region of
+  the surface, a face group, the masked area or the strip of faces the mask's edge runs through, is cut along its
+  border with a gap (a groove of quads), the panel inside it is pushed out of the surface or sunk into it by a depth
+  with walls round it, and its visible edge is bevelled (the top of the wall out, the foot of it when sunk in) with a
+  chosen number of segments; **Edge Smooth** turns the staircase edge a mask leaves on a triangle mesh into a smooth
+  outline. The edge flow follows the border, the result is watertight when the Part is, and face groups, UVs, vertex
+  paint and the mask stay on their faces. In place (one undo step) or as a closed solid, a new Part (**As new Part**;
+  the Part is left as it is). The view shows the panel live while a slider is held: only the region's own faces are
+  rebuilt (on a worker), so the drag costs what the panel costs, not what the Part does. A gap or a bevel too big for
+  the region or the wall is held back and the status line says so. Sizes are fractions of the Part's largest side.
+- **SculptForge on Google Play is for members**: the Play build (`scripts/android-build.sh --play`) sells the Member
+  subscription inside the app through Google Play Billing, with a 7-day free trial. A first screen explains the trial,
+  the price after it and how to cancel in Google Play; it sells the monthly and yearly plans at Play's prices,
+  restores purchases, and keeps your own files at hand (Open, Save As, Export). Sculpting starts the moment the trial
+  or subscription is on, and a membership that ends closes the app again only at the next start or return to the
+  front, never mid-session, with "Your membership has ended" and the plans to subscribe again. Each purchase is
+  checked on the device before it counts; a membership is remembered for two weeks when Play can't be reached. Help >
+  Membership, the top bar's heart and Preferences > Membership show it. The Play build still has no internet
+  permission and never shows or names the website's membership. F-Droid and the desktop builds have no billing code;
+  nothing changes there.
+
+### Changed
+- **Android**: the Google Play listing text now says free to download with a 7-day trial, then Member, and keeps open
+  source as a plain fact.
+
+### Fixed
+- **Boolean keeps quads**: the result of a Boolean (Make Boolean Mesh, Boolean of two Parts, with or without a Blend)
+  kept its quads only by luck of the triangle order, so a model sent to Blender or saved as OBJ, FBX or USD came out
+  with scattered triangles among the quads. Every quad of a Part that the cut doesn't touch is now one quad in the
+  result (Fixes #256, reported by @infinder).
+- **glTF / GLB import**: the material's base colour was ignored. A PNG or JPEG `baseColorTexture` (embedded in the
+  file, a `data:` image, or a file beside the `.gltf`) is now the Part's colour texture on its UVs, `baseColorFactor`
+  multiplies it (or becomes the vertex colour when there is no image), and a model saved from SculptForge as GLB comes
+  back with its texture. Images are read only from the model's folder, never the network; a damaged, unsupported or
+  oversized image (8192 pixels on a side, 64 million pixels in all) is skipped and the model still opens.
+- **AI scene replace note fits the status line**: after an AI tool replaced your scene, the status line "Previous
+  scene kept: File > Recover AI-replaced scene" was cut off ("Previous scene ke..."); it now reads "Previous scene
+  kept (File menu)" in every language, and a short status message (up to about 40 characters) gets the room it needs
+  by dropping the least important status chip first. The File menu item keeps its name.
+- | **Auto UV keeps quads whole**: an island border could run along the diagonal of a quad, so after Auto UV some
+  quads (about 1 in 200 on a sphere) were written as two triangles by OBJ, FBX and the Blender link, and showed as
+  faint diagonal streaks in the wireframe. Both halves of every quad now stay in one island, so every quad keeps one
+  UV per corner and exports as a quad; the island count and the packing are the same as before (Refs #256, reported by
+  @infinder).
+
 ## [0.15.7] - 2026-12-05
 
 ### Added
 - **Android store builds**: `scripts/android-build.sh --store` (F-Droid) and `--play` (an Android App Bundle for
   Google Play) build the app with no update check, no payment links and no permissions at all, from sources on disk
   without downloading anything (`--deps`). F-Droid metadata and the store listing text are in `packaging/fdroid` and
-  `fastlane/`; the audit, the signing design and the Play answers are in `docs/design/android-stores.md`. The
-  sideloaded APK is unchanged, apart from no longer carrying the build machine's source folder path.
+  `fastlane/`; the audit, the signing design and the Play answers are in `docs/design/android-stores.md`. Android
+  builds are no longer published here; SculptForge for Android is coming to Google Play for members.
 - **Learn SculptForge** lesson series in the guide (lessons 1 and 2, with UI tests that drive each lesson) and the
   guide page **Coming from another sculpting app** (setup, familiar gestures, where tasks live, what differs).
 - **Live mode reconnect**: when the link to an AI tool drops while both sides keep running, the same AI tool
@@ -99,7 +153,7 @@ All notable changes to SculptForge are listed here. The format follows
   variants can no longer share a capture folder unnoticed.
 
 ### Fixed
-- | **Interface too large on Android tablets** (reported by sabrjenpho_xyz on Discord): Automatic multiplied the
+- **Interface too large on Android tablets** (reported by sabrjenpho_xyz on Discord): Automatic multiplied the
   screen's scale by 1.5 on every Android device, so a 12.1-inch 2560 x 1600 tablet in landscape got a 1067 x 667
   window that overflowed, and there was no obvious way to make it smaller. On a big tablet (short side 720 dp or more)
   Automatic now keeps the short side near 800 logical pixels (never below 1.2 times the screen's scale), so landscape

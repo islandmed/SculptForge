@@ -1,7 +1,7 @@
 {
  "format": "sculptforge-brush-requests",
  "version": 1,
- "updated": "2026-12-05T00:07:09Z",
+ "updated": "2026-12-06T09:37:12Z",
  "source": "https://discord.com/channels/1566592020024266812/1568787293731561483",
  "brushes": [
   {
@@ -165,6 +165,15 @@
    "renamed": false,
    "created": "2026-11-25",
    "url": "https://discord.com/channels/1566592020024266812/1575173789283651707"
+  },
+  {
+   "rank": 19,
+   "title": "Assets and new brush",
+   "votes": 0,
+   "shipped": false,
+   "renamed": false,
+   "created": "2026-12-06",
+   "url": "https://discord.com/channels/1566592020024266812/1579025014123139113"
   }
  ]
 }
