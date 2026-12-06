@@ -44,6 +44,7 @@ def plain(md):
         s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
         s = re.sub(r"`([^`]*)`", r"\1", s)
         s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
+        s = s.replace(" > ", " - ").replace(">", " ").replace("<", " ")  # (Play refuses angle brackets in release notes)
         s = re.sub(r"\s*(Thanks|Reported by) @?\S+\.?$", "", s).strip()
         out.append(s)
     return out

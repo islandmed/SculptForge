@@ -227,6 +227,7 @@ jobs:
           path: |
             build-android/store/*.apk
             build-android/store/*.aab
+            build-android/store/*-native-debug-symbols.zip
           retention-days: 14
 
   # F-Droid can only copy our signature onto its own build when both are byte for byte the same. This builds the store APK from two
