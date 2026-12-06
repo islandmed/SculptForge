@@ -753,3 +753,23 @@ TEST(part_export_active_part_only) {
         std::filesystem::remove(p);
     std::filesystem::remove_all(tempPath("sf_part_active_unreal"));
 }
+
+// A face count too large for the face list is refused safely (counts are checked by subtraction, never by a sum that
+// can wrap); the faces that do fit never point outside the points.
+TEST(usd_face_count_bounds) {
+    const std::string path = sf::test::tempPath("sf_usd_face_counts.usda");
+    for (const char* count : {"18446744073709551615", "1e300", "inf", "-5", "nan", "4"}) {
+        std::ofstream(path, std::ios::binary) << "#usda 1.0\ndef Mesh \"M\"\n{\n    int[] faceVertexCounts = [4, " << count
+                                               << ", 4]\n    int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6]\n"
+                                                  "    point3f[] points = [(0, -0.1, 0), (1, -0.1, 0), (2, -0.1, 0), (3, -0.1, 0), "
+                                                  "(0, 0.1, 0), (1, 0.1, 0), (2, 0.1, 0), (3, 0.1, 0)]\n}\n";
+        std::vector<MeshObject> objects;
+        SplatCloud splats;
+        std::string err;
+        const bool ok = loadUsd(path, objects, splats, err);
+        if (std::string(count) == "4") CHECK(ok && objects.size() == 1 && objects[0].mesh.triangleCount() == 6);
+        for (const MeshObject& o : objects)
+            for (const glm::uvec3& t : o.mesh.triangles)
+                CHECK(t.x < o.mesh.vertexCount() && t.y < o.mesh.vertexCount() && t.z < o.mesh.vertexCount());
+    }
+}
