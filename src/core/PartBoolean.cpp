@@ -409,11 +409,13 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
                 why.find("leave") == std::string::npos) {
                 // Each resolution makes its own surface, and one that is clean for the exact Boolean is taken (the first that is).
                 bool done = false;
-                // (At most five resolutions, and none started after a second and a half: a tube that never comes out clean costs that, then the
-                // usual path runs. Only the step's own operands are copied: the base is not.)
+                // (A resolution whose surface isn't closed costs a voxel run of the tube alone; only a closed one is tried on the base, at most
+                // three of those, and none is started after a second and a half: a tube that never comes out clean costs that, then the usual
+                // path runs. Only the step's own operands are copied: the base is not.)
                 const auto started = std::chrono::steady_clock::now();
-                for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f}) {
-                    if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(1500)) break;
+                int exactTries = 0;
+                for (const float scale : {1.0f, 1.17f, 0.87f, 1.4f, 0.75f, 1.07f, 0.94f, 1.27f, 0.81f, 1.55f, 0.68f, 0.6f, 1.8f}) {
+                    if (std::chrono::steady_clock::now() - started > std::chrono::milliseconds(1500) || exactTries >= 3) break;
                     std::vector<BooleanOperand> trial(operands.size());
                     for (size_t k : step.members) trial[k] = operands[k];
                     CutterStep trialStep = step;
@@ -441,6 +443,7 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
                     std::string trialWhy;
                     if (!stepCutter(trial, trialStep, options, solidCutter, noCuts, trialWhy)) continue;
                     BooleanInfo tryInfo;
+                    ++exactTries;
                     if (!booleanMeshes(current, solidCutter, opFor(step.mode), result, trialWhy, exactOnly, &tryInfo)) {
                         if (tryInfo.cancelled) break;
                         continue;
