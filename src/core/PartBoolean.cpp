@@ -31,6 +31,7 @@ BooleanOperand operandOf(const Document& doc, int i, PartBoolean mode, bool ligh
     o.mesh.positions = placed.positions;
     o.mesh.triangles = placed.triangles;
     if (!light) {
+        o.mesh.quadPartners = placed.quadPartners; // (the quads the Part keeps stay quads in the result)
         o.mesh.facegroups = placed.facegroups;
         o.mesh.colors = placed.colors;
         o.mesh.uvs = placed.uvs;
@@ -225,6 +226,7 @@ bool stepCutter(std::vector<BooleanOperand>& operands, const CutterStep& step, c
         if (step.mixed) cuts.insert(cuts.end(), m.triangleCount(), modes[c] == PartBoolean::Subtract ? 1 : 0);
         const uint32_t first = uint32_t(out.positions.size());
         out.positions.insert(out.positions.end(), m.positions.begin(), m.positions.end());
+        appendQuads(out, out.triangles.size(), m);
         for (const glm::uvec3& t : m.triangles) out.triangles.push_back(t + glm::uvec3(first));
         for (size_t t = 0; t < m.triangleCount(); ++t) out.facegroups.push_back(m.facegroupAt(uint32_t(t)));
         if (colors) {
@@ -236,6 +238,7 @@ bool stepCutter(std::vector<BooleanOperand>& operands, const CutterStep& step, c
             else out.uvs.resize(out.triangles.size() * 3, glm::vec2(0.0f));
         }
     }
+    if (out.hasQuads()) out.quadPartners.resize(out.triangles.size(), Mesh::kNoQuad);
     return true;
 }
 

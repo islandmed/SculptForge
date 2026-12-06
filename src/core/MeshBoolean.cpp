@@ -37,6 +37,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <cmath>
 #include <memory>
@@ -1214,6 +1215,51 @@ bool booleanAddCut(const Mesh& a, const Mesh& b, const std::vector<uint8_t>& cut
 }
 
 namespace {
+using Corners = std::array<glm::vec3, 3>;
+
+Corners sortedCorners(const Mesh& m, size_t t) {
+    Corners c = {m.positions[m.triangles[t].x], m.positions[m.triangles[t].y], m.positions[m.triangles[t].z]};
+    std::sort(c.begin(), c.end(), [](const glm::vec3& p, const glm::vec3& q) {
+        return p.x != q.x ? p.x < q.x : p.y != q.y ? p.y < q.y : p.z < q.z;
+    });
+    return c;
+}
+
+uint64_t cornersHash(const Corners& c) {
+    uint64_t h = 1469598103934665603ull;
+    for (const glm::vec3& p : c)
+        for (int k = 0; k < 3; ++k) {
+            uint32_t bits;
+            std::memcpy(&bits, &p[k], 4);
+            h = (h ^ bits) * 1099511628211ull;
+        }
+    return h;
+}
+
+// After the blend rebuilt the triangles: the pairs (`before`: partners by the old triangle index) whose two triangles
+// are both still there with the corners they had (`corners`, by the old index, set for the paired ones) pair again.
+void carryQuads(Mesh& m, const std::vector<uint32_t>& before, const std::vector<Corners>& corners) {
+    std::unordered_map<uint64_t, uint32_t> byCorners; // (a pair of old triangles with the same corners never carries)
+    byCorners.reserve(before.size());
+    for (size_t t = 0; t < before.size(); ++t)
+        if (before[t] != Mesh::kNoQuad) byCorners.emplace(cornersHash(corners[t]), uint32_t(t));
+    std::vector<uint32_t> now(before.size(), Mesh::kNoQuad); // (old index -> the triangle now)
+    for (size_t t = 0; t < m.triangles.size(); ++t) {
+        const Corners c = sortedCorners(m, t);
+        const auto it = byCorners.find(cornersHash(c));
+        if (it != byCorners.end() && corners[it->second] == c) now[it->second] = uint32_t(t);
+    }
+    std::vector<uint32_t> partners(m.triangles.size(), Mesh::kNoQuad);
+    bool any = false;
+    for (size_t t = 0; t < before.size(); ++t) {
+        const uint32_t u = before[t];
+        if (u == Mesh::kNoQuad || now[t] == Mesh::kNoQuad || now[u] == Mesh::kNoQuad) continue;
+        partners[now[t]] = now[u];
+        any = true;
+    }
+    if (any) m.quadPartners = std::move(partners);
+}
+
 bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<uint8_t>* cutsB, Mesh& out,
                   std::string& error, const BooleanOptions& options, BooleanInfo* info) {
     if (a.triangleCount() == 0 || b.triangleCount() == 0) {
@@ -1463,6 +1509,47 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
         }
     }
     trace()("attributes");
+    // Quads: a triangle of an operand that came through whole (its own three corners) stays paired with its partner when
+    // that came through whole too; the pieces of a cut triangle are plain triangles. (The exporters read these pairs.)
+    if ((a.quadPartners.size() == s.nt[0] && !a.quadPartners.empty()) || (b.quadPartners.size() == s.nt[1] && !b.quadPartners.empty())) {
+        constexpr uint32_t kNone = ~0u;
+        std::vector<uint32_t> whole(size_t(s.nt[0]) + s.nt[1], kNone); // (per operand triangle: the output triangle that is it)
+        for (size_t t = 0; t < s.outTris.size(); ++t) {
+            const int side = s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1;
+            const uint32_t pt = uint32_t(side == 0 ? s.outParent[t] : s.outParent[t] - int64_t(s.nt[0]));
+            const glm::uvec3 st = s.M[side]->triangles[pt];
+            std::array<uint32_t, 3> own = {s.base(side) + st.x, s.base(side) + st.y, s.base(side) + st.z};
+            std::array<uint32_t, 3> got = s.outTris[t];
+            std::sort(own.begin(), own.end());
+            std::sort(got.begin(), got.end());
+            if (own == got) whole[size_t(s.outParent[t])] = uint32_t(t);
+        }
+        std::vector<uint32_t> partners(m.triangles.size(), Mesh::kNoQuad);
+        bool any = false;
+        for (size_t t = 0; t < s.outTris.size(); ++t) {
+            const int side = s.outParent[t] < int64_t(s.nt[0]) ? 0 : 1;
+            const Mesh& src = *s.M[side];
+            if (src.quadPartners.size() != s.nt[side] || whole[size_t(s.outParent[t])] != uint32_t(t)) continue;
+            const uint32_t pt = uint32_t(side == 0 ? s.outParent[t] : s.outParent[t] - int64_t(s.nt[0]));
+            const uint32_t u = src.quadPartnerAt(pt);
+            if (u == Mesh::kNoQuad) continue;
+            const uint32_t o = whole[size_t(side == 0 ? u : size_t(s.nt[0]) + u)];
+            if (o == kNone) continue;
+            partners[t] = o;
+            any = true;
+        }
+        if (any) m.quadPartners = std::move(partners);
+    }
+    // A blend rebuilds the triangles near the seam; the quads away from it keep their corners where they were.
+    std::vector<uint32_t> quadsBeforeBlend;
+    std::vector<std::array<glm::vec3, 3>> cornersBeforeBlend;
+    if (options.blend > 0.0 && m.hasQuads()) {
+        quadsBeforeBlend = std::move(m.quadPartners);
+        m.clearQuads();
+        cornersBeforeBlend.resize(m.triangles.size());
+        for (size_t t = 0; t < m.triangles.size(); ++t)
+            if (quadsBeforeBlend[t] != Mesh::kNoQuad) cornersBeforeBlend[t] = sortedCorners(m, t);
+    }
     if (options.blend > 0.0) {
         std::vector<std::array<glm::vec3, 2>> seam;
         seam.reserve(s.seam.size());
@@ -1491,6 +1578,7 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
         }
         if (info) info->blendMoved = bs.moved;
         trace()("blend");
+        if (!quadsBeforeBlend.empty()) carryQuads(m, quadsBeforeBlend, cornersBeforeBlend);
     }
     if (options.finish) {
         m.rebuildTopology();
