@@ -7,7 +7,6 @@ pypa/cibuildwheel@*
 pypa/gh-action-pypi-publish@*
 signpath/github-action-submit-signing-request@*
 
-# Not allowed in the repo setting yet: the lint prints a warning and passes. The owner allows only this pinned SHA, so
-# when he does, replace this line with `google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093` (no
-# `pending-owner:`, no `@*`): a SHA bump in play.yml then fails the lint until the setting is updated too.
-pending-owner: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+# Allowed in the repo setting by the owner for this exact pinned SHA only: a SHA bump in play.yml fails the lint until
+# the setting and this line are updated together.
+google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
