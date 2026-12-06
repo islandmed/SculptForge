@@ -8,7 +8,7 @@
 
 ## What a membership adds
 
-Every release stays free for everyone. Bug-fix and security releases go out to everyone the same day.
+Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day.
 
 - **Early builds**: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
 - **A vote** on what gets built next.
