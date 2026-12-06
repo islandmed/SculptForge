@@ -1605,6 +1605,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/usd_watch(_streamlined)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -2016,6 +2017,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-use notice for online AI services (tests/ui/ai_consent.sfui, 100% and 200% inside).
     sculptforge_ui_test(ai_consent_1440 ai_consent --size 1440x900)
     sculptforge_ui_test(ai_consent_2880 ai_consent --size 2880x1800) # its 200% shots: 1440 px of UI
+    # The status line after an AI tool replaced the scene fits whole (tests/ui/ai_status_line.sfui).
+    sculptforge_ui_test(ai_status_line_1440 ai_status_line --size 1440x900)
+    sculptforge_ui_test(ai_status_line_2880 ai_status_line --size 2880x1800)
     sculptforge_ui_test(member_sign_in_1440 member_sign_in --size 1440x900) # Preferences > Updates > Member builds' messages
     sculptforge_ui_test(member_sign_in_2880 member_sign_in --size 2880x1800)
     sculptforge_ui_test(drag_stamp_footprint_1440 drag_stamp_footprint --size 1440x900) # #174's shots at 1440 and 2880 px

@@ -4869,7 +4869,7 @@ constexpr Entry kGerman[] = {
     {"Don't ask again until it disconnects: %s. Revoke it in the AI connected badge.", "Bis zur Trennung nicht mehr fragen: %s. Du kannst es im Badge \"AI verbunden\" widerrufen."},
     {"Start a new scene over unsaved changes", "Neue Szene trotz ungespeicherter Änderungen starten"},
     {"Recover AI-replaced scene", "Durch AI ersetzte Szene wiederherstellen"},
-    {"Previous scene kept: File > Recover AI-replaced scene", "Vorherige Szene aufbewahrt: Datei > Durch AI ersetzte Szene wiederherstellen"},
+    {"Previous scene kept (File menu)", "Szene gesichert (Menü Datei)"},
     {"No AI-replaced scene to recover", "Keine durch AI ersetzte Szene zum Wiederherstellen"},
     {"AI-replaced scene recovered: save it to keep it", "Durch AI ersetzte Szene wiederhergestellt: Speichere sie, um sie zu behalten"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "Öffnet die Szene, die ein AI-Werkzeug ersetzt hat, während du das für die Sitzung erlaubt hattest (die letzten 3 werden im Einstellungsordner aufbewahrt)."},

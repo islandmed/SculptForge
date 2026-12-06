@@ -4117,7 +4117,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Don't ask again until it disconnects: %s. Revoke it in the AI connected badge.", "断开连接前不再询问：%s。可在“AI 已连接”徽章中撤销。"},
     {"Start a new scene over unsaved changes", "在有未保存更改时新建场景"},
     {"Recover AI-replaced scene", "恢复被 AI 替换的场景"},
-    {"Previous scene kept: File > Recover AI-replaced scene", "已保留之前的场景：文件 > 恢复被 AI 替换的场景"},
+    {"Previous scene kept (File menu)", "已保留之前的场景（文件菜单）"},
     {"No AI-replaced scene to recover", "没有被 AI 替换的场景可供恢复"},
     {"AI-replaced scene recovered: save it to keep it", "已恢复被 AI 替换的场景：请保存以保留"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "打开你在会话中允许此操作期间被 AI 工具替换的场景（设置文件夹中保留最近 3 个）。"},

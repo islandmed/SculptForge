@@ -1689,6 +1689,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         const std::string msg = layout_.customize ? std::string(tr("Customize: Ctrl+Alt+drag to move or remove items"))
                                 : !hold.empty()   ? hold
                                                   : std::string(tr(status_));
+        statusCut_ = false;
         if (!msg.empty() && avail - infoW > 60.0f * s) {
             // The status message is what just happened, so it stands out from the readout: the regular font, in
             // the bright text colour (still elided to the space the small-font readout leaves).
@@ -1697,7 +1698,9 @@ void App::drawTitleStrip(const ShellGeometry& g) {
             ImGui::SetCursorPosY(std::floor((h - ImGui::GetTextLineHeight()) * 0.5f));
             const bool error = !layout_.customize && !lastCommandOk_ && ImGui::GetTime() - statusSince_ < 6.0;
             ImGui::PushStyleColor(ImGuiCol_Text, layout_.customize || !hold.empty() ? theme::accent : error ? theme::danger : theme::textBright);
-            ImGui::TextUnformatted(elide(ImGui::GetFont(), msg, avail - infoW - 20.0f * s).c_str());
+            const std::string shownMsg = elide(ImGui::GetFont(), msg, avail - infoW - 20.0f * s);
+            statusCut_ = shownMsg != msg;
+            ImGui::TextUnformatted(shownMsg.c_str());
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered() && msg.size() > 40) ImGui::SetTooltip("%s", msg.c_str());
             if (infoFont) ImGui::PushFont(infoFont);
@@ -2382,13 +2385,21 @@ void App::drawStatusBar(const ShellGeometry& g) {
         for (size_t k = 0; k < shown.size(); ++k) w += moduleW(mods[size_t(shown[k])]) + (k ? sepW : 0.0f);
         return w;
     };
-    if (holdMod >= 0 && total() > right - menusEnd - 120.0f * s) { // no room for the slot beside every chip
+    // Room kept for the status message: 120 px, or its own width (up to 260 px) for a message that asked for it
+    // (statusWholeFor_: "Previous scene kept (File menu)" read "Previous scene ke..." at 1440 px). Every other message
+    // is cut with its tooltip as before, so the chips never move for them.
+    float msgRoom = 120.0f * s;
+    if (!layout_.customize && !status_.empty() && status_ == statusWholeFor_) {
+        const std::string text = std::string(style == Status::Terminal ? "> " : "") + std::string(tr(status_));
+        msgRoom = std::max(msgRoom, std::min(textW(monoSmall, text) + 16.0f * s, 260.0f * s));
+    }
+    if (holdMod >= 0 && total() > right - menusEnd - msgRoom) { // no room for the slot beside every chip
         shown.erase(std::remove(shown.begin(), shown.end(), holdMod), shown.end());
         holdMod = -1;
     }
     for (int drop : {gpuMod, 2, ramMod, 4, 1}) { // (RAM outlasts the file name, and shrinks to the app's own before it goes)
-        if (drop >= 0 && drop == ramMod && total() > right - menusEnd - 120.0f * s) mods[size_t(ramMod)].value = compactBytes(mem.appBytes);
-        if (total() > right - menusEnd - 120.0f * s) shown.erase(std::remove(shown.begin(), shown.end(), drop), shown.end());
+        if (drop >= 0 && drop == ramMod && total() > right - menusEnd - msgRoom) mods[size_t(ramMod)].value = compactBytes(mem.appBytes);
+        if (total() > right - menusEnd - msgRoom) shown.erase(std::remove(shown.begin(), shown.end(), drop), shown.end());
     }
     // A narrow window (#105: 800 logical px at Windows' 200 %): never over the menus; the triangles go, then the mode.
     for (int drop : {gpuMod, ramMod, 3, lockMod, holdMod, 0})
@@ -2479,10 +2490,12 @@ void App::drawStatusBar(const ShellGeometry& g) {
                                 : !hold.empty()   ? hold
                                                   : std::string(tr(status_));
         const float avail = modulesX - menusEnd - 16.0f * s;
+        statusCut_ = false;
         if (!msg.empty() && avail > 60.0f * s) {
             const bool error = !layout_.customize && !lastCommandOk_ && ImGui::GetTime() - statusSince_ < 6.0;
             const std::string text = (style == Status::Terminal ? "> " : "") + msg;
             const std::string shown = elide(monoSmall, text, avail);
+            statusCut_ = shown != text;
             if (!hold.empty()) ImGui::LogText("%s", hold.c_str()); // (UI tests read the bar)
             textAt(monoSmall, menusEnd, !hold.empty() ? theme::accent : error ? theme::danger : theme::textDim, shown);
             // Cut short: the whole message on hover (as the status bar's), e.g. a remesh's notes at the end.

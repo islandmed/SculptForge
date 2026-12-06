@@ -72,7 +72,7 @@ remember position_sum before_ai
 ai_client send {"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
 ai_client expect id":23,
 expect_value ai_link_state == 3
-expect_status "Previous scene kept: File > Recover AI-replaced scene"
+expect_status "Previous scene kept (File menu)"
 expect_value position_sum != $before_ai
 expect_text "Allowed for this session"
 shot ai-live-session-badge
