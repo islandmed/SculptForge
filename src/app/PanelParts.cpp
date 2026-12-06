@@ -403,15 +403,25 @@ void App::drawPartsContents() {
                 if (rowPressed && !isActive) selectIndex = i;
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
-                if (ImGui::BeginDragDropSource()) { // #96: drag a Part onto a folder (or onto a Part outside folders)
+                // #96: drag a Part onto a folder, or between rows to put it there. A finger or the pen starts the drag
+                // after a half-second hold (a quicker touch is a tap or a scroll).
+                const bool holdOk = ImGui::GetIO().MouseSource == ImGuiMouseSource_Mouse || ImGui::GetIO().MouseDownDuration[0] >= 0.5f;
+                if (holdOk && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
                     ImGui::SetDragDropPayload("SF_PART", &s.id, sizeof s.id);
-                    ImGui::Text(tr("Move %s"), s.name.c_str());
+                    char text[256];
+                    std::snprintf(text, sizeof text, "%s", partDragHint_.empty() ? tr("Drag between rows to move it, onto a folder to put it inside") : partDragHint_.c_str());
+                    partDragHint_.clear();
+                    // Our own tooltip: beside the pointer, flipped to its left where the list sits at the screen's edge.
+                    const ImVec2 mouse = ImGui::GetMousePos();
+                    const bool flip = mouse.x + 16.0f * scale + ImGui::CalcTextSize(text).x + 2.0f * style.WindowPadding.x > ImGui::GetIO().DisplaySize.x;
+                    ImGui::SetNextWindowPos(ImVec2(mouse.x + (flip ? -8.0f : 16.0f) * scale, mouse.y + 8.0f * scale), ImGuiCond_Always, ImVec2(flip ? 1.0f : 0.0f, 0.0f));
+                    if (ImGui::BeginTooltip()) {
+                        ImGui::TextUnformatted(text);
+                        ImGui::EndTooltip();
+                    }
                     ImGui::EndDragDropSource();
                 }
-                {
-                    const int f = doc_.partFolderIndex(s.folder);
-                    partDropTarget(f >= 0 ? doc_.partFolders[size_t(f)].name : std::string(), fa);
-                }
+                partReorderTarget(i, fa);
                 if (isActive) {
                     const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
                     const float x = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Min.x;
@@ -601,7 +611,9 @@ void App::drawPartsContents() {
         runCommand("part_folder_new", {{"index", double(newFolderPart)}});
         startFolderRename();
     }
-    if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
+    if (fa.part >= 0 && fa.reorderTo >= 0)
+        runCommand("part_reorder", {{"index", double(fa.part)}, {"target", double(fa.reorderTo)}, {"below", fa.reorderBelow}});
+    else if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
         runCommand("part_set_folder", {{"index", double(fa.part)}, {"folder", fa.partTo}});
     if (!fa.toggle.empty()) runCommand("part_folder_visibility", {{"folder", fa.toggle}});
     if (!fa.collapse.empty()) runCommand("part_folder_collapse", {{"folder", fa.collapse}});
@@ -1599,11 +1611,47 @@ void App::startFolderRename() {
 // opens it, double-click renames, right-click for the rest; actions come back by the folder's name.
 void App::partDropTarget(const std::string& folder, PartFolderActions& fa) {
     if (!ImGui::BeginDragDropTarget()) return;
-    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART"); p && p->DataSize == sizeof(uint32_t)) {
+    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery);
+        p && p->DataSize == sizeof(uint32_t)) {
         uint32_t id = 0;
         std::memcpy(&id, p->Data, sizeof id);
-        fa.part = doc_.partIndex(id);
-        fa.partTo = folder;
+        const int from = doc_.partIndex(id);
+        if (from >= 0) {
+            char text[256];
+            std::snprintf(text, sizeof text, tr("Move %s into %s"), doc_.parts[size_t(from)].name.c_str(), folder.c_str());
+            partDragHint_ = text;
+            if (p->IsDelivery()) {
+                fa.part = from;
+                fa.partTo = folder;
+            }
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+// A Part's row as a drop target: the upper half puts the dragged Part above this row, the lower half below it (it joins
+// this row's folder, or none); a line shows where. A folder's own header takes the drop into the folder (partDropTarget).
+void App::partReorderTarget(int row, PartFolderActions& fa) {
+    if (!ImGui::BeginDragDropTarget()) return;
+    const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
+    if (p && p->DataSize == sizeof(uint32_t)) {
+        uint32_t id = 0;
+        std::memcpy(&id, p->Data, sizeof id);
+        const int from = doc_.partIndex(id);
+        if (from >= 0 && from != row) {
+            const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
+            const bool below = ImGui::GetMousePos().y > (r0.y + r1.y) * 0.5f;
+            const float y = below ? r1.y : r0.y;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(r0.x, y), ImVec2(r1.x, y), theme::u32(theme::accent), 2.0f * uiScale_);
+            char text[256];
+            std::snprintf(text, sizeof text, tr(below ? "Move %s below %s" : "Move %s above %s"), doc_.parts[size_t(from)].name.c_str(), doc_.parts[size_t(row)].name.c_str());
+            partDragHint_ = text;
+            if (p->IsDelivery()) {
+                fa.part = from;
+                fa.reorderTo = row;
+                fa.reorderBelow = below;
+            }
+        }
     }
     ImGui::EndDragDropTarget();
 }

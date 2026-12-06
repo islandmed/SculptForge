@@ -1,0 +1,37 @@
+# Drag-reorder in the Parts list (member request): a row dropped between two others lands there (an insertion line
+# shows where), one undo step; a drop on a folder's header puts it inside. The row pitch is ~38 px at 1x.
+ui_scale 100   # (the row pitch below is in pixels at 1x, whatever the window size)
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=cube ; part_rename to=Hat
+run part_append type=sphere ; part_rename to=Body
+run part_append type=sphere ; part_rename to=Eye
+key f
+expect_value parts == 4
+click "Parts/Body"
+expect_value active_part == 2
+wait 0.6   # (a press right after the click would be a double-click: rename)
+
+# Drag the third row to the top half of the first: it becomes the first, and stays the active Part.
+drag_item "Parts/Body" 0 -86 keep
+shot insertion-line
+release
+expect_status Moved Body above Head
+expect_value active_part == 0
+expect_value can_undo == 1
+key ctrl+z
+expect_value active_part == 2
+key ctrl+shift+z
+expect_value active_part == 0
+wait 0.3
+
+# Into a folder: Eye gets one; drop Head (now second) on its header.
+click "Parts/Eye"
+wait 0.6
+click "Parts/###part_folder_new"
+type "Parts/##rename folder" Eyes
+key enter
+expect_status Folder renamed to Eyes
+wait 0.6
+drag_item "Parts/Head" 0 70
+expect_status Head is in Eyes
+shot into-folder

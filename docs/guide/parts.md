@@ -210,8 +210,8 @@ together.
 | To | Do this |
 |---|---|
 | Make a folder | Click the folder button under the list: a new folder holds the active Part; type its name and press <kbd>Enter</kbd> |
-| Put a Part in a folder | Drag its row onto the folder's header (or onto a Part already in it), or right-click the row > **Folder** > the folder's name |
-| Take a Part out | Drag it onto a Part outside folders, or right-click it > **Folder** > **Out of the folder** |
+| Put a Part in a folder | Drag its row onto the folder's header, between two of its Parts, or right-click the row > **Folder** > the folder's name |
+| Take a Part out | Drag it between Parts outside folders, or right-click it > **Folder** > **Out of the folder** |
 | Fold or open a folder | Click its header |
 | Rename it | Double-click the header (or right-click > **Rename**) |
 | Hide or show all its Parts | Click the eye on the header |
@@ -228,8 +228,11 @@ SculptForge open the file and simply show no folders.
 
 ## Reorder Parts
 
-The up and down arrow buttons under the list move the active Part one place up or down. The order matters for
-**Merge down** and is the order objects are written to files.
+Drag a Part's row between two others: a line shows where it lands, and the tooltip says what the drop will do (above or
+below that row, or into a folder when you drop on its header). Between two Parts of a folder it joins the folder; between
+Parts outside folders it leaves it. One undo step. On a touch screen or with the pen, hold the row for half a second
+first, then drag. The up and down arrow buttons under the list move the active Part one place at a time. The order
+matters for **Merge down** and is the order objects are written to files.
 
 ## Merge Parts
 

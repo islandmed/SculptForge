@@ -1333,6 +1333,18 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Moved " + doc.parts[size_t(i + dir)].name + (dir < 0 ? " up" : " down")};
              }});
 
+    reg.add({"part_reorder", "Put a Part just above or below another one (it joins the other's folder): the Parts list drag.",
+             {{"target", T::Number, "Index of the Part to land beside.", true},
+              {"below", T::Bool, "Below it instead of above. Default false.", false}, indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a), t = int(argNumber(a, "target", -1));
+                 if (i < 0 || t < 0 || t >= doc.partCount()) return notFound(a);
+                 const std::string name = doc.parts[size_t(i)].name, beside = doc.parts[size_t(t)].name;
+                 const bool below = argBool(a, "below", false);
+                 if (doc.movePartTo(i, t, below) < 0) return {false, name + " is already there"};
+                 return {true, "Moved " + name + (below ? " below " : " above ") + beside};
+             }});
+
     reg.add({"part_merge_down",
              "Merge the active Part with the one below it into one mesh (not undoable). Each keeps its own "
              "face groups, so part_split_groups can separate them again. Painted textures are kept in one new "
