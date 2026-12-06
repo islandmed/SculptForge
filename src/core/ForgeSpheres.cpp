@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
 #include <limits>
 
@@ -521,6 +522,42 @@ std::vector<ForgeSphere> forgespheresFromJson(const Json& json) {
     return s;
 }
 
+Json forgesphereNamesToJson(const std::vector<ForgeSphere>& s) {
+    if (std::none_of(s.begin(), s.end(), [](const ForgeSphere& z) { return !z.name.empty(); })) return Json();
+    Json out = Json::array();
+    for (const ForgeSphere& z : s) out.push(z.name);
+    return out;
+}
+
+void forgesphereNamesFromJson(std::vector<ForgeSphere>& s, const Json& json) {
+    if (!json.isArray() || json.size() != s.size()) return;
+    for (size_t i = 0; i < s.size(); ++i) {
+        // At most 64 bytes, cut on a UTF-8 character boundary, without control characters (a damaged or hostile file).
+        std::string n;
+        if (json[i].isString())
+            for (unsigned char c : json[i].asString())
+                if (c >= 0x20 && c != 0x7f) n += char(c);
+        if (n.size() > 64) {
+            size_t cut = 64;
+            while (cut > 0 && (static_cast<unsigned char>(n[cut]) & 0xC0) == 0x80) --cut;
+            n.resize(cut);
+        }
+        s[i].name = std::move(n);
+    }
+}
+
+int forgesphereNamed(const std::vector<ForgeSphere>& s, const std::string& name) {
+    if (name.empty()) return -1;
+    auto low = [](std::string t) {
+        for (char& c : t) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return t;
+    };
+    const std::string want = low(name);
+    for (size_t i = 0; i < s.size(); ++i)
+        if (!s[i].name.empty() && low(s[i].name) == want) return int(i);
+    return -1;
+}
+
 namespace {
 
 constexpr const char* kNotForgeSphere = "The active Part is not a Forge Sphere Part (forgesphere_new makes one)";
@@ -543,7 +580,8 @@ CommandResult applyEdit(Document& doc, std::vector<ForgeSphere> s, const std::st
 
 std::string describe(const std::vector<ForgeSphere>& s, size_t i) {
     const ForgeSphere& z = s[i];
-    return std::to_string(i) + ": " + fmt("(%.4g, %.4g, %.4g) radius %.4g", z.center.x, z.center.y, z.center.z, z.radius) +
+    return std::to_string(i) + (z.name.empty() ? "" : " " + z.name) + ": " +
+           fmt("(%.4g, %.4g, %.4g) radius %.4g", z.center.x, z.center.y, z.center.z, z.radius) +
            (i == 0 ? " root" : ", from " + std::to_string(z.parent));
 }
 

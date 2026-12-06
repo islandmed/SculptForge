@@ -100,6 +100,12 @@ std::vector<ForgeSphere> forgesphereInBetween(const ForgeSphere& parent, const F
 // "x,y,z,radius,parent" per sphere, as a flat array; FromJson drops an armature that doesn't form a tree.
 Json forgespheresToJson(const std::vector<ForgeSphere>& spheres);
 std::vector<ForgeSphere> forgespheresFromJson(const Json& json);
+// The joint names, one string per sphere ("" for unnamed); null when no sphere has a name. NamesFromJson fills
+// them in (a list of another length is ignored).
+Json forgesphereNamesToJson(const std::vector<ForgeSphere>& spheres);
+void forgesphereNamesFromJson(std::vector<ForgeSphere>& spheres, const Json& json);
+// The sphere named `name` (case-insensitive), or -1.
+int forgesphereNamed(const std::vector<ForgeSphere>& spheres, const std::string& name);
 // Empty when `spheres` is a valid armature: a root at 0, parents in range, no loops, finite positive sizes.
 std::string forgespheresValidate(const std::vector<ForgeSphere>& spheres);
 

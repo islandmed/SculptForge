@@ -53,6 +53,7 @@
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
 #include "core/CurveBridge.h"
+#include "core/Mannequins.h"
 #include "core/Tube.h"
 #include "core/Scatter.h"
 #include "core/Garment.h"
@@ -810,6 +811,7 @@ CommandRegistry::CommandRegistry() {
     registerRetopoCommands(*this); // qremesh, project_all (RetopoCommands.cpp)
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
+    registerMannequinCommands(*this);        // mannequin_insert, pose_set, ... (Mannequins.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
     registerCurveBridgeCommands(*this);      // curve_bridge, ... (CurveBridge.cpp)
     registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
