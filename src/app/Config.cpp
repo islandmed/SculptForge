@@ -723,6 +723,21 @@ void App::initActions() {
     add("part.solidify_both", "Centred", "Tool > Parts", nullptr, [this] { solidifyBoth_ = !solidifyBoth_; }, nullptr, nullptr,
         [this] { return solidifyBoth_; }, nullptr,
         "Solidify centres the thickness on the surface, half in front and half behind, instead of all behind it.");
+    // Make panel (core/PanelStrips.h, PanelExtract.cpp): a face group, the mask or its border as a thick inset panel.
+    add("part.panel_make", "Make panel", "Tool > Parts", nullptr, [this] { runPanelStrips(); }, nullptr, "panel_strips", nullptr,
+        [this] { return doc_.mesh.triangleCount() > 0 && (panel_.source == 0 || doc_.mesh.hasMask()); },
+        "Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border "
+        "with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.");
+    add("part.panel_src_group", "Face group", "Tool > Parts", nullptr, [this] { panel_.source = 0; }, nullptr, nullptr,
+        [this] { return panel_.source == 0; }, nullptr, "Make the panel from the face group picked in Tool > Face groups.");
+    add("part.panel_src_mask", "Mask", "Tool > Parts", nullptr, [this] { panel_.source = 1; }, nullptr, nullptr,
+        [this] { return panel_.source == 1; }, nullptr, "Make the panel from the masked area (Ctrl+drag to mask).");
+    add("part.panel_src_border", "Mask border", "Tool > Parts", nullptr, [this] { panel_.source = 2; }, nullptr, nullptr,
+        [this] { return panel_.source == 2; }, nullptr,
+        "Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.");
+    add("part.panel_new_part", "As new Part", "Tool > Parts", nullptr, [this] { panel_.newPart = !panel_.newPart; }, nullptr, nullptr,
+        [this] { return panel_.newPart; }, nullptr,
+        "Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.");
     add("part.extract_double", "Both Sides", "Tool > Parts", nullptr,
         [this] {
             extractDouble_ = !extractDouble_;

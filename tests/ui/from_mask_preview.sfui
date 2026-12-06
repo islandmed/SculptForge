@@ -6,6 +6,8 @@ camera 20 15
 run mask_rect x0=-0.4 y0=-0.3 x1=0.6 y1=0.7
 run mask_sharpen
 expect_value masked > 100
+# (Parts closed first: open, with Make panel under Extract, Face Groups is below the tray's fold)
+click "Parts##tool.part"
 click "Face Groups"
 wait 0.5
 expect_value from_mask_preview == 0

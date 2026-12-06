@@ -7313,6 +7313,21 @@ constexpr Entry kKorean[] = {
      "선택한 형식으로 모델을 저장합니다: OBJ, STL, GLB, USD, FBX 등(파일 > 가져오기 / 내보내기와 동일)."},
     {"%s left the tray",
      "%s이(가) 트레이에서 나왔습니다"},
+    {"As new Part", "새 파트로"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "베벨을 가로지르는 면 수: 1은 평평한 모따기이며, 더 많으면 둥글어집니다."},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "파트 크기에 대한 비율로, 패널의 보이는 가장자리에서 베벨이 깎여 들어가는 거리입니다. 0이면 날카롭게 유지되며, 벽이 낮으면 벽 높이의 절반으로 제한됩니다."},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "파트 크기에 대한 비율로, 패널이 표면에서 돌출되는 거리입니다. 음수이면 안쪽으로 들어가며, 0이면 홈만 팝니다."},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "페이스 그룹, 마스크된 영역 또는 마스크 가장자리를 따라 이어지는 스트립으로 두께가 있는 인셋 패널을 만듭니다: 경계를 따라 간격만큼 자르고, 깊이만큼 돌출시키거나 들어가게 하며, 보이는 가장자리에 베벨을 적용합니다. 실행 취소 한 단계로 처리되며, 페이스 그룹, 페인트, UV는 그대로 유지됩니다."},
+    {"Make panel", "패널 만들기"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "패널을 독립된 닫힌 솔리드인 새 파트로 만들고, 기존 파트는 그대로 둡니다."},
+    {"Make the panel from the face group picked in Tool > Face groups.", "도구 > 페이스 그룹에서 선택한 페이스 그룹으로 패널을 만듭니다."},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "마스크된 영역으로 패널을 만듭니다(Ctrl+드래그로 마스크 지정)."},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "마스크 가장자리가 지나는 면 스트립으로 패널을 만듭니다: 마스크된 영역 둘레를 감싸는 패널 스트립입니다."},
+    {"Mask border", "마스크 경계"},
+    {"Panel strips", "패널 스트립"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "패널을 만들 페이스 그룹: 도구 > 페이스 그룹에서 선택한 그룹(마지막 스트로크로 만든 그룹 또는 클릭한 그룹)입니다."},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "파트 크기에 대한 비율(0.01은 1%)로, 패널과 주변 표면 사이에 파이는 홈입니다. 0이면 영역 자체의 경계에 바로 패널을 세웁니다."},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "패널의 외곽선을 고르게 다듬습니다: 삼각형 메시 위의 마스크나 페이스 그룹은 가장자리가 계단 모양인데, 벽면이 세워지기 전에 이를 매끄러운 선으로 바꿔 줍니다. 간격이 필요합니다; 0이면 면을 그대로 따릅니다."},
 };
 
 } // namespace
