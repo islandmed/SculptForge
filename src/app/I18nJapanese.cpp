@@ -8094,6 +8094,19 @@ constexpr Entry kJapanese[] = {
      "代わりに写真フォルダーを使う"},
     {"Guide",
      "ガイド"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "挿入したピースをマスクする"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "挿入したピースをマスクするので、その周りを彫る間ブラシは触れない。ピースも彫るにはマスクを解除する (ツール > マスク)。"},
+    {"Through the model",
+     "モデルを貫通"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask、Rectangle Mask、Circle Mask は、Mask Pen と同じく、ビューでモデルに隠れた面を飛ばす: 向こう側や開口部の内側はそのまま。オフなら図形はモデル全体を貫く。セッション間で保存され、カーソルに状態が表示される。"},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "選んだ形式でモデルを保存する: OBJ、STL、GLB、USD、FBX など (ファイル > インポート / エクスポートと同じ)。"},
+    {"%s left the tray",
+     "%s がトレイから出ました"},
 };
 
 } // namespace

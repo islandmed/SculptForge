@@ -7230,6 +7230,19 @@ constexpr Entry kKorean[] = {
      "대신 사진 폴더 사용"},
     {"Guide",
      "가이드"},
+    // --- Member small asks (12-05): Reset to default, Insert mask, mask shape Visible surface only, Export, tray Undo ---
+    {"Mask the inserted piece",
+     "삽입한 조각 마스크"},
+    {"The inserted piece is masked, so brushes leave it alone while you sculpt around it. Clear the mask (Tool > Masking) to sculpt it too.",
+     "삽입한 조각이 마스크되어, 주변을 조각하는 동안 브러시가 건드리지 않습니다. 조각도 함께 다듬으려면 마스크를 지우세요(도구 > 마스킹)."},
+    {"Through the model",
+     "모델 관통"},
+    {"Lasso Mask, Rectangle Mask and Circle Mask skip the surface the model covers along the view, as the Mask Pen does: the far side and the inside of an opening stay as they are. Off, a shape goes through the whole model. Kept between sessions; the cursor says which.",
+     "Lasso Mask, Rectangle Mask 및 Circle Mask는 Mask Pen처럼 뷰에서 모델에 가려진 표면을 건너뜁니다: 뒷면과 열린 부분의 안쪽은 그대로 유지됩니다. 끄면 도형이 모델 전체를 관통합니다. 세션 간에 저장되며 커서에 상태가 표시됩니다."},
+    {"Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).",
+     "선택한 형식으로 모델을 저장합니다: OBJ, STL, GLB, USD, FBX 등(파일 > 가져오기 / 내보내기와 동일)."},
+    {"%s left the tray",
+     "%s이(가) 트레이에서 나왔습니다"},
 };
 
 } // namespace
