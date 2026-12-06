@@ -253,6 +253,8 @@
 //                            auto_uv_running, qremesh_running (QRemesh working in the background),
 //                            toast_texts (texts the 3D view's toast has shown),
 //                            longest_frame_ms (the longest real time between two frames since the last read; resets),
+//                            curves_hidden (curve Parts Hide curve after apply keeps out of this view), curve_reapply_waiting
+//                            (1 while a moved curve's stroke waits to follow it),
 //                            frame_spike (the longest frame over the median frame since the last read, resets: a slow or loaded
 //                            machine moves both, so a bar on it needs no absolute ms; under 8 frames reads 1e6),
 //                            time_limit_scale (timeLimit()'s factor: 4 on CI or in a parallel ctest, else 1),
@@ -1005,6 +1007,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "active_texture_layer") return hasTexture(m) && !m.texture->layers.empty() ? double(m.texture->activeLayer) : -1.0;
     if (name == "auto_uv_running") return app_.autoUv_ ? 1.0 : 0.0;
     if (name == "boolean_make_running") return app_.booleanMake_ ? 1.0 : 0.0; // Make Boolean Mesh with a blend, on its worker
+    if (name == "curves_hidden") {
+        int n = 0;
+        for (int i = 0; i < app_.doc_.partCount(); ++i) n += app_.curveHiddenInView(i);
+        return double(n);
+    }
+    if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
         std::vector<float> ms = std::exchange(frameMs_, {});

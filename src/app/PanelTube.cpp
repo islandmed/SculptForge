@@ -33,6 +33,7 @@
 #include <future>
 #include <limits>
 #include <optional>
+#include <utility>
 
 namespace sf {
 
@@ -627,6 +628,16 @@ void App::drawCurveBrushControls(float full) {
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
     ImGui::SameLine();
     ui::Checkbox(tr("Invert##curvebrush"), &curveBrushInvert_);
+    ui::Checkbox(tr("Stroke follows curve##curvebrush"), &curveFollowEdits_);
+    ui::HelpText("Stroke follows curve", nullptr,
+                 "Move a point of the curve and, when you let go, its last stroke is made again along the new line (one "
+                 "undo step with the move). Off: the stroke stays where it is.",
+                 kTubePath);
+    ui::Checkbox(tr("Hide curve after apply##curvebrush"), &curveHideAfterApply_);
+    ui::HelpText("Hide curve after apply", nullptr,
+                 "Up close, a curve whose stroke is on the surface isn't drawn, so it doesn't cover the stroke; zoomed "
+                 "out it shows where the stroke runs. Selected, its points and line still show.",
+                 kTubePath);
     const bool custom = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size());
     const std::string brushShown = custom ? doc_.brushes[size_t(doc_.activeBrush)].name : std::string(tr(brushLabel(brush_)));
     const bool again = curveBrushLinked(doc_, picked);
@@ -650,6 +661,55 @@ void App::drawCurveBrushControls(float full) {
                  "Sculpts with the current brush along the curve, on the surface under it. Move the curve's points and "
                  "press again: the last stroke from that curve is replaced by one along the new line.",
                  kTubePath);
+}
+
+void App::updateCurveHidden() {
+    if (!curveHideAfterApply_) return;
+    uint64_t key = uint64_t(doc_.partCount()) * 1000003u + uint64_t(doc_.activePart);
+    for (int i = 0; i < doc_.partCount(); ++i) key = key * 31u + doc_.partUndo(i).revision();
+    if (key == curveStrokeKey_ || solverBusy()) return; // (a threaded stroke owns the mesh: keep last frame's)
+    curveStrokeKey_ = key;
+    curveStrokeOn_.clear();
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (!doc_.partMesh(i).tube.empty() && curveBrushCanReapply(doc_, i)) curveStrokeOn_.push_back(doc_.parts[size_t(i)].id);
+}
+
+bool App::curveHiddenInView(int part) const {
+    if (!curveHideAfterApply_ || part < 0 || part >= doc_.partCount()) return false;
+    const Part& p = doc_.parts[size_t(part)];
+    if (std::find(curveStrokeOn_.begin(), curveStrokeOn_.end(), p.id) == curveStrokeOn_.end()) return false;
+    // Up close: its thickest point looks thicker than a hairline.
+    const float scale = glm::length(glm::vec3(p.transform[0]));
+    float px = 0.0f;
+    for (const TubePoint& t : doc_.partMesh(part).tube.points) {
+        const glm::vec3 at = glm::vec3(p.transform * glm::vec4(t.position, 1.0f));
+        const float wpp = worldPerPixel(at);
+        if (wpp > 0.0f) px = std::max(px, t.radius * scale / wpp);
+    }
+    return px > 1.5f * uiScale_;
+}
+
+void App::curveReapplySoon() {
+    const int curve = doc_.activePart;
+    if (!curveFollowEdits_ || !tubeActive() || !curveBrushCanReapply(doc_, curve)) return;
+    const UndoRecord* step = doc_.undo.lastUndo();
+    if (!step) return;
+    curveReapply_ = {doc_.parts[size_t(curve)].id, step->seq, double(SDL_GetTicksNS()) * 1e-9 + kCurveReapplyDelay};
+    status_ += "; its stroke follows";
+}
+
+void App::pollCurveReapply() {
+    if (!curveReapply_.curve || drag_ != Drag::None || tubeGizmo_.on) return; // (navigating: when it ends)
+    if (double(SDL_GetTicksNS()) * 1e-9 >= curveReapply_.due) flushCurveReapply();
+}
+
+void App::flushCurveReapply() {
+    const CurveReapply r = std::exchange(curveReapply_, {});
+    const int curve = r.curve ? doc_.partIndex(r.curve) : -1;
+    if (curve < 0) return;
+    const UndoRecord* step = doc_.partUndo(curve).lastUndo();
+    if (!step || step->seq != r.step) return; // undone, or changed again since
+    runCommand("curve_reapply", {{"curve", double(curve)}, {"join", true}});
 }
 
 void App::drawTubeShapeControls(float full) {
@@ -1020,6 +1080,7 @@ void App::tubeRelease() {
         doc_.replaceMeshUndoable(std::move(full), d.resize ? "Tube point size" : "Tube point");
         status_ = std::string("Tube: ") + (d.resize ? "point size" : "point moved") + "; " +
                   std::to_string(doc_.mesh.tube.points.size()) + " points";
+        curveReapplySoon();
     } else if (d.select && d.point >= 0) {
         tubeToggleSelect(d.point);
     }
@@ -1165,6 +1226,7 @@ void App::tubeClearSelection() {
 }
 
 bool App::tubeGizmoBegin() {
+    flushCurveReapply(); // (the last release's stroke first: each release is its own step)
     tubeGizmo_ = {};
     if (!tubeActive()) return false;
     if (!tubeMatchesMesh(doc_.mesh)) {
@@ -1214,6 +1276,7 @@ bool App::tubeGizmoEnd(const char* label) {
     }
     doc_.replaceMeshUndoable(std::move(full), label);
     status_ = std::string(label) + ": " + std::to_string(g.points.size()) + (g.points.size() == 1 ? " point" : " points");
+    curveReapplySoon();
     return true;
 }
 
