@@ -7,14 +7,16 @@ plugins {
 
 def sfVersion = (project.findProperty('sfVersion') ?: '0.0.0').toString()
 def sfVersionCode = (project.findProperty('sfVersionCode') ?: '1').toString().toInteger()
+// Google Play wants targetSdk 36 from 2026-08-31 (scripts/android-build.sh --play passes it); the sideloaded APK stays on 35.
+def sfTargetSdk = (project.findProperty('sfTargetSdk') ?: '35').toString().toInteger()
 
 android {
     namespace 'org.sculptforge.app'
-    compileSdk 35
+    compileSdk Math.max(35, sfTargetSdk)
     defaultConfig {
         applicationId 'org.sculptforge.app'
         minSdk 28 // Android 9: bionic's posix_spawn; every tablet of the floor tier (3-4 years old) is newer
-        targetSdk 35
+        targetSdk sfTargetSdk
         versionCode sfVersionCode
         versionName sfVersion
     }
@@ -25,6 +27,8 @@ android {
             if (project.hasProperty('sfRes')) res.srcDirs += project.property('sfRes')
             if (project.hasProperty('sfAssets')) assets.srcDirs += project.property('sfAssets') // LICENSE, THIRD_PARTY_NOTICES.md
         }
+        // Store builds (scripts/android-build.sh --store): this overlay takes the INTERNET permission out, nothing in them needs it.
+        if (project.hasProperty('sfStore')) release { manifest.srcFile 'src/store/AndroidManifest.xml' }
     }
     buildTypes {
         release {

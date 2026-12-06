@@ -1,0 +1,3 @@
+# fdroiddata: srclibs/SDL3.yml (SDL 3, zlib licence: the window, input and the activity's Java side of the Android app)
+RepoType: git
+Repo: https://github.com/libsdl-org/SDL.git
