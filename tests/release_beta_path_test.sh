@@ -67,6 +67,6 @@ if grep -q 'pub/app' "$S/uploads"; then fail "touched the public repository"; fi
 rm -f "$S/uploads"; rm -rf "$work/apk"; cp "$ROOT/tests/data/beta_release_assets.txt" "$GH_ASSETS"
 V=9.9.9 T=v9.9.9 PRE= RELEASE_REPO=pub/app
 out=$(cd "$ROOT" && step_release 2>&1) && fail "a stable release with a beta's asset list passed: $out"
-echo "$out" | grep -q '^DIE:' || fail "stable: no stop: $out"
+grep -q '^DIE:' <<<"$out" || fail "stable: no stop: $out"
 [ ! -e "$S/uploads" ] || fail "uploaded for a stable release"
 echo "release_beta_path: ok"
