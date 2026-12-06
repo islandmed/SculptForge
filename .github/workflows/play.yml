@@ -1,0 +1,239 @@
+name: Play release
+
+# Google Play releases without anyone signing or uploading by hand (docs/design/android-stores.md "Play releases from CI").
+# Dispatched ON THE RELEASE TAG (gh workflow run play.yml --ref vX.Y.Z):
+#   track=internal (default)  `build` makes the tag's Play bundle (no secret in that job), `publish` signs it with the upload key,
+#                             checks the certificate against scripts/android-upload-cert.sha256 and puts it on Internal testing.
+#   track=production          no rebuild: it promotes the version code Internal testing already holds (staged, 20% by default),
+#                             only with confirm = the tag's name.
+#   check_only                reaches the Play API with the credentials and lists the tracks; changes nothing.
+# Every run that holds a secret or the Google credentials is the job `publish`: in the GitHub environment `play` (input approves each
+# run; deployment rule: tags v* only), only on a v* tag that is already in main, read-only token except `id-token: write` for Workload
+# Identity Federation (no Google key file exists anywhere). The keystore and its passwords live in that job only: decoded to
+# $RUNNER_TEMP with umask 077, passwords through the environment (never an argument, never traced), the file deleted at the end
+# whatever happened. No pull_request trigger, pinned actions (tools/release/check_workflows.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'internal: build, sign and put the tag on Internal testing. production: promote what Internal testing holds (no rebuild)'
+        type: choice
+        options: [internal, production]
+        default: internal
+      status:
+        description: 'internal only: completed, or draft (Play treats an app with no published release as a draft app)'
+        type: choice
+        options: [completed, draft]
+        default: completed
+      rollout_percent:
+        description: 'production only: share of users, 1-100 (100 = everyone)'
+        type: string
+        default: '20'
+      confirm:
+        description: 'production only: type the tag name again (vX.Y.Z)'
+        type: string
+        default: ''
+      check_only:
+        description: 'Only reach the Play API with the credentials and list the tracks (builds and changes nothing)'
+        type: boolean
+        default: false
+
+run-name: Play ${{ inputs.check_only && 'check' || inputs.track }} ${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-${{ github.ref }}
+  cancel-in-progress: false # (a release waiting for approval, or uploading, is never cancelled)
+
+jobs:
+  guard:
+    name: The tag is a release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.tag.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag
+        id: tag
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          TRACK: ${{ inputs.track }}
+          CONFIRM: ${{ inputs.confirm }}
+          ROLLOUT: ${{ inputs.rollout_percent }}
+          CHECK_ONLY: ${{ inputs.check_only }}
+        run: |
+          set -euo pipefail
+          [ "$IS_TAG" = true ] || { echo "Dispatch this workflow on a release tag: gh workflow run play.yml --ref vX.Y.Z"; exit 1; }
+          [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "$TAG is not a stable release tag (vX.Y.Z)"; exit 1; }
+          code=$(( ${BASH_REMATCH[1]} * 1000000 + ${BASH_REMATCH[2]} * 1000 + ${BASH_REMATCH[3]} ))
+          # (a release is a commit that is in main: a tag on a side branch never reaches Play)
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$TAG ($GITHUB_SHA) is not in main"; exit 1; }
+          version=$(sed -nE 's/^project\(SculptForge VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          [ "v$version" = "$TAG" ] || { echo "CMakeLists.txt says $version, the tag says $TAG"; exit 1; }
+          [ "$CHECK_ONLY" = true ] || [ -s "fastlane/metadata/android/en-US/changelogs/$code.txt" ] \
+            || { echo "no release notes: fastlane/metadata/android/en-US/changelogs/$code.txt (tools/android/fastlane_changelog.py ${TAG#v})"; exit 1; }
+          if [ "$TRACK" = production ] && [ "$CHECK_ONLY" != true ]; then
+            [ "$CONFIRM" = "$TAG" ] || { echo "Production needs confirm = $TAG"; exit 1; }
+            [[ "$ROLLOUT" =~ ^[0-9]{1,3}$ ]] && [ "$ROLLOUT" -ge 1 ] && [ "$ROLLOUT" -le 100 ] || { echo "rollout_percent is 1-100"; exit 1; }
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "$TAG: version code $code, in main" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The tag's Play bundle (unsigned, no INTERNET): no secret and no credential in this job, so the build can never read them.
+  build:
+    name: Build the Play bundle
+    needs: guard
+    if: inputs.track == 'internal' && !inputs.check_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ccache ninja-build zip >/dev/null && break; sleep 20; done
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+      - name: Compiler cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-android-store.${{ github.sha }}
+          restore-keys: ccache-android-store.
+      - name: Gradle dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-android-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}
+          restore-keys: gradle-android-
+      - name: Resolve Gradle dependencies
+        shell: bash
+        run: |
+          command -v gradle >/dev/null || { echo "gradle is not on the runner's PATH" >&2; exit 1; }
+          for pause in 0 30 90; do
+            sleep "$pause"
+            (cd android && gradle --no-daemon -q -I resolve-all.init.gradle sfResolveAll) && exit 0
+          done
+          echo "Gradle dependencies: not resolved after 3 tries" >&2
+          exit 1
+      - name: Build (Play bundle)
+        shell: bash
+        run: scripts/android-build.sh --play --abi arm64-v8a --abi x86_64 --out build-android/store | tee aab-path.txt
+      - name: Check the bundle
+        shell: bash
+        run: |
+          aab=$(tail -1 aab-path.txt)
+          ls -l "$aab"
+          unzip -l "$aab" | grep -E 'base/lib/(arm64-v8a|x86_64)/lib(main|SDL3)\.so' | wc -l | grep -qx 4
+          unzip -l "$aab" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | wc -l | grep -qx 2
+          [ "$(unzip -l "$aab" | grep -cE 'META-INF/.*\.(RSA|SF)$' || true)" -eq 0 ] # (the build leaves it unsigned)
+          for so in build-android/store/jniLibs/*/*.so; do
+            "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | awk -v f="$so" '$1=="LOAD" && $NF!="0x4000" && $NF!="0x10000" {bad=1; print f": "$0} END {exit bad}'
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sculptforge-play-bundle
+          path: |
+            build-android/store/*-play.aab
+            build-android/store/*-native-debug-symbols.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Sign and release on Google Play
+    needs: [guard, build]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.guard.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    environment: play
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PLAY_PROVIDER: projects/696209609780/locations/global/workloadIdentityPools/github/providers/sculptforge
+      PLAY_SERVICE_ACCOUNT: play-publisher@sculptforge-store-publish.iam.gserviceaccount.com
+      CODE: ${{ needs.guard.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.track == 'internal' && !inputs.check_only
+        with:
+          name: sculptforge-play-bundle
+          path: bundle
+      - name: Sign
+        if: inputs.track == 'internal' && !inputs.check_only
+        shell: bash
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="$RUNNER_TEMP/android-upload.jks"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_B64" | base64 -d > "$ks"
+          shopt -s nullglob
+          bundles=(bundle/*-play.aab)
+          [ "${#bundles[@]}" -eq 1 ] || { echo "expected one Play bundle from the build job, found ${#bundles[@]}"; exit 1; }
+          mkdir signed
+          cp "${bundles[0]}" signed/
+          "$JAVA_HOME_17_X64/bin/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$ks" \
+            -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD "signed/$(basename "${bundles[0]}")" upload
+      - name: Delete the keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/android-upload.jks"
+      - name: Check the certificate
+        if: inputs.track == 'internal' && !inputs.check_only
+        shell: bash
+        run: |
+          # (verifies the signed jar and compares the signer with the pin in scripts/android-upload-cert.sha256; fails before anything is sent)
+          JAVA_HOME="$JAVA_HOME_17_X64" scripts/android-play-verify.sh signed/*.aab | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum signed/*.aab | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Google credentials (Workload Identity Federation)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.PLAY_PROVIDER }}
+          service_account: ${{ env.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Play
+        shell: bash
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.status }}
+          ROLLOUT: ${{ inputs.rollout_percent }}
+          CHECK_ONLY: ${{ inputs.check_only }}
+        run: |
+          set -euo pipefail
+          notes="fastlane/metadata/android/en-US/changelogs/$CODE.txt"
+          if [ "$CHECK_ONLY" = true ]; then
+            python3 -I scripts/android-play-upload.py check
+          elif [ "$TRACK" = internal ]; then
+            shopt -s nullglob
+            syms=(bundle/*-native-debug-symbols.zip)
+            python3 -I scripts/android-play-upload.py internal --aab signed/*-play.aab --version-code "$CODE" --notes "$notes" \
+              --status "$STATUS" ${syms[@]+--symbols "${syms[0]}"}
+          else
+            python3 -I scripts/android-play-upload.py production --version-code "$CODE" --notes "$notes" --rollout "$ROLLOUT"
+          fi
+          echo "play $TRACK $CODE done" >> "$GITHUB_STEP_SUMMARY"

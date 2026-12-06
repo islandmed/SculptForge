@@ -37,6 +37,12 @@
     write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
     checks the certificate with scripts/android-verify.sh; android.yml has no pull_request trigger, and a job on every
     non-tag run asserts the signing job was skipped.
+  - Google Play releases (play.yml): ANDROID_UPLOAD_KEYSTORE_B64 / _KEYSTORE_PASSWORD / _KEY_PASSWORD are read only by the job
+    publish, which runs in `environment: play`, only on `refs/tags/v*` (an `if:` as well), has `id-token: write` (Workload
+    Identity Federation) and `contents: read` and nothing else, never traces or puts a password on a command line (jarsigner's
+    `-storepass:env` / `-keypass:env` only), deletes the keystore in an `if: always()` step, decodes it with umask 077 and checks
+    the certificate with scripts/android-play-verify.sh; the workflow is workflow_dispatch only; no other job has any write or
+    `id-token` permission; no `${{ inputs.* }}` inside a `run:` script (inputs reach scripts through env: only).
   - a workflow_dispatch input named *_tag (verify_tag) is in the concurrency group of its workflow and keeps
     cancel-in-progress false while it is set: dispatches run on ref main, so without it every verify and every main push
     shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
@@ -55,6 +61,9 @@ SIGNING_ENVS = {"release", MEMBER_ENV}
 ANDROID_SECRET = re.compile(r"secrets\.ANDROID_(KEYSTORE_B64|KEY_PASSWORD)\b")
 ANDROID_ENV = "android-release"
 ANDROID_JOB = "android-release-sign"
+PLAY_SECRET = re.compile(r"\bANDROID_UPLOAD_(KEYSTORE_B64|KEYSTORE_PASSWORD|KEY_PASSWORD)\b")
+PLAY_ENV = "play"
+PLAY_JOB = "publish"
 SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
@@ -294,6 +303,73 @@ def check_android(files):
     return errs
 
 
+def check_play(files):
+    """The Google Play lane (play.yml): see the module docstring."""
+    errs = []
+    for name, text in files.items():
+        if name != "play.yml" and PLAY_SECRET.search(text):
+            errs.append(f"{name}: reads the Play upload key (only play.yml's {PLAY_JOB} may)")
+        if name != "play.yml" and re.search(r"google-github-actions/auth\b|workload_identity_provider", text):
+            errs.append(f"{name}: authenticates to Google (only play.yml's {PLAY_JOB} may)")
+    text = files.get("play.yml")
+    if text is None:
+        return errs
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    if re.findall(r"^  (\w+)\s*:", on, re.M) != ["workflow_dispatch"]:
+        errs.append("play.yml: must run on workflow_dispatch only (never push, pull_request, schedule: the credentials live here)")
+    # (an input never reaches a script as text: `${{ inputs.x }}` is allowed in `if:`, `run-name:` and an `env:` value, not in run: or with:)
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.search(r"\$\{\{[^}]*\binputs\.", line) and not re.match(r"^\s*(?:-\s+)?(?:if|run-name):|^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{", line):
+            errs.append(f"play.yml:{n}: `${{{{ inputs.* }}}}` outside an `if:`, run-name or env value (a typed input would be code in a script)")
+    if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", text):
+        errs.append("play.yml: turns on shell tracing (it would log passwords)")
+    pj = jobs(text)
+    for job, lines in pj.items():
+        body = "\n".join(lines)
+        if job != PLAY_JOB:
+            if PLAY_SECRET.search(body):
+                errs.append(f"play.yml: job {job} reads the Play upload key (only {PLAY_JOB} may)")
+            if re.search(r"google-github-actions/auth\b|id-token\s*:|PLAY_ACCESS_TOKEN|:\s*write\b", body):
+                errs.append(f"play.yml: job {job} has Google credentials or a write/id-token permission (only {PLAY_JOB} may)")
+            continue
+        if environment(lines) != PLAY_ENV:
+            errs.append(f"play.yml: {job} is not in `environment: {PLAY_ENV}` (input's approval, tags v* only)")
+        if not any(re.match(r"^    if:", l) and "refs/tags/v" in l for l in lines):
+            errs.append(f"play.yml: {job} has no job-level `if:` limiting it to refs/tags/v* (the environment rule is not the only lock)")
+        if not PLAY_SECRET.search(body):
+            errs.append(f"play.yml: {job} does not read the Play upload key")
+        perms = re.findall(r"^      (\S+):\s*(\S+)", body[body.find("permissions:"):].split("\n    env:")[0].split("\n    steps:")[0], re.M) \
+            if "    permissions:" in body else None
+        if perms is None or sorted(perms) != [("contents", "read"), ("id-token", "write")]:
+            errs.append(f"play.yml: {job} permissions must be exactly contents: read and id-token: write")
+        if re.search(r"(-storepass|-keypass)\b(?!:env\b)", body):
+            errs.append(f"play.yml: {job} gives jarsigner a password that is not `:env` (a command line shows in the process list)")
+        if re.search(r"(echo|printf|cat)\b[^\n]*\$\{?ANDROID_UPLOAD_KEY(STORE)?_?PASSWORD", body.replace("printf '%s' \"$ANDROID_UPLOAD_KEYSTORE_B64\"", "")):
+            errs.append(f"play.yml: {job} prints a password")
+        steps = re.split(r"\n(?=\s*- )", body)
+        if not [b for b in steps if re.search(r"^\s*(-\s+)?if:\s*always\(\)", b, re.M) and "rm -f" in b]:
+            errs.append(f"play.yml: {job} has no `if: always()` step deleting the keystore")
+        prov = re.search(r"^      PLAY_PROVIDER:\s*(\S+)\s*$", body, re.M)
+        sa = re.search(r"^      PLAY_SERVICE_ACCOUNT:\s*(\S+)\s*$", body, re.M)
+        if not prov or not re.fullmatch(r"projects/\d+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+", prov.group(1)):
+            errs.append(f"play.yml: {job} has no real PLAY_PROVIDER (projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>)")
+        if not sa or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com", sa.group(1)):
+            errs.append(f"play.yml: {job} has no real PLAY_SERVICE_ACCOUNT (name@project.iam.gserviceaccount.com)")
+        if "android-play-verify.sh" not in body:
+            errs.append(f"play.yml: {job} does not check the certificate against the pin (scripts/android-play-verify.sh)")
+        if "umask 077" not in body:
+            errs.append(f"play.yml: {job} decodes the keystore without umask 077")
+        for b in steps:  # (the secrets sit in the step that signs and nowhere else in the job)
+            if PLAY_SECRET.search(b) and "jarsigner" not in b:
+                errs.append(f"play.yml: {job} offers the upload key to a step that does not sign")
+        if not re.search(r"needs:\s*\[?[^\n]*\bguard\b", body):
+            errs.append(f"play.yml: {job} does not need the job guard (tag in main, version, confirmation)")
+    if PLAY_JOB not in pj:
+        errs.append(f"play.yml: no job {PLAY_JOB}")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -328,6 +404,7 @@ def check(files):
         if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
+    errs += check_play(files)
     errs += check_tag_inputs(files)
     pk = files.get("packages.yml")
     if pk is not None:
@@ -659,6 +736,59 @@ PYPI = """  pypi:
 """
 
 
+PLAY = """on:
+  workflow_dispatch:
+    inputs:
+      track:
+        type: choice
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo
+  build:
+    needs: guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  publish:
+    needs: [guard, build]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    environment: play
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PLAY_PROVIDER: projects/123456789012/locations/global/workloadIdentityPools/github/providers/sculptforge
+      PLAY_SERVICE_ACCOUNT: play-publisher@sculptforge-store-publish.iam.gserviceaccount.com
+    steps:
+      - name: Sign
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          umask 077
+          jarsigner -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD x upload
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-upload.jks"
+      - name: Check the certificate
+        if: inputs.track == 'internal'
+        run: scripts/android-play-verify.sh signed/*.aab
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: p
+      - name: Play
+        env:
+          TRACK: ${{ inputs.track }}
+        run: python3 scripts/android-play-upload.py "$TRACK"
+"""
+
+
 ANDROID_CONC = """concurrency:
   group: android-${{ github.ref }}-${{ inputs.verify_tag || 'build' }}
   cancel-in-progress: ${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }} # (never a verify)
@@ -779,6 +909,35 @@ def self_test():
             "    environment: android-release\n", "    environment: android-release\n    permissions:\n      contents: write\n")}, 1),
         "android no skipped assertion": ({"release.yml": GOOD, "android.yml": ANDROID.replace("= skipped", "= x")}, 1),
         "android unpinned": ({"release.yml": GOOD, "android.yml": ANDROID.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")}, 1),
+        "play good": ({"release.yml": GOOD, "play.yml": PLAY}, 0),
+        "play no environment": ({"release.yml": GOOD, "play.yml": PLAY.replace("    environment: play\n", "")}, 1),
+        "play other environment": ({"release.yml": GOOD, "play.yml": PLAY.replace("environment: play", "environment: release")}, 1),
+        "play no tag if": ({"release.yml": GOOD, "play.yml": PLAY.replace("startsWith(github.ref, 'refs/tags/v')", "true")}, 1),
+        "play on push": ({"release.yml": GOOD, "play.yml": PLAY.replace("on:\n  workflow_dispatch:", "on:\n  push:\n  workflow_dispatch:")}, 1),
+        "play on pull requests": ({"release.yml": GOOD, "play.yml": PLAY.replace("on:\n  workflow_dispatch:", "on:\n  pull_request:\n  workflow_dispatch:")}, 1),
+        "play key in the build job": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "  build:\n    needs: guard\n", "  build:\n    needs: guard\n    env:\n      K: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}\n")}, 1),
+        "play key in another workflow": ({"release.yml": GOOD, "play.yml": PLAY,
+                                          "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}\n"}, 1),
+        "play auth in another workflow": ({"release.yml": GOOD, "play.yml": PLAY, "x.yml": "jobs:\n  a:\n    steps:\n      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0\n"}, 1),
+        "play id-token in the build job": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "  build:\n    needs: guard\n", "  build:\n    needs: guard\n    permissions:\n      id-token: write\n")}, 1),
+        "play job can write": ({"release.yml": GOOD, "play.yml": PLAY.replace("      contents: read\n      id-token", "      contents: write\n      id-token")}, 1),
+        "play without id-token": ({"release.yml": GOOD, "play.yml": PLAY.replace("      id-token: write\n", "")}, 1),
+        "play extra permission": ({"release.yml": GOOD, "play.yml": PLAY.replace("      id-token: write\n", "      id-token: write\n      actions: read\n")}, 1),
+        "play password on the command line": ({"release.yml": GOOD, "play.yml": PLAY.replace("-storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD", "-storepass $ANDROID_UPLOAD_KEYSTORE_PASSWORD")}, 1),
+        "play set -x": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          set -euxo pipefail\n          umask 077\n")}, 1),
+        "play prints a password": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          umask 077\n          echo $ANDROID_UPLOAD_KEY_PASSWORD\n")}, 1),
+        "play keystore kept": ({"release.yml": GOOD, "play.yml": PLAY.replace("        if: always()\n", "")}, 1),
+        "play no certificate check": ({"release.yml": GOOD, "play.yml": PLAY.replace("android-play-verify.sh", "ls")}, 1),
+        "play no umask": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "")}, 1),
+        "play without the guard": ({"release.yml": GOOD, "play.yml": PLAY.replace("needs: [guard, build]", "needs: [build]")}, 1),
+        "play input in a script": ({"release.yml": GOOD, "play.yml": PLAY.replace('python3 scripts/android-play-upload.py "$TRACK"', 'python3 scripts/android-play-upload.py ${{ inputs.track }}')}, 1),
+        "play key in a step that does not sign": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "      - name: Play\n        env:\n", "      - name: Play\n        env:\n          K: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}\n")}, 1),
+        "play placeholder provider": ({"release.yml": GOOD, "play.yml": PLAY.replace("projects/123456789012", "projects/PROJECT_NUMBER")}, 1),
+        "play placeholder account": ({"release.yml": GOOD, "play.yml": PLAY.replace("play-publisher@sculptforge-store-publish", "SERVICE-ACCOUNT@PROJECT")}, 1),
+        "play unpinned": ({"release.yml": GOOD, "play.yml": PLAY.replace("@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0", "@v3")}, 1),
         "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
         "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
             "-${{ inputs.verify_tag || 'build' }}", "")}, 1),

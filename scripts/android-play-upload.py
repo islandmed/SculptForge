@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+# SculptForge - open source digital sculpting
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Puts a signed Play bundle on Google Play through the Google Play Developer API (play.yml's job `publish` runs this).
+
+  android-play-upload.py check                          reach the API with the token, list what the Internal track holds (no change)
+  android-play-upload.py internal  --aab F --version-code N --notes F [--symbols F] [--status completed|draft]
+  android-play-upload.py production --version-code N --notes F --rollout PERCENT   (no upload: promotes what Internal holds)
+
+The OAuth access token comes from the environment (PLAY_ACCESS_TOKEN: play.yml mints it for the service account with Workload
+Identity Federation, so no key file exists). Nothing here prints it, and an HTTP error shows Google's message only, never a header.
+Standard library only (no dependency to pin). Every change is one "edit": it is committed once at the end, deleted on any failure.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+PACKAGE = "org.sculptforge.app"
+HOST = "https://androidpublisher.googleapis.com"
+NOTES_LIMIT = 500  # Play's limit per language
+
+
+def base():
+    # (a test server on this machine; any other value is ignored so a changed environment cannot send the token elsewhere)
+    t = os.environ.get("SF_PLAY_TEST_BASE", "")
+    return t if re.match(r"^http://(127\.0\.0\.1|localhost):\d+$", t) else HOST
+
+
+class Fail(Exception):
+    pass
+
+
+def call(method, url, token, body=None, ctype="application/json", tries=1, timeout=900):
+    data = None
+    if body is not None:
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    for attempt in range(1, tries + 1):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Authorization", "Bearer " + token)
+        if data is not None:
+            req.add_header("Content-Type", ctype)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", "replace")
+            try:
+                err = json.loads(raw).get("error", {})
+                msg = f"{err.get('status', '')}: {err.get('message', '')}".strip(": ")
+            except ValueError:
+                msg = raw[:200]
+            if e.code in (429, 500, 502, 503, 504) and attempt < tries:
+                time.sleep(5 * attempt)
+                continue
+            raise Fail(f"{method} {url.split('?')[0].replace(base(), '')}: HTTP {e.code} {msg}")
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt < tries:
+                time.sleep(5 * attempt)
+                continue
+            raise Fail(f"{method} {url.split('?')[0].replace(base(), '')}: {e}")
+
+
+class Edit:
+    def __init__(self, token):
+        self.token = token
+        self.api = f"{base()}/androidpublisher/v3/applications/{PACKAGE}"
+        self.upload = f"{base()}/upload/androidpublisher/v3/applications/{PACKAGE}"
+        self.id = call("POST", f"{self.api}/edits", token, {}, tries=3)["id"]
+
+    def get_track(self, track):
+        try:
+            return call("GET", f"{self.api}/edits/{self.id}/tracks/{track}", self.token, tries=3)
+        except Fail as e:
+            if "HTTP 404" in str(e):
+                return {"track": track, "releases": []}
+            raise
+
+    def put_track(self, track, release):
+        return call("PUT", f"{self.api}/edits/{self.id}/tracks/{track}", self.token,
+                    {"track": track, "releases": [release]}, tries=1)
+
+    def commit(self):
+        call("POST", f"{self.api}/edits/{self.id}:commit", self.token, b"", tries=1)
+
+    def discard(self):
+        try:
+            call("DELETE", f"{self.api}/edits/{self.id}", self.token, tries=1, timeout=60)
+        except Fail:
+            pass  # (an edit that is not committed expires by itself)
+
+
+def codes(track):
+    return sorted({int(c) for r in track.get("releases", []) for c in r.get("versionCodes", [])})
+
+
+def notes_text(path):
+    text = open(path, encoding="utf-8").read().strip()
+    if not text:
+        raise Fail(f"{path} is empty: the release needs its notes")
+    if len(text) > NOTES_LIMIT:
+        raise Fail(f"{path} is {len(text)} characters; Play shows {NOTES_LIMIT}")
+    if "<" in text or ">" in text:
+        raise Fail(f"{path} has angle brackets (Play refuses them in release notes)")
+    return text
+
+
+def release(code, notes, status, fraction=None):
+    r = {"name": f"{code}", "versionCodes": [str(code)], "status": status,
+         "releaseNotes": [{"language": "en-US", "text": notes}]}
+    if fraction is not None:
+        r["userFraction"] = fraction
+    return r
+
+
+def run_check(token):
+    e = Edit(token)
+    try:
+        for t in ("internal", "production"):
+            print(f"{PACKAGE} {t}: version codes {codes(e.get_track(t))}")
+    finally:
+        e.discard()
+
+
+def run_internal(token, a):
+    notes = notes_text(a.notes)
+    e = Edit(token)
+    try:
+        up = call("POST", f"{e.upload}/edits/{e.id}/bundles?uploadType=media", token, open(a.aab, "rb").read(),
+                  ctype="application/octet-stream", tries=1)
+        got = int(up["versionCode"])
+        if got != a.version_code:
+            raise Fail(f"the bundle's version code is {got}, the tag says {a.version_code}: nothing released")
+        print(f"uploaded {os.path.basename(a.aab)}: version code {got}")
+        if a.symbols and os.path.exists(a.symbols):
+            try:
+                call("POST", f"{e.upload}/edits/{e.id}/apks/{got}/deobfuscationFiles/nativeCode?uploadType=media", token,
+                     open(a.symbols, "rb").read(), ctype="application/octet-stream", tries=1)
+                print(f"uploaded the native debug symbols for {got}")
+            except Fail as err:  # (symbols help crash reports; they never hold a release back)
+                print(f"::warning::native debug symbols not uploaded: {err}")
+        e.put_track("internal", release(got, notes, a.status))
+        e.commit()
+    except BaseException:
+        e.discard()
+        raise
+    print(f"Internal testing now holds version code {a.version_code} ({a.status})")
+
+
+def run_production(token, a):
+    notes = notes_text(a.notes)
+    if not 1 <= a.rollout <= 100:
+        raise Fail("--rollout is 1..100")
+    e = Edit(token)
+    try:
+        held = codes(e.get_track("internal"))
+        if a.version_code not in held:
+            raise Fail(f"version code {a.version_code} is not on Internal testing (it holds {held}): release it there first")
+        if a.version_code in codes(e.get_track("production")):
+            raise Fail(f"version code {a.version_code} is already on Production")
+        if a.rollout == 100:
+            e.put_track("production", release(a.version_code, notes, "completed"))
+        else:
+            e.put_track("production", release(a.version_code, notes, "inProgress", a.rollout / 100.0))
+        e.commit()
+    except BaseException:
+        e.discard()
+        raise
+    print(f"Production now rolls out version code {a.version_code} to {a.rollout}%")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("mode", choices=["check", "internal", "production"])
+    p.add_argument("--aab")
+    p.add_argument("--symbols")
+    p.add_argument("--version-code", type=int)
+    p.add_argument("--notes")
+    p.add_argument("--status", choices=["completed", "draft"], default="completed")
+    p.add_argument("--rollout", type=int, default=20)
+    a = p.parse_args(argv)
+    token = os.environ.get("PLAY_ACCESS_TOKEN", "")
+    try:
+        if not token:
+            raise Fail("PLAY_ACCESS_TOKEN is not set")
+        if a.mode == "check":
+            run_check(token)
+            return 0
+        if not a.version_code or not a.notes:
+            raise Fail("--version-code and --notes are required")
+        if a.mode == "internal":
+            if not a.aab or not os.path.exists(a.aab):
+                raise Fail("--aab is missing")
+            run_internal(token, a)
+        else:
+            run_production(token, a)
+    except Fail as e:
+        print(f"android-play-upload: {e}", file=sys.stderr)
+        if "draft" in str(e).lower():
+            print("(Play treats an app with no published release as a draft app: run again with status=draft)", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
