@@ -31,6 +31,19 @@ namespace fs = std::filesystem;
 
 namespace {
 
+#if defined(_WIN32)
+extern "C" __declspec(dllimport) const wchar_t* __stdcall GetCommandLineW(); // (kernel32; no windows.h in a test file)
+
+// The Windows frame reader runs this program again as its helper (ai/VideoFrames.h): before main, so it needs no test
+// harness, and tests_main.cpp (shared by other test programs that do not link the ai library) stays as it is.
+struct VideoFramesHelperHook {
+    VideoFramesHelperHook() {
+        if (std::wstring(GetCommandLineW()).find(L" --read-video-frames ") != std::wstring::npos)
+            std::_Exit(ai::runVideoFramesHelper());
+    }
+} g_videoFramesHelperHook;
+#endif
+
 void setEnv(const char* name, const char* value) {
 #if defined(_WIN32)
     _putenv_s(name, value ? value : "");
