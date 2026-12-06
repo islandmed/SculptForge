@@ -1390,6 +1390,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     endif()
     add_test(NAME release_workflows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py)
     add_test(NAME release_workflows_self_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py --self-test)
+    # Google Play releases from CI (.github/workflows/play.yml, docs/design/android-play-ci.md): the uploader against a fake Play API, and the
+    # upload-certificate check against throwaway keys (skipped without a JDK).
+    add_test(NAME android_play_upload COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_upload_test.py)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME android_play_verify COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_verify_test.sh)
+      set_tests_properties(android_play_verify PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    endif()
     # Every asset install/install.sh and install.ps1 download is one release.yml publishes (#159; release.sh checks
     # the real release's asset list too).
     add_test(NAME release_install_assets COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_install_assets.py)
