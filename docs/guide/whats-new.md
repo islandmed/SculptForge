@@ -9,7 +9,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 
 ```features
 date: 2026-12-06
-tagline: Forge Notes: send a client one page to mark up your sculpt in any browser, with no server and no account, plus Gizmo, UV seam and USD fixes.
+tagline: Forge Notes for client markup in any browser, Gizmo handles in the side views and safer USD import.
 highlight: Forge Notes: client markup with no server and no account
 highlight: Gizmo handles on every axis in the Front, Side and Top views
 highlight: UV seams survive Make Symmetric and Mirror
