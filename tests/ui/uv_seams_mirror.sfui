@@ -1,0 +1,32 @@
+# UV seams survive Make Symmetric and Mirror (a member report: the red seam lines were gone after Make Symmetric X).
+run new_sphere subdivisions=4
+run transform translate=0.3,0,0 masked=0
+run mask_rect y0=0.3
+run facegroup_from_mask
+run mask_clear
+run uv_seam op=facegroups
+expect_value uv_seams > 10
+remember uv_seams marked
+key alt+u
+expect_value uv_editor_open == 1
+camera 25 25
+key f
+shot seams-before
+
+# Make Symmetric X cuts the sphere at x = 0 and mirrors the +x half: the seam is cut there too, never lost.
+click "Geometry##tool.geometry"
+click "Symmetry/Make Symmetric"
+expect_status "Make Symmetric X"
+expect_value uv_seams > 10
+shot seams-make-symmetric
+
+# Mirror flips the Part: its seams flip with it.
+click "Symmetry/Mirror"
+expect_status "Mirrored across X"
+expect_value uv_seams > 10
+shot seams-mirror
+
+# Undo puts the first seams back.
+key ctrl+z
+key ctrl+z
+expect_value uv_seams == $marked

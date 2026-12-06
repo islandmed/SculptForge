@@ -6,6 +6,7 @@
 #include "core/Document.h"
 #include "core/MeshCheck.h"
 #include "core/PaintLayer.h"
+#include "core/Uv.h"
 
 #include <algorithm>
 #include <array>
@@ -385,41 +386,69 @@ Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& e
         glm::uvec3 v;
         uint32_t source;
         std::array<glm::vec2, 3> uv;
+        std::array<uint8_t, 3> flags{};  // Mesh::uvFlags per corner (seam on the edge to the next corner, pin)
+        std::array<float, 3> crease{};   // Mesh::creases per corner
     };
     std::vector<Tri> half;
     std::vector<uint32_t> intact(mesh.hasQuads() ? nt : 0, kNone); // source triangle -> its uncut copy in `half`
-    const bool uvs = mesh.hasUvs();
+    const bool uvs = mesh.hasUvs(), hasFlags = mesh.hasUvFlags(), hasCreases = mesh.hasCreases();
     for (uint32_t t = 0; t < nt; ++t) {
         const glm::uvec3 c = mesh.triangles[t];
         const float d0 = d[c.x], d1 = d[c.y], d2 = d[c.z];
         std::array<glm::vec2, 3> uv{};
         if (uvs) uv = {mesh.uvs[3 * t], mesh.uvs[3 * t + 1], mesh.uvs[3 * t + 2]};
+        std::array<uint8_t, 3> fl{};
+        std::array<float, 3> cr{};
+        for (size_t k = 0; k < 3; ++k) {
+            if (hasFlags) fl[k] = mesh.uvFlags[3 * t + k];
+            if (hasCreases) cr[k] = mesh.creases[3 * t + k];
+        }
         if (d0 >= 0.0f && d1 >= 0.0f && d2 >= 0.0f) {
             if (d0 == 0.0f && d1 == 0.0f && d2 == 0.0f) continue; // in the plane: the mirror would double it
             if (!intact.empty()) intact[t] = uint32_t(half.size());
-            half.push_back({glm::uvec3(keepVertex(c.x), keepVertex(c.y), keepVertex(c.z)), t, uv});
+            half.push_back({glm::uvec3(keepVertex(c.x), keepVertex(c.y), keepVertex(c.z)), t, uv, fl, cr});
             continue;
         }
         if (d0 <= 0.0f && d1 <= 0.0f && d2 <= 0.0f) continue;
         // Clip to the kept side (a triangle or a quad), then fan it into triangles.
         std::array<uint32_t, 4> poly;
         std::array<glm::vec2, 4> polyUv;
+        // Per polygon vertex: its pin and the seam/crease of the edge to the next one. A piece of a source edge keeps
+        // that edge's seam and crease; the cut along the plane is no source edge and has none.
+        std::array<uint8_t, 4> polyPin{}, polySeam{};
+        std::array<float, 4> polyCrease{};
         int n = 0;
         for (int i = 0; i < 3; ++i) {
             const int j = (i + 1) % 3;
             const float di = d[c[i]], dj = d[c[j]];
+            const bool cuts = (di > 0.0f && dj < 0.0f) || (di < 0.0f && dj > 0.0f);
             if (di >= 0.0f) {
+                const bool alongEdge = dj >= 0.0f || cuts; // else the next vertex lies on the plane cut
                 poly[n] = keepVertex(c[i]);
+                polyPin[n] = fl[i] & kUvPin;
+                polySeam[n] = alongEdge ? fl[i] & kUvSeam : 0;
+                polyCrease[n] = alongEdge ? cr[i] : 0.0f;
                 polyUv[n++] = uv[i];
             }
-            if ((di > 0.0f && dj < 0.0f) || (di < 0.0f && dj > 0.0f)) {
+            if (cuts) {
                 const float f = di / (di - dj);
                 poly[n] = cutVertex(c[i], c[j]);
+                polySeam[n] = di < 0.0f ? fl[i] & kUvSeam : 0; // leaving the plane: the rest of edge i
+                polyCrease[n] = di < 0.0f ? cr[i] : 0.0f;
                 polyUv[n++] = glm::mix(uv[i], uv[j], f);
             }
         }
-        for (int k = 1; k + 1 < n; ++k)
-            half.push_back({glm::uvec3(poly[0], poly[k], poly[k + 1]), t, {polyUv[0], polyUv[k], polyUv[k + 1]}});
+        for (int k = 1; k + 1 < n; ++k) {
+            // Fan edges: p0->pk is the polygon's own first edge only for k == 1, pk+1->p0 its last one at the end.
+            const int e[3] = {k == 1 ? 0 : -1, k, k + 1 == n - 1 ? n - 1 : -1};
+            const int pin[3] = {0, k, k + 1};
+            Tri tri{glm::uvec3(poly[0], poly[k], poly[k + 1]), t, {polyUv[0], polyUv[k], polyUv[k + 1]}};
+            for (int m = 0; m < 3; ++m) {
+                tri.flags[size_t(m)] = uint8_t(polyPin[pin[m]] | (e[m] >= 0 ? polySeam[e[m]] : 0));
+                tri.crease[size_t(m)] = e[m] >= 0 ? polyCrease[e[m]] : 0.0f;
+            }
+            half.push_back(tri);
+        }
     }
     if (half.empty()) {
         error = std::string("Nothing on the ") + (keepPositive ? "+" : "-") + axisName(axis) + " side to mirror";
@@ -489,18 +518,27 @@ Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& e
     }
 
     std::vector<uint32_t> mirrored(half.size(), kNone);
-    auto addTriangle = [&](const glm::uvec3& v, uint32_t source, const std::array<glm::vec2, 3>& uv) {
+    auto addTriangle = [&](const glm::uvec3& v, uint32_t source, const std::array<glm::vec2, 3>& uv,
+                           const std::array<uint8_t, 3>& flags, const std::array<float, 3>& crease) {
         out.triangles.push_back(v);
         if (mesh.hasFaceGroups()) out.facegroups.push_back(mesh.facegroups[source]);
         if (mesh.hasHidden()) out.hidden.push_back(mesh.hidden[source]);
         if (uvs) out.uvs.insert(out.uvs.end(), uv.begin(), uv.end());
+        if (hasFlags) out.uvFlags.insert(out.uvFlags.end(), flags.begin(), flags.end());
+        if (hasCreases) out.creases.insert(out.creases.end(), crease.begin(), crease.end());
     };
-    for (const Tri& t : half) addTriangle(t.v, t.source, t.uv);
+    for (const Tri& t : half) addTriangle(t.v, t.source, t.uv, t.flags, t.crease);
     for (size_t i = 0; i < half.size(); ++i) {
         const Tri& t = half[i];
         if (onPlane[t.v.x] && onPlane[t.v.y] && onPlane[t.v.z]) continue;
         mirrored[i] = uint32_t(out.triangles.size());
-        addTriangle(glm::uvec3(twin[t.v.x], twin[t.v.z], twin[t.v.y]), t.source, {t.uv[0], t.uv[2], t.uv[1]});
+        // Corners (x, z, y): the edge z->x of the source is now x->z, so edge values reverse; pins follow their corner.
+        const auto& f = t.flags;
+        const auto& c = t.crease;
+        addTriangle(glm::uvec3(twin[t.v.x], twin[t.v.z], twin[t.v.y]), t.source, {t.uv[0], t.uv[2], t.uv[1]},
+                    {uint8_t((f[0] & kUvPin) | (f[2] & kUvSeam)), uint8_t((f[2] & kUvPin) | (f[1] & kUvSeam)),
+                     uint8_t((f[1] & kUvPin) | (f[0] & kUvSeam))},
+                    {c[2], c[1], c[0]});
     }
     for (uint32_t t = 0; t < intact.size(); ++t) {
         const uint32_t u = mesh.quadPartners[t];
@@ -511,6 +549,15 @@ Mesh mirrorAndWeld(const Mesh& mesh, int axis, bool keepPositive, std::string& e
     }
     if (out.hasQuads()) out.quadPartners.resize(out.triangles.size(), Mesh::kNoQuad);
     out.rebuildTopology();
+    if (hasFlags || hasCreases) { // a marked edge is marked on both sides (welded plane edges had one side kept)
+        const std::vector<uint32_t> twins = cornerTwins(out);
+        for (uint32_t c = 0; c < twins.size(); ++c) {
+            const uint32_t o = twins[c];
+            if (o == kNoCorner || o < c) continue;
+            if (hasFlags) out.uvFlags[c] |= out.uvFlags[o] & kUvSeam, out.uvFlags[o] |= out.uvFlags[c] & kUvSeam;
+            if (hasCreases) out.creases[c] = out.creases[o] = std::max(out.creases[c], out.creases[o]);
+        }
+    }
     if (!out.layers.empty()) out.evaluateAll();
     if (!out.paintLayers.empty()) compositePaintAll(out);
     out.recomputeAllNormals();
@@ -528,6 +575,18 @@ Mesh mirrorFlip(const Mesh& mesh, int axis, float pivot) {
     for (auto& p : out.tube.points) p.position[axis] = 2.0f * pivot - p.position[axis];
     for (auto& t : out.triangles) std::swap(t.y, t.z);
     for (size_t t = 0; t * 3 + 2 < out.uvs.size(); ++t) std::swap(out.uvs[3 * t + 1], out.uvs[3 * t + 2]);
+    // Corners (a, b, c) become (a, c, b): the edge from a now ends at c (the old c->a edge), c->b is the old b->c edge
+    // and b->a the old a->b one, so seams and creases (per edge) reverse while pins stay with their corner.
+    if (out.uvFlags.size() == out.triangles.size() * 3)
+        for (size_t t = 0; t < out.triangles.size(); ++t) {
+            uint8_t* f = &out.uvFlags[3 * t];
+            const uint8_t a = f[0], b = f[1], c = f[2];
+            f[0] = uint8_t((a & kUvPin) | (c & kUvSeam));
+            f[1] = uint8_t((c & kUvPin) | (b & kUvSeam));
+            f[2] = uint8_t((b & kUvPin) | (a & kUvSeam));
+        }
+    if (out.creases.size() == out.triangles.size() * 3)
+        for (size_t t = 0; t < out.triangles.size(); ++t) std::swap(out.creases[3 * t], out.creases[3 * t + 2]);
     // The Part's frame flips with it: the axes become S F S (still a proper rotation, det +1), its origin is reflected, its scale stays.
     if (out.frame.axes != glm::mat3(1.0f)) {
         glm::mat3 flip(1.0f);
