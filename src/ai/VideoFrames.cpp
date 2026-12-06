@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -44,6 +45,12 @@ std::string pathString(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
+#if defined(_WIN32)
+constexpr bool kWindows = true;
+#else
+constexpr bool kWindows = false;
+#endif
+
 bool startsWithSeparators(const std::string& s) {
     return s.size() >= 2 && (s[0] == '\\' || s[0] == '/') && (s[1] == '\\' || s[1] == '/');
 }
@@ -71,10 +78,14 @@ bool checkVideoFile(const std::string& path, const VideoFrameLimits& limits, std
         error = "Only a video file on this computer can be read, not a web address";
         return false;
     }
-    // \\server\share and device paths are network or special: only \\?\C:\... (the long-path form of a drive) passes.
-    if (startsWithSeparators(path)) {
-        const bool longDrive = path.size() >= 6 && path.compare(0, 4, "\\\\?\\") == 0 &&
-                               ((path[4] >= 'A' && path[4] <= 'Z') || (path[4] >= 'a' && path[4] <= 'z')) && path[5] == ':';
+    // \\server\share, \\.\ device paths and the NT forms (\??\UNC\server\share, which Win32 passes through) are network or
+    // special: only a drive letter path or \\?\C:\... (the long-path form of a drive) passes. On Windows any path that
+    // starts with a separator is refused for that reason (elsewhere a leading / is an ordinary absolute path).
+    const bool leadingSeparator = !path.empty() && (path[0] == '\\' || path[0] == '/');
+    if (startsWithSeparators(path) || (kWindows && leadingSeparator)) {
+        const bool longDrive = path.size() >= 7 && path.compare(0, 4, "\\\\?\\") == 0 &&
+                               ((path[4] >= 'A' && path[4] <= 'Z') || (path[4] >= 'a' && path[4] <= 'z')) && path[5] == ':' &&
+                               (path[6] == '\\' || path[6] == '/');
         if (!longDrive) {
             error = "Only a video file on this computer can be read, not one on the network";
             return false;
@@ -395,6 +406,32 @@ bool videoFramesAvailable() { return mf().ok; }
 
 namespace {
 
+// The file must live on a disk of this computer. checkVideoFile refuses network paths by their spelling; this one follows
+// the file itself (a symbolic link or junction to a share) to its real location, and refuses a remote drive.
+bool onLocalDisk(const std::string& path, std::string& error) {
+    const HANDLE h = CreateFileW(u8path(path).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        error = "Video file not found: " + path;
+        return false;
+    }
+    wchar_t final[MAX_PATH * 4];
+    const DWORD n = GetFinalPathNameByHandleW(h, final, DWORD(std::size(final)), VOLUME_NAME_DOS);
+    CloseHandle(h);
+    const std::wstring f(final, n > 0 && n < std::size(final) ? n : 0);
+    const bool drive = f.size() >= 7 && f.compare(0, 4, L"\\\\?\\") == 0 && iswalpha(f[4]) && f[5] == L':';
+    if (!drive || f.compare(0, 8, L"\\\\?\\UNC\\") == 0) {
+        error = "Only a video file on this computer can be read, not one on the network";
+        return false;
+    }
+    const wchar_t root[4] = {f[4], L':', L'\\', 0};
+    if (GetDriveTypeW(root) == DRIVE_REMOTE) {
+        error = "Only a video file on this computer can be read, not one on a network drive";
+        return false;
+    }
+    return true;
+}
+
 std::string wideToUtf8(const wchar_t* w, int n = -1) {
     const int bytes = WideCharToMultiByte(CP_UTF8, 0, w, n, nullptr, 0, nullptr, nullptr);
     if (bytes <= 0) return {};
@@ -416,19 +453,24 @@ std::vector<std::string> limitArguments(const VideoFrameLimits& l) {
             "jpgQuality=" + std::to_string(l.jpgQuality)};
 }
 
+// A limit from the command line may only tighten the defaults: never above them, and NaN, infinity and huge values are ignored
+// (converting those to an integer is undefined).
 void applyLimit(VideoFrameLimits& l, const std::string& arg) {
     const size_t eq = arg.find('=');
     if (eq == std::string::npos) return;
     const std::string key = arg.substr(0, eq);
-    const double v = std::atof(arg.c_str() + eq + 1);
-    if (key == "fps" && v > 0.0) l.fps = v;
-    else if (key == "maxFrames" && v > 0.0) l.maxFrames = int(v);
-    else if (key == "maxSourceSide" && v > 0.0) l.maxSourceSide = int(v);
-    else if (key == "maxOutputSide" && v > 0.0) l.maxOutputSide = int(v);
-    else if (key == "maxSeconds") l.maxSeconds = v;
-    else if (key == "maxFileBytes" && v > 0.0) l.maxFileBytes = uint64_t(v);
-    else if (key == "maxOutputBytes" && v > 0.0) l.maxOutputBytes = uint64_t(v);
-    else if (key == "jpgQuality" && v > 0.0) l.jpgQuality = int(v);
+    const double v = std::strtod(arg.c_str() + eq + 1, nullptr);
+    if (!std::isfinite(v) || std::fabs(v) > 1.0e15) return;
+    const VideoFrameLimits cap;
+    auto lowered = [&](double value, double most) { return std::min(value, most); };
+    if (key == "fps" && v > 0.0) l.fps = lowered(v, cap.fps);
+    else if (key == "maxFrames" && v >= 1.0) l.maxFrames = int(lowered(v, cap.maxFrames));
+    else if (key == "maxSourceSide" && v >= 1.0) l.maxSourceSide = int(lowered(v, cap.maxSourceSide));
+    else if (key == "maxOutputSide" && v >= 1.0) l.maxOutputSide = int(lowered(v, cap.maxOutputSide));
+    else if (key == "maxSeconds") l.maxSeconds = lowered(v, cap.maxSeconds);
+    else if (key == "maxFileBytes" && v >= 1.0) l.maxFileBytes = uint64_t(lowered(v, double(cap.maxFileBytes)));
+    else if (key == "maxOutputBytes" && v >= 1.0) l.maxOutputBytes = uint64_t(lowered(v, double(cap.maxOutputBytes)));
+    else if (key == "jpgQuality" && v >= 1.0) l.jpgQuality = int(lowered(v, cap.jpgQuality));
 }
 
 } // namespace
@@ -454,7 +496,7 @@ int runVideoFramesHelper() {
 
     VideoFramesResult result;
     bool ok = false;
-    if (!checkVideoFile(video, limits, result.error)) {
+    if (!checkVideoFile(video, limits, result.error) || !onLocalDisk(video, result.error)) {
         ok = false;
     } else {
         ComScope scope;
@@ -471,7 +513,7 @@ int runVideoFramesHelper() {
 bool readVideoFrames(const std::string& video, const std::string& dir, const VideoFrameLimits& limits,
                      const std::function<bool()>& shouldStop, const std::function<void(int)>& onFrame, VideoFramesResult& result) {
     result = VideoFramesResult();
-    if (!checkVideoFile(video, limits, result.error)) return false;
+    if (!checkVideoFile(video, limits, result.error) || !onLocalDisk(video, result.error)) return false;
     if (!mf().ok) {
         result.error = "This Windows has no Media Foundation (a Windows N edition needs the Media Feature Pack)";
         return false;

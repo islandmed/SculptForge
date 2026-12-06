@@ -605,6 +605,14 @@ TEST(video_file_checks_refuse_bad_inputs_before_any_decoder) {
     CHECK(!ai::checkVideoFile("file:///tmp/walk.mp4", limits, err) && err.find("web address") != std::string::npos);
     CHECK(!ai::checkVideoFile("\\\\server\\share\\walk.mp4", limits, err) && err.find("network") != std::string::npos);
     CHECK(!ai::checkVideoFile("//server/share/walk.mp4", limits, err) && err.find("network") != std::string::npos);
+#if defined(_WIN32)
+    // The NT and device forms Win32 passes through (a share reached by \??\UNC\ would otherwise slip by), and single separators.
+    for (const char* bad : {"\\??\\UNC\\server\\share\\x.mp4", "\\??\\C:\\x.mp4", "\\\\.\\C:\\x.mp4", "\\\\?\\UNC\\server\\share\\x.mp4",
+                            "\\x.mp4", "/x.mp4", "\\\\?\\GLOBALROOT\\Device\\x"})
+        CHECK(!ai::checkVideoFile(bad, limits, err) && err.find("network") != std::string::npos);
+    // A drive letter path and the long form of one are not refused for their spelling (this one just does not exist).
+    CHECK(!ai::checkVideoFile("\\\\?\\C:\\sf_no_such_video.mp4", limits, err) && err.find("network") == std::string::npos);
+#endif
     CHECK(!ai::checkVideoFile("\\\\?\\UNC\\server\\share\\walk.mp4", limits, err));
     CHECK(!ai::checkVideoFile((fs::temp_directory_path() / "sf_no_such_video.mp4").string(), limits, err));
     CHECK(!ai::checkVideoFile(freshDir("sf_video_check_dir").string(), limits, err)); // a folder is not a file
