@@ -41,7 +41,7 @@ The Cloudflare account that holds `sculptforge.app` is the owner's alone (hardwa
 
 1. Keys, once, on the owner's machine: `node keygen.mjs signing signing.key` (put it in with `npx wrangler secret put
    SIGNING_KEY < signing.key`, keep two encrypted offline backups, delete the file) and `node keygen.mjs enrol
-   ~/Work/.sf/members/enrol.key`. Each prints its public half: the signing one goes into `src/core/MemberToken.h`
+   enrol.key` (on the onboarding machine, readable by the onboarding tool only). Each prints its public half: the signing one goes into `src/core/MemberToken.h`
    (`kKeyCurrentHex`), the enrol one into `wrangler.toml` (`ENROL_PUBLIC_KEY`).
 2. Secrets: `STRIPE_KEY` (a restricted key, read only: customers, subscriptions, charges, disputes) and `GITHUB_TOKEN` (fine-grained,
    the `sculptforge-insiders` repository only, Contents: read).

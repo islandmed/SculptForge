@@ -2,7 +2,7 @@
 //   node keygen.mjs signing OUT   -> OUT = the Worker's SIGNING_KEY (PKCS#8, base64url): `wrangler secret put SIGNING_KEY < OUT`,
 //                                    then two encrypted offline backups, then delete OUT. Prints the public half (hex) for
 //                                    src/core/MemberToken.h kKeyCurrentHex (or kKeyNextHex when rotating).
-//   node keygen.mjs enrol OUT     -> OUT = the onboarding tool's enrol key (32 raw bytes; ~/Work/.sf/members/enrol.key).
+//   node keygen.mjs enrol OUT     -> OUT = the onboarding tool's enrol key (32 raw bytes, kept by the onboarding tool).
 //                                    Prints the public half (hex) for wrangler.toml ENROL_PUBLIC_KEY.
 // Refuses to overwrite an existing file. Prints nothing secret.
 import { webcrypto } from "node:crypto";

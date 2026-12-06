@@ -352,7 +352,7 @@ export class Issuer {
         return text(200, '{"ok":true}', { "Content-Type": "application/json" });
     }
 
-    // The weekly private report (~/Work/.sf/members/abuse-report.py): per customer, 4th-device attempts in the last 7 days.
+    // The weekly private report (the onboarding tool's abuse-report.py): per customer, 4th-device attempts in the last 7 days.
     // Signed like an enrol (op "report"); counts only, flags only.
     async reportRoute(request) {
         const p = await this.signedOp(request, ["report"]);

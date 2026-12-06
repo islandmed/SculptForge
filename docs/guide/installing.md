@@ -50,6 +50,21 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 Android is coming to Google Play for members (7-day free trial). There is no download here: the releases have no
 `.apk`, and the earlier test builds are no longer offered. If you have one installed, it keeps working as it is.
 
+### Android: signing in as a member (coming soon)
+
+Members who joined on the website will sign in on Android with the **member code** from their welcome mail, and download
+the Android build for members from the members' page of the website with the same code (there is no public link).
+
+- **First start:** the membership screen asks for the code (26 letters and digits; dashes and spaces don't matter).
+  **Help > Membership** shows it later, with **Replace code** for a new one.
+- **Offline:** a phone or tablet keeps working for up to two weeks without a connection; three days before that it says
+  *Connect once to keep your membership active*.
+- **3 devices per membership.** On a fourth, SculptForge lists the three (model and the day each was last used) so you can
+  sign one out; nothing is signed out unless you pick it.
+- **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
+  scenes; only sculpting waits.
+- Lost the code? Reply to your welcome mail and we'll send a new one (the old one then stops working).
+
 ### Install with one command
 
 Instead of downloading by hand you can install (or update) with one command. On macOS and Linux it installs
@@ -291,9 +306,11 @@ Nothing about you or your computer is sent. **Help > Check for updates** asks ri
 **Edit > Preferences > Updates** turns the daily check off (and picks the update channel: **Stable**, or **Preview**
 for early builds).
 
-**On Android** it is the same file and the same switch (**Edit > Preferences > Updates**, also on the welcome window
-the first time), and the only network request the Android app makes: no ids, nothing about you or your device. The banner
-has **Download**, which opens this page; you install the new APK yourself.
+**On Android** (the earlier test builds) it is the same file and the same switch (**Edit > Preferences > Updates**, also on
+the welcome window the first time), and the only network request those builds make: no ids, nothing about you or your
+device. The banner has **Download**, which opens this page; you install the new APK yourself. The Android build for
+members has no update check: each release is announced to members, and its only network request is the membership check
+(the member code, a hash of a random install id, the device model and the app version).
 
 **One-click update.** The Linux AppImage, the Windows installer and portable zip, and the macOS app also get an
 **Update** button on the banner (on a Mac from the moment the project switches it on for everyone; until then the banner
