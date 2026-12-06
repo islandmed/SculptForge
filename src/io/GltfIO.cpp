@@ -487,6 +487,9 @@ constexpr size_t kMaxMorphTargets = 4096;
 constexpr size_t kMaxMorphDeltas = size_t(1) << 28;          // targets x vertices
 constexpr size_t kMaxBuffers = 4096;
 constexpr uint64_t kMaxBufferBytes = uint64_t(1) << 32;      // all buffers together
+constexpr size_t kMaxImageFileBytes = size_t(1) << 28;       // one embedded or external image file
+constexpr int kMaxImageSide = 8192;
+constexpr uint64_t kMaxImagePixels = uint64_t(1) << 26;      // all decoded base colour images together
 
 // A JSON value as a whole number in [0, max]: false when it is missing, not a number, negative, fractional,
 // non-finite or larger than max (casting such doubles to an integer is undefined behaviour).
@@ -707,6 +710,122 @@ struct GltfReader {
         if (error.empty()) error = msg;
         return false;
     }
+
+    // --- Base colour (pbrMetallicRoughness.baseColorFactor / baseColorTexture) ---
+    // A texture problem never fails the import: the model loads without it (a refused image is just not used).
+    std::filesystem::path modelFolder; // external images are read from here and nowhere else
+    struct BaseColor {
+        glm::vec3 factor{1.0f};
+        int image = -1; // index into "images", -1 = none
+    };
+    std::map<int, std::shared_ptr<const Image>> decoded; // image index -> pixels (null = refused)
+    uint64_t decodedPixels = 0;
+
+    // Material `index`'s base colour factor (linear, 0..1) and the image its baseColorTexture reads with TEXCOORD_0.
+    BaseColor baseColor(int index) const {
+        BaseColor bc;
+        if (index < 0 || size_t(index) >= doc["materials"].size()) return bc;
+        const Json& pbr = doc["materials"][size_t(index)]["pbrMetallicRoughness"];
+        const Json& f = pbr["baseColorFactor"];
+        if (f.isArray() && f.size() == 4)
+            for (size_t c = 0; c < 3; ++c) {
+                const double d = f[c].asNumber(1.0);
+                bc.factor[int(c)] = std::isfinite(d) ? float(std::clamp(d, 0.0, 1.0)) : 1.0f;
+            }
+        const Json& tex = pbr["baseColorTexture"];
+        size_t texCoord = 0;
+        if (!tex.isObject() || !optionalWhole(tex["texCoord"], 1024, 0, texCoord) || texCoord != 0) return bc; // only the first UV set
+        const int ti = jsonIndex(tex["index"]);
+        if (ti < 0 || size_t(ti) >= doc["textures"].size()) return bc;
+        const int source = jsonIndex(doc["textures"][size_t(ti)]["source"]);
+        if (source >= 0 && size_t(source) < doc["images"].size()) bc.image = source;
+        return bc;
+    }
+
+    // The bytes of image `index`: a buffer view, a base64 data: URI, or a file inside the model's folder.
+    bool imageBytes(int index, std::vector<uint8_t>& owned, const uint8_t*& bytes, size_t& size) const {
+        const Json& img = doc["images"][size_t(index)];
+        if (!img.isObject()) return false;
+        const int bvIndex = jsonIndex(img["bufferView"]);
+        if (bvIndex >= 0) {
+            if (size_t(bvIndex) >= doc["bufferViews"].size()) return false;
+            const Json& bv = doc["bufferViews"][size_t(bvIndex)];
+            size_t buf, offset, length;
+            if (!wholeNumber(bv["buffer"], kMaxJsonInteger, buf) || buf >= buffers.size() ||
+                !optionalWhole(bv["byteOffset"], kMaxJsonInteger, 0, offset) ||
+                !wholeNumber(bv["byteLength"], kMaxJsonInteger, length))
+                return false;
+            const size_t bufSize = buffers[buf].size();
+            if (length > bufSize || offset > bufSize - length) return false;
+            bytes = buffers[buf].data() + offset;
+            size = length;
+            return true;
+        }
+        const std::string& uri = img["uri"].asString();
+        if (uri.rfind("data:", 0) == 0) {
+            const size_t comma = uri.find(',');
+            if (comma == std::string::npos || uri.substr(0, comma).find(";base64") == std::string::npos) return false;
+            if (uri.size() - comma > kMaxImageFileBytes / 3 * 4 + 8) return false;
+            owned = base64Decode(uri.substr(comma + 1));
+            bytes = owned.data();
+            size = owned.size();
+            return true;
+        }
+        if (uri.empty() || modelFolder.empty()) return false;
+        // File names are percent-encoded; decode first so the checks see what will be opened.
+        std::string name;
+        for (size_t i = 0; i < uri.size(); ++i) {
+            if (uri[i] == '%' && i + 2 < uri.size() && std::isxdigit(uint8_t(uri[i + 1])) && std::isxdigit(uint8_t(uri[i + 2]))) {
+                name += char(std::stoi(uri.substr(i + 1, 2), nullptr, 16));
+                i += 2;
+            } else {
+                name += uri[i];
+            }
+        }
+        if (name.empty() || name.find('\0') != std::string::npos || name.find("..") != std::string::npos ||
+            name.find(':') != std::string::npos || name.find('\\') != std::string::npos)
+            return false;
+        const std::filesystem::path rel(std::u8string(name.begin(), name.end()));
+        if (rel.is_absolute() || rel.has_root_name() || rel.has_root_directory()) return false;
+        // A link must not lead out of the folder either.
+        std::error_code ec;
+        const std::filesystem::path full = std::filesystem::weakly_canonical(modelFolder / rel, ec);
+        const std::filesystem::path root = std::filesystem::weakly_canonical(modelFolder, ec);
+        if (ec) return false;
+        auto inside = full.begin();
+        for (auto it = root.begin(); it != root.end(); ++it, ++inside)
+            if (inside == full.end() || *inside != *it) return false;
+        if (!std::filesystem::is_regular_file(full, ec)) return false;
+        const uintmax_t fileSize = std::filesystem::file_size(full, ec);
+        if (ec || fileSize > kMaxImageFileBytes) return false;
+        if (!readFile(full, owned)) return false;
+        bytes = owned.data();
+        size = owned.size();
+        return true;
+    }
+
+    // Image `index` decoded (PNG or JPEG only, within the pixel limits), or null. Decoded once per image.
+    std::shared_ptr<const Image> image(int index) {
+        auto found = decoded.find(index);
+        if (found != decoded.end()) return found->second;
+        std::shared_ptr<const Image> result;
+        std::vector<uint8_t> owned;
+        const uint8_t* bytes = nullptr;
+        size_t size = 0;
+        int w = 0, h = 0;
+        // The header's size is checked before anything is decoded (a few bytes can claim a huge picture).
+        if (imageBytes(index, owned, bytes, size) && size > 0 && size <= kMaxImageFileBytes && Image::dimensions(bytes, size, w, h) &&
+            w > 0 && h > 0 && w <= kMaxImageSide && h <= kMaxImageSide && uint64_t(w) * uint64_t(h) <= kMaxImagePixels - std::min(decodedPixels, kMaxImagePixels)) {
+            auto img = std::make_shared<Image>();
+            std::string e;
+            if (Image::decode(bytes, size, *img, e) && img->width == w && img->height == h) {
+                decodedPixels += uint64_t(w) * uint64_t(h);
+                result = img;
+            }
+        }
+        decoded[index] = result;
+        return result;
+    }
 };
 
 glm::mat4 nodeMatrix(const Json& node) {
@@ -739,6 +858,16 @@ struct GltfObject {
     std::vector<float> targetWeights;
     bool targetsConsistent = true;
     bool uvs = false; // some primitive had TEXCOORD_0
+    // Base colour: the first primitive whose material has a readable baseColorTexture (and UVs) gives the Part's texture,
+    // with its baseColorFactor baked in. Primitives without it keep their factor as vertex colour (only if no texture).
+    int imageIndex = -1;
+    std::shared_ptr<const Image> image;
+    glm::vec3 imageFactor{1.0f};
+    struct FactorRange {
+        size_t begin, end;
+        glm::vec3 factor;
+    };
+    std::vector<FactorRange> factors;
     bool glassSeen = false;  // a material with KHR_materials_transmission was read (the first one counts)
     PartGlass glass;
     double attenuationDistance = std::numeric_limits<double>::infinity(); // KHR_materials_volume
@@ -764,6 +893,26 @@ void readGlassMaterial(const Json& material, GltfObject& o) {
         if (c.isArray() && c.size() == 3)
             o.glass.tint = glm::vec3(float(c[size_t(0)].asNumber(1.0)), float(c[size_t(1)].asNumber(1.0)), float(c[size_t(2)].asNumber(1.0)));
     }
+}
+
+float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+float linearToSrgb(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; }
+
+// The Part's colour texture from a decoded base colour image, its baseColorFactor multiplied in (in linear).
+std::shared_ptr<PaintTexture> baseColorTexture(const Image& image, const glm::vec3& factor) {
+    Image img = image;
+    if (factor != glm::vec3(1.0f)) {
+        for (int c = 0; c < 3; ++c) {
+            uint8_t lut[256];
+            for (int v = 0; v < 256; ++v)
+                lut[v] = uint8_t(std::clamp(linearToSrgb(srgbToLinear(float(v) / 255.0f) * factor[c]), 0.0f, 1.0f) * 255.0f + 0.5f);
+            for (size_t i = size_t(c); i < img.rgba.size(); i += 4) img.rgba[i] = lut[img.rgba[i]];
+        }
+    }
+    auto tex = makeTexture(img.width, img.height);
+    std::string e;
+    if (!loadTextureImage(*tex, img, e)) return nullptr;
+    return tex;
 }
 
 // Splits a GLB container into its JSON text and BIN chunk; false with `error` on a malformed container.
@@ -820,6 +969,8 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
     }
 
     GltfReader r;
+    r.modelFolder = fsPath.parent_path();
+    if (r.modelFolder.empty()) r.modelFolder = ".";
     std::string jsonText;
     std::vector<uint8_t> glbBin;
     bool hasGlbBin = false;
@@ -965,8 +1116,9 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
                     continue;
                 }
                 if (!prim["mode"].isNull() && jsonEnum(prim["mode"]) != 4) continue; // triangles only
-                if (const int mi = prim["material"].isNull() ? -1 : jsonIndex(prim["material"]); mi >= 0 && size_t(mi) < r.doc["materials"].size())
-                    readGlassMaterial(r.doc["materials"][size_t(mi)], o);
+                const int materialIndex = prim["material"].isNull() ? -1 : jsonIndex(prim["material"]);
+                if (materialIndex >= 0 && size_t(materialIndex) < r.doc["materials"].size())
+                    readGlassMaterial(r.doc["materials"][size_t(materialIndex)], o);
                 if (prim["attributes"]["POSITION"].isNull()) continue;
                 std::vector<glm::vec3> pos;
                 if (!r.readVec3(jsonIndex(prim["attributes"]["POSITION"]), pos)) return false;
@@ -1004,6 +1156,19 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
                 if (!uvAcc.isNull()) {
                     if (!r.readFloats(jsonIndex(uvAcc), 2, uv)) return false;
                     o.uvs = true;
+                }
+                // Base colour: the texture (with UVs) or, without one, the factor as vertex colour.
+                {
+                    const GltfReader::BaseColor bc = r.baseColor(materialIndex);
+                    if (bc.image >= 0 && !uv.empty() && o.imageIndex < 0) {
+                        if (auto img = r.image(bc.image)) {
+                            o.imageIndex = bc.image;
+                            o.image = std::move(img);
+                            o.imageFactor = bc.factor;
+                        }
+                    }
+                    if (bc.factor != glm::vec3(1.0f) && !(o.imageIndex >= 0 && bc.image == o.imageIndex))
+                        o.factors.push_back({size_t(baseIndex), size_t(baseIndex) + pos.size(), bc.factor});
                 }
                 for (size_t t = 0; t + 2 < idx.size(); t += 3) {
                     if (idx[t] >= pos.size() || idx[t + 1] >= pos.size() || idx[t + 2] >= pos.size())
@@ -1090,6 +1255,12 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
                 layers.push_back({o.targetNames[k], std::move(o.targetDeltas[k]), o.targetWeights[k]});
         if (!o.m.colors.empty()) o.m.colors.resize(o.m.positions.size(), glm::vec3(1.0f));
         if (!o.uvs) o.m.uvs.clear();
+        // A colour factor without a texture becomes vertex colour (both linear).
+        if (!o.image || o.m.uvs.empty())
+            for (const GltfObject::FactorRange& f : o.factors) {
+                if (o.m.colors.size() != o.m.positions.size()) o.m.colors.resize(o.m.positions.size(), glm::vec3(1.0f));
+                for (size_t v = f.begin; v < f.end && v < o.m.colors.size(); ++v) o.m.colors[v] *= f.factor;
+            }
         PartGlass glass;
         if (o.glassSeen) {
             glass = o.glass;
@@ -1101,7 +1272,9 @@ bool readGltf(const std::string& path, bool split, std::vector<MeshObject>& out,
             }
             glass = clampedGlass(glass);
         }
-        out.push_back({o.name, weldImported(o.m, layers), glass});
+        Mesh welded = weldImported(o.m, layers);
+        if (o.image && hasCornerUvs(welded)) welded.texture = baseColorTexture(*o.image, o.imageFactor);
+        out.push_back({o.name, std::move(welded), glass});
     }
     if (out.empty() && !(splatsOut && !splatsOut->empty())) {
         error = r.error.empty() ? "No triangle meshes found in " + path : r.error;

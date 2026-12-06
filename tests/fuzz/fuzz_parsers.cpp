@@ -20,6 +20,7 @@
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/Splats.h"
+#include "core/Texture.h"
 #include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
@@ -79,6 +80,19 @@ bool seedFrom(const std::string& path, Bytes& seed, const std::function<bool(std
 }
 
 Mesh seedMesh() { return makeIcosphere(2); }
+
+// A sphere with UVs and a small colour texture: its GLB embeds the PNG that the glTF base colour reader decodes.
+Mesh texturedSeedMesh() {
+    Mesh m = makeIcosphere(1);
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        for (int c = 0; c < 3; ++c) {
+            const glm::vec3& p = m.positions[m.triangles[t][c]];
+            m.uvs.push_back(glm::vec2(p.x * 0.4f + 0.5f, p.y * 0.4f + 0.5f));
+        }
+    m.texture = makeTexture(8, 8);
+    for (size_t i = 0; i < m.texture->pixels.size(); i += 4) m.texture->pixels[i] = uint8_t(i);
+    return m;
+}
 
 std::vector<Reader> readers() {
     std::vector<Reader> r;
@@ -150,6 +164,15 @@ std::vector<Reader> readers() {
                      SplatCloud splats;
                      std::string e;
                      loadGltf(p, m, e, &splats);
+                 }});
+    r.push_back({"glb_textured", "glb", true,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return saveGlb(p, texturedSeedMesh(), "Seed", e); });
+                 },
+                 [](const std::string& p) {
+                     Mesh m;
+                     std::string e;
+                     loadGltf(p, m, e, nullptr);
                  }});
     r.push_back({"obj", "obj", true,
                  [](const std::string& p, Bytes& s) {
