@@ -662,3 +662,36 @@ def SkelRoot "T"
         CHECK(pairs == 4);
     }
 }
+
+// cto review: skel:joints (inherited by every mesh under the SkelRoot) maps to the skeleton through a hash lookup, so
+// a file with the most joints and many meshes imports in moments, and the mapping is right (the list is reversed).
+TEST(skeleton_large_joint_order_over_many_meshes) {
+    constexpr size_t kJoints = kMaxJoints, kMeshes = 200;
+    std::string t = "#usda 1.0\ndef SkelRoot \"Big\"\n{\n    uniform token[] skel:joints = [";
+    for (size_t j = kJoints; j-- > 0;) t += "\"j" + std::to_string(j) + (j ? "\", " : "\"");
+    t += "]\n    def Skeleton \"Skel\"\n    {\n        uniform token[] joints = [";
+    for (size_t j = 0; j < kJoints; ++j) t += "\"j" + std::to_string(j) + (j + 1 < kJoints ? "\", " : "\"");
+    t += "]\n        uniform matrix4d[] bindTransforms = [";
+    for (size_t j = 0; j < kJoints; ++j) t += std::string("((1,0,0,0),(0,1,0,0),(0,0,1,0),(0,0,0,1))") + (j + 1 < kJoints ? ", " : "");
+    t += "]\n    }\n";
+    for (size_t m = 0; m < kMeshes; ++m)
+        t += "    def Mesh \"M" + std::to_string(m) + "\"\n    {\n        int[] faceVertexCounts = [3]\n        int[] faceVertexIndices = [0, 1, 2]\n"
+             "        point3f[] points = [(0,0," + std::to_string(m) + "), (1,0," + std::to_string(m) + "), (0,1," + std::to_string(m) +
+             ")]\n        int[] primvars:skel:jointIndices = [0] (\n            elementSize = 1\n            interpolation = \"constant\"\n        )\n"
+             "        float[] primvars:skel:jointWeights = [1] (\n            elementSize = 1\n            interpolation = \"constant\"\n        )\n"
+             "        rel skel:skeleton = </Big/Skel>\n    }\n";
+    t += "}\n";
+    const std::string path = writeTemp("sf_skel_big.usda", t);
+    std::vector<MeshObject> objects;
+    std::string warnings;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(loadObjects(path, objects, &warnings));
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  %zu joints, %zu meshes: imported in %.2f s\n", kJoints, kMeshes, seconds);
+    CHECK(objects.size() == kMeshes);
+    CHECK(seconds < sf::test::timeLimit(1.5)); // (the nested scan took 3.3 s here, the lookup 0.17 s)
+    for (const MeshObject& o : objects) {
+        CHECK(skinFits(o.mesh));
+        if (skinFits(o.mesh)) CHECK(o.mesh.skin->weights->joints[0].x == kJoints - 1); // index 0 of the reversed list
+    }
+}

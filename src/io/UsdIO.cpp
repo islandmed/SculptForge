@@ -1244,6 +1244,7 @@ constexpr double kMaxMatrixValue = 1e7;
 struct FileSkeleton {
     std::string name;
     std::vector<SkelJoint> joints; // bind in the skeleton's space (the file's matrices), rest relative to the parent
+    std::unordered_map<std::string, size_t> index; // joint path -> its index (built once: every bound mesh looks paths up)
     std::string problem;           // why it can't be used ("" = fine)
 };
 
@@ -1271,13 +1272,14 @@ FileSkeleton readSkeleton(const Prim& p, std::string& warnings) {
     auto bad = [&](const std::string& why) {
         s.problem = "Skeleton " + p.path + " skipped: " + why;
         s.joints.clear();
+        s.index.clear();
         return s;
     };
     const Value* joints = p.get("joints");
     if (!joints || joints->strs.empty()) return bad("it has no joints");
     const size_t n = joints->strs.size();
     if (n > kMaxJoints) return bad("more than " + std::to_string(kMaxJoints) + " joints");
-    std::unordered_map<std::string, size_t> index;
+    std::unordered_map<std::string, size_t>& index = s.index;
     index.reserve(n);
     s.joints.resize(n);
     for (size_t j = 0; j < n; ++j) {
@@ -1393,9 +1395,8 @@ bool readSkinBinding(const std::vector<Prim>& prims, size_t mesh, const FileSkel
             return false;
         }
         map.assign(order->strs.size(), -1);
-        for (size_t k = 0; k < order->strs.size(); ++k)
-            for (size_t j = 0; j < joints && map[k] < 0; ++j)
-                if (fs.joints[j].path == order->strs[k]) map[k] = int(j);
+        for (size_t k = 0; k < order->strs.size(); ++k) // (a hash lookup: a nested scan was 4096 x 4096 per mesh)
+            if (const auto it = fs.index.find(order->strs[k]); it != fs.index.end()) map[k] = int(it->second);
     }
     std::vector<int> ji(want);
     std::vector<float> jw(want);
