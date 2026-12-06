@@ -1,0 +1,2 @@
+• Fingers navigate, pen sculpts (Preferences > Input)
+• Everything in SculptForge 0.15.6: the full list is at sculptforge.app/guide/whats-new.html
