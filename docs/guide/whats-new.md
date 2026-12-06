@@ -5,6 +5,22 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.7
+
+```features
+date: 2026-12-05
+tagline: Brush along any curve, ready-made Boolean cutters and posable mannequins, plus more asked for by the community.
+highlight: Any brush along an editable curve
+highlight: Ready-made cutters for Booleans
+highlight: Posable mannequins to start a figure from
+highlight: Bridge two curves into a live strip
+highlight: Chains and stitches that follow the curve
+highlight: Right-click any slider: Reset to default
+title: Brush along a curve
+line: Tool > Tube > Brush along curve sculpts with any brush along a curve you draw on the model, and follows the curve as you edit it.
+action: guide:tube.md#brush-along-curve-sculpt-along-a-line
+```
+
 ## Version 0.15.6
 
 ```features
