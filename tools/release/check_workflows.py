@@ -18,6 +18,10 @@
     tools/release/staged_run.py; a publisher doesn't need job verify or re-check the checksums
     (tools/release/verify_staged.py); packages.yml reads any secret, or a job of it uploads packages without a
     pinned actions/attest-build-provenance step.
+  - allow-list (check_allowlist): every `uses:` in .github/workflows/*.yml and .github/actions/*/action.yml is a local
+    `./` path, a GitHub-owned action (actions/*, github/*) or a line of .github/allowed-actions.txt (the repo's
+    Settings > Actions allow-list, mirrored), and a third-party one is pinned to a full SHA; a `pending-owner:` line
+    there warns (the owner hasn't allowed that action yet) but passes. Offline: never calls the GitHub API.
   - build once by key: packages.yml filters its pushes by `paths:` (tools/release/build_inputs.txt is the one list of
     build inputs; a filter skipped 0.11.14's staging push), or has no job reuse picking the earlier run with
     tools/release/staged_run.py --before-run (only older runs, so two runs never wait for each other).
@@ -49,6 +53,7 @@
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
+import fnmatch
 import re
 import sys
 from pathlib import Path
@@ -368,6 +373,55 @@ def check_play(files):
     if PLAY_JOB not in pj:
         errs.append(f"play.yml: no job {PLAY_JOB}")
     return errs
+
+
+GITHUB_OWNED = ("actions", "github")
+USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)")
+
+
+def parse_allowed(text):
+    """allowed-actions.txt -> (patterns, pending-owner patterns)."""
+    allowed, pending = [], []
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("pending-owner:"):
+            pending.append(line.split(":", 1)[1].strip())
+        elif line:
+            allowed.append(line)
+    return allowed, pending
+
+
+def check_allowlist(files, allowed_text):
+    """files: {path: text} of workflows (name) and composite actions (.github/actions/...). Returns (errors, warnings)."""
+    allowed, pending = parse_allowed(allowed_text)
+    errs, warns = [], []
+    for name, text in files.items():
+        for n, line in enumerate(text.splitlines(), 1):
+            m = USES.match(line)
+            if not m:
+                continue
+            ref = m.group(1).strip("'\"")
+            if ref.startswith("./"):
+                continue
+            where = f"{name}:{n}: `uses: {ref}`"
+            name_ref, _, version = ref.partition("@")
+            repo = "/".join(name_ref.split("/")[:2])  # actions/cache/save -> actions/cache (a pattern names owner/repo)
+            owner = repo.split("/")[0]
+            sha = re.fullmatch(r"[0-9a-f]{40}", version) is not None
+            if not sha:  # check() says the same for workflows (main drops the duplicate); composite actions have no other check
+                errs.append(f"{where} is not pinned to a full commit SHA")
+            if ref.startswith("docker://") or owner not in GITHUB_OWNED:
+                key = f"{repo}@{version}"
+                if any(fnmatch.fnmatchcase(key, pat) for pat in allowed):
+                    continue
+                if sha and any(fnmatch.fnmatchcase(key, pat) for pat in pending):
+                    warns.append(f"WARNING {where} is not allowed by the repo yet (pending-owner in .github/allowed-actions.txt): "
+                                 "the run fails at startup until the owner adds it in Settings > Actions, then move the line "
+                                 "into the allowed list")
+                    continue
+                errs.append(f"{where}: the repo allow-list refuses it; the owner adds it in Settings > Actions, "
+                            "then add the line to .github/allowed-actions.txt")
+    return errs, warns
 
 
 def check(files):
@@ -1047,7 +1101,30 @@ def self_test():
         "ci build uncapped": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("    timeout-minutes: 45\n", "")}, 1),
         "ci build cap too long": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("timeout-minutes: 45", "timeout-minutes: 90")}, 1),
     }
-    bad = [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
+    ALLOW = "# live setting\npypa/cibuildwheel@*\nsignpath/github-action-submit-signing-request@*\n"
+    PEND = ALLOW + "pending-owner: google-github-actions/auth@" + "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093\n"
+    A40 = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
+
+    def wf(*uses):
+        return {"x.yml": "jobs:\n  a:\n    steps:\n" + "".join(f"      - uses: {u}\n" for u in uses)}
+
+    allow_cases = {
+        "third party unpinned": (wf("pypa/cibuildwheel@v2"), ALLOW, 1, 0),
+        "third party unlisted": (wf("evil/thing@" + A40), ALLOW, 1, 0),
+        "third party listed and pinned": (wf("pypa/cibuildwheel@" + A40), ALLOW, 0, 0),
+        "local ok": (wf("./.github/workflows/packages.yml"), ALLOW, 0, 0),
+        "github owned pinned": (wf("actions/cache/save@" + A40, "github/codeql-action/init@" + A40), ALLOW, 0, 0),
+        "pending owner warns": (wf("google-github-actions/auth@" + A40), PEND, 0, 1),
+        "pending owner other sha": (wf("google-github-actions/auth@" + "0" * 40), PEND, 1, 0),
+        "pending owner other action": (wf("google-github-actions/setup-gcloud@" + A40), PEND, 1, 0),
+        "unlisted without pending": (wf("google-github-actions/auth@" + A40), ALLOW, 1, 0),
+        "docker unlisted": (wf("docker://alpine:3"), ALLOW, 1, 0),
+        "composite unpinned": ({".github/actions/a/action.yml": "runs:\n  steps:\n    - uses: actions/checkout@v4\n"}, ALLOW, 1, 0),
+        "composite third party": ({".github/actions/a/action.yml": "runs:\n  steps:\n    - uses: evil/thing@" + A40 + "\n"}, ALLOW, 1, 0),
+    }
+    bad = [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
+           if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]
+    bad += [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
     for b in bad:
         print("self-test FAIL", b)
     print("self-test", "failed" if bad else "ok")
@@ -1057,9 +1134,21 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         return self_test()
-    root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-    files = {p.name: p.read_text(encoding="utf-8") for p in sorted(root.glob("*.yml"))}
+    gh = Path(__file__).resolve().parents[2] / ".github"
+    files = {p.name: p.read_text(encoding="utf-8") for p in sorted((gh / "workflows").glob("*.yml"))}
     errs = check(files)
+    uses = dict(files)
+    for pat in ("*/action.yml", "*/action.yaml"):
+        for p in sorted((gh / "actions").glob(pat)):
+            uses[p.relative_to(gh.parent).as_posix()] = p.read_text(encoding="utf-8")
+    allowed = gh / "allowed-actions.txt"
+    if not allowed.is_file():
+        errs.append(".github/allowed-actions.txt is missing (the repo's Settings > Actions allow-list, mirrored)")
+    else:
+        e2, warns = check_allowlist(uses, allowed.read_text(encoding="utf-8"))
+        errs += [e for e in e2 if not any(x.startswith(e.split("`")[0]) for x in errs)]  # same file:line already reported
+        for w in warns:
+            print(w)
     for e in errs:
         print(e)
     if not errs:
