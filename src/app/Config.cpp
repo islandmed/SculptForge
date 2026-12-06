@@ -418,7 +418,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -437,6 +437,7 @@ const SDL_DialogFileFilter kUiFilters[] = {{"SculptForge UI layout", "json"}};
 const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, {"All files", "*"}};
 const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
+const SDL_DialogFileFilter kPoseFilters[] = {{"SculptForge pose", "json"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
 std::filesystem::path fsPath(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -1843,6 +1844,14 @@ void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: 
                              false);
 }
 
+void App::saveSkeletonPoseDialog() { // Parts > Skeleton > Save pose... (PanelSkeleton.cpp)
+    sf::dialogs::saveFile(onUiFileChosen, &g_requests[kSkeletonPoseSave], window_, kPoseFilters, 1, nullptr);
+}
+
+void App::loadSkeletonPoseDialog() {
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kSkeletonPoseLoad], window_, kPoseFilters, 1, nullptr, false);
+}
+
 void App::loadUiDialog() {
     sf::dialogs::openFile(onUiFileChosen, &g_requests[kLoadUi], window_, kUiFilters, 1, nullptr, false);
 }
@@ -2272,6 +2281,11 @@ void App::drawHelpConsoleUi() {
                 queueLayoutOp(4);
             } else if (kind == kBlenderKeymap) {
                 importBlenderKeymap(path);
+            } else if (kind == kSkeletonPoseSave) {
+                if (fsPath(path).extension().empty()) path += ".json";
+                runCommand("skeleton_pose_save", {{"path", path}});
+            } else if (kind == kSkeletonPoseLoad) {
+                runCommand("skeleton_pose_load", {{"path", path}});
             } else if (kind == kRadialImport) {
                 importRadialMenu(path);
             } else if (kind == kRadialExport) {

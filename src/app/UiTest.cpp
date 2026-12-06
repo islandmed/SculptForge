@@ -1064,6 +1064,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "remesh_skip_notes") return double(app_.remeshSkipNoted_.size()); // Remesh after each stroke told why (once per Part and reason)
     if (name == "qremesh_guides") return double(app_.doc_.qremeshGuides.size());
     if (name == "selection_sets") return m.selectionSets ? double(m.selectionSets->sets.size()) : 0.0;
+    // Skeleton and Pose (core/Skeleton.h, PanelSkeleton.cpp): joints of the active Part's skeleton (0: none), whether it is
+    // posed, the selected joint, Pose joints on.
+    if (name == "skeleton_joints") return skinFits(m) ? double(m.skin->skeleton->joints.size()) : 0.0;
+    if (name == "skeleton_posed") return skinFits(m) && !m.skin->atBind() ? 1.0 : 0.0;
+    if (name == "skeleton_joint") return double(app_.skel_.joint);
+    if (name == "skeleton_posing") return app_.skeletonPosing() ? 1.0 : 0.0;
     if (name == "morph_target") return m.selectionSets && !m.selectionSets->morphTarget.empty() ? 1.0 : 0.0;
     if (name == "morph_brush") return app_.brush_ == BrushType::Morph && app_.doc_.activeBrush < 0 ? 1.0 : 0.0;
     if (name == "qremesh_guide_loops") {
@@ -2863,7 +2869,7 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
-    AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint,
+    AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, TouchDisplay, PixelDensity, LogicalWidth,
@@ -2906,6 +2912,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"expect_shortcut", StepVerb::ExpectShortcut},
         {"expect_popup_keys", StepVerb::ExpectPopupKeys},
         {"drag_tube_point", StepVerb::DragTubePoint},
+        {"click_joint", StepVerb::ClickJoint},
         {"drag_forgesphere", StepVerb::DragForgesphere},
         {"drag_landmark", StepVerb::DragLandmark},
         {"gizmo_drag", StepVerb::GizmoDrag}, {"gizmo_hover", StepVerb::GizmoDrag},
@@ -3775,6 +3782,33 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             }
             return false;
         });
+        break;
+    }
+    case StepVerb::ClickJoint: {
+        // click_joint NAME: a click on the joint NAME (its name or path) of the active Part's skeleton where the view
+        // draws it (Pose joints, PanelSkeleton.cpp).
+        if (!need(1)) return false;
+        const std::string name = w[1];
+        auto at = std::make_shared<ImVec2>();
+        steps_.push_back([this, line, name, at](float t) {
+            if (t == 0.0f) {
+                const Mesh& m = app_.doc_.mesh;
+                const int j = skinFits(m) ? m.skin->skeleton->find(name) : -1;
+                if (j < 0 || !app_.skeletonJointScreen(j, *at)) {
+                    fail(line, "joint " + name + " is not on screen (does the active Part have a skeleton?)");
+                    return true;
+                }
+                mouseMotion(at->x, at->y);
+                return false;
+            }
+            if (!buttonDown_) {
+                mouseButton(true, SDL_BUTTON_LEFT);
+                return false;
+            }
+            mouseButton(false, SDL_BUTTON_LEFT);
+            return true;
+        });
+        wait(0.1f);
         break;
     }
     case StepVerb::DragForgesphere: {
@@ -6908,7 +6942,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
             static const std::set<std::string> allowed = {
                 "click", "double_click", "right_click", "hover", "hover_model", "hover_window", "type", "type_here", "key", "key_down",
                 "key_up", "key_repeat", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
-                "click_part", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
+                "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",

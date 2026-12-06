@@ -1,0 +1,48 @@
+# Pose with a skeleton (core/Skeleton.h, PanelSkeleton.cpp; requested by Hameron): the open RiggedFigure rig
+# (tests/data/CREDITS.md, CC BY 4.0) opens with its skeleton, standing at the file's rest pose; Pose joints, a click on the left elbow and a ring drag turn
+# the forearm (X symmetry turns the right one too), one Ctrl+Z puts it back, then Apply as Part copies the posed figure.
+run open path=$SCRIPT_DIR/../data/rigged_figure.usda
+expect_value skeleton_joints == 19
+expect_value skeleton_posed == 1
+key f
+expect "Parts/Pose joints"
+shot skeleton
+
+click "Parts/Pose joints"
+expect_value skeleton_posing == 1
+click_joint arm_joint_L_2
+expect_value skeleton_joint == 7
+expect_status Joint arm_joint_L_2
+shot joint-picked
+
+# A ring drag turns the joint; its branch follows (X symmetry off: one side only). One undo step puts it back, redo
+# turns it again.
+expect_value symmetry_x == 1
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
+gizmo_drag rotate_z 0 90
+expect_status Pose arm_joint_L_2
+shot posed
+key ctrl+z
+expect_status Undo
+key ctrl+shift+z
+
+# X symmetry: the right side's joint turns with it.
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 1
+click_joint arm_joint_L_1
+expect_value skeleton_joint == 5
+gizmo_drag rotate_x 0 -80
+expect_status (and arm_joint_R_1)
+shot posed-symmetry
+
+# Apply as Part: a copy of the posed figure, without a skeleton.
+click "Parts/Apply as Part"
+expect_value parts == 2
+expect_status Applied the pose as a new Part
+shot applied
+
+# Reset pose: the bind pose the mesh was made in.
+click "Parts/Reset pose"
+expect_value skeleton_posed == 0
+shot reset

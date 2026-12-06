@@ -58,6 +58,7 @@
 #include "core/MeshCheck.h"
 #include "core/ReviewPack.h"
 #include "core/MeshTransform.h"
+#include "core/Skeleton.h"
 #include "app/Wintab.h"
 #include "core/PenPredictor.h"
 #include "core/AutoUv.h"
@@ -2205,6 +2206,35 @@ private:
         std::vector<int> points; // the points the drag moves
         bool changed = false;
     } tubeGizmo_;
+    // Skeleton and Pose (core/Skeleton.h, PanelSkeleton.cpp): a Part imported with a skeleton shows its joints; with Pose
+    // joints on, a click picks a joint and the gizmo's rings turn it (its branch follows), X symmetry turning the other
+    // side's joint too. Every Part bound to the same skeleton follows; one undo step per drag (one batch).
+    void drawSkeletonControls(float half);                  // Parts panel > Skeleton (only for a Part with a skeleton)
+    void drawSkeletonOverlay();                             // the joints and bones over the view
+    bool skeletonPosing() const;                            // Pose joints is on, the gizmo too, and the skeleton fits
+    void setSkeletonPosing(bool on);
+    int skeletonJointAt(float x, float y) const;            // the joint under a window point, or -1
+    bool skeletonJointScreen(int joint, ImVec2& out) const; // where a joint is drawn (false: off screen)
+    bool skeletonGizmoPivot(glm::vec3& out) const;          // the selected joint, where the scene shows it
+    bool skeletonGizmoBegin(bool rotate);                   // a press on a gizmo handle while posing (true: taken)
+    void skeletonGizmoApply(const MeshTransform& t);
+    void skeletonGizmoEnd(const std::string& readout);
+    void saveSkeletonPoseDialog();
+    void loadSkeletonPoseDialog();
+    struct SkeletonUi {
+        bool posing = false;      // Pose joints
+        bool show = true;         // the joints are drawn while the active Part has a skeleton
+        int joint = -1;           // the selected joint (of the active Part's skeleton)
+        uint32_t part = 0;        // ... whose Part id
+        bool dragging = false;
+        std::vector<int> parts;   // the Parts a drag poses and their sessions
+        std::vector<PoseSession> sessions;
+        std::vector<glm::quat> start, live; // the pose at the press and as the drag has it
+        int mirror = -1;          // the other side's joint the drag turns too (X symmetry), -1 none
+        glm::quat frame{1, 0, 0, 0}, mirrorFrame{1, 0, 0, 0}; // each one's frame (parent * bind) rotation, Part space
+        glm::quat turn{1, 0, 0, 0};                         // the drag's turn so far (Part space), for the console
+        glm::mat4 place{1.0f};    // the Part's transform at the press
+    } skel_;
     int tubeReturnPart_ = -1;      // the Part that was active before a press on a tube's point selected its Tube Part
     int forgesphereReturnPart_ = -1; // the Part that was active before New Forge Sphere (a brush or Esc goes back to it)
     // Picking a brush or a tool (Draw / Move / Scale / Rotate), or Esc, leaves Draw Tube and Append > Insert; with a
