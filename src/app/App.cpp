@@ -1836,7 +1836,8 @@ void App::fitWindowToDisplay(const WindowState& saved) {
     const SDL_DisplayID display = saved.placed ? SDL_GetDisplayForPoint(&corner) : SDL_GetDisplayForWindow(window_);
     SDL_Rect usable;
     if (!display || !SDL_GetDisplayUsableBounds(display, &usable)) return;
-    const float scale = automaticUiScale(SDL_GetDisplayContentScale(display), SDL_GetWindowPixelDensity(window_));
+    const float scale = automaticUiScale(SDL_GetDisplayContentScale(display), SDL_GetWindowPixelDensity(window_), float(usable.w),
+                                         float(usable.h));
     WindowBorders b;
     if (!SDL_GetWindowBordersSize(window_, &b.top, &b.left, &b.bottom, &b.right) || b.top <= 0)
         b = {int(32.0f * scale), 0, 0, 0}; // not shown yet (X11): about a title bar
@@ -1854,7 +1855,14 @@ float App::targetUiScale() const {
     float automatic = 1.0f;
     if (displayScaleOverride_ > 0.0f) automatic = displayScaleOverride_; // UI tests: display_scale
     else if (!options_.recordPath.empty() || !options_.uiTest.empty()) automatic = float(options_.height) / 900.0f;
-    else if (window_) automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_));
+    else if (window_) {
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+        automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_), float(pw), float(ph));
+    }
+    if (touchDisplay_.w > 0) { // UI tests (touch_display): an Android device's density and pixel size, whatever the window is
+        automatic = touchUiScale(displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f, float(touchDisplay_.w), float(touchDisplay_.h));
+    }
     return resolveUiScale(uiScalePreference(), automatic);
 }
 

@@ -660,6 +660,14 @@ void App::drawPalette_Edit() {
         }
         ui::HelpAction(*this, "ui.my_panel");
     }
+    // A tablet: the interface size one tap away (the same slider as Preferences > Interface > UI scale), for a screen
+    // where the automatic size is not the one wanted (a Discord report 12-03: no way found to make it smaller).
+    if (touchSizeControls()) {
+        ImGui::Separator();
+        const std::string sizeLabel = std::string(tr("Interface size")) + "...##edit.ui_size";
+        if (ImGui::MenuItem(sizeLabel.c_str())) openPreferencesSection("preferences.interface");
+        ImGui::SetItemTooltip("%s", tr("The size of text and buttons, the same as Preferences > Interface > UI scale."));
+    }
 }
 
 const App::SizeBounds& App::sizeBounds() {
