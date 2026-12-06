@@ -1130,6 +1130,7 @@ CommandResult CommandRegistry::execute(Document& doc, const std::string& name, c
     if (!r.ok && anyOldValue(args)) // a name value an older version used: try today's; keep the first answer if it fails too
         if (CommandResult again = run(modernizedArgs(args, true)); again.ok) r = std::move(again);
     if (r.ok) bridgeRefresh(doc); // bridge strips follow their curves (core/CurveBridge.h)
+    if (r.ok) tubeRepeatRefresh(doc); // Repeat Parts follow their curve after any command (an undo, a point set, a Part moved)
     if (const std::string notice = doc.takeNotice(); !notice.empty() && r.ok) r.message += ". " + notice;
     return r;
 }

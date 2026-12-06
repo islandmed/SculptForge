@@ -100,17 +100,26 @@ Each one is a live slider on the selected Tube Part and one undo step.
 ## Repeat a Part along a curve
 
 **Repeat along curve** lays copies of another Part along the active Tube or Curve Part: chain links, beads, scales,
-studs, fence posts. Add the Part you want repeated first (a single link, say), select the curve, and in **Tool > Tube**
-pick the Part, set the two sliders and press **Repeat along curve**.
+studs, stitches, rivets, fence posts. Add the Part you want repeated first (a single link, say), select the curve, and in
+**Tool > Tube** pick the Part, set the sliders and press **Repeat along curve**.
 
 - **Spacing** is how far apart the copies are, in lengths of the Part: 1 puts them end to end, 0.8 overlaps them like
   chain links. It is adjusted a little so whole copies fill the curve.
 - **Turn** turns each copy that many degrees more than the one before, about the curve: 90 makes the links of a chain
-  alternate.
+  alternate. **Twist along** turns them in over the whole curve instead, so a row of fins winds like a screw.
+- **Size** scales the copies and **Size at the end** tapers them (or grows them) towards the end of the curve; spacing
+  follows their size, so a taper packs the small ones closer. **Follow thickness** also sizes them with the curve's point
+  radii: Ctrl-drag a dot to set its radius and the copies there grow or shrink with it.
+- **Stand on surface** leans the thinnest side of each copy towards the surface under it (1 is all the way). A flat
+  stitch or a zipper tooth then lies on a curved surface, and a rivet stands out of it. Snap the curve's points to the
+  surface first (**Snap points to surface**); copies follow the surface as it is when they are laid.
 
 The Part's longest side lies along the curve. The copies become one new Part named "<Part> Repeat" (the curve and the
-original are untouched, and undo removes it), which you can sculpt, move or merge. A repeat is capped at 5000 copies and
-4 million triangles; raise the spacing or use a lighter Part when it says so.
+original are untouched, and undo removes it), which you can sculpt, move or merge. **While you edit the curve the copies
+follow it**: drag a point, change its radius, insert or delete one, undo, and the chain is laid again at once. With the
+curve selected and the same Part picked, the sliders retune the copies the same way. **Stop following** keeps them as
+they are; so does sculpting the copies, or deleting the curve or the Part. A saved project keeps the copies as a plain Part.
+A repeat is capped at 5000 copies and 4 million triangles; raise the spacing or use a lighter Part when it says so.
 
 ## Bridge two curves
 

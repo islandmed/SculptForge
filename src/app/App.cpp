@@ -72,6 +72,7 @@
 #include "core/Project.h"
 #include "core/Script.h"
 #include "core/TierConfig.h"
+#include "core/Tube.h"
 #include "io/BlenderBridge.h"
 #include "render/GL.h"
 #include "render/MicroFocus.h"
@@ -4215,6 +4216,11 @@ void App::syncScene() {
     Mesh& shown = displayedMesh();
     if (&shown != lastDisplayed_) shown.topologyDirty = true;
     lastDisplayed_ = &shown;
+    { // Repeat Parts follow their curve as its points are dragged (core/Tube.h); before the upload, like the previews below
+        std::string note;
+        tubeRepeatRefresh(doc_, &note);
+        if (!note.empty()) status_ = note;
+    }
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
     updateTubeCarvePreview();

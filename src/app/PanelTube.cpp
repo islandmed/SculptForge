@@ -428,6 +428,9 @@ void App::drawTubeContents() {
     {   // Repeat along curve: copies of another Part, end to end along this curve, as a new Part
         tray::GroupLabel(*this, "Repeat a Part along the curve");
         if (tubeRepeatPart_ != 0 && doc_.partIndex(tubeRepeatPart_) < 0) tubeRepeatPart_ = 0;
+        if (tubeRepeatPart_ == 0) // a Repeat Part already follows this curve: its piece is the one shown
+            for (const Part& p : doc_.parts)
+                if (p.repeat.curve == doc_.activePartInfo().id) tubeRepeatPart_ = p.repeat.source;
         const int picked = tubeRepeatPart_ ? doc_.partIndex(tubeRepeatPart_) : -1;
         ImGui::SetNextItemWidth(full);
         if (ImGui::BeginCombo("##tuberepeatpart", picked >= 0 ? doc_.parts[size_t(picked)].name.c_str() : tr("Pick a Part..."))) {
@@ -442,20 +445,57 @@ void App::drawTubeContents() {
                      "The Part whose copies are laid along the curve: a chain link, a bead, a scale. Its longest side "
                      "follows the curve.",
                      kTubePath);
+        // A Repeat Part already made from this curve and piece keeps following it: the sliders retune it as they move.
+        int following = -1;
+        for (int i = 0; i < doc_.partCount() && picked >= 0; ++i)
+            if (doc_.parts[size_t(i)].repeat.curve == doc_.activePartInfo().id && doc_.parts[size_t(i)].repeat.source == tubeRepeatPart_) following = i;
+        if (following >= 0) tubeRepeatSpec_ = doc_.parts[size_t(following)].repeat.spec;
+        RepeatSpec spec = tubeRepeatSpec_;
         ImGui::SetNextItemWidth(full);
-        ui::SliderInside("##tuberepeatspacing", &tubeRepeatSpacing_, kRepeatSpacingMin, 2.0f, tr("Spacing %.2f"));
+        ui::SliderInside("##tuberepeatspacing", &spec.spacing, kRepeatSpacingMin, 2.0f, tr("Spacing %.2f"));
         ui::HelpText("Repeat spacing", nullptr,
                      "How far apart the copies are, in lengths of the Part: 1 is end to end, less overlaps them like chain links.",
                      kTubePath);
         ImGui::SetNextItemWidth(full);
-        ui::SliderInside("##tuberepeatturn", &tubeRepeatTurn_, -180.0f, 180.0f, tr("Turn %.0f\xc2\xb0"));
+        ui::SliderInside("##tuberepeatturn", &spec.turn, -180.0f, 180.0f, tr("Turn %.0f\xc2\xb0"));
         ui::HelpText("Repeat turn", nullptr,
                      "How many degrees each copy is turned about the curve more than the one before: 90 for chain links.",
                      kTubePath);
-        ImGui::BeginDisabled(picked < 0);
-        if (ImGui::Button(tr("Repeat along curve"), ImVec2(full, 0)))
-            runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(tubeRepeatSpacing_)}, {"turn", double(tubeRepeatTurn_)}});
-        ImGui::EndDisabled();
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeattwist", &spec.twist, -720.0f, 720.0f, tr("Twist along %.0f\xc2\xb0"));
+        ui::HelpText("Repeat twist", nullptr,
+                     "Turns the copies in over the whole curve: the last one has turned this many degrees more than the first.",
+                     kTubePath);
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeatscale", &spec.scale, 0.1f, 4.0f, tr("Size %.2f"));
+        ui::HelpText("Repeat size", nullptr, "The size of the copies, 1 is the Part as it is.", kTubePath);
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeatend", &spec.endScale, 0.05f, 4.0f, tr("Size at the end %.2f"));
+        ui::HelpText("Repeat size at the end", nullptr,
+                     "The size at the end of the curve as a multiple of the size at its start: below 1 tapers the copies, above 1 grows them.",
+                     kTubePath);
+        ui::Checkbox(tr("Follow thickness##tube_repeat_radius"), &spec.followRadius);
+        ui::HelpText("Repeat follow thickness", nullptr,
+                     "Sizes the copies with the curve's point radii too (relative to their average), so a thicker stretch of the curve gets bigger copies.",
+                     kTubePath);
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeatsurface", &spec.surface, 0.0f, 1.0f, tr("Stand on surface %.2f"));
+        ui::HelpText("Repeat stand on surface", nullptr,
+                     "Leans the thinnest side of each copy to the surface under it: 1 lies stitches flat and stands rivets up. Put the curve on the surface first (Snap points to surface).",
+                     kTubePath);
+        tubeRepeatSpec_ = spec;
+        if (following >= 0) {
+            if (!(spec == doc_.parts[size_t(following)].repeat.spec)) runCommand("tube_repeat_set", {{"part", std::to_string(following)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}});
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", tr("This Part follows the curve while you edit it."));
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button(tr("Stop following"), ImVec2(full, 0))) runCommand("tube_repeat_stop", {{"part", std::to_string(following)}});
+        } else {
+            ImGui::BeginDisabled(picked < 0);
+            if (ImGui::Button(tr("Repeat along curve"), ImVec2(full, 0)))
+                runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}});
+            ImGui::EndDisabled();
+        }
     }
     drawBridgeControls(full);
     if (t.curve) return; // a curve is baked after Tube from curve

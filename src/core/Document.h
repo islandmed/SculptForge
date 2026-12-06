@@ -15,6 +15,7 @@
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
+#include "core/RepeatLink.h"
 #include "core/Sculpt.h"
 #include "core/Splats.h"
 #include "core/Stencil.h"
@@ -90,6 +91,7 @@ struct Part {
     // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
     // its linked copies; saved in projects (optional key).
     ArraySpec array;
+    RepeatLink repeat; // while `repeat.curve` is not 0: made by Repeat along curve and laid again as its curve changes (core/Tube.h)
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
