@@ -19,6 +19,13 @@ line: File > Export Forge Notes... writes one page your client opens in any brow
 action: guide:forge-notes.md#send-it
 ```
 
+- **Forge Notes**: **File > Export Forge Notes...** writes one page your client opens in any browser, offline, with
+  nothing to install and no account. They draw on the model, add arrows, circles, text and pins with comment threads,
+  save views and wipe between versions; **File > Import Forge Notes...** shows their notes on your model and **Play
+  notes** flies from one to the next. Your mesh is never changed.
+- **Gizmo**: in the Front, Side and Top views every axis has a handle (All, Move and Scale). The axis pointing at you
+  gets its arrow and scale ball on a diagonal, and a ring seen edge-on has a dot at each end of its line to drag.
+
 ## Version 0.15.8
 
 ```features

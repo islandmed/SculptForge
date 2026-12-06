@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.8:</strong> SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community (<a href="https://sculptforge.app/guide/parts.md#panel-strips">how it works</a>)
+  <strong>New in 0.15.9:</strong> forge Notes for client markup in any browser, Gizmo handles in the side views and safer USD import (<a href="https://sculptforge.app/guide/forge-notes.md#send-it">how it works</a>)
 </p>
 
 <p align="center">

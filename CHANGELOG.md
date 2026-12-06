@@ -6,6 +6,36 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.9] - 2026-12-06
+
+### Added
+- **Android**: the Google Play build also produces a native debug symbols zip (so Play can read crash reports), and
+  the store changelog never contains angle brackets (Play refuses them).
+- **Forge Notes** (File > Export Forge Notes..., File > Import Forge Notes...): a self-contained `notes.html` (WebGL,
+  no libraries, works offline from a folder, an email attachment or any web host; its Content Security Policy runs
+  only its own code and allows no connections) with the decimated preview model, turntable stills, the artist's title,
+  name, logo and notes, and an optional earlier version for a before / after wipe. The reviewer draws pen lines on the
+  surface (pen pressure, smoothing and taper), arrows, circles, text callouts and pins with comment threads, saves
+  camera views, measures, and downloads `forge-notes.json`. Importing it shows the markup as an overlay with a Forge
+  Notes panel (views, pins with threads and Resolved saved back to the file, markup list) and Play notes (arrow keys
+  step). Script and AI tool: `export_forge_notes`. See the guide's Forge Notes chapter.
+
+### Changed
+- Nothing a user sees: the UI-test runner gets two steps (remember_min, remember_max) and three Windows CI timing
+  flakes (the Geometry rollout frame bound, the Auto-masking idle wait) are fixed in the tests.
+
+### Fixed
+- **Gizmo All mode** in the orthographic Front / Side / Top views: the axis pointing at the viewer lost its move arrow
+  and scale ball, and the two edge-on rings could not be picked at all (also in scenes with Boolean preview Parts).
+  The axis at the viewer now has its arrow and ball on a screen diagonal (drag along it to move or scale along the
+  view); an edge-on ring has a grab dot at each end of its line, and dragging a dot along its line turns about it. The
+  Rotate tool's edge-on rings turn the same way in an exact axis view, and Move and Scale keep the arrow (and ball) of
+  the axis at the viewer the same way.
+- USD import: a damaged file with an impossible face count is now rejected safely.
+- **UV seams** marked in the UV Editor are kept by **Make Symmetric** and **Mirror** (they vanished, or landed on the
+  wrong edges). Seams on the kept side stay, the other side gets their mirror image, and a seam on the centre line
+  stays. Edge creases and pinned corners ride along too. Reported by tpqz.draw.
+
 ## [0.15.8] - 2026-12-06
 
 ### Added
