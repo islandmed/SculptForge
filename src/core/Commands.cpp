@@ -48,6 +48,7 @@
 #include "core/PartArray.h"
 #include "core/Parts.h"
 #include "core/Units.h"
+#include "core/ReviewPack.h"
 #include "core/VertexPaint.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
@@ -709,6 +710,45 @@ CommandRegistry::CommandRegistry() {
                  msg << " LOD" << i << " (" << tris << " tris)";
              }
              return {true, msg.str()};
+         }});
+
+    add({"export_forge_notes",
+         "Write Forge Notes: one folder for a client to mark up the model with no server or account. notes.html "
+         "opens offline in any browser (the preview model inside it); the reviewer draws on the surface, adds arrows, "
+         "circles, text, pins with comment threads and saved views, and Save notes downloads forge-notes.json for "
+         "File > Import > Forge Notes. Also writes model_preview.glb, scene.txt and, with full_model, model_full.glb "
+         "(the full-resolution mesh). Reports progress and can be cancelled while it decimates.",
+         {{"folder", T::String, "Output folder (UTF-8); made if missing. Its Forge Notes files are replaced.", true},
+          {"title", T::String, "Title on the page. Default: the scene's name.", false},
+          {"notes", T::String, "The artist's notes the page shows.", false},
+          {"artist", T::String, "The artist or studio name in the page header.", false},
+          {"logo", T::String, "An image for the page header (PNG, JPEG ...; made at most 256 px).", false},
+          {"look", T::String, "The page's first look: clay (default), lit or gold. Vertex paint shows in each.", false},
+          {"preview_triangles", T::Number, "Triangles of the page's model (1000-500000). Default 200000.", false},
+          {"full_model", T::Bool, "Also write model_full.glb, the full-resolution mesh. Default false.", false},
+          {"only_active", T::Bool, "Only the active Part (shown or not), not every visible Part. Default false.", false},
+          {"compare", T::String, "An earlier version for the page's before / after wipe: a .glb, .gltf, .obj, .fbx or "
+                                 ".sfproj file (an earlier Forge Notes folder's model_preview.glb works).", false},
+          {"compare_label", T::String, "The earlier version's name on the page. Default: Before.", false}},
+         [](Document& doc, const Args& a) -> CommandResult {
+             ReviewPackOptions o;
+             o.comparePath = argString(a, "compare");
+             o.compareLabel = argString(a, "compare_label");
+             o.folder = argString(a, "folder");
+             o.title = argString(a, "title");
+             o.notes = argString(a, "notes");
+             o.artist = argString(a, "artist");
+             o.logoPath = argString(a, "logo");
+             o.look = argString(a, "look");
+             if (!o.look.empty() && o.look != "clay" && o.look != "lit" && o.look != "gold") return {false, "look is clay, lit or gold"};
+             o.previewTriangles = size_t(std::clamp(argNumber(a, "preview_triangles", 200000.0), 1000.0, 500000.0));
+             o.fullModel = argBool(a, "full_model", false);
+             o.activeOnly = argBool(a, "only_active", false);
+             ReviewPackResult r;
+             std::string err;
+             if (!writeReviewPack(doc, o, r, err)) return {false, err};
+             return {true, "Wrote Forge Notes: " + r.indexPath + " (" + std::to_string(r.previewTriangles) + " preview triangles, " +
+                               std::to_string(r.pageBytes >> 10) + " KB)"};
          }});
 
     {

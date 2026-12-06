@@ -67,3 +67,5 @@ Python
 EXR
 SFMK-...
 3ds Max
+# Forge Notes (PanelForgeNotes.cpp): the feature's name
+Forge Notes

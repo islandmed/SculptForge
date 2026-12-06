@@ -1137,6 +1137,7 @@ bool App::focusKeepsDrawing(double now) const {
 bool App::wantsFrames(double now) const {
     return now < activeUntil_ || focusKeepsDrawing(now) || drag_ != Drag::None || ui::HoverAnimating() || // a hover ring easing in or out
            cameraMoving() || // the orientation widget's eased turn
+           forgeNotes_.fly.active || (forgeNotes_.playing && !forgeNotes_.paused) || // Forge Notes flights and Play notes
            doc_.sculptor.strokeActive() ||
            proofRunning() || takeRunning() || // (not a keep-alive from the last frame: building a scene takes longer than any timeout)
            !dabQueue_.empty() || // a stroke's dabs still waiting (drainStrokeDabs) are placed a few each frame
@@ -2332,6 +2333,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         if (!isModifierKey(e.key.key) && std::none_of(keysDown_.begin(), keysDown_.end(), [&](const auto& k) { return k.first == e.key.key; }))
             keysDown_.emplace_back(e.key.key, e.key.mod);
         if (flyKeyEvent(e.key)) break; // W A S D Q E, Esc and Enter while flying (FlyNav.cpp)
+        if (!e.key.repeat && forgeNotesKey(int(e.key.key))) break; // arrows, Space, Esc while playing Forge Notes
         if (e.key.key == SDLK_SPACE && drag_ == Drag::Select && !io.WantTextInput) { // #214: slide the shape
             selectSpace_ = true; // (before the camera and the QuickMenu: Space mid-drag is only for this)
             break;
@@ -3869,6 +3871,15 @@ void App::runCommand(const std::string& name, const Args& args) {
         requestMacroRun(m);
         return;
     }
+    if (name == "forge_notes_import") { // the app's overlay, not a core command (PanelForgeNotes.cpp); UI tests and the console
+        importForgeNotes(argString(args, "path"));
+        return;
+    }
+    if (name == "forge_notes_play") {
+        playForgeNotes(argBool(args, "on", true));
+        lastCommandOk_ = forgeNotes_.playing == argBool(args, "on", true);
+        return;
+    }
     if (name == "pack_install") {
         reviewPackFile(argString(args, "path"));
         lastCommandOk_ = packs_.review != nullptr;
@@ -4012,6 +4023,7 @@ void App::queueFile(FileAction action, std::string path) {
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
         action != FileAction::InsertSet && action != FileAction::ViewFigure && action != FileAction::WatchUsd &&
+        action != FileAction::ExportForgeNotes && action != FileAction::ImportForgeNotes && action != FileAction::ForgeNotesCompare && action != FileAction::ForgeNotesLogo &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -4205,6 +4217,10 @@ void App::processPendingFiles() {
             break;
         }
         case FileAction::WatchUsd: watchUsdFile(f.path); break; // File > Watch USD file... (PanelUsdWatch.cpp)
+        case FileAction::ExportForgeNotes: exportForgeNotesTo(f.path); break; // (PanelForgeNotes.cpp)
+        case FileAction::ImportForgeNotes: importForgeNotes(f.path); break;
+        case FileAction::ForgeNotesCompare: forgeNotes_.comparePath = f.path; break;
+        case FileAction::ForgeNotesLogo: forgeNotes_.logoPath = f.path; break;
         case FileAction::Count: break;
         }
     }
@@ -4352,6 +4368,7 @@ void App::setLayerWeight(int index, float weight) {
 void App::animateLayers(float dt) {
     animateFaceTake(dt); // (PanelFace.cpp)
     animateCameraMove(dt); // the orientation widget's eased turn (CornerGizmo.cpp)
+    updateForgeNotes(dt);  // Forge Notes camera flights and Play notes (PanelForgeNotes.cpp)
     if (playingLayer_ < 0 || playingLayer_ >= int(doc_.mesh.layers.size())) {
         playingLayer_ = -1;
         return;
@@ -4428,6 +4445,7 @@ void App::drawUi() {
     drawProjectPopups();
     drawDynamicOffer();
     drawResetConfirm();
+    drawForgeNotesOverlay(); // a client's markup over the model, in beauty shots too (PanelForgeNotes.cpp)
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();
@@ -4617,6 +4635,8 @@ void App::drawUi() {
     drawMyPanelFloating(); // My Panel on its key (PanelMyPanel.cpp)
     drawBrushSetSave();  // Save Shelf as Brush Set, Delete Brush Set (PanelBrushSets.cpp)
     drawPacksUi();       // pack review, New Pack, macro confirmation and editor (PanelPacks.cpp)
+    drawForgeNotesExport(); // File > Export Forge Notes and the Forge Notes panel (PanelForgeNotes.cpp)
+    drawForgeNotesWindow();
     drawPluginWindow();  // a plugin's parameters, Apply / Add Part, Stop (PanelPlugins.cpp)
     drawMemoryConfirm(); // "Not enough free memory" before a big mesh (MemoryConfirm.cpp)
     drawUsdWatchConfirm(); // a watched USD file changed under Parts changed here (PanelUsdWatch.cpp)

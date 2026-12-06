@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="SculptForge">
+<title>{{TITLE}} - Forge Notes</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<header id="bar">
+  <div class="brand"><img id="logo" class="logo" alt="" hidden><span class="mark">Forge Notes</span><span id="title" class="title"></span><span id="artist" class="artist"></span></div>
+  <div id="tools" class="group" role="toolbar" aria-label="Tools">
+    <button data-tool="view" title="Orbit: drag. Pan: right drag or Shift + drag. Zoom: wheel or pinch (V)">View</button>
+    <button data-tool="pen" title="Draw on the surface (P)">Pen</button>
+    <button data-tool="arrow" title="Drag from the tail to the point it shows (A)">Arrow</button>
+    <button data-tool="circle" title="Drag out a circle on the surface (C)">Circle</button>
+    <button data-tool="text" title="Click the surface, then type a note (T)">Text</button>
+    <button data-tool="pin" title="Click the surface to start a comment thread (N)">Pin</button>
+    <button data-tool="measure" title="Click two points to measure (M)">Measure</button>
+  </div>
+  <div id="colors" class="group" role="radiogroup" aria-label="Colour"></div>
+  <div class="group">
+    <button id="shade" title="Clay, lit or gold look">Clay</button>
+    <button id="wire" title="Show the wireframe">Wire</button>
+    <button id="spin" title="Turn the model">Turntable</button>
+    <button id="home" title="The whole model from the front (F)">Frame</button>
+    <button id="compare" title="Wipe between the earlier version and this one" hidden>Before / after</button>
+  </div>
+  <div class="group right">
+    <input id="who" class="who" placeholder="Your name" aria-label="Your name" maxlength="60" autocomplete="name" spellcheck="false">
+    <button id="sideToggle" title="Show or hide the list of markup, pins, views and notes">List</button>
+    <button id="save" class="primary" title="Download forge-notes.json to send back to the artist">Save notes</button>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="hint" class="hint"></div>
+    <div id="wipe" class="wipe" hidden><span id="beforeLabel" class="wl left"></span><span class="wl right">Now</span><span class="grip"></span></div>
+    <div id="nogl" class="nogl" hidden>This page needs WebGL, which this browser has turned off.</div>
+  </div>
+  <aside id="side">
+    <nav id="tabs" role="tablist">
+      <button data-tab="marks" role="tab">Markup</button>
+      <button data-tab="pins" role="tab">Pins</button>
+      <button data-tab="views" role="tab">Views</button>
+      <button data-tab="about" role="tab">Notes</button>
+    </nav>
+    <section id="tab-marks" class="tab"><ol id="markList" class="list"></ol><p class="empty" id="marksEmpty">Pick Pen, Arrow, Circle or Text and mark up the model. Ctrl+Z undoes the last one.</p></section>
+    <section id="tab-pins" class="tab"><ol id="pinList" class="list"></ol><p class="empty" id="pinsEmpty">Pick Pin and click the surface to start a comment thread.</p></section>
+    <section id="tab-views" class="tab">
+      <div class="row"><input id="viewName" maxlength="120" placeholder="Name this view"><button id="addView">Save view</button></div>
+      <ol id="viewList" class="list"></ol><p class="empty" id="viewsEmpty">Turn the model to an angle, then Save view: the artist jumps straight to it with your markup.</p>
+    </section>
+    <section id="tab-about" class="tab">
+      <pre id="notes" class="notes"></pre>
+      <div class="row"><span>Units</span><select id="unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">in</option></select></div>
+      <div id="stills" class="stills"></div>
+      <p class="fine">This page works offline and sends nothing anywhere. Your notes stay in this browser until you press Save notes.</p>
+    </section>
+  </aside>
+</main>
+<div id="thread" class="pop" hidden>
+  <div class="pophead"><strong id="threadTitle"></strong><button id="threadClose" aria-label="Close">×</button></div>
+  <ol id="threadList" class="thread"></ol>
+  <textarea id="threadText" rows="3" maxlength="4000" placeholder="Write a comment"></textarea>
+  <div class="row"><label><input type="checkbox" id="threadResolved"> Resolved</label><button id="threadDelete">Delete pin</button><button id="threadSend" class="primary">Comment</button></div>
+</div>
+<div id="textPop" class="pop" hidden>
+  <textarea id="textValue" rows="3" maxlength="4000" placeholder="Your note"></textarea>
+  <div class="row"><button id="textCancel">Cancel</button><button id="textOk" class="primary">Add</button></div>
+</div>
+<script type="application/json" id="sf-data">{{DATA}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>
