@@ -62,7 +62,7 @@ ai_client send {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"
 ai_client expect id":12,
 ai_client send {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
 ai_client expect id":13,
-expect_status "Vorherige Szene behalten (Menü Datei)"
+expect_status "Szene gesichert (Menü Datei)"
 wait 0.3
 expect_value status_cut == 0
 shot status-line-sculptforge-german

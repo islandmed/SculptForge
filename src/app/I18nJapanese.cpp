@@ -4984,7 +4984,7 @@ constexpr Entry kJapanese[] = {
     {"Don't ask again until it disconnects: %s. Revoke it in the AI connected badge.", "切断されるまで確認しない: %s。「AI接続済み」バッジから取り消せます。"},
     {"Start a new scene over unsaved changes", "未保存の変更がある状態で新しいシーンを開始"},
     {"Recover AI-replaced scene", "AIに置き換えられたシーンを復元"},
-    {"Previous scene kept (File menu)", "前のシーンを保持 (ファイルメニュー)"},
+    {"Previous scene kept (File menu)", "前のシーンを保持 (ファイル)"},
     {"No AI-replaced scene to recover", "AIに置き換えられた復元可能なシーンはありません"},
     {"AI-replaced scene recovered: save it to keep it", "AIに置き換えられたシーンを復元しました: 残すには保存してください"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "セッションでの許可中にAIツールが置き換えたシーンを開きます（直近3件が設定フォルダに保持されます）。"},
