@@ -1135,6 +1135,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         }
         if (const Mesh& m = doc.partMesh(i); !m.forgespheres.empty()) { // a Forge Sphere Part (core/Forge Spheres.h); optional
             st.set("forgespheres", forgespheresToJson(m.forgespheres));
+            if (Json names = forgesphereNamesToJson(m.forgespheres); names.isArray()) st.set("forgesphere_names", std::move(names));
             if (m.forgespherePreview) st.set("forgesphere_preview", true);
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
@@ -1346,6 +1347,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             }
             if (!readMesh(r, sj["mesh"], sj["layers"], s.mesh, error, false, false)) return false;
             s.mesh.forgespheres = forgespheresFromJson(sj["forgespheres"]);
+            forgesphereNamesFromJson(s.mesh.forgespheres, sj["forgesphere_names"]);
             s.mesh.forgespherePreview = !s.mesh.forgespheres.empty() && sj["forgesphere_preview"].asBool(false);
             s.mesh.tube = tubeFromJson(sj["tube"]);
             s.mesh.bridge = bridgeFromJson(sj["curve_bridge"]);

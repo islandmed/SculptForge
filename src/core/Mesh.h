@@ -87,6 +87,7 @@ struct ForgeSphere {
     glm::vec3 center{0.0f};
     float radius = 1.0f;
     int parent = -1;
+    std::string name; // a joint name ("left_elbow"; core/Mannequins.h poses by it); empty for a plain sphere
 };
 
 // A Tube's curve (core/Tube.h): control points the tube passes through, each with its own radius. Not empty =
