@@ -4502,6 +4502,21 @@ constexpr Entry kItalian[] = {
      "Usa invece una cartella di foto"},
     {"Guide",
      "Guida"},
+    {"As new Part", "Come nuova Parte"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "Facce attraverso lo smusso: 1 è uno smusso piatto, valori maggiori lo arrotondano."},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "Quanto lo smusso arretra dal bordo visibile del pannello, come frazione della dimensione della Parte. 0 lo lascia netto; una parete bassa lo limita a metà della sua altezza."},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "Quanto il pannello sporge dalla superficie, come frazione della dimensione della Parte. Valori negativi lo incassano; 0 incide solo il solco."},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "Crea un pannello spesso a incasso da un gruppo di facce, dall'area mascherata o dalla striscia lungo il bordo della maschera: tagliato lungo il bordo con una Distanza, spinto in fuori o in dentro di Profondità, con il bordo visibile smussato. Un solo passaggio di annullamento; i gruppi di facce, la pittura e le UV restano."},
+    {"Make panel", "Crea pannello"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "Crea il pannello come solido chiuso a sé stante, una nuova Parte, e lascia la Parte così com'è."},
+    {"Make the panel from the face group picked in Tool > Face groups.", "Crea il pannello dal gruppo di facce scelto in Strumento > Gruppi di facce."},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "Crea il pannello dall'area mascherata (Ctrl+trascina per mascherare)."},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "Crea il pannello dalla striscia di facce attraversata dal bordo della maschera: una striscia di pannello tutto intorno all'area mascherata."},
+    {"Mask border", "Bordo maschera"},
+    {"Panel strips", "Strisce di pannello"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "Il gruppo di facce da cui viene creato il pannello: quello scelto in Strumento > Gruppi di facce (il gruppo creato dall'ultimo tratto, o quello cliccato)."},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "Il solco inciso tra il pannello e la superficie circostante, come frazione della dimensione della Parte (0.01 è l'1%). 0 posiziona il pannello sul bordo stesso della regione."},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "Uniforma il contorno del pannello: una maschera o un gruppo di facce su una mesh triangolare ha un bordo a scalini, e questo lo trasforma in una linea fluida prima che le pareti vi poggino sopra. Richiede una Distanza; 0 segue esattamente le facce."},
 };
 
 } // namespace

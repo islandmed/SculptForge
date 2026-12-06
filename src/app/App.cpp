@@ -3810,6 +3810,7 @@ void App::endStroke() {
 // ---------------------------------------------------------------------------
 
 void App::runCommand(const std::string& name, const Args& args) {
+    dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
@@ -4207,6 +4208,8 @@ void App::syncScene() {
     Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     updateNoisePreview();
     Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
+    updatePanelPreview();
+    Mesh* panelPatch = tubeCarve || noisePreview ? nullptr : panel_.panel.get(); // (Make panel's preview: PanelExtract.cpp)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4256,6 +4259,14 @@ void App::syncScene() {
         const Part& p = doc_.parts[size_t(doc_.activePart)];
         scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().hideMicro = !renderSettings_.showMicro;
+        scene.back().model = gizmoDrawnTransform(doc_.activePart);
+    }
+    if (panelPatch && panel_.hiding()) {
+        const Part& p = doc_.parts[size_t(doc_.activePart)];
+        const bool flat = p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading);
+        scene.push_back({kPanelPatchKey, panelPatch, true, p.visible, nullptr, renderSettings_.wireframe, flat});
         scene.back().pbr = renderSettings_.pbr();
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);

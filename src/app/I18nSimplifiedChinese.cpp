@@ -6828,6 +6828,21 @@ constexpr Entry kSimplifiedChinese[] = {
      "改用照片文件夹"},
     {"Guide",
      "指南"},
+    {"As new Part", "作为新部件"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "横跨倒角的面数：1 为平直斜角，更多则使其圆润。"},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "倒角从面板可见边缘向内切入的距离，以部件尺寸的比例表示。0 保持边缘锐利；侧壁较矮时会限制在其高度的一半。"},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "面板突出于表面的距离，以部件尺寸的比例表示。负值使其向内凹陷；0 仅切出沟槽。"},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "从面组、遮罩区域或沿遮罩边缘的条带生成带厚度的内嵌面板：沿其边界按间距切开，按深度向外推出或向内推入，并对可见边缘进行倒角。计为一次撤销步骤；面组、绘制和 UV 均会保留。"},
+    {"Make panel", "生成面板"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "将面板生成为独立的封闭实体，作为新部件，并保持原部件不变。"},
+    {"Make the panel from the face group picked in Tool > Face groups.", "从“工具 > 面组”中所选的面组生成面板。"},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "从遮罩区域生成面板（Ctrl+拖动以绘制遮罩）。"},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "从遮罩边缘穿过的面带生成面板：环绕遮罩区域一周的面板条。"},
+    {"Mask border", "遮罩边界"},
+    {"Panel strips", "面板条"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "用于生成面板的面组：在“工具 > 面组”中所选的面组（上一笔触生成的面组，或点击选中的面组）。"},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "切在面板与周围表面之间的沟槽，以部件尺寸的比例表示（0.01 即为 1%）。0 会使面板直接立于区域自身的边界上。"},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "平滑面板轮廓：三角网格上的遮罩或面组带有阶梯状边缘，此选项可在侧壁立起之前将其转为平滑线条。需要设置间距；0 表示完全贴合网格面。"},
 };
 
 } // namespace

@@ -8040,6 +8040,21 @@ constexpr Entry kRussian[] = {
      "Использовать вместо этого папку с фотографиями"},
     {"Guide",
      "Руководство"},
+    {"As new Part", "Как новая Часть"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "Грани поперёк фаски: 1: плоская фаска, больше - скруглённая."},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "Насколько далеко фаска отступает от видимого края панели, в долях от размера Части. 0 оставляет край острым; низкая стенка ограничивает её половиной своей высоты."},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "Насколько далеко панель выступает над поверхностью, в долях от размера Части. Отрицательное значение утапливает её внутрь; 0 прорезает только канавку."},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "Создать толстую врезную панель из группы граней, замаскированной области или полосы вдоль края маски: прорезанную по границе с Зазором, выдвинутую или утопленную на Глубину, с фаской по видимому краю. Один шаг отмены; группы граней, раскраска и UV сохраняются."},
+    {"Make panel", "Создать панель"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "Создать панель как отдельное замкнутое тело, новую Часть, и оставить исходную Часть как есть."},
+    {"Make the panel from the face group picked in Tool > Face groups.", "Создать панель из группы граней, выбранной в Инструмент > Группы граней."},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "Создать панель из замаскированной области (Ctrl+перетаскивание для маскирования)."},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "Создать панель из полосы граней, через которую проходит край маски: панельная полоса вокруг всей замаскированной области."},
+    {"Mask border", "Граница маски"},
+    {"Panel strips", "Панельные полосы"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "Группа граней, из которой создаётся панель: выбранная в Инструмент > Группы граней (группа, созданная последним мазком, или та, по которой щёлкнули)."},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "Канавка, прорезаемая между панелью и окружающей её поверхностью, в долях от размера Части (0.01: это 1%). 0 размещает панель по собственной границе области."},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "Выравнивает контур панели: маска или группа граней на треугольной сетке имеет ступенчатый край, а это превращает его в плавную линию до того, как на ней будут построены стенки. Требуется Зазор; 0 точно повторяет грани."},
 };
 
 } // namespace

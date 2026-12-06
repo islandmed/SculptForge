@@ -6826,6 +6826,21 @@ constexpr Entry kTraditionalChinese[] = {
      "改用相片資料夾"},
     {"Guide",
      "指南"},
+    {"As new Part", "作為新部件"},
+    {"Faces across the bevel: 1 is a flat chamfer, more make it round.", "倒角上的面數：1 為平面斜角，越多越圓滑。"},
+    {"How far the bevel cuts back from the panel's visible edge, as a fraction of the Part's size. 0 leaves it sharp; a low wall holds it to half its height.", "倒角從面板可見邊緣往內切削的距離，以部件尺寸的比例表示。0 會保持銳利；較矮的側壁會將其限制在高度的一半。"},
+    {"How far the panel stands out of the surface, as a fraction of the Part's size. Negative sinks it in; 0 cuts the groove only.", "面板凸出於表面的距離，以部件尺寸的比例表示。負值會向內凹陷；0 僅會切出溝槽。"},
+        {"Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.", "從面群組、遮罩區域或沿著遮罩邊緣的條帶建立厚實的嵌入式面板：沿著其邊界以間距切開，依深度向外推出或向內壓入，並對可見邊緣進行倒角。單一復原步驟；面群組、上色與 UV 皆會保留。"},
+    {"Make panel", "建立面板"},
+    {"Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.", "將面板建立為獨立的封閉實體，作為新部件，並保持原本的部件不變。"},
+    {"Make the panel from the face group picked in Tool > Face groups.", "從「工具 > 面群組」中選取的面群組建立面板。"},
+    {"Make the panel from the masked area (Ctrl+drag to mask).", "從遮罩區域建立面板（Ctrl+拖曳以遮罩）。"},
+    {"Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.", "從遮罩邊緣經過的面條帶建立面板：環繞遮罩區域一圈的面板條。"},
+    {"Mask border", "遮罩邊界"},
+    {"Panel strips", "面板條"},
+    {"The face group the panel is made from: the one picked in Tool > Face groups (the group the last stroke made, or the one clicked).", "用於建立面板的面群組：在「工具 > 面群組」中選取的群組（最後一筆筆觸建立的群組，或所點擊的群組）。"},
+    {"The groove cut between the panel and the surface round it, as a fraction of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border.", "面板與其周圍表面之間切出的溝槽，以部件尺寸的比例表示（0.01 為 1%）。0 會讓面板直接立於該區域本身的邊界上。"},
+    {"Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly.", "使面板輪廓平滑：三角網格上的遮罩或面群組會產生階梯狀邊緣，此選項會在壁面建立前將其轉為平滑線條。需要設定間距；0 會完全沿著原本的面。"},
 };
 
 } // namespace
