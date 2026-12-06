@@ -1,0 +1,32 @@
+# SculptForge member sign-in service (see README.md). Deployed only by the reviewed deploy job (owner approves), from the
+# owner's Cloudflare account. Free plan: SQLite-backed Durable Objects only, hence new_sqlite_classes below.
+name = "sculptforge-member"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+routes = [
+  { pattern = "member.sculptforge.app", custom_domain = true },
+]
+
+[vars]
+# The members page that posts the download form; nothing else may (the app sends no Origin).
+ALLOWED_ORIGINS = "https://sculptforge.app,https://www.sculptforge.app"
+APK_PAGE = "https://sculptforge.app/android-members.html"
+APK_REPO = "sculptforge/sculptforge-insiders"
+SIGNING_KID = "1"
+# The public half of the onboarding tool's enrol key (hex, 32 bytes): set from keygen.mjs's output before the first deploy.
+ENROL_PUBLIC_KEY = ""
+# Secrets (wrangler secret put, never in this file): SIGNING_KEY (keygen.mjs), STRIPE_KEY (restricted, read only:
+# customers, subscriptions, charges, disputes), GITHUB_TOKEN (fine-grained, sculptforge-insiders only, contents: read).
+
+[[durable_objects.bindings]]
+name = "ISSUER"
+class_name = "Issuer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Issuer"]
+
+[observability]
+enabled = false   # no request logs: counts per hour are the only record (src/index.js)

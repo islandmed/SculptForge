@@ -1,0 +1,320 @@
+// The member sign-in service (src/index.js) under plain Node: grants and their end dates, uniform signed refusals,
+// installs, rate limits, the signed one-time enrol, the members' APK download, and what is (never) kept or logged.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import * as token from "../src/token.js";
+import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, derToRaw } from "../src/index.js";
+import { fakeEnv, enrolBody, device, opBody } from "./fake-env.mjs";
+
+const DAY = 86400;
+const T = 1800000000;
+const CODE = "7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1";
+const CUS = "cus_TestMember01";
+const IP = "203.0.113.7";
+const hexOf = (n) => Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString("hex").slice(0, n);
+const sub = (o = {}) => ({ status: "active", cancel_at_period_end: false, cancel_at: null, current_period_end: T + 20 * DAY, ...o });
+
+function post(path, body, headers = {}) {
+    return new Request(`https://member.sculptforge.app${path}`, { method: "POST", body, headers: { "CF-Connecting-IP": IP, ...headers } });
+}
+async function setup(opts = {}) {
+    const env = await fakeEnv({ subs: { [CUS]: [sub()] }, ...opts });
+    const res = await env.issuer.fetch(post("/v1/enrol", await enrolBody(env, { codeHash: await sha256Hex(normalizeCode(CODE)), customer: CUS })));
+    assert.equal(res.status, 200);
+    return env;
+}
+function deviceBody(env, { code = CODE, install = "a".repeat(64), route = "token", ts = Math.floor(env.clock / 1000), signer = install, name = "Pixel 10", extra = {} } = {}) {
+    const d = device(install), s = device(signer);
+    return JSON.stringify({ code, install_hash: install, app_version: "0.16.0", device_key: d.key, device_name: name, ts, sig: s.sign(route, ts), ...extra });
+}
+async function ask(env, { ip = IP, ...opts } = {}) {
+    const res = await env.issuer.fetch(post("/v1/token", deviceBody(env, opts), { "CF-Connecting-IP": ip }));
+    if (res.status === 409) return { status: 409, devices: (await res.json()).devices };
+    if (res.status !== 200) return { status: res.status };
+    const bytes = Buffer.from(await res.text(), "base64url");
+    const payload = bytes.subarray(0, token.PAYLOAD_BYTES);
+    const domain = new TextEncoder().encode("sculptforge-member-token-v1\0");
+    const ok = await webcrypto.subtle.verify("Ed25519", env.signing.publicKey, bytes.subarray(token.PAYLOAD_BYTES), Buffer.concat([domain, payload]));
+    const v = new DataView(payload.buffer, payload.byteOffset);
+    return {
+        status: 200, signed: ok, kind: payload[6], flags: payload[7], sub: Buffer.from(payload.subarray(8, 24)).toString("hex"),
+        install: Buffer.from(payload.subarray(24, 56)).toString("hex"), iat: Number(v.getBigInt64(56, true)), exp: Number(v.getBigInt64(64, true)),
+    };
+}
+
+test("an active renewing member gets a signed 14-day grant bound to the install", async () => {
+    const env = await setup();
+    const t = await ask(env);
+    assert.equal(t.signed, true);
+    assert.equal(t.kind, token.KIND_GRANT);
+    assert.equal(t.flags, token.FLAG_RENEWING);
+    assert.equal(t.install, "a".repeat(64));
+    assert.equal(t.iat, T);
+    assert.equal(t.exp, T + 14 * DAY);
+    assert.notEqual(t.sub, "0".repeat(32));
+    // The code is read as typed: case, dashes, spaces, O for 0.
+    env.clock += 61000;
+    const again = await ask(env, { code: CODE.toLowerCase().replace(/-/g, " ").replace("0", "O") });
+    assert.equal(again.kind, token.KIND_GRANT);
+    assert.equal(again.sub, t.sub);
+});
+
+test("cancelled ends at the period end, past due at period end + 3 days, ended gets a refusal", async () => {
+    const env = await setup();
+    env.subs[CUS] = [sub({ cancel_at_period_end: true, current_period_end: T + 5 * DAY })];
+    let t = await ask(env);
+    assert.equal(t.exp, T + 5 * DAY);
+    assert.equal(t.flags, 0);
+    env.clock += 61000;
+    env.subs[CUS] = [sub({ status: "past_due", current_period_end: T - DAY })];
+    t = await ask(env);
+    assert.equal(t.exp, T - DAY + 3 * DAY);
+    assert.equal(t.flags, token.FLAG_RENEWING | token.FLAG_PAST_DUE);
+    env.clock += 61000;
+    // Newer Stripe API: the period end on the subscription's items.
+    env.subs[CUS] = [{ status: "active", cancel_at_period_end: false, items: { data: [{ current_period_end: T + 30 * DAY }] } }];
+    t = await ask(env);
+    assert.equal(t.kind, token.KIND_GRANT);
+    for (const s of [sub({ status: "canceled" }), sub({ status: "unpaid" }), sub({ status: "incomplete_expired" }), sub({ current_period_end: T - 1 })]) {
+        env.clock += 61000;
+        env.subs[CUS] = [s];
+        t = await ask(env);
+        assert.equal(t.kind, token.KIND_REVOKED, JSON.stringify(s));
+        assert.equal(t.signed, true);
+    }
+});
+
+test("unknown, inactive and evicted get the same signed refusal; Stripe down is 503 (offline)", async () => {
+    const env = await setup();
+    const unknown = await ask(env, { code: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA" });
+    env.clock += 61000;
+    env.subs[CUS] = [];
+    const inactive = await ask(env);
+    for (const r of [unknown, inactive]) {
+        assert.equal(r.signed, true);
+        assert.equal(r.kind, token.KIND_REVOKED);
+        assert.equal(r.sub, "0".repeat(32));
+        assert.equal(r.flags, 0);
+        assert.equal(r.exp, r.iat);
+    }
+    env.clock += 61000;
+    env.stripeDown = true;
+    assert.equal((await ask(env)).status, 503);
+});
+
+test("every token answer takes at least the same minimum time", async () => {
+    const env = await setup();
+    delete env.NO_PAD;
+    env.NOW = () => Date.now();
+    env.issuer.now = env.NOW;
+    for (const code of [CODE, "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA"]) {
+        const started = Date.now();
+        await env.issuer.fetch(post("/v1/token", deviceBody(env, { code, install: hexOf(64).padEnd(64, "0") })));
+        assert.ok(Date.now() - started >= MIN_TOKEN_MS - 5);
+    }
+});
+
+test("malformed requests are 400 and never reach Stripe", async () => {
+    const env = await setup();
+    const good = JSON.parse(deviceBody(env));
+    const bad = [
+        "", "not json", "[]", JSON.stringify({ code: CODE }), JSON.stringify({ ...good, code: "short" }),
+        JSON.stringify({ ...good, install_hash: "A".repeat(64) }), JSON.stringify({ ...good, app_version: "x y" }),
+        JSON.stringify({ ...good, more: 1 }), JSON.stringify({ ...good, device_name: "x".repeat(41) }),
+        JSON.stringify({ ...good, device_name: "Pixel\n10" }), JSON.stringify({ ...good, ts: "1" }), JSON.stringify({ ...good, sig: "%%" }),
+        deviceBody(env, { ts: T - 601 }), "x".repeat(2000),
+    ];
+    for (const body of bad) {
+        env.clock += 61000;
+        const res = await env.issuer.fetch(post("/v1/token", body));
+        assert.equal(res.status, 400, body.slice(0, 40));
+    }
+    assert.equal(env.calls.length, 0);
+    assert.equal((await env.issuer.fetch(new Request("https://member.sculptforge.app/v1/token"))).status, 405);
+    assert.equal((await env.issuer.fetch(post("/v1/other", "{}"))).status, 404);
+});
+
+test("three devices per membership: a 4th gets the list, signs one out, and that one is refused", async () => {
+    const env = await setup();
+    const installs = ["1", "2", "3", "4"].map((c) => c.repeat(64));
+    for (const install of installs.slice(0, 3)) {
+        env.clock += 61000;
+        assert.equal((await ask(env, { install, name: `Tablet ${install[0]}` })).kind, token.KIND_GRANT);
+    }
+    env.clock += 61000;
+    const full = await ask(env, { install: installs[3] });
+    assert.equal(full.status, 409);
+    assert.deepEqual(full.devices.map((d) => d.name), ["Tablet 1", "Tablet 2", "Tablet 3"]);
+    assert.equal(full.devices[0].id, installs[0].slice(0, 12));
+    assert.equal(full.devices[0].last_seen % 86400, 0); // (a day, not a time)
+    // Nobody was signed out by the attempt: the three still renew.
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: installs[0] })).kind, token.KIND_GRANT);
+    // Sign out device 2 from the new one, then the new one gets in and device 2 gets the refusal.
+    const ts = Math.floor(env.clock / 1000);
+    const remove = (opts) => env.issuer.fetch(post("/v1/devices/remove", deviceBody(env, { install: installs[3], route: `remove:${installs[1].slice(0, 12)}`, ts, extra: { remove: installs[1].slice(0, 12) }, ...opts })));
+    assert.equal((await remove({ signer: installs[0] })).status, 403); // (not signed by the device asking)
+    assert.equal((await remove({ code: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA" })).status, 404);
+    assert.equal((await remove()).status, 200);
+    assert.equal((await remove()).status, 404); // (already gone)
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: installs[3] })).kind, token.KIND_GRANT);
+    assert.equal((await ask(env, { install: installs[1] })).kind, token.KIND_REVOKED);
+});
+
+test("each device proves it holds its key: a copied install id can't refresh elsewhere", async () => {
+    const env = await setup();
+    assert.equal((await ask(env, { install: "a".repeat(64) })).kind, token.KIND_GRANT);
+    env.clock += 61000;
+    // Someone with the install hash but another key (their own device) is refused before anything else.
+    assert.equal((await ask(env, { install: "a".repeat(64), signer: "b".repeat(64) })).status, 403);
+    env.clock += 61000;
+    const body = JSON.parse(deviceBody(env, { install: "a".repeat(64) }));
+    body.device_key = JSON.parse(deviceBody(env, { install: "b".repeat(64) })).device_key; // (their key in place of ours)
+    body.sig = device("b".repeat(64)).sign("token", body.ts);
+    assert.equal((await env.issuer.fetch(post("/v1/token", JSON.stringify(body)))).status, 403);
+    // A signature for another route doesn't pass.
+    env.clock += 61000;
+    assert.equal((await ask(env, { route: "remove:aaaaaaaaaaaa" })).status, 403);
+    // DER parsing: junk refused.
+    assert.equal(derToRaw(new Uint8Array([0x30, 2, 2, 0])), null);
+    assert.equal(derToRaw(new Uint8Array(70)), null);
+});
+
+test("a refund or a dispute on the latest charge ends the membership at the next check", async () => {
+    const env = await setup();
+    assert.equal((await ask(env)).kind, token.KIND_GRANT);
+    for (const c of [{ refunded: true }, { amount_refunded: 500 }, { disputed: true }]) {
+        env.clock += 61000;
+        env.charges[CUS] = [{ refunded: false, amount_refunded: 0, disputed: false, ...c }];
+        assert.equal((await ask(env)).kind, token.KIND_REVOKED, JSON.stringify(c));
+    }
+    env.clock += 61000;
+    env.charges[CUS] = [{ refunded: false, amount_refunded: 0, disputed: false }]; // (paid again)
+    assert.equal((await ask(env)).kind, token.KIND_GRANT);
+});
+
+test("the weekly report: 4th-device attempts per customer, signed requests only", async () => {
+    const env = await setup();
+    for (const c of ["1", "2", "3", "4", "4", "5"]) {
+        env.clock += 61000;
+        await ask(env, { install: c.repeat(64) });
+    }
+    const res = await env.issuer.fetch(post("/v1/report", await opBody(env, "report")));
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).over_limit, { [CUS]: 3 });
+    assert.equal((await env.issuer.fetch(post("/v1/report", await enrolBody(env, { codeHash: "0".repeat(64), customer: CUS })))).status, 400); // (an enrol is not a report)
+    env.clock += 9 * 86400 * 1000;
+    await env.issuer.alarm();
+    const later = await env.issuer.fetch(post("/v1/report", await opBody(env, "report")));
+    assert.deepEqual((await later.json()).over_limit, {});
+});
+
+test("rate limits: one per install per minute, ten per IP per minute, a block after five unknown codes", async () => {
+    const env = await setup();
+    assert.equal((await ask(env)).status, 200);
+    assert.equal((await ask(env)).status, 429);
+    env.clock += 61000;
+    let statuses = [];
+    for (let i = 0; i < 12; ++i) statuses.push((await ask(env, { install: String(i % 10).repeat(64), ip: "198.51.100.1" })).status);
+    assert.deepEqual(statuses.slice(10), [429, 429]);
+    assert.ok(statuses.slice(0, 10).every((x) => x === 200 || x === 409));
+    env.clock += 61000;
+    const ip = "198.51.100.2";
+    for (let i = 0; i < 6; ++i) {
+        env.clock += 61000;
+        await ask(env, { code: `AAAAA-AAAAA-AAAAA-AAAAA-AAAAA${i}`, install: String(i).repeat(64), ip });
+    }
+    env.clock += 3600 * 1000;
+    assert.equal((await ask(env, { ip, install: "e".repeat(64) })).status, 429); // blocked for a day
+    env.clock += 86400 * 1000;
+    assert.notEqual((await ask(env, { ip, install: "e".repeat(64) })).status, 429); // (unblocked: here the 3-device list)
+});
+
+test("enrol: signed, fresh, one-time; one code per customer, so rotating refuses the old code", async () => {
+    const env = await setup();
+    const NEW = "BBBBB-CCCCC-DDDDD-EEEEE-FFFFFF";
+    const newHash = await sha256Hex(normalizeCode(NEW));
+    const body = await enrolBody(env, { codeHash: newHash, customer: CUS, op: "rotate" });
+    assert.equal((await env.issuer.fetch(post("/v1/enrol", body))).status, 200);
+    assert.equal((await env.issuer.fetch(post("/v1/enrol", body))).status, 403); // replayed
+    assert.equal((await ask(env, { code: NEW })).kind, token.KIND_GRANT);
+    env.clock += 61000;
+    assert.equal((await ask(env)).kind, token.KIND_REVOKED); // the old code
+    const stale = await enrolBody(env, { codeHash: newHash, customer: CUS, ts: T - 301 });
+    assert.equal((await env.issuer.fetch(post("/v1/enrol", stale))).status, 403);
+    const other = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign"]);
+    const forged = await enrolBody(env, { codeHash: newHash, customer: "cus_Attacker01", key: other.privateKey });
+    assert.equal((await env.issuer.fetch(post("/v1/enrol", forged))).status, 403);
+    const stolen = await enrolBody(env, { codeHash: newHash, customer: "cus_Other0001" });
+    assert.equal((await env.issuer.fetch(post("/v1/enrol", stolen))).status, 409); // a code hash already someone else's
+    for (const junk of ["", "{}", '{"payload":"x","sig":"y"}', "z".repeat(5000)])
+        assert.ok([400, 403].includes((await env.issuer.fetch(post("/v1/enrol", junk))).status));
+});
+
+const RELEASES = [
+    { draft: false, prerelease: true, assets: [{ id: 99, name: "SculptForge-0.17.0-beta.1-android-arm64-v8a.apk" }] },
+    { draft: false, prerelease: false, assets: [{ id: 41, name: "SculptForge-0.16.0-android-x86_64.apk" }, { id: 42, name: "SculptForge-0.16.0-android-arm64-v8a.apk" }] },
+    { draft: false, prerelease: false, assets: [{ id: 31, name: "SculptForge-0.15.9-android-arm64-v8a.apk" }] },
+];
+const form = (code, origin = "https://sculptforge.app") =>
+    post("/v1/apk", new URLSearchParams({ code }).toString(), { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" });
+
+test("APK: an active member is sent to GitHub's signed URL for the latest members' release, never proxied", async () => {
+    const env = await setup({ releases: RELEASES });
+    const res = await env.issuer.fetch(form(CODE));
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get("Location"), "https://objects.githubusercontent.com/signed/42?X-Amz-Expires=300");
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.equal(await res.text(), "");
+    const gh = env.calls.filter((c) => c.url.startsWith("https://api.github.com/"));
+    assert.ok(gh.every((c) => c.url.startsWith("https://api.github.com/repos/sculptforge/sculptforge-insiders/")));
+    assert.equal(gh.at(-1).init.redirect, "manual");
+});
+
+test("APK: wrong origin, unknown or inactive code, the daily limit and no release all refuse", async () => {
+    const env = await setup({ releases: RELEASES });
+    assert.equal((await env.issuer.fetch(form(CODE, "https://evil.example"))).status, 403);
+    const page = "https://sculptforge.app/android-members.html";
+    assert.equal((await env.issuer.fetch(form("AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA"))).headers.get("Location"), `${page}?e=code`);
+    assert.equal((await env.issuer.fetch(form("nonsense"))).headers.get("Location"), `${page}?e=code`);
+    for (let i = 0; i < 4; ++i) assert.equal((await env.issuer.fetch(form(CODE))).status, 303);
+    assert.equal((await env.issuer.fetch(form(CODE))).headers.get("Location").startsWith("https://objects."), true); // the fifth
+    env.clock += 61000;
+    assert.equal((await env.issuer.fetch(form(CODE))).headers.get("Location"), `${page}?e=busy`); // the sixth today
+    const env2 = await setup({ releases: [RELEASES[0]] });
+    assert.equal((await env2.issuer.fetch(form(CODE))).headers.get("Location"), `${page}?e=none`);
+    env2.subs[CUS] = [sub({ status: "canceled" })];
+    assert.equal((await env2.issuer.fetch(form(CODE))).headers.get("Location"), `${page}?e=code`);
+});
+
+test("nothing kept names the code, the IP or the customer outside its own record, and nothing is logged", async () => {
+    const logged = [];
+    const saved = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+    for (const k of Object.keys(saved)) console[k] = (...a) => logged.push(a);
+    try {
+        const env = await setup({ releases: RELEASES });
+        await ask(env);
+        await ask(env, { code: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA", install: "b".repeat(64) });
+        await env.issuer.fetch(form(CODE));
+        const dump = JSON.stringify([...env.storage.map]);
+        assert.ok(!dump.includes(normalizeCode(CODE)) && !dump.includes(CODE) && !dump.includes(IP));
+        const withCustomer = [...env.storage.map].filter(([k, v]) => JSON.stringify([k, v]).includes(CUS)).map(([k]) => k[0]);
+        assert.deepEqual(withCustomer.sort(), ["c", "u"]);
+        // The sweep drops expired limits, nonces and salts.
+        env.clock += 3 * 86400 * 1000;
+        await env.issuer.alarm();
+        assert.ok([...env.storage.map.keys()].every((k) => /^(c|u|m):/.test(k)));
+    } finally {
+        Object.assign(console, saved);
+    }
+    assert.deepEqual(logged, []);
+});
+
+test("grantExp follows the owner's rules", () => {
+    assert.equal(token.grantExp({ iat: T, renewing: true, pastDue: false, periodEnd: T + DAY }), T + 14 * DAY);
+    assert.equal(token.grantExp({ iat: T, renewing: false, pastDue: false, periodEnd: T + DAY }), T + DAY);
+    assert.equal(token.grantExp({ iat: T, renewing: false, pastDue: false, periodEnd: T + 40 * DAY }), T + 14 * DAY);
+    assert.equal(token.grantExp({ iat: T, renewing: true, pastDue: true, periodEnd: T - DAY }), T + 2 * DAY);
+});

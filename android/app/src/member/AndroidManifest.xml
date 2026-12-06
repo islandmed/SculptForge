@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Builds for members only (scripts/android-build.sh --members, or a Play build with sign-in; Gradle property sfMember): merged
+     over the main manifest. INTERNET stays for one request kind, the member sign-in (MemberSignin.java); TLS with the system's
+     certificate authorities only, never cleartext; nothing of the app's data in backups or device-to-device transfers. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="replace" />
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/member_data_extraction"
+        android:networkSecurityConfig="@xml/member_network_security"
+        android:usesCleartextTraffic="false"
+        tools:replace="android:allowBackup" />
+</manifest>

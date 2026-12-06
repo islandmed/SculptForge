@@ -1,0 +1,11 @@
+{
+  "name": "sculptforge-member-worker",
+  "private": true,
+  "type": "module",
+  "description": "SculptForge member sign-in service (Cloudflare Worker)",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "test": "node --test test/",
+    "deploy": "npx wrangler deploy"
+  }
+}

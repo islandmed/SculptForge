@@ -7,9 +7,12 @@
 // the price and how to cancel, sells the plans, restores purchases and keeps the person's own files at hand (open, save a
 // copy, export), and every input goes to that screen only (App::storeGateEvent). It names only the store's own prices and
 // pages: never the website's membership, a price of ours or a way to pay outside the store (Support.h kSiteMembershipShown).
-// Every other build has none of it: storebilling::enabled() is false and each function here returns at once.
+// The members' APK has no store: member sign-in (PanelMemberSignin.cpp) is its only way in, and the same gate, screen and
+// rules apply; the Play build has both (a signed-in member counts like a store member).
+// Every other build has none of it: membershipBuild() is false and each function here returns at once.
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/MemberSignin.h"
 #include "app/StoreBilling.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
@@ -44,23 +47,55 @@ bool inputEvent(Uint32 type) {
 
 } // namespace
 
+bool App::membershipBuild() const { return storebilling::enabled() || membersignin::enabled(); }
+bool App::membershipGateOn() const { return storebilling::gateOn() || membersignin::signinOnly(); }
+
 bool App::storeMember() const {
-    return storebilling::enabled() && store::isMember(storeCache_, storeSnap_, memberClock());
+    return (storebilling::enabled() && store::isMember(storeCache_, storeSnap_, memberClock())) || signinMember();
 }
 
+namespace {
+// What the gate reads: the store's answer, or in a sign-in-only build the sign-in service's answers (each one counts).
+store::Snapshot gateSnapshot(const store::Snapshot& storeSnap, const membertoken::Report& signin) {
+    return membersignin::signinOnly() ? store::signinOnlySnapshot(signin.gen) : storeSnap;
+}
+} // namespace
+
 void App::storeForeground() {
-    if (!storebilling::enabled() || !storeStarted_) return;
-    storebilling::refresh();
-    storeNextRefresh_ = memberClock() + store::kRefreshSeconds;
-    if (storebilling::gateOn()) { // a decision point: the next answer may close the gate
-        store::gateResume(storeGate_, storeSnap_.gen);
+    if (!membershipBuild()) return;
+    if (membersignin::enabled() && signinStarted_) {
+        membersignin::check();
+        signinNextCheck_ = signinClock() + membertoken::kRefreshSeconds;
+    }
+    if (storebilling::enabled() && storeStarted_) {
+        storebilling::refresh();
+        storeNextRefresh_ = memberClock() + store::kRefreshSeconds;
+    }
+    if (membershipGateOn() && (storeStarted_ || signinStarted_)) { // a decision point: the next answer may close the gate
+        store::gateResume(storeGate_, gateSnapshot(storeSnap_, signinReport_).gen);
         storeDecideSince_ = ImGui::GetTime();
     }
 }
 
 void App::tickStoreMembership() {
-    if (!storebilling::enabled()) return;
+    if (!membershipBuild()) return;
+    tickMemberSignin();
     const int64_t now = memberClock();
+    const double t = ImGui::GetTime();
+    if (storebilling::enabled()) tickStoreBilling(now, t);
+    if (!membershipGateOn()) return;
+    const bool waitedOut = t - storeDecideSince_ >= store::kDecideWaitSeconds;
+    store::gateUpdate(storeGate_, gateSnapshot(storeSnap_, signinReport_), storeCache_, now, waitedOut, signinMember());
+    // The screen follows the latch, but never under a held stroke or drag: it closes once the hand is off.
+    const bool closed = storeGate_.state != store::Gate::Member;
+    if (closed != storeGateLocked_ && (!closed || drag_ == Drag::None)) {
+        storeGateLocked_ = closed;
+        if (closed) showStoreMembership_ = false; // (the gate screen has it all)
+        redrawIn(0.0);
+    }
+}
+
+void App::tickStoreBilling(int64_t now, double t) {
     if (!storeStarted_) {
         storeStarted_ = true;
         storebilling::start(); // (connects and asks for the products and the purchases)
@@ -74,7 +109,6 @@ void App::tickStoreMembership() {
         storebilling::refresh(); // (mid-session: it may open the gate, never close it)
         storeNextRefresh_ = now + store::kRefreshSeconds;
     }
-    const double t = ImGui::GetTime();
     if (t >= storeNextPoll_) { // (twice a second: a small string from the Java side)
         storeNextPoll_ = t + 0.5;
         store::Snapshot s;
@@ -85,21 +119,11 @@ void App::tickStoreMembership() {
             if (!wasMember && storeMember() && storeSnap_.flow == store::Flow::Done) status_ = tr("Thank you for becoming a member!");
         }
     }
-    if (!storebilling::gateOn()) return;
-    const bool waitedOut = t - storeDecideSince_ >= store::kDecideWaitSeconds;
-    store::gateUpdate(storeGate_, storeSnap_, storeCache_, now, waitedOut);
-    // The screen follows the latch, but never under a held stroke or drag: it closes once the hand is off.
-    const bool closed = storeGate_.state != store::Gate::Member;
-    if (closed != storeGateLocked_ && (!closed || drag_ == Drag::None)) {
-        storeGateLocked_ = closed;
-        if (closed) showStoreMembership_ = false; // (the gate screen has it all)
-        redrawIn(0.0);
-    }
 }
 
 // While closed, and while the start's first answer is awaited (the gate screen says "Checking").
 bool App::storeGateBlocking() const {
-    return storeGateLocked_ || (storebilling::enabled() && storebilling::gateOn() && storeGate_.state == store::Gate::Checking);
+    return storeGateLocked_ || (membershipGateOn() && storeGate_.state == store::Gate::Checking);
 }
 
 bool App::storeSculptLocked() {
@@ -169,7 +193,12 @@ void App::drawStorePlans(bool gate) {
 void App::drawStoreMembershipPrefs() {
     const store::Snapshot& s = storeSnap_;
     const float w = ImGui::GetContentRegionAvail().x;
-    if (storeMember()) {
+    const bool viaStore = storebilling::enabled() && store::isMember(storeCache_, storeSnap_, memberClock());
+    if (!viaStore && signinMember()) { // signed in with the member code (PanelMemberSignin.cpp)
+        drawMemberSignin(false);
+        return;
+    }
+    if (viaStore) {
         ImGui::TextWrapped("%s", tr("Thank you for being a member! You keep SculptForge growing."));
         const bool yearly = (s.purchases == store::Query::Ok ? s.product : storeCache_.product) == store::kProductYearly;
         ImGui::TextDisabled("%s", yearly ? tr("Yearly membership") : tr("Monthly membership"));
@@ -185,11 +214,12 @@ void App::drawStoreMembershipPrefs() {
     }
     ImGui::TextWrapped("%s", tr("A membership funds SculptForge's development: new tools, fixes and the apps on every device."));
     ImGui::Spacing();
-    drawStorePlans(false);
+    if (storebilling::enabled()) drawStorePlans(false);
+    if (membersignin::enabled()) drawMemberSignin(false);
 }
 
 void App::drawStoreMembership() {
-    if (!storebilling::enabled()) return;
+    if (!membershipBuild()) return;
     if (storeGateBlocking()) {
         drawStoreGate();
         return;
@@ -221,16 +251,26 @@ void App::drawStoreGate() {
     if (!ImGui::BeginPopupModal(id, nullptr, flags)) return;
     const float w = ImGui::GetContentRegionAvail().x;
     if (!storeGateLocked_) { // (the first answer at start, a few seconds at most)
-        ImGui::TextWrapped(tr("Checking your membership with %s..."), storeName());
+        if (storebilling::enabled())
+            ImGui::TextWrapped(tr("Checking your membership with %s..."), storeName());
+        else
+            ImGui::TextWrapped("%s", tr("Checking your membership..."));
         ImGui::EndPopup();
         return;
     }
     const store::Snapshot& snap = storeSnap_;
     const int days = std::max(store::trialDays(snap.trialMonthly), store::trialDays(snap.trialYearly));
-    if (storeCache_.ended) {
+    if (storeCache_.ended || (signinToken_.ended && !storebilling::enabled())) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
-        ImGui::TextWrapped("%s", tr("Subscribe again to keep sculpting. Your files are still here: open, save and export them "
-                                    "below."));
+        if (storebilling::enabled())
+            ImGui::TextWrapped("%s", tr("Subscribe again to keep sculpting. Your files are still here: open, save and export them "
+                                        "below."));
+        else
+            ImGui::TextWrapped("%s", tr("Renew it to keep sculpting, then connect once. Your files are still here: open, save and "
+                                        "export them below."));
+    } else if (!storebilling::enabled()) {
+        ImGui::TextWrapped("%s", tr("SculptForge on this device is for members. Sign in with the member code from your welcome "
+                                    "mail."));
     } else {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
         if (days > 0)
@@ -239,7 +279,11 @@ void App::drawStoreGate() {
                                days, storeName());
     }
     ImGui::Spacing();
-    drawStorePlans(true);
+    if (storebilling::enabled()) drawStorePlans(true);
+    if (membersignin::enabled()) {
+        if (storebilling::enabled()) ImGui::Separator();
+        drawMemberSignin(true);
+    }
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::TextDisabled("%s", tr("Your files"));

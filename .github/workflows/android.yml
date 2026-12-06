@@ -110,8 +110,9 @@ jobs:
           exit 1
       - name: Build
         shell: bash # (-o pipefail: a failed build fails here, not behind tee)
-        # (a release tag: unsigned, for android-release-sign; every other run: the tester APK with the debug key)
-        run: scripts/android-build.sh --abi ${{ matrix.abi }} --out build-android/${{ matrix.abi }} ${{ startsWith(github.ref, 'refs/tags/v') && '--unsigned' || '' }} | tee apk-path.txt
+        # (a release tag: unsigned, for android-release-sign; every other run: the tester APK with the debug key). Always the members'
+        # APK (--members: member sign-in is its gate): no APK without the gate, not even a CI artifact (owner 12-05/12-06).
+        run: scripts/android-build.sh --members --abi ${{ matrix.abi }} --out build-android/${{ matrix.abi }} ${{ startsWith(github.ref, 'refs/tags/v') && '--unsigned' || '' }} | tee apk-path.txt
       - name: Compiler cache (save)
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -137,6 +138,15 @@ jobs:
           bad=$(grep -cE 'ACCESS_NETWORK_STATE|vending\.BILLING' <<<"$perms" || true)
           dex=$(unzip -p "$apk" 'classes*.dex' | grep -ac 'Lcom/android/billingclient/' || true)
           if [ "$bad" != 0 ] || [ "$dex" != 0 ]; then echo "store billing in the sideloaded APK ($bad permissions, $dex dex hits)" >&2; exit 1; fi
+          # The members' APK: INTERNET is its one permission, it carries member sign-in, HTTPS with system CAs only, no backups.
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          [ "$(grep -c 'uses-permission' <<<"$perms" || true)" = 1 ] && grep -q 'android.permission.INTERNET' <<<"$perms" || { echo "members' APK: INTERNET must be its only permission" >&2; exit 1; }
+          [ "$(unzip -p "$apk" 'classes*.dex' | grep -ac 'Lorg/sculptforge/app/MemberSignin;' || true)" != 0 ] || { echo "members' APK: no MemberSignin" >&2; exit 1; }
+          tree=$("$tools"/aapt2 dump xmltree --file AndroidManifest.xml "$apk")
+          for want in networkSecurityConfig dataExtractionRules 'usesCleartextTraffic.*=false' 'allowBackup.*=false'; do
+            grep -qE "$want" <<<"$tree" || { echo "members' APK manifest: $want missing" >&2; exit 1; }
+          done
+          "$tools"/aapt2 dump xmltree --file res/xml/member_network_security.xml "$apk" | grep -q 'cleartextTrafficPermitted.*=false' || { echo "members' APK: cleartext allowed" >&2; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sculptforge-android-${{ startsWith(github.ref, 'refs/tags/v') && 'unsigned' || 'test' }}-${{ matrix.abi }}

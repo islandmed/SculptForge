@@ -23,6 +23,8 @@
 #include "core/Splats.h"
 #include "core/Texture.h"
 #include "core/StoreMembership.h"
+#include "core/MemberToken.h"
+#include "../member_token_fixtures.h"
 #include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
@@ -295,6 +297,31 @@ std::vector<Reader> readers() {
                      store::Cache c;
                      store::observe(c, s, 1800000000);
                      (void)store::isMember(c, s, 1800000000);
+                 }});
+    // The member sign-in service's answer (core/MemberToken.h): the body as the network handed it. Anything but the genuine
+    // token is refused and changes nothing; the genuine one is kept byte for byte.
+    r.push_back({"member_token", "txt", true,
+                 [](const std::string& p, Bytes& s) {
+                     s = member_token_fixtures::kGrant;
+                     writeAll(p, s);
+                     return true;
+                 },
+                 [](const std::string& p) {
+                     namespace mt = membertoken;
+                     mt::Keys keys;
+                     if (!mt::keysFromHex(member_token_fixtures::kCurrentKey, member_token_fixtures::kNextKey, keys)) std::abort();
+                     uint8_t install[32];
+                     mt::installHash(member_token_fixtures::kInstall, install);
+                     const std::string body = readAll(p);
+                     mt::State s;
+                     const mt::Answer a = mt::accept(s, body, keys, install, 1800000000);
+                     if (a == mt::Answer::Granted && s.token != member_token_fixtures::kGrant) std::abort();
+                     if (a == mt::Answer::Offline && (!s.token.empty() || s.revoked || s.highestSeen != 0)) std::abort();
+                     mt::State stored;
+                     stored.token = body.size() <= mt::kAnswerMax ? body : std::string();
+                     mt::restore(stored, keys, install);
+                     if (!stored.token.empty() && stored.token != member_token_fixtures::kGrant) std::abort();
+                     (void)mt::status(stored, 1800000000);
                  }});
     return r;
 }

@@ -1,0 +1,51 @@
+# SculptForge member sign-in service (Cloudflare Worker)
+
+Android builds are for members. A member types the member code from their welcome mail into the app once; the app asks
+this service, which checks the membership and answers with a token signed with Ed25519 that says until when this install
+counts as a member (at most 14 days, so a phone offline for two weeks keeps working). The app checks the signature with
+the public key compiled into it. Design and threat model: [docs/design/member-signin.md](../../docs/design/member-signin.md).
+
+| Request | |
+|---|---|
+| `POST /v1/token` | `{"code","install_hash","app_version","device_key","device_name","ts","sig"}` (JSON, 1 KB max; `sig` = ECDSA P-256 by the device's Keystore key over the route, install and time) → `200` the token (base64url text), a grant or a signed refusal; `409` `{"devices":[…]}` the membership has its 3 devices; `400` malformed; `403` not signed by this device's key; `429` rate limited; `503` membership can't be checked right now (the app treats 400/403/429/503 as offline) |
+| `POST /v1/devices/remove` | the same fields plus `remove` (a device id from the 409), signed by the new device → signs that device out |
+| `POST /v1/report` | the weekly private report (onboarding tool, enrol key): 4th-device attempts per member, last 7 days |
+| `POST /v1/enrol` | the onboarding tool registers a member's code: `{"payload","sig"}`, Ed25519 under the enrol key, at most 5 minutes old, each nonce once; one code per member, a new one replaces the old |
+| `POST /v1/apk` | the members page's form (`code`) → `303` to GitHub's short-lived signed URL of the Android APK on the latest members' release, or back to the page with `?e=code\|busy\|none\|down` |
+
+What it keeps (one SQLite Durable Object): per code, SHA-256 of the code, the member's billing customer id, a random
+opaque id that goes into tokens, and for up to 3 devices the install hash, the device's public key, its model and the
+day it was last seen (the install id itself never leaves the phone); daily counts of 4th-device attempts per member
+(8 days). Rate-limit
+counters keyed by HMAC(daily random salt, IP), deleted within two days. Hourly counts of grants, refusals and limits.
+Nothing is logged. The code is never stored; neither is any name, email or address.
+
+A refund or dispute on the latest charge ends the membership like a cancellation. Every refusal (unknown code, membership
+ended, code replaced, device signed out) is the same signed refusal after the same
+minimum time, so the answer doesn't tell a guesser which it was. Limits: 10 requests per IP per minute and 100 a day, 30
+per code a day, 1 per install a minute, 5 APK downloads per code a day; 5 unknown codes from one IP in an hour block it
+for a day; 10 device sign-outs per code a day.
+
+## Test
+
+```sh
+node --test test/      # plain Node 20+, no packages
+```
+
+CTest runs them too (`member_worker`). The app's token tests (`tests/test_member_token.cpp`) read answers made by
+`src/token.js` (`node tests/tools/make_member_token_fixtures.mjs > tests/member_token_fixtures.h`).
+
+## Deploy (owner)
+
+The Cloudflare account that holds `sculptforge.app` is the owner's alone (hardware 2FA); no agent holds its credentials.
+
+1. Keys, once, on the owner's machine: `node keygen.mjs signing signing.key` (put it in with `npx wrangler secret put
+   SIGNING_KEY < signing.key`, keep two encrypted offline backups, delete the file) and `node keygen.mjs enrol
+   ~/Work/.sf/members/enrol.key`. Each prints its public half: the signing one goes into `src/core/MemberToken.h`
+   (`kKeyCurrentHex`), the enrol one into `wrangler.toml` (`ENROL_PUBLIC_KEY`).
+2. Secrets: `STRIPE_KEY` (a restricted key, read only: customers, subscriptions, charges, disputes) and `GITHUB_TOKEN` (fine-grained,
+   the `sculptforge-insiders` repository only, Contents: read).
+3. `npx wrangler deploy` (creates the Durable Object and the `member.sculptforge.app` custom domain).
+
+Key rotation: make the next pair, ship apps with it as `kKeyNextHex`, and once most installs have it set `SIGNING_KID=2`
+with the new `SIGNING_KEY`; the old key's tokens run out within 14 days.

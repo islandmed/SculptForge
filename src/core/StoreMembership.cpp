@@ -124,8 +124,8 @@ int trialDays(std::string_view iso) {
     return unit == 'D' ? n : unit == 'W' ? n * 7 : 0;
 }
 
-Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut) {
-    if (isMember(c, s, now)) return Gate::Member;
+Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn) {
+    if (signedIn || isMember(c, s, now)) return Gate::Member;
     if (s.purchases == Query::Ok) return Gate::Locked; // the store answered: no membership
     if (s.keyMissing || s.billing == Billing::Unavailable || s.purchases == Query::Error || waitedOut)
         return Gate::Locked; // can't be asked, and nothing remembered (the window says why)
@@ -137,9 +137,9 @@ void gateResume(GateLatch& g, uint32_t gen) {
     g.afterGen = gen;
 }
 
-bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bool waitedOut) {
+bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn) {
     const Gate before = g.state;
-    const Gate fresh = gateNow(s, c, now, waitedOut);
+    const Gate fresh = gateNow(s, c, now, waitedOut, signedIn);
     const bool newAnswer = s.gen > g.afterGen;
     if (fresh == Gate::Member) g.state = Gate::Member; // (opening never waits)
     if (g.deciding && (newAnswer || waitedOut) && fresh != Gate::Checking) {
@@ -147,6 +147,14 @@ bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bo
         g.deciding = false;
     }
     return g.state != before;
+}
+
+Snapshot signinOnlySnapshot(uint32_t answers) {
+    Snapshot s;
+    s.billing = Billing::Ready;
+    s.gen = answers;
+    s.purchases = answers > 0 ? Query::Ok : Query::Unknown;
+    return s;
 }
 
 } // namespace sf::store

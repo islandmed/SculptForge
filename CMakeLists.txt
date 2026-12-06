@@ -46,6 +46,19 @@ option(SCULPTFORGE_STORE_BILLING "Membership through the store's billing (the Go
 # A members-only store build (core/StoreMembership.h: the gate): sculpting needs an active store subscription, its free trial
 # included; opening, saving and exporting your own files never do. The owner's decision (12-05: the Play build is members-only).
 option(SCULPTFORGE_STORE_GATE "Members-only store build: the store subscription (or its trial) unlocks the app" OFF)
+# Member sign-in (core/MemberToken.h, app/MemberSignin.h, docs/design/member-signin.md): a member enters the member code from
+# their welcome mail and the app keeps a signed token from our sign-in service (services/member-worker). ON for the Android
+# builds for members: the members' APK (scripts/android-build.sh --members, where it is the members-only gate on its own)
+# and the Play build (next to Play Billing: "existing members sign in"). Never in desktop releases (they stay free); a
+# desktop build with it ON has a stand-in service with fixed test tokens (UI tests).
+option(SCULPTFORGE_MEMBER_SIGNIN "Member sign-in with the member code (the Android builds for members)" OFF)
+if(SCULPTFORGE_MEMBER_SIGNIN AND ANDROID)
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/core/MemberToken.h" _sf_token_h)
+  if(_sf_token_h MATCHES "kKeyCurrentHex = \"\";")
+    message(WARNING "SCULPTFORGE_MEMBER_SIGNIN: no sign-in public key in src/core/MemberToken.h yet (the owner's key ceremony, "
+                    "services/member-worker/README.md): no answer can verify, so nobody gets in through sign-in")
+  endif()
+endif()
 if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)
   message(FATAL_ERROR "SCULPTFORGE_STORE_BILLING needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF (a store build sells only through the store)")
 endif()
@@ -201,6 +214,7 @@ add_library(sculptforge_core STATIC
   src/core/ReviewNotes.cpp
   src/core/Ed25519.cpp
   src/core/MemberKey.cpp
+  src/core/MemberToken.cpp
   src/core/StoreMembership.cpp
   src/core/SelfUpdate.cpp
   src/core/MemberBuilds.cpp
@@ -516,7 +530,7 @@ target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sc
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
-    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
+    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/app/MemberSignin.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
   if(ANDROID)
     target_link_libraries(sculptforge_appshared PUBLIC SDL3::SDL3) # (AndroidHttp.cpp: the activity's JNI)
@@ -525,6 +539,8 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   # native folder differ by one object.
   set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
     "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_GATE=$<BOOL:${SCULPTFORGE_STORE_GATE}>")
+  set_source_files_properties(src/app/MemberSignin.cpp PROPERTIES COMPILE_DEFINITIONS
+    "SF_MEMBER_SIGNIN=$<BOOL:${SCULPTFORGE_MEMBER_SIGNIN}>;SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>")
   if(MSVC)
     target_compile_options(sculptforge_appshared PRIVATE /W4 /utf-8 /permissive-)
   else()
@@ -689,6 +705,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
     src/app/PanelStoreMembership.cpp
+    src/app/PanelMemberSignin.cpp
     src/app/PanelLaunchAppeal.cpp
   src/app/PanelFeatured.cpp
     src/app/PanelIntegrations.cpp
@@ -1531,6 +1548,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   if(SCULPTFORGE_NODE)
     add_test(NAME link_worker COMMAND ${SCULPTFORGE_NODE} --test test/relay.test.mjs test/deck.test.mjs
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/services/link-worker)
+    # The member sign-in service (services/member-worker): grants, refusals, limits, enrol, the members' APK download.
+    add_test(NAME member_worker COMMAND ${SCULPTFORGE_NODE} --test test/issuer.test.mjs
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/services/member-worker)
   endif()
 
   # UI tests: each tests/ui/*.sfui script drives the real app headless (needs an
@@ -1884,6 +1904,13 @@ if(SCULPTFORGE_BUILD_TESTS)
                --size 1080x2424 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_first_run)
       set_tests_properties(ui_store_gate_first_run PROPERTIES ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+    endif()
+    # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
+    # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).
+    if(SCULPTFORGE_MEMBER_SIGNIN AND NOT SCULPTFORGE_STORE_BILLING)
+      add_test(NAME ui_member_signin_gate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_signin_log.py
+               $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/member_signin_gate)
+      set_tests_properties(ui_member_signin_gate PROPERTIES LABELS ui TIMEOUT 300)
     endif()
     if(TEST ui_tier_card_click)
       set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
