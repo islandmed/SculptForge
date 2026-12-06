@@ -146,10 +146,13 @@ jobs:
           for want in networkSecurityConfig dataExtractionRules 'usesCleartextTraffic.*=false' 'allowBackup.*=false'; do
             grep -qE "$want" <<<"$tree" || { echo "members' APK manifest: $want missing" >&2; exit 1; }
           done
-          nsc=$("$tools"/aapt2 dump xmltree --file res/xml/member_network_security.xml "$apk")
+          # (release builds shorten resource paths: res/xml/x.xml can be res/Ab.xml; the resource table says where each one is)
+          res=$("$tools"/aapt2 dump resources "$apk")
+          xmlres() { local f; f=$(grep -A3 "xml/$1\$" <<<"$res" | grep -o 'res/[^ ]*\.xml' | head -1); [ -n "$f" ] || { echo "members' APK: no xml/$1" >&2; exit 1; }; "$tools"/aapt2 dump xmltree --file "$f" "$apk"; }
+          nsc=$(xmlres member_network_security)
           grep -q 'cleartextTrafficPermitted.*=false' <<<"$nsc" || { echo "members' APK: cleartext allowed" >&2; exit 1; }
           [ "$(grep -c 'src.*=' <<<"$nsc" || true)" = 1 ] && grep -q 'src.*="system"' <<<"$nsc" || { echo "members' APK: trust anchors other than system" >&2; exit 1; }
-          [ "$("$tools"/aapt2 dump xmltree --file res/xml/member_data_extraction.xml "$apk" | grep -c 'exclude' || true)" = 10 ] || { echo "members' APK: data extraction rules changed" >&2; exit 1; }
+          [ "$(xmlres member_data_extraction | grep -c 'exclude' || true)" = 10 ] || { echo "members' APK: data extraction rules changed" >&2; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sculptforge-android-${{ startsWith(github.ref, 'refs/tags/v') && 'unsigned' || 'test' }}-${{ matrix.abi }}
