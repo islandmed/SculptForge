@@ -137,6 +137,9 @@ One stroke is one undo step. SculptForge stores only the 64x64-texel tiles the s
 <strong>Import Texture...</strong> loads a PNG, JPEG, TGA, BMP or PSD as the Part&#x27;s texture (it replaces the texture&#x27;s layers; undoable). The image is laid on the UVs as it is, so a texture made for these UVs in another app lines up.
 </li>
 <li>
+Opening a glTF or GLB reads the model&#x27;s base colour: a PNG or JPEG base colour image (embedded in the file, a <code>data:</code> image, or a file in the same folder as the <code>.gltf</code>) becomes the Part&#x27;s texture on its UVs, and a colour factor tints it (without an image it becomes vertex colour). Images are read only from the model&#x27;s own folder, never from the network, and one that is damaged or very large (over 8192 pixels on a side) is skipped: the model still opens, uncoloured.
+</li>
+<li>
 Projects (<code>.sfproj</code>) save the texture with all its layers, blend modes and settings.
 </li>
 <li>

@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.7:</strong> brush along any curve, ready-made Boolean cutters and posable mannequins, plus more asked for by the community (<a href="https://sculptforge.app/guide/tube.md#brush-along-curve-sculpt-along-a-line">how it works</a>)
+  <strong>New in 0.15.8:</strong> SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community (<a href="https://sculptforge.app/guide/parts.md#panel-strips">how it works</a>)
 </p>
 
 <p align="center">

@@ -14,10 +14,22 @@ highlight: SculptForge on Google Play for members (7-day free trial)
 highlight: Cut a Part with a tube drawn on its surface
 highlight: glTF and GLB models open with their colour
 highlight: Booleans keep their quads again
+highlight: Hard-surface panels from a face group or a mask
 title: Hard-surface panels
 line: Tool > Parts > Extract > Make panel turns a face group, the masked area or the strip along the mask's edge into a panel Part.
 action: guide:parts.md#panel-strips
 ```
+
+- **Cut with tube**: draw a tube along a surface, click Cut with tube, and the Part is shown carved by it. Drag the
+  tube's points, thicken it or change its shape and the groove or channel follows; Make Boolean Mesh keeps the result.
+  *Requested by a member*
+- **Panel strips**: **Make panel** under **Tool > Parts > Extract** turns a face group, the masked area or the strip
+  along the mask's edge into a thick inset panel: cut along its border with a **Gap**, pushed out or in by **Depth**,
+  the visible edge bevelled (**Bevel**, **Segments**), its outline evened out (**Edge Smooth**). The Part shows the
+  panel live while you drag a slider, even on a million-triangle sculpt; **As new Part** makes it a closed solid of
+  its own. One undo step.
+- **glTF and GLB** models now open with their colour: the base colour image and colour factor of the material are
+  read, so a textured model no longer loads grey.
 
 ## Version 0.15.7
 

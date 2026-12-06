@@ -1,9 +1,0 @@
----
-added: **SculptForge on Google Play is for members**: the Play build (`scripts/android-build.sh --play`) sells the Member subscription inside the app through Google Play Billing, with a 7-day free trial. A first screen explains the trial, the price after it and how to cancel in Google Play; it sells the monthly and yearly plans at Play's prices, restores purchases, and keeps your own files at hand (Open, Save As, Export). Sculpting starts the moment the trial or subscription is on, and a membership that ends closes the app again only at the next start or return to the front, never mid-session, with "Your membership has ended" and the plans to subscribe again. Each purchase is checked on the device before it counts; a membership is remembered for two weeks when Play can't be reached. Help > Membership, the top bar's heart and Preferences > Membership show it. The Play build still has no internet permission and never shows or names the website's membership. F-Droid and the desktop builds have no billing code; nothing changes there.
-testers:
-  - Android (Play internal test track, licence tester account): Help > Membership shows both plans with Play's prices; buy monthly with a test card; the heart turns into the member badge; Restore purchases after a reinstall brings it back; cancel in Play's page, the badge stays until the period ends.
-  - Android (Play build, airplane mode after becoming a member): restart the app; still a member (two weeks).
-  - Android (Play build, licence tester): fresh install shows the first screen (trial, price, cancel); start the trial; cancel in Play; after the test period, the next start shows "Your membership has ended".
-  - Android (F-Droid build): no Membership item, no first screen.
----
-Play build only. Design and the owner's Play Console steps: docs/design/android-stores.md, "Membership in the Play build".
