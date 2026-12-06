@@ -3605,6 +3605,7 @@ private:
     GizmoHandle gizmoHandleAt(float x, float y) const;
     gizmo_all::Screen gizmoAllScreen() const; // All mode's handles on screen (app/GizmoAll.h picks among them)
     bool gizmoHandleScreen(GizmoHandle h, ImVec2& out) const; // a point to grab handle h (UI tests)
+    bool gizmoDepthArrow(int axis, glm::vec2& from, glm::vec2& to) const; // an axis at the viewer: its stand-in arrow (Move / Scale)
     bool gizmoEdgeOnRingScreen(int axis, ImVec2& out) const;  // a point on All mode's faded ring about that axis (UI tests)
     std::vector<int> gizmoTargets() const; // Parts a drag transforms (the active one, or All)
     void gizmoAfterUndo(bool redo);        // the gizmo goes back (or forward) with its own steps
@@ -3632,6 +3633,9 @@ private:
         float lastAngle = 0.0f, angle = 0.0f; // rotation: unwrapped, so a drag can go past 180 degrees
         bool tangent = false;                 // a ring seen edge-on turns with the drag along its tangent
         ImVec2 tangentDir{0, 0};
+        bool depth = false;                   // All: an axis at the viewer moves / scales with the drag along its screen diagonal
+        ImVec2 depthDir{0, 0};
+        float depthSign = 1.0f;               // (+1: that direction is toward the viewer along the axis)
         glm::vec3 surfaceNormal{0, 1, 0};     // at the last snap (Surface orientation)
         bool pendingSnap = false;             // Alt+press on the model: a click (no drag) puts the pivot there
         RayHit snapHit;

@@ -423,7 +423,12 @@ App::GizmoHandle App::gizmoHandleAt(float x, float y) const {
         for (int i = 0; i < 3; ++i) {
             ImVec2 a, b;
             if (!gizmoProject(c + f[i] * (0.2f * L), a) || !gizmoProject(c + f[i] * L, b)) continue;
-            if (std::sqrt(dist2(a, b)) < 10.0f * uiScale_) continue; // pointing at the viewer
+            if (std::sqrt(dist2(a, b)) < 10.0f * uiScale_) { // pointing at the viewer: its arrow stands on a diagonal
+                glm::vec2 from, to;
+                if (gizmoDepthArrow(i, from, to))
+                    consider(H(int(move ? H::MoveX : H::ScaleX) + i), segmentDistance(m, ImVec2(from.x, from.y), ImVec2(to.x, to.y)));
+                continue;
+            }
             consider(H(int(move ? H::MoveX : H::ScaleX) + i), segmentDistance(m, a, b));
         }
         if (move)
@@ -476,6 +481,17 @@ gizmo_all::Screen App::gizmoAllScreen() const {
                       uiScale_);
 }
 
+// Move and Scale: an arrow too short on screen because its axis points at the viewer (orthographic Front / Side / Top) stands
+// on the same diagonal All mode uses (GizmoAll.h), over the length the arrow would have.
+bool App::gizmoDepthArrow(int axis, glm::vec2& from, glm::vec2& to) const {
+    const ga::Screen sc = gizmoAllScreen();
+    if (!sc.axis[axis].depthArrow) return false;
+    const glm::vec2 dir = glm::normalize(sc.axis[axis].dTip - sc.centre);
+    from = sc.centre + dir * (0.2f * kRadiusPx * uiScale_);
+    to = sc.centre + dir * (kRadiusPx * uiScale_);
+    return true;
+}
+
 bool App::gizmoEdgeOnRingScreen(int axis, ImVec2& out) const {
     glm::vec2 p;
     if (gizmo_.mode != GizmoMode::All || !ga::fadedRingPoint(gizmoAllScreen(), axis, p)) return false;
@@ -507,8 +523,9 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
     }
     if (all && isScale(h)) {
         const ga::Screen::Axis& a = gizmoAllScreen().axis[axis];
-        out = ImVec2(a.ballAt.x, a.ballAt.y);
-        return a.ball && gizmoHandleAt(out.x, out.y) == h;
+        const glm::vec2 at = a.depthArrow ? a.dBallAt : a.ballAt;
+        out = ImVec2(at.x, at.y);
+        return (a.ball || a.depthArrow) && gizmoHandleAt(out.x, out.y) == h;
     }
     if (h == H::MoveView || h == H::ScaleUniform) {
         out = pc;
@@ -523,6 +540,14 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
                 out = p;
                 return true;
             }
+        }
+        return false;
+    }
+    if (all && isRotate(h) && h != H::RotateView && gizmoAllScreen().axis[axis].capped) { // an edge-on ring: its grab dots
+        const ga::Screen::Axis a = gizmoAllScreen().axis[axis];
+        for (const glm::vec2& cap : a.cap) {
+            out = ImVec2(cap.x, cap.y);
+            if (gizmoHandleAt(out.x, out.y) == h) return true;
         }
         return false;
     }
@@ -548,6 +573,28 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
         const glm::vec3 u = f[(axis + 1) % 3], v = f[(axis + 2) % 3];
         const float mid = all ? (ga::kPlaneLo + ga::kPlaneHi) * 0.5f : 0.38f;
         return gizmoProject(c + (u + v) * (mid * L), out) && gizmoHandleAt(out.x, out.y) == h;
+    }
+    if (all && (h >= H::MoveX && h <= H::MoveZ) && gizmoAllScreen().axis[axis].depthArrow) { // an arrow at the viewer
+        const ga::Screen::Axis a = gizmoAllScreen().axis[axis];
+        for (float t : {0.9f, 0.75f, 0.6f, 0.2f}) { // (the scale ball lies over the shaft part way)
+            const glm::vec2 at = a.dFrom + (a.dTip - a.dFrom) * t;
+            out = ImVec2(at.x, at.y);
+            if (gizmoHandleAt(out.x, out.y) == h) return true;
+        }
+        return false;
+    }
+    if (!all && ((h >= H::MoveX && h <= H::MoveZ) || (h >= H::ScaleX && h <= H::ScaleZ))) { // (Move / Scale) an arrow at the viewer
+        ImVec2 a, b;
+        glm::vec2 from, to;
+        if (gizmoProject(c + f[axis] * (0.2f * L), a) && gizmoProject(c + f[axis] * L, b) && std::sqrt(dist2(a, b)) < 10.0f * uiScale_ &&
+            gizmoDepthArrow(axis, from, to)) {
+            for (float t : {0.9f, 0.6f, 0.3f}) {
+                const glm::vec2 at = from + (to - from) * t;
+                out = ImVec2(at.x, at.y);
+                if (gizmoHandleAt(out.x, out.y) == h) return true;
+            }
+            return false;
+        }
     }
     static constexpr float kAlong[2][4] = {{0.75f, 0.9f, 0.6f, 0.45f}, {0.45f, 0.35f, 0.55f, 0.28f}}; // (All: short arrows)
     for (float s : kAlong[all ? 1 : 0]) {
@@ -611,10 +658,32 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     const glm::mat3& f = gizmo_.startFrame;
     const glm::vec3 c = gizmo_.pivot;
     const int axis = axisOf(h);
+    gizmo_.depth = false;
+    if (gizmo_.mode == GizmoMode::Move || gizmo_.mode == GizmoMode::Scale) {
+        ImVec2 a, b;
+        glm::vec2 from, to;
+        if (axis >= 0 && axis < 3 && ((h >= H::MoveX && h <= H::MoveZ) || (h >= H::ScaleX && h <= H::ScaleZ)) &&
+            gizmoProject(c + f[axis] * (0.2f * gizmoWorldSize()), a) && gizmoProject(c + f[axis] * gizmoWorldSize(), b) &&
+            std::sqrt(dist2(a, b)) < 10.0f * uiScale_ && gizmoDepthArrow(axis, from, to)) {
+            const glm::vec2 dir = glm::normalize(to - from);
+            gizmo_.depth = true;
+            gizmo_.depthDir = ImVec2(dir.x, dir.y);
+            gizmo_.depthSign = glm::dot(f[axis], -camera_.forward()) >= 0.0f ? 1.0f : -1.0f;
+        }
+    }
+    if (gizmo_.mode == GizmoMode::All && ((h >= H::MoveX && h <= H::MoveZ) || (h >= H::ScaleX && h <= H::ScaleZ))) {
+        const ga::Screen sc = gizmoAllScreen(); // an axis at the viewer: its arrow stands on a screen diagonal (GizmoAll.h)
+        if (sc.axis[axis].depthArrow) {
+            const glm::vec2 dir = glm::normalize(sc.axis[axis].dTip - sc.centre);
+            gizmo_.depth = true;
+            gizmo_.depthDir = ImVec2(dir.x, dir.y);
+            gizmo_.depthSign = glm::dot(f[axis], -camera_.forward()) >= 0.0f ? 1.0f : -1.0f;
+        }
+    }
     glm::vec3 toward(0.0f); // the side of a symmetry plane through the pivot the drag starts toward (a ring's grab)
     if (h >= H::MoveX && h <= H::MoveZ) {
         float s = 0.0f;
-        rayLineParam(o, d, c, f[axis], s);
+        if (!gizmo_.depth) rayLineParam(o, d, c, f[axis], s);
         gizmo_.grab = glm::vec3(s, 0, 0);
     } else if (h >= H::PlaneYZ && h <= H::MoveView) {
         const glm::vec3 n = h == H::MoveView ? camera_.forward() : f[axis];
@@ -636,6 +705,14 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             if (gizmoProject(c + r, p0) && gizmoProject(c + r + tangent * 0.05f, p1)) {
                 const float len = std::sqrt(dist2(p0, p1));
                 gizmo_.tangentDir = len > 1e-4f ? ImVec2((p1.x - p0.x) / len, (p1.y - p0.y) / len) : ImVec2(1, 0);
+                if (len <= 1e-4f) { // the ring lies along the view (orthographic Front / Side / Top): grab the surface facing us
+                    const glm::vec3 front = -camera_.forward() * gizmoWorldSize();
+                    ImVec2 q0, q1;
+                    if (gizmoProject(c + front, q0) && gizmoProject(c + front + glm::cross(a, front) * 0.05f, q1)) {
+                        const float l2 = std::sqrt(dist2(q0, q1));
+                        if (l2 > 1e-4f) gizmo_.tangentDir = ImVec2((q1.x - q0.x) / l2, (q1.y - q0.y) / l2);
+                    }
+                }
             }
         } else if (rayPlane(o, d, c, a, hit) && glm::length(hit - c) > 1e-6f) {
             gizmo_.grabDir = glm::normalize(hit - c);
@@ -742,7 +819,11 @@ void App::gizmoDragTo(float x, float y) {
     char buf[160] = "";
     if (h >= H::MoveX && h <= H::MoveZ) {
         float s = gizmo_.grab.x;
-        rayLineParam(o, d, c, f[axis], s);
+        if (gizmo_.depth) // (world units per pixel here: the gizmo's length over its on-screen radius)
+            s = ((x - gizmo_.startMouse.x) * gizmo_.depthDir.x + (y - gizmo_.startMouse.y) * gizmo_.depthDir.y) *
+                gizmo_.depthSign * gizmoWorldSize() / (kRadiusPx * uiScale_);
+        else
+            rayLineParam(o, d, c, f[axis], s);
         float delta = s - gizmo_.grab.x;
         if (snap) delta = snapTo(delta, grid);
         t.translate = f[axis] * delta;
@@ -787,6 +868,9 @@ void App::gizmoDragTo(float x, float y) {
         float s;
         if (h == H::ScaleUniform) {
             s = 1.0f + ((x - gizmo_.startMouse.x) - (y - gizmo_.startMouse.y)) / (kRadiusPx * uiScale_);
+        } else if (gizmo_.depth) {
+            s = 1.0f + ((x - gizmo_.startMouse.x) * gizmo_.depthDir.x + (y - gizmo_.startMouse.y) * gizmo_.depthDir.y) *
+                           gizmo_.depthSign / (kRadiusPx * uiScale_);
         } else {
             ImVec2 p0, p1;
             if (!gizmoProject(c, p0) || !gizmoProject(c + f[axis] * gizmoWorldSize(), p1)) return;
@@ -1107,8 +1191,13 @@ void App::drawGizmo() {
         for (int i : order) {
             ImVec2 a, b;
             if (!gizmoProject(c + f[i] * (0.2f * L), a) || !gizmoProject(c + f[i] * L, b)) continue;
+            if (std::sqrt(dist2(a, b)) < 10.0f * s) { // pointing at the viewer: the arrow stands on a diagonal (GizmoAll.h)
+                glm::vec2 from, to;
+                if (!gizmoDepthArrow(i, from, to)) continue;
+                a = ImVec2(from.x, from.y);
+                b = ImVec2(to.x, to.y);
+            }
             const float len = std::sqrt(dist2(a, b));
-            if (len < 10.0f * s) continue;
             const H h = H(int(move ? H::MoveX : H::ScaleX) + i);
             const bool hot = gizmo_.hover == h;
             const ImU32 col = colorFor(h, i);
@@ -1174,6 +1263,16 @@ void App::drawGizmo() {
                 havePrev = true;
             }
         }
+        if (all) // a ring seen edge-on: grab dots on the ends of its line (beyond the arrow heads, inside the facing ring)
+            for (int i = 0; i < 3; ++i) {
+                if (!sc0.axis[i].capped) continue;
+                const H h = H(int(H::RotateX) + i);
+                for (const glm::vec2& cap : sc0.axis[i].cap) {
+                    const float rad = (gizmo_.hover == h ? 6.0f : 4.5f) * s;
+                    dl->AddCircleFilled(ImVec2(cap.x, cap.y), rad + 1.5f * s, withAlpha(shadow, 0.8f), 16);
+                    dl->AddCircleFilled(ImVec2(cap.x, cap.y), rad, colorFor(h, i), 16);
+                }
+            }
         const ImU32 vc = neutral(H::RotateView);
         const float vw = gizmo_.hover == H::RotateView ? thick + 0.8f * s : 2.0f * s;
         dl->AddCircle(pc, kRadiusPx * viewRing * s, withAlpha(shadow, 0.8f), 96, vw + 2.0f * s);
@@ -1214,10 +1313,14 @@ void App::drawGizmo() {
         std::sort(order, order + 3, [&](int a, int b) { return sc.axis[a].depth < sc.axis[b].depth; });
         for (int i : order) {
             const ga::Screen::Axis& ax = sc.axis[i];
-            if (ax.arrowFaded) { // pointing at the viewer: a faint hollow marker where it ends, nothing to press
-                const ImU32 ghost = withAlpha(axisColor(i, 1.0f), 0.32f);
-                if (glm::length(ax.tip - ax.from) > 1.0f) dl->AddLine(im(ax.from), im(ax.tip), ghost, 1.2f * s);
-                dl->AddCircle(im(ax.tip), 4.5f * s, ghost, 16, 1.2f * s);
+            if (ax.depthArrow) { // pointing at the viewer: its arrow and ball stand on a screen diagonal (a dot ringed round marks "along the view")
+                const H hm = H(int(H::MoveX) + i), hs = H(int(H::ScaleX) + i);
+                const glm::vec2 dir = glm::normalize(ax.dTip - ax.dFrom);
+                const glm::vec2 base = ax.dTip - dir * (ga::kHeadPx * s);
+                drawShaft(dl, im(ax.dFrom), im(base), colorFor(hm, i), s);
+                drawCone(dl, im(base), im(ax.dTip), (gizmo_.hover == hm ? 6.5f : 5.5f) * s, colorFor(hm, i), s);
+                drawBall(dl, im(ax.dBallAt), (ga::kBallPx + (gizmo_.hover == hs ? 1.0f : 0.0f)) * s, colorFor(hs, i), s);
+                dl->AddCircle(im(ax.dTip - dir * (ga::kHeadPx * s * 0.5f)), 3.0f * s, withAlpha(shadow, 0.9f), 12, 1.0f * s);
                 continue;
             }
             if (!ax.arrow) continue;

@@ -25,7 +25,7 @@ Press a key, or click the button on the top shelf (they're also in **Sculpt > Sy
 | <kbd>Shift</kbd>+<kbd>W</kbd> | **All** | Every handle at once: see [All handles at once](#all-handles-at-once) |
 | <kbd>Q</kbd> | **Draw** | Back to sculpting: brushes work again and the gizmo goes away |
 
-Pressing the same key again also goes back to Draw. X is red, Y green and Z blue; the handle under the cursor
+In the Front, Side and Top views one axis points straight at you and has no direction on screen: its arrow (or ball) stands on a diagonal instead, and dragging along it moves (or stretches) along the view direction. Pressing the same key again also goes back to Draw. X is red, Y green and Z blue; the handle under the cursor
 turns yellow. While the gizmo is on, dragging anywhere off its handles still turns, pans and zooms the view, and
 <kbd>Ctrl</kbd> still paints the mask, so you can mask and move without leaving the gizmo.
 
@@ -39,13 +39,15 @@ goes back with it.
 can place, turn and size a part without switching modes:
 
 - Each axis is a thin line with a **ball** part way out and an **arrow** at its end, well inside the rings. The
-  arrow (and the line) moves along that axis; the ball stretches along it. Both hide while their axis points
-  straight at you (they would sit on the centre); turn the view a little to bring them back.
+  arrow (and the line) moves along that axis; the ball stretches along it. An axis that points straight at you
+  (one in every Front, Side and Top view) has no direction on screen, so its line, ball and arrow stand on a
+  diagonal of their own, away from the other axes: drag along it to move or stretch along the view direction.
 - The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move.
 - The **rings** turn about each axis and the **white ring** around them turns in the view, as in Rotate. A ring
-  seen edge-on (the red ring in the Front view) fades to a faint line and cannot be picked, so the axis lines lying
-  along it stay clear; rest the pointer on the end of that line and the status bar tells you so. Turn about that axis
-  with the **Rotate** tool (<kbd>R</kbd>), or turn the view a little.
+  seen edge-on (the red ring in the Front view) is a faint line, so the axis lines lying along it stay clear; it has
+  a **dot** at each end of that line, between the arrow heads and the white ring: drag a dot along its line (up or down
+  for the red ring in the Front view) to turn about that axis (the surface facing you follows the pointer). Rest the pointer beside a dot and the status bar says
+  the ring is edge-on.
 - The four **white tabs** on the outside scale evenly: drag right or up to grow, left or down to shrink.
 
 ![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the white even-scale tabs outermost](images/gizmo-all.jpg)

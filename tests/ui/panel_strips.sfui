@@ -10,7 +10,9 @@ expect "Extract/Make panel"
 expect_value panel_preview == 0
 
 # Held slider: the preview shows, the Part itself is untouched.
+# (the panel is built on a worker: wait on the clock for it to land, a slow runner at 2880 takes longer than the drag)
 drag_item "Extract/##panel_depth" 30 0 0.6 keep
+wait_value panel_preview > 0 20
 expect_value panel_preview > 0
 expect_value hidden > 0
 shot panel-preview

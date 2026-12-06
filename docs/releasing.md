@@ -338,6 +338,11 @@ What keeps the insiders token from leaking; `tools/release/check_workflows.py` (
   the token as an env var to its one publishing step; every `uses:` pinned to a full commit SHA with the version in a
   comment (update by resolving the new tag: `gh api repos/OWNER/REPO/git/ref/tags/vX.Y.Z --jq .object.sha`); checkouts
   don't persist credentials; no `set -x`.
+- Third-party actions: the repo's Settings > Actions allow-list refuses any action not on it, and the run dies at startup
+  (play.yml, 12-06). `.github/allowed-actions.txt` mirrors that list; check_workflows.py fails any `uses:` in a workflow or
+  composite action that is neither local, GitHub-owned (`actions/*`, `github/*`) nor on the list, and any not SHA-pinned.
+  A `pending-owner:` line warns without failing (the action is used, the owner hasn't allowed it yet). Only the owner
+  edits the setting; then the line goes into the file. The lint never calls the GitHub API.
 - No workflow uses `pull_request_target`; fork pull requests get no secrets (GitHub's default for `pull_request`), and
   every outside contributor's run waits for approval.
 - Repository: secret scanning and push protection on, Dependabot alerts and security updates on, the default workflow
