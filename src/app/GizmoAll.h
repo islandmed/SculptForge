@@ -39,6 +39,10 @@ constexpr float kPickPx = 8.0f;
 constexpr float kRingFadeDeg = 15.0f, kRingRimDeg = 35.0f, kArrowFadeDeg = 12.0f;
 constexpr float kHintMinR = 0.8f, kHintMaxR = 1.12f; // a faded ring's hint zone: its end, from here to there (in rings' radii)
 constexpr float kRimMin = 0.9f; // the rim: ring points this far (in rings' radii) from the centre on screen; the heads end at ~0.8
+// An axis pointing at the viewer (every orthographic Front / Side / Top view has one) has no arrow direction on screen: its
+// arrow and scale ball stand on a fixed screen diagonal instead (dragging along it moves or scales along the view). A ring
+// seen edge-on (two in each of those views) gets a grab dot at each end of its line. Neither ever vanishes.
+constexpr float kCapAt = 0.93f, kCapPx = 6.5f; // the ring's grab dots: radii from the centre, pick radius
 
 // The handles, numbered as App::GizmoHandle.
 enum Handle {
@@ -64,6 +68,10 @@ struct Screen {
         std::vector<glm::vec2> ring; // the ring about this axis, closed
         std::vector<bool> ringFront; // per point: on the half facing the viewer
         enum RingPick { RingFull, RingRim, RingFaded } ringPick = RingFull; // by how edge-on it is
+        bool depthArrow = false;     // arrowFaded: the arrow and ball it stands in for (dFrom -> dTip, dBallAt)
+        glm::vec2 dFrom{0.0f}, dTip{0.0f}, dBallAt{0.0f};
+        bool capped = false;         // a faded ring: grab dots at both ends of its line
+        glm::vec2 cap[2];
     } axis[3];
 };
 
@@ -139,6 +147,44 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
             a.ring.push_back(p);
             a.ringFront.push_back(glm::dot(r, toEye) > -0.05f);
         }
+        if (a.ringPick == Screen::Axis::RingFaded) { // grab dots on the line's two ends (where it is longest)
+            float far = 0.0f;
+            glm::vec2 dir(0.0f);
+            for (const glm::vec2& p : a.ring)
+                if (glm::length(p - out.centre) > far) {
+                    far = glm::length(p - out.centre);
+                    dir = (p - out.centre) / far;
+                }
+            a.capped = far > 4.0f * scale;
+            for (int k = 0; k < 2; ++k) a.cap[k] = out.centre + dir * (kCapAt * unit * (k ? -1.0f : 1.0f));
+        }
+    }
+    for (int i = 0; i < 3; ++i) { // an axis at the viewer: its arrow on the screen diagonal farthest from the other two
+        Screen::Axis& a = out.axis[i];
+        if (!a.arrowFaded) continue;
+        glm::vec2 best(-0.70710678f, -0.70710678f);
+        float bestGap = -1.0f;
+        for (int q : {1, 3, 2, 0}) { // (upper left first: the Gizmo panel is at the lower left, the plane squares at the arrows' upper right)
+            const float t = 0.7853982f + float(q) * 1.5707963f;
+            const glm::vec2 d(std::cos(t), -std::sin(t));
+            float gap = 2.0f; // (the smallest 1 - cos to a neighbour's line, either way)
+            for (int j = 0; j < 3; ++j) {
+                const glm::vec2 w = out.axis[j].tip - out.centre;
+                if (j != i && out.axis[j].arrow && glm::length(w) > 1.0f) gap = std::min(gap, 1.0f - std::abs(glm::dot(d, glm::normalize(w))));
+                if (out.axis[j].plane) { // ...and off the plane squares
+                    const glm::vec2 m = (out.axis[j].quad[0] + out.axis[j].quad[2]) * 0.5f - out.centre;
+                    if (glm::length(m) > 1.0f) gap = std::min(gap, 1.0f - glm::dot(d, glm::normalize(m)));
+                }
+            }
+            if (gap > bestGap + 1e-4f) {
+                bestGap = gap;
+                best = d;
+            }
+        }
+        a.depthArrow = true;
+        a.dFrom = out.centre + best * (kShaftLo * unit);
+        a.dTip = out.centre + best * (kShaftHi * unit + kHeadPx * scale);
+        a.dBallAt = out.centre + best * (kBall * unit);
     }
     return out;
 }
@@ -176,10 +222,16 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
     int ball = -1; // two balls in line on screen: the one in front, drawn on top
     for (int i = 0; i < 3; ++i) {
         const Screen::Axis& a = s.axis[i];
-        if (a.ball && glm::length(p - a.ballAt) < (kBallPx + 3.0f) * s.scale && (ball < 0 || a.depth > s.axis[ball].depth))
+        const bool has = a.ball || a.depthArrow;
+        if (has && glm::length(p - (a.depthArrow ? a.dBallAt : a.ballAt)) < (kBallPx + 3.0f) * s.scale &&
+            (ball < 0 || a.depth > s.axis[ball].depth))
             ball = i;
     }
     if (ball >= 0) return Handle(ScaleX + ball);
+    for (int i = 0; i < 3; ++i) // an edge-on ring's grab dots (on its line's ends, between the arrow heads and the facing ring)
+        if (s.axis[i].capped)
+            for (const glm::vec2& c : s.axis[i].cap)
+                if (glm::length(p - c) < kCapPx * s.scale) return Handle(RotateX + i);
     if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) {
         const float q = 1.5707963f, ang = std::atan2(s.centre.y - p.y, p.x - s.centre.x) - q * 0.5f;
         if (std::abs(ang - q * std::round(ang / q)) < kTabHalf + 0.05f) return ScaleUniform;
@@ -187,8 +239,9 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
     int arrow = -1;
     float arrowD = pickPx;
     for (int i = 0; i < 3; ++i) {
-        if (!s.axis[i].arrow) continue;
-        const float d = segmentDistance(p, s.axis[i].from, s.axis[i].tip);
+        if (!s.axis[i].arrow && !s.axis[i].depthArrow) continue;
+        const bool dep = s.axis[i].depthArrow;
+        const float d = segmentDistance(p, dep ? s.axis[i].dFrom : s.axis[i].from, dep ? s.axis[i].dTip : s.axis[i].tip);
         if (d < arrowD - 1.0f || (d < arrowD + 1.0f && arrow >= 0 && s.axis[i].depth > s.axis[arrow].depth)) {
             arrowD = std::min(d, arrowD);
             arrow = i;
