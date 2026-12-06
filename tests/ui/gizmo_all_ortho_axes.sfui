@@ -37,7 +37,7 @@ gizmo_hover rotate_view
 expect_value gizmo_hover == 11
 shot front-all
 
-# The axis at the viewer moves and scales with a drag along its arrow; an edge-on ring turns with the drag across the view.
+# The axis at the viewer moves and scales with a drag along its arrow; an edge-on ring turns with a drag along its line (the dot's own direction).
 snapshot
 gizmo_drag move_z 40 40
 expect_value moved > 1000

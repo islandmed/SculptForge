@@ -45,8 +45,8 @@ can place, turn and size a part without switching modes:
 - The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move.
 - The **rings** turn about each axis and the **white ring** around them turns in the view, as in Rotate. A ring
   seen edge-on (the red ring in the Front view) is a faint line, so the axis lines lying along it stay clear; it has
-  a **dot** at each end of that line, between the arrow heads and the white ring: drag a dot across the view to turn
-  about that axis (the surface facing you follows the pointer). Rest the pointer beside a dot and the status bar says
+  a **dot** at each end of that line, between the arrow heads and the white ring: drag a dot along its line (up or down
+  for the red ring in the Front view) to turn about that axis (the surface facing you follows the pointer). Rest the pointer beside a dot and the status bar says
   the ring is edge-on.
 - The four **white tabs** on the outside scale evenly: drag right or up to grow, left or down to shrink.
 
