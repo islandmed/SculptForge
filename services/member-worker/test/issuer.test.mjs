@@ -322,3 +322,33 @@ test("grantExp follows the owner's rules", () => {
     assert.equal(token.grantExp({ iat: T, renewing: false, pastDue: false, periodEnd: T + 40 * DAY }), T + 14 * DAY);
     assert.equal(token.grantExp({ iat: T, renewing: true, pastDue: true, periodEnd: T - DAY }), T + 2 * DAY);
 });
+
+test("APK from R2: a 5-minute signed link of ours, then the file; tampered, late or early links get nothing", async () => {
+    const env = await setup({ releases: RELEASES });
+    const bytes = "PK\u0003\u0004 apk bytes";
+    const objects = new Map([["android/SculptForge-android-arm64-v8a.apk", { body: bytes, size: bytes.length, customMetadata: { version: "0.16.0" } }]]);
+    env.APKS = { head: async (k) => objects.get(k) || null, get: async (k) => objects.get(k) || null };
+    const res = await env.issuer.fetch(form(CODE));
+    assert.equal(res.status, 303);
+    const link = res.headers.get("Location");
+    assert.match(link, /^\/v1\/apk\/file\?e=\d+&s=[A-Za-z0-9_-]{43}$/);
+    assert.ok(!env.calls.some((c) => c.url.startsWith("https://api.github.com/"))); // (R2 first: no GitHub at all)
+    const get = (path) => env.issuer.fetch(new Request(`https://member.sculptforge.app${path}`, { headers: { "CF-Connecting-IP": IP } }));
+    const file = await get(link);
+    assert.equal(file.status, 200);
+    assert.equal(await file.text(), bytes);
+    assert.equal(file.headers.get("Content-Disposition"), 'attachment; filename="SculptForge-0.16.0-android-arm64-v8a.apk"');
+    assert.equal(file.headers.get("Cache-Control"), "no-store");
+    const [, e, s] = link.match(/e=(\d+)&s=(.+)$/);
+    assert.equal((await get(`/v1/apk/file?e=${Number(e) + 1}&s=${s}`)).status, 403); // (the end time is signed)
+    assert.equal((await get(`/v1/apk/file?e=${e}&s=${s.slice(0, -1)}A`)).status, 403);
+    assert.equal((await get(`/v1/apk/file?e=${e}`)).status, 403);
+    assert.equal((await get(`/v1/apk/file?e=${Number(e) + 400}&s=${s}`)).status, 403); // (more than 5 minutes out: never ours)
+    env.clock += 301 * 1000;
+    assert.equal((await get(link)).status, 403); // (expired)
+    // An unknown code never gets a link; an empty bucket says so.
+    assert.equal((await env.issuer.fetch(form("AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA"))).headers.get("Location"), "https://sculptforge.app/android-members.html?e=code");
+    objects.clear();
+    env.clock += 61000;
+    assert.equal((await env.issuer.fetch(form(CODE))).headers.get("Location"), "https://sculptforge.app/android-members.html?e=none");
+});

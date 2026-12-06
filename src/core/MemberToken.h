@@ -30,8 +30,8 @@
 namespace sf::membertoken {
 
 // The sign-in service's public keys (Ed25519, 32 bytes as hex): key id 1 = current, 2 = next (rotation: answers move to
-// the next key once every app in use carries it). Empty until the owner's key ceremony: then nothing verifies (closed).
-inline constexpr const char* kKeyCurrentHex = "";
+// the next key once every app in use carries it). Current: made 12-06; its private half is the Worker secret SIGNING_KEY.
+inline constexpr const char* kKeyCurrentHex = "e242e6887d80d13d76509dadd18f98b68ebc24cdcba1b8feebb2ce8c97d65e79";
 inline constexpr const char* kKeyNextHex = "";
 
 inline constexpr size_t kPayloadBytes = 72;

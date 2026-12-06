@@ -68,7 +68,8 @@ separate enrol key, each at most 5 minutes old and usable once; one code per mem
 ## The members' APK
 
 Downloaded from the website's members' page: the member enters their code, the service checks it and sends the browser to
-a short-lived signed download link of the APK on the members' release. There is no public APK URL. The members' APK has no
+a download link of its own, signed and good for 5 minutes, that streams the APK from the service's storage (each release
+replaces it). There is no public APK URL. The members' APK has no
 update check (members hear about each release in the members' channel) and its one permission is INTERNET.
 
 ## Google Play

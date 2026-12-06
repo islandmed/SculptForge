@@ -15,10 +15,16 @@ ALLOWED_ORIGINS = "https://sculptforge.app,https://www.sculptforge.app"
 APK_PAGE = "https://sculptforge.app/android-members.html"
 APK_REPO = "sculptforge/sculptforge-insiders"
 SIGNING_KID = "1"
-# The public half of the onboarding tool's enrol key (hex, 32 bytes): set from keygen.mjs's output before the first deploy.
-ENROL_PUBLIC_KEY = ""
+# The public half of the onboarding tool's enrol key (hex, 32 bytes; made 12-06).
+ENROL_PUBLIC_KEY = "889aef77939f6b97278dff5a5b79d0e8c3507fede6f533f6063461e3860eb01e"
 # Secrets (wrangler secret put, never in this file): SIGNING_KEY (keygen.mjs), STRIPE_KEY (restricted, read only:
-# customers, subscriptions, charges, disputes), GITHUB_TOKEN (fine-grained, sculptforge-insiders only, contents: read).
+# customers, subscriptions, charges, disputes). GITHUB_TOKEN only without the R2 bucket below (the older download path).
+
+# The members' APK (/v1/apk -> a 5-minute signed link -> /v1/apk/file): one object, android/SculptForge-android-arm64-v8a.apk,
+# replaced by each release (custom metadata version=X.Y.Z names the download).
+[[r2_buckets]]
+binding = "APKS"
+bucket_name = "sculptforge-member-apk"
 
 [[durable_objects.bindings]]
 name = "ISSUER"
