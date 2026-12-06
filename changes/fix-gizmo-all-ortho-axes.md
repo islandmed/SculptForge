@@ -6,5 +6,5 @@ testers:
   - Move and Scale (W, E) in the same views: the axis at the viewer has an arrow (ball) on a diagonal that drags along the view.
   - Same with Parts > Boolean > Preview on and two Boolean Parts.
 ---
-Fenix (Discord, 0.15.7/0.15.8): "some gizmo axes are not visible and cannot be selected" in orthographic views, Gizmo All; Top view, two Parts with Boolean preview.
+A member reported (0.15.7/0.15.8): some gizmo axes are not visible and cannot be selected in orthographic views, Gizmo All; Top view, two Parts with Boolean preview.
 Switching Parts "feels slow" was measured, not reproduced: 3 x 1M triangles, hover / press / drag frames 4-38 ms after a Part switch (87 ms dragging All Parts), 600k Boolean scene 9-20 ms with the preview on or off.
