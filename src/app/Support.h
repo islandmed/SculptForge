@@ -118,7 +118,7 @@ inline bool supportLinkAllowed(std::string_view url) {
 // The promise next to members' early builds. Worded the same in the app, on the membership page and in the guide
 // (tests/test_support.cpp checks the membership page).
 inline constexpr const char* kFreeReleaseNote =
-    "Every release stays free for everyone; bug-fix and security releases go out to everyone the same day.";
+    "Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day.";
 
 inline constexpr size_t kSupporterNameMax = 40;   // characters (code points) per name; longer ones are cut
 inline constexpr size_t kSupportersMax = 2000;    // names kept
