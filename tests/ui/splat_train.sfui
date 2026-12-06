@@ -75,7 +75,8 @@ env FAKE_BRUSH_FAIL_AT -1
 copy ../data/CREDITS.md ui-shots/splat_train/walk.mp4
 env SCULPTFORGE_FFMPEG /nonexistent/ffmpeg
 run splat_train source=ui-shots/splat_train/walk.mp4
-expect_value splat_train_prompt == 1
+# (Windows reads the file with its own decoder first, and the window opens when that fails)
+wait_value splat_train_prompt == 1 30
 expect_value splat_training == 0
 expect_text "Videos need ffmpeg"
 expect "Copy command"

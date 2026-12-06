@@ -16,6 +16,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -123,7 +124,12 @@ fs::path writeBytes(const char* folder, const char* name, const std::string& byt
 bool readFrames(const fs::path& video, const char* folder, const ai::VideoFrameLimits& limits, ai::VideoFramesResult& result,
                 const std::function<bool()>& stop = {}) {
     const fs::path out = freshDir(folder);
-    return ai::readVideoFrames(video.string(), out.string(), limits, stop, {}, result);
+    std::fprintf(stderr, "[video] read %s (%s)\n", video.filename().string().c_str(), folder);
+    std::fflush(stderr);
+    const bool ok = ai::readVideoFrames(video.string(), out.string(), limits, stop, {}, result);
+    std::fprintf(stderr, "[video]   -> %s, %d frames, \"%s\"\n", ok ? "ok" : "failed", result.frames, result.error.c_str());
+    std::fflush(stderr);
+    return ok;
 }
 
 } // namespace
@@ -364,7 +370,9 @@ TEST(splat_train_job_reports_missing_tools) {
     r = fakeRequest(video, freshDir("sf_train_missing_out2"));
     r.ffmpeg.clear();
     if (ai::videoFramesAvailable()) { // Windows: starts, reads with its own decoder, fails on this non-video with the same flag
-        CHECK(job.start(r, err));
+        const bool started = job.start(r, err);
+        if (!started) std::fprintf(stderr, "[video] start refused: %s\n", err.c_str());
+        CHECK(started);
         job.wait();
         CHECK(job.status().stage == ai::TrainStage::Failed);
     } else {
@@ -604,7 +612,11 @@ TEST(video_frames_windows_decoder_reads_the_fixture) {
     ai::VideoFramesResult r;
     int callbacks = 0;
     const fs::path out = freshDir("sf_video_frames_out");
+    std::fprintf(stderr, "[video] fixture read\n");
+    std::fflush(stderr);
     CHECK(ai::readVideoFrames(tinyVideo(), out.string(), ai::VideoFrameLimits(), {}, [&](int) { ++callbacks; }, r));
+    std::fprintf(stderr, "[video]   -> %d frames, \"%s\"\n", r.frames, r.error.c_str());
+    std::fflush(stderr);
     CHECK(r.error.empty() && !r.cancelled);
     CHECK(r.frames >= 9 && r.frames <= 11); // 2 s at 5 fps
     CHECK(callbacks == r.frames);

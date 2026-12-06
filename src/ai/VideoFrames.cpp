@@ -218,6 +218,11 @@ bool sampleToImage(IMFSample* sample, const FrameFormat& f, Image& out, std::str
         error = "Windows could not get a decoded frame";
         return false;
     }
+    DWORD have = 0; // the bytes the decoder says the frame holds: never read past them
+    if (FAILED(buffer->GetCurrentLength(&have)) || size_t(have) < size_t(f.width) * 4 * size_t(f.height)) {
+        error = "Windows returned a frame of the wrong size";
+        return false;
+    }
     const BYTE* top = nullptr; // the first (top) row
     LONG pitch = 0;
     ComPtr<IMF2DBuffer> flat;
@@ -321,6 +326,9 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
     if (FAILED(reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &current)) || !current ||
         !queryFormat(current.Get(), format))
         return fail("Windows could not tell the size of this video");
+    if (format.width > limits.maxSourceSide || format.height > limits.maxSourceSide)
+        return fail("This video is too large (" + std::to_string(format.width) + " x " + std::to_string(format.height) +
+                    " px; the limit is " + std::to_string(limits.maxSourceSide) + " px a side)");
 
     FrameSampler sampler(limits.fps);
     uint64_t written = 0;
