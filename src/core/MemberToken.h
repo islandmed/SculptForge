@@ -15,7 +15,8 @@
 // The signature is checked on the raw bytes before any field is read; an unknown version, key id or kind is refused.
 // A grant lasts at most 14 days (the app checks exp - iat itself). Anything that isn't a genuine answer for this install
 // (an error page, a timeout, a tampered or foreign token) counts as "offline": the token already held stays until its
-// exp. Only a signed refusal newer than the held grant ends it early. The clock: refused while it reads more than a day
+// exp. Only a signed refusal newer than the held grant, for the same member (its opaque id), ends it early; a refusal with
+// no member id (an unknown code) applies only while no pass is held. The clock: refused while it reads more than a day
 // before the latest time seen; a newer genuine grant resets that time to max(its iat, now), so a clock once set
 // forward recovers at the next answer.
 #pragma once

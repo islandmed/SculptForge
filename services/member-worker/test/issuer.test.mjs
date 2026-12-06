@@ -85,8 +85,10 @@ test("cancelled ends at the period end, past due at period end + 3 days, ended g
     }
 });
 
-test("unknown, inactive and evicted get the same signed refusal; Stripe down is 503 (offline)", async () => {
+test("refusals are signed; an unknown code's carries no member id, a known code's carries the member's; Stripe down is 503", async () => {
     const env = await setup();
+    const granted = await ask(env);
+    env.clock += 61000;
     const unknown = await ask(env, { code: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA" });
     env.clock += 61000;
     env.subs[CUS] = [];
@@ -94,10 +96,11 @@ test("unknown, inactive and evicted get the same signed refusal; Stripe down is 
     for (const r of [unknown, inactive]) {
         assert.equal(r.signed, true);
         assert.equal(r.kind, token.KIND_REVOKED);
-        assert.equal(r.sub, "0".repeat(32));
         assert.equal(r.flags, 0);
         assert.equal(r.exp, r.iat);
     }
+    assert.equal(unknown.sub, "0".repeat(32)); // (the app applies it only when it holds no pass)
+    assert.equal(inactive.sub, granted.sub);   // (the app applies it only to this member's pass)
     env.clock += 61000;
     env.stripeDown = true;
     assert.equal((await ask(env)).status, 503);

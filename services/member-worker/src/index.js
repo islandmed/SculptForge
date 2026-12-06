@@ -278,9 +278,12 @@ export class Issuer {
         if (Math.abs(now - r.ts) > TS_SKEW_S) return pad(text(400));
 
         const installHash = unhex(install);
-        const refuse = async () => {
+        // A refusal for a known code (after the device proved its key) carries the member's opaque id: the app applies it only
+        // to a pass with the same id. An unknown code's refusal carries zeros: the app applies it only when it holds no pass,
+        // so a replayed unknown-code refusal can never lock a member out.
+        const refuse = async (sub = new Uint8Array(16)) => {
             await this.count("refused");
-            return pad(text(200, await this.answer(token.KIND_REVOKED, { sub: new Uint8Array(16), installHash }), { "Content-Type": "text/plain" }));
+            return pad(text(200, await this.answer(token.KIND_REVOKED, { sub, installHash }), { "Content-Type": "text/plain" }));
         };
         const rec = await this.ctx.storage.get(`c:${codeHash}`);
         if (!rec) {
@@ -290,14 +293,14 @@ export class Issuer {
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
         const known = rec.installs.find((i) => i.h === install);
         if (!(await deviceSigned(known ? known.k : r.key, r.sig, "token", install, r.ts))) return pad(text(403));
-        if (rec.removed.includes(install)) return refuse();
+        if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, now);
         } catch {
             return pad(text(503));
         }
-        if (!status.active) return refuse();
+        if (!status.active) return refuse(unhex(rec.sub));
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
@@ -316,7 +319,7 @@ export class Issuer {
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
         const exp = token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd });
-        if (exp <= now) return refuse();
+        if (exp <= now) return refuse(unhex(rec.sub));
         const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0);
         await this.count("granted");
         return pad(text(200, await this.answer(token.KIND_GRANT, { sub: unhex(rec.sub), installHash, flags, exp }), { "Content-Type": "text/plain" }));
