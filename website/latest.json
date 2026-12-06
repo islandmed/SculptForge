@@ -1,19 +1,19 @@
 {
-  "version": "0.15.7",
+  "version": "0.15.8",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Posable mannequins to start a figure from",
-    "Any brush along an editable curve",
-    "Ready-made cutters for Booleans",
-    "Bridge two curves into a live strip",
-    "Right-click any slider: Reset to default"
+    "SculptForge on Google Play for members (7-day free trial)",
+    "Hard-surface panels from a face group or a mask",
+    "Cut a Part with a tube drawn on its surface",
+    "glTF and GLB models open with their colour",
+    "Booleans keep their quads again"
   ],
   "support": {
     "founding": {
       "taken": 22,
       "limit": 100
     },
-    "member_requests_this_release": 2
+    "member_requests_this_release": 1
   }
 }
