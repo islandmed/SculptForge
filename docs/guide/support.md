@@ -3,7 +3,7 @@
 > **In short:**
 > - SculptForge is free for everyone, and nothing is ever paywalled.
 > - Members get early builds (the next version before everyone else; from SculptForge 2027, each release about two weeks early), vote on what gets built, get their requests built first and are thanked by name.
-> - The app has no payment code, no account and no licence check.
+> - The desktop app has no payment code, no account and no licence check. A version from an app store sells the membership through the store instead ([below](#in-an-app-store-version)).
 > - **Help > Support SculptForge...** opens the membership page in your browser.
 
 ## What a membership adds
@@ -22,6 +22,20 @@ Every release stays free for everyone. Bug-fix and security releases go out to e
 browser. That is all it does: payment happens on the website, never in the app.
 
 The small heart at the right of the top bar opens the same page, and so does **Become a member** on the membership appeal. Members see a small badge there instead.
+
+## In an app-store version
+
+A version installed from an app store can't send you to the website to pay, so it sells the membership through the
+store, under the store's own prices and terms. **Help > Membership** (also the heart in the top bar and **Preferences >
+Membership**) shows the monthly and yearly plans with the store's price, and a free trial when the store offers one.
+
+- **Restore purchases** asks the store again: use it on a new device or after reinstalling, with the same store account.
+- **Manage subscription** opens the store's own subscription page, where you cancel or change the plan. Cancelling keeps
+  the membership until the end of the period you paid for.
+- The app checks the purchase with the store on the device. If the store can't be reached, a confirmed membership is
+  remembered on the device for a week.
+
+That version never shows the website's membership page or prices.
 
 ## The membership appeal
 
