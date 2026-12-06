@@ -150,6 +150,15 @@ TEST(ai_link_policy) {
     CHECK(verdict("export_glb", {{"path", project + "/new.glb"}}) == AiVerdict::Allow);
     CHECK(verdict("export_glb", {{"path", std::string("relative.glb")}}) == AiVerdict::Allow);
     CHECK(verdict("export_glb", {{"path", project + "/old.glb"}}) == AiVerdict::Confirm);
+    // Forge Notes writes a folder: a new one in the project is fine, outside it or over an earlier page asks.
+    CHECK(verdict("export_forge_notes", {{"folder", project + "/notes"}}) == AiVerdict::Allow);
+    CHECK(verdict("export_forge_notes", {{"folder", elsewhere + "/notes"}}) == AiVerdict::Confirm);
+    std::filesystem::create_directories(project + "/round1");
+    { std::ofstream(project + "/round1/notes.html") << "x"; }
+    CHECK(verdict("export_forge_notes", {{"folder", project + "/round1"}}) == AiVerdict::Confirm);
+    // ... and the earlier version it reads for before / after is a read: outside the project it asks.
+    CHECK(verdict("export_forge_notes", {{"folder", project + "/notes"}, {"compare", elsewhere + "/v1.glb"}}) == AiVerdict::Confirm);
+    CHECK(verdict("export_forge_notes", {{"folder", project + "/notes"}, {"compare", project + "/old.glb"}}) == AiVerdict::Allow);
     // Outside it (or escaping it with ..): asks, reading or writing.
     CHECK(verdict("export_glb", {{"path", elsewhere + "/x.glb"}}) == AiVerdict::Confirm);
     CHECK(verdict("open", {{"path", elsewhere + "/x.obj"}}) == AiVerdict::Confirm);

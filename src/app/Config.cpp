@@ -915,6 +915,26 @@ void App::initActions() {
             sf::dialogs::saveFile(onBridgeFileChosen, &bridgeDialogs_[int(BridgeFile::ExportStl)], window_, filters, 2, nullptr);
         },
         nullptr, nullptr, nullptr, nullptr, "Save the visible Parts as one binary STL, for 3D printing.");
+    // Forge Notes (PanelForgeNotes.cpp): a client marks up the model in a page you send; their notes come back as an overlay.
+    add("file.export_forge_notes", "Export Forge Notes...", "File > Export", nullptr, [this] { openForgeNotesExport(); },
+        ICON_LC_MESSAGE_SQUARE_SHARE, nullptr, nullptr, nullptr,
+        "Write one page your client opens in any browser, offline, with nothing to install: they draw on the model, add "
+        "arrows, circles, notes, pins and views, and send you back forge-notes.json.");
+    add("file.import_forge_notes", "Import Forge Notes...", "File > Import", nullptr, [this] {
+            static const SDL_DialogFileFilter filters[] = {{"Forge Notes", "json"}, {"All files", "*"}};
+            sf::dialogs::openFile(
+                [](void* user, const char* const* files, int) {
+                    wakeMainLoop();
+                    if (files && files[0]) static_cast<App*>(user)->queueFile(FileAction::ImportForgeNotes, files[0]);
+                },
+                this, window_, filters, 2, nullptr, false);
+        },
+        ICON_LC_MESSAGE_SQUARE_TEXT, nullptr, nullptr, nullptr,
+        "Show a client's forge-notes.json on the model: their drawings, arrows, circles, notes and pins, their saved "
+        "views and comment threads. It never changes the mesh.");
+    add("forge_notes.play", "Play Forge Notes", "File > Import", nullptr, [this] { playForgeNotes(!forgeNotes_.playing); }, nullptr,
+        nullptr, nullptr, [this] { return forgeNotesLoaded(); },
+        "Fly from note to note like a presentation: each saved view, then the pins. Arrow keys step, Space pauses, Esc stops.");
     add("file.send_unreal", "Send to Unreal", "File > Export", "Ctrl+U", [this] { sendToUnreal(); }, ICON_LC_SEND, nullptr,
         nullptr, [this] { return !pendingUnreal_.valid(); },
         "Export a game-ready FBX and import it into the running Unreal Editor (Python remote execution).");

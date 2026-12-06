@@ -197,6 +197,8 @@ add_library(sculptforge_core STATIC
   src/core/PathStroke.cpp
   src/core/CurveBrush.cpp
   src/core/Sha256.cpp
+  src/core/ReviewPack.cpp
+  src/core/ReviewNotes.cpp
   src/core/Ed25519.cpp
   src/core/MemberKey.cpp
   src/core/StoreMembership.cpp
@@ -360,6 +362,12 @@ target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedReci
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedInsertSets.cpp sf::assets
   insertSetCreatureBones ${CMAKE_CURRENT_SOURCE_DIR}/assets/insert-sets/creature-bones.obj.z)
 target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedInsertSets.cpp)
+# Forge Notes (core/ReviewPack.h): the offline viewer page, its style and its script (CSP-hashed when the page is written).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedReviewViewer.cpp sf::assets
+  reviewViewerHtml ${CMAKE_CURRENT_SOURCE_DIR}/assets/review/viewer.html
+  reviewViewerCss ${CMAKE_CURRENT_SOURCE_DIR}/assets/review/viewer.css
+  reviewViewerJs ${CMAKE_CURRENT_SOURCE_DIR}/assets/review/viewer.js)
+target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedReviewViewer.cpp)
 target_include_directories(sculptforge_core PUBLIC src PRIVATE third_party/stb third_party/ufbx third_party/xatlas third_party/mikktspace third_party/tinyexr)
 if(WIN32)
   target_link_libraries(sculptforge_core PRIVATE shell32 advapi32) # core/Trash.cpp: the Recycle Bin; core/DiscordPresence.cpp: the pipe server's user
@@ -632,6 +640,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/StencilOverlay.cpp
     src/app/ReferenceImages.cpp
     src/app/PanelPacks.cpp
+    src/app/PanelForgeNotes.cpp
     src/app/PanelPlugins.cpp
     src/app/PanelBrushSets.cpp
     src/app/MemoryConfirm.cpp

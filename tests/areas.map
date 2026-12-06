@@ -55,6 +55,7 @@ ui_maya_*                   io
 ui_max_*                    io
 ui_blender_*                io
 ui_packs                    io
+ui_forge_notes              io
 ui_plugins                  io
 ui_prefs_*                  io
 ui_parts_files              io
@@ -263,6 +264,7 @@ test_project                io
 test_portable_data          io
 test_single_instance         io
 test_malformed_files        io
+test_forge_notes            io
 test_stb_patch              io
 test_texture_io             io
 test_packs                  io
@@ -354,6 +356,10 @@ src/app/PanelMaya*                 io
 src/app/PanelMax*                  io
 src/app/PanelBridge*               io
 src/app/PanelPacks*                io
+src/app/PanelForgeNotes*           io
+src/core/ReviewPack*               io
+src/core/ReviewNotes*              io
+assets/review/*                    io
 src/app/PanelPlugins*              io
 src/app/PanelIntegrations*         io
 src/app/PanelBake*                 io

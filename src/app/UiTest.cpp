@@ -1406,6 +1406,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "radial_menus") return double(app_.radialMenus_.size());
     if (name == "memory_confirm_open") return app_.memoryConfirm_.open ? 1.0 : 0.0; // "Not enough free memory"
     if (const double v = app_.packsTestValue(name); !std::isnan(v)) return v; // packs_installed, macro_recording, ...
+    if (const double v = app_.forgeNotesTestValue(name); !std::isnan(v)) return v; // forge_notes_* (PanelForgeNotes.cpp)
     if (name.rfind("radial_slots_", 0) == 0) { // radial_slots_N: menu N's items (1-based), -1: no such menu
         const size_t i = size_t(std::max(0, std::atoi(name.c_str() + 13) - 1));
         return i < app_.radialMenus_.size() ? double(app_.radialMenus_[i].slots.size()) : -1.0;

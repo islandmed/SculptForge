@@ -760,6 +760,10 @@ void App::drawPalette_File() {
     menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
     if (policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
+    if (newerMenuRows() || forgeNotesLoaded()) { // Forge Notes (PanelForgeNotes.cpp); Classic: with the newer rows
+        menuAction(*this, "file.export_forge_notes");
+        menuAction(*this, "file.import_forge_notes");
+    }
     menuAction(*this, "pack.install"); // a review screen first (PanelPacks.cpp)
     ImGui::Separator();
     drawBridgeMenu();

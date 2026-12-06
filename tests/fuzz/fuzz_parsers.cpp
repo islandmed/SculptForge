@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_fuzz_parsers: a time-boxed mutation fuzz of every file reader a user can hand a file from elsewhere (project, PNG,
-// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP, the store build's billing snapshot). Each reader gets a good file written by our own writer as the
+// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP, the store build's billing snapshot, Forge Notes forge-notes.json). Each reader gets a good file written by our own writer as the
 // seed, then thousands of damaged copies (bit flips, hostile integers, cut and spliced bytes, absurd numbers in text):
 // every one must be read or refused, never crash, hang or allocate wildly. Built with the tests; the
 // nightly Sanitizers job (.github/workflows/nightly.yml) builds it with ASan + UBSan + _GLIBCXX_ASSERTIONS, where a
@@ -19,6 +19,7 @@
 #include "core/Image.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/ReviewPack.h"
 #include "core/Splats.h"
 #include "core/Texture.h"
 #include "core/StoreMembership.h"
@@ -217,6 +218,42 @@ std::vector<Reader> readers() {
                      Mesh m;
                      std::string e;
                      loadStl(p, m, e);
+                 }});
+    r.push_back({"forge_notes", "json", true,
+                 [](const std::string& p, Bytes& s) {
+                     // A seed with every kind of item: pins with a thread, each mark kind, a view.
+                     ReviewFeedback fb;
+                     fb.pack = "seed";
+                     fb.reviewer = "Seed";
+                     ReviewPin pin;
+                     pin.id = "p1";
+                     pin.position = {0.1f, 0.2f, 0.3f};
+                     pin.thread = {{"A", "2026-12-06T10:00:00Z", "Comment"}, {"B", "2026-12-06T11:00:00Z", "Reply"}};
+                     fb.pins.push_back(pin);
+                     for (const auto kind : {ReviewMark::Kind::Stroke, ReviewMark::Kind::Arrow, ReviewMark::Kind::Circle, ReviewMark::Kind::Text}) {
+                         ReviewMark m;
+                         m.id = "m" + std::to_string(fb.marks.size() + 1);
+                         m.kind = kind;
+                         m.points = {{0, 0, 0}, {0.5f, 0.5f, 0}, {1, 0, 0}};
+                         m.radius = 0.2f;
+                         m.text = "Note";
+                         fb.marks.push_back(m);
+                     }
+                     ReviewView v;
+                     v.id = "v1";
+                     v.name = "Front";
+                     v.marks = {"m1", "m2"};
+                     v.pins = {"p1"};
+                     fb.views.push_back(v);
+                     return seedFrom(p, s, [&](std::string& e) { return saveReviewFeedback(p, fb, e); });
+                 },
+                 [](const std::string& p) {
+                     ReviewFeedback fb;
+                     std::string e;
+                     size_t skipped = 0;
+                     if (loadReviewFeedback(p, fb, e, &skipped)) (void)reviewFeedbackJson(fb); // what was read writes back
+                     for (const auto& pin : fb.pins)
+                         for (const auto& c : pin.thread) (void)reviewLabel(c.author, 40);
                  }});
     r.push_back({"fbx", "fbx", false,
                  [](const std::string& p, Bytes& s) {

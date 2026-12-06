@@ -48,7 +48,7 @@ bool inside(const fs::path& path, const fs::path& folder) {
 
 bool isPathParam(const std::string& name) {
     return name == "path" || name == "file" || name == "folder" || name == "out" || name == "dir" ||
-           name == "directory" || name == "output";
+           name == "directory" || name == "output" || name == "compare" || name == "logo"; // (export_forge_notes reads them)
 }
 
 // Commands whose path argument is written (not read).
@@ -145,9 +145,9 @@ AiDecision AiLinkPolicy::classify(const Command* cmd, const std::string& name, c
     if (name == "brush_delete" || name == "vdm_delete" || name == "brush_set_delete")
         return confirmBecause("Deletes a file from your library");
 
-    const bool writer = writes(name);
     for (const auto& [key, value] : args) {
         if (!isPathParam(key)) continue;
+        const bool writer = writes(name) && key != "compare" && key != "logo"; // a writer's other files it only reads
         const std::string* s = std::get_if<std::string>(&value);
         if (!s || s->empty()) continue;
         const fs::path p = resolved(*s, projectDir);
@@ -156,6 +156,9 @@ AiDecision AiLinkPolicy::classify(const Command* cmd, const std::string& name, c
         std::error_code ec;
         if (writer && !p.empty() && fs::exists(p, ec) && !fs::is_directory(p, ec))
             return confirmBecause("Overwrites %s", shown);
+        // Forge Notes writes into a folder: an existing page there would be replaced.
+        if (writer && name == "export_forge_notes" && !p.empty() && fs::exists(p / "notes.html", ec))
+            return confirmBecause("Overwrites %s", fromPath(p / "notes.html"));
         if (!allowedPath(*s))
             return confirmBecause(writer ? "Writes %s (outside the project folder and the files you picked)"
                                          : "Reads %s (outside the project folder and the files you picked)",

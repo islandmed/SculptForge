@@ -56,6 +56,7 @@
 #include "core/Backdrop.h"
 #include "core/GeneratedRemesh.h"
 #include "core/MeshCheck.h"
+#include "core/ReviewPack.h"
 #include "core/MeshTransform.h"
 #include "app/Wintab.h"
 #include "core/PenPredictor.h"
@@ -236,7 +237,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, ExportForgeNotes, ImportForgeNotes, ForgeNotesCompare, ForgeNotesLogo, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -3878,6 +3879,61 @@ private:
     void refreshMacroActions(); // one action per macro
     void loadPackLitSpheres();
     void drawPacksUi();         // the review screen, New Pack, the macro confirmation and the macro editor
+    // Forge Notes (PanelForgeNotes.cpp, core/ReviewPack.h): File > Export Forge Notes writes the offline page a client
+    // marks up; File > Import Forge Notes shows what comes back (forge-notes.json) as an overlay on the viewport and a
+    // panel with its views, pins and threads. It never touches the mesh. Play notes flies from view to view.
+public:
+    void openForgeNotesExport();
+    void importForgeNotes(const std::string& path);
+    void exportForgeNotesTo(const std::string& folder);
+    bool forgeNotesLoaded() const { return forgeNotes_.loaded; }
+    void playForgeNotes(bool on);
+    void stepForgeNotes(int delta); // the next / previous stop while playing (arrow keys)
+    double forgeNotesTestValue(const std::string& name) const; // NaN: not a Forge Notes value (UiTest.cpp)
+private:
+    void drawForgeNotesExport();
+    void drawForgeNotesWindow();
+    void drawForgeNotesOverlay();
+    void updateForgeNotes(float dt); // camera flights and Play notes, once a frame
+    bool forgeNotesKey(int key);     // arrow keys / Space / Esc while playing; true = used
+    void forgeNotesFly(const glm::vec3& target, float yaw, float pitch, float distance, float fovY);
+    void forgeNotesFlyToPoint(const glm::vec3& p);
+    void forgeNotesShowStop(int stop);
+    struct ForgeNotesUi {
+        // Export
+        bool exportOpen = false;
+        char title[200] = "";
+        char artist[120] = "";
+        char notes[4000] = "";
+        int previewK = 200;  // preview triangles, thousands
+        bool fullModel = false;
+        bool stills = true;
+        int look = 0; // the page's first look: 0 clay, 1 lit, 2 gold
+        std::string comparePath; // before / after: an earlier version, "" = none
+        std::string logoPath;    // the page header's logo, "" = none
+        char compareLabel[80] = "";
+        std::string lastFolder, lastPage;
+        // Imported
+        bool loaded = false, show = true, windowOpen = false, dirty = false;
+        ReviewFeedback fb;
+        std::string path, error;
+        size_t skipped = 0;
+        int selectedPin = -1;
+        // Flights and Play notes
+        struct Fly {
+            bool active = false;
+            float t = 0.0f, seconds = 0.9f;
+            glm::vec3 target0{0.0f}, target1{0.0f};
+            float yaw0 = 0, yaw1 = 0, pitch0 = 0, pitch1 = 0, dist0 = 1, dist1 = 1, fov0 = 0.6f, fov1 = 0.6f;
+        } fly;
+        bool playing = false, paused = false;
+        int stop = -1;         // the stop shown (views first, then pins outside every view)
+        float stopTime = 0.0f; // seconds since it was reached (callouts animate in)
+        std::vector<std::string> focus; // the stop's marks and pins (ids); empty = everything
+        // Occlusion, per camera: a point is drawn faint when the model hides it.
+        glm::mat4 visView{0.0f};
+        std::vector<uint8_t> visible; // per sample, in draw order
+    } forgeNotes_;
     void drawPackReview();
     void drawNewPack();
     void drawMacroConfirm();
