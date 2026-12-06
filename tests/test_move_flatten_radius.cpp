@@ -188,8 +188,12 @@ TEST(grab_surface_distance_keeps_the_other_sheet) {
             if (mode < 2) {
                 CHECK(lower > 100); // (in reach in space, and joined through the bend: it goes along)
             } else {
-                if (lower != 0) std::printf("  FAILED: Surface distance moved %zu points of the other sheet\n", lower);
-                CHECK(lower == 0);
+                // (the lower sheet's bend end may move a trace: the gate is smoothed over the neighbours; at most a few percent of the drag)
+                float lowerMax = 0.0f;
+                for (uint32_t v = 0; v < m.vertexCount(); ++v)
+                    if (h.sheet[v] == 1) lowerMax = std::max(lowerMax, glm::distance(m.positions[v], g.before[v]) / glm::length(g.drag));
+                std::printf("    the other sheet moves at most %.3f of the drag (%zu points)\n", lowerMax, lower);
+                CHECK(lowerMax < 0.05f);
                 uint32_t at = 0; // (the point under the cursor follows the drag: by the whole of it for Move, nearly for Elastic Grab)
                 for (uint32_t v = 1; v < m.vertexCount(); ++v)
                     if (glm::distance(g.before[v], g.centre) < glm::distance(g.before[at], g.centre)) at = v;
@@ -269,4 +273,41 @@ TEST(grab_surface_distance_press_cost) {
     std::printf("  press on %zu vertices: %.1f ms, Surface distance on (%zu vertices): %.1f ms\n", d.mesh.vertexCount(), ms[0], moved[1], ms[1]);
     CHECK(moved[1] > 0 && moved[1] <= moved[0]);
     if (std::getenv("SF_BENCH_LIMITS")) CHECK(ms[1] < 250.0);
+}
+
+// Surface distance on a pull that travels (artist-qa: a sawtooth step across the chin with Elastic Grab, from a gate fixed on the
+// press's region): a long drag down from the lower lip, a brush covering the mouth and the chin. The displacement's own
+// umbrella (edgeOutliers) in the head's rim ring is no worse with the option on than off, and Move too.
+TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
+    for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
+        float worst[2] = {};
+        int spikes[2] = {};
+        for (int on = 0; on < 2; ++on) {
+            Grab g = headGrab(0.2f, 1.0f, glm::normalize(glm::vec3(0.25f, -1, 0)));
+            // the lower lip: below the nose, a fifth of the head's height down
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            for (const glm::vec3& p : g.d.mesh.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+            g.centre.y -= 0.17f * (hi.y - lo.y);
+            Options o;
+            o.surfaceDistance = on == 1;
+            runGrab(g, type, o);
+            // the displacement's umbrella (a vertex's move less the mean of its ring's), in mean edges, over every vertex that moved or has a neighbour that did
+            const Mesh& m = g.d.mesh;
+            const float edge = meanEdge(m);
+            for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+                auto ring = m.neighbors(v);
+                if (ring.empty()) continue;
+                glm::vec3 mean(0.0f);
+                bool any = glm::distance(m.positions[v], g.before[v]) > 0.0f;
+                for (uint32_t u : ring) mean += m.positions[u] - g.before[u], any = any || glm::distance(m.positions[u], g.before[u]) > 0.0f;
+                if (!any) continue;
+                const float o = glm::length((m.positions[v] - g.before[v]) - mean / float(ring.size())) / edge;
+                worst[on] = std::max(worst[on], o);
+                spikes[on] += o > kSpike;
+            }
+        }
+        std::printf("  %s long pull from the lower lip: ring spikes %d (worst %.2f edges) off, %d (worst %.2f) with Surface distance\n",
+                    nameOf(type), spikes[0], worst[0], spikes[1], worst[1]);
+        CHECK(worst[1] <= std::max(worst[0] * 1.5f, kSpike)); // (no step the gate adds: under a quarter of an edge, or 1.5 x without it)
+    }
 }

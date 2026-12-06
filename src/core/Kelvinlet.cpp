@@ -589,17 +589,40 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
             if (kelvinGate_.size() <= kelvinCopy_) kelvinGate_.resize(kelvinCopy_ + 1);
             auto& gate = kelvinGate_[kelvinCopy_];
             if (gate.empty()) { // (the first step: the distances along the surface from the grab point, once for the stroke)
-                std::vector<uint32_t> region = verts_;
+                // A vertex keeps the field in full when the way along the surface is about the way through space (the same sheet),
+                // none when it is far longer (the other lip, the far side of a fold): smooth between, by that ratio, so the gate does
+                // not depend on where the moving grab is. Out to twice the radius along the surface, fading to nothing at its end,
+                // so a pull that travels reaches surface the press did not take without a cut.
+                const float limit = 2.0f * cut;
+                std::vector<uint32_t> region;
+                brushVertices(mesh, bvh, s.center, limit, region);
                 std::vector<float> along;
-                keepWithinSurface(mesh, s.center, cut, region, connected_, along);
-                const auto fall = [&](float d) {
-                    float A, B;
-                    k.grabTerms(d * d, A, B);
-                    return std::max(A, 0.0f) * window(d, cut);
+                keepWithinSurface(mesh, s.center, limit, region, connected_, along);
+                const auto smooth = [](float t) {
+                    t = std::clamp(t, 0.0f, 1.0f);
+                    return t * t * (3.0f - 2.0f * t);
                 };
                 for (size_t i = 0; i < region.size(); ++i) {
-                    const float straight = std::max(glm::distance(mesh.positions[region[i]], s.center), 1e-6f * s.radius);
-                    gate[region[i]] = std::clamp(fall(along[i]) / std::max(fall(straight), 1e-9f), 0.0f, 1.0f);
+                    const float straight = std::max(glm::distance(mesh.positions[region[i]], s.center), 0.05f * s.radius);
+                    const float ratio = along[i] / straight;
+                    const float same = 1.0f - smooth((ratio - 1.4f) / 0.6f); // (1 up to 1.4, none from 2.0)
+                    const float inside = 1.0f - smooth((along[i] - 0.8f * limit) / (0.2f * limit));
+                    gate[region[i]] = same * inside;
+                }
+                // (the edge paths' own 15% unevenness would show as a sawtooth where the ratio crosses its band: a few passes of
+                // averaging over the neighbours that are in the gate, the broad shape stays)
+                for (int pass = 0; pass < 10; ++pass) {
+                    std::vector<float> next(region.size());
+                    for (size_t i = 0; i < region.size(); ++i) {
+                        float sum = gate[region[i]];
+                        int n = 1;
+                        for (uint32_t w : mesh.neighbors(region[i])) {
+                            const auto it = gate.find(w);
+                            if (it != gate.end()) sum += it->second, ++n;
+                        }
+                        next[i] = sum / float(n);
+                    }
+                    for (size_t i = 0; i < region.size(); ++i) gate[region[i]] = next[i];
                 }
                 if (gate.empty()) gate[~0u] = 0.0f; // (nothing reached: the cache still says it was taken)
             }
