@@ -170,7 +170,7 @@ bool App::runWhatsNewAction(const std::string& action) {
 }
 
 bool App::whatsNewEvent(const SDL_Event& event) {
-    if (!whatsNew_ || supportCard_) return false; // (a membership card opened from it takes the input first)
+    if (!whatsNew_ || supportCard_ || storeGateBlocking()) return false; // (under a closed store gate it waits, unseen) // (a membership card opened from it takes the input first)
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -201,7 +201,7 @@ static void logReopen() {
 }
 
 void App::drawWhatsNew() {
-    if (!whatsNew_) return;
+    if (!whatsNew_ || storeGateBlocking()) return; // (a members-only store build: it waits for the gate to open)
     WhatsNewPopup& pop = *whatsNew_;
     const double now = nowSeconds();
     // SF_WHATS_NEW_AT=SECONDS holds the opening animation at that time (UI tests look at its first frames, which a real
@@ -617,7 +617,7 @@ void App::drawWhatsNew() {
         return std::pair<float, bool>(c1.x - c0.x, ImGui::IsItemClicked());
     };
     bool notes = false, discord = false, membership = false;
-    if (pop.memberNote) { // one quiet line and a link to the membership page (never a checkout); Close ends it
+    if (kSiteMembershipShown && pop.memberNote) { // one quiet line and a link to the membership page (never a checkout); Close ends it
         const float cy = b.y - barH - noteH * 0.5f;
         const char* link = tr(kWhatsNewMemberLink);
         const float lw = paint.measure(boldUi, 14.0f, link).x + 36.0f * k, tw = size.x - pad * 2.0f - lw - 24.0f * k;

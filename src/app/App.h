@@ -31,6 +31,7 @@
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
+#include "core/StoreMembership.h"
 #include "core/BrushSets.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
@@ -710,6 +711,29 @@ private:
     struct SupportCardDelete { void operator()(SupportCard* c) const; }; // (defined where SupportCard is)
     std::unique_ptr<SupportCard, SupportCardDelete> supportCard_;
     SupportCardPrefs supportCardPrefs_;          // project.json
+    // Membership sold through the store (the Play build only: app/StoreBilling.h, core/StoreMembership.h,
+    // PanelStoreMembership.cpp). Off in every other build: nothing here runs.
+    store::Cache storeCache_;                    // project.json
+    store::Snapshot storeSnap_;                  // the store's latest answer
+    double storeNextPoll_ = 0.0;                 // ImGui time of the next look at the store's state
+    int64_t storeNextRefresh_ = 0;               // memberClock() of the next purchases query
+    bool storeStarted_ = false;
+    bool showStoreMembership_ = false;           // the Membership window
+    // The members-only gate (SCULPTFORGE_STORE_GATE): opens at once, closes only at start or back in front, never while
+    // a stroke or a drag is on (storeGateLocked_ follows the latch once nothing is held).
+    store::GateLatch storeGate_;
+    double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
+    bool storeGateLocked_ = false;
+    void tickStoreMembership();
+    void drawStoreMembership();
+    void drawStoreGate();                        // the gate screen: the trial, the plans, Restore, your files
+    void drawStoreMembershipPrefs();             // Preferences > Membership
+    void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void storeForeground();                      // back in front: ask the store again (a decision point)
+    bool storeMember() const;
+    bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
+    bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
+    bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
     bool supportCardTestMode() const;            // tests, renders, demos, benchmarks, CI: never
     bool memberCardTestMode_ = false;            // UI tests: `member_card` lets the moments through
     void launchSupportCard(bool firstRun, int64_t now, bool testMode); // shows it if supportCardDue
@@ -758,6 +782,7 @@ private:
     double milestoneCheckedAt_ = 0.0;           // seconds (ImGui clock): the sculpting hours, checked each minute
     // The top bar's heart (Help > Support SculptForge); a member's badge instead. False: no room or a studio build.
     bool drawSupportHeart(ImVec2 at, float size, ImDrawList* dl);
+    bool supportHeartShown() const;             // a Studio build or a store build without billing: no heart
     // A Studio member's build or studio mode (core/StudioProfile.h): no heart, no small cards.
     bool studioMembership() const { return isStudioBuild() || studioMode().active; }
     bool memberVerifying_ = false;              // the card's sign-in runs (shown in the card)

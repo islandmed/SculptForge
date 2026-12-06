@@ -86,7 +86,8 @@ constexpr TourSlide kSlides[] = {
      "members get early builds, like SculptForge for Android today, vote on what we build next and ask for the brushes and alphas they want.",
      nullptr, nullptr},
 };
-constexpr int kSlideCount = int(std::size(kSlides));
+// A store build never names the website's membership (Support.h kSiteMembershipShown): its tour ends before that slide.
+constexpr int kSlideCount = int(std::size(kSlides)) - (kSiteMembershipShown ? 0 : 1);
 
 } // namespace
 
@@ -227,7 +228,7 @@ void App::drawQuickTour() {
         ImGui::Spacing();
         const float textTop = ImGui::GetCursorPosY();
         ImGui::TextWrapped("%s", slide.text);
-        if (last) {
+        if (last && kSiteMembershipShown) { // (the membership slide)
             ImGui::Spacing();
             ImGui::TextDisabled("%s", kSupportUrl + 8); // "sculptforge.app/support.html"
         }
@@ -237,7 +238,7 @@ void App::drawQuickTour() {
         ImGui::Separator();
         ImGui::Spacing();
         const ImVec4 accent = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-        if (last) {
+        if (last && kSiteMembershipShown) {
             ImGui::PushStyleColor(ImGuiCol_Button, accent);
             if (ImGui::Button(tr(ICON_LC_HEART "  See memberships##quicktour"))) openSupportPage("quick-tour");
             ImGui::PopStyleColor();

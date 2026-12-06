@@ -5,6 +5,7 @@
 // Members in Help > About. Each only opens kSupportUrl in the browser (Support.h); the app is the same for everyone,
 // so nothing here checks, sends or stores anything else.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/BrandMark.h"
 #include "app/NativeDialog.h"
 #include "app/Config.h"
@@ -132,7 +133,7 @@ void App::drawSupportersSection() {
         ImGui::EndChild();
     }
     ImGui::TextWrapped("%s", kFreeReleaseNote);
-    if (ImGui::Button(tr("Support SculptForge##about"))) openSupportPage("about");
+    if (kSiteMembershipShown && ImGui::Button(tr("Support SculptForge##about"))) openSupportPage("about");
 }
 
 void App::chooseNewLook(bool tryIt) {
@@ -360,6 +361,8 @@ void App::drawSupportUi() {
     tickMemberCard(ImGui::GetIO().DeltaTime);
     drawMemberCard();
     drawAppealCard();
+    tickStoreMembership(); // (a Play build's membership: PanelStoreMembership.cpp; nothing elsewhere)
+    drawStoreMembership();
     if (showWelcome_) {
         // Not modal: the app works around it, and it doesn't come back once closed.
         // Never wider or taller than the room: on a phone (Android, Discord 11-12) a fixed 500 dp-ish window ran off the
@@ -532,7 +535,10 @@ void App::drawSupportUi() {
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // (wraps: it was cut off on a tablet and a phone)
-            ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            if (kSiteMembershipShown)
+                ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            else if (storebilling::enabled()) // (a store build: its own membership, never the website's)
+                ImGui::TextWrapped("%s", tr("Members keep SculptForge growing (Help > Membership)."));
             ImGui::PopStyleColor();
             if (sheet) {
                 welcomeBodyH_ = ImGui::GetCursorPosY();
@@ -554,7 +560,9 @@ void App::drawSupportUi() {
                 welcomeScrollMax_ = welcomeScrollY_ = 0.0f;
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
-            const float rightW = ImGui::CalcTextSize(tr("Support SculptForge")).x + ImGui::CalcTextSize(tr("Close")).x +
+            // (a store build: Membership, the store's; F-Droid: neither)
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : storebilling::enabled() ? "Membership##welcome" : nullptr;
+            const float rightW = (support ? ImGui::CalcTextSize(tr(support), nullptr, true).x : 0.0f) + ImGui::CalcTextSize(tr("Close")).x +
                                  4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
             if (ImGui::Button(tr("User Guide##welcome"), ImVec2(0.0f, btnH))) {
                 guide_.open();
@@ -566,8 +574,10 @@ void App::drawSupportUi() {
             ImGui::SameLine(0.0f, 14.0f * s);
             drawSocialRow("welcome", ImVec2(ImGui::GetCursorScreenPos().x, guideMid)); // centred on the button
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - rightW));
-            if (ImGui::Button(tr("Support SculptForge##welcome"), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // the memberships
-            ImGui::SameLine();
+            if (support) {
+                if (ImGui::Button(tr(support), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
+                ImGui::SameLine();
+            }
             if (ImGui::Button(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;
             welcomeCloseRect_ = ImVec4(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y);
         }

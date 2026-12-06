@@ -1565,7 +1565,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     bool quickSave = actions_.find("file.quicksave") != nullptr;
     bool maya = !uiPrefs_.mayaFolder.empty(); // the Maya bridge is on (#42): one click sends back
     bool presets = true, docName = true;
-    bool heart = !studioMembership(); // Help > Support SculptForge (a member's badge); no room needed for it
+    bool heart = supportHeartShown(); // Help > Support SculptForge (a member's badge); no room needed for it
     const float heartW = buttonH;
     float searchW = 150.0f * s;
     const float windowButtonW = buttonH + 6.0f * s; // minimise and close, at the far right
@@ -2284,7 +2284,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     // The quiet heart (Help > Support SculptForge; a member's badge), left of the rest: the first thing to give way,
     // while the modules still have their room beside the menus.
     const float heartW = buttonH, heartX = right - heartW;
-    const bool heart = !studioMembership() && heartX - menusEnd > 420.0f * s;
+    const bool heart = supportHeartShown() && heartX - menusEnd > 420.0f * s;
     if (heart) {
         right = heartX - 10.0f * s;
         barSpans_.push_back({heartX, heartX + heartW});

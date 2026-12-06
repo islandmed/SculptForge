@@ -11,6 +11,7 @@
 // No countdowns, no guilt, nothing pre-selected; Close is always there. Every button only opens one of the fixed
 // links in Support.h in the browser, except "I'm already a member", which is the member builds' GitHub sign-in.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/NativeDialog.h"
 #include "app/BrandMark.h"
 #include "app/CardPaint.h"
@@ -152,6 +153,10 @@ void App::tickSupportCardQueue() {
 }
 
 void App::showSupportCard(SupportCardReason reason) {
+    if (!kSiteMembershipShown) { // a store build: its own membership, never the website's cards (Support.h)
+        showStoreMembership_ = storebilling::enabled();
+        return;
+    }
     supportCard_.reset(new SupportCard);
     supportCard_->reason = reason;
     supportCard_->openedAt = nowSeconds();
@@ -908,9 +913,15 @@ void App::drawAppealCard() {
 
 // --- The top bar's heart ---
 
+bool App::supportHeartShown() const {
+    return !studioMembership() && (kSiteMembershipShown || storebilling::enabled()); // (F-Droid: nothing to offer)
+}
+
 bool App::drawSupportHeart(ImVec2 at, float size, ImDrawList* dl) {
-    if (studioMembership()) return false; // (a Studio member's own build)
-    const bool member = memberByPrefs(supportCardPrefs_) || memberSignedIn();
+    if (!supportHeartShown()) return false; // (a Studio member's own build; a store build with no billing)
+    // A store build: the heart is the store's membership (PanelStoreMembership.cpp), never the website's.
+    const bool storeBuild = !kSiteMembershipShown;
+    const bool member = storeBuild ? storeMember() : memberByPrefs(supportCardPrefs_) || memberSignedIn();
     ImGui::SetCursorScreenPos(at);
     const bool clicked = ImGui::InvisibleButton(member ? "Member##topbar.member" : "Support SculptForge##topbar.heart",
                                                 ImVec2(size, size));
@@ -921,7 +932,11 @@ bool App::drawSupportHeart(ImVec2 at, float size, ImDrawList* dl) {
     // accent, small and still). No animation, no count.
     const ImU32 col = theme::u32(member ? theme::accent : hovered ? theme::accentHover : theme::textDim, member ? 0.85f : 1.0f);
     ui::CentredGlyph(dl, nullptr, at, b, col, member ? ICON_LC_BADGE_CHECK : ICON_LC_HEART);
-    if (member) {
+    if (storeBuild) {
+        if (member) ui::HelpText("Member", nullptr, "Thank you for being a member: you keep SculptForge growing.", "Top bar");
+        else ui::HelpText("Membership", nullptr, "Members keep SculptForge growing (Help > Membership).", "Top bar");
+        if (clicked) showStoreMembership_ = true;
+    } else if (member) {
         ui::HelpText("Member", nullptr, "Thank you for being a member: you keep SculptForge free and growing.", "Top bar");
     } else {
         ui::HelpText("Support SculptForge", nullptr,

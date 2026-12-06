@@ -746,17 +746,20 @@ int App::runUiTest(int w, int h, int fps) {
         demo_->update(dt);
         processPendingFiles();
         animateLayers(dt);
-        pollBrushRequest();
-        pollUnreal();
-        pollGenerator();
+        // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
+        // control, generators) changes the scene; jobs the person started still finish (PanelStoreMembership.cpp, cto).
+        const bool outsideIn = !storeGateBlocking();
+        if (outsideIn) pollBrushRequest();
+        if (outsideIn) pollUnreal();
+        if (outsideIn) pollGenerator();
         pollSculptingBase();
-        pollBlender(); // (demo recordings leave the user's Blender bridge alone)
-        pollUsdWatch(); // (PanelUsdWatch.cpp)
+        if (outsideIn) pollBlender(); // (demo recordings leave the user's Blender bridge alone)
+        if (outsideIn) pollUsdWatch(); // (PanelUsdWatch.cpp)
         pollBridgeStrips(); // bridge strips follow their curves (core/CurveBridge.h)
-        pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
-        pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
-        pollPhone();
-        pollAiLink(); // live mode (PanelAiLink.cpp)
+        if (outsideIn) pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
+        if (outsideIn) pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
+        if (outsideIn) pollPhone();
+        if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
         pollMakeBoolean();
         pollDrape(); // (PanelDrape.cpp)
@@ -1017,8 +1020,9 @@ int App::runRecording() {
         demo_->update(dt);
         processPendingFiles();
         animateLayers(dt);
-        pollBrushRequest();
-        pollUnreal();
+        const bool outsideIn = !storeGateBlocking(); // (a closed members-only gate: nothing from outside; see the main loop)
+        if (outsideIn) pollBrushRequest();
+        if (outsideIn) pollUnreal();
         pollAutoUv();
         pollMakeBoolean();
         pollDrape(); // (PanelDrape.cpp)
@@ -1581,18 +1585,21 @@ int App::run() {
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
             processPendingFiles();
             animateLayers(dt);
-            pollBrushRequest();
-            pollGenerator();
+            // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
+            // control, generators) changes the scene; jobs the person started still finish (PanelStoreMembership.cpp, cto).
+            const bool outsideIn = !storeGateBlocking();
+            if (outsideIn) pollBrushRequest();
+            if (outsideIn) pollGenerator();
             pollSculptingBase();
-            pollUnreal();
-            pollBridge();
-            pollBlender();
-            pollUsdWatch();
+            if (outsideIn) pollUnreal();
+            if (outsideIn) pollBridge();
+            if (outsideIn) pollBlender();
+            if (outsideIn) pollUsdWatch();
             pollBridgeStrips();
-            pollMaya();
-            pollMax();
-            pollPhone();
-            pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
+            if (outsideIn) pollMaya();
+            if (outsideIn) pollMax();
+            if (outsideIn) pollPhone();
+            if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
             pollMakeBoolean();
             pollDrape();
@@ -2152,6 +2159,9 @@ void App::dispatchEvent(const SDL_Event& event) {
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
     screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
+    // A members-only store build with its gate closed: every input goes to the gate screen (ImGui) and nothing else, no
+    // card, menu, shortcut or canvas (PanelStoreMembership.cpp). One place, so no tool can be reached around it.
+    if (storeGateEvent(e)) return;
     if (supportCardEvent(e)) return;  // the support card at launch takes clicks and keys while open
     if (whatsNewEvent(e)) return;     // so does What's New (WhatsNewPopup.cpp)
     if (radialMouseEvent(e)) return;  // clicks on an open radial menu, and the buttons that open one (RadialMenu.cpp)
@@ -2180,6 +2190,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         autosaveRevision_ = ~uint64_t(0);
         tickProject(0.0f);
         autosavePrefs(true);
+        break;
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
     case SDL_EVENT_JOYSTICK_ADDED:
@@ -3254,6 +3267,10 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (storeSculptLocked()) { // a members-only store build with its gate closed (PanelStoreMembership.cpp; normally no input gets here)
+        drag_ = Drag::Orbit;
+        return;
+    }
     if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
         status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
         drag_ = Drag::Orbit;
