@@ -352,11 +352,11 @@ bool decode(const std::string& video, const std::string& dir, const VideoFrameLi
         Image frame;
         std::string error;
         if (!sampleToImage(sample.Get(), format, frame, error)) return fail(error);
-        const Image small = frame.downscaled(limits.maxOutputSide);
+        const Image scaled = frame.downscaled(limits.maxOutputSide);
         char name[16];
         std::snprintf(name, sizeof name, "%05d.jpg", result.frames + 1);
         const fs::path file = u8path(dir) / name;
-        if (!small.saveJpg(pathString(file), limits.jpgQuality, error)) return fail(error);
+        if (!scaled.saveJpg(pathString(file), limits.jpgQuality, error)) return fail(error);
         const uintmax_t bytes = fs::file_size(file, ec);
         if (!ec) written += bytes;
         ++result.frames;

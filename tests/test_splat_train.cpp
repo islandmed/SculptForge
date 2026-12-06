@@ -616,9 +616,9 @@ TEST(video_frames_windows_decoder_reads_the_fixture) {
     CHECK(img.width == 128 && img.height == 96);
     CHECK(sharpness(img) > 1.0); // real picture content, not a black or flat frame
     // Frames are scaled down to the output side, with the aspect kept.
-    ai::VideoFrameLimits small;
-    small.maxOutputSide = 64;
-    CHECK(readFrames(tinyVideo(), "sf_video_frames_small", small, r) && r.frames >= 9);
+    ai::VideoFrameLimits halfSize;
+    halfSize.maxOutputSide = 64;
+    CHECK(readFrames(tinyVideo(), "sf_video_frames_small", halfSize, r) && r.frames >= 9);
     const std::vector<std::string> shrunk = listImages((fs::temp_directory_path() / "sf_video_frames_small").string());
     CHECK(!shrunk.empty() && Image::load(shrunk.front(), img, e) && img.width == 64 && img.height == 48);
 }
