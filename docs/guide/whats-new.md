@@ -5,6 +5,20 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.9
+
+```features
+date: 2026-12-06
+tagline: Forge Notes: send a client one page to mark up your sculpt in any browser, with no server and no account, plus Gizmo, UV seam and USD fixes.
+highlight: Forge Notes: client markup with no server and no account
+highlight: Gizmo handles on every axis in the Front, Side and Top views
+highlight: UV seams survive Make Symmetric and Mirror
+highlight: Damaged USD files are rejected safely
+title: Forge Notes
+line: File > Export Forge Notes... writes one page your client opens in any browser to draw, pin comments and save views on your model; File > Import Forge Notes... shows their notes on your sculpt.
+action: guide:forge-notes.md#send-it
+```
+
 ## Version 0.15.8
 
 ```features
