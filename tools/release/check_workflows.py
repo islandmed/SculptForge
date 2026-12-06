@@ -1114,6 +1114,8 @@ def self_test():
         "third party listed and pinned": (wf("pypa/cibuildwheel@" + A40), ALLOW, 0, 0),
         "local ok": (wf("./.github/workflows/packages.yml"), ALLOW, 0, 0),
         "github owned pinned": (wf("actions/cache/save@" + A40, "github/codeql-action/init@" + A40), ALLOW, 0, 0),
+        "exact sha allowed": (wf("google-github-actions/auth@" + A40), ALLOW + "google-github-actions/auth@" + A40 + "\n", 0, 0),
+        "exact sha bumped": (wf("google-github-actions/auth@" + "0" * 40), ALLOW + "google-github-actions/auth@" + A40 + "\n", 1, 0),
         "pending owner warns": (wf("google-github-actions/auth@" + A40), PEND, 0, 1),
         "pending owner other sha": (wf("google-github-actions/auth@" + "0" * 40), PEND, 1, 0),
         "pending owner other action": (wf("google-github-actions/setup-gcloud@" + A40), PEND, 1, 0),
