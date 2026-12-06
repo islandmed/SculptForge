@@ -623,16 +623,16 @@ TEST(video_file_checks_refuse_bad_inputs_before_any_decoder) {
 TEST(video_frames_windows_decoder_reads_the_fixture) {
     if (!ai::videoFramesAvailable()) return; // Linux and macOS keep the optional ffmpeg; N editions without the feature pack
     ai::VideoFramesResult r;
-    int callbacks = 0;
+    int lastReported = 0;
     const fs::path out = freshDir("sf_video_frames_out");
     std::fprintf(stderr, "[video] fixture read\n");
     std::fflush(stderr);
-    CHECK(ai::readVideoFrames(tinyVideo(), out.string(), ai::VideoFrameLimits(), {}, [&](int) { ++callbacks; }, r));
+    CHECK(ai::readVideoFrames(tinyVideo(), out.string(), ai::VideoFrameLimits(), {}, [&](int n) { lastReported = n; }, r));
     std::fprintf(stderr, "[video]   -> %d frames, \"%s\"\n", r.frames, r.error.c_str());
     std::fflush(stderr);
     CHECK(r.error.empty() && !r.cancelled);
     CHECK(r.frames >= 9 && r.frames <= 11); // 2 s at 5 fps
-    CHECK(callbacks == r.frames);
+    CHECK(lastReported == r.frames); // (progress is polled: the final count is what is certain)
     const std::vector<std::string> files = listImages(out.string());
     CHECK(int(files.size()) == r.frames);
     Image img;

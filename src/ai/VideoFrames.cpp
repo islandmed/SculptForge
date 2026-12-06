@@ -520,7 +520,10 @@ bool readVideoFrames(const std::string& video, const std::string& dir, const Vid
     std::getline(in, head);
     if (head.rfind("ok ", 0) == 0) {
         result.frames = std::atoi(head.c_str() + 3);
-        if (result.frames > 0) return true;
+        if (result.frames > 0) {
+            if (onFrame && result.frames != shown) onFrame(result.frames); // (the folder is polled: the last count is always reported)
+            return true;
+        }
         result.error = "No video frames could be read from this file";
         return false;
     }
