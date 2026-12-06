@@ -101,19 +101,31 @@ Icon 512 (have), feature graphic 1024 x 500 (have, owner OK'd 12-05: `images/fea
 tagline), 2 to 8 phone screenshots, 4 or more 7-inch and 10-inch tablet screenshots (Play ranks tablet-ready apps with them).
 Screenshots are real captures from a release build (a consenting artist's scene), then the owner's OK. Internal testing needs none.
 
-### Signing: design (cto reviews; nothing below is in the repository or in CI)
+### Signing: design (cto reviewed 12-05; nothing below is in the repository or in CI)
 
-- Play App Signing: Google keeps the key that signs what users install. We keep an **upload key** (a fresh RSA 4096 or EC key,
-  not the key pinned in `scripts/android-cert.sha256`), kept by the owner offline and as a secret in a second GitHub environment.
-- A job `android-play-sign` next to `android-release-sign`, with the same locks: `environment: android-play` (the owner
-  approves each run), tags `v*` only (an `if:` as well), secrets `ANDROID_UPLOAD_KEYSTORE_B64` and `ANDROID_UPLOAD_KEY_PASSWORD`
-  read by that job only. It downloads the unsigned bundle of the tag's `store` job, decodes the keystore with `umask 077` into
-  `$RUNNER_TEMP`, runs `jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore ... -storepass:env ANDROID_UPLOAD_KEY_PASSWORD`,
-  checks the signer certificate against a pin (`scripts/android-upload-cert.sha256`, new), deletes the keystore in an
-  `if: always()` step, uploads the signed `.aab` as an artifact. No `set -x`, no password in an argument, no write permission.
-- `tools/release/check_workflows.py` today allows exactly one key-reading job (`android-release-sign`); it needs the same
-  rules for `android-play-sign` and for the two new secret names, and `tests/release_apk_test.sh`'s run-name/concurrency
-  lines stay as they are. The `store` job must also be built on tags (today it skips them): the sign job needs the tag's bundle.
+Design only until the owner OKs key custody (the upload key as a GitHub environment secret); his OK for the Play and GitLab
+accounts does not cover it. If he says yes, it is built on a follow-up branch and cto reviews that.
+
+- Play App Signing: Google keeps the key that signs what users install. We keep an **upload key**: a fresh **RSA 4096** key
+  (`jarsigner -sigalg SHA256withRSA` does not work with an EC key), not the key pinned in `scripts/android-cert.sha256`, generated
+  offline by the owner and kept as a secret in a second GitHub environment.
+- A job `android-play-sign` next to `android-release-sign`, with the same locks:
+  - `environment: android-play`: the owner is its only required reviewer (he approves each run), with a deployment rule for `v*`
+    tags as well as an `if:` limiting the job to `refs/tags/v*`.
+  - Permissions: `contents: read` and `actions: read`, nothing else (no write of any kind).
+  - Secrets `ANDROID_UPLOAD_KEYSTORE_B64` and `ANDROID_UPLOAD_KEY_PASSWORD`, read by this job only.
+  - It signs only **the tag's own bundle**: it downloads it from the `store` run of that tag and checks that the run's `head_sha`
+    equals the tag's commit; never "the latest" bundle.
+  - It decodes the keystore with `umask 077` into `$RUNNER_TEMP`, runs `jarsigner -sigalg SHA256withRSA -digestalg SHA-256
+    -keystore ... -storepass:env ANDROID_UPLOAD_KEY_PASSWORD`, and fails closed in this order: `jarsigner -verify -strict`, then
+    the signer certificate against a pin (`scripts/android-upload-cert.sha256`, new), and only then uploads the signed `.aab` as
+    an artifact kept 3 days at most. The keystore is deleted in an `if: always()` step. No `set -x`, no password in an argument,
+    no automatic upload to Play.
+- `tools/release/check_workflows.py` today allows exactly one key-reading job (`android-release-sign`). It gets the same rules for
+  `android-play-sign`, a rule that the two new secret names may appear **only** in that job, and a test that a second job reading
+  them fails. `tests/release_apk_test.sh`'s run-name and concurrency lines stay as they are.
+- The `store` job must also run on tags (today it skips them) so the sign job has the tag's bundle. It must not hold up the release
+  train: `scripts/release.sh` does not wait for it.
 - Upload: by hand in Play Console (the owner, per release) at first. Automatic upload needs a Play API service account key
   (a third secret, and a payment-adjacent account permission): decided later, by the owner.
 - Updating: Play delivers every update, so a Play install never gets the in-app banner (store builds have no update check).
