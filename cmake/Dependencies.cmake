@@ -228,6 +228,21 @@ extern void (*g_SfItemLabel)(ImGuiID, const char*);
 #else
 #define IMGUI_TEST_ENGINE_ITEM_INFO(_ID,_LABEL,_FLAGS)      do { if (g_SfItemLabel) g_SfItemLabel(_ID, _LABEL); } while (0)
 #endif
+// A slider or drag box asks the app (src/app/ValueReset.h) just before it reads its value: a right click on it offers Reset to default,
+// and a reset the app chose is written into p_data here (the hook returns true: the value changed).
+extern bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool);
+")
+sf_imgui_widgets_patch("    const bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+"
+"    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
+    bool value_changed = SliderBehavior(frame_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+    value_changed |= sf_reset;
+")
+sf_imgui_widgets_patch("    const bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+"
+"    const bool sf_reset = g_SfValueItem && g_SfValueItem(id, data_type, p_data, p_min, p_max, hovered); // (SculptForge: Reset to default)
+    bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+    value_changed |= sf_reset;
 ")
 sf_imgui_widgets_patch("        // Tabbing or CTRL+click on Slider turns it into an input box
         const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
@@ -299,6 +314,7 @@ sf_imgui_core_patch("bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImR
 "// SculptForge (cmake/Dependencies.cmake): the always-on item notes (src/app/ItemNotes.h); null until the app installs them.
 void (*g_SfItemAdd)(ImGuiContext*, ImGuiID, const ImRect&) = NULL;
 void (*g_SfItemLabel)(ImGuiID, const char*) = NULL;
+bool (*g_SfValueItem)(ImGuiID, int, void*, const void*, const void*, bool) = NULL;
 
 bool ImGui::ItemAdd(const ImRect& bb, ImGuiID id, const ImRect* nav_bb_arg, ImGuiItemFlags extra_flags)
 {")

@@ -19,6 +19,14 @@ the Android side. What it does: CMake with the NDK's toolchain builds the app as
 then the Gradle project here wraps it with SDL's Java activity (copied from the SDL release the build fetched, so the
 two always match).
 
+## Store builds (F-Droid, Google Play)
+
+`scripts/android-build.sh --store` builds the F-Droid APK and `--play` the Android App Bundle for Google Play: no update check
+(the store updates the app), no payment links, no permissions at all (`src/store/AndroidManifest.xml` removes INTERNET), unsigned.
+`--deps DIR` builds from SDL, ImGui and GLM sources already on disk instead of downloading them. The F-Droid metadata is in
+`packaging/fdroid`, the listing text in `fastlane/metadata/android/en-US`, the audit, the signing design and the Play answers in
+[docs/design/android-stores.md](../docs/design/android-stores.md). android.yml's `store` job builds both on every Android change.
+
 ## Devices we test on
 
 The big tablet makers, their pens and their graphics, so every family is covered by at least one tester:

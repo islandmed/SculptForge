@@ -4,7 +4,9 @@
 // Brush along curve (src/core/CurveBrush.cpp): the promises on the dense sphere (a carve only cuts, the falloff edge
 // along the whole line is clean, a curve with a mirror copy keeps the model symmetric), re-applying after the points
 // moved gives exactly what a fresh stroke of the new line gives (and is one undo step), a stroke over it since drops
-// the link instead of erasing that work, and the refusals.
+// the link instead of erasing that work, and the refusals. curve_reapply (the stroke following a moved point when
+// it is let go): the same result as a fresh stroke with the curve still the active Part, one undo step with the point
+// move (undo brings both back, redo both forward), still following after an undo, and its refusals.
 #include "GeomInvariants.h"
 
 #include "core/Commands.h"
@@ -200,4 +202,114 @@ TEST(curve_brush_refusals) {
     std::printf("  long thin curve: %s\n", capped.message.c_str());
     CHECK(capped.ok);
     CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 10.0);
+}
+
+namespace {
+
+// The middle point (3) of the arc moved up by `dy`, as tube_set_point's position.
+std::string movedMid(const Document& doc, int curve, float dy) {
+    const vec3 p = glm::normalize(doc.partMesh(curve).tube.points[3].position + vec3(0.0f, dy, 0.0f));
+    std::ostringstream at;
+    at << p.x << "," << p.y << "," << p.z;
+    return at.str();
+}
+
+// A fresh dense sphere stroked once along the arc with its middle point at `mid` (the strokes remembered for other
+// documents stay: the one under test keeps following).
+std::vector<vec3> freshStroke(CommandRegistry& reg, const std::string& mid, const char* brush) {
+    Document fresh = geom::denseSphere();
+    const int c = addCurve(fresh, reg, arcOnSphere(0.1f), 0.04f);
+    fresh.selectPart(c);
+    CHECK(reg.execute(fresh, "tube_set_point", {{"index", 3.0}, {"position", mid}}).ok);
+    fresh.selectPart(0);
+    CHECK(reg.execute(fresh, "curve_stroke", {{"curve", double(c)}, {"brush", std::string(brush)}, {"strength", 0.7}}).ok);
+    return fresh.mesh.positions;
+}
+
+float farthest(const std::vector<vec3>& a, const std::vector<vec3>& b) {
+    float d = 0.0f;
+    for (size_t v = 0; v < a.size() && v < b.size(); ++v) d = std::max(d, glm::distance(a[v], b[v]));
+    return a.size() == b.size() ? d : 1e9f;
+}
+
+} // namespace
+
+// The stroke follows a moved point with the curve still the active Part (as after dragging its dot): the sphere ends
+// exactly as a fresh stroke of the moved curve leaves it, the curve stays active, and undo takes back the point AND the
+// re-applied stroke as one step (redo brings both). After that undo it still follows: moved again, again exact.
+// Prints the time (the bench row: what a point's release costs on the 1.3M sphere).
+TEST(curve_brush_invariant_reapply_follows_a_moved_point_in_one_undo_step) {
+    CommandRegistry reg;
+    const char* brush = "Crease";
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.04f);
+    CHECK(reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string(brush)}, {"strength", 0.7}}).ok);
+    const std::vector<vec3> first = doc.mesh.positions;
+    const TubePoint was = doc.partMesh(curve).tube.points[3];
+    const std::string mid = movedMid(doc, curve, 0.12f), mid2 = movedMid(doc, curve, -0.1f);
+
+    doc.selectPart(curve);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"position", mid}}).ok);
+    CHECK(curveBrushCanReapply(doc, curve));
+    const auto t0 = std::chrono::steady_clock::now();
+    const CommandResult r = reg.execute(doc, "curve_reapply", {{"curve", double(curve)}, {"join", true}});
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  curve_reapply on %zu triangles: %.1f ms (%s)\n", doc.partMesh(0).triangleCount(), ms, r.message.c_str());
+    CHECK(r.ok && r.message.rfind("Re-applied", 0) == 0);
+    CHECK(doc.activePart == curve);
+    const std::vector<vec3> followed = doc.partMesh(0).positions;
+    const std::vector<vec3> expected = freshStroke(reg, mid, brush);
+    std::printf("  followed vs fresh %.8f\n", farthest(followed, expected));
+    CHECK(farthest(followed, expected) < 1e-5f);
+    CHECK(farthest(followed, first) > 1e-4f);
+
+    // One undo (the curve active): the point and the stroke both go back.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.activePart == curve);
+    CHECK(glm::distance(doc.mesh.tube.points[3].position, was.position) < 1e-6f);
+    CHECK(farthest(doc.partMesh(0).positions, first) < 1e-6f);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(farthest(doc.partMesh(0).positions, followed) < 1e-6f);
+    CHECK(reg.execute(doc, "undo").ok);
+
+    // Still following after the undo (the first stroke is on the surface again): moved down this time.
+    CHECK(curveBrushCanReapply(doc, curve));
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"position", mid2}}).ok);
+    CHECK(reg.execute(doc, "curve_reapply", {{"curve", double(curve)}, {"join", true}}).ok);
+    CHECK(farthest(doc.partMesh(0).positions, freshStroke(reg, mid2, brush)) < 1e-5f);
+    CHECK(ms < 20000.0);
+}
+
+// Nothing to follow: no stroke from the curve, a stroke over its work since (that work stays, the surface is not
+// touched), the Part it was made on deleted.
+TEST(curve_brush_reapply_refusals) {
+    curveBrushForget();
+    Document doc = geom::denseSphere();
+    CommandRegistry reg;
+    const int curve = addCurve(doc, reg, arcOnSphere(0.1f), 0.04f);
+    CHECK(!curveBrushCanReapply(doc, curve));
+    const CommandResult none = reg.execute(doc, "curve_reapply", {{"curve", double(curve)}});
+    CHECK(!none.ok && none.message.find("no stroke") != std::string::npos);
+    CHECK(!reg.execute(doc, "curve_reapply", {{"curve", std::string("Nope")}}).ok);
+
+    CHECK(reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Inflate")}}).ok);
+    CHECK(reg.execute(doc, "stroke", {{"points", std::string("0,0.1,1.2")}, {"brush", std::string("Clay")}, {"radius", 0.1}}).ok);
+    const std::vector<vec3> was = doc.mesh.positions;
+    doc.selectPart(curve);
+    CHECK(!curveBrushCanReapply(doc, curve));
+    const CommandResult stays = reg.execute(doc, "curve_reapply", {{"curve", double(curve)}, {"join", true}});
+    CHECK(!stays.ok && stays.message.find("stays") != std::string::npos);
+    CHECK(doc.activePart == curve);
+    CHECK(farthest(doc.partMesh(0).positions, was) == 0.0f);
+
+    // The Part it was made on is gone.
+    doc.selectPart(0);
+    CHECK(reg.execute(doc, "curve_stroke", {{"curve", double(curve)}, {"brush", std::string("Inflate")}}).ok);
+    const int curveId = int(doc.parts[size_t(curve)].id);
+    CHECK(reg.execute(doc, "part_delete", {{"index", 0.0}}).ok);
+    const int now = doc.partIndex(uint32_t(curveId));
+    CHECK(now >= 0);
+    CHECK(!curveBrushCanReapply(doc, now));
+    CHECK(!reg.execute(doc, "curve_reapply", {{"curve", double(now)}}).ok);
 }

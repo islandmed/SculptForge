@@ -18,6 +18,7 @@
 
 #include "core/Json.h"
 #include "core/Mesh.h"
+#include "core/RepeatLink.h"
 
 #include <string>
 #include <vector>
@@ -144,13 +145,32 @@ bool tubeClosestSurface(Document& doc, const glm::vec3& p, float maxDistance, gl
 // below it (0: on it, as a curve lies; 0.5: half sunk, as a drawn tube lies). One undo step. `moved`: how many moved.
 CommandResult tubeSnapPoints(Document& doc, const std::vector<int>& indices, float sink, int* moved = nullptr);
 
+// The closest point to `world` on the visible surface of the Parts but those in `skip` (indices), in the scene, with the
+// surface normal there; false when there is none within `maxDistance` (<= 0: any distance). tubeClosestSurface is this for
+// the active Part's point, skipping the active Part. `boxes`: every Part's bounds (by index), when many points are looked up
+// on a big Part (its bounds take a pass over every vertex).
+bool surfaceClosestWorld(const Document& doc, const glm::vec3& world, float maxDistance, const std::vector<int>& skip, glm::vec3& atWorld, glm::vec3& normalWorld,
+                         const std::vector<AABB>* boxes = nullptr);
+
 // Repeats the Part `source` along the active Tube or Curve Part's curve as a new Part (one undo step): its longest side
-// lies along the curve, each copy turned `turn` degrees more than the one before about the curve (90: chain links).
+// lies along the curve, each copy turned `spec.turn` degrees more than the one before about the curve (90: chain links).
 // `spacing`: how far apart the copies' centres are, in lengths of the piece (1: end to end, 0.8: overlapping like
-// chain links); adjusted a little so the copies fill the whole curve. `scale`: the size of the copies.
+// chain links); adjusted a little so the copies fill the whole curve. `scale`: the size of the copies, `endScale` the size
+// at the end of the curve (a taper), `followRadius` sizes them with the curve's point radii too; `twist` turns them in over
+// the whole curve; `surface` (0..1) leans the piece's thinnest side towards the surface normal under each copy, so stitches
+// lie flat and rivets stand up (the Part's own place and curve tangent keep the rest). `live`: the new Part keeps a link
+// (Part::repeat) and tubeRepeatRefresh lays it again whenever the curve, the piece or the surface changes.
 constexpr float kRepeatSpacingMin = 0.1f, kRepeatSpacingMax = 4.0f;
 constexpr size_t kRepeatMaxCopies = 5000, kRepeatMaxTriangles = 4000000;
+CommandResult tubeRepeat(Document& doc, int source, const RepeatSpec& spec, bool live, int* made = nullptr);
 CommandResult tubeRepeat(Document& doc, int source, float spacing, float turn, float scale, int* made = nullptr);
+// Lays again every Part whose link's inputs changed since it was laid (cheap when none did: a hash of the curve, the piece and
+// the settings). A Part sculpted or edited since loses its link (`message` says so). Not an undo step: the copies are
+// derived from the curve (undo the curve and they follow). Returns how many were laid.
+int tubeRepeatRefresh(Document& doc, std::string* message = nullptr);
+// New settings for the Repeat Part `part` (an index), laid again at once; Stop ends the link and keeps the copies.
+CommandResult tubeRepeatSet(Document& doc, int part, const RepeatSpec& spec);
+CommandResult tubeRepeatStop(Document& doc, int part);
 
 // "x,y,z,radius" per point, a flat array, plus the options; FromJson gives an empty shape for a bad one.
 Json tubeToJson(const TubeShape& shape);
@@ -161,7 +181,7 @@ bool parseTubePoints(const std::string& text, float radius, std::vector<TubePoin
 
 // tube_new (curve=true: a Curve Part), tube_list, tube_set_point, tube_insert_point, tube_add_point, tube_delete_point,
 // tube_set (straight=true: a polyline), tube_snap_points, tube_simplify, tube_resample, tube_fit, tube_from_curve, tube_bake,
-// tube_repeat, curve_from_edges.
+// tube_repeat, tube_repeat_set, tube_repeat_stop, curve_from_edges.
 void registerTubeCommands(CommandRegistry& registry);
 
 } // namespace sf

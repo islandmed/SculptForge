@@ -101,6 +101,47 @@ TEST(insert_primitive_mirrors_with_symmetry) {
     CHECK(!reg.execute(doc, "insert_primitive", mirrored).ok);
 }
 
+TEST(insert_primitive_mask_option_masks_only_the_new_piece) {
+    // A member request: Insert on the model can mask the piece, so you sculpt around it without touching it. Off (the default) the
+    // mesh gets no mask at all; on, only the piece's vertices (and its mirrored copy) are masked and the sphere's stay free.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    const size_t sphereVerts = doc.mesh.vertexCount();
+    Args at = {{"type", std::string("cylinder")}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0},
+               {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.3}};
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(!doc.mesh.hasMask()); // the default: unchanged
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(!doc.mesh.hasMask());
+
+    at["mask"] = true;
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(doc.mesh.vertexCount() > sphereVerts);
+    CHECK(doc.mesh.mask.size() == doc.mesh.vertexCount());
+    size_t masked = 0, freeVerts = 0;
+    for (size_t v = 0; v < doc.mesh.vertexCount(); ++v) {
+        if (v < sphereVerts) freeVerts += doc.mesh.mask[v] == 0.0f;
+        else masked += doc.mesh.mask[v] == 1.0f;
+    }
+    CHECK(freeVerts == sphereVerts);
+    CHECK(masked == doc.mesh.vertexCount() - sphereVerts);
+    CHECK(reg.execute(doc, "undo", {}).ok); // one step takes the piece and its mask away
+    CHECK(doc.mesh.vertexCount() == sphereVerts);
+    CHECK(!doc.mesh.hasMask());
+
+    // Mirrored: the copy is masked too, and a mask the sphere already had is kept.
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 0.0f);
+    doc.mesh.mask[0] = 0.5f;
+    at["symmetry"] = std::string("x");
+    CHECK(reg.execute(doc, "insert_primitive", at).ok);
+    CHECK(doc.mesh.mask[0] == 0.5f);
+    size_t newMasked = 0;
+    for (size_t v = sphereVerts; v < doc.mesh.vertexCount(); ++v) newMasked += doc.mesh.mask[v] == 1.0f;
+    CHECK(newMasked == doc.mesh.vertexCount() - sphereVerts);
+    CHECK(doc.mesh.vertexCount() - sphereVerts > 2); // (both pieces)
+}
+
 // insert_mesh (#34): your own mesh, placed like a primitive.
 namespace {
 size_t groupTriangles(const Mesh& m, uint32_t g) {

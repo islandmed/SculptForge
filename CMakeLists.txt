@@ -406,7 +406,9 @@ add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/
   src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp)
 target_include_directories(sculptforge_ai PRIVATE third_party/tinyexr) # (the render bridge reads EXR stills)
 # Lets a build run from its tree find the bundled ComfyUI workflows (integrations/comfyui/workflows).
-target_compile_definitions(sculptforge_ai PRIVATE SF_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the library would also differ between two build folders)
+  target_compile_definitions(sculptforge_ai PRIVATE SF_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 find_package(Threads REQUIRED)
 target_link_libraries(sculptforge_ai PUBLIC sculptforge_core Threads::Threads)
 # OFF: no HTTP transport at all (the Python wheels: no libcurl to bundle, and a library that never reaches the network);
@@ -556,6 +558,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/UiServe.cpp
     src/app/Ui.cpp
     src/app/ItemNotes.cpp
+    src/app/ValueReset.cpp
     src/app/UserGlyphs.cpp
     src/app/Shell.cpp
     src/app/PanelWindows.cpp
@@ -1045,7 +1048,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     target_link_libraries(sculptforge_tests PRIVATE sculptforge_actions)
     target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_ACTIONS SF_TEST_IMGUI)
     target_link_libraries(sculptforge_tests PRIVATE imgui) # tests/test_hooks_off.cpp: a headless ImGui context, the item hook off
-    target_sources(sculptforge_tests PRIVATE src/app/ItemNotes.cpp) # (the item notes the patched ImGui calls, no hook needed)
+    target_sources(sculptforge_tests PRIVATE src/app/ItemNotes.cpp src/app/ValueReset.cpp) # (the item notes the patched ImGui calls, no hook needed; Reset to default's defaults)
   endif()
   if(MSVC)
     target_compile_options(sculptforge_tests PRIVATE /utf-8)
@@ -1143,6 +1146,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_TUBE_SUBTRACT_BENCH=1: Tube Subtract on 100k, 1M and 5M triangle spheres (tests/test_tube.cpp).
   add_test(NAME tube_subtract_bench COMMAND sculptforge_tests --nightly nightly_tube_subtract_bench)
   set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_TUBE_REPEAT_BENCH=1: a Repeat Part of ~200 copies following a curve point dragged on a 1M-triangle sphere (tests/test_tube.cpp).
+  add_test(NAME tube_repeat_bench COMMAND sculptforge_tests --nightly nightly_tube_repeat_drag_bench)
+  set_tests_properties(tube_repeat_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_DECIMATE_AB=1: decimate() with and without its valence cap (tests/test_decimate_valence.cpp).
   add_test(NAME decimate_valence_ab COMMAND sculptforge_tests --nightly nightly_decimate_valence_cap)
   set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
@@ -1554,7 +1560,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/usd_watch(_streamlined)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -1565,6 +1577,17 @@ if(SCULPTFORGE_BUILD_TESTS)
       get_filename_component(name ${script} NAME_WE)
       sculptforge_ui_test(${name} ${name})
     endforeach()
+    # Member small asks 12-05: right-click Reset to default, Insert > Mask the inserted piece, mask shapes' Visible surface only, the Tool Export button, the tray Undo note.
+    sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
+    sculptforge_ui_test(slider_reset_2880 slider_reset --size 2880x1800)
+    sculptforge_ui_test(insert_mask_1440 insert_mask --size 1440x900)
+    sculptforge_ui_test(insert_mask_2880 insert_mask --size 2880x1800)
+    sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
+    sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
+    sculptforge_ui_test(tool_export_button_1440 tool_export_button --size 1440x900)
+    sculptforge_ui_test(tool_export_button_2880 tool_export_button --size 2880x1800)
+    sculptforge_ui_test(tray_leave_undo_1440 tray_leave_undo --size 1440x900)
+    sculptforge_ui_test(tray_leave_undo_2880 tray_leave_undo --size 2880x1800)
     sculptforge_ui_test(fly_nav_1440 fly_nav --size 1440x900) # Fly navigation: the flight's status line
     sculptforge_ui_test(fly_nav_2880 fly_nav --size 2880x1800)
     sculptforge_ui_test(hover_rings_hook_off_1440 hover_rings_hook_off --size 1440x900) # the rings with the item hook off
@@ -1831,6 +1854,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
     sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
     sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)
+    # The held base stroke with the cuts still shown (tests/ui/part_boolean_slow_base_stroke.sfui), at the review sizes.
+    sculptforge_ui_test(part_boolean_slow_base_stroke_1440 part_boolean_slow_base_stroke --size 1440x900)
+    sculptforge_ui_test(part_boolean_slow_base_stroke_2880 part_boolean_slow_base_stroke --size 2880x1800)
     # Preferences > Navigation: hold keys, drag gestures, pen buttons, warnings (tests/ui/nav_bindings.sfui), at the review sizes.
     sculptforge_ui_test(nav_bindings_1440 nav_bindings --size 1440x900)
     sculptforge_ui_test(nav_bindings_2880 nav_bindings --size 2880x1800)
@@ -1992,9 +2018,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Bridge two curves: sheet, thickness, a curve edited, Bake (tests/ui/curve_bridge.sfui).
     sculptforge_ui_test(curve_bridge_1440 curve_bridge --size 1440x900)
     sculptforge_ui_test(curve_bridge_2880 curve_bridge --size 2880x1800)
+    # Repeat along curve follows its curve, tapers and twists (tests/ui/tube_repeat_follow.sfui).
+    sculptforge_ui_test(tube_repeat_follow_1440 tube_repeat_follow --size 1440x900)
+    sculptforge_ui_test(tube_repeat_follow_2880 tube_repeat_follow --size 2880x1800)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
+    # ... Hide curve after apply up close, and the crease following a dragged dot when let go (tests/ui/curve_follow.sfui).
+    sculptforge_ui_test(curve_follow_1440 curve_follow --size 1440x900)
+    sculptforge_ui_test(curve_follow_2880 curve_follow --size 2880x1800)
     # Tube Braid: round woven strands, loose to tight, and the Twist / Spin / Spread / Strands order (tests/ui/tube_braid.sfui).
     sculptforge_ui_test(tube_braid_1440 tube_braid --size 1440x900)
     sculptforge_ui_test(tube_braid_2880 tube_braid --size 2880x1800)
@@ -2160,6 +2192,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     # UI scale (#87) at 1600x900, where Automatic in a test is exactly 100 %; label "dpi": release.sh step check runs them before the tag.
     sculptforge_ui_test(ui_scale_900 ui_scale --size 1600x900)
     set_tests_properties(ui_ui_scale_900 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
+    # Android screens (touch_display): a 12.1in tablet in landscape and upright, and a phone; Automatic fits, the size row works.
+    sculptforge_ui_test(android_ui_scale_2560 android_ui_scale --size 2560x1600)
+    sculptforge_ui_test(android_ui_scale_portrait_1600 android_ui_scale_portrait --size 1600x2560)
+    sculptforge_ui_test(android_ui_scale_phone_1080 android_ui_scale_phone --size 1080x2400)
+    sculptforge_ui_test(android_ui_scale_shots_1440 android_ui_scale_shots --size 1440x900)
+    sculptforge_ui_test(android_ui_scale_shots_2880 android_ui_scale_shots --size 2880x1800)
+    set_tests_properties(ui_android_ui_scale_2560 ui_android_ui_scale_portrait_1600 ui_android_ui_scale_phone_1080 ui_android_ui_scale_shots_1440 ui_android_ui_scale_shots_2880 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
     # The UI scale slider (70-300 %, Automatic tick) at 1440 and 2880 px (Automatic = 100 / 200 % there).
     sculptforge_ui_test(ui_scale_prefs_1440 ui_scale_prefs --size 1440x900)
     sculptforge_ui_test(ui_scale_prefs_2880 ui_scale_prefs --size 2880x1800)

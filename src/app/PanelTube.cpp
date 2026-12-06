@@ -33,6 +33,7 @@
 #include <future>
 #include <limits>
 #include <optional>
+#include <utility>
 
 namespace sf {
 
@@ -428,6 +429,9 @@ void App::drawTubeContents() {
     {   // Repeat along curve: copies of another Part, end to end along this curve, as a new Part
         tray::GroupLabel(*this, "Repeat a Part along the curve");
         if (tubeRepeatPart_ != 0 && doc_.partIndex(tubeRepeatPart_) < 0) tubeRepeatPart_ = 0;
+        if (tubeRepeatPart_ == 0) // a Repeat Part already follows this curve: its piece is the one shown
+            for (const Part& p : doc_.parts)
+                if (p.repeat.curve == doc_.activePartInfo().id) tubeRepeatPart_ = p.repeat.source;
         const int picked = tubeRepeatPart_ ? doc_.partIndex(tubeRepeatPart_) : -1;
         ImGui::SetNextItemWidth(full);
         if (ImGui::BeginCombo("##tuberepeatpart", picked >= 0 ? doc_.parts[size_t(picked)].name.c_str() : tr("Pick a Part..."))) {
@@ -442,20 +446,57 @@ void App::drawTubeContents() {
                      "The Part whose copies are laid along the curve: a chain link, a bead, a scale. Its longest side "
                      "follows the curve.",
                      kTubePath);
+        // A Repeat Part already made from this curve and piece keeps following it: the sliders retune it as they move.
+        int following = -1;
+        for (int i = 0; i < doc_.partCount() && picked >= 0; ++i)
+            if (doc_.parts[size_t(i)].repeat.curve == doc_.activePartInfo().id && doc_.parts[size_t(i)].repeat.source == tubeRepeatPart_) following = i;
+        if (following >= 0) tubeRepeatSpec_ = doc_.parts[size_t(following)].repeat.spec;
+        RepeatSpec spec = tubeRepeatSpec_;
         ImGui::SetNextItemWidth(full);
-        ui::SliderInside("##tuberepeatspacing", &tubeRepeatSpacing_, kRepeatSpacingMin, 2.0f, tr("Spacing %.2f"));
+        ui::SliderInside("##tuberepeatspacing", &spec.spacing, kRepeatSpacingMin, 2.0f, tr("Spacing %.2f"));
         ui::HelpText("Repeat spacing", nullptr,
                      "How far apart the copies are, in lengths of the Part: 1 is end to end, less overlaps them like chain links.",
                      kTubePath);
         ImGui::SetNextItemWidth(full);
-        ui::SliderInside("##tuberepeatturn", &tubeRepeatTurn_, -180.0f, 180.0f, tr("Turn %.0f\xc2\xb0"));
+        ui::SliderInside("##tuberepeatturn", &spec.turn, -180.0f, 180.0f, tr("Turn %.0f\xc2\xb0"));
         ui::HelpText("Repeat turn", nullptr,
                      "How many degrees each copy is turned about the curve more than the one before: 90 for chain links.",
                      kTubePath);
-        ImGui::BeginDisabled(picked < 0);
-        if (ImGui::Button(tr("Repeat along curve"), ImVec2(full, 0)))
-            runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(tubeRepeatSpacing_)}, {"turn", double(tubeRepeatTurn_)}});
-        ImGui::EndDisabled();
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeattwist", &spec.twist, -720.0f, 720.0f, tr("Twist along %.0f\xc2\xb0"));
+        ui::HelpText("Repeat twist", nullptr,
+                     "Turns the copies in over the whole curve: the last one has turned this many degrees more than the first.",
+                     kTubePath);
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeatscale", &spec.scale, 0.1f, 4.0f, tr("Size %.2f"));
+        ui::HelpText("Repeat size", nullptr, "The size of the copies, 1 is the Part as it is.", kTubePath);
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeatend", &spec.endScale, 0.05f, 4.0f, tr("Size at the end %.2f"));
+        ui::HelpText("Repeat size at the end", nullptr,
+                     "The size at the end of the curve as a multiple of the size at its start: below 1 tapers the copies, above 1 grows them.",
+                     kTubePath);
+        ui::Checkbox(tr("Follow thickness##tube_repeat_radius"), &spec.followRadius);
+        ui::HelpText("Repeat follow thickness", nullptr,
+                     "Sizes the copies with the curve's point radii too (relative to their average), so a thicker stretch of the curve gets bigger copies.",
+                     kTubePath);
+        ImGui::SetNextItemWidth(full);
+        ui::SliderInside("##tuberepeatsurface", &spec.surface, 0.0f, 1.0f, tr("Stand on surface %.2f"));
+        ui::HelpText("Repeat stand on surface", nullptr,
+                     "Leans the thinnest side of each copy to the surface under it: 1 lies stitches flat and stands rivets up. Put the curve on the surface first (Snap points to surface).",
+                     kTubePath);
+        tubeRepeatSpec_ = spec;
+        if (following >= 0) {
+            if (!(spec == doc_.parts[size_t(following)].repeat.spec)) runCommand("tube_repeat_set", {{"part", std::to_string(following)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}});
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", tr("This Part follows the curve while you edit it."));
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button(tr("Stop following"), ImVec2(full, 0))) runCommand("tube_repeat_stop", {{"part", std::to_string(following)}});
+        } else {
+            ImGui::BeginDisabled(picked < 0);
+            if (ImGui::Button(tr("Repeat along curve"), ImVec2(full, 0)))
+                runCommand("tube_repeat", {{"part", std::to_string(picked)}, {"spacing", double(spec.spacing)}, {"turn", double(spec.turn)}, {"twist", double(spec.twist)}, {"scale", double(spec.scale)}, {"end_scale", double(spec.endScale)}, {"follow_radius", spec.followRadius}, {"surface", double(spec.surface)}});
+            ImGui::EndDisabled();
+        }
     }
     drawBridgeControls(full);
     if (t.curve) return; // a curve is baked after Tube from curve
@@ -587,6 +628,16 @@ void App::drawCurveBrushControls(float full) {
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
     ImGui::SameLine();
     ui::Checkbox(tr("Invert##curvebrush"), &curveBrushInvert_);
+    ui::Checkbox(tr("Stroke follows curve##curvebrush"), &curveFollowEdits_);
+    ui::HelpText("Stroke follows curve", nullptr,
+                 "Move a point of the curve and, when you let go, its last stroke is made again along the new line (one "
+                 "undo step with the move). Off: the stroke stays where it is.",
+                 kTubePath);
+    ui::Checkbox(tr("Hide curve after apply##curvebrush"), &curveHideAfterApply_);
+    ui::HelpText("Hide curve after apply", nullptr,
+                 "Up close, a curve whose stroke is on the surface isn't drawn, so it doesn't cover the stroke; zoomed "
+                 "out it shows where the stroke runs. Selected, its points and line still show.",
+                 kTubePath);
     const bool custom = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size());
     const std::string brushShown = custom ? doc_.brushes[size_t(doc_.activeBrush)].name : std::string(tr(brushLabel(brush_)));
     const bool again = curveBrushLinked(doc_, picked);
@@ -610,6 +661,55 @@ void App::drawCurveBrushControls(float full) {
                  "Sculpts with the current brush along the curve, on the surface under it. Move the curve's points and "
                  "press again: the last stroke from that curve is replaced by one along the new line.",
                  kTubePath);
+}
+
+void App::updateCurveHidden() {
+    if (!curveHideAfterApply_) return;
+    uint64_t key = uint64_t(doc_.partCount()) * 1000003u + uint64_t(doc_.activePart);
+    for (int i = 0; i < doc_.partCount(); ++i) key = key * 31u + doc_.partUndo(i).revision();
+    if (key == curveStrokeKey_ || solverBusy()) return; // (a threaded stroke owns the mesh: keep last frame's)
+    curveStrokeKey_ = key;
+    curveStrokeOn_.clear();
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (!doc_.partMesh(i).tube.empty() && curveBrushCanReapply(doc_, i)) curveStrokeOn_.push_back(doc_.parts[size_t(i)].id);
+}
+
+bool App::curveHiddenInView(int part) const {
+    if (!curveHideAfterApply_ || part < 0 || part >= doc_.partCount()) return false;
+    const Part& p = doc_.parts[size_t(part)];
+    if (std::find(curveStrokeOn_.begin(), curveStrokeOn_.end(), p.id) == curveStrokeOn_.end()) return false;
+    // Up close: its thickest point looks thicker than a hairline.
+    const float scale = glm::length(glm::vec3(p.transform[0]));
+    float px = 0.0f;
+    for (const TubePoint& t : doc_.partMesh(part).tube.points) {
+        const glm::vec3 at = glm::vec3(p.transform * glm::vec4(t.position, 1.0f));
+        const float wpp = worldPerPixel(at);
+        if (wpp > 0.0f) px = std::max(px, t.radius * scale / wpp);
+    }
+    return px > 1.5f * uiScale_;
+}
+
+void App::curveReapplySoon() {
+    const int curve = doc_.activePart;
+    if (!curveFollowEdits_ || !tubeActive() || !curveBrushCanReapply(doc_, curve)) return;
+    const UndoRecord* step = doc_.undo.lastUndo();
+    if (!step) return;
+    curveReapply_ = {doc_.parts[size_t(curve)].id, step->seq, double(SDL_GetTicksNS()) * 1e-9 + kCurveReapplyDelay};
+    status_ += "; its stroke follows";
+}
+
+void App::pollCurveReapply() {
+    if (!curveReapply_.curve || drag_ != Drag::None || tubeGizmo_.on) return; // (navigating: when it ends)
+    if (double(SDL_GetTicksNS()) * 1e-9 >= curveReapply_.due) flushCurveReapply();
+}
+
+void App::flushCurveReapply() {
+    const CurveReapply r = std::exchange(curveReapply_, {});
+    const int curve = r.curve ? doc_.partIndex(r.curve) : -1;
+    if (curve < 0) return;
+    const UndoRecord* step = doc_.partUndo(curve).lastUndo();
+    if (!step || step->seq != r.step) return; // undone, or changed again since
+    runCommand("curve_reapply", {{"curve", double(curve)}, {"join", true}});
 }
 
 void App::drawTubeShapeControls(float full) {
@@ -980,6 +1080,7 @@ void App::tubeRelease() {
         doc_.replaceMeshUndoable(std::move(full), d.resize ? "Tube point size" : "Tube point");
         status_ = std::string("Tube: ") + (d.resize ? "point size" : "point moved") + "; " +
                   std::to_string(doc_.mesh.tube.points.size()) + " points";
+        curveReapplySoon();
     } else if (d.select && d.point >= 0) {
         tubeToggleSelect(d.point);
     }
@@ -1125,6 +1226,7 @@ void App::tubeClearSelection() {
 }
 
 bool App::tubeGizmoBegin() {
+    flushCurveReapply(); // (the last release's stroke first: each release is its own step)
     tubeGizmo_ = {};
     if (!tubeActive()) return false;
     if (!tubeMatchesMesh(doc_.mesh)) {
@@ -1174,6 +1276,7 @@ bool App::tubeGizmoEnd(const char* label) {
     }
     doc_.replaceMeshUndoable(std::move(full), label);
     status_ = std::string(label) + ": " + std::to_string(g.points.size()) + (g.points.size() == 1 ? " point" : " points");
+    curveReapplySoon();
     return true;
 }
 
