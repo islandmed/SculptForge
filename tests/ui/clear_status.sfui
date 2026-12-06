@@ -1,0 +1,7 @@
+# clear_status (store and guide shots: no cut-off message in the top bar): the message goes, and the next action sets one again.
+run new_sphere subdivisions=3
+expect_value status_empty == 0
+clear_status
+expect_value status_empty == 1
+run new_sphere subdivisions=3
+expect_value status_empty == 0
