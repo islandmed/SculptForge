@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # scripts/release.sh release_apk (ctest release_apk): Android APKs (arm64-v8a + x86_64 from the android.yml run of the tagged
-# commit) go onto a beta's release on the PRIVATE Insiders repository only, and for a stable release onto BOTH its public release
-# and its members' release there (owner 11-27: free for everyone, members first). Each target is counted afterwards (both APKs +
+# commit) are published only when SF_APK_PUBLISH=1 (default off: Android ships through Google Play only, owner 12-05); then they go
+# onto the PRIVATE Insiders repository's release only, for a beta and for a stable release alike (the public release never gets an APK). The target is counted afterwards (both APKs +
 # SHA256SUMS-android.txt, else loud). A missing or failed run (after one rerun), a missing artifact or a failing upload is a
 # loud warning plus a marker (release.sh exits 1 at its end) and never stops the train; already uploaded: left alone.
 # Stand-in gh and git repository in a sandbox.
@@ -110,6 +110,14 @@ beta() { V=9.9.9-beta.3 T=v9.9.9-beta.3 PRE=beta.3 RELEASE_REPO=pri/insiders; }
 has() { grep -qx "$2" "$S/rel/$1" 2>/dev/null; }
 complete() { has "$1" SculptForge-9.9.9-android-arm64-v8a-debug.apk && has "$1" SculptForge-9.9.9-android-x86_64-debug.apk && has "$1" SHA256SUMS-android.txt; }
 
+# 0. the switch is OFF unless SF_APK_PUBLISH=1: no gh call at all, no marker, no post, success (owner 12-05: Android is Google Play only)
+reset; stable; out=$(SF_APK_PUBLISH= release_apk 2>&1) || fail "off: failed: $out"
+[ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] && [ ! -s "$work/apk-missing" ] || fail "off: gh was called or something was uploaded/marked: $(cat "$S/gh.log")"
+grep -q 'skipped' <<<"$out" || fail "off: no line saying so: $out"
+reset; beta; out=$(SF_APK_PUBLISH=0 release_apk 2>&1) || fail "off (beta): $out"
+[ ! -s "$S/gh.log" ] || fail "off (beta): gh was called"
+# (everything below runs with the switch on)
+export SF_APK_PUBLISH=1
 # 1. the beta: both APKs and their sums, to the private repository only
 reset; out=$(release_apk 2>&1) || fail "failed: $out"
 [ -s "$S/uploads" ] || fail "nothing uploaded: $out"
@@ -123,37 +131,36 @@ grep -q 'SculptForge-9.9.9-android-arm64-v8a-debug.apk$' "$work/apk/SHA256SUMS-a
 # 2. a beta that publishes to the public repository: nothing, no gh call at all
 reset; RELEASE_REPO=pub/app; release_apk >/dev/null || fail "failed for the public repository"; beta
 [ ! -s "$S/gh.log" ] || fail "gh called for a beta on the public repository"
-# 2b. a stable release (free for everyone, members first): the APKs and sums land on the public release AND on its own release on
-# the Insiders repository (made when missing), and sfmonitor is asked to post in #members
+# 2b. a stable release (Android is members-only from 0.15.7, owner 12-05): the APKs and sums land on its own release on the Insiders
+# repository (made when missing) and NEVER on the public release, and sfmonitor is asked to post in #members with the insiders link
 reset; stable; out=$(release_apk 2>&1) || fail "failed for a stable release: $out"
 grep -q -- '-R pri/insiders --title SculptForge 9.9.9 for Android (members)' "$S/created" || fail "no members' release made: $(cat "$S/created" 2>/dev/null)"
-complete pub_app && complete pri_insiders || fail "stable: public: $(cat "$S/rel/pub_app" 2>/dev/null) | insiders: $(cat "$S/rel/pri_insiders" 2>/dev/null)"
+complete pri_insiders || fail "stable: insiders: $(cat "$S/rel/pri_insiders" 2>/dev/null)"
+[ ! -e "$S/rel/pub_app" ] && ! grep -q 'pub/app' "$S/uploads" || fail "stable: an APK went to the public release: $(cat "$S/uploads")"
 [ ! -s "$work/apk-missing" ] || fail "stable: marker after a clean upload: $(cat "$work/apk-missing")"
 for _ in $(seq 1 100); do grep -q 'sfmonitor post in #members' "$S/herdr.log" 2>/dev/null && break; sleep 0.1; done # (the post is a background job of the command substitution: wait cannot see it)
-grep -q 'sfmonitor post in #members' "$S/herdr.log" || fail "no #members post asked: $(cat "$S/herdr.log" 2>/dev/null)"
-# 2b'. SF_SKIP_APK=1 (no sideload APK from 0.15.7): nothing is looked up, made or uploaded anywhere, and no #members post
+grep -q 'sfmonitor post in #members: SculptForge 9.9.9 for Android is up for members: https://github.com/pri/insiders/releases/tag/v9.9.9-beta.3; arm64-v8a for phones and tablets' "$S/herdr.log" || fail "no #members post with the insiders link: $(cat "$S/herdr.log" 2>/dev/null)"
+if grep -q 'free for everyone\|pub/app' "$S/herdr.log"; then fail "the #members post names the public release: $(cat "$S/herdr.log")"; fi
+# 2b'. SF_SKIP_APK=1 (the merger's 0.15.7 switch) forces it off even with SF_APK_PUBLISH=1: nothing is looked up, made or uploaded anywhere, no #members post
 reset; stable; out=$(SF_SKIP_APK=1 release_apk 2>&1) || fail "SF_SKIP_APK failed: $out"
 [ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] || fail "SF_SKIP_APK still called gh: $(cat "$S/gh.log" 2>/dev/null)"
 sleep 0.5; [ ! -s "$S/herdr.log" ] || fail "SF_SKIP_APK asked for a post: $(cat "$S/herdr.log")"
-grep -q 'skipped (SF_SKIP_APK' <<<"$out" || fail "SF_SKIP_APK: no skip line: $out"
-# 2c. both releases have the APKs already: left alone (no run lookup, no upload, no post); only one has them: the other gets them
-reset; stable; GH_IREL=1; printf '%s\n' "$APKS" | tee "$S/rel/pub_app" > "$S/rel/pri_insiders"
-out=$(release_apk 2>&1) || fail "failed: $out"
-[ ! -e "$S/created" ] && [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "stable: re-made or re-uploaded though both have them"
+grep -q 'skipped' <<<"$out" || fail "SF_SKIP_APK: no skip line: $out"
+# 2c. the members' release has the APKs already: left alone (no run lookup, no upload, no post)
 reset; stable; GH_IREL=1; printf '%s\n' "$APKS" > "$S/rel/pri_insiders"
 out=$(release_apk 2>&1) || fail "failed: $out"
-grep -q -- '-R pub/app' "$S/uploads" && ! grep -q -- '-R pri/insiders' "$S/uploads" && complete pub_app || fail "only the public release should have been filled: $(cat "$S/uploads" 2>/dev/null)"
-# 2d. creating the members' release fails: loud, marked; the public release still gets its APKs
+[ ! -e "$S/created" ] && [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "stable: re-made or re-uploaded though it has them"
+# 2d. creating the members' release fails: loud, marked, and the public release still gets nothing
 reset; stable; GH_CREATEFAIL=1; out=$(release_apk 2>&1) || fail "a failed create failed the release: $out"
 grep -q WARNING <<<"$out" && [ -s "$work/apk-missing" ] || fail "stable create failure: $out"
-complete pub_app || fail "public release not filled after a members' create failure"
-# 2e. the upload to the public release fails: the members' release is still filled, the count names the public release, loud
-reset; stable; GH_UPFAIL=pub_app; out=$(release_apk 2>&1) || fail "failed when the public upload failed: $out"
-complete pri_insiders && ! complete pub_app || fail "public upload failure: wrong state: $(cat "$S/rel/pub_app" 2>/dev/null)"
-grep -q 'WARNING.*pub/app' <<<"$out" && grep -q 'pub/app' "$work/apk-missing" || fail "no loud warning for the public release: $out"
-# 2f. the count: an upload that worked but left a release short (no SHA256SUMS-android.txt on it) is caught by name
+[ ! -e "$S/rel/pub_app" ] || fail "public release filled after a members' create failure"
+# 2e. the upload to the members' release fails: loud, marked, the count names it; still nothing on the public release
+reset; stable; GH_UPFAIL=pri_insiders; out=$(release_apk 2>&1) || fail "failed when the members' upload failed: $out"
+! complete pri_insiders && [ ! -e "$S/rel/pub_app" ] || fail "members' upload failure: wrong state"
+grep -q 'WARNING.*pri/insiders' <<<"$out" && grep -q 'pri/insiders' "$work/apk-missing" || fail "no loud warning for the members' release: $out"
+# 2f. the count: an upload that worked but left the release short (no SHA256SUMS-android.txt on it) is caught by name
 reset; stable; GH_UPSHORT=1; out=$(release_apk 2>&1) || fail "failed with a short release: $out"
-grep -q 'pub/app is missing SHA256SUMS-android.txt' <<<"$out" && grep -q 'pri/insiders is missing SHA256SUMS-android.txt' <<<"$out" || fail "count did not name the short releases: $out"
+grep -q 'pri/insiders is missing SHA256SUMS-android.txt' <<<"$out" || fail "count did not name the short release: $out"
 [ -s "$work/apk-missing" ] || fail "short release: no marker"
 beta
 

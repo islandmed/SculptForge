@@ -1,16 +1,17 @@
-# Android stores: F-Droid and Google Play
+# Android stores: Google Play (F-Droid dropped)
 
-**F-Droid is not planned (owner, 12-05):** Android is members-only from 0.15.7, so a source build on F-Droid would ship ungated. The F-Droid
-material below (audit, metadata, the `reproducible` job) stays for reference; Google Play is the store.
-
-Status 12-05: the build, the F-Droid metadata and the Play bundle are prepared and checked by CI jobs
-(`android.yml`: `store`, and `reproducible` on request). **Not tried yet on F-Droid's build server or in Play Console**:
-both need accounts (owner steps, below). Everything about the sideloaded APK stays as it was
-(`scripts/android-build.sh`, `android-release-sign`, `release_apk`).
+Status 12-05 (owner 22:50): **Android ships through Google Play only**, for members (store billing: 7-day trial, then Member
+$5/mo or $48/yr). There is **no sideload `.apk`** for now: the public ones were deleted from the releases, and `release_apk`
+publishes nothing unless `SF_APK_PUBLISH=1` (insiders only; the switch for when the `.apk` carries the membership gate, slice 3).
+The build and signing jobs stay. Until the Play listing is public the site says "coming to Google Play" and links nothing.
+**F-Droid is dropped**: F-Droid builds the GPL source itself and would ship without the membership gate, so there is no
+submission and no metadata (`packaging/fdroid` is gone). What stays: the `--store` build and the `reproducible` job (a
+byte-identical build also helps Play and the signing check). The F-Droid text below is kept as the record of what was found.
+Not tried yet in Play Console: it needs the owner's account (steps below).
 
 ## One build, three flavours
 
-| | sideload APK (public, Insiders) | F-Droid | Google Play |
+| | sideload APK (not published now) | `--store` (was F-Droid) | Google Play |
 |---|---|---|---|
 | command | `android-build.sh` | `android-build.sh --store` | `android-build.sh --play` |
 | output | signed APK, arm64 + x86_64 | unsigned APK (F-Droid signs) | unsigned `.aab` (upload key signs) |
@@ -59,10 +60,7 @@ longer compiled into the app, and `android-release-sign` signs AGP's unsigned by
 folders** (12-05, android.yml run 47575069272, job `reproducible`: the arm64 store APK built from two copies of the tree in different
 folders, all 17 entries identical). Not yet proven: F-Droid's own build server (other JDK, Gradle, NDK build and folder) and the
 two-ABI APK. Rerun it with `gh workflow run android.yml --ref <branch> -f reproducible_check=true` after any build change; a red run
-lists the entries that differ and what differs inside them. To go on: F-Droid builds, then add `Binaries:` (our release URL) and
-`AllowedAPKSigningKeys:` (the pin in `scripts/android-cert.sha256`) to the metadata. That also needs the release train to publish
-the store APK next to the sideload one (a new signed artifact; cto reviews). Until then F-Droid users are on F-Droid's key, which
-the listing says.
+lists the entries that differ and what differs inside them. (F-Droid was the reason for this; dropped 12-05, so nothing publishes the store APK next to the sideload one.)
 
 ### Blockers and risks (honest list)
 
@@ -297,5 +295,4 @@ only as the table above says.
    with and without `-f reproducible_check=true`): nothing here was built on this machine (no SDK or NDK).
 2. A tester installs the `--play` bundle's APK set (`bundletool build-apks`) on a Pixel and a Samsung tablet at targetSdk 36
    (edge-to-edge insets are enforced there; the window must not draw under the system bars).
-3. Owner: Play Console account (company), F-Droid GitLab account, per the steps above.
-4. A `release.sh` step and `android/version-code.txt` so F-Droid's `AutoUpdateMode: Version` can follow each tag.
+3. Owner: Play Console account (company), per the steps above.

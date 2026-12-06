@@ -22,8 +22,8 @@ first time you open it, and how to build it from source.
 - **Network**: not needed for sculpting. The free AI features (Brush Lab and image or text to 3D) and the
   community brush gallery need an internet connection unless you run models on your own machine.
 
-> **Note:** SculptForge is a 64-bit desktop application. There is no web or iPad version; an early Android build
-> is described in [Android (early)](#android-early).
+> **Note:** SculptForge is a 64-bit desktop application. There is no web or iPad version; Android is coming to Google
+> Play for members, see [Android (early)](#android-early).
 
 ## Download
 
@@ -47,8 +47,15 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 
 ### Android (early)
 
-Android is coming to Google Play for members (7-day free trial). There is no download here: the releases have no
-`.apk`, and the earlier test builds are no longer offered. If you have one installed, it keeps working as it is.
+SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **coming to Google Play
+for members**: a 7-day free trial, then Member at $5 a month or $48 a year. It is an early build, and until its Google Play
+listing is public there is nothing to download. There is no `.apk` file to install, and the earlier test builds are no longer offered. Windows, macOS and Linux stay free for
+everyone.
+
+When the listing is public, install it from Google Play and sign in with your membership (members who joined on the website
+sign in). Google Play updates it, so the app makes no update check of its own. A build you installed earlier from an `.apk`
+keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on Discord or
+on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
 ### Install with one command
 
@@ -291,9 +298,10 @@ Nothing about you or your computer is sent. **Help > Check for updates** asks ri
 **Edit > Preferences > Updates** turns the daily check off (and picks the update channel: **Stable**, or **Preview**
 for early builds).
 
-**On Android** it is the same file and the same switch (**Edit > Preferences > Updates**, also on the welcome window
-the first time), and the only network request the Android app makes: no ids, nothing about you or your device. The banner
-has **Download**, which opens this page; you install the new APK yourself.
+**On Android** (a build installed earlier from an `.apk`) it is the same file and the same switch (**Edit > Preferences >
+Updates**, also on the welcome window the first time), and the only network request that app makes: no ids, nothing about
+you or your device. There is no `.apk` to download any more: the banner's **Download** opens [Android](#android-early), which is
+moving to Google Play. The Google Play app makes no update check; Google Play updates it.
 
 **One-click update.** The Linux AppImage, the Windows installer and portable zip, and the macOS app also get an
 **Update** button on the banner (on a Mac from the moment the project switches it on for everyone; until then the banner

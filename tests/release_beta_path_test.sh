@@ -55,6 +55,7 @@ tagsha=$(git -C "$S/repo" rev-parse v9.9.9-beta.1)
 git() { if [ "$1 $2" = "rev-parse v9.9.9-beta.1^{commit}" ]; then echo "$tagsha"; else command git "$@"; fi; }
 
 # 1. the beta, the whole step: no stop, both APKs and their sums to the private repository only
+export SF_APK_PUBLISH=1 # (the .apk switch is off by default, owner 12-05; tests/release_apk_test.sh covers the off state)
 V=9.9.9-beta.1 T=v9.9.9-beta.1 BASE=9.9.9 PRE=beta.1 RELEASE_REPO=pri/insiders
 out=$(cd "$ROOT" && step_release 2>&1) || fail "the beta stopped in step_release: $out"
 [ -s "$S/uploads" ] || fail "no APKs uploaded: $out"
