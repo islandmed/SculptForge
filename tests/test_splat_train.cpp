@@ -8,6 +8,7 @@
 
 #include "ai/Process.h"
 #include "ai/SplatTrainer.h"
+#include "ai/VideoFrames.h"
 #include "core/SplatCapture.h"
 #include "io/PlyIO.h"
 
@@ -18,6 +19,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
+#include <random>
 #include <thread>
 
 using namespace sf;
@@ -99,6 +103,27 @@ bool waitFor(ai::SplatTrainJob& job, const std::function<bool(const ai::TrainSta
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return cond(job.status());
+}
+
+// The tiny H.264 clip (128x96, 2 s, 15 fps, no audio): the Windows frame reader's fixture.
+std::string tinyVideo() { return SF_TEST_DATA_DIR "/video/h264_tiny.mp4"; }
+
+std::string readBytes(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+fs::path writeBytes(const char* folder, const char* name, const std::string& bytes) {
+    const fs::path p = freshDir(folder) / name;
+    std::ofstream(p, std::ios::binary) << bytes;
+    return p;
+}
+
+// Reads `video` into a fresh folder; a result is clean when it says success with frames or failure with a reason.
+bool readFrames(const fs::path& video, const char* folder, const ai::VideoFrameLimits& limits, ai::VideoFramesResult& result,
+                const std::function<bool()>& stop = {}) {
+    const fs::path out = freshDir(folder);
+    return ai::readVideoFrames(video.string(), out.string(), limits, stop, {}, result);
 }
 
 } // namespace
@@ -295,7 +320,13 @@ TEST(splat_train_ffmpeg_install_command_names_the_package_manager) {
     ai::TrainRequest r = fakeRequest(video, freshDir("sf_train_hint_out"));
     r.ffmpeg.clear();
     std::string err;
-    CHECK(!job.start(r, err));
+    if (ai::videoFramesAvailable()) { // Windows: its own decoder is tried first; the file is not a video, so the job fails with the hint
+        CHECK(job.start(r, err));
+        job.wait();
+        err = job.status().error;
+    } else {
+        CHECK(!job.start(r, err));
+    }
     CHECK(err.find(ai::ffmpegInstallCommand()) != std::string::npos && err.find("folder of photos") != std::string::npos);
 }
 
@@ -332,7 +363,13 @@ TEST(splat_train_job_reports_missing_tools) {
     std::ofstream(video) << "x";
     r = fakeRequest(video, freshDir("sf_train_missing_out2"));
     r.ffmpeg.clear();
-    CHECK(!job.start(r, err));
+    if (ai::videoFramesAvailable()) { // Windows: starts, reads with its own decoder, fails on this non-video with the same flag
+        CHECK(job.start(r, err));
+        job.wait();
+        CHECK(job.status().stage == ai::TrainStage::Failed);
+    } else {
+        CHECK(!job.start(r, err));
+    }
     CHECK(job.status().missingFfmpeg);
     r = fakeRequest(fs::temp_directory_path() / "sf_no_such_capture", freshDir("sf_train_missing_out3"));
     CHECK(!job.start(r, err) && err.find("not found") != std::string::npos);
@@ -522,6 +559,147 @@ TEST(splat_train_job_failures) {
         CHECK(job.status().stage == ai::TrainStage::Failed);
         CHECK(job.status().error.find("Only 2 usable photos") != std::string::npos);
     }
+}
+
+TEST(video_frames_sampler_keeps_five_a_second) {
+    ai::FrameSampler s(5.0);
+    int kept = 0;
+    for (int i = 0; i < 60; ++i) kept += s.take(double(i) / 30.0) ? 1 : 0; // 2 s at 30 fps
+    CHECK(kept >= 9 && kept <= 11);
+    ai::FrameSampler first(5.0);
+    CHECK(first.take(12.5));  // the first frame is kept, whatever its stamp
+    CHECK(!first.take(12.55));
+    CHECK(first.take(12.71));
+    ai::FrameSampler slow(5.0); // a 1 fps video: every frame
+    int all = 0;
+    for (int i = 0; i < 5; ++i) all += slow.take(double(i)) ? 1 : 0;
+    CHECK(all == 5);
+}
+
+TEST(video_file_checks_refuse_bad_inputs_before_any_decoder) {
+    const ai::VideoFrameLimits limits;
+    std::string err;
+    CHECK(!ai::checkVideoFile("", limits, err) && !err.empty());
+    CHECK(!ai::checkVideoFile("https://example.com/walk.mp4", limits, err) && err.find("web address") != std::string::npos);
+    CHECK(!ai::checkVideoFile("file:///tmp/walk.mp4", limits, err) && err.find("web address") != std::string::npos);
+    CHECK(!ai::checkVideoFile("\\\\server\\share\\walk.mp4", limits, err) && err.find("network") != std::string::npos);
+    CHECK(!ai::checkVideoFile("//server/share/walk.mp4", limits, err) && err.find("network") != std::string::npos);
+    CHECK(!ai::checkVideoFile("\\\\?\\UNC\\server\\share\\walk.mp4", limits, err));
+    CHECK(!ai::checkVideoFile((fs::temp_directory_path() / "sf_no_such_video.mp4").string(), limits, err));
+    CHECK(!ai::checkVideoFile(freshDir("sf_video_check_dir").string(), limits, err)); // a folder is not a file
+    const fs::path empty = writeBytes("sf_video_check_empty", "empty.mp4", "");
+    CHECK(!ai::checkVideoFile(empty.string(), limits, err) && err.find("empty") != std::string::npos);
+    const fs::path some = writeBytes("sf_video_check_big", "some.mp4", "0123456789");
+    CHECK(ai::checkVideoFile(some.string(), limits, err));
+    ai::VideoFrameLimits tiny;
+    tiny.maxFileBytes = 4;
+    CHECK(!ai::checkVideoFile(some.string(), tiny, err) && err.find("too large") != std::string::npos);
+    // The same refusals come out of the reader, which never reaches a decoder for them.
+    ai::VideoFramesResult r;
+    CHECK(!readFrames(empty, "sf_video_check_out", limits, r) && !r.error.empty() && r.frames == 0);
+}
+
+TEST(video_frames_windows_decoder_reads_the_fixture) {
+    if (!ai::videoFramesAvailable()) return; // Linux and macOS keep the optional ffmpeg; N editions without the feature pack
+    ai::VideoFramesResult r;
+    int callbacks = 0;
+    const fs::path out = freshDir("sf_video_frames_out");
+    CHECK(ai::readVideoFrames(tinyVideo(), out.string(), ai::VideoFrameLimits(), {}, [&](int) { ++callbacks; }, r));
+    CHECK(r.error.empty() && !r.cancelled);
+    CHECK(r.frames >= 9 && r.frames <= 11); // 2 s at 5 fps
+    CHECK(callbacks == r.frames);
+    const std::vector<std::string> files = listImages(out.string());
+    CHECK(int(files.size()) == r.frames);
+    Image img;
+    std::string e;
+    CHECK(!files.empty() && Image::load(files.front(), img, e));
+    CHECK(img.width == 128 && img.height == 96);
+    CHECK(sharpness(img) > 1.0); // real picture content, not a black or flat frame
+    // Frames are scaled down to the output side, with the aspect kept.
+    ai::VideoFrameLimits small;
+    small.maxOutputSide = 64;
+    CHECK(readFrames(tinyVideo(), "sf_video_frames_small", small, r) && r.frames >= 9);
+    const std::vector<std::string> shrunk = listImages((fs::temp_directory_path() / "sf_video_frames_small").string());
+    CHECK(!shrunk.empty() && Image::load(shrunk.front(), img, e) && img.width == 64 && img.height == 48);
+}
+
+TEST(video_frames_windows_decoder_caps) {
+    if (!ai::videoFramesAvailable()) return;
+    ai::VideoFramesResult r;
+    ai::VideoFrameLimits cap;
+    cap.maxFrames = 3; // the frame cap stops the read and is not an error
+    CHECK(readFrames(tinyVideo(), "sf_video_cap_frames", cap, r) && r.frames == 3 && r.error.empty());
+    CHECK(listImages((fs::temp_directory_path() / "sf_video_cap_frames").string()).size() == 3);
+    ai::VideoFrameLimits side;
+    side.maxSourceSide = 64; // a picture larger than the cap: refused before decoding
+    CHECK(!readFrames(tinyVideo(), "sf_video_cap_side", side, r) && r.frames == 0 && r.error.find("too large") != std::string::npos);
+    ai::VideoFrameLimits bytes;
+    bytes.maxOutputBytes = 1; // the written JPEGs together
+    CHECK(!readFrames(tinyVideo(), "sf_video_cap_bytes", bytes, r) && !r.error.empty());
+    ai::VideoFrameLimits file;
+    file.maxFileBytes = 100;
+    CHECK(!readFrames(tinyVideo(), "sf_video_cap_file", file, r) && r.error.find("too large") != std::string::npos);
+    ai::VideoFrameLimits budget;
+    budget.maxSeconds = -1.0; // the decode time budget is already spent
+    CHECK(!readFrames(tinyVideo(), "sf_video_cap_time", budget, r) && r.error.find("took longer") != std::string::npos);
+    CHECK(readFrames(tinyVideo(), "sf_video_cancel", ai::VideoFrameLimits(), r, [] { return true; }) && r.cancelled);
+}
+
+TEST(video_frames_windows_decoder_fails_cleanly_on_damaged_files) {
+    if (!ai::videoFramesAvailable()) return;
+    const std::string good = readBytes(tinyVideo());
+    CHECK(good.size() > 1000);
+    ai::VideoFrameLimits limits;
+    limits.maxSeconds = 30.0;
+    ai::VideoFramesResult r;
+    // Zero bytes, a stub, plain text and garbage under a video name: a failure with a reason, no frames, no crash.
+    const fs::path zero = writeBytes("sf_video_bad_zero", "zero.mp4", "");
+    CHECK(!readFrames(zero, "sf_video_bad_out", limits, r) && !r.error.empty() && r.frames == 0);
+    const fs::path stub = writeBytes("sf_video_bad_stub", "stub.mp4", good.substr(0, 100));
+    CHECK(!readFrames(stub, "sf_video_bad_out", limits, r) && !r.error.empty() && r.frames == 0);
+    const fs::path text = writeBytes("sf_video_bad_text", "text.mp4", "this is not a video at all\n");
+    CHECK(!readFrames(text, "sf_video_bad_out", limits, r) && !r.error.empty() && r.frames == 0);
+    std::mt19937 rng(7);
+    std::string noise(4096, '\0');
+    for (char& c : noise) c = char(rng());
+    CHECK(!readFrames(writeBytes("sf_video_bad_noise", "noise.mp4", noise), "sf_video_bad_out", limits, r) && r.frames == 0);
+    // Truncated (the picture data cut short) and damaged (bytes flipped) copies of the good file: whatever the decoder
+    // makes of them, the answer is consistent (frames and no error, or an error and no usable result) and it comes back.
+    int clean = 0;
+    for (int i = 0; i < 24; ++i) {
+        std::string bytes = good;
+        if (i % 2 == 0) {
+            bytes.resize(size_t(rng() % good.size()));
+        } else {
+            for (int k = 0; k < 8; ++k) bytes[size_t(rng() % bytes.size())] = char(rng());
+        }
+        const fs::path file = writeBytes("sf_video_fuzz", "fuzz.mp4", bytes);
+        const bool ok = readFrames(file, "sf_video_fuzz_out", limits, r);
+        CHECK(ok == (r.error.empty() && r.frames > 0));
+        CHECK(ok || !r.error.empty());
+        clean += ok ? 1 : 0;
+    }
+    (void)clean;
+    CHECK(readFrames(tinyVideo(), "sf_video_fuzz_out", limits, r) && r.frames > 0); // and the decoder still works afterwards
+}
+
+TEST(splat_train_job_windows_reads_a_video_without_ffmpeg) {
+    if (!ai::videoFramesAvailable() || !*fakeTools()) return;
+    setEnv("FAKE_BRUSH_MS_PER_EXPORT", "1");
+    setEnv("FAKE_BRUSH_FAIL_AT", nullptr);
+    const fs::path out = freshDir("sf_train_mf_out");
+    ai::TrainRequest r = fakeRequest(tinyVideo(), out);
+    r.ffmpeg.clear();
+    ai::SplatTrainJob job;
+    job.pollSeconds = 0.01;
+    std::string err;
+    CHECK(job.start(r, err));
+    job.wait();
+    const ai::TrainStatus st = job.status();
+    CHECK(st.stage == ai::TrainStage::Done);
+    CHECK(st.frames >= 9 && !st.missingFfmpeg);
+    CHECK(listImages((out / "work" / "dataset" / "images").string()).size() == size_t(st.frames));
+    CHECK(!fs::exists(out / "work" / "frames"));
 }
 
 TEST(splat_train_settings_round_trip) {

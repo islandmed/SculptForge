@@ -24,16 +24,20 @@ game engine. Nothing is uploaded: everything runs on your own computer.
 |---|---|---|
 | [Brush](https://github.com/ArthurBrussee/brush) (Apache-2.0) | Trains the splat | SculptForge offers to download it the first time (about 45 MB on Linux and macOS, 160 MB on Windows) |
 | [COLMAP](https://colmap.github.io) (BSD) | Works out where each photo was taken | Windows: offered as a download (128 MB). Linux: your distribution's `colmap` package. macOS: `brew install colmap` |
-| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Not installed with Windows or macOS. Windows: run `winget install Gyan.FFmpeg` in a terminal. macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
+| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Windows: not needed, Windows reads the video itself (optional: `winget install Gyan.FFmpeg`). macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
 
 Captures from the SculptForge phone link that carry the phone's own camera positions, and COLMAP or nerfstudio
 datasets, don't need COLMAP. Photo folders don't need ffmpeg, and neither does a photo burst from the phone link.
-A video, whether picked from disk or sent by the phone link, does.
+A video, whether picked from disk or sent by the phone link, needs ffmpeg on Linux and macOS. **On Windows a video you
+pick works without it**: Windows reads the frames itself (free, nothing to install; if ffmpeg is installed it is used
+first). It reads files on your computer only, at most 4096 pixels a side, and gives up after two minutes. An iPhone
+`.mov` is usually HEVC, which Windows reads once the free **HEVC Video Extensions** from the Microsoft Store are
+installed (Windows N editions also need the Media Feature Pack).
 
-If ffmpeg is missing when you start a video, a window shows the exact command for your computer with **Copy
-command**. Run it in a terminal, then click **Check again**: SculptForge looks again and starts the training, with
-no restart (it also finds the Windows winget install, which a running program's search path doesn't list). Or click
-**Use a folder of photos instead**.
+If frames cannot be read (no ffmpeg on Linux or macOS, or Windows cannot decode the video), a window shows the reason and
+the exact command that installs ffmpeg for your computer, with **Copy command**. Run it in a terminal, then click
+**Check again**: SculptForge looks again and starts the training, with no restart (it also finds the Windows winget
+install, which a running program's search path doesn't list). Or click **Use a folder of photos instead**.
 
 ## Capture tips
 

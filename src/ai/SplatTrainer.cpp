@@ -4,6 +4,7 @@
 
 #include "ai/Http.h"
 #include "ai/Process.h"
+#include "ai/VideoFrames.h"
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
 #include "core/Json.h"
@@ -340,7 +341,8 @@ bool SplatTrainJob::start(const TrainRequest& request, std::string& error) {
     else if (request.brush.empty()) {
         error = "Brush (the splat trainer) is not installed";
         s.missingTrainer = true;
-    } else if ((kind == SourceKind::Video || kind == SourceKind::VideoFolder) && request.ffmpeg.empty()) {
+    } else if ((kind == SourceKind::Video || kind == SourceKind::VideoFolder) && request.ffmpeg.empty() &&
+               !videoFramesAvailable()) { // (Windows reads the frames itself: ffmpeg is the first choice, not a must)
         error = "ffmpeg is needed to read frames from a video. Install it (" + ffmpegInstallCommand() +
                 ") and try again, or train from a folder of photos";
         s.missingFfmpeg = true;
@@ -431,33 +433,49 @@ bool SplatTrainJob::prepareFrames(const TrainRequest& r, SourceKind kind, std::s
             s.message = "Reading frames from the video";
             s.stageProgress = -1.0f;
         });
-        const std::string log = pathString(work / "ffmpeg.log");
-        fs::remove(u8path(log), ec);
-        ChildProcess ff;
-        std::string err;
-        // 5 frames a second, at most 1600 px (phones film 4K; Brush trains at <= 1920 anyway).
-        if (!ff.start(r.ffmpeg,
-                      {"-hide_banner", "-loglevel", "error", "-y", "-i", video, "-vf",
-                       "fps=5,scale=1600:1600:force_original_aspect_ratio=decrease", "-q:v", "2",
-                       pathString(framesDir / "%05d.jpg")},
-                      log, {}, err)) {
-            fail(err);
-            return false;
-        }
-        while (ff.running()) {
-            if (stopRequested()) {
-                ff.kill();
-                break;
+        if (r.ffmpeg.empty()) { // no ffmpeg: Windows' own decoder (VideoFrames.cpp), else start() refused the video
+            VideoFramesResult read;
+            const bool ok = readVideoFrames(
+                video, pathString(framesDir), VideoFrameLimits(), [&] { return stopRequested(); },
+                [&](int n) { update([&](TrainStatus& s) { s.message = "Reading frames from the video (" + std::to_string(n) + ")"; }); },
+                read);
+            if (stopRequested()) return true; // run() reports the cancel
+            if (!ok) {
+                // The same window as a missing ffmpeg (the install command), with the reason (the HEVC extension ...) in it.
+                update([&](TrainStatus& s) { s.missingFfmpeg = true; });
+                fail(read.error + ". Or install ffmpeg (" + ffmpegInstallCommand() + "), or train from a folder of photos");
+                return false;
             }
-            const size_t n = listImages(pathString(framesDir)).size();
-            update([&](TrainStatus& s) { s.message = "Reading frames from the video (" + std::to_string(n) + ")"; });
-            sleepSeconds(pollSeconds);
-        }
-        if (stopRequested()) return true; // run() reports the cancel
-        frames = listImages(pathString(framesDir));
-        if (ff.exitCode() != 0 || frames.empty()) {
-            fail("ffmpeg could not read the video: " + logTail(log, 3));
-            return false;
+            frames = listImages(pathString(framesDir));
+        } else {
+            const std::string log = pathString(work / "ffmpeg.log");
+            fs::remove(u8path(log), ec);
+            ChildProcess ff;
+            std::string err;
+            // 5 frames a second, at most 1600 px (phones film 4K; Brush trains at <= 1920 anyway).
+            if (!ff.start(r.ffmpeg,
+                          {"-hide_banner", "-loglevel", "error", "-y", "-i", video, "-vf",
+                           "fps=5,scale=1600:1600:force_original_aspect_ratio=decrease", "-q:v", "2",
+                           pathString(framesDir / "%05d.jpg")},
+                          log, {}, err)) {
+                fail(err);
+                return false;
+            }
+            while (ff.running()) {
+                if (stopRequested()) {
+                    ff.kill();
+                    break;
+                }
+                const size_t n = listImages(pathString(framesDir)).size();
+                update([&](TrainStatus& s) { s.message = "Reading frames from the video (" + std::to_string(n) + ")"; });
+                sleepSeconds(pollSeconds);
+            }
+            if (stopRequested()) return true; // run() reports the cancel
+            frames = listImages(pathString(framesDir));
+            if (ff.exitCode() != 0 || frames.empty()) {
+                fail("ffmpeg could not read the video: " + logTail(log, 3));
+                return false;
+            }
         }
     } else { // photos
         const fs::path src = u8path(r.source);

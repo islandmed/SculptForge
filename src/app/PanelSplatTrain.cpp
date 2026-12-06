@@ -14,6 +14,7 @@
 #include "app/Ui.h"
 
 #include "ai/SplatTrainer.h"
+#include "ai/VideoFrames.h"
 #include "core/SplatCapture.h"
 
 #include <IconsLucide.h>
@@ -70,6 +71,7 @@ struct SplatTrainUi {
     bool active = false;      // started, not yet finished by pollSplatTrain
     int previews = 0;         // checkpoints shown in the viewport by this job
     std::string source;       // the capture being trained
+    std::string startedOut;   // its output folder as asked for ("" = the default)
     std::string preset = "fast";
     // Tools, looked up when the section is first drawn and after a download or a choice.
     bool toolsKnown = false;
@@ -150,6 +152,7 @@ static CommandResult startSplatTraining(SplatTrainUi& s, const std::string& sour
     s.active = true;
     s.previews = 0;
     s.source = source;
+    s.startedOut = out;
     return {true, "Training a splat from " + utf8(fsPath(source).filename()) + " (" +
                       "the viewport updates as it learns)"};
 }
@@ -312,6 +315,14 @@ void App::pollSplatTrain() {
         status_ = st.message;
     } else {
         status_ = "Splat training failed: " + st.error;
+        if (st.missingFfmpeg) { // Windows' own video reader failed: the ffmpeg window, with the reason in it
+            s.prompt = true;
+            s.promptOpened = false;
+            s.promptFor = Pick::Ffmpeg;
+            s.pendingSource = s.source;
+            s.pendingOut = s.startedOut;
+            s.promptError = st.error;
+        }
     }
 }
 
@@ -363,7 +374,8 @@ void App::drawSplatTrainSection() {
         };
         row(tr("Brush"), s.brush, tr("not installed"));
         row(tr("COLMAP"), s.colmap, tr("not found (photos without positions need it)"));
-        row(tr("ffmpeg"), s.ffmpeg, tr("not found (videos need it)"));
+        if (!s.ffmpeg.empty() || !ai::videoFramesAvailable()) // (Windows reads videos itself: ffmpeg is optional there)
+            row(tr("ffmpeg"), s.ffmpeg, tr("not found (videos need it)"));
         ui::ActionButton(*this, "splats.train_choose_brush", ImVec2((avail - gap) * 0.5f, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "splats.train_choose_colmap", ImVec2(-1, 0));
