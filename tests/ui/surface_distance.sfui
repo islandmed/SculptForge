@@ -28,3 +28,24 @@ shot on
 # (the action, as the command palette and the Streamlined layout reach it)
 action draw.surface_distance
 expect_value surface_distance == 0
+# Elastic Grab through the app's own solver (PanelKelvinlet, not the core's dabs) on the starter head: a circle covering both lips,
+# pulled down from the lower lip. With Surface distance on, the upper lip, close in space but far along the surface, stays: fewer
+# vertices move than with it off.
+run new_starter_mesh name=human-head
+camera 0 0
+key f
+click "KelvinGrab##brush.kelvingrab"
+brush_size 120
+snapshot
+stroke 0.5 0.765 0.5 0.84
+shot grab_off
+expect_value moved > 100
+remember moved moved_off
+key ctrl+z
+action draw.surface_distance
+expect_value surface_distance == 1
+snapshot
+stroke 0.5 0.765 0.5 0.84
+shot grab_on
+expect_value moved > 100
+expect_value moved < $moved_off*0.9
