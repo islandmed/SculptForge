@@ -1346,6 +1346,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "emulate_3_button") return app_.uiPrefs_.emulate3Button ? 1.0 : 0.0; // Blender style (#77)
     if (name == "space_held") return app_.spaceHeld_ ? 1.0 : 0.0;
     if (name == "status_modules_x") return double(app_.statusModulesX_);
+    if (name == "status_cut") return app_.statusCut_ ? 1.0 : 0.0; // the status message is shown cut short ("...")
     if (name == "status_chips") return double(app_.statusChips_);
     if (name == "status_mem_chips") return double(app_.statusMemChips_);
     if (name == "nav_hold") return double(app_.navHoldMove_ + 1);        // a Hold to orbit / pan / zoom key down: 1 / 2 / 3, 0 none

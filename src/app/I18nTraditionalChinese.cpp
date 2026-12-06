@@ -3929,7 +3929,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Don't ask again until it disconnects: %s. Revoke it in the AI connected badge.", "中斷連線前不再詢問：%s。可在「AI 已連線」徽章中撤銷。"},
     {"Start a new scene over unsaved changes", "在有未儲存變更時建立新場景"},
     {"Recover AI-replaced scene", "復原被 AI 取代的場景"},
-    {"Previous scene kept: File > Recover AI-replaced scene", "已保留先前的場景：檔案 > 復原被 AI 取代的場景"},
+    {"Previous scene kept (File menu)", "已保留先前的場景（檔案選單）"},
     {"No AI-replaced scene to recover", "沒有被 AI 取代的場景可供復原"},
     {"AI-replaced scene recovered: save it to keep it", "已復原被 AI 取代的場景：請儲存以保留"},
     {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "開啟你在工作階段中允許此操作期間被 AI 工具取代的場景（設定資料夾中會保留最近 3 個）。"},
