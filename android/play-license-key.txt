@@ -1,0 +1,3 @@
+# The Google Play licence key (public: Play Console > the app > Monetize with Play > Monetization setup > Licensing,
+# the Base64 RSA public key). The Play build checks each purchase's signature with it (android/app/build.gradle, PlayBilling.java).
+# Empty: no purchase verifies, nothing counts as a membership. One line of Base64 below this comment.

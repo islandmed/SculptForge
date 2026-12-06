@@ -13,7 +13,8 @@ both need accounts (owner steps, below). Everything about the sideloaded APK sta
 | output | signed APK, arm64 + x86_64 | unsigned APK (F-Droid signs) | unsigned `.aab` (upload key signs) |
 | update check | on (turn off in Preferences) | none, the store updates | none |
 | payment links | on | off | off (Play's payments policy) |
-| permissions | INTERNET (the update check) | none | none |
+| membership | the website's | none | sold in the app through Play Billing |
+| permissions | INTERNET (the update check) | none | BILLING, ACCESS_NETWORK_STATE (the billing library's) |
 | targetSdk | 35 | 35 | 36 (Play's rule since 2026-08-31) |
 | commit stamp, source paths in the binary | as before | none, mapped out (reproducible) | same as F-Droid |
 
@@ -131,7 +132,7 @@ Category **Utility, productivity, communication or other**, an app for creating 
 | Profanity, controlled substances, gambling | No |
 | User-generated content or user-to-user communication | No. Nothing is shared inside the app; projects stay on the device |
 | Shares the user's location | No |
-| Digital purchases | No (no in-app purchases, no payment links in the store build) |
+| Digital purchases | Yes: the Member subscription through Google Play Billing (no other payment, no payment links) |
 | Ads | No |
 | Expected rating | Everyone (IARC) / PEGI 3 |
 
@@ -161,6 +162,69 @@ yet, and a Play build that adds one must update the form *before* the release an
   when they press Send. Would be declared as "App activity / user content, shared, optional, not required".
 - Community brush gallery: lists and downloads brushes while its window is open; sends nothing about the user.
 - Phone link: a local pairing between the user's own devices.
+
+## Membership in the Play build
+
+The Play build sells the Member subscription inside the app through Google Play Billing (Play's payments policy: digital
+features are paid for through Play only, and the app neither links to nor mentions another way to pay). F-Droid, the sideloaded
+APK and the desktop builds have no billing code at all: the website's membership stays theirs.
+
+How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/app/src/play/java/org/sculptforge/app/PlayBilling.java`):
+
+- **Products:** two subscriptions, `org.sculptforge.app.member.monthly` (base plan `monthly`) and
+  `org.sculptforge.app.member.yearly` (base plan `yearly`), at the Play price that matches the website's Member price. An
+  optional free-trial offer on either base plan shows in the app as "Free for the first N days".
+- **Who is a member:** a purchase Play reports as PURCHASED (not pending) for one of the two products, whose signature checks out
+  against the Play licence key (`android/play-license-key.txt`, public) and whose package is ours. Only then is it acknowledged
+  (Play refunds a purchase nobody acknowledges within 3 days). With no licence key in the build, nothing counts.
+- **When the app asks Play:** at start, on returning to the foreground, every 6 hours, after a purchase, and on Restore
+  purchases. A cancelled subscription stays listed until the paid period ends; a refund, an expiry or an account hold drops it at
+  the next answer.
+- **Offline:** while Play doesn't answer, the last confirmed membership holds for 7 days on this device, and not at all once the
+  clock is more than a day behind the latest time the app has seen.
+- **Network:** none of our own. The library talks to the Play Store app on the device; the Play build still has no INTERNET
+  permission, so the Data safety answers above stay "no data collected" for the app itself.
+- **Cut-over (off):** `-DSCULPTFORGE_STORE_CUTOVER=YYYY-MM-DD` would make sculpting strokes need a membership from that date
+  (opening, viewing, saving and exporting files stay free; a notice shows from 30 days before). CMake refuses it today: the
+  other mesh-changing tools aren't gated yet and website members have no way to sign in. Switching it on is the owner's decision.
+- **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
+  for website members (a separate, reviewed design).
+
+### Owner: setting up the products in Play Console (the company account)
+
+1. **Payments profile:** Play Console > Settings > Payments profile: the company's legal name, bank account and tax forms
+   (W-8BEN-E; the GST/HST number). Sales can't start without it.
+2. **Upload a build first:** Play only lets you create subscriptions once a bundle with the BILLING permission is uploaded.
+   Testing > Internal testing > Create new release > upload the signed `-play.aab` (any version) > Save > Review release >
+   Start rollout to Internal testing.
+3. **Monthly:** Monetize with Play > Products > Subscriptions > Create subscription. Product ID
+   `org.sculptforge.app.member.monthly` (it can never change), Name "SculptForge Member (monthly)" > Create. Then
+   Add base plan: Base plan ID `monthly`, type Auto-renewing, Billing period Monthly, Grace period 3 days, Account hold on,
+   Resubscribe allowed > Set prices > the US price matching the website's monthly Member price > Update prices for the other
+   countries (Play converts) > Save > Activate.
+4. **Yearly:** the same with Product ID `org.sculptforge.app.member.yearly`, Name "SculptForge Member (yearly)", base plan ID
+   `yearly`, Billing period Yearly, the website's yearly Member price > Save > Activate.
+5. **Free trial (optional, your call):** on a base plan > Add offer > Offer ID `trial-7d`, Eligibility "New customer
+   acquisition: never had this subscription", Phase Free trial, 7 days > Save > Activate.
+6. **Licence key:** Monetize with Play > Monetization setup > Licensing: copy the Base64-encoded RSA public key and send it to
+   us (it is public; it goes into `android/play-license-key.txt`). Until it is in a build, no purchase counts.
+7. **Testers:** Settings > License testing: add the testers' Google accounts (License response: RESPOND_NORMALLY). Their test
+   purchases cost nothing; a monthly test subscription renews every 5 minutes.
+
+Leave Family Library off and real-time developer notifications empty (no server in v1).
+
+### Play Console declarations to change in the release that first ships billing
+
+The declarations filed for the free, offline store build say otherwise; change them together with the first Play release that
+has the Membership window (and again before any cut-over):
+
+- **Content rating** (IARC): "Purchase digital goods" becomes **Yes**.
+- **App access** (Sign in details): today "nothing restricted". With the cut-over off nothing is locked, so it stays; before a
+  cut-over: the restricted parts (sculpting) and a review path for Google (a licence tester account).
+- **Data safety:** re-check with the billing library in the build: purchases go through Google Play (Play's own processing),
+  the app has no INTERNET permission and sends nothing itself; if a website member sign-in ever ships, it collects an
+  identifier and the form changes again before that release.
+- **Monetization:** the "Digital purchases" row in the content-rating table above.
 
 ## Releasing
 

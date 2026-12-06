@@ -14,7 +14,8 @@
 # Store builds (docs/design/android-stores.md): --store is the F-Droid build: no update check (the store updates the app),
 # no payment links, no INTERNET permission (nothing in the Android build uses the network without it), no "dev" stamp, source
 # paths mapped out of the binaries (reproducible), always unsigned. --play is --store as an Android App Bundle (an .aab for
-# Google Play, unsigned: the upload key signs it elsewhere) that targets API 36 (Play's rule since 2026-08-31).
+# Google Play, unsigned: the upload key signs it elsewhere) that targets API 36 (Play's rule since 2026-08-31) and sells the
+# membership through Play Billing (its only extra: the billing library, permissions BILLING and ACCESS_NETWORK_STATE).
 # --deps DIR builds from sources already on disk instead of downloading: DIR/SDL3, DIR/imgui and DIR/glm hold SDL 3.4.18 (tag
 # release-3.4.18), Dear ImGui v1.91.9 and GLM 1.0.1 (F-Droid's srclibs), the same versions cmake/Fetch.cmake pins.
 #
@@ -64,7 +65,14 @@ if [ -n "$store" ]; then
     "-DCMAKE_C_FLAGS=$pmap" "-DCMAKE_CXX_FLAGS=$pmap")
   store_gradle=(-PsfStore=1)
 fi
-[ -z "$play" ] || store_gradle+=(-PsfTargetSdk=36)
+# Play: the membership through Play Billing (docs/design/android-stores.md): the native glue (SCULPTFORGE_STORE_BILLING) and the
+# Java side with the library (Gradle sfPlay; the library is AndroidX). F-Droid and the sideloaded APK have neither.
+if [ -n "$play" ]; then
+  store_gradle+=(-PsfTargetSdk=36 -PsfPlay=1 -Pandroid.useAndroidX=true)
+  store_cmake+=(-DSCULPTFORGE_STORE_BILLING=ON)
+elif [ -n "$store" ]; then
+  store_cmake+=(-DSCULPTFORGE_STORE_BILLING=OFF) # (the same native folder as a Play build: back off)
+fi
 deps_cmake=()
 if [ -n "$deps" ]; then
   deps_cmake=(-DFETCHCONTENT_SOURCE_DIR_SDL3="$deps/SDL3" -DFETCHCONTENT_SOURCE_DIR_IMGUI="$deps/imgui" -DFETCHCONTENT_SOURCE_DIR_GLM="$deps/glm")

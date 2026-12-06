@@ -247,6 +247,7 @@ test_video_encoder          ai
 test_update_check           ai
 test_self_update            ai
 test_member_key             ai
+test_store_membership       ui
 test_http_quit              ai
 test_splat_train            ai
 test_studio_*               ai

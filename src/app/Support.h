@@ -70,6 +70,10 @@ inline constexpr const char* kTermsUrl = "https://sculptforge.app/terms.html";
 #error "SF_EXTERNAL_PAYMENT_LINKS must come from CMake (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)"
 #endif
 inline constexpr bool kExternalPaymentLinks = SF_EXTERNAL_PAYMENT_LINKS != 0;
+// The website's membership is never shown or named in such a build (the Help menu's Support SculptForge, Preferences >
+// Support, the quick tour's last slide, What's New's line, the About and update-banner buttons, the top bar's heart): a store
+// build sells the membership through the store only (PanelStoreMembership.cpp). tests/store_build checks the call sites.
+inline constexpr bool kSiteMembershipShown = kExternalPaymentLinks;
 // No membership ask of any kind (App::pleaBlocked): a member (verified, or signed in for member builds), a Studio build, or a
 // build without external payment links.
 inline bool pleaBlockedFor(bool supporter, bool memberSignedIn, bool studio) {

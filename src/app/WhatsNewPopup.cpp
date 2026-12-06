@@ -617,7 +617,7 @@ void App::drawWhatsNew() {
         return std::pair<float, bool>(c1.x - c0.x, ImGui::IsItemClicked());
     };
     bool notes = false, discord = false, membership = false;
-    if (pop.memberNote) { // one quiet line and a link to the membership page (never a checkout); Close ends it
+    if (kSiteMembershipShown && pop.memberNote) { // one quiet line and a link to the membership page (never a checkout); Close ends it
         const float cy = b.y - barH - noteH * 0.5f;
         const char* link = tr(kWhatsNewMemberLink);
         const float lw = paint.measure(boldUi, 14.0f, link).x + 36.0f * k, tw = size.x - pad * 2.0f - lw - 24.0f * k;

@@ -5,6 +5,7 @@
 // Members in Help > About. Each only opens kSupportUrl in the browser (Support.h); the app is the same for everyone,
 // so nothing here checks, sends or stores anything else.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/BrandMark.h"
 #include "app/NativeDialog.h"
 #include "app/Config.h"
@@ -132,7 +133,7 @@ void App::drawSupportersSection() {
         ImGui::EndChild();
     }
     ImGui::TextWrapped("%s", kFreeReleaseNote);
-    if (ImGui::Button(tr("Support SculptForge##about"))) openSupportPage("about");
+    if (kSiteMembershipShown && ImGui::Button(tr("Support SculptForge##about"))) openSupportPage("about");
 }
 
 void App::chooseNewLook(bool tryIt) {
@@ -360,6 +361,8 @@ void App::drawSupportUi() {
     tickMemberCard(ImGui::GetIO().DeltaTime);
     drawMemberCard();
     drawAppealCard();
+    tickStoreMembership(); // (a Play build's membership: PanelStoreMembership.cpp; nothing elsewhere)
+    drawStoreMembership();
     if (showWelcome_) {
         // Not modal: the app works around it, and it doesn't come back once closed.
         // Never wider or taller than the room: on a phone (Android, Discord 11-12) a fixed 500 dp-ish window ran off the
@@ -566,8 +569,10 @@ void App::drawSupportUi() {
             ImGui::SameLine(0.0f, 14.0f * s);
             drawSocialRow("welcome", ImVec2(ImGui::GetCursorScreenPos().x, guideMid)); // centred on the button
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - rightW));
-            if (ImGui::Button(tr("Support SculptForge##welcome"), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // the memberships
-            ImGui::SameLine();
+            if (kSiteMembershipShown || storebilling::enabled()) { // (a store build: its own membership; F-Droid: none)
+                if (ImGui::Button(tr("Support SculptForge##welcome"), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual);
+                ImGui::SameLine();
+            }
             if (ImGui::Button(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;
             welcomeCloseRect_ = ImVec4(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y);
         }

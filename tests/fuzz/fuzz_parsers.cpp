@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_fuzz_parsers: a time-boxed mutation fuzz of every file reader a user can hand a file from elsewhere (project, PNG,
-// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP). Each reader gets a good file written by our own writer as the
+// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP, the store build's billing snapshot). Each reader gets a good file written by our own writer as the
 // seed, then thousands of damaged copies (bit flips, hostile integers, cut and spliced bytes, absurd numbers in text):
 // every one must be read or refused, never crash, hang or allocate wildly. Built with the tests; the
 // nightly Sanitizers job (.github/workflows/nightly.yml) builds it with ASan + UBSan + _GLIBCXX_ASSERTIONS, where a
@@ -20,6 +20,7 @@
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/Splats.h"
+#include "core/StoreMembership.h"
 #include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
@@ -216,6 +217,25 @@ std::vector<Reader> readers() {
                          std::string e, warnings;
                          loadUsd(p, objects, splats, e, &warnings);
                      }});
+    // The store build's billing snapshot (core/StoreMembership.h): text the Play glue hands the app; read, refused or
+    // partly skipped, and whatever comes through stays inside its bounds.
+    r.push_back({"store_snapshot", "txt", true,
+                 [](const std::string& p, Bytes& s) {
+                     s = std::string("sfstore 1\nbilling=ready\npurchases=ok\nmember=1\nproduct=") + store::kProductYearly +
+                         "\nrenewing=1\nprice.monthly=US$4.99\nprice.yearly=US$47.99\ntrial.monthly=P7D\nflow=done\nerror=\n";
+                     writeAll(p, s);
+                     return true;
+                 },
+                 [](const std::string& p) {
+                     store::Snapshot s;
+                     if (!store::parseSnapshot(readAll(p), s).empty()) return;
+                     if (s.priceMonthly.size() > store::kValueMax || s.priceYearly.size() > store::kValueMax ||
+                         s.error.size() > store::kValueMax || (s.member && !store::isMemberProduct(s.product)))
+                         std::abort(); // (out of bounds: the sanitizer job keeps the input)
+                     store::Cache c;
+                     store::observe(c, s, 1800000000);
+                     (void)store::isMember(c, s, 1800000000);
+                 }});
     return r;
 }
 

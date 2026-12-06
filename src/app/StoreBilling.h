@@ -1,0 +1,26 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The store's billing (Google Play Billing in the Play build: android/app/src/play/.../PlayBilling.java), as seen by the
+// app. Only a build with CMake SCULPTFORGE_STORE_BILLING ON has it (enabled()); every other build (desktop, the
+// sideloaded APK, F-Droid) compiles this file without it, so none of them carries billing code or the cut-over.
+// Calls go one way: the app asks the Java side to start, refresh, buy or open the subscription centre, and reads its
+// state() text (core/StoreMembership.h parses it). No callbacks into native code, no thread of ours, no network of ours.
+// A desktop build with the option ON (tests, screenshots) has a stand-in store that sells instantly and never charges.
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+namespace sf::storebilling {
+
+bool enabled();
+// The cut-over (CMake SCULPTFORGE_STORE_CUTOVER, seconds since 1970); -1: none (the default).
+int64_t cutoverAt();
+void start();
+void refresh();        // asks for the purchases again (Restore, the return to the foreground, every few hours)
+bool buy(bool yearly); // opens the store's purchase window for a plan; false when the store isn't ready for it
+void manage();         // the store's own subscription page (cancel, change the card)
+std::string state();   // the snapshot text ("" while nothing is known)
+
+} // namespace sf::storebilling

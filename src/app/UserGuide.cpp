@@ -1455,7 +1455,7 @@ void UserGuide::drawPage(App& app) {
     const int page = place_.chapter;
     const bool whatsNew = currentFile() == "whats-new.md";
     float y = whatsNew ? drawWhatsNew(app, origin, width) : layoutBlocks(app, 0, int(n), origin, width, 0.0f);
-    if (place_.chapter == page && whatsNew) {
+    if (place_.chapter == page && whatsNew && kSiteMembershipShown) {
         // The end of What's New: a quiet line about supporting SculptForge (it only opens the website's page).
         const float y0 = origin.y + y + 8.0f * s;
         ImDrawList* dl = ImGui::GetWindowDrawList();

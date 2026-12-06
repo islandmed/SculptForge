@@ -39,6 +39,37 @@ option(SCULPTFORGE_MAC_SELF_UPDATE "The update banner's Update button replaces t
 # Android: the once-a-day update check (the banner links to the download page; no in-app APK install). ON for the
 # sideloaded APKs; a Play or F-Droid build sets it OFF (the store updates it).
 option(SCULPTFORGE_ANDROID_UPDATE_CHECK "Android: check the website for a newer version once a day (OFF for store builds)" ON)
+# Membership sold through the store's billing (core/StoreMembership.h, app/StoreBilling.h): ON only for the Google Play build
+# (scripts/android-build.sh --play), which also adds the Play Billing Library on the Java side (Gradle -PsfPlay). Never in the
+# desktop builds, the sideloaded APK or F-Droid. Needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF (no website membership in it).
+option(SCULPTFORGE_STORE_BILLING "Membership through the store's billing (the Google Play build only)" OFF)
+# The date from which a store build asks non-members for the membership before sculpting ("" = never: the default). The
+# owner's decision; the checks below keep it from being switched on before everything it needs exists.
+set(SCULPTFORGE_STORE_CUTOVER "" CACHE STRING "YYYY-MM-DD from which the store build needs a membership to sculpt (empty: never)")
+if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)
+  message(FATAL_ERROR "SCULPTFORGE_STORE_BILLING needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF (a store build sells only through the store)")
+endif()
+if(NOT SCULPTFORGE_STORE_CUTOVER STREQUAL "")
+  set(_sf_cutover_missing "")
+  if(NOT SCULPTFORGE_STORE_BILLING)
+    list(APPEND _sf_cutover_missing "SCULPTFORGE_STORE_BILLING is OFF (nothing to sell)")
+  endif()
+  if(NOT SCULPTFORGE_STORE_CUTOVER MATCHES "^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$")
+    list(APPEND _sf_cutover_missing "the date is not YYYY-MM-DD")
+  endif()
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/android/play-license-key.txt" _sf_play_key)
+  string(STRIP "${_sf_play_key}" _sf_play_key)
+  string(REGEX REPLACE "(^|\n)#[^\n]*" "" _sf_play_key "${_sf_play_key}")
+  string(STRIP "${_sf_play_key}" _sf_play_key)
+  if(_sf_play_key STREQUAL "")
+    list(APPEND _sf_cutover_missing "android/play-license-key.txt is empty (no purchase could verify: everyone would be locked)")
+  endif()
+  # Two parts that don't exist yet: their slices replace these lines when they land (cto review, feat/store-billing).
+  list(APPEND _sf_cutover_missing "only sculpting strokes are gated (the other mesh-changing tools are not)")
+  list(APPEND _sf_cutover_missing "the member sign-in for website members is not built (they would be locked out)")
+  list(JOIN _sf_cutover_missing "; " _sf_cutover_missing)
+  message(FATAL_ERROR "SCULPTFORGE_STORE_CUTOVER=${SCULPTFORGE_STORE_CUTOVER} can't be switched on yet: ${_sf_cutover_missing}")
+endif()
 option(SCULPTFORGE_GLES "Draw with OpenGL ES 3.2 instead of desktop OpenGL 3.3 (ON for Android)" ${ANDROID})
 if(ANDROID)
   set(SCULPTFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -174,6 +205,7 @@ add_library(sculptforge_core STATIC
   src/core/Sha256.cpp
   src/core/Ed25519.cpp
   src/core/MemberKey.cpp
+  src/core/StoreMembership.cpp
   src/core/SelfUpdate.cpp
   src/core/MemberBuilds.cpp
   src/core/Keychain.cpp
@@ -482,11 +514,15 @@ target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sc
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
-    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
+    src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
   if(ANDROID)
     target_link_libraries(sculptforge_appshared PUBLIC SDL3::SDL3) # (AndroidHttp.cpp: the activity's JNI)
   endif()
+  # The store's billing and the cut-over: on this one file only (app/StoreBilling.h), so the Play and F-Droid builds of one
+  # native folder differ by one object.
+  set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
+    "SF_STORE_BILLING=$<BOOL:${SCULPTFORGE_STORE_BILLING}>;SF_STORE_CUTOVER=\"${SCULPTFORGE_STORE_CUTOVER}\"")
   if(MSVC)
     target_compile_options(sculptforge_appshared PRIVATE /W4 /utf-8 /permissive-)
   else()
@@ -649,6 +685,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelAiLink.cpp
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
+    src/app/PanelStoreMembership.cpp
     src/app/PanelLaunchAppeal.cpp
   src/app/PanelFeatured.cpp
     src/app/PanelIntegrations.cpp
@@ -1290,6 +1327,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Every interface label has a Spanish, a Traditional and a Simplified Chinese translation (or is a name kept in English,
     # tools/i18n/keep_english.txt): a new label without one fails here, not in a release.
     add_test(NAME i18n_coverage COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/i18n/coverage.py --check)
+    # A store build never shows the website's membership: every call site is behind kSiteMembershipShown or explained.
+    add_test(NAME store_site_membership COMMAND ${Python3_EXECUTABLE}
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_site_membership.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ...and no label reaches ImGui without tr() unless tools/i18n/raw_allow.txt lists it (names that stay English, and
     # the 11-06 backlog, which only shrinks): coverage can't see a label that never goes through tr().
     add_test(NAME i18n_raw_labels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/i18n/coverage.py --raw-check)

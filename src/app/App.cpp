@@ -2181,6 +2181,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         tickProject(0.0f);
         autosavePrefs(true);
         break;
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
+        break;
 #endif
     case SDL_EVENT_JOYSTICK_ADDED:
     case SDL_EVENT_JOYSTICK_REMOVED:
@@ -3254,6 +3257,10 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (storeSculptLocked()) { // a store build after its cut-over, without a membership (PanelStoreMembership.cpp)
+        drag_ = Drag::Orbit;
+        return;
+    }
     if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
         status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
         drag_ = Drag::Orbit;
