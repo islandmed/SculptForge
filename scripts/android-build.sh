@@ -73,7 +73,7 @@ fi
 cmake_type=Release
 [ $type = debug ] && cmake_type=RelWithDebInfo
 jni=$PWD/$out/jniLibs
-rm -rf "$jni"
+rm -rf "$jni" "$out/symbols"
 sdl=
 for abi in "${abis[@]}"; do
   b=$out/native-$abi
@@ -89,6 +89,8 @@ for abi in "${abis[@]}"; do
   mkdir -p "$jni/$abi"
   cp "$b/libmain.so" "$jni/$abi/"
   cp "$(find "$b" -name libSDL3.so -print -quit)" "$jni/$abi/"
+  # Google Play reads crash reports with the symbol tables the strip below removes: the bundle's own copy goes in a zip beside it.
+  if [ -n "$play" ]; then mkdir -p "$out/symbols/$abi"; cp "$jni/$abi"/*.so "$out/symbols/$abi/"; fi
   # Release: no debug sections in the APK (RelWithDebInfo keeps them, for ndk-stack).
   if [ $type = release ]; then "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded "$jni/$abi"/*.so; fi
   sdl=$(sed -nE 's/^SDL3_SOURCE_DIR:STATIC=(.*)/\1/p' "$b/CMakeCache.txt") # (SDL's own project() sets it)
@@ -143,6 +145,8 @@ name=$out/SculptForge-$version-android-$(IFS=+; echo "${abis[*]}")
 if [ -n "$play" ]; then # (the bundle Google Play takes; the upload key signs it in a separate step, never here)
   dest=$name-play.aab
   cp "$(find android/app/build/outputs/bundle/$type -name '*.aab' -print -quit)" "$dest"
+  # (uploaded by hand next to the bundle: Play Console > App bundle explorer > Downloads > Native debug symbols; same build, same IDs)
+  (cd "$out/symbols" && zip -qr -X "../$(basename "$name")-native-debug-symbols.zip" .)
 else
   dest=$name$suffix.apk
   cp "$(find android/app/build/outputs/apk/$type -name '*.apk' -print -quit)" "$dest"

@@ -166,7 +166,10 @@ yet, and a Play build that adds one must update the form *before* the release an
 
 Per release: the version code is `major * 1,000,000 + minor * 1,000 + patch` (0.15.5 is 15005), the same for every
 flavour. `python3 tools/android/fastlane_changelog.py X.Y.Z` writes the store changelog (and `--check` fails when it is
-stale: wire it into `release.sh` next). A sideload build and a store build of one tag come from the same source and differ
+stale: wire it into `release.sh` next). The `--play` build also writes `SculptForge-X.Y.Z-android-...-native-debug-symbols.zip` (the libraries before the strip, one folder
+per ABI; CI artifact `sculptforge-android-store`, next to the bundle). It is uploaded by hand with each bundle (Play Console, App
+bundle explorer, Downloads, Native debug symbols) so Play can read crash reports. Play refuses angle brackets in release notes:
+`fastlane_changelog.py` writes none. A sideload build and a store build of one tag come from the same source and differ
 only as the table above says.
 
 ## Next, in order
