@@ -1,19 +1,17 @@
 {
-  "version": "0.15.8",
+  "version": "0.15.9",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "SculptForge on Google Play for members (7-day free trial)",
-    "Hard-surface panels from a face group or a mask",
-    "Cut a Part with a tube drawn on its surface",
-    "glTF and GLB models open with their colour",
-    "Booleans keep their quads again"
+    "Forge Notes: client markup with no server and no account",
+    "Gizmo handles on every axis in the Front, Side and Top views",
+    "UV seams survive Make Symmetric and Mirror",
+    "Damaged USD files are rejected safely"
   ],
   "support": {
     "founding": {
       "taken": 24,
       "limit": 100
-    },
-    "member_requests_this_release": 1
+    }
   }
 }
