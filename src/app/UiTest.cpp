@@ -324,6 +324,10 @@
 //                            meshes (SF_BACKGROUND_DABS=1 forces it; set before the app starts, they are read once); off by default
 //                            (a UI test otherwise places a stroke's dabs at once). Values: stroke_async, stroke_draining, background_dabs
 //   remember VALUE NAME      keep VALUE's current value as $NAME
+//                            (a kept name reads back as a value: expect_value NAME < N)
+//   remember_min VALUE NAME  keep the lower of VALUE's current value and $NAME (if kept): the best of several runs, for a time that a
+//                            shared runner spikes at random but a real cost shows in every run
+//   remember_max NAME N      keep the higher of N (a number, $NAME or $NAME*K) and $NAME (if kept): a bound with a floor
 //   run_fails COMMAND ...    run a command that must be refused (bad arguments)
 //   python_startup           run the Run at start-up scripts again, as at a launch (app/Python.h)
 //   python_startup append TEXT  the same, adding the line TEXT to each script between its check and its run
@@ -2689,7 +2693,14 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "dialogs_requested") return double(dialogs::requested());
     if (name == "dialog_kind") return double(int(dialogs::lastKind()));
     if (name == "render_coverage") return queryRender(name, known); // (UiTestRender.cpp)
-    return queryModes(name, known); // latched, sculpted ... (UiTestModes.cpp); sets known
+    const double v = queryModes(name, known); // latched, sculpted ... (UiTestModes.cpp); sets known
+    if (!known) { // a name kept by remember / remember_min reads back as a value too (expect_value best_open < $closed*4)
+        if (const auto it = remembered_.find(name); it != remembered_.end()) {
+            known = true;
+            return it->second;
+        }
+    }
+    return v;
 }
 
 double Demo::rememberedNumber(int line, const std::string& text, bool* found) {
@@ -2859,7 +2870,7 @@ enum class StepVerb { None,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -2976,6 +2987,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"mark_view", StepVerb::MarkView},
         {"print", StepVerb::Print},
         {"remember", StepVerb::Remember},
+        {"remember_min", StepVerb::RememberMin},
+        {"remember_max", StepVerb::RememberMax},
         {"pen_stroke", StepVerb::PenStroke},
         {"pen_drag_item", StepVerb::PenDragItem},
         {"pen_tap", StepVerb::PenTap},
@@ -5364,7 +5377,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(3)) return false;
         bool known = false;
         query(w[1], known);
-        if (!known) {
+        if (!known && !rememberedNames_.count(w[1])) {
             error = "unknown value '" + w[1] + "'";
             return false;
         }
@@ -5702,6 +5715,20 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::RememberMax: { // remember_max NAME N: $NAME = the higher of N and what $NAME already holds
+        if (!need(2)) return false;
+        rememberedNames_.insert(w[1]);
+        run([this, line, as = w[1], text = w[2]] {
+            bool found = true;
+            const double v = rememberedNumber(line, text, &found);
+            if (!found) return;
+            const auto had = remembered_.find(as);
+            remembered_[as] = had != remembered_.end() ? std::max(had->second, v) : v;
+            SDL_Log("remember %s = %s", as.c_str(), number(remembered_[as]).c_str());
+        });
+        break;
+    }
+    case StepVerb::RememberMin:
     case StepVerb::Remember: {
         if (!need(2)) return false;
         bool known = false;
@@ -5710,9 +5737,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             error = "unknown value '" + w[1] + "'";
             return false;
         }
-        run([this, name = w[1], as = w[2]] {
+        rememberedNames_.insert(w[2]);
+        run([this, name = w[1], as = w[2], keepMin = verb == "remember_min"] {
             bool k = false;
-            remembered_[as] = query(name, k);
+            const double v = query(name, k);
+            const auto had = remembered_.find(as);
+            remembered_[as] = keepMin && had != remembered_.end() ? std::min(had->second, v) : v;
             SDL_Log("remember %s = %s", as.c_str(), number(remembered_[as]).c_str());
         });
         break;
