@@ -327,6 +327,7 @@
 //                            (a kept name reads back as a value: expect_value NAME < N)
 //   remember_min VALUE NAME  keep the lower of VALUE's current value and $NAME (if kept): the best of several runs, for a time that a
 //                            shared runner spikes at random but a real cost shows in every run
+//   remember_max NAME N      keep the higher of N (a number, $NAME or $NAME*K) and $NAME (if kept): a bound with a floor
 //   run_fails COMMAND ...    run a command that must be refused (bad arguments)
 //   python_startup           run the Run at start-up scripts again, as at a launch (app/Python.h)
 //   python_startup append TEXT  the same, adding the line TEXT to each script between its check and its run
@@ -2869,7 +2870,7 @@ enum class StepVerb { None,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -2987,6 +2988,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"print", StepVerb::Print},
         {"remember", StepVerb::Remember},
         {"remember_min", StepVerb::RememberMin},
+        {"remember_max", StepVerb::RememberMax},
         {"pen_stroke", StepVerb::PenStroke},
         {"pen_drag_item", StepVerb::PenDragItem},
         {"pen_tap", StepVerb::PenTap},
@@ -5710,6 +5712,19 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             const double v = query(name, k);
             std::printf("%s = %g\n", name.c_str(), v);
             std::fflush(stdout);
+        });
+        break;
+    }
+    case StepVerb::RememberMax: { // remember_max NAME N: $NAME = the higher of N and what $NAME already holds
+        if (!need(2)) return false;
+        rememberedNames_.insert(w[1]);
+        run([this, line, as = w[1], text = w[2]] {
+            bool found = true;
+            const double v = rememberedNumber(line, text, &found);
+            if (!found) return;
+            const auto had = remembered_.find(as);
+            remembered_[as] = had != remembered_.end() ? std::max(had->second, v) : v;
+            SDL_Log("remember %s = %s", as.c_str(), number(remembered_[as]).c_str());
         });
         break;
     }
