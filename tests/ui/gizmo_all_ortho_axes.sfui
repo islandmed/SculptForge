@@ -1,0 +1,119 @@
+# Transform gizmo, All mode with several Parts, in the orthographic axis views (a member: "some gizmo axes are not visible and
+# cannot be selected" in Front / Side / Top). In each of those views one axis points at the viewer (no arrow direction on screen)
+# and two rings are edge-on; none may vanish: the axis at the viewer has its arrow and ball on a screen diagonal, an edge-on
+# ring has grab dots on the ends of its line, and each drags. Shots at 1440 and 2880 (CMakeLists.txt).
+run new_sphere subdivisions=5 ; transform scale=1.2,0.8,0.8 pivot=origin
+run part_duplicate
+run transform translate=2.5,0,0
+run part_duplicate
+run transform translate=-5,0,0
+run part_select index=0
+key f
+run gizmo_mode mode=all
+expect_value gizmo_mode == 4
+key numpad1
+wait 0.3
+expect_value camera_ortho == 1
+remember center_x cx0
+remember center_y cy0
+remember center_z cz0
+
+# Front: Z points at the viewer, X and Y rings are edge-on. Every handle of the three axes answers.
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+gizmo_hover scale_z
+expect_value gizmo_hover == 14
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+shot front-all
+
+# The axis at the viewer moves and scales with a drag along its arrow; an edge-on ring turns with the drag across the view.
+snapshot
+gizmo_drag move_z 40 40
+expect_value moved > 1000
+expect_value center_x == $cx0
+expect_value center_y == $cy0
+expect_value center_z != $cz0
+key ctrl+z
+expect_value moved == 0
+gizmo_drag scale_z 40 40
+expect_value moved > 1000
+key ctrl+z
+expect_value moved == 0
+gizmo_drag rotate_x 0 40
+expect_status Gizmo Rotate
+expect_value moved > 1000
+key ctrl+z
+gizmo_drag rotate_y 40 0
+expect_value moved > 1000
+key ctrl+z
+expect_value moved == 0
+
+# Side and Top (and the opposite views): the same, with another axis at the viewer.
+key numpad3
+wait 0.3
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_hover scale_x
+expect_value gizmo_hover == 12
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+shot side-all
+gizmo_drag move_x 40 40
+expect_value moved > 1000
+key ctrl+z
+gizmo_drag rotate_z 0 40
+expect_value moved > 1000
+key ctrl+z
+key numpad7
+wait 0.3
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover scale_y
+expect_value gizmo_hover == 13
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+shot top-all
+gizmo_drag move_y 40 40
+expect_value moved > 1000
+key ctrl+z
+gizmo_drag rotate_x 0 40
+expect_value moved > 1000
+key ctrl+z
+key ctrl+numpad1
+wait 0.3
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+key ctrl+numpad7
+wait 0.3
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+
+# Another Part as the target: the handles are there at once, and every Part moves with All Parts on.
+run part_select index=2
+wait 0.3
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+click "All Parts##gizmo.all"
+gizmo_drag move_y 40 40
+expect_value moved > 1000
+key ctrl+z
+click "All Parts##gizmo.all"
