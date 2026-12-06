@@ -29,7 +29,7 @@ A version installed from an app store can't send you to the website to pay, so i
 store, under the store's own prices and terms. Such a version can be for members only: then a first screen explains the
 free trial (when the store offers one), the price after it and how to cancel, and sculpting starts once the trial or the
 subscription is on. Opening, saving and exporting your own files always work from that screen. **Help > Membership** (also
-the heart in the top bar and **Preferences > Membership**) shows your membership, or the monthly and yearly plans.
+the heart in the top bar and **Edit > Preferences > Membership**) shows your membership, or the monthly and yearly plans.
 
 - **Restore purchases** asks the store again: use it on a new device or after reinstalling, with the same store account.
 - **Manage subscription** opens the store's own subscription page, where you cancel or change the plan. Cancelling keeps
