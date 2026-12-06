@@ -1,5 +1,8 @@
 # Android stores: F-Droid and Google Play
 
+**F-Droid is not planned (owner, 12-05):** Android is members-only from 0.15.7, so a source build on F-Droid would ship ungated. The F-Droid
+material below (audit, metadata, the `reproducible` job) stays for reference; Google Play is the store.
+
 Status 12-05: the build, the F-Droid metadata and the Play bundle are prepared and checked by CI jobs
 (`android.yml`: `store`, and `reproducible` on request). **Not tried yet on F-Droid's build server or in Play Console**:
 both need accounts (owner steps, below). Everything about the sideloaded APK stays as it was
@@ -134,7 +137,9 @@ accounts does not cover it. If he says yes, it is built on a follow-up branch an
 
 In `fastlane/metadata/android/en-US/` (single source). Category: **Art & Design**. Tags: 3D, sculpting, art, drawing tools.
 Contact: the support address from the website (email needs JavaScript there: use the shared mailbox the company sets up) and
-`https://sculptforge.app/`. No "alternative to", no other product's name, no price copy.
+`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-05): free to download, 7-day free trial, then Member $5 a month or
+$48 a year, billed through Google Play; open source stays a stated fact (GPL v3 or later), not a price claim. The line about members who
+joined on the site signing in waits for the member sign-in (slice 3).
 
 ### Content rating (IARC questionnaire: draft answers)
 
@@ -155,6 +160,13 @@ Other declarations: no ads; target audience 13 and over (a professional tool, no
 policy); app access: nothing is locked, no login; government app: no; health: no; financial features: no; news: no.
 
 ### Data safety (draft answers, store build)
+
+**Provisional (12-05, owner: members-only with a Play subscription).** The answers below were written for a free app with no account.
+Redo them against the final billing model before Production: Play Billing runs through the Play Store app, so the store build keeps
+INTERNET stripped and adds only `com.android.vending.BILLING`; check the merged manifest (`aapt2 dump permissions` on the bundle's APK set,
+the `store` job's permission check must then expect exactly that one permission and still fail on INTERNET) and read Google's current
+guidance on whether purchases made through Play Billing are declared. The member sign-in (slice 3) needs INTERNET, a cto security review
+and the owner's OK, and changes the form again (account identifiers, network traffic).
 
 The Play build has no INTERNET permission, so it cannot send anything.
 
