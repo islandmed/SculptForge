@@ -23,7 +23,7 @@ export const MAX_REMOVED = 32;            // signed-out devices remembered per c
 export const TS_SKEW_S = 600;             // a device's signed request time may be this far off
 export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts of 4th-device attempts, for the weekly private report
 export const ENROL_SKEW_S = 300;
-export const NONCE_TTL_S = 600;
+export const NONCE_TTL_S = 900;          // (longer than the whole +-ENROL_SKEW_S window)
 export const LIMITS = {
     ipMinute: [10, 60], ipDay: [100, 86400], codeDay: [30, 86400], installMinute: [1, 60],
     failHour: [5, 3600], apkCodeDay: [5, 86400], removeCodeDay: [10, 86400],
@@ -348,6 +348,7 @@ export class Issuer {
         rec.installs = rec.installs.filter((i) => i !== gone[0]);
         rec.removed = [gone[0].h, ...rec.removed.filter((h) => h !== gone[0].h && h !== r.install)].slice(0, MAX_REMOVED);
         await this.ctx.storage.put(`c:${codeHash}`, rec);
+        await this.ctx.storage.delete(`r:installMinute:${r.install}`); // (the new device asks again at once: not "too many tries")
         return text(200, '{"ok":true}', { "Content-Type": "application/json" });
     }
 

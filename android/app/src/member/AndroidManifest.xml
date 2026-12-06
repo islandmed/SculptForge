@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Builds for members only (scripts/android-build.sh --members, or a Play build with sign-in; Gradle property sfMember): merged
+<!-- Builds for members only (scripts/android-build.sh with the members option, or a Play build with sign-in; Gradle property sfMember): merged
      over the main manifest. INTERNET stays for one request kind, the member sign-in (MemberSignin.java); TLS with the system's
      certificate authorities only, never cleartext; nothing of the app's data in backups or device-to-device transfers. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"

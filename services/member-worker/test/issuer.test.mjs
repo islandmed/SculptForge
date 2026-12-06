@@ -158,8 +158,9 @@ test("three devices per membership: a 4th gets the list, signs one out, and that
     assert.equal((await remove({ code: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA" })).status, 404);
     assert.equal((await remove()).status, 200);
     assert.equal((await remove()).status, 404); // (already gone)
-    env.clock += 61000;
+    // The new device asks again at once (the app does): not held back by the one-a-minute limit.
     assert.equal((await ask(env, { install: installs[3] })).kind, token.KIND_GRANT);
+    env.clock += 61000;
     assert.equal((await ask(env, { install: installs[1] })).kind, token.KIND_REVOKED);
 });
 

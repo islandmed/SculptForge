@@ -20,6 +20,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -79,7 +80,8 @@ public final class MemberSignin {
     private static boolean removing;
     // The io thread's own:
     private static String pendingCode; // a code just typed, kept only in memory until the app commits it
-    private static long lastRequestMs;
+    private static long lastRequestMs = -MIN_GAP_MS; // (SystemClock.elapsedRealtime: a clock set back doesn't block requests)
+    private static long clockOffsetS; // the service's time minus ours, from its Date header (a wrong clock still signs in)
 
     private MemberSignin() {}
 
@@ -110,7 +112,7 @@ public final class MemberSignin {
         }
         io.execute(() -> {
             pendingCode = code;
-            lastRequestMs = 0; // (a typed code is always asked at once)
+            lastRequestMs = -MIN_GAP_MS; // (a typed code is always asked at once)
             request(code);
         });
         return true;
@@ -134,14 +136,18 @@ public final class MemberSignin {
             queued++;
         }
         io.execute(() -> {
-            if (System.currentTimeMillis() - lastRequestMs < MIN_GAP_MS) finish("offline", "");  // (too soon: decide from memory)
+            if (SystemClock.elapsedRealtime() - lastRequestMs < MIN_GAP_MS) finish("offline", "");  // (too soon: decide from memory)
             else request(null);
         });
     }
 
     public static void forget() {
+        synchronized (lock) {
+            if (!started) return;
+        }
         io.execute(() -> {
-            prefs().edit().remove("code").apply();
+            pendingCode = null;
+            prefs().edit().remove("code").commit();
             synchronized (lock) {
                 hasCode = false;
             }
@@ -158,12 +164,12 @@ public final class MemberSignin {
         }
         io.execute(() -> {
             String code = pendingCode != null ? pendingCode : read("code");
-            boolean ok = code != null && post("/v1/devices/remove", code, "remove:" + id, id) == 200;
+            int status = code == null ? -1 : post("/v1/devices/remove", code, "remove:" + id, id);
             synchronized (lock) {
                 removing = false;
             }
-            if (ok) request(code);
-            else finish("offline", "");
+            if (status == 200) request(code);
+            else finish(status == 429 ? "limited" : "offline", "");
         });
     }
 
@@ -192,8 +198,10 @@ public final class MemberSignin {
             finish("none", "");
             return;
         }
-        lastRequestMs = System.currentTimeMillis();
+        lastRequestMs = SystemClock.elapsedRealtime();
+        long offset = clockOffsetS;
         int status = post("/v1/token", code, "token", null);
+        if (status == 400 && Math.abs(clockOffsetS - offset) > 300) status = post("/v1/token", code, "token", null); // (clock learnt: once more)
         if (status != 200 && status != 409) finish(status == 429 ? "limited" : "offline", "");
     }
 
@@ -208,7 +216,7 @@ public final class MemberSignin {
         HttpsURLConnection c = null;
         try {
             String install = installHash(id);
-            long ts = System.currentTimeMillis() / 1000;
+            long ts = System.currentTimeMillis() / 1000 + clockOffsetS;
             Signature sig = Signature.getInstance("SHA256withECDSA");
             sig.initSign(devicePrivateKey());
             sig.update((DEVICE_DOMAIN + route + "\n" + install + "\n" + ts).getBytes(StandardCharsets.UTF_8));
@@ -235,11 +243,14 @@ public final class MemberSignin {
                 os.write(out);
             }
             int status = c.getResponseCode();
+            long date = c.getDate(); // (the service's clock: only ever used for the next request's time, which it checks itself)
+            if (date > 0) clockOffsetS = date / 1000 - System.currentTimeMillis() / 1000;
             if (!path.equals("/v1/token") || (status != 200 && status != 409)) return status;
             String text = readCapped(status == 200 ? c.getInputStream() : c.getErrorStream());
             if (text == null) return -1; // (too long: not ours)
             if (status == 200) {
-                finish("ok", text.matches("[A-Za-z0-9_-]*") ? text : ""); // (base64url only reaches the app)
+                if (text.isEmpty() || !text.matches("[A-Za-z0-9_-]*")) return -1; // (not an answer of ours: a portal page...)
+                finish("ok", text);
                 return 200;
             }
             String list = deviceList(text);
@@ -341,12 +352,13 @@ public final class MemberSignin {
     private static String loadInstallId() {
         String id = read("install");
         if (id != null && id.matches("[0-9a-f]{32}")) return id;
+        boolean stored = prefs().getString("install", null) != null; // (there, but unreadable now: keep it, don't overwrite)
         byte[] r = new byte[16];
         new SecureRandom().nextBytes(r);
         StringBuilder s = new StringBuilder();
         for (byte b : r) s.append(String.format("%02x", b & 0xff));
         id = s.toString();
-        write("install", id); // (if the Keystore fails, the id lives for this run: a new one next time, as after a reinstall)
+        if (!stored) write("install", id); // (else, or if the Keystore fails, this id lives for this run only)
         return id;
     }
 

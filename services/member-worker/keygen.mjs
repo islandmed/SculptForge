@@ -15,6 +15,7 @@ if (!["signing", "enrol"].includes(what) || !out) {
 }
 const k = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 const pkcs8 = new Uint8Array(await webcrypto.subtle.exportKey("pkcs8", k.privateKey));
+if (pkcs8.length !== 48) throw new Error("unexpected PKCS#8 layout: the seed is not its last 32 bytes"); // (RFC 8410 v1)
 const secret = what === "signing" ? Buffer.from(Buffer.from(pkcs8).toString("base64url")) : Buffer.from(pkcs8.subarray(pkcs8.length - 32));
 const fd = openSync(out, "wx", 0o600);
 writeSync(fd, secret);
