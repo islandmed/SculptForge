@@ -131,6 +131,11 @@ complete pub_app && complete pri_insiders || fail "stable: public: $(cat "$S/rel
 [ ! -s "$work/apk-missing" ] || fail "stable: marker after a clean upload: $(cat "$work/apk-missing")"
 for _ in $(seq 1 100); do grep -q 'sfmonitor post in #members' "$S/herdr.log" 2>/dev/null && break; sleep 0.1; done # (the post is a background job of the command substitution: wait cannot see it)
 grep -q 'sfmonitor post in #members' "$S/herdr.log" || fail "no #members post asked: $(cat "$S/herdr.log" 2>/dev/null)"
+# 2b'. SF_SKIP_APK=1 (no sideload APK from 0.15.7): nothing is looked up, made or uploaded anywhere, and no #members post
+reset; stable; out=$(SF_SKIP_APK=1 release_apk 2>&1) || fail "SF_SKIP_APK failed: $out"
+[ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] || fail "SF_SKIP_APK still called gh: $(cat "$S/gh.log" 2>/dev/null)"
+sleep 0.5; [ ! -s "$S/herdr.log" ] || fail "SF_SKIP_APK asked for a post: $(cat "$S/herdr.log")"
+grep -q 'skipped (SF_SKIP_APK' <<<"$out" || fail "SF_SKIP_APK: no skip line: $out"
 # 2c. both releases have the APKs already: left alone (no run lookup, no upload, no post); only one has them: the other gets them
 reset; stable; GH_IREL=1; printf '%s\n' "$APKS" | tee "$S/rel/pub_app" > "$S/rel/pri_insiders"
 out=$(release_apk 2>&1) || fail "failed: $out"

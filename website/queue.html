@@ -92,7 +92,6 @@
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Ctrl+Shift+click a Part to Solo it (today: the Solo button; Ctrl+Shift+click isolates a face group)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🎨 Paint &amp; Materials: Lights you place in the scene: a point light you can put inside an object and move, like a lantern&#x27;s flame behind glass panels, and a spot light with a cone angle and softness (pictures viewed 11-26; today the lights are directional, aimed with a ball)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🎨 Paint &amp; Materials: A Cavity slider for Lit Sphere, like the one for PBR, with a way to turn the cavity effect off (he finds it fixed and too blocky at low resolution; screenshot viewed 11-26)</span><span class="st">Queued</span></li>
-            <li><span class="badge">Member request</span><span class="idea">📦 Files &amp; Pipeline: SculptForge for Android in the F-Droid app store (he shows other open-source apps listed there; screenshot viewed 11-26)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🔷 Topology: Relax Surface brush: even out pinched polygons only where you paint, keeping the shape, with a stored shape as the target (Relax, Stack &gt; Surface and Project Detail from a duplicate do it today)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧭 Navigation: Classic drag zoom also follows sideways/diagonal drags (opt-in: zoom by the larger of up/down and sideways, axis kept for the whole drag); today only up/down zooms</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Smooth strength drops as mesh density rises; at 100 on very dense meshes it barely moves</span><span class="st">Queued</span></li>
@@ -119,6 +118,9 @@
             <tr><td>🧩 Parts &amp; Scene: One-click mirrored copy of a Part</td><td class="st">Building</td></tr>
             <tr><td>⚡ Performance: Faster Quad Remesh at high polygon counts</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Python scripting inside the regular app&#x27;s console and scripts (loops, conditions); today the flat command language only, while the sculptforge Python module ships in studio/VFX Platform builds and source builds</td><td class="st">Building</td></tr>
+            <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">Building</td></tr>
+            <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop (no new 6-digit approval within ~10 min of the same pairing)</td><td class="st">Building</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mannequins: a library of ready-made posable figures (body male/female/neutral, hand, head, quadruped, bird) as Forge Spheres rigs, pose joints with Move Branch + symmetry, save/load poses, Make Mesh to sculpt</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: An &#x27;Active Part only&#x27; option for exports, so OBJ, FBX, glTF, USD, STL and PLY write just the Part you&#x27;re on, not every visible Part</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Bones and skin weights as USD skeletons, posing first</td><td class="st">Designing</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Paint layers exported as separate colour attributes</td><td class="st">Planned</td></tr>
@@ -133,7 +135,6 @@
             <tr><td>👁️ View &amp; Camera: WASD fly/walk navigation through the scene</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
             <tr><td>🎭 Masking &amp; Face Groups: Face group brush: paint groups directly</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
             <tr><td>🔷 Topology: Keep Masked with a finely detailed mask and a low Resolution: an even seam on the rebuilt side too (no fans)</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>📱 Android: publish the APK on F-Droid for easier install</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: My Panel, more draggable: Alt+drag any command or UI element into it (some can&#x27;t be dragged yet), and several custom panels, each shown or hidden with its own button</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Simpler app icon</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: VR sculpting</td><td class="st">Queued</td></tr>
@@ -147,7 +148,6 @@
             <tr><td>🔷 Topology: Blend across Parts switch: smoothing/dynamic topology strokes blend an appended Part into the one it overlaps</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Light theme (a light interface colour scheme, for people who can&#x27;t read dark ones)</td><td class="st">Shipped<span class="detail">in 0.12.16</span></td></tr>
             <tr><td>⌨️ Interface: Clearer panel hierarchy: section titles heavier than the controls under them, the open section more obvious, and a visual container grouping each section&#x27;s controls</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Touch navigation on desktop: pen sculpts, fingers navigate (1 finger orbit, 2 fingers pan/zoom, 2-finger tap undo), setting to choose</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Unlit view: show painted colour/texture without lighting or shadows, with a quick key to toggle</td><td class="st">Shipped<span class="detail">in 0.12.2</span></td></tr>
             <tr><td>🔷 Topology: Tessellation panel (Geometry &gt; Tessellation: pre-subdivision, thickness, shape input with preview, fit, weld, scale, rotate)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Mesh Bridge (renamed from Slime Bridge by the poster): bridge types Standard, Smooth, Slime, Cobweb and Organic (and more) with tensions, bridges, branches and capillaries; mask selection required</td><td class="st">Queued</td></tr>
@@ -163,7 +163,6 @@
             <tr><td>🔷 Topology: Make Symmetric: choose the side to keep</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Gizmo free-move handles</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Move brush reach beyond the edge (a buffer distance so Move still grabs when the cursor is just outside the silhouette)</td><td class="st">Queued</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Smooth blend for Booleans (SDF style): blend radius on union/subtract to control how far the merge reaches</td><td class="st">Queued</td></tr>
             <tr><td>👁️ View &amp; Camera: Mouse orbit speed and smoothing (Blender-style middle-button rotation feels too fast)</td><td class="st">Queued</td></tr>
             <tr><td>⚡ Performance: Scratch Disk: adaptive undo history that overflows to disk as free RAM shrinks (RAM &gt;10%/5-9%/&lt;5%/swap tiers), hidden Parts offloaded safely, full-drive safeguards</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Hotkeys in categories (Sculpt brushes, Navigation, Modifier keys...), starting with sculpt shortcuts; Navigation = pan + zoom keys; Modifiers = mask, smooth (the action), gizmo, symmetry X/Y/Z</td><td class="st">Queued</td></tr>
@@ -246,11 +245,10 @@
             <tr><td>🎭 Masking &amp; Faces: Mask shapes (lasso, box): skip covered surface the way the Mask Pen does (today needs Visible surface only ticked; follow-up to row 245)</td><td class="st">Queued</td></tr>
             <tr><td>🤖 AI &amp; Scripting: Plugin settings: optional step, decimals and a separate drag range (soft min/max) next to the hard min/max, for mm-scale controls (manifest would need a formatVersion bump)</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: UV Editor: a better automatic unwrap (lower distortion, fewer cuts); an open-source unwrapper was suggested for integration (licence and security review first; member says GPL v3)</td><td class="st">Queued</td></tr>
-            <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">Queued</td></tr>
-            <tr><td>🤖 AI &amp; Scripting: more than one AI client attached to the same window (a helper script and an assistant together)</td><td class="st">Queued</td></tr>
             <tr><td>🤖 AI &amp; Scripting: Generate 3D (local image workflow): keep the image&#x27;s aspect ratio and allow up to 2048 px instead of a square 1024 crop (proportions changed 4%)</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: full PBR authoring: paint and fill tools that write metallic and roughness, ignore-vertex-colour toggle, viewport shading over MCP (game-ready material inside SculptForge)</td><td class="st">Queued</td></tr>
-            <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop (no new 6-digit approval within ~10 min of the same pairing)</td><td class="st">Queued</td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle (auto-hide in close-ups) and re-apply automatically when a point is released</td><td class="st">Queued</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mannequins polish: Head figure ears a bit small, neck leans (artist-qa NIT)</td><td class="st">Queued</td></tr>
             <tr><td>Edge crease for subdivision + select edges by angle; creases through the Blender Bridge both ways <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.0</span></td></tr>
             <tr><td>Multi-object gizmo <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.11.16</span></td></tr>
             <tr><td>⌨️ Interface: Detachable panels (Member Request, November) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.1</span></td></tr>
@@ -367,6 +365,8 @@
             <tr><td>🔷 Topology: Freeze subdivision: freeze the levels, edit the base topology, unfreeze with the sculpted detail carried onto the new mesh; plus Rebuild Lower Levels (rebuild the lower levels from the top one)</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
             <tr><td>🔷 Topology: Confirm pop-up before Voxel Remesh, Quad Remesh, Decimate (and later modelling ops) drop subdivision levels: Freeze Levels and Proceed / Cancel</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
             <tr><td>⌨️ Interface: Quick Menu: the symmetry switch (X, and the other axes) next to X-Ray, Cursor and PBR, so it can be turned off under the mouse without going to the toolbar</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
+            <tr><td>⌨️ Interface: Touch navigation on desktop: pen sculpts, fingers navigate (1 finger orbit, 2 fingers pan/zoom, 2-finger tap undo), setting to choose</td><td class="st">Shipped<span class="detail">in 0.15.6</span></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Smooth blend for Booleans (SDF style): blend radius on union/subtract to control how far the merge reaches</td><td class="st">Shipped<span class="detail">in 0.15.6</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
             <tr><td>Constant detail for dynamic topology</td><td class="st">Already in the app<span class="detail">Draw &amp; Tablet &gt; Constant detail</span></td></tr>
@@ -377,6 +377,9 @@
             <tr><td>Rename the Tendril brush to a more familiar name</td><td class="st">Declined</td></tr>
             <tr><td>One-time donation / tip jar for occasional supporters (alongside memberships)</td><td class="st">Declined<span class="detail">owner: keeps payments simple; $48/year is the lowest-commitment plan</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Import another app&#x27;s project files</td><td class="st">Declined<span class="detail">OBJ and others</span></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: more than one AI client attached to the same window (a helper script and an assistant together)</td><td class="st">Declined<span class="detail">owner + cto: one writer; if ever, max 2 and the second read-only</span></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: SculptForge for Android in the F-Droid app store (he shows other open-source apps listed there; screenshot viewed 11-26) <span class="tag">member</span></td><td class="st">Declined<span class="detail">12-05: Android ships on Google Play for members; no sideload .apk, no F-Droid</span></td></tr>
+            <tr><td>📱 Android: publish the APK on F-Droid for easier install</td><td class="st">Declined<span class="detail">12-05: Android ships on Google Play for members; no sideload .apk, no F-Droid</span></td></tr>
           </tbody>
         </table>
         </div>

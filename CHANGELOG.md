@@ -6,6 +6,128 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-12-05
+
+### Added
+- **Android store builds**: `scripts/android-build.sh --store` (F-Droid) and `--play` (an Android App Bundle for
+  Google Play) build the app with no update check, no payment links and no permissions at all, from sources on disk
+  without downloading anything (`--deps`). F-Droid metadata and the store listing text are in `packaging/fdroid` and
+  `fastlane/`; the audit, the signing design and the Play answers are in `docs/design/android-stores.md`. The
+  sideloaded APK is unchanged, apart from no longer carrying the build machine's source folder path.
+- **Learn SculptForge** lesson series in the guide (lessons 1 and 2, with UI tests that drive each lesson) and the
+  guide page **Coming from another sculpting app** (setup, familiar gestures, where tasks live, what differs).
+- **Live mode reconnect**: when the link to an AI tool drops while both sides keep running, the same AI tool
+  reconnects on its next step within 10 minutes without the Approve dialog. It gets one try; Disconnect, turning Live
+  mode off, a new approval or quitting ends it, and a restarted AI tool asks again. The status line says "AI tool
+  reconnected" and the audit log notes each reconnect (Requested by Ohmio).
+- **Allow for this session** on the Allow this AI step? dialog, for sculpt and edit steps only (starting a new scene
+  over unsaved changes): that kind of step stops asking until the AI tool disconnects, and the scene it replaces is
+  kept first (File > Recover AI-replaced scene opens the latest of the last 3; three per connection, the fourth asks
+  again). The AI connected badge lists each one with Revoke. Exports, deleting, files outside the project, overwrites,
+  saving over the project, scripts, plugins and the network always ask; nothing is saved to the project or the
+  settings (Requested by Ohmio).
+- **Cutter presets** (**Tool > Parts**, the **Add cutter...** button under the Boolean row): a rounded slot, a
+  countersunk hole, a chamfered pocket, a cylinder bore and a panel groove, our own shapes, each one closed solid.
+  Pick one and click or drag on the model: it is added as a Part set to **Subtract**, its middle on the surface point
+  and its up along the surface normal, so the cut shows in the Boolean preview at once; the Part you clicked on
+  becomes the base (Add) when nothing had a Boolean yet. **Size** and **Depth** are written in the Preferences' unit
+  (mm by default; the status line reads the result back); a drag spans the cutter, its long side running from where
+  you press to where you let go. **Save active Part as cutter...** keeps a Part as your own cutter (a .obj in the
+  Library's Cutters folder) listed under **Your cutters** and placed at any size. Scripts, Python and MCP:
+  `cutter_list`, `cutter_preset`, `cutter_save`.
+- **Bridge curves** (Tool > Tube): a strip of quads between two Curve or Tube Parts, with Rows across, an optional
+  Thickness (a closed, watertight solid) and Follow surface for curves on a model. It rebuilds while either curve is
+  edited (dragging a point, the Gizmo, undo, redo) until it is sculpted or baked (Bake strip); Flip strip turns the
+  front over. Saved in projects. AI tools and scripts get `curve_bridge`, `curve_bridge_set` and `curve_bridge_bake`.
+- **Brush along curve** (Tool > Tube, with the model selected and a Curve or Tube Part in the scene): the current
+  brush is applied along the curve onto the surface under it, as wide as the curve is thick there times **Width**
+  (Ctrl+drag a dot to widen or narrow the stroke there); **Follow thickness** lets a tapered curve fade the stroke.
+  Moving the curve's points and pressing **Apply again** puts back the last stroke from that curve and strokes the new
+  line, as one undo step, while the surface is still as that stroke left it. `curve_stroke` does the same from scripts
+  and AI assistants.
+- **Stroke follows curve** (Tool > Tube > Brush along curve, on to begin with): letting go of a dragged dot of a curve
+  (or of the Transform gizmo on its points) makes the last stroke from that curve again along the new line a moment
+  later, with the same brush and settings, on the Part it was made on; the move and the new stroke are one undo step,
+  and it keeps following after an undo. `curve_reapply` does the same from scripts and AI assistants.
+- **Hide curve after apply** (Tool > Tube > Brush along curve, on to begin with): a curve whose stroke is still on the
+  surface isn't drawn up close, where it would cover the stroke; zoomed far out it shows where the stroke runs, and
+  selected its dots and line still show.
+- **Repeat along curve** (Tool > Tube) keeps its copies following the curve while its points are edited (moved,
+  resized, inserted, deleted, undone), and its sliders retune them live; **Stop following** keeps them as they are.
+  New controls: **Twist along**, **Size**, **Size at the end** (a taper), **Follow thickness** (copies sized by the
+  curve's point radii) and **Stand on surface** (the copies' thinnest side leans to the surface normal, so stitches
+  lie flat on a curved model and rivets stand up). Commands `tube_repeat` (new arguments `end_scale`, `follow_radius`,
+  `twist`, `surface`, `live`), `tube_repeat_set`, `tube_repeat_stop`.
+- **Mannequins** (**Library > Tool > Mannequins**, <kbd>F3</kbd> *mannequin*, **Tool > Forge Spheres >
+  Mannequins...**; requested by nana on Discord): seven ready-made figures modelled from general proportion rules,
+  each a Forge Sphere Part with named joints: Adult Body (Neutral, 7.5 heads), (Male, 7.75) and (Female, 7.25), Hand,
+  Head, Four-legged Animal and Bird. A figure is added beside what is shown, as tall as it. **Pose** mode (Tool >
+  Forge Spheres): drag a joint to turn it about its parent with its whole branch (link lengths kept), Shift+drag to
+  twist it, drag the root to move the figure; Symmetry (X) poses the twin mirrored. Starter poses (bodies: A-pose,
+  T-pose, Standing, Sitting, Walking; hand: Open, Fist, Point), **Save Pose** to the library's Poses folder (a small
+  .sfpose file) and **Apply Pose**; a pose stores joint directions, so it fits every figure of its kind. **Make Mesh**
+  makes the posed figure a watertight, sculptable Part. Projects keep the joint names. Scripts, Python and MCP:
+  `mannequin_insert`, `mannequin_list`, `pose_set`, `pose_save`.
+- **Reset to default** (right-click any slider or drag number, Classic and SculptForge layouts): the menu puts the
+  control back to its standard value, the one the setting has when the app starts. Controls with no single standard
+  value (a Part's own setting) have no menu. (Requested by _wacom)
+- **Mask the inserted piece** (Append > Insert on the model): the inserted piece, and its mirrored copy with symmetry
+  on, arrives masked. A saved preference, off at first; the `insert_primitive` and `insert_mesh` commands take
+  `mask=true`. (Requested by kammcorder)
+- **Visible surface only for Lasso, Rectangle and Circle Mask** (Tool > Masking): the shape skips the surface the
+  model covers along the view, as the Mask Pen does. Off at first, so a shape still goes through the whole model; kept
+  between sessions, and the cross under the cursor while Ctrl is held says "Visible surface only" when it is on
+  ("Through the model" for a moment when it is off). The brush's own Visible surface only (Sculpt > Brush) no longer
+  decides it; a saved preference that had it on keeps the shapes on. (Requested by _wacom)
+- **Export button** in the Tool panel, beside Open, Save and Import: a list of the export formats (OBJ, STL, GLB, LOD
+  chain, USD, FBX, FBX for Unreal), each asking where to save. (Requested by Fenix)
+- **Undo note for taking a palette out of its tray**: the click on the tray icon shows "Material left the tray" with
+  an Undo button at the bottom of the 3D view; Undo puts the palette back in the same place. (Requested by Fenix)
+
+### Changed
+- **Android**: the native libraries are linked for 16 KB memory pages (Google Play requires it for Android 15 targets;
+  recent phones can run with 16 KB pages).
+- **Boolean**: sculpting the base of a scene whose preview can't follow every stroke sculpts the shown result directly
+  (the cuts stay in view; the exact result comes when you let go), where it showed the bare Parts until the release. A
+  new result on a 5M-triangle scene comes in with a frame of about 0.1 s, was 0.4 to 0.5 s (Apple M1 Pro): meshes over
+  2M triangles build the levels drawn while the view moves on another thread.
+- Nothing a user sees: the splat training UI test (tests/ui/splat_train.sfui) and its 1440 and 2880 px variants take
+  turns (a CMake resource lock), because they shared one capture folder and wiped each other's checkpoints when ctest
+  ran them in parallel.
+- Nothing a user sees: the build configure fails when a UI test script that names a fixed ui-shots/ folder runs as
+  several ctest entries (size variants) without being listed for a shared lock (SF_UI_SHARED_DIR_SCRIPTS), so two
+  variants can no longer share a capture folder unnoticed.
+
+### Fixed
+- | **Interface too large on Android tablets** (reported by sabrjenpho_xyz on Discord): Automatic multiplied the
+  screen's scale by 1.5 on every Android device, so a 12.1-inch 2560 x 1600 tablet in landscape got a 1067 x 667
+  window that overflowed, and there was no obvious way to make it smaller. On a big tablet (short side 720 dp or more)
+  Automatic now keeps the short side near 800 logical pixels (never below 1.2 times the screen's scale), so landscape
+  shows both trays; phones and small tablets are unchanged. The welcome's line about members now wraps instead of
+  being cut off on a tablet or phone. **Interface size** on the welcome (**Smaller**, **Larger**, **Automatic**, live)
+  and **Interface size...** in the **Edit** section of the **Edit** menu open the UI scale slider where it is easy to
+  find; both show on Android only.
+- Generate 3D with your own ComfyUI workflow squared the picture before sending it, which changed a wide or tall
+  piece's proportions. It now keeps the picture's own proportions (padded, never cropped or stretched), and a new
+  Image size setting lets it go up to 2048 px (1024 as before by default) (Reported by Ohmio).
+- **Move with Front faces only** now says why a grab won't follow the pen: where the surface under the cursor is held
+  still because the surface round it faces away from you (the wall of a slit, an edge turned side-on), a note on the
+  viewport and the status line tells you the first time, once per brush a session, and that turning **Front faces
+  only** off pulls it fully (Reported by _wacom on Discord).
+- **Elastic Grab ignored Connected only**: with it on, the brush still pulled any other piece of the model that lay
+  inside its radius (the other half of a sphere split in two, a few hundredths away). It now moves only the surface
+  joined to the point you grab, as Move does, and leaves the rest bit for bit where it was (Reported by _wacom on
+  Discord).
+- **Splat from a phone-link video**: a video sent from the phone link needed ffmpeg on the computer, which Windows and
+  macOS don't have; the phone page now sends JPEG frames (5 a second, at most 240) instead, and the video itself only
+  when that phone's browser can't read it.
+- **Polygon mode**: undoing an Extrude could crash the app (the Polygon tray read the selection of the mesh before the
+  undo).
+- **Splat training from video**: starting a video without ffmpeg only said "install it". A window now names the
+  command for this computer (Windows: winget install Gyan.FFmpeg, macOS: brew install ffmpeg, Linux: your
+  distribution's package) with Copy command, Check again and Use a folder of photos instead; the guide no longer says
+  ffmpeg is usually installed.
+
 ## [0.15.6] - 2026-12-05
 
 ### Added
