@@ -37,6 +37,7 @@
 #include "core/Micro.h"
 #include "core/Noise.h"
 #include "core/FigurePose.h"
+#include "core/Skeleton.h"
 #include "core/UndoBatch.h"
 #include "core/MeshTransform.h"
 #include "core/MeshCheck.h"
@@ -1075,6 +1076,7 @@ CommandRegistry::CommandRegistry() {
     registerSculptableCommands(*this); // splat_to_mesh, face_guides (core/Sculptable.h)
     registerTransformCommands(*this); // transform (core/MeshTransform.h)
     registerFigurePoseCommands(*this); // figure_pose_* (core/FigurePose.h)
+    registerSkeletonCommands(*this);   // skeleton_* (core/Skeleton.h)
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
     registerSolidifyCommands(*this); // solidify (core/Solidify.h)
     registerPanelStripsCommands(*this); // panel_strips (core/PanelStrips.h)

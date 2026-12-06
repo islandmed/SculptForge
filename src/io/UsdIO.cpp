@@ -4,6 +4,7 @@
 
 #include "core/Multires.h"
 #include "core/SelectionSets.h"
+#include "core/Skeleton.h"
 #include "core/Units.h"
 #include "io/TextureExport.h"
 #include "io/Zip.h"
@@ -22,6 +23,9 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <limits>
+#include <chrono>
+#include <random>
 #include <map>
 #include <set>
 #include <string_view>
@@ -744,6 +748,7 @@ struct Value {
     std::vector<std::string> strs;
     std::string type;          // declared type without "[]" ("texCoord2f", "point3f"...)
     std::string interpolation; // primvar metadata ("faceVarying", "vertex"...), if any
+    double elementSize = 0.0;  // primvar metadata (values per element, UsdSkel's joint influences), 0 = not given
 };
 
 struct Prim {
@@ -976,7 +981,7 @@ private:
             }
         }
         if (isPunct("(")) {
-            // Metadata: only a primvar's interpolation is used.
+            // Metadata: only a primvar's interpolation and elementSize are used.
             advance();
             int level = 1;
             while (tok_.kind != Token::End && level > 0) {
@@ -984,6 +989,13 @@ private:
                     advance();
                     if (isPunct("=")) advance();
                     if (tok_.kind == Token::String && stored) stored->interpolation = std::string(tok_.text);
+                    if (tok_.kind != Token::End) advance();
+                    continue;
+                }
+                if (level == 1 && isIdent("elementSize")) {
+                    advance();
+                    if (isPunct("=")) advance();
+                    if (tok_.kind == Token::Number && stored) stored->elementSize = tok_.number;
                     if (tok_.kind != Token::End) advance();
                     continue;
                 }
@@ -1221,6 +1233,223 @@ void expandInternalReferences(std::vector<Prim>& prims, std::map<std::string, si
     }
 }
 
+// ---- UsdSkel (core/Skeleton.h): Skeleton prims and the skin bindings of Mesh prims. Imported files are untrusted:
+// every count and index is checked before it is used, and anything that doesn't hold up skips that skeleton or that
+// mesh's binding (with a warning) while the mesh itself still imports.
+constexpr size_t kMaxSkeletons = 64;      // per file
+constexpr size_t kMaxJointDepth = 256;    // joints along one path
+constexpr size_t kMaxElementSize = 16;    // influences per point in the file
+constexpr double kMaxMatrixValue = 1e7;
+
+struct FileSkeleton {
+    std::string name;
+    std::vector<SkelJoint> joints; // bind in the skeleton's space (the file's matrices), rest relative to the parent
+    std::string problem;           // why it can't be used ("" = fine)
+};
+
+// A matrix4d (16 numbers, USD's row-vector layout) as a glm matrix: finite, every value within kMaxMatrixValue and
+// invertible, else false (the caller uses the identity and says so).
+bool fileMatrix(const std::vector<double>& n, size_t at, glm::mat4& out) {
+    if (at > n.size() || n.size() - at < 16) return false;
+    for (size_t k = 0; k < 16; ++k)
+        if (!std::isfinite(n[at + k]) || std::abs(n[at + k]) > kMaxMatrixValue) return false;
+    glm::dmat4 d;
+    for (int k = 0; k < 16; ++k) glm::value_ptr(d)[k] = n[at + size_t(k)];
+    if (!(std::abs(glm::determinant(d)) > 1e-12)) return false;
+    out = glm::mat4(d);
+    return true;
+}
+
+std::string lastPathElement(const std::string& p) {
+    const size_t at = p.rfind('/');
+    return at == std::string::npos ? p : p.substr(at + 1);
+}
+
+FileSkeleton readSkeleton(const Prim& p, std::string& warnings) {
+    FileSkeleton s;
+    s.name = lastPathElement(p.path);
+    auto bad = [&](const std::string& why) {
+        s.problem = "Skeleton " + p.path + " skipped: " + why;
+        s.joints.clear();
+        return s;
+    };
+    const Value* joints = p.get("joints");
+    if (!joints || joints->strs.empty()) return bad("it has no joints");
+    const size_t n = joints->strs.size();
+    if (n > kMaxJoints) return bad("more than " + std::to_string(kMaxJoints) + " joints");
+    std::unordered_map<std::string, size_t> index;
+    index.reserve(n);
+    s.joints.resize(n);
+    for (size_t j = 0; j < n; ++j) {
+        const std::string& path = joints->strs[j];
+        if (path.empty() || path.size() > kMaxJointNameBytes * 4 || path.front() == '/' || path.back() == '/' ||
+            path.find("//") != std::string::npos)
+            return bad("joint " + std::to_string(j) + " has a malformed path");
+        if (size_t(std::count(path.begin(), path.end(), '/')) >= kMaxJointDepth) return bad("a joint path is too deep");
+        if (!index.emplace(path, j).second) return bad("joint " + path.substr(0, 64) + " is listed twice");
+        SkelJoint& joint = s.joints[j];
+        joint.path = path;
+        joint.name = lastPathElement(path);
+        if (joint.name.size() > kMaxJointNameBytes) return bad("a joint name is longer than 256 bytes");
+        // The parent: the nearest ancestor path in the list; it must come first (a joint without one is a root).
+        for (size_t cut = path.rfind('/'); cut != std::string::npos && cut > 0; cut = path.rfind('/', cut - 1)) {
+            const auto it = index.find(path.substr(0, cut));
+            if (it != index.end()) {
+                joint.parent = int(it->second);
+                break;
+            }
+        }
+    }
+    // A parent listed after its child: every path's ancestors must have been seen before it.
+    for (size_t j = 0; j < n; ++j)
+        for (size_t cut = s.joints[j].path.rfind('/'); cut != std::string::npos && cut > 0; cut = s.joints[j].path.rfind('/', cut - 1)) {
+            const auto it = index.find(s.joints[j].path.substr(0, cut));
+            if (it != index.end() && it->second > j) return bad("joint " + s.joints[j].path.substr(0, 64) + " comes before its parent");
+            if (it != index.end()) break;
+        }
+    const Value* bind = p.get("bindTransforms");
+    const Value* rest = p.get("restTransforms");
+    const bool hasBind = bind && bind->nums.size() == n * 16, hasRest = rest && rest->nums.size() == n * 16;
+    if (bind && !bind->nums.empty() && !hasBind) return bad("bindTransforms doesn't hold one matrix per joint");
+    if (rest && !rest->nums.empty() && !hasRest) warnings += (warnings.empty() ? "" : "; ") + std::string("restTransforms of ") + p.path + " ignored (not one matrix per joint)";
+    if (!hasBind && !hasRest) return bad("it has neither bindTransforms nor restTransforms");
+    size_t badMatrices = 0;
+    for (size_t j = 0; j < n; ++j) {
+        SkelJoint& joint = s.joints[j];
+        glm::mat4 m(1.0f);
+        if (hasRest) {
+            if (!fileMatrix(rest->nums, j * 16, m)) ++badMatrices, m = glm::mat4(1.0f);
+            joint.rest = m;
+        }
+        if (hasBind) {
+            if (!fileMatrix(bind->nums, j * 16, m)) ++badMatrices, m = glm::mat4(1.0f);
+            joint.bind = m;
+        } else { // the binds from the rest pose
+            joint.bind = (joint.parent >= 0 ? s.joints[size_t(joint.parent)].bind : glm::mat4(1.0f)) * joint.rest;
+        }
+        if (!hasRest) joint.rest = joint.parent >= 0 ? glm::inverse(s.joints[size_t(joint.parent)].bind) * joint.bind : joint.bind;
+    }
+    if (badMatrices)
+        warnings += (warnings.empty() ? "" : "; ") + std::to_string(badMatrices) + " joint matrices of " + p.path +
+                    " were not finite, too large or not invertible (identity used)";
+    return s;
+}
+
+// The Skeleton prim bound to Mesh prim `mesh` (skel:skeleton on it or its nearest ancestor that has one), or -1.
+int boundSkeleton(const std::vector<Prim>& prims, const std::map<std::string, size_t>& byPath, size_t mesh) {
+    for (int i = int(mesh); i >= 0; i = prims[size_t(i)].parent) {
+        const Value* skel = prims[size_t(i)].get("skel:skeleton");
+        if (!skel || skel->strs.empty()) continue;
+        const auto s = byPath.find(skel->strs[0]);
+        return s != byPath.end() && prims[s->second].type == "Skeleton" ? int(s->second) : -1;
+    }
+    return -1;
+}
+
+// The primvar `name` on the mesh, else inherited from an ancestor (UsdSkel binds whole subtrees).
+const Value* inheritedPrimvar(const std::vector<Prim>& prims, size_t mesh, const std::string& name) {
+    for (int i = int(mesh); i >= 0; i = prims[size_t(i)].parent)
+        if (const Value* v = prims[size_t(i)].get(name)) return v;
+    return nullptr;
+}
+
+// The skin of Mesh prim `mesh` with `points` points placed by `place` (its world transform, Y up) and `toScene` (file
+// units to metres): the skeleton's joints in that same space and each point's influences. False (and `why`) when the
+// binding can't be used.
+bool readSkinBinding(const std::vector<Prim>& prims, size_t mesh, const FileSkeleton& fs, size_t points, const glm::mat4& place,
+                     const glm::mat4& toScene, Skeleton& skel, SkinWeights& weights, std::string& why) {
+    const Prim& p = prims[mesh];
+    const Value* idx = p.get("primvars:skel:jointIndices");
+    const Value* wts = p.get("primvars:skel:jointWeights");
+    if (!idx || !wts) {
+        why = "it has no primvars:skel:jointIndices / jointWeights";
+        return false;
+    }
+    const double es = idx->elementSize > 0 ? idx->elementSize : wts->elementSize > 0 ? wts->elementSize : 1.0;
+    if (!(es >= 1.0 && es <= double(kMaxElementSize) && es == std::floor(es)) ||
+        (wts->elementSize > 0 && wts->elementSize != es) || (idx->elementSize > 0 && idx->elementSize != es)) {
+        why = "elementSize must be a whole number from 1 to 16, the same on jointIndices and jointWeights";
+        return false;
+    }
+    const size_t element = size_t(es);
+    const bool constant = idx->interpolation == "constant";
+    if (points > std::numeric_limits<size_t>::max() / kMaxElementSize) {
+        why = "too many points";
+        return false;
+    }
+    const size_t want = constant ? element : points * element;
+    if (idx->nums.size() != want || wts->nums.size() != want) {
+        why = "jointIndices and jointWeights need " + std::to_string(want) + " values (" + std::to_string(idx->nums.size()) +
+              " and " + std::to_string(wts->nums.size()) + " given)";
+        return false;
+    }
+    // skel:joints on the mesh: its own joint order, named in the skeleton's.
+    const size_t joints = fs.joints.size();
+    std::vector<int> map(joints);
+    for (size_t j = 0; j < joints; ++j) map[j] = int(j);
+    if (const Value* order = inheritedPrimvar(prims, mesh, "skel:joints"); order && !order->strs.empty()) {
+        if (order->strs.size() > kMaxJoints) {
+            why = "skel:joints lists too many joints";
+            return false;
+        }
+        map.assign(order->strs.size(), -1);
+        for (size_t k = 0; k < order->strs.size(); ++k)
+            for (size_t j = 0; j < joints && map[k] < 0; ++j)
+                if (fs.joints[j].path == order->strs[k]) map[k] = int(j);
+    }
+    std::vector<int> ji(want);
+    std::vector<float> jw(want);
+    for (size_t k = 0; k < want; ++k) {
+        const double i = idx->nums[k], w = wts->nums[k];
+        if (!std::isfinite(i) || i < 0 || i >= double(map.size()) || i != std::floor(i) || map[size_t(i)] < 0) {
+            why = "a joint index is out of range";
+            return false;
+        }
+        ji[k] = map[size_t(i)];
+        jw[k] = std::isfinite(w) && w > 0.0 ? float(std::min(w, 1e6)) : 0.0f;
+    }
+    if (constant) { // one set of influences for every point
+        ji.resize(points * element);
+        jw.resize(points * element);
+        for (size_t v = 1; v < points; ++v)
+            for (size_t k = 0; k < element; ++k) {
+                ji[v * element + k] = ji[k];
+                jw[v * element + k] = jw[k];
+            }
+    }
+    packInfluences(ji, jw, element, points, 0, weights);
+    // The points are where `place` put them; the skeleton's space reaches them through the geomBindTransform.
+    glm::mat4 geomBind(1.0f);
+    if (const Value* g = inheritedPrimvar(prims, mesh, "primvars:skel:geomBindTransform"); g && !g->nums.empty())
+        if (!fileMatrix(g->nums, 0, geomBind)) geomBind = glm::mat4(1.0f);
+    const glm::mat4 skelToScene = toScene * place * glm::inverse(geomBind);
+    skel.name = fs.name;
+    skel.joints = fs.joints;
+    for (auto& j : skel.joints) j.bind = skelToScene * j.bind;
+    // (rest stays relative to the parent, apart from the roots, which take the same placement)
+    for (auto& j : skel.joints)
+        if (j.parent < 0) j.rest = skelToScene * j.rest;
+    // Each matrix was fine on its own; placed (a zero scale on the mesh) or chained (binds from rest transforms) they
+    // must still be finite and invertible, or posing would turn points into NaN.
+    auto usable = [](const glm::mat4& m) {
+        for (int c = 0; c < 4; ++c)
+            if (!std::isfinite(m[c].x + m[c].y + m[c].z + m[c].w)) return false;
+        return std::abs(double(glm::determinant(glm::dmat4(m)))) > 1e-30;
+    };
+    for (const auto& j : skel.joints)
+        if (!usable(j.bind)) {
+            why = "a joint's bind transform is not invertible where the mesh is placed";
+            return false;
+        }
+    skel.finalize();
+    for (const glm::mat4& m : skel.inverseBind)
+        if (!usable(m)) {
+            why = "a joint's bind transform is not invertible where the mesh is placed";
+            return false;
+        }
+    return true;
+}
+
 // Merges every Mesh prim into one object, or (split) makes one object per prim.
 bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& outMeshes, SplatCloud& outSplats,
                   std::string& error, std::string* warnings) {
@@ -1249,6 +1478,21 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
         world[i] = (prims[i].parent >= 0 && !reset ? world[size_t(prims[i].parent)] : up) * local;
     }
 
+    // Skeletons (UsdSkel), read when a mesh binds one; at most kMaxSkeletons per file.
+    std::map<size_t, FileSkeleton> skeletons;
+    std::string skelWarnings;
+    const uint64_t figureBase = (uint64_t(std::random_device{}()) << 32) ^ std::random_device{}() ^
+                                uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto skeletonAt = [&](size_t prim) -> const FileSkeleton* {
+        auto it = skeletons.find(prim);
+        if (it == skeletons.end()) {
+            if (skeletons.size() >= kMaxSkeletons) return nullptr;
+            it = skeletons.emplace(prim, readSkeleton(prims[prim], skelWarnings)).first;
+            if (!it->second.problem.empty()) skelWarnings += (skelWarnings.empty() ? "" : "; ") + it->second.problem;
+        }
+        return it->second.joints.empty() ? nullptr : &it->second;
+    };
+
     // Blend-shape weights from any SkelAnimation.
     std::map<std::string, float> weights;
     for (const auto& p : prims) {
@@ -1267,11 +1511,16 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
         bool uvs = false; // some prim had UVs (Mesh::uvs holds one per corner either way until the end)
         int meshPrims = 0;
         std::vector<std::pair<std::string, SelectionSetData>> sets; // selection sets SculptForge wrote (one prim only)
+        std::shared_ptr<const Skeleton> skeleton; // its skin (UsdSkel), per point of its one prim
+        SkinWeights skin;
     };
     std::vector<Gathered> objects(split ? 0 : 1);
     bool splatsFound = false;
     SplatCloud cloud;
 
+    std::vector<int> meshChildren(prims.size(), 0); // Mesh prims directly under each prim
+    for (const Prim& q : prims)
+        if (q.type == "Mesh" && !q.abstract && q.parent >= 0) ++meshChildren[size_t(q.parent)];
     for (size_t i = 0; i < prims.size(); ++i) {
         const Prim& p = prims[i];
         if (p.abstract) continue;
@@ -1284,9 +1533,11 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
             const bool leftHanded = orient && !orient->strs.empty() && orient->strs[0] == "leftHanded";
             if (split) {
                 // Named after the prim, or after its SkelRoot (SculptForge writes <Name>/Mesh for blend shapes).
+                // (A SkelRoot holding several meshes, a rigged body and its eyes, names each after its own prim.)
                 const int parent = p.parent;
-                const Prim& named = parent >= 0 && prims[size_t(parent)].type == "SkelRoot" ? prims[size_t(parent)] : p;
-                objects.push_back({named.path.substr(named.path.rfind('/') + 1), {}, {}, false, 0, {}});
+                const bool onlyMesh = parent >= 0 && meshChildren[size_t(parent)] == 1;
+                const Prim& named = parent >= 0 && prims[size_t(parent)].type == "SkelRoot" && onlyMesh ? prims[size_t(parent)] : p;
+                objects.push_back({named.path.substr(named.path.rfind('/') + 1), {}, {}, false, 0, {}, {}, {}});
             }
             Mesh& m = objects.back().m;
             std::vector<SculptLayer>& layers = objects.back().layers;
@@ -1342,8 +1593,14 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
             const size_t firstPrimTri = m.triangles.size();
             std::vector<glm::uvec2> faceTris; // per face: its first triangle and how many (selection sets)
             for (double c : counts->nums) {
-                const size_t n = size_t(std::max(0.0, c));
-                if (cursor + n > indices->nums.size()) {
+                // (by subtraction, from a bounded double: a huge count must not wrap cursor + n past the check)
+                const double room = double(indices->nums.size() - cursor);
+                if (std::isfinite(c) && c > room) {
+                    error = "Mesh " + p.path + " has fewer indices than its face counts need";
+                    return false;
+                }
+                const size_t n = std::isfinite(c) && c > 0.0 ? size_t(c) : 0;
+                if (n > indices->nums.size() - cursor) {
                     error = "Mesh " + p.path + " has fewer indices than its face counts need";
                     return false;
                 }
@@ -1372,6 +1629,20 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
                 *warnings += (warnings->empty() ? "" : "; ") + w;
             if (m.hasCreases()) m.creases.resize(m.triangles.size() * 3, 0.0f); // (prims before or after without)
             ++objects.back().meshPrims;
+            // Its skeleton and skin weights (one object per prim only: a merged mesh has no single binding).
+            if (const int sk = split ? boundSkeleton(prims, byPath, i) : -1; sk >= 0) {
+                if (const FileSkeleton* fs = skeletonAt(size_t(sk))) {
+                    auto skel = std::make_shared<Skeleton>();
+                    std::string why;
+                    const glm::mat4 toScene = glm::scale(glm::mat4(1.0f), glm::vec3(float(parser.metersPerUnit)));
+                    if (readSkinBinding(prims, i, *fs, pts.size(), world[i], toScene, *skel, objects.back().skin, why)) {
+                        skel->figure = figureBase ^ (uint64_t(sk) + 1) * 0x9E3779B97F4A7C15ull; // (this import's skeleton prim)
+                        objects.back().skeleton = std::move(skel);
+                    }
+                    else
+                        skelWarnings += (skelWarnings.empty() ? "" : "; ") + ("Skin of " + p.path + " skipped: " + why);
+                }
+            }
             readSelectionSets(prims, i, pts.size(), m.triangles.size(), faceTris, objects.back().sets);
             if (m.hasQuads()) m.quadPartners.resize(m.triangles.size(), Mesh::kNoQuad);
             for (auto& l : layers) l.delta.resize(m.positions.size(), glm::vec3(0.0f));
@@ -1431,7 +1702,25 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
         if (o.m.triangles.empty()) continue;
         if (!o.uvs) o.m.uvs.clear();
         for (auto& l : o.layers) l.delta.resize(o.m.positions.size(), glm::vec3(0.0f));
-        outMeshes.push_back({o.name, weldImported(o.m, o.layers)});
+        std::vector<uint32_t> kept;
+        outMeshes.push_back({o.name, weldImported(o.m, o.layers, &kept)});
+        if (o.skeleton && o.meshPrims == 1 && o.skin.joints.size() == o.m.vertexCount()) {
+            // Welded vertices take the influences of the point they were made from.
+            auto weights = std::make_shared<SkinWeights>();
+            weights->joints.reserve(kept.size());
+            weights->weights.reserve(kept.size());
+            for (uint32_t v : kept) {
+                weights->joints.push_back(o.skin.joints[v]);
+                weights->weights.push_back(o.skin.weights[v]);
+            }
+            auto rig = std::make_shared<SkinRig>();
+            rig->skeleton = o.skeleton;
+            rig->weights = std::move(weights);
+            rig->pose.assign(o.skeleton->joints.size(), glm::quat(1, 0, 0, 0));
+            outMeshes.back().mesh.skin = std::move(rig);
+            // Shown as UsdSkel shows a skeleton without an animation: at its rest pose (Reset pose goes to the bind pose).
+            poseImported(outMeshes.back().mesh, restPose(*o.skeleton));
+        }
         // Sets come back when the mesh came from one prim and welding kept its vertices and triangles.
         Mesh& welded = outMeshes.back().mesh;
         if (o.meshPrims == 1 && !o.sets.empty() && welded.vertexCount() == o.m.vertexCount() &&
@@ -1447,6 +1736,7 @@ bool readUsdaText(const std::string& text, bool split, std::vector<MeshObject>& 
             if (!list->sets.empty()) welded.selectionSets = std::move(list);
         }
     }
+    if (!skelWarnings.empty() && warnings) *warnings += (warnings->empty() ? "" : "; ") + skelWarnings;
     if (outMeshes.empty() && !splatsFound) {
         error = "No meshes or Gaussian splats found (references, payloads and binary .usdc layers are not supported yet)";
         return false;

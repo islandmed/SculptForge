@@ -88,6 +88,7 @@ ui_coarse_lod*              mesh
 ui_divide_*                 mesh
 ui_face_shapes              mesh
 ui_figure_pose              mesh
+ui_skeleton*                mesh
 ui_insert_*                 mesh
 ui_linked_duplicate         mesh
 ui_make_sculptable          mesh
@@ -298,6 +299,7 @@ test_poly_*                 mesh
 test_extract_mirror         mesh
 test_face*                  mesh
 test_figure_pose            mesh
+test_skeleton               mesh
 test_cutter_presets        mesh
 test_forgespheres           mesh
 test_generated_remesh       mesh
@@ -462,6 +464,8 @@ src/core/Micro*                    mesh
 src/core/Face*                     mesh
 src/core/ForgeSpheres*             mesh
 src/core/FigurePose*               mesh
+src/core/Skeleton*                 mesh
+src/app/PanelSkeleton*             mesh
 src/core/ExtractMirror*            mesh
 src/core/EdgeSelect*               mesh
 src/core/Poly*                     mesh

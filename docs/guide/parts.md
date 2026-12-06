@@ -375,6 +375,36 @@ while posing (by selecting it in the list) keeps your edit and is left out of th
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique
 first. Scripts: `figure_pose_begin triangles=300000`, `figure_pose_apply`, `figure_pose_cancel`, `figure_pose_info`.
 
+## Pose with a skeleton
+
+A rigged model in a USD file (`.usda`, or a `.usdz` whose layer is text) keeps its skeleton when you open it: its
+joints, how they hang together, the pose it was modelled in (the **bind pose**) and the skin weights that tie each
+point to up to four joints. It opens in its **rest pose**, the pose the file shows the skeleton in (often the
+same as the bind pose). A Part with a skeleton shows a **Skeleton** section under the Parts list and its joints over
+the view (**Show joints**). Requested by Hameron.
+
+1. Tick **Pose joints**. The gizmo switches to Rotate and sits on the selected joint.
+2. Click a joint's dot in the view (or pick it in the joint list under the checkboxes) and drag a ring. The joint
+   turns and everything below it follows by its weights: turn the shoulder and the arm, hand and fingers come
+   along. Each drag is one undo step. With **X symmetry** on, the joint on the other side (by name: `LeftArm` and
+   `RightArm`, `arm_l` and `arm_r`, `L_arm` and `R_arm`, `arm.L` and `arm.R`) turns as its mirror image.
+3. Every Part bound to the same skeleton (a body, its eyes and teeth) poses with it, as one step.
+
+**Reset pose** goes back to the bind pose exactly; **Rest pose** turns the joints back to the file's rest pose.
+**Save pose...** writes the pose to a small `.json` preset, and **Load pose...** applies one to this skeleton or
+another with the same joint names. **Apply as Part** adds a copy of the posed Part as a new Part without a
+skeleton (the posed Part keeps its pose); **Remove skeleton** takes the skeleton off and leaves the mesh as posed.
+The pose is saved in the project.
+
+You can sculpt a posed Part: the next turn of a joint carries your strokes along. A remesh, dynamic topology or a
+step to another subdivision level gives the Part other vertices than the weights were made for; the skeleton waits
+until you are back on that mesh (or remove it). Posing stays interactive on dense meshes: a turn moves only the
+points the joint's branch weights.
+
+Exporting the skeleton and weights (USD, glTF, FBX) comes later; exports write the posed mesh. Scripts:
+`skeleton_info`, `skeleton_pose joint=LeftForeArm rotate=0,0,45 symmetry=true`, `skeleton_reset`, `skeleton_rest`,
+`skeleton_apply`, `skeleton_remove`, `skeleton_pose_save path=pose.json`, `skeleton_pose_load path=pose.json`.
+
 ## Split a Part
 
 - **Split groups** makes one Part per face group. It is available when the active Part has more than one
@@ -531,7 +561,7 @@ delete can't be undone.
 | OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts and `g` groups become face groups |
 | glTF / GLB | One node and mesh per visible Part, both ways; a [glass](#glass-water-and-diamond) Part keeps its transmission, index and tint |
 | FBX | One model per visible Part (with LODs, an LOD group each), both ways |
-| USD | One Mesh prim per visible Part, both ways |
+| USD | One Mesh prim per visible Part, both ways; a skinned mesh (UsdSkel) comes in with its [skeleton](#pose-with-a-skeleton) |
 | Bridge | Each visible Part is sent as its own object |
 | PLY, STL, splat conversion | The visible Parts are merged into one mesh |
 

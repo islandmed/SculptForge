@@ -1238,6 +1238,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     SubdivLevelCache& cache = *stack->cache;
     std::shared_ptr<PaintTexture> texture = mesh.texture;
     std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets; // (the Part's, not a level's)
+    std::shared_ptr<const SkinRig> skin = mesh.skin; // (the Part's: it fits the level its weights were made for)
     const PartFrame partFrame = mesh.frame; // (the Part's, not a level's)
     std::shared_ptr<const FrozenLevels> frozen = mesh.frozen; // (the Part's)
     const bool toTexture = mesh.paintToTexture;
@@ -1264,6 +1265,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
             e.mesh.multires.reset();
             e.mesh.texture.reset();
             e.mesh.selectionSets.reset();
+            e.mesh.skin.reset();
             cache.entries.push_back(std::move(e));
             while (cache.entries.size() > SubdivLevelCache::kMaxEntries) cache.entries.erase(cache.entries.begin());
         }
@@ -1291,6 +1293,7 @@ void enterLevel(Mesh& mesh, int level, BVH* bvh, const SubdivLevel* leavingLevel
     mesh.multires = std::move(stack);
     mesh.texture = std::move(texture);
     mesh.selectionSets = std::move(selectionSets);
+    mesh.skin = std::move(skin);
     mesh.frame = partFrame;
     mesh.frozen = std::move(frozen);
     mesh.paintToTexture = toTexture;
@@ -2949,12 +2952,14 @@ void applySubdivUndo(SubdivUndo& r, Mesh& mesh, BVH& bvh) {
         std::shared_ptr<Mesh> other = r.stack ? nullptr : leanShared(mesh);
         std::shared_ptr<PaintTexture> texture = mesh.texture;
         std::shared_ptr<const SelectionSetList> selectionSets = mesh.selectionSets;
+        std::shared_ptr<const SkinRig> skin = mesh.skin;
         const bool toTexture = mesh.paintToTexture;
         const PartFrame partFrame = mesh.frame;
         std::shared_ptr<const FrozenLevels> frozen = mesh.frozen;
         mesh = leanCopy(*r.plain);
         mesh.texture = std::move(texture);
         mesh.selectionSets = std::move(selectionSets);
+        mesh.skin = std::move(skin);
         mesh.frame = partFrame;
         mesh.frozen = std::move(frozen);
         mesh.paintToTexture = toTexture;

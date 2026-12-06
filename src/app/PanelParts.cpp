@@ -851,6 +851,9 @@ void App::drawPartsContents() {
                                        "then Apply Pose"));
     }
 
+    // Skeleton and Pose (PanelSkeleton.cpp): a Part imported with a skeleton.
+    if (doc_.mesh.skin) drawSkeletonControls(half);
+
     // More than one face group? Counted only when the active mesh changes.
     const uint64_t key = (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^
                          uint64_t(doc_.mesh.triangleCount());

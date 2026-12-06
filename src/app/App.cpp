@@ -4500,6 +4500,7 @@ void App::drawUi() {
         drawModesBrush_ = brushNow;
     }
     drawTubeOverlay();        // Draw Tube's trail and cursor, a Tube Part's points (PanelTube.cpp)
+    drawSkeletonOverlay();    // a skeleton's joints and bones (PanelSkeleton.cpp)
     drawFaceOverlay();   // facial landmarks (PanelFace.cpp)
     drawSplatTrainOverlay(); // splat training progress (PanelSplatTrain.cpp)
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
