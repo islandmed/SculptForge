@@ -3,5 +3,7 @@ run new_sphere subdivisions=3
 expect_value status_empty == 0
 clear_status
 expect_value status_empty == 1
+wait 0.3                                   # (the bar draws the empty message a frame later)
+expect_value status_cut == 0
 run new_sphere subdivisions=3
 expect_value status_empty == 0
