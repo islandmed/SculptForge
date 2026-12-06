@@ -158,7 +158,9 @@
 //                            boolean_preview_ms (the last preview run's time), boolean_preview_runs (preview runs finished), boolean_preview_raw (1 while
 //                            the base is being edited and runs are too slow to follow: the Parts are drawn as they
 //                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
-//                            runs are too slow to follow its edit, else 0),
+//                            runs are too slow to follow its edit, else 0), boolean_preview_synced (1 while the base is
+//                            being sculpted and runs are too slow to follow: the last result shows, with the stroke's
+//                            vertices copied into it),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
@@ -1928,6 +1930,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time
     if (name == "boolean_preview_runs") return app_.boolPreview_ ? double(app_.boolPreview_->finished) : 0.0; // runs finished
     if (name == "boolean_preview_raw") return app_.boolPreview_ && app_.boolPreview_->raw ? 1.0 : 0.0; // Parts drawn as they are
+    if (name == "boolean_preview_synced") return app_.boolPreview_ && app_.boolPreview_->synced ? 1.0 : 0.0; // stroke copied in
     if (name == "boolean_preview_raw_part") return app_.boolPreview_ ? double(app_.boolPreview_->rawPart) : 0.0; // drawn over it
     if (name == "open_edges") {
         std::map<std::pair<uint32_t, uint32_t>, int> edges;
