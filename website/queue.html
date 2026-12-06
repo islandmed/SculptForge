@@ -97,7 +97,6 @@
             <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Smooth strength drops as mesh density rises; at 100 on very dense meshes it barely moves</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: Help &gt; About shows OS, GPU, driver, CPU and RAM, with a Copy button for bug reports</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Predictive Strokes overshoots and pulls back on an Essential-tier laptop (jelly cursor while sculpting); fixed so it can&#x27;t overshoot</span><span class="st">Queued</span></li>
-            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model: option to auto-mask the inserted piece, so you can sculpt around it without touching it (thanks kammcorder)</span><span class="st">Queued</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Become a member</a></p>
       </div>
@@ -118,9 +117,6 @@
             <tr><td>🧩 Parts &amp; Scene: One-click mirrored copy of a Part</td><td class="st">Building</td></tr>
             <tr><td>⚡ Performance: Faster Quad Remesh at high polygon counts</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Python scripting inside the regular app&#x27;s console and scripts (loops, conditions); today the flat command language only, while the sculptforge Python module ships in studio/VFX Platform builds and source builds</td><td class="st">Building</td></tr>
-            <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">Building</td></tr>
-            <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop (no new 6-digit approval within ~10 min of the same pairing)</td><td class="st">Building</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Mannequins: a library of ready-made posable figures (body male/female/neutral, hand, head, quadruped, bird) as Forge Spheres rigs, pose joints with Move Branch + symmetry, save/load poses, Make Mesh to sculpt</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: An &#x27;Active Part only&#x27; option for exports, so OBJ, FBX, glTF, USD, STL and PLY write just the Part you&#x27;re on, not every visible Part</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Bones and skin weights as USD skeletons, posing first</td><td class="st">Designing</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Paint layers exported as separate colour attributes</td><td class="st">Planned</td></tr>
@@ -218,7 +214,6 @@
             <tr><td>🧩 Parts &amp; Scene: Gizmo pivot options: centre of mass, centre of the masked zone, centre of the mask border (the unmasked centre is the default today)</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Project brush: lays the surface under the brush onto another Part&#x27;s surface, stroke by stroke (Project Detail does a whole Part)</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Import Texture into any channel (normal, height, roughness...) of a UV-mapped Part, not only Base Color</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Tool panel: an Export button next to Open/Save/Import (today Export is only under the File menu)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Dynamic topology: make the thin-neck split clean when Smooth thins a section to nothing (optionally into separate Parts)</td><td class="st">Queued</td></tr>
             <tr><td>✴️ Strokes &amp; Alphas: Alpha maker: pick a shape (dot, ring, square, line, gradient), falloff and softness with a live preview, then save it to your alphas; no AI, built on the procedural alphas we already have</td><td class="st">Queued</td></tr>
             <tr><td>✴️ Strokes &amp; Alphas: Describe an alpha in words (AI) and get it generated</td><td class="st">Queued</td></tr>
@@ -231,7 +226,6 @@
             <tr><td>🔷 Topology: More polygon modelling tools (e.g. bridge, loop cut/slide, merge/collapse, knife); which ones members want most</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Voxel Remesh option to keep nearby parts apart (today it joins pieces up to about 2.5 voxels apart, which can make tunnels)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Close small handles: a tool that finds small tunnels/handles and closes them</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Reset any slider/knob to its default value (right-click menu entry), so experimenting is easy to undo</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Several materials on one mesh, painted on like colours (fill and paint); today a Lit Sphere material is one per Part, while PBR material channels (roughness, metallic) can be painted per area</td><td class="st">Queued</td></tr>
             <tr><td>✴️ Strokes &amp; Alphas: Displace the surface by an image through the mesh UVs (pick the UV channel, strength and midlevel; move, scale and offset the UVs; different images per UV island); today the Noise window tiles an alpha from three sides, not through UVs</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Cut depth and Bevel width in real units (mm, or the Units setting) instead of a share of the Part&#x27;s size, with enough decimals for small print detail (a 0.4 mm engraving on a 6-inch ornament reads 0.00 today; Bevel stops near 0.15 mm)</td><td class="st">Queued</td></tr>
@@ -242,13 +236,11 @@
             <tr><td>📦 Files &amp; Pipeline: Android: choose where a project is saved and a model exported (a destination picker), instead of an unclear app location (screenshot viewed 12-04: status shows a /storage/emulated path)</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Android: set the Library folder (today it cannot be configured)</td><td class="st">Queued</td></tr>
             <tr><td>🤖 AI &amp; Scripting: Call your own plugins over MCP (today MCP cannot run Python or plugins)</td><td class="st">Queued</td></tr>
-            <tr><td>🎭 Masking &amp; Faces: Mask shapes (lasso, box): skip covered surface the way the Mask Pen does (today needs Visible surface only ticked; follow-up to row 245)</td><td class="st">Queued</td></tr>
             <tr><td>🤖 AI &amp; Scripting: Plugin settings: optional step, decimals and a separate drag range (soft min/max) next to the hard min/max, for mm-scale controls (manifest would need a formatVersion bump)</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: UV Editor: a better automatic unwrap (lower distortion, fewer cuts); an open-source unwrapper was suggested for integration (licence and security review first; member says GPL v3)</td><td class="st">Queued</td></tr>
-            <tr><td>🤖 AI &amp; Scripting: Generate 3D (local image workflow): keep the image&#x27;s aspect ratio and allow up to 2048 px instead of a square 1024 crop (proportions changed 4%)</td><td class="st">Queued</td></tr>
             <tr><td>🎨 Paint &amp; Materials: full PBR authoring: paint and fill tools that write metallic and roughness, ignore-vertex-colour toggle, viewport shading over MCP (game-ready material inside SculptForge)</td><td class="st">Queued</td></tr>
-            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle (auto-hide in close-ups) and re-apply automatically when a point is released</td><td class="st">Queued</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Mannequins polish: Head figure ears a bit small, neck leans (artist-qa NIT)</td><td class="st">Queued</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Free, openly licensed base figures and props in the Library as starting assets, instead of the startup figure whose pieces look cut from one mesh (check licences; Mannequins shipped 0.15.7 as posable starters)</td><td class="st">Queued</td></tr>
+            <tr><td>📂 Files &amp; Pipeline: Tool panel Save: choices to save only the selected or only the visible Parts, in the Save button itself, so you see what is selected without opening the File menu (today File &gt; Save Visible Parts As... covers visible only)</td><td class="st">Queued</td></tr>
             <tr><td>Edge crease for subdivision + select edges by angle; creases through the Blender Bridge both ways <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.0</span></td></tr>
             <tr><td>Multi-object gizmo <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.11.16</span></td></tr>
             <tr><td>⌨️ Interface: Detachable panels (Member Request, November) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.1</span></td></tr>
@@ -367,6 +359,16 @@
             <tr><td>⌨️ Interface: Quick Menu: the symmetry switch (X, and the other axes) next to X-Ray, Cursor and PBR, so it can be turned off under the mouse without going to the toolbar</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
             <tr><td>⌨️ Interface: Touch navigation on desktop: pen sculpts, fingers navigate (1 finger orbit, 2 fingers pan/zoom, 2-finger tap undo), setting to choose</td><td class="st">Shipped<span class="detail">in 0.15.6</span></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Smooth blend for Booleans (SDF style): blend radius on union/subtract to control how far the merge reaches</td><td class="st">Shipped<span class="detail">in 0.15.6</span></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Insert on the model: option to auto-mask the inserted piece, so you can sculpt around it without touching it (thanks kammcorder) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>⌨️ Interface: Tool panel: an Export button next to Open/Save/Import (today Export is only under the File menu)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>⌨️ Interface: Reset any slider/knob to its default value (right-click menu entry), so experimenting is easy to undo</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>🎭 Masking &amp; Faces: Mask shapes (lasso, box): skip covered surface the way the Mask Pen does (today needs Visible surface only ticked; follow-up to row 245)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: Generate 3D (local image workflow): keep the image&#x27;s aspect ratio and allow up to 2048 px instead of a square 1024 crop (proportions changed 4%)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop (no new 6-digit approval within ~10 min of the same pairing)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle (auto-hide in close-ups) and re-apply automatically when a point is released</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mannequins: a library of ready-made posable figures (body male/female/neutral, hand, head, quadruped, bird) as Forge Spheres rigs, pose joints with Move Branch + symmetry, save/load poses, Make Mesh to sculpt</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mannequins polish: Head figure ears a bit small, neck leans (artist-qa NIT)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
             <tr><td>Constant detail for dynamic topology</td><td class="st">Already in the app<span class="detail">Draw &amp; Tablet &gt; Constant detail</span></td></tr>
