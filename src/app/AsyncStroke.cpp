@@ -555,6 +555,7 @@ App::DabSettings App::dabSettings() const {
     st.frontFacesOnly = strokeMask_ ? uiPrefs_.maskPenFrontFaces : frontFacesOnly_; // (the Mask Pen has its own, on by default)
     st.connectedOnly = uiPrefs_.connectedOnly;
     st.viewFalloff = uiPrefs_.viewFalloff;
+    st.surfaceDistance = uiPrefs_.surfaceDistance;
     st.contactFacing = uiPrefs_.contactFacing;
     st.visibleOnly = uiPrefs_.visibleOnly;
     st.facingAngle = uiPrefs_.facingAngle;

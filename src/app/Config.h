@@ -127,6 +127,8 @@ struct UiPrefs {
     // Mask Pen (the Ctrl-held mask brush): Front faces only, ON unless the user saved otherwise (App::dabSettings).
     bool maskPenFrontFaces = true;
     bool viewFalloff = false;
+    // Surface distance (DabParams::surfaceDistance): Move and Elastic Grab measure the falloff along the surface from the grabbed point.
+    bool surfaceDistance = false;
     // Contact facing (DabParams::contactFacing): the surface under the cursor decides what moves; the angle, degrees.
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).

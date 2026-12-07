@@ -89,7 +89,8 @@ int trialDays(std::string_view iso);
 enum class Gate { Checking, Member, Locked };
 // What the gate would say from this answer alone: Member, Locked (the store said no, or can't be asked and nothing is
 // remembered), or Checking (still waiting for the store; `waitedOut`: long enough, decide from what is known).
-Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut);
+// `signedIn`: a member through member sign-in (core/MemberToken.h, a valid token now) counts like a store membership.
+Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn = false);
 struct GateLatch {
     Gate state = Gate::Checking;
     bool deciding = true;        // a decision point waits for a store answer newer than `afterGen`
@@ -99,6 +100,10 @@ struct GateLatch {
 void gateResume(GateLatch& g, uint32_t gen);
 // Applies the latest answer: a membership opens the gate at once; anything else changes it only while deciding, on an
 // answer newer than the decision point (or once it waited out). True when the state changed.
-bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bool waitedOut);
+bool gateUpdate(GateLatch& g, const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn = false);
+// A build with member sign-in and no store (the members' sideloaded APK): the snapshot the gate reads, where `gen` counts the
+// sign-in service's answers (each one, offline included, is an answer for a decision point) and the store side says
+// "answered, no store membership", so only `signedIn` lets someone in.
+Snapshot signinOnlySnapshot(uint32_t answers);
 
 } // namespace sf::store

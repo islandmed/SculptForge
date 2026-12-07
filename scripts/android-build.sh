@@ -6,7 +6,7 @@
 # then the Gradle project around it.
 #
 #   scripts/android-build.sh [--abi arm64-v8a] [--abi x86_64] [--debug] [--unsigned] [--out DIR]
-#                            [--store] [--play] [--deps DIR]
+#                            [--store] [--play] [--members] [--deps DIR]
 #
 # The APK is signed with this machine's debug key (a tester build that installs as it is), or with --unsigned left
 # for scripts/android-sign.sh.
@@ -16,6 +16,7 @@
 # paths mapped out of the binaries (reproducible), always unsigned. --play is --store as an Android App Bundle (an .aab for
 # Google Play, unsigned: the upload key signs it elsewhere) that targets API 36 (Play's rule since 2026-08-31) and sells the
 # membership through Play Billing (its only extra: the billing library, permissions BILLING and ACCESS_NETWORK_STATE).
+# --members is the members' sideloaded APK: members only through member sign-in (docs/design/member-signin.md).
 # --deps DIR builds from sources already on disk instead of downloading: DIR/SDL3, DIR/imgui and DIR/glm hold SDL 3.4.18 (tag
 # release-3.4.18), Dear ImGui v1.91.9 and GLM 1.0.1 (F-Droid's srclibs), the same versions cmake/Fetch.cmake pins.
 #
@@ -29,7 +30,7 @@ if grep -q 'android:allowBackup="true"\|fullBackupContent\|dataExtractionRules' 
 fi
 cd "$(dirname "$0")/.."
 
-abis=() type=release out=build-android unsigned= store= play= deps=
+abis=() type=release out=build-android unsigned= store= play= members= deps=
 while [ $# -gt 0 ]; do
   case $1 in
     --abi) abis+=("$2"); shift ;;
@@ -38,6 +39,7 @@ while [ $# -gt 0 ]; do
     --out) out=$2; shift ;;
     --store) store=1; unsigned=-PsfUnsigned=1 ;;
     --play) store=1; play=1; unsigned=-PsfUnsigned=1 ;;
+    --members) members=1 ;;
     --deps) deps=$(cd "$2" && pwd); shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -80,6 +82,22 @@ if [ -n "$play" ]; then
 elif [ -n "$store" ]; then
   store_cmake+=(-DSCULPTFORGE_STORE_BILLING=OFF -DSCULPTFORGE_STORE_GATE=OFF) # (the same native folder as a Play build: back off)
 fi
+# Member sign-in (docs/design/member-signin.md): --members is the members' sideloaded APK: sign-in is its members-only gate, no
+# store, no update check (it would reach the network without a sign-in; members hear of releases in #members), no website
+# membership asks. A Play build gets sign-in ("existing members sign in") only with SF_PLAY_SIGNIN=1: it brings INTERNET back,
+# so the Play Console's Data safety answers change first (docs/design/member-signin.md, owner list).
+member_cmake=() member_gradle=()
+if [ -n "$members" ]; then
+  [ -z "$store" ] || { echo "--members is the sideloaded members' APK: not with --store or --play (SF_PLAY_SIGNIN=1 for Play)" >&2; exit 2; }
+  member_cmake=(-DSCULPTFORGE_MEMBER_SIGNIN=ON -DSCULPTFORGE_STORE_BILLING=OFF -DSCULPTFORGE_STORE_GATE=OFF
+    -DSCULPTFORGE_ANDROID_UPDATE_CHECK=OFF -DSCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF)
+  member_gradle=(-PsfMember=1)
+elif [ -n "$play" ] && [ "${SF_PLAY_SIGNIN:-0}" = 1 ]; then
+  member_cmake=(-DSCULPTFORGE_MEMBER_SIGNIN=ON)
+  member_gradle=(-PsfMember=1)
+else
+  member_cmake=(-DSCULPTFORGE_MEMBER_SIGNIN=OFF) # (the same native folder as a members' build: back off)
+fi
 deps_cmake=()
 if [ -n "$deps" ]; then
   deps_cmake=(-DFETCHCONTENT_SOURCE_DIR_SDL3="$deps/SDL3" -DFETCHCONTENT_SOURCE_DIR_IMGUI="$deps/imgui" -DFETCHCONTENT_SOURCE_DIR_GLM="$deps/glm")
@@ -98,7 +116,7 @@ for abi in "${abis[@]}"; do
     -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
     -DCMAKE_BUILD_TYPE=$cmake_type -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_PLUGINS=OFF \
     -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
-    ${deps_cmake[@]+"${deps_cmake[@]}"} ${store_cmake[@]+"${store_cmake[@]}"} \
+    ${deps_cmake[@]+"${deps_cmake[@]}"} ${store_cmake[@]+"${store_cmake[@]}"} ${member_cmake[@]+"${member_cmake[@]}"} \
     ${CMAKE_CXX_COMPILER_LAUNCHER:+-DCMAKE_C_COMPILER_LAUNCHER=$CMAKE_CXX_COMPILER_LAUNCHER -DCMAKE_CXX_COMPILER_LAUNCHER=$CMAKE_CXX_COMPILER_LAUNCHER}
   cmake --build "$b" --target sculptforge -- -k 0 # (all compile errors in one CI run)
   mkdir -p "$jni/$abi"
@@ -144,7 +162,7 @@ task=assembleRelease
 refresh=
 for attempt in 1 2 3; do
   if (cd android && gradle --no-daemon -q "$task" -PsfJniLibs="$jni" -PsfRes="$res" -PsfAssets="$assets" \
-        -PsfSdlJava="$sdl/android-project/app/src/main/java" -PsfVersion="$version" -PsfVersionCode="$code" $unsigned ${store_gradle[@]+"${store_gradle[@]}"} $refresh) \
+        -PsfSdlJava="$sdl/android-project/app/src/main/java" -PsfVersion="$version" -PsfVersionCode="$code" $unsigned ${store_gradle[@]+"${store_gradle[@]}"} ${member_gradle[@]+"${member_gradle[@]}"} $refresh) \
         2>&1 | tee "$out/gradle.log"; then break; fi
   if [ "$attempt" -ge 3 ] || ! grep -qE 'Could not (resolve|find|get|GET)|Received status code (429|5[0-9][0-9])|timed out|Connection reset' "$out/gradle.log"; then
     exit 1

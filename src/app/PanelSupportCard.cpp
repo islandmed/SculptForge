@@ -154,7 +154,7 @@ void App::tickSupportCardQueue() {
 
 void App::showSupportCard(SupportCardReason reason) {
     if (!kSiteMembershipShown) { // a store build: its own membership, never the website's cards (Support.h)
-        showStoreMembership_ = storebilling::enabled();
+        showStoreMembership_ = membershipBuild();
         return;
     }
     supportCard_.reset(new SupportCard);
@@ -914,7 +914,7 @@ void App::drawAppealCard() {
 // --- The top bar's heart ---
 
 bool App::supportHeartShown() const {
-    return !studioMembership() && (kSiteMembershipShown || storebilling::enabled()); // (F-Droid: nothing to offer)
+    return !studioMembership() && (kSiteMembershipShown || membershipBuild()); // (F-Droid: nothing to offer)
 }
 
 bool App::drawSupportHeart(ImVec2 at, float size, ImDrawList* dl) {

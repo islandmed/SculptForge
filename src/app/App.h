@@ -33,6 +33,7 @@
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
 #include "core/StoreMembership.h"
+#include "core/MemberToken.h"
 #include "core/BrushSets.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
@@ -518,7 +519,7 @@ private:
         bool accumulate = true; // Accumulate (accumulate_): off, a stroke does not pile up over itself
         bool smoothGroupBorders = false; // Smooth moves face group borders only (smoothGroupBorders_, #81)
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
-        bool connectedOnly = false, viewFalloff = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
+        bool connectedOnly = false, viewFalloff = false, surfaceDistance = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
         AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
@@ -727,7 +728,27 @@ private:
     store::GateLatch storeGate_;
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
+    // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
+    // token is checked again against this install before it counts (signinRestored_). Off in every other build.
+    membertoken::State signinToken_;             // project.json
+    membertoken::Report signinReport_;           // the platform side's latest report
+    uint32_t signinSeenGen_ = 0;                 // the last report generation folded in
+    bool signinRestored_ = false;                // the stored token was checked against this install
+    bool signinStarted_ = false;
+    double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
+    int64_t signinNextCheck_ = 0;                // signinClock() of the next request
+    std::string signinMessage_;                  // the code box's last outcome ("" for none)
+    char signinCode_[72] = {};                   // the code box (cleared once sent; never saved, never shown again)
+    bool signinReplacing_ = false;               // "Replace code" opened the box again
+    bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
+    int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
+    bool signinMember() const;                   // a valid token now
+    void tickMemberSignin();
+    void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)
+    bool membershipGateOn() const;               // members-only (the Play gate, or a sign-in-only build)
     void tickStoreMembership();
+    void tickStoreBilling(int64_t now, double t); // the store's side of tickStoreMembership
     void drawStoreMembership();
     void drawStoreGate();                        // the gate screen: the trial, the plans, Restore, your files
     void drawStoreMembershipPrefs();             // Preferences > Membership

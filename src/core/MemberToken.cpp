@@ -1,0 +1,323 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/MemberToken.h"
+
+#include "core/Ed25519.h"
+#include "core/Sha256.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace sf::membertoken {
+
+namespace {
+
+constexpr char kDomain[] = "sculptforge-member-token-v1"; // + its terminating zero byte, signed too
+constexpr size_t kDomainBytes = sizeof(kDomain);           // (includes the \0)
+
+int hexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+bool hexBytes(std::string_view hex, uint8_t* out, size_t n) {
+    if (hex.size() != n * 2) return false;
+    for (size_t i = 0; i < n; ++i) {
+        const int hi = hexDigit(hex[2 * i]), lo = hexDigit(hex[2 * i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out[i] = uint8_t(hi << 4 | lo);
+    }
+    return true;
+}
+
+bool keyFromHex(std::string_view hex, uint8_t key[32], bool& has) {
+    has = false;
+    if (hex.empty()) return true;
+    uint8_t k[32];
+    if (!hexBytes(hex, k, 32) || !ed25519PublicKeyValid(k)) return false;
+    std::memcpy(key, k, 32);
+    has = true;
+    return true;
+}
+
+int64_t readI64(const uint8_t* p) {
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; --i) v = v << 8 | p[i];
+    return int64_t(v);
+}
+
+int base64urlValue(char c) {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '-') return 62;
+    if (c == '_') return 63;
+    return -1;
+}
+
+std::vector<uint8_t> sha256Bytes(const void* data, size_t size) {
+    const std::string hex = sha256Hex(data, size);
+    std::vector<uint8_t> out(32);
+    hexBytes(hex, out.data(), 32);
+    return out;
+}
+
+} // namespace
+
+Keys compiledKeys() {
+    Keys k;
+    if (!keysFromHex(kKeyCurrentHex, kKeyNextHex, k)) return Keys{}; // (a bad compiled-in key: nothing verifies)
+    return k;
+}
+
+bool keysFromHex(std::string_view currentHex, std::string_view nextHex, Keys& out) {
+    Keys k;
+    if (!keyFromHex(currentHex, k.current, k.hasCurrent) || !keyFromHex(nextHex, k.next, k.hasNext)) return false;
+    out = k;
+    return true;
+}
+
+bool installIdValid(std::string_view id) {
+    if (id.size() != kInstallIdHex) return false;
+    return std::all_of(id.begin(), id.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+
+void installHash(std::string_view installId, uint8_t out[32]) {
+    std::string msg = "sf-install-v1";
+    msg.push_back('\0');
+    msg.append(installId);
+    const std::vector<uint8_t> h = sha256Bytes(msg.data(), msg.size());
+    std::memcpy(out, h.data(), 32);
+}
+
+std::string decode(std::string_view body, std::vector<uint8_t>& bytes) {
+    if (body.size() > kAnswerMax) return "answer too long";
+    while (!body.empty() && (body.back() == '\n' || body.back() == '\r' || body.back() == ' ' || body.back() == '\t'))
+        body.remove_suffix(1);
+    if (body.empty()) return "empty answer";
+    if (body.size() % 4 == 1) return "not base64url";
+    std::vector<uint8_t> out;
+    out.reserve(body.size() * 3 / 4);
+    uint32_t acc = 0;
+    int bits = 0;
+    for (char c : body) {
+        const int v = base64urlValue(c);
+        if (v < 0) return "not base64url";
+        acc = (acc << 6 | uint32_t(v)) & 0xffffff;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out.push_back(uint8_t(acc >> bits));
+        }
+    }
+    if (bits > 0 && (acc & ((1u << bits) - 1)) != 0) return "not base64url"; // (non-canonical trailing bits)
+    bytes = std::move(out);
+    return "";
+}
+
+std::string encode(const std::vector<uint8_t>& bytes) {
+    static constexpr char kAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    std::string out;
+    out.reserve((bytes.size() * 4 + 2) / 3);
+    uint32_t acc = 0;
+    int bits = 0;
+    for (uint8_t b : bytes) {
+        acc = (acc << 8 | b) & 0xffff;
+        bits += 8;
+        while (bits >= 6) {
+            bits -= 6;
+            out.push_back(kAlphabet[(acc >> bits) & 63]);
+        }
+    }
+    if (bits > 0) out.push_back(kAlphabet[(acc << (6 - bits)) & 63]);
+    return out;
+}
+
+std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const uint8_t install[32], Token& out) {
+    if (bytes.size() != kTokenBytes) return "wrong size";
+    // The signature first, on the raw bytes, under each key this app has; nothing is read from an unsigned payload except
+    // which key it names, and that only to pick the key (a wrong pick fails the check).
+    const uint8_t kid = bytes[5];
+    const uint8_t* key = kid == 1 && keys.hasCurrent ? keys.current : kid == 2 && keys.hasNext ? keys.next : nullptr;
+    if (!key) return "unknown key";
+    uint8_t message[kDomainBytes + kPayloadBytes];
+    std::memcpy(message, kDomain, kDomainBytes);
+    std::memcpy(message + kDomainBytes, bytes.data(), kPayloadBytes);
+    if (!ed25519Verify(bytes.data() + kPayloadBytes, message, sizeof(message), key)) return "bad signature";
+    const uint8_t* p = bytes.data();
+    if (std::memcmp(p, "SFMT", 4) != 0) return "not a member token";
+    if (p[4] != 1) return "unknown version";
+    if (p[6] != uint8_t(Kind::Grant) && p[6] != uint8_t(Kind::Revoked)) return "unknown kind";
+    Token t;
+    t.kid = kid;
+    t.kind = Kind(p[6]);
+    t.flags = p[7];
+    std::memcpy(t.sub, p + 8, 16);
+    std::memcpy(t.install, p + 24, 32);
+    t.iat = readI64(p + 56);
+    t.exp = readI64(p + 64);
+    if (std::memcmp(t.install, install, 32) != 0) return "another install";
+    if (t.iat <= 0) return "bad time";
+    if (t.kind == Kind::Grant && (t.exp <= t.iat || t.exp - t.iat > kMaxLifetime)) return "bad lifetime";
+    out = t;
+    return "";
+}
+
+Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t install[32], int64_t now) {
+    std::vector<uint8_t> bytes;
+    Token t;
+    if (!decode(body, bytes).empty() || !verify(bytes, keys, install, t).empty()) return Answer::Offline;
+    const bool held = !s.token.empty() || s.revoked;
+    if (held && t.iat <= s.iat) return Answer::Stale; // (an old answer played back changes nothing)
+    s.iat = t.iat;
+    s.highestSeen = std::max(t.iat, now); // the service's time resets a clock once set forward (newer answers only)
+    if (t.kind == Kind::Revoked) {
+        if (!s.token.empty()) s.ended = true;
+        s.token.clear();
+        s.exp = 0;
+        s.flags = 0;
+        s.revoked = true;
+        return Answer::Revoked;
+    }
+    s.token = encode(bytes);
+    s.exp = t.exp;
+    s.flags = t.flags;
+    s.revoked = false;
+    s.ended = false;
+    return Answer::Granted;
+}
+
+bool restore(State& s, const Keys& keys, const uint8_t install[32]) {
+    if (s.token.empty()) return false;
+    std::vector<uint8_t> bytes;
+    Token t;
+    if (decode(s.token, bytes).empty() && verify(bytes, keys, install, t).empty() && t.kind == Kind::Grant) {
+        std::string canonical = encode(bytes);
+        const bool changed = s.iat != t.iat || s.exp != t.exp || s.flags != t.flags || s.token != canonical;
+        s.token = std::move(canonical);
+        s.iat = t.iat; // (the stored fields follow the signed token, never the other way round)
+        s.exp = t.exp;
+        s.flags = t.flags;
+        return changed;
+    }
+    s.token.clear();
+    s.exp = 0;
+    s.flags = 0;
+    return true;
+}
+
+bool observe(State& s, int64_t now) {
+    if (now <= s.highestSeen) return false;
+    s.highestSeen = now;
+    return true;
+}
+
+void clear(State& s) {
+    const int64_t seen = s.highestSeen;
+    s = State{};
+    s.highestSeen = seen;
+}
+
+Status status(const State& s, int64_t now) {
+    if (s.revoked) return Status::Revoked;
+    if (s.token.empty()) return Status::None;
+    if (now < std::max(s.highestSeen, s.iat) - kClockSlack) return Status::ClockBehind;
+    if (now >= s.exp) return Status::Expired;
+    return Status::Active;
+}
+
+bool noticeDue(const State& s, int64_t now) {
+    return status(s, now) == Status::Active && (s.flags & kRenewing) && s.exp - now <= kNoticeBefore;
+}
+
+namespace {
+std::vector<Device> parseDevices(std::string_view v) {
+    std::vector<Device> out;
+    while (!v.empty()) {
+        const size_t semi = v.find(';');
+        std::string_view e = v.substr(0, semi);
+        v = semi == std::string_view::npos ? std::string_view() : v.substr(semi + 1);
+        const size_t c1 = e.find(','), c2 = c1 == std::string_view::npos ? c1 : e.find(',', c1 + 1);
+        if (c2 == std::string_view::npos || out.size() >= kDevicesMax) return {};
+        Device d;
+        d.id = std::string(e.substr(0, c1));
+        const std::string_view seen = e.substr(c1 + 1, c2 - c1 - 1);
+        const std::string_view encoded = e.substr(c2 + 1);
+        std::vector<uint8_t> name;
+        if (d.id.size() != 12 || seen.empty() || seen.size() > 12 || (!encoded.empty() && !decode(encoded, name).empty()))
+            return {};
+        for (char c : d.id)
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return {};
+        for (char c : seen) {
+            if (c < '0' || c > '9') return {};
+            d.lastSeen = d.lastSeen * 10 + (c - '0');
+        }
+        if (name.size() > kDeviceNameMax) return {};
+        for (uint8_t c : name)
+            if (c < 0x20 || c > 0x7e) return {};
+        d.name.assign(name.begin(), name.end());
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+} // namespace
+
+std::string parseReport(std::string_view text, Report& out) {
+    if (text.size() > kStateMax) return "too long";
+    const std::string_view head = "sfsignin 1\n";
+    if (text.substr(0, head.size()) != head) return "not a sign-in report";
+    Report r;
+    text.remove_prefix(head.size());
+    while (!text.empty()) {
+        const size_t nl = text.find('\n');
+        std::string_view line = text.substr(0, nl);
+        text = nl == std::string_view::npos ? std::string_view() : text.substr(nl + 1);
+        const size_t eq = line.find('=');
+        if (eq == std::string_view::npos) continue;
+        const std::string_view k = line.substr(0, eq), v = line.substr(eq + 1);
+        if (k == "install") {
+            r.install = installIdValid(v) ? std::string(v) : std::string();
+        } else if (k == "code") {
+            r.hasCode = v == "1";
+        } else if (k == "busy") {
+            r.busy = v == "1";
+        } else if (k == "gen") {
+            uint32_t n = 0;
+            bool ok = !v.empty() && v.size() <= 9;
+            for (char c : v) ok = ok && c >= '0' && c <= '9';
+            if (ok)
+                for (char c : v) n = n * 10 + uint32_t(c - '0');
+            r.gen = ok ? n : 0;
+        } else if (k == "net") {
+            r.net = v == "ok" ? Net::Ok : v == "offline" ? Net::Offline : v == "limited" ? Net::Limited
+                  : v == "devices" ? Net::Devices : Net::None;
+        } else if (k == "removing") {
+            r.removing = v == "1";
+        } else if (k == "devices") { // id,lastSeen,name-in-base64url;... (anything malformed: the whole list is dropped)
+            r.devices = parseDevices(v);
+        } else if (k == "body") {
+            r.body = v.size() <= kAnswerMax ? std::string(v) : std::string();
+        }
+    }
+    out = std::move(r);
+    return "";
+}
+
+std::string normalizeCode(std::string_view typed) {
+    static constexpr std::string_view kAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    if (typed.size() > 64) return "";
+    std::string s;
+    for (char c : typed) {
+        if (c == ' ' || c == '-' || c == '\t') continue;
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+        if (c == 'O') c = '0';
+        if (c == 'I' || c == 'L') c = '1';
+        if (kAlphabet.find(c) == std::string_view::npos) return "";
+        s.push_back(c);
+    }
+    return s.size() == 26 ? s : "";
+}
+
+} // namespace sf::membertoken

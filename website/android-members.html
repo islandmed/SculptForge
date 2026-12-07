@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SculptForge for Android (members)</title>
+  <meta name="description" content="The Android download for SculptForge members.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png?v=7">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <script>document.documentElement.classList.add("js")</script>
+  <link rel="stylesheet" href="style.css?v=46">
+  <style>
+    .signin { max-width: 32em; }
+    .signin input { width: 100%; font: inherit; padding: 10px 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .signin .note { opacity: 0.8; }
+    .signin .err { color: var(--accent, #e8a33d); }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
+      <nav aria-label="Main">
+        <a href="index.html#features">Features</a>
+        <a href="index.html#demos">Demos</a>
+        <a href="brushes.html">Brushes</a>
+        <a href="guide/index.html">Guide</a>
+        <a href="studios.html">For studios</a>
+        <a href="why.html">About</a>
+        <a href="labs/index.html">Labs</a>
+        <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
+        <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
+        <a class="nav-support" href="support.html">Support</a>
+        <a class="nav-dl" href="index.html#download">Download</a>
+        <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
+      </nav>
+    </div>
+  </header>
+  <main id="top">
+    <section class="section">
+      <div class="wrap signin">
+        <h1>SculptForge for Android</h1>
+        <p>For members. Enter the member code from your welcome mail and the download starts. Open the file on your phone or
+          tablet to install it (Android may ask you to allow installs from your browser once), then sign in with the same code
+          in the app.</p>
+        <p class="err" id="why" hidden></p>
+        <form method="post" action="https://member.sculptforge.app/v1/apk" autocomplete="off">
+          <label for="code">Member code</label>
+          <input id="code" name="code" required minlength="26" maxlength="40" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX" spellcheck="false" autocapitalize="characters">
+          <p><button class="btn" type="submit">Download the APK</button></p>
+        </form>
+        <p class="note">Phones and tablets with a 64-bit processor (arm64), Android 9 or newer. The download link works for a few
+          minutes and only for you. Lost your code? Reply to your welcome mail and we'll send a new one. Not a member yet? See <a href="support.html">Support</a>.</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () { // the sign-in service sends you back here with ?e= when it can't hand out the download
+      var why = { code: "That member code isn't active. Check it against your welcome mail; a code that was replaced stops working.",
+                  busy: "Too many downloads for now. Try again later today.",
+                  none: "The Android download isn't ready yet. Try again later.",
+                  down: "The membership check isn't answering right now. Try again in a few minutes." };
+      var e = new URLSearchParams(location.search).get("e"), p = document.getElementById("why");
+      if (e && why[e]) { p.textContent = why[e]; p.hidden = false; }
+    })();
+  </script>
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div class="links">
+        <a href="performance/">Performance</a>
+        <a href="labs/index.html">Labs</a>
+        <a href="index.html">Home</a>
+        <a href="support.html">Membership</a>
+        <a href="terms.html">Terms</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="jobs.html">Jobs</a>
+        <a href="https://github.com/islandmed/SculptForge">Source code</a>
+        <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
+      </div>
+      <p class="fine">Copyright © 2026 The SculptForge contributors.</p>
+    </div>
+  </footer>
+</body>
+</html>

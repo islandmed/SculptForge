@@ -237,6 +237,7 @@
     "connectedOnly": false,
     "maskPenFrontFaces": true,
     "viewFalloff": false,
+    "surfaceDistance": false,
     "contactFacing": false,
     "visibleOnly": false,
     "insertMasked": false,
