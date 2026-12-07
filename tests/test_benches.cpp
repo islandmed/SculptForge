@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 
@@ -155,4 +157,36 @@ TEST(benches_bar_takes_its_room) {
     const ShellGeometry tiled = computeShell(standardLayout(1), 1600, 960, 1.0f, 0.0f, m);
     CHECK(tiled.benchBar.y >= tiled.title.y + tiled.title.h);
     CHECK(tiled.topShelf.y >= tiled.benchBar.y + tiled.benchBar.h);
+}
+
+TEST(benches_read_file_bounded) {
+    // A shared .sfbench: read through the layout reader and back; a file over the cap is refused before it is read.
+    const std::string good = tempPath("sf_bench_good.sfbench"), big = tempPath("sf_bench_big.sfbench"), dup = tempPath("sf_bench_dup.sfbench");
+    Bench b;
+    b.name = "Hard surface";
+    b.mode = "paint";
+    UiLayout l = builtinBenchLayout("topology", 1, standardLayout(1));
+    b.layout = toJson(l);
+    std::ofstream(good, std::ios::binary) << benchFileJson(b, b.name).dump();
+    Bench in;
+    std::string err;
+    CHECK(readBenchFile(good, 1, in, err));
+    CHECK(in.name == "Hard surface");
+    CHECK(in.mode == "paint");
+    UiLayout back;
+    CHECK(fromJson(in.layout, back, err, 1));
+    CHECK(back.rightTray == l.rightTray);
+    CHECK(back.toolSections == l.toolSections);
+    {
+        std::ofstream f(big, std::ios::binary);
+        f << "{\"sculptforgeBench\": 1, \"layout\": {}, \"name\": \"";
+        f << std::string(kBenchFileMax, 'x') << "\"}";
+    }
+    err.clear();
+    CHECK(!readBenchFile(big, 1, in, err));
+    CHECK(err.find("too big") != std::string::npos);
+    std::ofstream(dup, std::ios::binary) << "{\"sculptforgeBench\": 1, \"sculptforgeBench\": 1, \"layout\": {}}";
+    CHECK(!readBenchFile(dup, 1, in, err)); // (a repeated key: the strict reader refuses it)
+    CHECK(!readBenchFile(tempPath("sf_bench_missing.sfbench"), 1, in, err));
+    for (const std::string& p : {good, big, dup}) std::filesystem::remove(p);
 }

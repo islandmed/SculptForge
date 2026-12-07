@@ -1209,7 +1209,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Every file reader under damaged copies of a good file for N seconds (tests/fuzz/fuzz_parsers.cpp); the nightly
   # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
   add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
-  target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core)
+  target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core sculptforge_appshared) # (appshared: the Bench file reader)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)

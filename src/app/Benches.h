@@ -61,6 +61,11 @@ BenchState benchesFromJson(const Json& j);
 // Bench (a built-in shared this way comes back as the user's own copy).
 Json benchFileJson(const Bench& b, const std::string& shownName);
 bool benchFromFile(const Json& j, Bench& out, std::string& error);
+// A .sfbench file from disk (+ > Open Bench file... on the Bench tabs): a file over kBenchFileMax is refused before anything is read (and
+// never more than that is read), then parsed strictly, checked as above, and its layout read by the layout reader (with
+// that reader's limits) and written back from what it read. Fuzzed by tests/fuzz/fuzz_parsers.cpp ("sfbench").
+constexpr size_t kBenchFileMax = 4u << 20;
+bool readBenchFile(const std::string& path, int shellLayout, Bench& out, std::string& error);
 
 // A new user Bench id ("my.1", "my.2", ...) not used in `s`.
 std::string newBenchId(const BenchState& s);

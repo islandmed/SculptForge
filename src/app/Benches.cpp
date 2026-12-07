@@ -5,6 +5,8 @@
 #include <IconsLucide.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 namespace sf {
 
@@ -214,6 +216,38 @@ bool benchFromFile(const Json& j, Bench& out, std::string& error) {
     if (out.name.empty()) out.name = "Shared Bench";
     out.mode = cleanMode(j["mode"], "");
     out.layout = j["layout"];
+    return true;
+}
+
+bool readBenchFile(const std::string& path, int shellLayout, Bench& out, std::string& error) {
+    const std::filesystem::path file(std::u8string(path.begin(), path.end()));
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(file, ec);
+    if (!ec && size > kBenchFileMax) { // (refused unread: a multi-GB file picked by mistake never reaches memory)
+        error = path + " is too big for a Bench file";
+        return false;
+    }
+    std::ifstream f(file, std::ios::binary);
+    if (!f) {
+        error = "Could not read " + path;
+        return false;
+    }
+    std::string text(kBenchFileMax + 1, '\0'); // at most the cap and one byte, whatever the size said (a pipe, a growing file)
+    f.read(text.data(), std::streamsize(text.size()));
+    text.resize(size_t(f.gcount()));
+    if (text.size() > kBenchFileMax) {
+        error = path + " is too big for a Bench file";
+        return false;
+    }
+    Json j;
+    if (!Json::parseStrict(text, j, error)) { // (a file from elsewhere: repeated keys, hex or nan numbers refused)
+        error = path + ": " + error;
+        return false;
+    }
+    if (!benchFromFile(j, out, error)) return false;
+    UiLayout check;
+    if (!fromJson(out.layout, check, error, shellLayout)) return false;
+    out.layout = toAutosaveJson(check);
     return true;
 }
 

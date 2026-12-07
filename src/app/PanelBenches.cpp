@@ -12,17 +12,8 @@
 #include <IconsLucide.h>
 
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 
 namespace sf {
-
-namespace {
-
-std::filesystem::path u8(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
-
-} // namespace
 
 Bench* App::findBench(const std::string& id) {
     for (Bench& b : benches_.benches)
@@ -175,26 +166,8 @@ bool App::exportBench(const std::string& id, const std::string& path, std::strin
 }
 
 bool App::importBench(const std::string& path, std::string& err) {
-    std::ifstream f(u8(path), std::ios::binary);
-    if (!f) {
-        err = "Could not read " + path;
-        return false;
-    }
-    std::string text(std::istreambuf_iterator<char>(f), {});
-    if (text.size() > (4u << 20)) {
-        err = path + " is too big for a Bench file";
-        return false;
-    }
-    Json j;
-    if (!Json::parse(text, j, err)) {
-        err = path + ": " + err;
-        return false;
-    }
     Bench b;
-    if (!benchFromFile(j, b, err)) return false;
-    UiLayout check;
-    if (!fromJson(b.layout, check, err, uiPrefs_.shellLayout)) return false;
-    b.layout = toAutosaveJson(check); // (only what this build understands: unknown ids are dropped)
+    if (!readBenchFile(path, uiPrefs_.shellLayout, b, err)) return false;
     size_t users = 0;
     for (const Bench& o : benches_.benches) users += o.builtIn() ? 0 : 1;
     if (users >= kBenchMax) {
