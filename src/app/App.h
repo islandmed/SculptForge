@@ -3008,6 +3008,7 @@ private:
         int reorderTo = -1; // with `part`: it lands beside this Part (above, or below when reorderBelow) instead
         bool reorderBelow = false;
     };
+    bool partPressMoved_ = false; // the press in progress moved before resting 0.5 s (finger or pen: a scroll, not a Part drag)
     std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
     void partReorderTarget(int row, PartFolderActions& fa);
     void drawPartFolderRow(int folder, float rowH, ImVec2 cellPad, PartFolderActions& fa);

@@ -294,6 +294,11 @@ void App::drawPartsContents() {
     const int count = doc_.partCount();
     const int active = doc_.activePart;
     const ImGuiStyle& style = ImGui::GetStyle();
+    {   // A finger or the pen starts a Part drag only after resting 0.5 s: one that moved first is scrolling the list.
+        const ImGuiIO& io = ImGui::GetIO();
+        if (!io.MouseDown[0]) partPressMoved_ = false;
+        else if (io.MouseDownDuration[0] < 0.5f && io.MouseDragMaxDistanceSqr[0] > 64.0f * scale * scale) partPressMoved_ = true;
+    }
 
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
     int selectIndex = -1, toggleIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
@@ -405,16 +410,17 @@ void App::drawPartsContents() {
                 if (!s.visible) ImGui::PopStyleColor();
                 // #96: drag a Part onto a folder, or between rows to put it there. A finger or the pen starts the drag
                 // after a half-second hold (a quicker touch is a tap or a scroll).
-                const bool holdOk = ImGui::GetIO().MouseSource == ImGuiMouseSource_Mouse || ImGui::GetIO().MouseDownDuration[0] >= 0.5f;
+                const bool holdOk = !ui::PointerIsFingerOrPen() || (!partPressMoved_ && ImGui::GetIO().MouseDownDuration[0] >= 0.5f);
                 if (holdOk && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
                     ImGui::SetDragDropPayload("SF_PART", &s.id, sizeof s.id);
                     char text[256];
                     std::snprintf(text, sizeof text, "%s", partDragHint_.empty() ? tr("Drag between rows to move it, onto a folder to put it inside") : partDragHint_.c_str());
                     partDragHint_.clear();
-                    // Our own tooltip: beside the pointer, flipped to its left where the list sits at the screen's edge.
+                    // Our own tooltip: left of the pointer, so it never covers the row's name (right of it where there is no room).
                     const ImVec2 mouse = ImGui::GetMousePos();
-                    const bool flip = mouse.x + 16.0f * scale + ImGui::CalcTextSize(text).x + 2.0f * style.WindowPadding.x > ImGui::GetIO().DisplaySize.x;
-                    ImGui::SetNextWindowPos(ImVec2(mouse.x + (flip ? -8.0f : 16.0f) * scale, mouse.y + 8.0f * scale), ImGuiCond_Always, ImVec2(flip ? 1.0f : 0.0f, 0.0f));
+                    const float w = ImGui::CalcTextSize(text).x + 2.0f * style.WindowPadding.x;
+                    const bool left = mouse.x - 24.0f * scale - w > 0.0f; // (off the rows: the list is usually at the screen's right edge)
+                    ImGui::SetNextWindowPos(ImVec2(mouse.x + (left ? -24.0f : 24.0f) * scale, mouse.y - 10.0f * scale), ImGuiCond_Always, ImVec2(left ? 1.0f : 0.0f, 0.0f));
                     if (ImGui::BeginTooltip()) {
                         ImGui::TextUnformatted(text);
                         ImGui::EndTooltip();
@@ -1642,7 +1648,9 @@ void App::partReorderTarget(int row, PartFolderActions& fa) {
             const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
             const bool below = ImGui::GetMousePos().y > (r0.y + r1.y) * 0.5f;
             const float y = below ? r1.y : r0.y;
-            ImGui::GetWindowDrawList()->AddLine(ImVec2(r0.x, y), ImVec2(r1.x, y), theme::u32(theme::accent), 2.0f * uiScale_);
+            ImGuiTable* table = ImGui::GetCurrentTable(); // (the line spans the whole row, not the name column)
+            const float x0 = ImGui::TableGetCellBgRect(table, 0).Min.x, x1 = ImGui::TableGetCellBgRect(table, table->ColumnsCount - 1).Max.x;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(x0, y), ImVec2(x1, y), theme::u32(theme::accent), 2.0f * uiScale_);
             char text[256];
             std::snprintf(text, sizeof text, tr(below ? "Move %s below %s" : "Move %s above %s"), doc_.parts[size_t(from)].name.c_str(), doc_.parts[size_t(row)].name.c_str());
             partDragHint_ = text;

@@ -479,6 +479,7 @@ void TouchPin(const std::string& entry, const char* label) {
 }
 
 void NotePointerPen(bool pen) { g_pointerPen = pen; }
+bool PointerIsFingerOrPen() { return fingerSource() || ImGui::GetIO().MouseSource == ImGuiMouseSource_Pen; }
 
 bool TakeTouchPin(std::string& entry, int& target) {
     if (!g_touchPin.picked) return false;

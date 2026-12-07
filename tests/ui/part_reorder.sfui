@@ -35,3 +35,27 @@ wait 0.6
 drag_item "Parts/Head" 0 70
 expect_status Head is in Eyes
 shot into-folder
+
+# A finger or the pen drags a row only after resting on it for half a second; one that moves at once is scrolling the list.
+run new_sphere subdivisions=3 ; part_rename to=Head
+run part_append type=cube ; part_rename to=Hat
+run part_append type=sphere ; part_rename to=Body
+run part_append type=sphere ; part_rename to=Eye
+key f
+wait_real 0.6
+expect_value can_undo == 0
+touch_slide "Parts/Body" 1.0 0 -86
+wait_real 0.6
+expect_value can_undo == 0   # (a slow swipe that starts moving at once: no reorder)
+pen_slide "Parts/Body" 1.0 0 -86
+wait_real 0.6
+expect_value can_undo == 0
+touch_hold "Parts/Body" 0.8 0 -86
+wait_real 0.6
+expect_value can_undo == 1   # (rest, then drag: Body above Head)
+key ctrl+z
+expect_value can_undo == 0
+pen_hold "Parts/Body" 0.8 0 -86
+wait_real 0.6
+expect_value can_undo == 1
+shot pen-hold-drag
