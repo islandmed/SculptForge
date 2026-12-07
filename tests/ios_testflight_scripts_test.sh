@@ -6,6 +6,7 @@
 # 26+ is picked and an older SDK fails early; an export that fails (exit code, or "EXPORT FAILED" / "Validation failed" under exit 0:
 # the 12-07 run that stayed green) makes the script exit non-zero; a clean export passes; the issuer id never reaches the output.
 set -uo pipefail
+case $(uname -s) in Linux|Darwin) ;; *) echo "skipped: stand-in tools need a Unix shell"; exit 0 ;; esac
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
