@@ -2213,9 +2213,6 @@ void App::dispatchEvent(const SDL_Event& event) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND: // iPadOS ends an app that draws with OpenGL in the background: no frames until back
         inBackground_ = true;
         break;
-    case SDL_EVENT_DID_ENTER_FOREGROUND:
-        inBackground_ = false;
-        break;
 #endif
 #if defined(__ANDROID__) || defined(SF_IOS)
     case SDL_EVENT_DID_ENTER_BACKGROUND:
@@ -2228,6 +2225,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         autosavePrefs(true);
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
+#ifdef SF_IOS
+        inBackground_ = false;
+#endif
         storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
