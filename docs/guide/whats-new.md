@@ -5,6 +5,21 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.1
+
+```features
+date: 2026-12-07
+tagline: Restart to update works again, and symmetry follows a posed character.
+highlight: Restart to update works again on Linux and macOS
+highlight: Symmetry follows a posed character
+highlight: Gizmo arrows outside the rings, as an option
+highlight: Loaded alpha images stay in the picker
+highlight: Timelapse frames the whole model
+title: Symmetry follows a posed character
+line: On a posed rigged Part, a mirrored stroke lands where the other side is in the bind pose: raise one arm, sculpt the other, and the strokes mirror onto the raised arm.
+action: guide:parts.md#pose-with-a-skeleton
+```
+
 ## Version 0.16.0
 
 ```features
