@@ -296,8 +296,13 @@ void App::drawPartsContents() {
     const ImGuiStyle& style = ImGui::GetStyle();
     {   // A finger or the pen starts a Part drag only after resting 0.5 s: one that moved first is scrolling the list.
         const ImGuiIO& io = ImGui::GetIO();
-        if (!io.MouseDown[0]) partPressMoved_ = false;
-        else if (io.MouseDownDuration[0] < 0.5f && io.MouseDragMaxDistanceSqr[0] > 64.0f * scale * scale) partPressMoved_ = true;
+        // (Measured from where the pointer is 0.1 s into the press: a pen's first move can land a frame after its press.)
+        if (!io.MouseDown[0]) partPressMoved_ = partPressSet_ = false;
+        else if (!partPressSet_ && io.MouseDownDuration[0] >= 0.1f) partPressSet_ = true, partPressAt_ = io.MousePos;
+        else if (partPressSet_ && io.MouseDownDuration[0] < 0.5f) {
+            const float dx = io.MousePos.x - partPressAt_.x, dy = io.MousePos.y - partPressAt_.y;
+            if (dx * dx + dy * dy > 64.0f * scale * scale) partPressMoved_ = true;
+        }
     }
 
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
