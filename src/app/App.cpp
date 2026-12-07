@@ -174,6 +174,8 @@ bool App::usesProfileThreads(const AppOptions& options) {
 bool App::init(const AppOptions& options) {
     ui::CapturePristine(this, sizeof(App)); // (what the members hold before anything is loaded: Reset to default, ValueReset.h)
     options_ = options;
+    instanceLockWaiting_ = options.lockLater;
+    instanceLockSince_ = double(SDL_GetTicksNS()) * 1e-9;
     ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
     ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
     startedAt_ = std::chrono::steady_clock::now();

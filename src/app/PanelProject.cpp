@@ -304,7 +304,7 @@ void App::finishProject() {
 }
 
 void App::saveProjectPrefs() {
-    if (prefDir_.empty()) return;
+    if (prefDir_.empty() || instanceLockWaiting_) return; // (a copy without the one-copy lock never writes what the other one owns)
     Json prefs = Json::object(), recent = Json::array();
     for (const auto& p : recentFiles_) recent.push(p);
     prefs.set("recent_files", std::move(recent));
@@ -466,6 +466,16 @@ void App::pollInstanceRequest(float dt) {
     instancePollTimer_ += dt;
     if (instancePollTimer_ < 0.2f) return;
     instancePollTimer_ = 0.0f;
+    if (instanceLockWaiting_) { // an update's restart: the old version closes, then this copy is the one (never blocks, a few checks a second)
+        if (single_instance::acquire(prefDir_)) {
+            instanceLockWaiting_ = false;
+            SDL_Log("single instance: the previous version has closed; this copy holds the lock now");
+        } else if (double(SDL_GetTicksNS()) * 1e-9 - instanceLockSince_ > 30.0 && instanceLockSince_ > 0.0) {
+            SDL_Log("single instance: the previous version still holds the lock after 30 s; waiting (prefs and autosave are not written meanwhile)");
+            instanceLockSince_ = -1.0; // (said once)
+        }
+        return;
+    }
     if (!single_instance::requestPending(prefDir_)) return;
     std::string path;
     if (!single_instance::takeRequest(prefDir_, path)) return;
@@ -511,7 +521,7 @@ void App::tickProject(float dt) {
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
     const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
-    if (recording || prefDir_.empty() || !doc_.dirty()) return false;
+    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
     if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec))

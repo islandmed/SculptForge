@@ -30,6 +30,7 @@ inline constexpr const char* kReleaseDownloadPrefix = "https://github.com/island
 inline constexpr uint64_t kMaxPackageBytes = uint64_t(1) << 30; // 1 GiB (an AppImage is ~150 MB)
 inline constexpr size_t kMaxSumsBytes = 256 * 1024;
 inline constexpr int kMaxUnconfirmedStarts = 3; // a new version that never got going this often is rolled back
+inline constexpr double kRestartWaitSeconds = 90.0; // how long the old version waits for the new one to say so
 
 // The public half of the release signing key (Ed25519, 32 bytes as hex; created 11-05). Empty would mean no key: the
 // Update button off (the banner's Download link still works). The private half is the repository secret UPDATE_SIGNING_KEY,
@@ -171,6 +172,19 @@ StartCheck checkPendingAtStart(const std::string& notePath, const std::string& r
                                std::string& error);
 // The new version is up: the backup and the note go.
 void confirmStarted(const std::string& notePath);
+
+// How a launch that finds the single-instance lock held (core/SingleInstance.h) goes on.
+enum class HeldLock {
+    HandOver,        // an ordinary second launch: ask the running copy to come to the front and quit
+    StartAndWaitLock // the restart of an update: the old version still holds the lock while it closes; start anyway
+};
+// The note at `notePath` is this version's own pending update (`runningVersion`) and was written at most
+// `maxAgeSeconds` ago (the old version waits kRestartWaitSeconds for the start to be confirmed; an older note is a
+// leftover): this launch is the update's restart. Handing over would end it at once (exit 0) and the old version
+// would call that a failed start and roll back.
+// `oldCopyAlive`: the version that wrote the note is still running (the caller knows: this one's parent); without it a
+// note is a leftover and a copy that holds the lock is somebody else's.
+HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, bool oldCopyAlive);
 
 // --- macOS ---
 //
