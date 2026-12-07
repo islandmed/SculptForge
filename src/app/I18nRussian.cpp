@@ -1255,6 +1255,12 @@ constexpr Entry kRussian[] = {
      "Navigation page of the guide.",
      "Нажмите на джойстик: если полосы ниже неподвижны, другая программа (3DxWare, spacenavd) "
      "удерживает SpaceMouse. См. страницу «Навигация» в руководстве."},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "Открыто, но движения не поступают, пока работает драйвер 3Dconnexion: он забирает ввод с "
+     "джойстика себе. Закройте драйвер (через значок в строке меню или трее), пока лепите здесь,"
+     " и запустите его снова позже, или вращайте вид пером, мышью или трекпадом."},
     {"No joysticks or game controllers seen.", "Джойстики или игровые контроллеры не обнаружены."},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold "
      "it. See the Navigation page of the guide.",

@@ -308,6 +308,11 @@ These settings save themselves.
 
 **If it shows up but the view doesn't move** (the live bars stay still when you push the cap), another program
 holds the device: quit 3DxWare (or spacenavd on Linux) as above, then unplug and plug the SpaceMouse back in.
+The device report says "opened by SculptForge" for it: that only means SculptForge could open the device, not that
+any motion arrives. While 3Dconnexion's driver runs, a program that driver doesn't know gets no motion from the
+cap (macOS: its helper keeps the cap's input to itself). SculptForge doesn't use the driver's own interface, so
+the one thing that helps is to quit the driver while you sculpt here (its menu bar or tray icon) and start it again
+afterwards; until then the pen, mouse or trackpad turn the view.
 
 **If the cursor jumps or the model flies off while you turn the cap** (the pen hovering or resting on the model,
 whatever the speed and dead zone): 3DxWare is probably also driving SculptForge as it would a program it doesn't

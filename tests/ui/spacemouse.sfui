@@ -189,10 +189,10 @@ key escape
 spacemouse 0 0 0 0 0 0 0.2
 click "Preferences##palette.preferences"
 hover "Copy device report##spacemouse.report"
-expect_text "SpaceMouse Compact (UI test) (256f:c635): in use"
+expect_text "SpaceMouse Compact (UI test) (256f:c635): opened by SculptForge"
 expect_text "holds the SpaceMouse"
 click "Copy device report##spacemouse.report"
-expect_clipboard (256f:c635): in use
+expect_clipboard (256f:c635): opened by SculptForge
 shot spacemouse_report
 key escape
 spacemouse 0 0 0 0 0 0.8 0.2
