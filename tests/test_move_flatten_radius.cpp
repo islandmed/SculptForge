@@ -322,7 +322,7 @@ TEST(grab_surface_distance_press_cost) {
 // Surface distance on a pull that travels (artist-qa: a sawtooth step across the chin with Elastic Grab, from a gate fixed on the
 // press's region): a long drag down from the lower lip, a brush covering the mouth and the chin. Where the surface turns
 // further than kSurfaceFold from the grabbed point's facing (the lip's inside, the mouth's corners) it parts from the pull by
-// design (grab_surface_distance_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
+// design (grab_surface_distance_invariant_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
 // (edgeOutliers) is no worse with the option on than off, Move and Elastic Grab; in the rings next to the parting (Elastic
 // Grab's gate eases it over a few) it stays under an edge: a roll, not the 4-edge sawtooth.
 TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
@@ -397,7 +397,7 @@ float sheetMax(const Grab& g, const Mesh& m, const std::vector<int>& sheet, int 
 // a turn of 90 or 180 degrees within a few edges. With Surface distance the turn counts as distance: the wall stays (under
 // 5% of the drag), the lip comes along, and the grabbed point follows the drag. Connected only on, as she had it; Front faces
 // only off (it holds a wall that faces across the view on its own: the turn must do it here).
-TEST(grab_surface_distance_keeps_the_wall_behind_a_lip) {
+TEST(grab_surface_distance_invariant_keeps_the_wall_behind_a_lip) {
     for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
         for (int shape = 0; shape < 2; ++shape) {
             Hairpin h = shape == 0 ? lipStep(0.02f, 0.3f, 0.005f) : hairpin(0.35f, 0.03f, 0.5f, 0.005f);
@@ -428,7 +428,7 @@ TEST(grab_surface_distance_keeps_the_wall_behind_a_lip) {
 // start from the vertex nearest the point under the cursor: under a square's middle that is the other lip's, and the grab
 // took the lower lip instead (pressing a hair off took the upper again). It starts from the triangle under the cursor: the
 // upper lip every time, the lower one stays.
-TEST(grab_surface_distance_takes_the_lip_it_is_pressed_on) {
+TEST(grab_surface_distance_invariant_takes_the_lip_it_is_pressed_on) {
     const float edge = 0.005f, gap = 0.0015f;
     Mesh both;
     std::vector<int> sheet;
@@ -538,7 +538,7 @@ TEST(grab_point_follows_in_full_with_a_wide_brush) {
 
 // The turn only counts where the surface folds tighter than the brush: on a sphere no smaller than the radius and on a plane
 // the distances along the surface are the same with it as without (to a part in ten thousand).
-TEST(surface_distance_turn_leaves_spheres_and_planes) {
+TEST(surface_distance_turn_invariant_leaves_spheres_and_planes) {
     for (int shape = 0; shape < 2; ++shape) {
         Mesh m = shape == 0 ? makeIcosphere(6) : makePlane(200, 2.0f);
         m.recomputeAllNormals();
