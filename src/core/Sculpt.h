@@ -540,6 +540,11 @@ public:
     static std::vector<glm::vec3> mirrors(Symmetry sym);
     // Every copy of a stroke (core/Symmetry.h, symmetryCopies), the identity first.
     static std::vector<SymCopy> copies(Symmetry sym) { return symmetryCopies(sym); }
+    // A posed rigged Part (sym.bind, core/Skeleton.h): sets sym.resolved to this dab's copies, mapped through the bind pose
+    // (kept in the Sculptor's own buffers: nothing allocated per dab once they are sized). No-op otherwise, or when resolved.
+    // The mirror resolveBind uses (null = none): set between strokes, from makeBindMirror, with Symmetry::bind.
+    void setBindMirror(std::shared_ptr<const BindMirror> m) { bindMirror_ = std::move(m); }
+    void resolveBind(const Mesh& mesh, const BVH& bvh, Symmetry& sym, const glm::vec3& center, float radius);
 
     // Puts every vertex the current stroke moved (or painted) back the way it
     // started (the stroke stays open). DragRect re-stamps from scratch while dragging.
@@ -749,6 +754,9 @@ private:
     glm::vec3 lastCenter_{0.0f};
     float lastRadius_ = 0.0f, lastEdge_ = 0.0f;
     std::vector<SymCopy> lastMirrors_;
+    std::shared_ptr<const BindMirror> bindMirror_;
+    std::vector<SymCopy> bindCopies_, bindPlain_; // resolveBind's: this dab's copies, and the plain list they come from
+    Symmetry bindPlainFor_;                       // (the settings bindPlain_ was made for)
 
     bool active_ = false;
     bool frameWanted_ = false; // the next dabSingle records lastFrame

@@ -855,6 +855,8 @@ constexpr Entry kJapanese[] = {
     {"Skeleton", "スケルトン"},
     {"Pose joints", "ジョイントポーズ"},
     {"Show joints", "ジョイント表示"},
+    {"Symmetry follows bind pose", "シンメトリをバインドポーズに追従"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "パーツにポーズがついている間、ミラーストロークはワールド平面の反対側ではなく、バインドポーズでの反対側の位置（もう片方の腕、傾いた胸の反対側）に適用されます"},
     {"Reset pose", "ポーズをリセット"},
     {"Rest pose", "レストポーズ"},
     {"Save pose...", "ポーズを保存..."},

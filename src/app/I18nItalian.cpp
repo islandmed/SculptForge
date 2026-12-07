@@ -471,6 +471,8 @@ constexpr Entry kItalian[] = {
     {"Skeleton", "Scheletro"},
     {"Pose joints", "Posa giunti"},
     {"Show joints", "Mostra giunti"},
+    {"Symmetry follows bind pose", "La simmetria segue la posa di bind"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "Mentre la Parte è in posa, un tratto specchiato si applica dove si trova l'altro lato nella posa di bind (l'altro braccio, l'altro lato di un torace inclinato), non dall'altra parte del piano del mondo"},
     {"Reset pose", "Ripristina posa"},
     {"Rest pose", "Posa di riposo"},
     {"Save pose...", "Salva posa..."},

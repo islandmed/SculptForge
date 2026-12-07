@@ -33,6 +33,8 @@ namespace sf {
 
 class BVH;
 class CommandRegistry;
+struct Symmetry;
+struct SymCopy;
 class Mesh;
 class Json;
 struct Document;
@@ -156,6 +158,34 @@ std::vector<int> skeletonParts(const Document& doc);
 Json poseToJson(const Skeleton& s, std::span<const glm::quat> pose);
 // The pose a preset gives `s` (joints it doesn't name stay at bind); false with `error` when it fits none of them.
 bool poseFromJson(const Skeleton& s, const Json& j, std::vector<glm::quat>& pose, std::string& error, size_t* matched = nullptr);
+
+
+// Symmetry that follows the bind pose (requested by Hameron): on a posed rigged Part a stroke's mirror copies land where the
+// bind pose's mirror image is, not across the world plane, so the other arm of a character with a raised arm is sculpted
+// as if both stood in the bind pose, and the chest of a leaning figure mirrors to the matching place. Per dab: the dab
+// centre c goes back to the bind pose through its nearest vertex's blended skinning matrix (b = inverse(A_v) c), is
+// mirrored there by the ordinary symmetry copy (so the Part's own Symmetry setting, Local pivot and Radial still apply, in
+// the bind pose), finds the vertex nearest to it by bind-space distance, and goes forward through that vertex's matrix
+// (c' = A_v' b'). The copy's turn is the polar factor of A_v' S A_v^-1, so brush directions and stamps follow the bones;
+// its offset puts c exactly on c'. One rigid map per dab: it holds while the dab is small against the bend.
+// Immutable; built before a stroke starts (makeBindMirror), shared with the stroke thread.
+struct BindGrid; // uniform grid over SkinRest::base (core/Skeleton.cpp)
+struct BindMirror {
+    std::shared_ptr<const SkinRig> rig;   // the skin it was made for (weights, rest shape, pose)
+    std::shared_ptr<const BindGrid> grid; // nearest vertex by bind-space distance
+    std::vector<glm::mat4> skin;          // skinMatrices(rig->pose)
+    glm::vec3 bindPivot{0.0f};            // the middle of the bind pose's box (Local symmetry's pivot there)
+    ~BindMirror();
+};
+// The mirror for `mesh`'s skin, or null (no skin, a skin that doesn't fit, at the bind pose, no rest shape: the plain copies
+// are exactly right). `previous` (the last one made) is reused while the skin is unchanged, and its grid while the rest shape is.
+std::shared_ptr<const BindMirror> makeBindMirror(const Mesh& mesh, const std::shared_ptr<const BindMirror>& previous = nullptr);
+// Fills `out` (cleared first) with the copies of the dab at `center`, `plain` being symmetryCopies(sym) without a bind: the
+// identity stays, each other copy is mapped through the bind pose. A copy that can't be (a singular skin matrix, no vertex
+// near (`local`: the plain copies pivot about the Part's centre, the bind pose's here), the mirror image farther than `reach` from any bind-pose vertex: fingers or legs touching in the bind pose) stays
+// its plain world copy. `reach` = about two dab radii. False when `mirror` doesn't fit `mesh` (out = plain).
+bool bindMirrorCopies(const BindMirror& mirror, const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float reach,
+                      std::span<const SymCopy> plain, bool local, std::vector<SymCopy>& out);
 
 // skeleton_info, skeleton_pose, skeleton_reset, skeleton_rest, skeleton_apply, skeleton_remove, skeleton_pose_save,
 // skeleton_pose_load.

@@ -404,6 +404,16 @@ step to another subdivision level gives the Part other vertices than the weights
 until you are back on that mesh (or remove it). Posing stays interactive on dense meshes: a turn moves only the
 points the joint's branch weights.
 
+**Symmetry follows bind pose** (under **Pose joints**, on by default): while a Part with a skeleton is posed, a
+mirrored stroke lands where the other side is in the bind pose, not across the world plane. Raise the left arm, sculpt
+on the right arm with X symmetry on, and the left arm gets the matching stroke; sculpt the chest of a leaning figure
+and the other side of the chest does. It works in the bind pose with the Part's own Symmetry setting (X, Y, Z, Local,
+Radial), and the stroke's direction turns with the bones. The dots on the cursor show where each copy lands. Every dab
+is mapped on its own, one rigid turn per dab, so keep the brush small against a bend. A dab whose mirror place has no
+surface within about two brush radii of the bind pose (fingers touching in the bind pose, a dab in the air) uses the plain
+mirror instead, and a Part at its bind pose mirrors as always. Untick the box for the world-plane mirror. Replaying a
+recorded stroke uses the pose the Part has at replay time.
+
 Exporting the skeleton and weights (USD, glTF, FBX) comes later; exports write the posed mesh. Scripts:
 `skeleton_info`, `skeleton_pose joint=LeftForeArm rotate=0,0,45 symmetry=true`, `skeleton_reset`, `skeleton_rest`,
 `skeleton_apply`, `skeleton_remove`, `skeleton_pose_save path=pose.json`, `skeleton_pose_load path=pose.json`.

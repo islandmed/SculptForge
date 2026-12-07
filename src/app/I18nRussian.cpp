@@ -562,6 +562,8 @@ constexpr Entry kRussian[] = {
     {"Skeleton", "Скелет"},
     {"Pose joints", "Поза суставов"},
     {"Show joints", "Показать суставы"},
+    {"Symmetry follows bind pose", "Симметрия следует за позой привязки"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "Когда Часть находится в позе, зеркальный штрих ложится туда, где находится другая сторона в позе привязки (другая рука, другая сторона наклонённой грудной клетки), а не по другую сторону мировой плоскости"},
     {"Reset pose", "Сбросить позу"},
     {"Rest pose", "Поза покоя"},
     {"Save pose...", "Сохранить позу..."},

@@ -567,6 +567,8 @@ constexpr Entry kFrench[] = {
     {"Skeleton", "Squelette"},
     {"Pose joints", "Poser articulations"},
     {"Show joints", "Voir articulations"},
+    {"Symmetry follows bind pose", "La symétrie suit la pose de liaison"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "Lorsque la Pièce est en pose, un trait en miroir s'applique là où se trouve l'autre côté dans la pose de liaison (l'autre bras, l'autre côté d'un torse penché), et non de l'autre côté du plan du monde"},
     {"Reset pose", "Réinitialiser pose"},
     {"Rest pose", "Pose de repos"},
     {"Save pose...", "Enregistrer pose..."},

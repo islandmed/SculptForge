@@ -538,6 +538,8 @@ constexpr Entry kKorean[] = {
     {"Skeleton", "스켈레톤"},
     {"Pose joints", "조인트 포즈"},
     {"Show joints", "조인트 표시"},
+    {"Symmetry follows bind pose", "대칭이 바인드 포즈를 따름"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "파트에 포즈가 적용된 동안 미러 스트로크가 월드 평면 반대쪽이 아니라 바인드 포즈 기준 반대쪽 위치(다른 쪽 팔, 기울어진 가슴의 반대쪽)에 적용됩니다"},
     {"Reset pose", "포즈 초기화"},
     {"Rest pose", "레스트 포즈"},
     {"Save pose...", "포즈 저장..."},

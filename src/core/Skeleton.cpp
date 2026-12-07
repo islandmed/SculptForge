@@ -10,6 +10,7 @@
 #include "core/MeshTransform.h"
 #include "core/Parallel.h"
 #include "core/PathStroke.h"
+#include "core/Symmetry.h"
 #include "core/Undo.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -678,6 +679,181 @@ void registerSkeletonCommands(CommandRegistry& reg) {
                  if (r.ok) r.message += " (" + std::to_string(matched) + " joints from the preset)";
                  return r;
              }});
+}
+
+
+// ---- Symmetry that follows the bind pose ----
+
+struct BindGrid {
+    std::shared_ptr<const SkinRest> rest; // (keeps the points alive; the grid is only valid for it)
+    glm::vec3 lo{0.0f};
+    float cell = 1.0f;
+    glm::ivec3 dim{1};
+    std::vector<uint32_t> start, items; // CSR: the vertices of cell c are items[start[c] .. start[c+1])
+
+    glm::ivec3 cellOf(const glm::vec3& p) const {
+        const glm::vec3 q = (p - lo) / cell;
+        return glm::clamp(glm::ivec3(glm::floor(glm::clamp(q, glm::vec3(-1e6f), glm::vec3(1e6f)))), glm::ivec3(0), dim - 1);
+    }
+    size_t index(const glm::ivec3& c) const { return (size_t(c.z) * size_t(dim.y) + size_t(c.y)) * size_t(dim.x) + size_t(c.x); }
+
+    void build(std::shared_ptr<const SkinRest> r) {
+        rest = std::move(r);
+        const std::vector<glm::vec3>& pts = rest->base;
+        glm::vec3 mn(1e30f), mx(-1e30f);
+        size_t n = 0;
+        for (const glm::vec3& p : pts) {
+            if (!std::isfinite(p.x + p.y + p.z)) continue;
+            mn = glm::min(mn, p);
+            mx = glm::max(mx, p);
+            ++n;
+        }
+        if (n == 0) {
+            dim = glm::ivec3(1);
+            start.assign(2, 0);
+            items.clear();
+            return;
+        }
+        lo = mn;
+        const glm::vec3 ext = mx - mn;
+        const float longest = std::max({ext.x, ext.y, ext.z, 1e-6f});
+        const float volume = std::max(ext.x, longest * 1e-3f) * std::max(ext.y, longest * 1e-3f) * std::max(ext.z, longest * 1e-3f);
+        cell = std::max(std::cbrt(volume / std::max(1.0f, float(n) * 0.5f)), longest / 256.0f);
+        for (;;) {
+            dim = glm::max(glm::ivec3(glm::ceil(ext / cell)), glm::ivec3(1));
+            if (double(dim.x) * dim.y * dim.z <= double(n) * 4.0 + 64.0) break;
+            cell *= 1.26f;
+        }
+        const size_t cells = size_t(dim.x) * size_t(dim.y) * size_t(dim.z);
+        start.assign(cells + 1, 0);
+        for (const glm::vec3& p : pts)
+            if (std::isfinite(p.x + p.y + p.z)) ++start[index(cellOf(p)) + 1];
+        for (size_t c = 0; c < cells; ++c) start[c + 1] += start[c];
+        items.resize(start[cells]);
+        std::vector<uint32_t> fill(start.begin(), start.end() - 1);
+        for (size_t v = 0; v < pts.size(); ++v)
+            if (std::isfinite(pts[v].x + pts[v].y + pts[v].z)) items[fill[index(cellOf(pts[v]))]++] = uint32_t(v);
+    }
+
+    // The vertex nearest `p` within `maxDist` (UINT32_MAX when none).
+    uint32_t nearest(const glm::vec3& p, float maxDist) const {
+        const std::vector<glm::vec3>& pts = rest->base;
+        const glm::ivec3 c0 = cellOf(p);
+        float bestD2 = maxDist * maxDist;
+        uint32_t best = UINT32_MAX;
+        const int maxRing = std::max({dim.x, dim.y, dim.z});
+        for (int k = 0; k <= maxRing; ++k) {
+            // Everything in an unvisited ring is farther than (k - 1) cells from p.
+            const float gap = float(k - 1) * cell;
+            if (k > 1 && gap * gap > bestD2) break;
+            for (int z = std::max(c0.z - k, 0); z <= std::min(c0.z + k, dim.z - 1); ++z)
+                for (int y = std::max(c0.y - k, 0); y <= std::min(c0.y + k, dim.y - 1); ++y)
+                    for (int x = std::max(c0.x - k, 0); x <= std::min(c0.x + k, dim.x - 1); ++x) {
+                        if (std::max({std::abs(x - c0.x), std::abs(y - c0.y), std::abs(z - c0.z)}) != k) continue;
+                        const size_t c = index({x, y, z});
+                        for (uint32_t i = start[c]; i < start[c + 1]; ++i) {
+                            const glm::vec3 d = pts[items[i]] - p;
+                            const float d2 = glm::dot(d, d);
+                            if (d2 < bestD2 || (d2 == bestD2 && items[i] < best)) {
+                                bestD2 = d2;
+                                best = items[i];
+                            }
+                        }
+                    }
+        }
+        return best;
+    }
+};
+
+BindMirror::~BindMirror() = default;
+
+std::shared_ptr<const BindMirror> makeBindMirror(const Mesh& mesh, const std::shared_ptr<const BindMirror>& previous) {
+    if (!skinFits(mesh) || mesh.skin->atBind() || !mesh.skin->rest || mesh.skin->rest->base.size() != mesh.vertexCount())
+        return nullptr;
+    if (previous && previous->rig == mesh.skin) return previous;
+    auto out = std::make_shared<BindMirror>();
+    out->rig = mesh.skin;
+    out->skin = skinMatrices(*mesh.skin->skeleton, mesh.skin->pose);
+    if (previous && previous->grid && previous->grid->rest == mesh.skin->rest) {
+        out->grid = previous->grid;
+        out->bindPivot = previous->bindPivot;
+    } else {
+        auto grid = std::make_shared<BindGrid>();
+        grid->build(mesh.skin->rest);
+        out->grid = std::move(grid);
+        // Local symmetry's pivot in the bind pose: the middle of its box in the Part's own axes (as symmetryPivot).
+        const bool turned = mesh.frame.axes != glm::mat3(1.0f);
+        const glm::mat3 toFrame = glm::transpose(mesh.frame.axes);
+        AABB box;
+        for (const glm::vec3& p : mesh.skin->rest->base)
+            if (std::isfinite(p.x + p.y + p.z)) box.expand(turned ? toFrame * p : p);
+        out->bindPivot = box.valid() ? (turned ? mesh.frame.axes * box.center() : box.center()) : glm::vec3(0.0f);
+    }
+    return out;
+}
+
+namespace {
+
+glm::mat4 blendedAt(const BindMirror& m, uint32_t v) {
+    const SkinWeights& sw = *m.rig->weights;
+    return blend(m.skin, sw.joints[v], sw.weights[v]);
+}
+
+// The rotation (or rotoreflection) nearest to `x` (Newton's iteration for the polar factor; the sign of the determinant stays).
+glm::mat3 polarFactor(glm::mat3 r) {
+    for (int i = 0; i < 12; ++i) {
+        const glm::mat3 next = 0.5f * (r + glm::transpose(glm::inverse(r)));
+        float d = 0.0f;
+        for (int c = 0; c < 3; ++c) d += glm::dot(next[c] - r[c], next[c] - r[c]);
+        r = next;
+        if (d < 1e-12f) break;
+    }
+    return r;
+}
+
+bool usable(const glm::mat4& a) {
+    const float det = glm::determinant(glm::mat3(a));
+    return std::isfinite(det) && std::abs(det) > 1e-6f && std::isfinite(a[3].x + a[3].y + a[3].z);
+}
+
+bool finite3(const glm::vec3& v) { return std::isfinite(v.x + v.y + v.z); }
+
+} // namespace
+
+bool bindMirrorCopies(const BindMirror& mirror, const Mesh& mesh, const BVH& bvh, const glm::vec3& center, float reach,
+                      std::span<const SymCopy> plain, bool local, std::vector<SymCopy>& out) {
+    out.assign(plain.begin(), plain.end());
+    if (plain.size() < 2 || !mirror.grid || mirror.rig != mesh.skin || mesh.vertexCount() != mirror.rig->vertexCount() ||
+        mesh.triangles.empty() || !(reach > 0.0f) || !finite3(center))
+        return false;
+    const uint32_t v = bvh.nearestVertex(mesh, center, reach);
+    if (v == UINT32_MAX) return true; // (the dab is in the air: nothing to follow)
+    const glm::mat4 a = blendedAt(mirror, v);
+    if (!usable(a)) return true;
+    const glm::mat4 inv = glm::inverse(a);
+    const glm::vec3 b = glm::vec3(inv * glm::vec4(center, 1.0f));
+    if (!finite3(b)) return true;
+    const glm::mat3 invLin(inv);
+    for (size_t i = 1; i < plain.size(); ++i) {
+        const SymCopy& s = plain[i];
+        // The copy about the bind pose's pivot (Local symmetry's is the bind pose's box centre, not the posed one's).
+        const glm::vec3 pivot = local ? mirror.bindPivot : s.pivot;
+        const glm::vec3 b2 = pivot + s.m * (b - pivot);
+        const uint32_t w = mirror.grid->nearest(b2, reach);
+        if (w == UINT32_MAX) continue; // (nothing within reach: the plain copy, not the wrong limb)
+        const glm::mat4 a2 = blendedAt(mirror, w);
+        if (!usable(a2)) continue;
+        const glm::vec3 c2 = glm::vec3(a2 * glm::vec4(b2, 1.0f));
+        const glm::mat3 turn = polarFactor(glm::mat3(a2) * s.m * invLin);
+        const float det = glm::determinant(turn);
+        if (!finite3(c2) || !std::isfinite(det) || std::abs(det - glm::determinant(s.m)) > 0.5f) continue;
+        SymCopy c;
+        c.m = turn;
+        c.pivot = s.pivot;
+        c.offset = c2 - (s.pivot + turn * (center - s.pivot));
+        out[i] = c;
+    }
+    return true;
 }
 
 } // namespace sf

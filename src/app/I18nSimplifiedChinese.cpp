@@ -480,6 +480,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Skeleton", "骨架"},
     {"Pose joints", "关节姿势"},
     {"Show joints", "显示关节"},
+    {"Symmetry follows bind pose", "对称跟随绑定姿态"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "当部件摆出姿态时，镜像笔触会落在绑定姿态下另一侧的位置（另一只手臂、倾斜胸部的另一侧），而非世界平面的另一侧"},
     {"Reset pose", "重置姿势"},
     {"Rest pose", "静止姿势"},
     {"Save pose...", "保存姿势..."},

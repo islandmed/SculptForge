@@ -1,0 +1,29 @@
+# Symmetry follows the bind pose (core/Skeleton.h BindMirror, PanelSkeleton.cpp; requested by Hameron): the open RiggedFigure rig
+# (tests/data/CREDITS.md) opens at the file's rest pose, so it is posed; with X symmetry on, the brush cursor over one arm shows
+# its mirror dot (the bind pose's mirror image, through the skin); the checkbox under Pose joints turns it off (the world plane)
+# and on again, and the bind pose itself uses the plain mirror.
+run open path=$SCRIPT_DIR/../data/rigged_figure.usda
+key f
+expect_value skeleton_posed == 1
+expect_value symmetry_x == 1
+hover_model 0.1 0.36
+expect_value surface_cursor == 1
+expect_value bind_symmetry_active == 1
+expect_value cursor_copies == 2
+shot following
+
+click "Parts/Symmetry follows bind pose"
+expect_value skeleton_bind_symmetry == 0
+hover_model 0.11 0.36
+expect_value bind_symmetry_active == 0
+shot world-plane
+
+click "Parts/Symmetry follows bind pose"
+hover_model 0.1 0.36
+expect_value bind_symmetry_active == 1
+
+# At the bind pose nothing follows: the plain mirror.
+click "Parts/Reset pose"
+expect_value skeleton_posed == 0
+hover_model 0.11 0.36
+expect_value bind_symmetry_active == 0

@@ -36,6 +36,15 @@ gizmo_drag rotate_x 0 -80
 expect_status (and arm_joint_R_1)
 shot posed-symmetry
 
+# Symmetry follows the bind pose (on while the Part is posed): the checkbox turns it off (the world planes) and on again.
+expect "Parts/Symmetry follows bind pose"
+expect_value skeleton_bind_symmetry == 1
+click "Parts/Symmetry follows bind pose"
+expect_value skeleton_bind_symmetry == 0
+click "Parts/Symmetry follows bind pose"
+expect_value skeleton_bind_symmetry == 1
+shot bind-symmetry
+
 # Apply as Part: a copy of the posed figure, without a skeleton.
 click "Parts/Apply as Part"
 expect_value parts == 2

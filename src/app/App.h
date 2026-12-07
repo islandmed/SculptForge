@@ -2261,6 +2261,7 @@ private:
     struct SkeletonUi {
         bool posing = false;      // Pose joints
         bool show = true;         // the joints are drawn while the active Part has a skeleton
+        bool bindSymmetry = true; // Symmetry follows the bind pose on a posed rigged Part (this session; off = the world planes)
         int joint = -1;           // the selected joint (of the active Part's skeleton)
         uint32_t part = 0;        // ... whose Part id
         bool dragging = false;
@@ -2272,6 +2273,8 @@ private:
         glm::quat turn{1, 0, 0, 0};                         // the drag's turn so far (Part space), for the console
         glm::mat4 place{1.0f};    // the Part's transform at the press
     } skel_;
+    std::shared_ptr<const BindMirror> bindMirror_; // doc_.sculptor's (the grid is reused while the rest shape is)
+    void refreshBindMirror();
     int tubeReturnPart_ = -1;      // the Part that was active before a press on a tube's point selected its Tube Part
     int forgesphereReturnPart_ = -1; // the Part that was active before New Forge Sphere (a brush or Esc goes back to it)
     // Picking a brush or a tool (Draw / Move / Scale / Rotate), or Esc, leaves Draw Tube and Append > Insert; with a

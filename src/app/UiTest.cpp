@@ -1070,6 +1070,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "skeleton_joints") return skinFits(m) ? double(m.skin->skeleton->joints.size()) : 0.0;
     if (name == "skeleton_posed") return skinFits(m) && !m.skin->atBind() ? 1.0 : 0.0;
     if (name == "skeleton_joint") return double(app_.skel_.joint);
+    if (name == "skeleton_bind_symmetry") return app_.skel_.bindSymmetry && skinFits(m) && !m.skin->atBind() ? 1.0 : 0.0;
+    if (name == "bind_symmetry_active") return app_.symmetry_.bind && app_.bindMirror_ ? 1.0 : 0.0; // (what the strokes use: set as the cursor or a stroke refreshes it)
     if (name == "skeleton_posing") return app_.skeletonPosing() ? 1.0 : 0.0;
     if (name == "morph_target") return m.selectionSets && !m.selectionSets->morphTarget.empty() ? 1.0 : 0.0;
     if (name == "morph_brush") return app_.brush_ == BrushType::Morph && app_.doc_.activeBrush < 0 ? 1.0 : 0.0;
