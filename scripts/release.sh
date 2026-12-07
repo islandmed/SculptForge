@@ -1172,7 +1172,7 @@ apk_publish_r2() {
         return 0
     fi
     size=$(wc -c < "$apk" | tr -d ' ')
-    b64=$(printf '%s' "$want" | xxd -r -p 2>/dev/null | base64 | tr -d '\n')
+    b64=$([[ "$want" =~ ^[0-9a-f]{64}$ ]] && python3 -c 'import sys,base64;print(base64.b64encode(bytes.fromhex(sys.argv[1])).decode())' "$want" 2>/dev/null || true)
     [[ "$want" =~ ^[0-9a-f]{64}$ && -n "$b64" && "$(sha256 "$apk")" = "$want" ]] || { rm -f "$cfg" "$hdr"; apk_missing "$why: the APK does not have the SHA-256 the verification accepted"; return 0; }
     if ! ( set +x; curl -sS --fail --retry 2 --max-time 900 -K "$cfg" -H "x-amz-meta-version: $V" -H "x-amz-meta-sha256: $want" -H "x-amz-checksum-sha256: $b64" -T "$apk" -o /dev/null ) 2>/dev/null; then
         rm -f "$cfg" "$hdr"; apk_missing "$why: the PUT failed"; return 0

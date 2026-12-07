@@ -110,7 +110,7 @@ done
 url=$(sed -n 's/^url = "\(.*\)"$/\1/p' "$cfg"); key=$(echo "$url" | sed 's|^https://[^/]*/||' | tr / _)
 [ -z "$CURL_FAIL" ] || exit 22
 if [ -n "$put" ]; then # (R2 refuses a body whose x-amz-checksum-sha256 is not its own)
-  [ "$cs" = "$(openssl dgst -sha256 -binary "$put" | base64 | tr -d '\n')" ] || exit 22
+  [ "$cs" = "$(python3 -c 'import sys,hashlib,base64;print(base64.b64encode(hashlib.sha256(open(sys.argv[1],"rb").read()).digest()).decode())' "$put")" ] || exit 22
   mkdir -p "$S_R2"; echo "$ms" > "$S_R2/$key.sum"; cp "$put" "$S_R2/$key"; echo "$mv" > "$S_R2/$key.ver"; echo "$url" >> "$S_R2/puts"; exit 0; fi
 if [ -n "$head" ]; then
   [ -e "$S_R2/$key" ] || exit 22
@@ -391,7 +391,7 @@ grep -q -- '-H x-amz-meta-version: 9.9.9 ' "$S/curl.log" || fail "10b: no versio
 grep -q -- '-T .*android-arm64-v8a-debug.apk' "$S/curl.log" || fail "10b: not the arm64 APK: $(cat "$S/curl.log")"
 want=$(sha256sum "$(find "$work/apk" -name '*arm64-v8a*.apk' | head -1)" | cut -d' ' -f1)
 [ "$(cat "$S/r2/sculptforge-member-apk_android_SculptForge-android-arm64-v8a.apk.sum")" = "$want" ] || fail "10b: no x-amz-meta-sha256 of the APK"
-grep -q -- "-H x-amz-checksum-sha256: $(printf '%s' "$want" | xxd -r -p | base64) " "$S/curl.log" || fail "10b: no x-amz-checksum-sha256: $(cat "$S/curl.log")"
+grep -q -- "-H x-amz-checksum-sha256: $(python3 -c 'import sys,base64;print(base64.b64encode(bytes.fromhex(sys.argv[1])).decode())' "$want") " "$S/curl.log" || fail "10b: no x-amz-checksum-sha256: $(cat "$S/curl.log")"
 grep -q -- ' -I ' "$S/curl.log" || fail "10b: no HEAD after the PUT"
 grep -qF "$SECRET" "$S/curl.cfg" && grep -q 'aws:amz:auto:s3' "$S/curl.cfg" || fail "10b: the config file lacks the key or the signing scheme"
 r2_clean "$out" || fail "10b: the secret leaked or a temp file is left: $out"
