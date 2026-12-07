@@ -8388,6 +8388,8 @@ constexpr Entry kJapanese[] = {
      "ゴールド"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "ページで最初にモデルを表示する見た目です。クライアントも切り替えられます。頂点ペイントはどの見た目でも表示されます。"},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Ctrl+クリックで点を配置し、最初の点をクリック（またはEnterを押下）してポリゴンを閉じ、内側をすべてマスクします。Ctrl+Altでマスクを解除します。Backspaceで直前の点を取り消し、Escで破棄します。裏側も含まれます。"},
 };
 
 } // namespace

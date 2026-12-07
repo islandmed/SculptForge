@@ -1552,7 +1552,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "ai_session_allowed") return double(app_.aiLinkSessionAllowedCount());
     if (name == "ai_client_lines") return g_aiClient ? double(g_aiClient->count()) : 0.0;
     if (name == "undo_ai") return app_.doc_.undo.canUndo() && app_.doc_.undo.undoLabel().rfind("AI: ", 0) == 0 ? 1.0 : 0.0;
-    if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle
+    if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle, 9 MaskPolyline
     if (name == "hide_shape") return double(int(app_.hideShape_)); // 1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle
     if (name == "cut_polyline_points") return double(app_.cutPolyline_.size()); // the points of a Cut Polyline being placed
     if (name == "held_tile") { // the shape the left tray's Brush / Stroke tiles show while Ctrl or Ctrl+Shift is held (-1: not showing one)
@@ -3957,7 +3957,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         static const char* kItems[] = {"dots",      "drag_stamp", "slide_stamp", "spray",    "lazy",
                                        "add",       "sub",        "smooth",      "mask",     "select",
-                                       "mask_pen",  "mask_lasso", "mask_rect",   "mask_circle", "cut_line",
+                                       "mask_pen",  "mask_lasso", "mask_rect",   "mask_circle", "mask_polyline", "cut_line",
                                        "cut_lasso", "cut_rect",   "cut_circle",  "cut_polyline"};
         static_assert(std::size(kItems) == size_t(kStrokePopupItems));
         int item = w[1] == "outside" ? -2 : -1;

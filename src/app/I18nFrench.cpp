@@ -8629,6 +8629,8 @@ constexpr Entry kFrench[] = {
      "Or"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "Comment la page affiche le modèle au départ ; votre client peut en changer. La peinture de sommets est visible dans chaque rendu."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Faites Ctrl+clic pour placer des points et cliquez sur le premier (ou appuyez sur Enter) pour fermer le polygone et masquer tout ce qu'il contient ; Ctrl+Alt démasque. Backspace annule le dernier point, Esc l'abandonne. La face opposée est incluse."},
 };
 
 } // namespace

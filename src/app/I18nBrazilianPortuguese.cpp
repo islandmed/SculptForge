@@ -4844,6 +4844,8 @@ constexpr Entry kPortuguese[] = {
      "Ouro"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "Como a página mostra o modelo inicialmente; seu cliente pode alternar. A pintura de vértices aparece em todos os visuais."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Use Ctrl+clique para marcar pontos e clique no primeiro (ou pressione Enter) para fechar o polígono e mascarar tudo dentro dele; Ctrl+Alt remove a máscara. Backspace desfaz o último ponto, Esc o descarta. O lado oposto é incluído."},
 };
 
 } // namespace

@@ -8382,6 +8382,8 @@ constexpr Entry kRussian[] = {
      "Золото"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "Как страница показывает модель изначально; ваш клиент может переключить. Раскраска вершин видна в каждом стиле."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Поставьте точки с помощью Ctrl+клика и кликните по первой (или нажмите Enter), чтобы замкнуть полигон и замаскировать всё внутри него; Ctrl+Alt снимает маску. Backspace отменяет последнюю точку, Esc сбрасывает его. Обратная сторона включена."},
 };
 
 } // namespace

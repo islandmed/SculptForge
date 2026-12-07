@@ -7524,6 +7524,8 @@ constexpr Entry kKorean[] = {
      "골드"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "페이지에서 모델을 처음 표시하는 방식입니다. 고객이 전환할 수 있습니다. 버텍스 페인트는 모든 스타일에서 표시됩니다."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Ctrl+클릭으로 점을 지정하고 첫 번째 점을 클릭(또는 Enter 입력)하여 다각형을 닫고 내부를 모두 마스킹합니다; Ctrl+Alt는 마스크를 해제합니다. Backspace는 마지막 점을 되돌리고, Esc는 이를 취소합니다. 반대쪽 면도 포함됩니다."},
 };
 
 } // namespace

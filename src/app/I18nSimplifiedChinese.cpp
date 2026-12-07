@@ -7170,6 +7170,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "黄金"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "页面首次显示模型的方式；您的客户可以切换。顶点绘制在每种外观下都会显示。"},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Ctrl+点击添加点，点击第一个点（或按 Enter）以闭合多边形并遮罩其中的所有内容；Ctrl+Alt 取消遮罩。Backspace 撤回上一个点，Esc 将其放弃。背面也包含在内。"},
 };
 
 } // namespace

@@ -530,7 +530,7 @@ the **Stroke** tile on the left shelf. The top row holds the stroke types, then 
 
 The keys are the ones your input style (**Edit > Preferences > Input > Style**) uses; each tile's corner shows them.
 
-**Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask** and **Circle Mask** turn Mask on with that
+**Shapes** pick how Mask and Select draw: **Mask Pen**, **Lasso Mask**, **Rectangle Mask**, **Circle Mask** and **Polyline Mask** turn Mask on with that
 shape, **Cut Line**, **Cut Lasso**, **Cut Rect**, **Cut Circle** and **Cut Polyline** turn Select on with that Cut shape. A plain drag
 then masks or cuts with it, no keys held (with a mask shape, <kbd>Ctrl</kbd>+drag unmasks; **Tool > Cut** still sets
 Away, In, Add, Clip or Split).

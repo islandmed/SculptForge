@@ -79,32 +79,46 @@ void App::cutMouseUp() {
     }
 }
 
+// Cut Polyline (Ctrl+Shift) and Polyline Mask (Ctrl) place their points here; polylineIsMask_ says whose they are.
 bool App::cutPolylineMouseDown(float x, float y, SDL_Keymod mod) {
-    const bool ctrlShift = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && (mod & SDL_KMOD_SHIFT);
-    if (cutPolyline_.empty() && (!ctrlShift || hideShape_ != SelectShape::CutPolyline || previewLod_ >= 0)) return false;
+    const bool ctrl = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0, shift = (mod & SDL_KMOD_SHIFT) != 0;
+    if (!cutPolyline_.empty() && polylineIsMask_ && maskShape_ != SelectShape::Polyline) cutPolyline_.clear(); // another shape was picked
+    if (cutPolyline_.empty()) {
+        const bool cut = ctrl && shift && hideShape_ == SelectShape::CutPolyline;
+        const bool mask = ctrl && !shift && maskShape_ == SelectShape::Polyline;
+        if ((!cut && !mask) || previewLod_ >= 0) return false;
+        polylineIsMask_ = mask;
+    }
     if (cutPolyline_.size() >= 3 && std::hypot(x - cutPolyline_.front().x, y - cutPolyline_.front().y) < kCloseRadiusPx * uiScale_) {
         finishCutPolyline(true);
         return true;
     }
-    if (!cutPolyline_.empty() && mouseClicks_ >= 2) { // double-click: end it open, at this point
+    if (!cutPolyline_.empty() && mouseClicks_ >= 2) { // double-click: end it (a Cut open, a mask closed), at this point
         finishCutPolyline(false);
         return true;
     }
     if (cutPolyline_.empty() || std::hypot(x - cutPolyline_.back().x, y - cutPolyline_.back().y) > 2.0f)
         cutPolyline_.push_back(ImVec2(x, y));
-    status_ = "Cut Polyline: click to add points, the first point to close, double-click or Enter to end, Esc to drop";
+    status_ = polylineIsMask_
+                  ? "Polyline Mask: click to add points, the first point to close, double-click or Enter to end, Backspace for the last point, Esc to drop"
+                  : "Cut Polyline: click to add points, the first point to close, double-click or Enter to end, Backspace for the last point, Esc to drop";
     return true;
 }
 
 bool App::cutPolylineKey(SDL_Keycode key) {
     if (cutPolyline_.empty()) return false;
+    const char* name = polylineIsMask_ ? "Polyline Mask" : "Cut Polyline";
     if (key == SDLK_ESCAPE) {
         cutPolyline_.clear();
-        status_ = "Cut Polyline dropped";
+        status_ = std::string(name) + " dropped";
         if (strokeLatch() != StrokeLatch::None) { // one Esc: the points go and so does the latch the popup left on
             setStrokeLatch(StrokeLatch::None);
-            status_ = "Cut Polyline dropped, Modifiers off: strokes sculpt";
+            status_ = std::string(name) + " dropped, Modifiers off: strokes sculpt";
         }
+        return true;
+    }
+    if (key == SDLK_BACKSPACE) { // the last point back
+        cutPolyline_.pop_back();
         return true;
     }
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
@@ -115,10 +129,22 @@ bool App::cutPolylineKey(SDL_Keycode key) {
 }
 
 void App::finishCutPolyline(bool closed) {
+    if (polylineIsMask_) {
+        finishMaskPolyline();
+        return;
+    }
     std::vector<ImVec2> path;
     path.swap(cutPolyline_);
     if (path.size() < (closed ? 3u : 2u)) return;
     runCut("polyline", path, closed, (inputMods() & SDL_KMOD_ALT) != 0);
+}
+
+// The points close into a polygon that masks like a lasso: inside masked, Alt unmasked, none of the model covered clears the mask.
+void App::finishMaskPolyline() {
+    std::vector<ImVec2> path;
+    path.swap(cutPolyline_);
+    if (path.size() < 3) return;
+    runPolygon("mask_lasso", path, maskShapeArgs((inputMods() & SDL_KMOD_ALT) != 0));
 }
 
 void App::drawCutOverlay() {
@@ -158,6 +184,16 @@ void App::drawCutOverlay() {
         path.push_back(mouse);
         const bool closing = cutPolyline_.size() >= 3 &&
                              std::hypot(mouse.x - cutPolyline_.front().x, mouse.y - cutPolyline_.front().y) < kCloseRadiusPx * uiScale_;
+        if (polylineIsMask_) { // the mask polygon, drawn as the Lasso Mask is: a dark veil masks, blue unmasks (Alt)
+            if (closing) path.pop_back();
+            const ImU32 mline = alt ? IM_COL32(120, 200, 255, 230) : IM_COL32(230, 230, 230, 230);
+            fillEvenOdd(dl, path, alt ? IM_COL32(120, 200, 255, 35) : IM_COL32(0, 0, 0, 70));
+            dl->AddPolyline(path.data(), int(path.size()), mline, ImDrawFlags_Closed, 1.5f);
+            for (const ImVec2& p : cutPolyline_) dl->AddCircleFilled(p, 3.5f * uiScale_, mline);
+            dl->AddCircle(cutPolyline_.front(), kCloseRadiusPx * uiScale_, mline, 0, 1.0f);
+            dl->PopClipRect();
+            return;
+        }
         if (closing) {
             path.back() = cutPolyline_.front();
             dl->AddConcavePolyFilled(path.data(), int(path.size()), closedFill);
