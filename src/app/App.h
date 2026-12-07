@@ -1565,7 +1565,9 @@ private:
     void saveHdriPrefs() const;
     std::string hdriNote_; // why the last Add HDRI... was refused, shown under the Environment list until the next pick
     void paintAt(const DabParams& p);
-    void pickColorUnderCursor();
+    bool pickColorUnderCursor(); // true when it took a colour (or a Face group)
+    bool eyedropperArmed_ = false; // the Eyedropper button: the next press on the canvas picks there (touch, pen, mouse), then it disarms
+    void setEyedropper(bool on);
     // First paint stroke on a mesh without vertex paint: undo swaps this paint stack (no colours) back in, so the
     // attribute goes away again.
     std::unique_ptr<PaintStackUndo> paintSnapshot_;

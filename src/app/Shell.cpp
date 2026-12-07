@@ -924,6 +924,11 @@ void App::registerShellActions() {
              runCommand("paint_fill", {{"color", colorToHex(doc_.paintColor)}});
          }, nullptr, nullptr});
 
+    add({"color.eyedropper", "Eyedropper", ICON_LC_PIPETTE,
+         "Tap or click the model to take its colour as the paint colour, then go on with the same brush. Works with touch, pen "
+         "and mouse. With a mouse, C over the model does the same without the button.",
+         "Color", "", "", [this] { setEyedropper(!eyedropperArmed_); }, [this] { return eyedropperArmed_; }, nullptr});
+
     // The shell itself.
     add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
          "Hide or show the shelves and trays around the canvas.", "Preferences", "Tab", "",

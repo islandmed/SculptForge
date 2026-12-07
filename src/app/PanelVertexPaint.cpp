@@ -549,22 +549,22 @@ void App::finishPaintStroke(UndoRecord& record) {
 
 // C: the colour under the pointer, from the nearest visible Part (not only the active one): its texture or vertex paint, or
 // for a Part without either the colour the view shows it in (the base colour). Every miss says so in the status bar.
-void App::pickColorUnderCursor() {
+bool App::pickColorUnderCursor() {
     if (faceGroupMode_) { // the Face group brush: C picks the group under the cursor
         pickFaceGroupUnderCursor();
-        return;
+        return true;
     }
     doc_.syncBvh();
     if (!canvasRect().contains(mouseX_, mouseY_)) {
         toastInViewport("Nothing to pick: point at a Part in the 3D view, then press C");
-        return;
+        return false;
     }
     const PartColorPick pick = pickPartColor(
         doc_, [this](float px, float py, glm::vec3& o, glm::vec3& d) { canvasRay(px, py, o, d); }, mouseX_, mouseY_,
         renderSettings_.baseColor);
     if (pick.part < 0) {
         toastInViewport(pick.message);
-        return;
+        return false;
     }
     const Mesh& mesh = doc_.partMesh(pick.part);
     doc_.paintColor = pick.colour;
@@ -579,12 +579,21 @@ void App::pickColorUnderCursor() {
         std::snprintf(buf, sizeof buf, "Picked the material: %s, roughness %.2f, metallic %.2f (every channel)",
                       colorToHex(doc_.paintColor).c_str(), double(picked.roughness), double(picked.metallic));
         status_ = buf;
-        return;
+        return true;
     }
     const char* from = pick.from == PartColorPick::From::Texture ? " (from the texture)"
                        : pick.from == PartColorPick::From::Base  ? " (the Part's colour: it has no paint)"
                                                                   : "";
     status_ = "Paint colour " + colorToHex(doc_.paintColor) + from + (pick.part != doc_.activePart ? ", from " + doc_.parts[size_t(pick.part)].name : "");
+    return true;
+}
+
+// The Eyedropper button (Color shelf, under Fill): arms the pick so the next press on the canvas takes the colour there. A
+// button, not a key, so a finger or pen (no hover, no C key) can pick; the brush in use is never changed, so after the
+// pick the next stroke is the same brush again.
+void App::setEyedropper(bool on) {
+    eyedropperArmed_ = on;
+    if (on) toastInViewport("Eyedropper: tap the model to take its colour (Esc cancels)");
 }
 
 // Color palette: the Paint brush (Rgb / Raise), the colour, swatches and fills.
@@ -667,6 +676,8 @@ void App::drawPalette_Color() {
         runCommand("paint_fill", {{"color", hex}, {"area", std::string("masked")}});
     ui::PinControl("Fill masked");
     ImGui::EndDisabled();
+    ui::ActionButton(*this, "color.eyedropper", ImVec2(-1, 0), ui::Look::IconLabel); // under Fill (the shelf's has the same)
+    ui::HelpAction(*this, "color.eyedropper");
     if (ImGui::Button(tr("Cavity"), ImVec2(half, 0))) runCommand("paint_from_cavity");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Darken creases and cavities (respects the mask)"));
     ui::PinControl("Cavity");
