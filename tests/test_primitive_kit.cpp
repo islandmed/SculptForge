@@ -104,6 +104,68 @@ TEST(primitive_kit_closed_quads_outward) {
     CHECK(wellFormed(plane));
 }
 
+// Invariant (GitHub #259, a cone's tip shaded dark and "flipped"): every vertex normal of a cone's side faces away from
+// the axis and up the slope the way the surface does (dot with the true side normal > 0.5), also at the tip, and no
+// triangle of the side is turned against it. The side's true outward normal at an angle: (radial * h + up * (r - r2)) / |.|.
+TEST(primitive_cone_normals_invariant) {
+    int bad = 0, checked = 0;
+    float worst = 1.0f;
+    auto check = [&](PrimitiveSpec s, const char* what) {
+        const Mesh m = makePrimitive(s);
+        const float r = s.radius * s.size * 0.5f, r2 = s.radius2 * s.size * 0.5f, h = s.height * s.size;
+        const float y0 = -h * 0.5f, y1 = h * 0.5f;
+        const bool point = r2 < 1e-4f * s.size;
+        const glm::vec2 slope = glm::normalize(glm::vec2(h, r - r2)); // (radial, up) of the side's normal
+        auto onSide = [&](const glm::vec3& p) { return p.y > y0 + 1e-4f * s.size && (point || p.y < y1 - 1e-4f * s.size); };
+        for (size_t v = 0; v < m.vertexCount(); ++v) {
+            const glm::vec3 p = m.positions[v];
+            if (!onSide(p)) continue; // the bottom cap and its rim, a flat top and its rim
+            const glm::vec2 rad(p.x, p.z);
+            const bool tip = glm::length(rad) < 1e-6f;
+            const glm::vec2 u = tip ? glm::vec2(0.0f) : glm::normalize(rad);
+            const glm::vec3 out(u.x * slope.x, slope.y, u.y * slope.x);
+            const float d = tip ? m.normals[v].y : glm::dot(m.normals[v], out);
+            worst = std::min(worst, d);
+            ++checked;
+            if (d < 0.5f) {
+                ++bad;
+                std::printf("cone %s: vertex %zu at y=%.3f rho=%.3f normal (%.2f %.2f %.2f) dot %.2f\n", what, v, p.y, glm::length(rad), m.normals[v].x,
+                            m.normals[v].y, m.normals[v].z, d);
+            }
+        }
+        for (const auto& t : m.triangles) { // no triangle of the side faces inward
+            const glm::vec3 c = (m.positions[t[0]] + m.positions[t[1]] + m.positions[t[2]]) / 3.0f;
+            const glm::vec2 rad(c.x, c.z);
+            if (!onSide(c) || glm::length(rad) < 1e-6f) continue;
+            const glm::vec2 u = glm::normalize(rad);
+            const glm::vec3 fn = glm::cross(m.positions[t[1]] - m.positions[t[0]], m.positions[t[2]] - m.positions[t[0]]);
+            CHECK(glm::dot(fn, glm::vec3(u.x * slope.x, slope.y, u.y * slope.x)) > 0.0f);
+        }
+    };
+    for (bool low : {true, false})
+        for (int segs : {3, 5, 8, 12, 48}) {
+            PrimitiveSpec s = primitiveDefaults("cone", low);
+            s.size = 2.0f;
+            s.segments = segs;
+            for (int rings : {1, 2, 24}) {
+                s.rings = rings;
+                for (int caps : {0, 1, 4})
+                    for (bool qc : {false, true}) {
+                        s.caps = caps;
+                        s.quadCaps = qc;
+                        check(s, "tip");
+                    }
+            }
+        }
+    PrimitiveSpec f = primitiveDefaults("cone", false); // a frustum: the top is a flat ring, not a point
+    f.size = 2.0f;
+    f.radius2 = 0.2f;
+    check(f, "frustum");
+    std::printf("cone normals: %d vertices checked, %d bad, worst dot %.3f\n", checked, bad, double(worst));
+    CHECK(checked > 0);
+    CHECK(bad == 0);
+}
+
 TEST(primitive_kit_counts_cylinder_caps) {
     // Fan caps: segments * rings quads on the side, a fan of segments triangles per cap.
     Mesh m = makePrimitive(spec("cylinder", 12, 1, 1));
