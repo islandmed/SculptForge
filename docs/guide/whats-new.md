@@ -15,10 +15,35 @@ highlight: Benches: one click per stage of your work
 highlight: Open ArtCraft models and send GLBs back
 highlight: Polyline Mask and a tap-to-pick Eyedropper
 highlight: Drag Parts to reorder
+highlight: Benches: one click per stage of your work (requested by a member)
+highlight: Pose rigged USD characters by their joints (requested by a member)
+highlight: Grab one lip without the other (Surface distance)
 title: Pose with a skeleton
 line: A rigged USD model opens with its skeleton: tick Pose joints under the Parts list, click a joint and turn it with the gizmo's rings, and its branch follows the skin weights.
 action: guide:parts.md#pose-with-a-skeleton
 ```
+
+- **Android is coming to Google Play** for members (7-day free trial, then $5 a month or $48 a year). There is no
+  `.apk` to download any more; Windows, macOS and Linux stay free for everyone.
+- **Work with ArtCraft**: **File > ArtCraft > Open from ArtCraft...** lists the models ArtCraft saved in a folder you
+  choose and opens the one you pick, then a **Clean up** step fixes mesh problems, remeshes to an even surface,
+  centres it, scales it to a new sphere's size and drops it to the floor. **Send to ArtCraft...** writes your Parts as
+  a GLB to a folder you choose, ready to drop into ArtCraft. Files only: no connection, and nothing is read until you
+  choose a folder.
+- **Benches**: tabs under the menu bar switch the trays and shelves to a stage of your work (Sculpt, Paint, Pose,
+  Topology, Render or your own) with one click or **Ctrl+1** to **Ctrl+5**. Every tool stays in the menus and search.
+  Turn them on in **View > Bench tabs**. *Requested by a member*
+- **Eyedropper** button under **Fill** (left shelf and the **Paint** menu): press it, then tap or click the model to
+  take the colour there. Works with touch and pen, and your brush stays as it was.
+- **Drag Parts to reorder**: drag a Part's row between two others in the Parts list; a line shows where it lands.
+- **Pose with a skeleton**: a rigged USD model opens with its skeleton. Tick **Pose joints** under the Parts list,
+  click a joint and turn it with the gizmo's rings: its branch follows the skin weights, X symmetry turns the other
+  side by joint name, and **Reset pose**, **Rest pose**, **Save pose...**, **Load pose...** and **Apply as Part**
+  finish the job. Requested by Hameron. *Requested by a member*
+- **Elastic Grab** now ends at the brush circle, and **Surface distance** (Sculpt > Brush) measures Move and Elastic
+  Grab on one mesh along the surface, so the other lip stays when you grab one.
+- **Polyline Mask** (Tool > Masking): Ctrl+click points and close the polygon to mask inside it, like Cut Polyline;
+  Backspace takes back the last point. *Requested by a member*
 
 ## Version 0.15.9
 

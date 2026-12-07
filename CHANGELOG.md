@@ -6,6 +6,95 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-07
+
+### Added
+- **Open from ArtCraft / Send to ArtCraft** (File > ArtCraft): a models folder (kept in `artcraft.json`, never read
+  before the user picks it; the dialog starts at `~/Artcraft/downloads` as a suggestion only) is listed for `.glb`,
+  `.gltf` and `.obj`, one folder level deep, newest first, at most 200 files; links and files over 200 MB (256 MB OBJ)
+  are refused. A picked file is read once, checked (a well-formed GLB, no external file references in a GLB or glTF, a
+  text OBJ) and imported from a private copy, so it cannot change between check and import. Clean up: Fix mesh
+  problems, Remesh to an even surface (Voxel Remesh 200), optional Quad Remesh, centre on the origin, scale to a new
+  sphere's size, drop to the floor. A licence reminder shows after each import. Send writes a GLB (UVs made first for
+  a Part with none up to 300,000 triangles) into a send folder, never over an earlier file, and shows the folder.
+  Guide: Working with ArtCraft.
+- **Benches** (View > Bench tabs): a layout per stage of a job (Sculpt, Paint, Pose, Topology, Render), each with its
+  own trays, shelves and short list of Tool sections, switched from tabs under the menu bar or Ctrl+1..5. Switching
+  never touches the model, brush, mask, camera or Undo. Make your own (a copy, or one with every tool), rename, reset
+  (with Undo last reset), hide a section on a Bench (right-click its header), and share one as a .sfbench file. Phones
+  and short windows get one Bench button in the menu bar. New installs start on Sculpt with a short Tool list;
+  existing layouts stay exactly as they are until the tabs are turned on. Nothing is removed: the Mesh menu and F3
+  keep every section.
+- **Android: member sign-in**: members who joined on the website sign in on Android with the member code from their
+  welcome mail (Help > Membership). The app checks the membership with SculptForge's sign-in service and keeps a
+  signed pass that lasts up to two weeks, so a phone or tablet offline for a while keeps working; a cancelled
+  membership stays on until the end of the period paid for. One membership works on 3 devices; on a 4th, the app lists
+  them so you can sign one out. Your own files always open, save and export. The Android build for members is
+  downloaded from the members' page of the website with the same code; there is still no public `.apk`. Design:
+  `docs/design/member-signin.md`.
+- **Eyedropper** button under Fill (left shelf and Paint menu, #258, thanks @kcwalker-sudo): it arms the colour pick,
+  and the next tap, pen touch or click on the model takes the colour there as the paint colour, then the button lets
+  go and the brush is as before. Needs no hover or key, so it works on Android and iPad; the C key still picks over
+  the model with a mouse. Esc cancels it, and a tap beside the model keeps it armed.
+- **Drag Parts to reorder** (Tool > Parts): drag a row between two others and it lands there (a line shows where, and
+  the tooltip says what the drop will do), above or below, across folder edges (between a folder's Parts it joins the
+  folder, between Parts outside folders it leaves it); a drop on a folder's header still puts it inside. One undo
+  step. On a touch screen or with the pen, hold the row for half a second, then drag. Requested by fxrtst.
+- **Pose with a skeleton** (Parts list > Skeleton; requested by Hameron): USD import reads UsdSkel skeletons (joints,
+  bind and rest transforms) and skin bindings (`skel:skeleton`, `primvars:skel:jointIndices` / `jointWeights` with
+  their `elementSize`, `skel:joints`, `geomBindTransform`); damaged rigs are skipped with a warning and the mesh still
+  opens. A Part with a skeleton shows its joints; **Pose joints** picks a joint with a click and turns it with the
+  gizmo (linear blend skinning, up to four weights per point, only the branch's points move), X symmetry mirrors by
+  joint name, every Part bound to the same skeleton follows as one undo step. **Reset pose** (exactly the bind pose),
+  **Rest pose**, **Save pose...** / **Load pose...** (JSON presets), **Apply as Part** (the posed mesh as a new Part),
+  **Remove skeleton**; the pose is saved in the project. Scripts and AI tools: `skeleton_info`, `skeleton_pose`,
+  `skeleton_reset`, `skeleton_rest`, `skeleton_apply`, `skeleton_remove`, `skeleton_pose_save`, `skeleton_pose_load`.
+  Exporting skeletons and weights (USD, glTF, FBX skins) comes in a later release.
+- **Surface distance** (Sculpt > Brush, off at first): Move and Elastic Grab measure the falloff along the surface
+  from the point you grab instead of through space. A grab on the lower lip no longer carries the upper lip that lies
+  inside the brush circle (or the other side of a fold), on one connected mesh where Connected only cannot tell them
+  apart. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Saved with the
+  preferences, the project and brush files. Requested by _wacom.
+- **Polyline Mask** (Tool > Masking, the Ctrl brush picker, the stroke popup): Ctrl+click points, click the first
+  point or press Enter to close the polygon and mask inside it (Ctrl+Alt unmasks), with the symmetry, Mask Strength,
+  Front faces only and Visible surface only a Lasso Mask uses. It shares the Cut Polyline's clicks and overlay;
+  Backspace now takes back the last point of a Cut Polyline too.
+
+### Changed
+- UI test harness (src/app/UiTest.cpp, tests/ui/clear_status.sfui): a `clear_status` step empties the top bar's
+  message, so store and guide screenshots show no cut-off status text. Nothing a user sees changes.
+- **Android: Google Play only**: the site, the README and the guide now say Android is coming to Google Play for
+  members (7-day free trial, then Member at $5 a month or $48 a year), with no `.apk` download and no link until the
+  Play listing is public. The release script publishes no `.apk` (the switch `SF_APK_PUBLISH=1` brings it back for the
+  members' release only); the build and signing jobs are unchanged. Windows, macOS and Linux are unchanged and free
+  for everyone.
+- Test selection (tools/test/impacted.py): a changed website/ file now runs every test whose source names it
+  (tests/*.cpp, tests/ui/*.sfui, the scripts a test runs), including a path built at run time from a header's URL,
+  plus the public-email check. Nothing a user sees changes.
+
+### Removed
+- **Public Android `.apk` downloads and the F-Droid plan**: the `.apk` files are no longer on the releases, and the
+  F-Droid metadata (`packaging/fdroid`) is gone with no F-Droid submission planned, because an F-Droid build is made
+  from the public source and would ship without the membership gate. The reproducible-build check stays.
+
+### Fixed
+- **Append > Cone** no longer shows a dark, flipped-looking patch at the tip: half of the triangles around the tip
+  were facing inward, so the tip's shading pointed sideways. They now face out like the rest of the side, with Quad
+  caps on or off and at any segment or ring count (#259). Reported by @B15CU14.
+- **Elastic Grab** reached well past the brush circle (a pull still moved the surface 1.5 radii out and left 8% of the
+  drag at the circle's edge): it now ends at the circle, like Move, with the same inner shape and the Squash bulge
+  kept inside it. Reported by _wacom.
+
+### Security
+- **Member sign-in service** (`services/member-worker`): signed answers (Ed25519), passes bound to the device (a key
+  kept in the Android Keystore signs each check), no passwords or accounts, the code never stored on the service (only
+  its hash), no request logs, rate limits keyed by a daily-salted hash of the address. The app sends only the code, a
+  hash of a random install id and its version, over HTTPS with the system's certificate authorities, and nothing else.
+- **Member sign-in (Android)**: a signed refusal ends a pass only when it carries that member's own opaque id (the
+  service adds it once the device has proved its key); a refusal for an unknown code applies only while no pass is
+  held, so an answer replayed on the network can no longer lock a member out. The sign-in and enrol public keys are
+  set.
+
 ## [0.15.9] - 2026-12-06
 
 ### Added

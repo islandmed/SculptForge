@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.15.9:</strong> forge Notes for client markup in any browser, Gizmo handles in the side views and safer USD import (<a href="https://sculptforge.app/guide/forge-notes.md#send-it">how it works</a>)
+  <strong>New in 0.16.0:</strong> pose rigged USD characters by their joints, with Benches for each stage of your work and ArtCraft models in and out (<a href="https://sculptforge.app/guide/parts.md#pose-with-a-skeleton">how it works</a>)
 </p>
 
 <p align="center">
