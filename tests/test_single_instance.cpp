@@ -90,3 +90,26 @@ TEST(single_instance_stale_request_and_hostile_files_are_not_acted_on) {
 #endif
     single_instance::release();
 }
+
+// The restart of an update starts without the lock. A file another launch hands over meanwhile is kept (not dropped,
+// and not opened by two copies) and the copy takes it once the lock is its own.
+TEST(single_instance_waiting_copy_queues_a_request_until_it_holds_the_lock) {
+    const std::string dir = freshDir("single-instance-wait");
+    static bool oldCopyHoldsLock;
+    oldCopyHoldsLock = true; // (the old version, closing: another process, so a flag here)
+    const auto tryLock = [](const std::string& d) { return !oldCopyHoldsLock && single_instance::acquire(d); };
+    std::string queued;
+    bool raise = true;
+    CHECK(!single_instance::pollWithoutLock(dir, queued, raise, tryLock)); // the new one, waiting: nothing yet
+    CHECK(!raise && queued.empty());
+    CHECK(single_instance::sendRequest(dir, "a.sfproj")); // the user opens a file meanwhile
+    CHECK(!single_instance::pollWithoutLock(dir, queued, raise, tryLock));
+    CHECK(raise && !queued.empty() && !single_instance::requestPending(dir)); // taken: nobody else opens it
+    CHECK(!single_instance::pollWithoutLock(dir, queued, raise, tryLock)); // still waiting: nothing opens yet
+    CHECK(!raise && !queued.empty());
+    oldCopyHoldsLock = false; // the old version has gone
+    CHECK(single_instance::pollWithoutLock(dir, queued, raise, tryLock)); // the lock is taken ...
+    CHECK(fs::path(queued).filename() == "a.sfproj");          // ... and the file is still there to open, once
+    CHECK(!single_instance::requestPending(dir));
+    single_instance::release();
+}

@@ -1734,21 +1734,37 @@ TEST(self_update_restart_starts_while_old_copy_holds_the_lock) {
 
     CHECK(single_instance::acquire(base)); // the old version, running
     CHECK(single_instance::isHeld(base));  // (what the new version's launch finds)
-    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::HandOver); // no note: an ordinary second launch
+    const int parent = 4242;
+    const auto alive = [](int pid) { return pid == 4242 || pid == 4343; }; // (the old copy and a bystander run; 9999 does not)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, alive) == HeldLock::HandOver); // no note: an ordinary second launch
 
     CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0}));
-    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::StartAndWaitLock); // the update's own restart
-    CHECK(launchWithLockHeld(note, "0.16.0", kMaxAge, true) == HeldLock::HandOver);         // the old one started again: another version
-    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, false) == HeldLock::HandOver);        // the old copy is gone: somebody else holds it
+    // (a note from 0.15.7 or older, no pid: the parent only has to be a live process)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, alive) == HeldLock::StartAndWaitLock); // the update's own restart
+    CHECK(launchWithLockHeld(note, "0.16.0", kMaxAge, parent, alive) == HeldLock::HandOver);         // the old one started again: another version
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 1, alive) == HeldLock::HandOver);              // the old copy is gone: adopted by init
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 9999, alive) == HeldLock::HandOver);           // (a parent that does not run)
 
     const auto stale = fs::file_time_type::clock::now() - std::chrono::seconds(int(kMaxAge) + 60);
     fs::last_write_time(note, stale, ec);
     CHECK(!ec);
-    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::HandOver); // a leftover note
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, alive) == HeldLock::HandOver); // a leftover note
 
     fs::remove(note, ec);
     CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 2}));
-    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::StartAndWaitLock); // (a second try of the same start)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, parent, alive) == HeldLock::StartAndWaitLock); // (a second try of the same start)
+
+    // A note with the old copy's pid (0.16.1 and later write it): that copy must run and be this launch's parent.
+    fs::remove(note, ec);
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0, 4242}));
+    Pending back;
+    CHECK(readPending(note, back) && back.pid == 4242); // (kept when the note is read and written again: the start counter does this)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4242, alive) == HeldLock::StartAndWaitLock); // old copy alive, it started us
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 4343, alive) == HeldLock::HandOver);         // a file opened meanwhile: another launch's parent
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 1, alive) == HeldLock::HandOver);
+    fs::remove(note, ec);
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0, 9999}));
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, 9999, alive) == HeldLock::HandOver); // the old copy is dead: its lock is somebody else's
 
     // The new version starts without the lock and takes it once the old one has gone.
     single_instance::release();
@@ -1756,4 +1772,12 @@ TEST(self_update_restart_starts_while_old_copy_holds_the_lock) {
     CHECK(single_instance::acquire(base));
     single_instance::release();
     fs::remove_all(dir, ec);
+}
+
+// The version that starts the update writes its own pid into the note; the real process checks agree on this process.
+TEST(self_update_note_carries_the_old_copys_pid) {
+    CHECK(currentProcessId() > 1);
+    CHECK(processAlive(currentProcessId()));
+    CHECK(!processAlive(0));
+    CHECK(!processAlive(-5));
 }

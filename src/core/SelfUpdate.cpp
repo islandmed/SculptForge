@@ -27,8 +27,13 @@
 #endif
 #if defined(__linux__)
 #include <sys/stat.h>
+#endif
+#if !defined(_WIN32)
+#include <csignal>
+#include <sys/types.h>
 #include <unistd.h>
 #endif
+#include <cerrno>
 
 namespace sf::update {
 
@@ -403,6 +408,23 @@ void downloadUpdate(const std::string& version, const Install& install, const ui
 
 // --- Installing, the first start, rolling back ---
 
+int currentProcessId() {
+#if defined(_WIN32)
+    return int(GetCurrentProcessId());
+#else
+    return int(getpid());
+#endif
+}
+
+bool processAlive(int pid) {
+#if defined(_WIN32)
+    (void)pid;
+    return false;
+#else
+    return pid > 1 && (kill(pid_t(pid), 0) == 0 || errno == EPERM);
+#endif
+}
+
 bool readPending(const std::string& notePath, Pending& p) {
     Json j;
     std::string err;
@@ -413,6 +435,7 @@ bool readPending(const std::string& notePath, Pending& p) {
     p.target = j["target"].isString() ? j["target"].asString() : "";
     p.backup = j["backup"].isString() ? j["backup"].asString() : "";
     p.starts = int(j["starts"].asNumber(0));
+    p.pid = int(j["pid"].asNumber(0));
     return !p.version.empty() && !p.target.empty() && p.backup == p.target + ".old";
 }
 
@@ -423,6 +446,7 @@ bool writePending(const std::string& notePath, const Pending& p) {
     j.set("target", p.target);
     j.set("backup", p.backup);
     j.set("starts", p.starts);
+    if (p.pid > 0) j.set("pid", p.pid);
     const fs::path path = fsPath(notePath), tmp = fsPath(notePath + ".tmp");
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
@@ -463,7 +487,7 @@ bool installAppImage(const Install& install, const Download& d, const std::strin
             return false;
         }
     }
-    Pending p{version, fromVersion, install.target, install.target + ".old", 0};
+    Pending p{version, fromVersion, install.target, install.target + ".old", 0, currentProcessId()};
     if (!writePending(notePath, p)) {
         fs::remove(backup, ec);
         error = "can't write the update note";
@@ -530,9 +554,11 @@ StartCheck checkPendingAtStart(const std::string& notePath, const std::string& r
     return StartCheck::Counting;
 }
 
-HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, bool oldCopyAlive) {
+HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, int parentPid,
+                            bool (*alive)(int)) {
     Pending p;
-    if (!oldCopyAlive || !readPending(notePath, p) || p.version != runningVersion) return HeldLock::HandOver;
+    if (!readPending(notePath, p) || p.version != runningVersion) return HeldLock::HandOver;
+    if (p.pid > 0 ? !(parentPid == p.pid && alive(p.pid)) : !(parentPid > 1 && alive(parentPid))) return HeldLock::HandOver;
     std::error_code ec;
     const auto written = fs::last_write_time(fsPath(notePath), ec);
     if (ec) return HeldLock::HandOver;
@@ -705,7 +731,7 @@ bool installMacApp(const Install& install, const Download& d, const std::string&
         fail("");
         return true;
     }
-    Pending p{version, fromVersion, install.target, backup, 0};
+    Pending p{version, fromVersion, install.target, backup, 0, currentProcessId()};
     if (!writePending(notePath, p)) return fail("can't write the update note");
     bool targetIsNew = false;
     if (!swapDirectories(fresh, install.target, backup, why, &targetIsNew)) {
