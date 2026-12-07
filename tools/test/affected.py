@@ -220,7 +220,8 @@ def with_site_readers(root, files):
         imp = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(imp)
         readers = imp.site_readers(root, files, set(imp.runnable_scripts(root)))
-    except (OSError, ImportError, AttributeError):
+    except (OSError, ImportError, AttributeError) as e:
+        print(f"affected.py: warning: site readers unavailable ({e}); a website/ change maps to its own area only", file=sys.stderr)
         return list(files)
     return list(files) + [r for r in sorted(readers) if r not in files]
 
