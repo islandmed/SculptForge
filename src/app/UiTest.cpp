@@ -2569,6 +2569,50 @@ double Demo::query(const std::string& name, bool& known) const {
         }
         return worst;
     }
+    if (name == "timelapse_fit" || name == "timelapse_fill") {
+        // The timelapse's camera (App::timelapseCamera, whatever the live view is) against the model: at
+        // every step, the scene's bounds seen from eight sides of the turn. _fit = the largest |x| or |y| of a bounds corner in
+        // the frame (1 = at its edge; under 1 = all of the model in view; planes that clip it count as outside), _fill = the same for the tightest side
+        // (the model is not a speck: over 0.4). Also the near / far planes must hold the whole box (a failure to measure fails both).
+        const double bad = name == "timelapse_fit" ? 1e9 : -1.0; // (a failure fails either check)
+        Timeline* t = Timeline::of(app_.doc_.undo);
+        if (!t || t->cursor() == 0) return bad;
+        const size_t last = t->cursor();
+        const Camera base = app_.timelapseCamera(t, 16.0f / 9.0f);
+        double worst = 0.0, tight = 1e9;
+        std::string err;
+        for (size_t step = 0; step <= last; ++step) { // (every step of the history)
+            if (!t->seek(app_.doc_, step, &err)) return bad;
+            const AABB b = app_.sceneBounds();
+            if (!b.valid()) return bad;
+            for (int turn = 0; turn < 8; ++turn) {
+                Camera cam = base;
+                cam.yaw = base.yaw + 0.7853982f * float(turn);
+                const glm::mat4 vp = cam.projection() * cam.view();
+                double side = 0.0;
+                for (int c = 0; c < 8; ++c) {
+                    const glm::vec4 p = vp * glm::vec4(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z, 1.0f);
+                    if (!(p.w > 0.0f) || std::abs(p.z) > p.w) return bad;
+                    side = std::max({side, double(std::abs(p.x / p.w)), double(std::abs(p.y / p.w))});
+                }
+                worst = std::max(worst, side);
+                tight = std::min(tight, side);
+            }
+            if (const char* dump = std::getenv("SF_TL_DUMP")) { // (for looking while developing)
+                std::vector<uint8_t> rgba;
+                if (app_.renderTimelapseFrame(base, 640, 360, rgba, err)) {
+                    std::FILE* f = std::fopen((std::string(dump) + "/f" + std::to_string(step) + ".ppm").c_str(), "wb");
+                    if (f) {
+                        std::fprintf(f, "P6 640 360 255\n");
+                        for (size_t i = 0; i + 3 < rgba.size(); i += 4) std::fwrite(&rgba[i], 1, 3, f);
+                        std::fclose(f);
+                    }
+                }
+            }
+        }
+        t->seek(app_.doc_, last, &err);
+        return name == "timelapse_fit" ? worst : tight;
+    }
     if (name == "timelapse_micro_change" || name == "timelapse_micro_stale") {
         // Strokes on a Micro level in the timelapse (member bug, 0.13.9: "recorded nothing inside the micro"). The frame
         // after step 1 (the script's Micro level, no stroke yet) and at the last step, as renderTimelapseFrame draws

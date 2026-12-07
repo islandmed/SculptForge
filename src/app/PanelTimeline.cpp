@@ -210,6 +210,22 @@ void App::registerTimelineUiActions() {
         [this] { startProofMode(); });
 }
 
+// The model is framed on where it is across the whole history (a Part moved or scaled part-way, a sculpt that grows), so
+// one distance and one centre hold it at every step; nothing of the live camera (zoom, ortho, roll, pan) is used. Leaves
+// the history at the step it was.
+Camera App::timelapseCamera(Timeline* t, float aspect) {
+    const size_t steps = t->cursor();
+    AABB bounds = sceneBounds();
+    const size_t samples = std::min<size_t>(steps, 24);
+    std::string err;
+    for (size_t k = 0; k < samples; ++k) {
+        const size_t at = samples > 1 ? steps * k / (samples - 1) : 0;
+        if (t->seek(doc_, at, &err)) bounds.expand(sceneBounds());
+    }
+    t->seek(doc_, steps, &err);
+    return Camera::turntable(bounds, aspect, camera_.yaw, camera_.pitch);
+}
+
 void App::startTimelapse(const std::string& path, int width, int height, float seconds, int fps) {
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
@@ -231,11 +247,7 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
     job->hold1 = std::min(job->frames / 4, job->fps * 3 / 2);
     job->steps = t->cursor(); // the history up to what the view shows now
     job->restore = t->cursor();
-    job->camera = camera_;
-    job->camera.frame(sceneBounds()); // framed on the finished model
-    job->camera.pitch = camera_.pitch;
-    job->camera.distance *= 0.72f; // frame() leaves room for any view direction; a turntable can come closer
-    job->camera.aspect = float(job->width) / float(std::max(job->height, 1));
+    job->camera = timelapseCamera(t, float(job->width) / float(std::max(job->height, 1)));
     job->yaw0 = camera_.yaw;
     ai::VideoEncoderSpec spec;
     spec.output = path;

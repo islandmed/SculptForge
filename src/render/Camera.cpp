@@ -133,6 +133,41 @@ void Camera::frameSphere(const glm::vec3& centre, float radius, const glm::vec4&
     shift = glm::vec2(x0 + x1 - 1.0f, 1.0f - (y0 + y1));
 }
 
+Camera Camera::turntable(const AABB& box, float aspect, float yaw, float pitch) {
+    Camera cam;
+    cam.aspect = std::max(aspect, 1e-3f);
+    cam.yaw = yaw;
+    cam.pitch = std::clamp(pitch, -glm::radians(60.0f), glm::radians(60.0f));
+    if (!box.valid()) return cam;
+    const glm::vec3 half = box.extent() * 0.5f;
+    cam.target = box.center();
+    // Turning the camera about the centre's vertical axis sweeps each box corner round a circle: the top and the bottom
+    // rims of the cylinder (radius R) that holds the box. Fit those, not the sphere round the box.
+    const float rim = std::max(std::hypot(half.x, half.z), 1e-4f), height = half.y;
+    const float radius = std::max(glm::length(half), 1e-4f);
+    Camera at = cam;
+    at.yaw = 0.0f;
+    auto fits = [&](float d) {
+        at.distance = d;
+        const glm::mat4 vp = at.projection() * at.view();
+        for (int i = 0; i < 48; ++i) {
+            const float a = 6.2831853f * float(i) / 48.0f;
+            for (float y : {-height, height}) {
+                const glm::vec4 p = vp * glm::vec4(cam.target + glm::vec3(rim * std::cos(a), y, rim * std::sin(a)), 1.0f);
+                if (!(p.w > 0.05f * d) || std::abs(p.x) > 0.94f * p.w || std::abs(p.y) > 0.94f * p.w) return false;
+            }
+        }
+        return true;
+    };
+    // The sphere round the box always fits: start there, then close in as far as the rims allow.
+    const float tanHalf = std::tan(cam.fovY * 0.5f) * std::min(1.0f, cam.aspect);
+    float hi = radius / std::sin(std::atan(tanHalf)) / 0.94f * 1.02f, lo = hi * 0.2f;
+    for (int i = 0; i < 4 && !fits(hi); ++i) hi *= 1.5f;
+    for (int i = 0; i < 30; ++i) (fits(0.5f * (lo + hi)) ? hi : lo) = 0.5f * (lo + hi);
+    cam.distance = std::clamp(hi, 1e-4f, 1e6f);
+    return cam;
+}
+
 Camera::SilhouetteFit::SilhouetteFit(const Camera& cam, const glm::vec4& area, float margin) {
     const glm::quat q = cam.orientation();
     origin_ = cam.target;
