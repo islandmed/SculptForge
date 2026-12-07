@@ -8,4 +8,4 @@ member_request: true
 testers:
   - Any OS: Tool > Masking > Polyline Mask, Ctrl+click four or five points around part of the model, click the first point; that part is masked. Ctrl+Alt on the last click unmasks. Esc mid-way leaves the mask as it was.
 ---
-Requested by ionselat (Discord #member-requests, 12-06). Not copied anywhere public.
+A member request; the member is credited only with their OK.
