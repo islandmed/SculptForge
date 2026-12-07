@@ -3221,8 +3221,10 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         return;
     }
     // Blender's Emulate Numpad: the number row works as the numpad, unless the key itself has an action.
+    // (Ctrl+1..5 switch Benches elsewhere; here Ctrl+number stays Blender's Ctrl+numpad views, as Blender users know it.)
+    auto benchKey = [](const Action* a) { return a && a->id.rfind("ui.bench.", 0) == 0; };
     if (blenderStyle() && uiPrefs_.emulateNumpad && key >= SDLK_0 && key <= SDLK_9 &&
-        !actions_.actionForChord(chordFromEvent(key, mod)))
+        (!actions_.actionForChord(chordFromEvent(key, mod)) || benchKey(actions_.actionForChord(chordFromEvent(key, mod)))))
         key = key == SDLK_0 ? SDLK_KP_0 : SDL_Keycode(SDLK_KP_1 + (key - SDLK_1));
     keyDown_ = key; // a radial menu's key holds it open until this key is let go (RadialMenu.cpp)
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
@@ -4523,6 +4525,7 @@ void App::drawUi() {
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
+    drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)

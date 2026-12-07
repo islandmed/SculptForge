@@ -10,6 +10,7 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -170,6 +171,8 @@ bool PointerIsFingerOrPen();
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();
+// Rows of the app's own at the end of that menu for a section's title ("section:<id>"; App: Benches' Hide on this Bench).
+void SetTouchPinSectionRows(std::function<void(const std::string& sectionId)> rows);
 
 // One control as a My Panel or shelf entry ("control:<scope>/<key>", UiLayout.h; PanelMyPanel.cpp drawPinnedControl draws
 // it in either). HelpText and HelpAction mark the control drawn just before them: while Alt (without Ctrl) is held it is a

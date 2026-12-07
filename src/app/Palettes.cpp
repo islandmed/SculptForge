@@ -299,6 +299,7 @@ bool App::subpalette(const char* id, const char* englishTitle) {
         if (draw) ui::PinSection(id);
         return draw;
     }
+    if (benchSectionHidden(id)) return false; // the active Bench leaves it out of its trays (the menus and F3 have it)
     const char* title = tr(englishTitle); // the interface language (I18n.h); the id keeps the item's identity
     auto& open = layout_.openSubpalettes;
     bool isOpen = pinAuditOpenAll_ || std::find(open.begin(), open.end(), id) != open.end();
@@ -1000,7 +1001,7 @@ void App::drawPalette_Render() {
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
     drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
-    actionRow(*this, {"view.clean"});
+    actionRow(*this, {"view.clean", "ui.bench.tabs"}); // (Benches: PanelBenches.cpp)
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
 }
 

@@ -143,6 +143,7 @@ Json toJson(const UiPrefs& p) {
     j.set("mayaZoomHorizontal", p.mayaZoomHorizontal);
     j.set("wheelZoomToPointer", p.wheelZoomToPointer);
     j.set("orbitAtPointer", p.orbitAtPointer);
+    j.set("benchTabs", p.benchTabs);
     j.set("mouseOrbitSpeed", p.mouseOrbitSpeed);
     j.set("invertZoom", p.invertZoom);
     j.set("invertTwist", p.invertTwist);
@@ -299,6 +300,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.mayaZoomHorizontal = j["mayaZoomHorizontal"].asBool(p.mayaZoomHorizontal);
     p.wheelZoomToPointer = j["wheelZoomToPointer"].asBool(p.inputStyle == 3); // (inputStyle is read above)
     p.orbitAtPointer = j["orbitAtPointer"].asBool(p.orbitAtPointer);
+    p.benchTabs = j["benchTabs"].asBool(p.benchTabs);
     p.mouseOrbitSpeed = clampMouseOrbitSpeed(float(j["mouseOrbitSpeed"].asNumber(p.mouseOrbitSpeed)));
     p.invertZoom = j["invertZoom"].asBool(p.invertZoom);
     p.invertTwist = j["invertTwist"].asBool(p.invertTwist);
@@ -420,7 +422,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -440,6 +442,7 @@ const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, 
 const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
 const SDL_DialogFileFilter kPoseFilters[] = {{"SculptForge pose", "json"}};
+const SDL_DialogFileFilter kBenchFilters[] = {{"SculptForge Bench", "sfbench"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
 std::filesystem::path fsPath(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -520,7 +523,10 @@ void App::initUiConfig(bool deterministic) {
     uiConfigDeterministic_ = deterministic;
     configDir_ = userDataDir();
     layout_ = standardLayout(uiPrefs_.shellLayout);
-    if (deterministic) return; // tests, renders and recordings always use the standard layout
+    if (deterministic) { // tests, renders and recordings always use the standard layout, without the Bench tabs
+        uiPrefs_.benchTabs = false;
+        return;
+    }
     loadHdriPrefs();
     std::string err;
     if (fileExists(uiConfigPath())) {
@@ -534,6 +540,9 @@ void App::initUiConfig(bool deterministic) {
         // A studio build's first start: the studio's layout, keys and scale (core/StudioProfile.h); saved as the
         // artist's own from the first change on.
         if (!readUiConfig(studio, err)) SDL_Log("Studio preferences: %s", err.c_str());
+    } else { // a new install: the Bench tabs, and Sculpt with its short Tool list (the whole palette is under Mesh and F3)
+        benchBeginner_ = true;
+        layout_.toolSections = beginnerSculptSections();
     }
 }
 
@@ -1231,6 +1240,7 @@ void App::initActions() {
     registerPerformanceUiActions(); // Preferences > Performance (PanelPerformance.cpp)
     registerInputActions();     // the Classic sculpting keys: U I O, Space, L, V, Ctrl+A / I / H / W..., the input style (Input.cpp)
     registerTimelineUiActions(); // Sculpt Timeline, timelapse, Help > Benchmark (PanelTimeline.cpp)
+    registerBenchActions();      // Benches: switch, new, reset, share (PanelBenches.cpp)
     registerPanelActions();      // panels in windows of their own, Reset panel windows (PanelWindows.cpp)
     registerMyPanelActions();    // My Panel's key (PanelMyPanel.cpp)
 
@@ -1407,6 +1417,7 @@ bool App::saveUiPrefs(std::string& err) {
     j.set("version", 1.0);
     layoutsToUiJson(j, toAutosaveJson(layout_), storedLayout_);
     if (storedLayout_.isObject() && layoutSavedAt_ > 0.0) j.set("layoutSavedAt", layoutSavedAt_);
+    j.set("benches", benchesJsonNow());
     j.set("shortcuts", actions_.overridesToJson());
     j.set("prefs", toJson(uiPrefs_));
     j.set("radialMenus", toJson(radialMenus_));
@@ -1523,6 +1534,8 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
     // Orbit around the pointer is on for new installs; our own settings saved before it existed keep orbiting the
     // target, as those users know it.
     if (own && !j["prefs"]["orbitAtPointer"].isBool()) prefs.orbitAtPointer = false;
+    // Benches: an install from before them keeps its window (no tab strip) until it turns them on.
+    if (own && !j["prefs"]["benchTabs"].isBool()) prefs.benchTabs = false;
     fromJson(j["prefs"], prefs);
     UiLayout layout = standardLayout(prefs.shellLayout);
     if (hasLayout && !fromJson(layouts.current, layout, err, prefs.shellLayout)) return false;
@@ -1536,6 +1549,7 @@ bool App::readUiConfig(const std::string& path, std::string& err, bool own) {
     const bool customize = layout_.customize;
     layout_ = std::move(layout);
     layout_.customize = customize;
+    readBenches(j["benches"], own, hasLayout);
     actions_.overridesFromJson(j["shortcuts"]);
     if (j.has("radialMenus")) applyRadialMenusJson(j["radialMenus"]); // (an older file keeps the menus there are)
     setLanguage(languageFromCode(uiPrefs_.language)); // (the requestUiScale above adds the Chinese glyphs if needed)
@@ -1846,6 +1860,15 @@ void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: 
                              false);
 }
 
+void App::exportBenchDialog(const std::string& id) {
+    benchExport_ = id;
+    sf::dialogs::saveFile(onUiFileChosen, &g_requests[kBenchExport], window_, kBenchFilters, 1, nullptr);
+}
+
+void App::importBenchDialog() {
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kBenchImport], window_, kBenchFilters, 1, nullptr, false);
+}
+
 void App::saveSkeletonPoseDialog() { // Parts > Skeleton > Save pose... (PanelSkeleton.cpp)
     sf::dialogs::saveFile(onUiFileChosen, &g_requests[kSkeletonPoseSave], window_, kPoseFilters, 1, nullptr);
 }
@@ -1886,6 +1909,7 @@ constexpr HintInfo kHints[] = {
     {"air_strokes", "Strokes start off the model"},
     {"lod_preview", "Previewing an LOD"},
     {"face_landmarks", "Face landmark steps"},
+    {"benches", "Bench tabs"},
 };
 } // namespace
 
@@ -1905,13 +1929,19 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     const std::string window = std::string("##hint.") + id;
+    // A narrow view (a phone held upright): the text wraps to the view and the button goes under it, never off the edge.
+    const std::string button = std::string(tr("Don't show again")) + "##hint." + id;
+    const float room = std::max(c.w - 32.0f * s, 120.0f * s) - 16.0f * s; // (the window's padding)
+    const float buttonW = ImGui::CalcTextSize(button.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    const bool oneLine = ImGui::CalcTextSize(text).x + 12.0f * s + buttonW <= room;
     if (ImGui::Begin(window.c_str(), nullptr, flags)) {
         ImGui::AlignTextToFramePadding();
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(colour));
+        if (!oneLine) ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
         ImGui::TextUnformatted(text);
+        if (!oneLine) ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
-        ImGui::SameLine(0.0f, 12.0f * s);
-        const std::string button = std::string(tr("Don't show again")) + "##hint." + id;
+        if (oneLine) ImGui::SameLine(0.0f, 12.0f * s);
         if (ImGui::SmallButton(button.c_str())) {
             uiPrefs_.hiddenHints.insert(id);
             status_ = "Hint hidden (Preferences > Hints shows it again)";
@@ -2293,6 +2323,11 @@ void App::drawHelpConsoleUi() {
             } else if (kind == kRadialExport) {
                 if (fsPath(path).extension().empty()) path += ".json";
                 exportRadialMenu(radialEdit_.exportMenu, path);
+            } else if (kind == kBenchExport) {
+                if (fsPath(path).extension().empty()) path += ".sfbench";
+                status_ = exportBench(benchExport_, path, err) ? "Bench saved to " + path : err;
+            } else if (kind == kBenchImport) {
+                if (!importBench(path, err)) status_ = err;
             } else if (kind == kMayaFolder) {
                 setMayaFolder(path);
             } else if (kind == kMaxFolder) {

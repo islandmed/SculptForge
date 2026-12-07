@@ -285,6 +285,8 @@ bool touchPinWanted() {
 }
 
 
+std::function<void(const std::string&)> g_touchPinSectionRows;
+
 void openTouchPinMenu(const std::string& entry) {
     TouchPinState& t = g_touchPin;
     t.menuOpen = t.menuOpenNow = true;
@@ -326,6 +328,8 @@ void drawTouchPinMenu(const std::string& entry, const char* label) {
         row("Add to the left shelf", ShelfLeft);
         row("Add to the right shelf", ShelfRight);
         row("Add to the bottom shelf", ShelfBottom);
+    } else if (g_touchPinSectionRows) {
+        g_touchPinSectionRows(entry.substr(8));
     }
     ImGui::PopStyleVar();
     ImGui::EndPopup();
@@ -495,6 +499,8 @@ const std::string& TouchPinMenuEntry() {
 }
 
 int TouchPinArmed() { return g_touchPin.armedCount; }
+
+void SetTouchPinSectionRows(std::function<void(const std::string& sectionId)> rows) { g_touchPinSectionRows = std::move(rows); }
 
 void PinControl(const char* title) {
     std::string key = title ? title : "";

@@ -38,6 +38,9 @@ struct UiLayout {
     float leftShelfWidth = 0;
     std::vector<std::string> leftTray, rightTray;     // palette ids, top to bottom
     std::vector<std::string> openSubpalettes;         // "tool.part", ...
+    // The Tool sections ("tool.part", ...) a tray shows, in the Tool palette's own order; empty = all of them (Benches.h:
+    // a Bench keeps its trays short). The menus and F3 always have every section.
+    std::vector<std::string> toolSections;
     // My Panel (PanelMyPanel.cpp): what the member dragged in, top to bottom: "action:<action id>", "section:<section id>"
     // or one control, "control:<scope>/<key>" (scope: the section id or, outside any section, the palette id; key: the
     // control's help title, or its action id; "#2" behind a repeated one).

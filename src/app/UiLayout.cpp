@@ -90,6 +90,7 @@ Json toJson(const UiLayout& l) {
     j.set("leftTray", stringArray(l.leftTray));
     j.set("rightTray", stringArray(l.rightTray));
     j.set("openSubpalettes", stringArray(l.openSubpalettes));
+    if (!l.toolSections.empty()) j.set("toolSections", stringArray(l.toolSections));
     if (!l.myPanel.empty()) j.set("myPanel", stringArray(l.myPanel));
     j.set("topShelf", stringArray(l.topShelf));
     j.set("leftShelf", stringArray(l.leftShelf));
@@ -174,6 +175,8 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     readStrings(j["leftTray"], out.leftTray);
     readStrings(j["rightTray"], out.rightTray);
     readStrings(j["openSubpalettes"], out.openSubpalettes);
+    readStrings(j["toolSections"], out.toolSections);
+    if (out.toolSections.size() > 64) out.toolSections.resize(64);
     readStrings(j["myPanel"], out.myPanel);
     // Only well-formed entries, no repeats, at most kMyPanelMax (a hand-edited or shared file).
     {

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_fuzz_parsers: a time-boxed mutation fuzz of every file reader a user can hand a file from elsewhere (project, PNG,
-// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz; UsdSkel rigs), stored ZIP, the store build's billing snapshot, Forge Notes forge-notes.json). Each reader gets a good file written by our own writer as the
+// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz; UsdSkel rigs), stored ZIP, the store build's billing snapshot, Forge Notes forge-notes.json,
+// a shared Bench .sfbench and ui.json's Benches through the layout reader). Each reader gets a good file written by our own writer as the
 // seed, then thousands of damaged copies (bit flips, hostile integers, cut and spliced bytes, absurd numbers in text):
 // every one must be read or refused, never crash, hang or allocate wildly. Built with the tests; the
 // nightly Sanitizers job (.github/workflows/nightly.yml) builds it with ASan + UBSan + _GLIBCXX_ASSERTIONS, where a
@@ -14,6 +15,7 @@
 // Before each input is read it is written to DIR/current-<reader>.<ext> (and removed after the run), so a crash or a
 // sanitizer report leaves the input that caused it behind for the job's artifact. A reader that takes over 30 s on
 // one input is reported as a hang (exit 3). The member key reader joins the list when it lands.
+#include "app/Benches.h"
 #include "core/BakeImage.h"
 #include "core/Document.h"
 #include "core/Image.h"
@@ -258,6 +260,41 @@ std::vector<Reader> readers() {
                      if (loadReviewFeedback(p, fb, e, &skipped)) (void)reviewFeedbackJson(fb); // what was read writes back
                      for (const auto& pin : fb.pins)
                          for (const auto& c : pin.thread) (void)reviewLabel(c.author, 40);
+                 }});
+    // A shared Bench (app/Benches.h readBenchFile): its layout reaches the layout reader (UiLayout fromJson), which until
+    // Benches only read our own ui.json. The same bytes also go through ui.json's "benches" block and back.
+    r.push_back({"sfbench", "sfbench", true,
+                 [](const std::string& p, Bytes& s) {
+                     UiLayout l = builtinBenchLayout("paint", 1, standardLayout(1));
+                     l.myPanel = {"action:ui.bench.paint", "section:tool.masking"};
+                     Bench b;
+                     b.name = "Seed";
+                     b.mode = "paint";
+                     b.layout = toAutosaveJson(l);
+                     s = benchFileJson(b, b.name).dump();
+                     writeAll(p, s);
+                     return true;
+                 },
+                 [](const std::string& p) {
+                     for (int shell : {0, 1}) {
+                         Bench b;
+                         std::string e;
+                         if (!readBenchFile(p, shell, b, e)) continue;
+                         UiLayout l;
+                         if (fromJson(b.layout, l, e, shell)) (void)toAutosaveJson(l).dump(); // read back what was kept
+                         keepPersonalLayout(l, standardLayout(shell));
+                     }
+                     Json j;
+                     std::string e;
+                     if (Json::parse(readAll(p), j, e)) {
+                         Json block = Json::object();
+                         Json list = Json::array();
+                         list.push(j);
+                         block.set("list", list);
+                         block.set("active", j["name"]);
+                         (void)benchesToJson(benchesFromJson(block)).dump();
+                         (void)benchesToJson(benchesFromJson(j)).dump();
+                     }
                  }});
     r.push_back({"fbx", "fbx", false,
                  [](const std::string& p, Bytes& s) {
