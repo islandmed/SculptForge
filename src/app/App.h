@@ -3309,6 +3309,7 @@ private:
     void deformStackReset();
     void deformStackAdd(DeformOp op);
     void pollAlphaFile();
+    void rememberImportedAlpha(const std::string& path); // keeps a loaded image alpha in the Alpha picker (UiPrefs::importedAlphas)
     ShellGeometry shell_;      // this frame's regions (drawShell)
     ImFont* fontSmall_ = nullptr, *fontTiny_ = nullptr, *fontIcons_ = nullptr, *fontBold_ = nullptr;
     // JetBrains Mono (the looks' monospace) and the Inter fonts it stands in for while a look uses it.

@@ -997,9 +997,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
 
     // Every alpha in one list: the built-ins, the loaded image, the library's Alphas folder and the packs'.
     struct Entry {
-        enum class Kind { Builtin, Current, File, Pack } kind;
+        enum class Kind { Builtin, Current, File, Pack, Imported } kind;
         std::string name, help, path, pack, group;
         int builtin = -1;
+        int imported = -1; // place in UiPrefs::importedAlphas
     };
     std::vector<Entry> entries;
     for (int i = 0; i < int(BrushAlpha::builtins().size()); ++i) {
@@ -1024,6 +1025,18 @@ void drawAlphaGrid(App& app, GridMode mode) {
     for (const PackContentItem& it : app.packAlphas()) // tagged with the pack's name
         entries.push_back({Entry::Kind::Pack, it.label(), "From the pack " + it.packName + ".", it.file, it.packName,
                            it.packName});
+    // Images loaded with Load image... stay here after another alpha is picked, until removed (UiPrefs::importedAlphas).
+    for (int n = 0; n < int(app.uiPrefs_.importedAlphas.size()); ++n) {
+        const std::string& path = app.uiPrefs_.importedAlphas[size_t(n)];
+        if (custom && path == current.path) continue; // (the loaded one is listed above)
+        const bool listed = std::any_of(entries.begin(), entries.end(), [&](const Entry& e) { return e.path == path; });
+        const std::filesystem::path file(std::u8string(path.begin(), path.end()));
+        std::error_code ec;
+        if (listed || !std::filesystem::exists(file, ec)) continue;
+        const std::u8string stem = file.stem().u8string();
+        entries.push_back({Entry::Kind::Imported, std::string(stem.begin(), stem.end()), "An image you loaded as an alpha (right-click to remove it from the list).",
+                           path, "", "Images", -1, n});
+    }
 
     const std::string f = lower(filter);
     std::vector<ListSortKey> keys;
@@ -1076,7 +1089,9 @@ void drawAlphaGrid(App& app, GridMode mode) {
             break;
         default: tex = app.thumbs_.file(e.path); break;
         }
-        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) + e.path;
+        // (an imported alpha's id is its place in the list, not its path: stable for a script, unique per frame)
+        const std::string id = e.name + "##alpha" + std::to_string(int(e.kind)) +
+                               (e.kind == Entry::Kind::Imported ? std::to_string(e.imported) : e.path);
         const bool plain = e.kind == Entry::Kind::Builtin && e.builtin == 0; // Round = no alpha
         if (AssetTile(id.c_str(), tex, glyph, plain ? std::string(tr("No alpha")) : e.name, tile, on)) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
@@ -1091,6 +1106,11 @@ void drawAlphaGrid(App& app, GridMode mode) {
             if (ImGui::MenuItem(tr("Add to alpha pool")))
                 app.runCommand("brush_alpha_pool", e.kind == Entry::Kind::Builtin ? Args{{"name", e.name}}
                                                                                    : Args{{"path", e.path}});
+            if (e.kind == Entry::Kind::Imported || (e.kind == Entry::Kind::Current && !e.path.empty())) {
+                auto& list = app.uiPrefs_.importedAlphas;
+                if (std::find(list.begin(), list.end(), e.path) != list.end() && ImGui::MenuItem(tr("Remove from list")))
+                    list.erase(std::remove(list.begin(), list.end(), e.path), list.end()); // (the image file stays where it is)
+            }
             ImGui::EndPopup();
         }
     }

@@ -674,6 +674,9 @@ Images you keep in the `Alphas` folder of your Library library (Documents/Sculpt
 appear in the picker's **Images** section, so you can switch between them with one click. The alpha's top edge
 points up the screen; with **Drag Stamp** it follows the drag direction instead.
 
+An image you load with **Load image...** stays in the same **Images** section after you pick another alpha, and
+after a restart. Right-click it and choose **Remove from list** to take it off (the image file is not touched).
+
 From a script: `brush_set_alpha name=square`, or `brush_set_alpha path=bark.png invert=true`.
 
 ### Alpha options
