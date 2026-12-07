@@ -8,7 +8,8 @@
 //   POST /v1/enrol  {"payload","sig"}  (the onboarding tool registers a member's code: a signed, fresh, one-time request)
 //        -> 200 {"ok":true}
 //   POST /v1/apk    form field "code"  (the members page of the website)
-//        -> 303 to GitHub's short-lived download URL of the latest members' Android APK, or back to the page with ?e=
+//        -> 303 to a 5-minute signed link of ours (GET /v1/apk/file, the APK from R2: binding APKS), or without R2 to
+//           GitHub's short-lived download URL on the latest members' release; or back to the page with ?e=
 //
 // Every refusal of a code (unknown, inactive, replaced, device signed out) is the same signed refusal after the same
 // minimum time. Errors on our side (Stripe or GitHub down) are 503, which the app treats as offline. Nothing is logged:
@@ -29,6 +30,8 @@ export const LIMITS = {
     failHour: [5, 3600], apkCodeDay: [5, 86400], removeCodeDay: [10, 86400],
 };
 export const FAIL_BLOCK_S = 86400;
+export const APK_OBJECT = "android/SculptForge-android-arm64-v8a.apk"; // (the release uploads the members' APK here, metadata version)
+export const APK_LINK_S = 300;
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -213,6 +216,7 @@ export class Issuer {
     async fetch(request) {
         await this.ensureAlarm();
         const path = new URL(request.url).pathname;
+        if (request.method === "GET" && path === "/v1/apk/file") return this.apkFileRoute(request);
         if (request.method !== "POST") return text(405);
         if (path === "/v1/token") return this.tokenRoute(request);
         if (path === "/v1/devices/remove") return this.removeRoute(request);
@@ -278,9 +282,12 @@ export class Issuer {
         if (Math.abs(now - r.ts) > TS_SKEW_S) return pad(text(400));
 
         const installHash = unhex(install);
-        const refuse = async () => {
+        // A refusal for a known code (after the device proved its key) carries the member's opaque id: the app applies it only
+        // to a pass with the same id. An unknown code's refusal carries zeros: the app applies it only when it holds no pass,
+        // so a replayed unknown-code refusal can never lock a member out.
+        const refuse = async (sub = new Uint8Array(16)) => {
             await this.count("refused");
-            return pad(text(200, await this.answer(token.KIND_REVOKED, { sub: new Uint8Array(16), installHash }), { "Content-Type": "text/plain" }));
+            return pad(text(200, await this.answer(token.KIND_REVOKED, { sub, installHash }), { "Content-Type": "text/plain" }));
         };
         const rec = await this.ctx.storage.get(`c:${codeHash}`);
         if (!rec) {
@@ -290,14 +297,14 @@ export class Issuer {
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
         const known = rec.installs.find((i) => i.h === install);
         if (!(await deviceSigned(known ? known.k : r.key, r.sig, "token", install, r.ts))) return pad(text(403));
-        if (rec.removed.includes(install)) return refuse();
+        if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, now);
         } catch {
             return pad(text(503));
         }
-        if (!status.active) return refuse();
+        if (!status.active) return refuse(unhex(rec.sub));
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
@@ -316,7 +323,7 @@ export class Issuer {
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
         const exp = token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd });
-        if (exp <= now) return refuse();
+        if (exp <= now) return refuse(unhex(rec.sub));
         const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0);
         await this.count("granted");
         return pad(text(200, await this.answer(token.KIND_GRANT, { sub: unhex(rec.sub), installHash, flags, exp }), { "Content-Type": "text/plain" }));
@@ -428,6 +435,39 @@ export class Issuer {
 
     // The members page's download: an HTML form posts the code; an active member is sent on to GitHub's signed, short-lived
     // URL for the APK on the latest members' release (fixed repository, fixed asset name: nothing in the request picks them).
+    // The download link's signature: HMAC-SHA256 under a key derived from the signing key (no extra secret), over its end time.
+    async apkLinkSig(exp) {
+        if (!this.linkKey) {
+            const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`sculptforge-apk-link-v1\0${this.env.SIGNING_KEY.trim()}`));
+            this.linkKey = await crypto.subtle.importKey("raw", material, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        }
+        const mac = new Uint8Array(await crypto.subtle.sign("HMAC", this.linkKey, new TextEncoder().encode(`apk\n${exp}`)));
+        return token.base64url(mac);
+    }
+
+    // GET /v1/apk/file?e=&s=: the APK from R2, for a link /v1/apk handed out in the last APK_LINK_S seconds (streamed from the
+    // bucket binding: no CPU of ours, no egress). Anything else: 403, nothing about why.
+    async apkFileRoute(request) {
+        const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
+        if (await this.ipLimited(ipk)) return text(429);
+        const q = new URL(request.url).searchParams;
+        const e = q.get("e") || "", sig = q.get("s") || "";
+        const exp = /^\d{1,12}$/.test(e) ? Number(e) : 0;
+        const now = this.nowS();
+        if (!this.env.APKS || exp <= now || exp > now + APK_LINK_S || sig.length !== 43) return text(403);
+        const want = await this.apkLinkSig(exp);
+        let diff = 0;
+        for (let i = 0; i < want.length; ++i) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i); // (constant time)
+        if (diff !== 0) return text(403);
+        const obj = await this.env.APKS.get(APK_OBJECT);
+        if (!obj) return text(404);
+        const version = /^\d+\.\d+\.\d+$/.test(obj.customMetadata?.version || "") ? obj.customMetadata.version : "latest";
+        return new Response(obj.body, { status: 200, headers: {
+            "Content-Type": "application/vnd.android.package-archive", "Content-Length": String(obj.size),
+            "Content-Disposition": `attachment; filename="SculptForge-${version}-android-arm64-v8a.apk"`,
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" } });
+    }
+
     async apkRoute(request) {
         const page = this.env.APK_PAGE;
         const back = (e) => text(303, "", { Location: `${page}?e=${e}`, "Referrer-Policy": "no-referrer" });
@@ -452,6 +492,13 @@ export class Issuer {
             return back("down");
         }
         if (!status.active) return back("code");
+        if (this.env.APKS) { // the members' APK in R2: a link to /v1/apk/file, signed and good for APK_LINK_S
+            const head = await this.env.APKS.head(APK_OBJECT);
+            if (!head) return back("none");
+            const exp = this.nowS() + APK_LINK_S;
+            await this.count("apk");
+            return text(303, "", { Location: `/v1/apk/file?e=${exp}&s=${await this.apkLinkSig(exp)}`, "Referrer-Policy": "no-referrer" });
+        }
         const gh = { Authorization: `Bearer ${this.env.GITHUB_TOKEN}`, "User-Agent": "sculptforge-member-worker", "X-GitHub-Api-Version": "2022-11-28" };
         try {
             const res = await this.fetchImpl(`https://api.github.com/repos/${this.env.APK_REPO}/releases?per_page=20`, { headers: { ...gh, Accept: "application/vnd.github+json" } });

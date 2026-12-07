@@ -171,6 +171,15 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
     if (!decode(body, bytes).empty() || !verify(bytes, keys, install, t).empty()) return Answer::Offline;
     const bool held = !s.token.empty() || s.revoked;
     if (held && t.iat <= s.iat) return Answer::Stale; // (an old answer played back changes nothing)
+    if (t.kind == Kind::Revoked && !s.token.empty()) {
+        // Holding a pass: only a refusal for this member ends it. An unknown code's refusal (no member id) or another
+        // member's can't, so a refusal someone recorded for this install with any code is no way to lock a member out.
+        static constexpr uint8_t kNoMember[16] = {};
+        std::vector<uint8_t> heldBytes;
+        if (std::memcmp(t.sub, kNoMember, 16) == 0 || !decode(s.token, heldBytes).empty() || heldBytes.size() != kTokenBytes ||
+            std::memcmp(t.sub, heldBytes.data() + 8, 16) != 0)
+            return Answer::Stale;
+    }
     s.iat = t.iat;
     s.highestSeen = std::max(t.iat, now); // the service's time resets a clock once set forward (newer answers only)
     if (t.kind == Kind::Revoked) {

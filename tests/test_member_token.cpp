@@ -97,6 +97,21 @@ TEST(member_token_signed_refusal_locks_only_when_newer) {
     CHECK(status(fresh, kNow) == Status::Revoked && !fresh.ended);
 }
 
+TEST(member_token_a_refusal_ends_only_this_members_pass) {
+    // Holding a pass: a newer refusal with no member id (an unknown code: anyone can get one for any install) or another
+    // member's id changes nothing; one for this member ends it.
+    State s = granted();
+    CHECK(accept(s, fx::kRevokedNoMember, testKeys(), Install().hash, kNow + kD) == Answer::Stale);
+    CHECK(accept(s, fx::kRevokedOtherMember, testKeys(), Install().hash, kNow + kD) == Answer::Stale);
+    CHECK(entitled(s, kNow + kD) && s.token == fx::kGrant);
+    CHECK(accept(s, fx::kRevokedNewer, testKeys(), Install().hash, kNow + kD) == Answer::Revoked);
+    CHECK(!entitled(s, kNow + kD));
+    // No pass held (a code just typed): a no-member refusal says the code isn't active.
+    State fresh;
+    CHECK(accept(fresh, fx::kRevokedNoMember, testKeys(), Install().hash, kNow) == Answer::Revoked);
+    CHECK(status(fresh, kNow) == Status::Revoked);
+}
+
 TEST(member_token_anything_not_genuine_is_offline_and_keeps_the_token) {
     State s = granted();
     const State before = s;

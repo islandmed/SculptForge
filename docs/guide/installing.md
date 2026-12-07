@@ -70,6 +70,8 @@ the Android build for members from the members' page of the website with the sam
   sign one out; nothing is signed out unless you pick it.
 - **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
   scenes; only sculpting waits.
+- **Safe on any network:** only an answer signed by SculptForge's sign-in service, naming your own membership, can end a
+  pass early. A dropped connection, an error page or someone else's answer never locks you out.
 - Lost the code? Reply to your welcome mail and we'll send a new one (the old one then stops working).
 
 ### Install with one command

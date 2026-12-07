@@ -31,6 +31,8 @@ const cases = [
     ["kGrantOlder", "an answer from before kGrant", { iat: T - 3 * DAY, exp: T + 11 * DAY }, current],
     ["kRevokedNewer", "a signed refusal after kGrant", { kind: token.KIND_REVOKED, flags: 0, iat: T + DAY, exp: T + DAY }, current],
     ["kRevokedOlder", "a signed refusal from before kGrant (a replay)", { kind: token.KIND_REVOKED, flags: 0, iat: T - DAY, exp: T - DAY }, current],
+    ["kRevokedNoMember", "a newer refusal for an unknown code (no member id)", { kind: token.KIND_REVOKED, flags: 0, sub: new Uint8Array(16), iat: T + DAY, exp: T + DAY }, current],
+    ["kRevokedOtherMember", "a newer refusal carrying another member's id", { kind: token.KIND_REVOKED, flags: 0, sub: new Uint8Array(16).fill(0x5a), iat: T + DAY, exp: T + DAY }, current],
     ["kTooLong", "exp - iat one second over 14 days", { exp: T + 14 * DAY + 1 }, current],
     ["kExpBeforeIat", "exp before iat", { exp: T - 1 }, current],
     ["kUnknownKid", "key id 3, signed with the current key", { kid: 3 }, current],
