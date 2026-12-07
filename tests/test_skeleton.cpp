@@ -553,17 +553,127 @@ TEST(skeleton_pose_invariants_dense_sphere) {
     CHECK(sameBits(d.mesh.positions, before));
 }
 
-// A subdivision level has other vertices than the weights: the skeleton waits there and poses again a level down.
-TEST(skeleton_waits_on_other_levels) {
+// A subdivision level has other vertices than the weights, so they are carried through the levels' topology (up: a new
+// vertex blends its parents' skins; down: a coarse vertex takes its child's): the skeleton works at every level, posed
+// or not, undo and redo bring the skin that fits, and Lower, Higher, Divide and Subdivide never lose a joint or a weight.
+TEST(skeleton_follows_the_subdivision_levels) {
     Document d = loadDoc(kMinimal);
-    CHECK(run(d, "subdiv_divide").ok);
-    CHECK(d.mesh.skin && !skinFits(d.mesh));
-    CHECK(!run(d, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,30")}}).ok);
-    CHECK(run(d, "subdiv_lower").ok);
-    CHECK(skinFits(d.mesh));
+    const size_t joints = d.mesh.skin->skeleton->joints.size();
+    const size_t base = d.mesh.vertexCount();
     CHECK(run(d, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,30")}}).ok);
+    CHECK(run(d, "subdiv_divide").ok);
+    CHECK(d.mesh.vertexCount() > base);
+    CHECK(skinFits(d.mesh) && d.mesh.skin->skeleton->joints.size() == joints);
+    const SkinWeights& w = *d.mesh.skin->weights;
+    for (size_t v = 0; v < d.mesh.vertexCount(); ++v) {
+        CHECK(std::abs(w.weights[v].x + w.weights[v].y + w.weights[v].z + w.weights[v].w - 1.0f) < 1e-5f);
+        CHECK(w.joints[v].x < joints);
+    }
+    CHECK(!d.mesh.skin->atBind()); // the pose carried along
+    CHECK(run(d, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,50")}}).ok);
+    CHECK(run(d, "subdiv_lower").ok);
+    CHECK(d.mesh.vertexCount() == base && skinFits(d.mesh));
+    CHECK(run(d, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,20")}}).ok);
     CHECK(run(d, "subdiv_higher").ok);
-    CHECK(d.mesh.skin && !skinFits(d.mesh));
+    CHECK(skinFits(d.mesh) && d.mesh.skin->skeleton->joints.size() == joints);
+    // Undo and redo bring the skin that fits each state.
+    CHECK(run(d, "undo").ok);
+    CHECK(skinFits(d.mesh));
+    CHECK(run(d, "redo").ok);
+    CHECK(skinFits(d.mesh));
+    // Subdivide (Loop, no levels kept): the skeleton and the pose stay, and the vertices at an end of an old edge keep theirs.
+    Document e = loadDoc(kMinimal);
+    CHECK(run(e, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,30")}}).ok);
+    const std::vector<glm::vec3> posedBefore = e.mesh.positions;
+    const SkinWeights before = *e.mesh.skin->weights;
+    CHECK(run(e, "subdivide").ok);
+    CHECK(e.mesh.vertexCount() > posedBefore.size());
+    CHECK(skinFits(e.mesh) && e.mesh.skin->skeleton->joints.size() == joints && !e.mesh.skin->atBind());
+    for (size_t v = 0; v < before.joints.size(); ++v) CHECK(e.mesh.skin->weights->joints[v] == before.joints[v] && e.mesh.skin->weights->weights[v] == before.weights[v]);
+    // The rest shape is the bind pose of the finer mesh: Bind pose puts every vertex where the bind pose has it, and a pose
+    // again moves the arm (not the mesh as a whole).
+    CHECK(run(e, "skeleton_reset").ok);
+    CHECK(e.mesh.skin->atBind());
+    CHECK(run(e, "skeleton_pose", {{"joint", std::string("Elbow")}, {"rotate", std::string("0,0,30")}}).ok);
+    CHECK(!e.mesh.skin->atBind() && sf::geom::nonFinite(e.mesh) == 0);
+    CHECK(run(e, "undo").ok); // the pose
+    CHECK(run(e, "undo").ok); // Bind pose
+    CHECK(run(e, "undo").ok); // Subdivide
+    CHECK(e.mesh.vertexCount() == posedBefore.size() && skinFits(e.mesh));
+}
+
+// The posing promises hold on the finer mesh too (a skeleton carried through a level): what only the turned joint weights
+// still moves rigidly about the joint, what it doesn't weight stays exactly still, nothing folds or turns non-finite, X
+// symmetry keeps a mirror-symmetric mesh mirror-symmetric, and Reset pose is bit-identical, at the new level and back on
+// the coarse one.
+TEST(skeleton_subdivision_levels_invariant_dense_sphere) {
+    Document d = skinnedSphere();
+    const size_t coarse = d.mesh.vertexCount();
+    CHECK(run(d, "subdiv_divide").ok);
+    CHECK(d.mesh.vertexCount() > coarse && skinFits(d.mesh));
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    const std::vector<uint32_t> mirror = sf::geom::mirrorMapX(d.mesh);
+    CHECK(sf::geom::symmetryError(d.mesh, mirror) < 1e-4f);
+    CHECK(run(d, "skeleton_pose", {{"joint", std::string("arm_l")}, {"rotate", std::string("25,-30,55")}, {"symmetry", true}}).ok);
+    const Mesh& m = d.mesh;
+    const SkinWeights& w = *m.skin->weights;
+    const glm::vec3 joint(0.4f, 0, 0);
+    float rigidErr = 0.0f, stillErr = 0.0f;
+    size_t rigid = 0, still = 0;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        if (w.weights[v].x > 0.99999f && w.joints[v].x == 1) {
+            rigidErr = std::max(rigidErr, std::abs(glm::distance(m.positions[v], joint) - glm::distance(before[v], joint)));
+            ++rigid;
+        }
+        if (w.weights[v].x > 0.99999f && w.joints[v].x == 0) {
+            stillErr = std::max(stillErr, glm::distance(m.positions[v], before[v]));
+            ++still;
+        }
+    }
+    std::printf("  level invariants: %zu rigid (err %.2g), %zu still (err %.2g), symmetry %.2g\n", rigid, double(rigidErr), still,
+                double(stillErr), double(sf::geom::symmetryError(m, mirror)));
+    CHECK(rigid > 1000 && still > 1000);
+    CHECK(rigidErr < 1e-4f);
+    CHECK(stillErr < 1e-4f);
+    CHECK(sf::geom::symmetryError(m, mirror) < 1e-4f);
+    CHECK(sf::geom::invertedFaces(before, m) == 0);
+    CHECK(sf::geom::nonFinite(m) == 0);
+    CHECK(run(d, "skeleton_reset").ok);
+    CHECK(sameBits(d.mesh.positions, before));
+    CHECK(run(d, "subdiv_lower").ok);
+    CHECK(d.mesh.vertexCount() == coarse && skinFits(d.mesh));
+    CHECK(run(d, "skeleton_pose", {{"joint", std::string("arm_l")}, {"rotate", std::string("25,-30,55")}}).ok);
+    CHECK(sf::geom::nonFinite(d.mesh) == 0);
+}
+
+// A rig with quads (the open RiggedFigure: Catmull-Clark levels): Divide twice, step down and up, every level keeps all its
+// joints and the weights stay normalised; the vertex that stayed has its weights unchanged at every level.
+TEST(skeleton_open_rig_follows_the_levels) {
+    Document d = loadDoc(kFigure);
+    CHECK(d.mesh.skin);
+    const size_t joints = d.mesh.skin->skeleton->joints.size();
+    const SkinWeights w0 = *d.mesh.skin->weights;
+    CHECK(run(d, "subdiv_divide").ok);
+    CHECK(run(d, "subdiv_divide").ok);
+    CHECK(skinFits(d.mesh) && d.mesh.skin->skeleton->joints.size() == joints);
+    for (int level = 0; level < 3; ++level) {
+        CHECK(run(d, "subdiv_level", {{"level", double(level + 1)}}).ok);
+        CHECK(skinFits(d.mesh));
+        CHECK(d.mesh.skin->skeleton->joints.size() == joints);
+        for (size_t v = 0; v < d.mesh.vertexCount(); ++v) {
+            const glm::vec4& w = d.mesh.skin->weights->weights[v];
+            CHECK(std::abs(w.x + w.y + w.z + w.w - 1.0f) < 1e-5f);
+        }
+    }
+    CHECK(run(d, "subdiv_level", {{"level", 1.0}}).ok);
+    CHECK(d.mesh.skin->weights->joints.size() == w0.joints.size());
+    for (size_t v = 0; v < w0.joints.size(); ++v)
+        for (int k = 0; k < 4; ++k) { // (the same weight on each joint, whatever the order of equal weights)
+            float got = 0.0f;
+            for (int i = 0; i < 4; ++i)
+                if (d.mesh.skin->weights->joints[v][i] == w0.joints[v][k]) got += d.mesh.skin->weights->weights[v][i];
+            CHECK(w0.weights[v][k] == 0.0f || std::abs(got - w0.weights[v][k]) < 1e-5f);
+        }
 }
 
 // A face count so large that cursor + count wrapped past the reader's bounds check (found by the sanitizer fuzz of this

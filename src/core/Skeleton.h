@@ -119,6 +119,31 @@ glm::quat mirrorRotationX(const glm::quat& q);
 void packInfluences(std::span<const int> joints, std::span<const float> weights, size_t perVertex, size_t vertices,
                     int fallback, SkinWeights& out);
 
+// The skin of a mesh whose vertices are copies or means of another mesh's vertices (Subdivide, a subdivision level): each
+// vertex's influences are the blend of its parents' (SkinMix keeps the heaviest kMixInfluences while blending). A vertex is
+// built as skinMixOf(parent), or the mean of several (operator+, operator/); mixesToWeights then keeps the heaviest
+// kSkinInfluences and renormalises, as packInfluences does.
+constexpr int kMixInfluences = 8;
+struct SkinMix {
+    uint16_t joint[kMixInfluences] = {};
+    float weight[kMixInfluences] = {};
+    int count = 0;
+    SkinMix() = default;
+    explicit SkinMix(int) {} // (the empty mix: `T(0)` of the level maps)
+    SkinMix& operator+=(const SkinMix& o);
+    SkinMix& operator*=(float s);
+    friend SkinMix operator+(SkinMix a, const SkinMix& b) { return a += b; }
+    friend SkinMix operator*(SkinMix a, float s) { return a *= s; }
+    friend SkinMix operator/(SkinMix a, float s) { return a *= 1.0f / s; }
+    friend SkinMix operator-(SkinMix a, const SkinMix& b) { return a += b * -1.0f; } // (only so the level maps instantiate; the smooth path isn't used for skins)
+};
+SkinMix skinMixOf(const SkinWeights& w, uint32_t vertex);
+// Vertex `i` of the result is mixes[i]; a mix with nothing is rigid to joint `fallback`.
+void mixesToWeights(std::span<const SkinMix> mixes, int fallback, SkinWeights& out);
+// `rig` with other weights, for `mesh` (a mesh they fit, as it is now): a posed rig's rest shape is taken back from the mesh
+// through the new weights, so the next pose starts from exactly this shape. Null when the weights don't fit `mesh`.
+std::shared_ptr<const SkinRig> reskinned(const Mesh& mesh, const SkinRig& rig, std::shared_ptr<const SkinWeights> weights);
+
 // A hash of the mesh's shape as a pose leaves it (the base and each layer's offsets).
 uint64_t meshShapeHash(const Mesh& mesh);
 

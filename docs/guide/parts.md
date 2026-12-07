@@ -399,9 +399,10 @@ another with the same joint names. **Apply as Part** adds a copy of the posed Pa
 skeleton (the posed Part keeps its pose); **Remove skeleton** takes the skeleton off and leaves the mesh as posed.
 The pose is saved in the project.
 
-You can sculpt a posed Part: the next turn of a joint carries your strokes along. A remesh, dynamic topology or a
-step to another subdivision level gives the Part other vertices than the weights were made for; the skeleton waits
-until you are back on that mesh (or remove it). Posing stays interactive on dense meshes: a turn moves only the
+You can sculpt a posed Part: the next turn of a joint carries your strokes along. The skeleton follows **Subdivide** and the
+subdivision levels (**Add Level**, **Lower Level**, **Higher Level**): each new point blends the skin weights of the points it
+comes from, so you can pose at any level. A remesh or dynamic topology gives the Part other points than the weights were made
+for; the skeleton waits until you are back on that mesh (or remove it). Posing stays interactive on dense meshes: a turn moves only the
 points the joint's branch weights.
 
 **Symmetry follows bind pose** (under **Pose joints**, on by default): while a Part with a skeleton is posed, a

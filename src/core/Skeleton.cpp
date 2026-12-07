@@ -221,6 +221,83 @@ void packInfluences(std::span<const int> joints, std::span<const float> weights,
     }
 }
 
+SkinMix& SkinMix::operator+=(const SkinMix& o) {
+    for (int i = 0; i < o.count; ++i) {
+        int at = -1;
+        for (int k = 0; k < count; ++k)
+            if (joint[k] == o.joint[i]) at = k;
+        if (at >= 0) {
+            weight[at] += o.weight[i];
+        } else if (count < kMixInfluences) {
+            joint[count] = o.joint[i];
+            weight[count++] = o.weight[i];
+        } else {
+            int lightest = 0;
+            for (int k = 1; k < count; ++k)
+                if (weight[k] < weight[lightest]) lightest = k;
+            if (o.weight[i] > weight[lightest]) {
+                joint[lightest] = o.joint[i];
+                weight[lightest] = o.weight[i];
+            }
+        }
+    }
+    return *this;
+}
+
+SkinMix& SkinMix::operator*=(float s) {
+    for (int k = 0; k < count; ++k) weight[k] *= s;
+    return *this;
+}
+
+SkinMix skinMixOf(const SkinWeights& w, uint32_t v) {
+    SkinMix m;
+    for (int k = 0; k < 4; ++k)
+        if (w.weights[v][k] > 0.0f) {
+            m.joint[m.count] = w.joints[v][k];
+            m.weight[m.count++] = w.weights[v][k];
+        }
+    return m;
+}
+
+void mixesToWeights(std::span<const SkinMix> mixes, int fallback, SkinWeights& out) {
+    std::vector<int> joints(mixes.size() * kMixInfluences, 0);
+    std::vector<float> weights(mixes.size() * kMixInfluences, 0.0f);
+    for (size_t v = 0; v < mixes.size(); ++v)
+        for (int k = 0; k < mixes[v].count; ++k) {
+            joints[v * kMixInfluences + size_t(k)] = mixes[v].joint[k];
+            weights[v * kMixInfluences + size_t(k)] = mixes[v].weight[k];
+        }
+    packInfluences(joints, weights, kMixInfluences, mixes.size(), fallback, out);
+}
+
+std::shared_ptr<const SkinRig> reskinned(const Mesh& mesh, const SkinRig& rig, std::shared_ptr<const SkinWeights> weights) {
+    if (!rig.skeleton || !weights || weights->joints.size() != mesh.vertexCount() || weights->weights.size() != mesh.vertexCount()) return nullptr;
+    auto out = std::make_shared<SkinRig>(rig);
+    out->weights = std::move(weights);
+    out->rest = nullptr;
+    out->posedHash = 0;
+    if (out->atBind() || out->pose.size() != out->skeleton->joints.size()) return out; // (the mesh is its own rest shape)
+    const Skeleton& s = *out->skeleton;
+    const SkinWeights& sw = *out->weights;
+    const std::vector<glm::vec3>& base = mesh.layers.empty() ? mesh.positions : mesh.base;
+    auto rest = std::make_shared<SkinRest>();
+    rest->base = base;
+    for (const auto& l : mesh.layers) rest->deltas.push_back(l.delta);
+    const std::vector<glm::mat4> k = skinMatrices(s, out->pose);
+    parallelFor(mesh.vertexCount(), [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            const glm::mat4 m = blend(k, sw.joints[v], sw.weights[v]);
+            if (std::abs(glm::determinant(glm::mat3(m))) < 1e-12f) continue;
+            const glm::mat4 inv = glm::inverse(m);
+            rest->base[v] = glm::vec3(inv * glm::vec4(base[v], 1.0f));
+            for (auto& d : rest->deltas) d[v] = glm::mat3(inv) * d[v];
+        }
+    });
+    out->rest = std::move(rest);
+    out->posedHash = meshShapeHash(mesh);
+    return out;
+}
+
 uint64_t meshShapeHash(const Mesh& mesh) {
     uint64_t h = 1469598103934665603ull ^ (uint64_t(mesh.layers.size()) << 32) ^ mesh.vertexCount();
     auto mix = [&h](const std::vector<glm::vec3>& v) {

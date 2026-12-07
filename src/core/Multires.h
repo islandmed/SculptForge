@@ -300,6 +300,9 @@ struct SubdivUndo {
     // Freeze / Unfreeze: the other Mesh::frozen (swapped with the mesh's when `swapFrozen`).
     std::shared_ptr<const FrozenLevels> frozen;
     bool swapFrozen = false;
+    // A rig's skin follows the levels (the other Mesh::skin, swapped with the mesh's when `swapSkin`).
+    std::shared_ptr<const SkinRig> skin;
+    bool swapSkin = false;
     size_t bytes() const;
 };
 // Swaps `r` with the mesh's stack (so it then holds the inverse) and rebuilds the BVH.
