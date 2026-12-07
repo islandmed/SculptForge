@@ -6,7 +6,9 @@
 # certificate and provisioning profile the owner made once by hand (imported into a temporary keychain), exports, and uploads
 # with an App Store Connect API key that can only upload (role App Manager).
 #
-#   scripts/ios-testflight.sh --check               validate the secrets' shapes and the certificate/profile pairing; nothing is built
+#   scripts/ios-testflight.sh --check               validate the secrets' shapes and the certificate/profile pairing, then ask App Store
+#                                                   Connect (altool --list-apps, read-only) whether the key works and the app record exists
+#                                                   (--offline skips that one network call); nothing is built
 #   scripts/ios-testflight.sh --build N [--out DIR]
 #
 # Needs, in the environment (GitHub: the "testflight" environment's secrets, which only the owner adds):
@@ -22,10 +24,11 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 
-build= out=build-ios-testflight check=
+build= out=build-ios-testflight check= offline=
 while [ $# -gt 0 ]; do
   case $1 in
     --check) check=1 ;;
+    --offline) offline=1 ;;
     --build) build=$2; shift ;;
     --out) out=$2; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
@@ -46,6 +49,7 @@ cleanup() {
   [ -f "$keychain" ] && security delete-keychain "$keychain" >/dev/null 2>&1 || true
   [ -n "$searchlist" ] && security list-keychains -d user -s $searchlist >/dev/null 2>&1 || true
   [ -n "${profile_file:-}" ] && rm -f "$profile_file"
+  [ -n "${asc_key_file:-}" ] && rm -f "$asc_key_file"
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -86,6 +90,14 @@ for i in 0 1 2 3 4 5 6 7 8 9; do
 done
 [ -n "$found" ] || bad "the profile was made for another certificate than the .p12's"
 xcodebuild -version >/dev/null || bad "no Xcode on this Mac"
+if [ -n "$check" ] && [ -z "$offline" ]; then
+  # The key-auth no-op: lists the team's apps with the API key (altool reads ~/.private_keys/AuthKey_<id>.p8; removed on exit).
+  # It proves the key id, issuer and key text belong together and that the app record (step 3 of the owner's list) exists.
+  mkdir -p "$HOME/.private_keys"; asc_key_file="$HOME/.private_keys/AuthKey_$ASC_KEY_ID.p8"; cp "$key" "$asc_key_file"
+  apps=$(xcrun altool --list-apps --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format json 2>&1) \
+    || bad "App Store Connect refused the API key (key id, issuer id and key text must come from one key with the App Manager role)"
+  grep -q "$bundle_id" <<<"$apps" || bad "the key works, but App Store Connect has no app with the bundle id $bundle_id (owner step: New App)"
+fi
 if [ -n "$check" ]; then echo "ok: the key, certificate and profile fit each other and $bundle_id (profile \"$profile_name\")"; exit 0; fi
 
 # The temporary keychain: random password, first in the search list for this run, deleted on exit
