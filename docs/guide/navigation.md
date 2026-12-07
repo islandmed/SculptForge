@@ -319,6 +319,20 @@ whatever the speed and dead zone): 3DxWare is probably also driving SculptForge 
 know, moving the pointer and scrolling the wheel. SculptForge ignores the pointer and the wheel while it reads the
 cap moving itself; if Preferences doesn't show the SpaceMouse moving, quit 3DxWare as above.
 
+**macOS: the SpaceMouse is listed, but nothing moves.** Ask SculptForge what the device sends. Quit SculptForge, open
+Terminal and run the program inside the app (this is a read-only check: it only listens for ten seconds, never takes
+the device from your driver and sends it nothing):
+
+```
+/Applications/SculptForge.app/Contents/MacOS/SculptForge --hid-probe
+```
+
+Turn the cap and press its buttons while it runs. It prints a short text (under 1,500 characters) with the devices
+macOS shows, whether SculptForge could listen to them, the raw reports that arrived (how many of each kind, the first
+few in full) and what the system's joystick interface says about the same device. Paste it into your report. If no
+reports arrive, macOS or the 3Dconnexion driver is keeping them from other programs; if they arrive, the text shows
+whether SculptForge reads them the right way.
+
 **To report a problem**, open **Edit > Preferences > Input > SpaceMouse** and click **Copy device report** (shown until the cap has moved the view): it puts
 every joystick SculptForge sees on the clipboard, with its USB ids and why it was or wasn't used. Paste it into
 your issue.

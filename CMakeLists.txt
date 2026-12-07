@@ -328,6 +328,7 @@ add_library(sculptforge_core STATIC
   src/core/RadialMenu.cpp
   src/core/StrokePopup.cpp
   src/core/SpaceMouse.cpp
+  src/core/HidProbe.cpp
   src/core/Controller.cpp
   src/core/TouchGesture.cpp
   src/io/ObjIO.cpp
@@ -752,6 +753,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/OsModifiers.cpp
     src/app/Wintab.cpp
     src/app/SpaceMouse.cpp
+    src/app/HidProbe.cpp
     src/app/Controller.cpp
     src/app/Touch.cpp
     src/app/Input.cpp
@@ -864,7 +866,7 @@ if(SCULPTFORGE_BUILD_APP)
     # SculptForge > Preferences... in the app menu (#111): SDL's item, given its action (src/app/MacAppMenu.h).
     target_sources(sculptforge PRIVATE src/app/MacAppMenu.mm)
     set_source_files_properties(src/app/MacAppMenu.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_link_libraries(sculptforge PRIVATE "-framework Cocoa")
+    target_link_libraries(sculptforge PRIVATE "-framework Cocoa" "-framework IOKit" "-framework CoreFoundation") # IOKit: --hid-probe
     # App icon: assets/branding/sculptforge.icns (tools/brand/make_icons.py: the SF mark on Apple's icon grid).
     set(ICNS ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge.icns)
     target_sources(sculptforge PRIVATE ${ICNS})
