@@ -11,11 +11,13 @@
 //   - What a grab keeps of the grabbed patch on a head: how far the tip stands out and the patch's total curvature.
 #include "GeomInvariants.h"
 
+#include "core/Primitives.h"
 #include "core/StarterMeshes.h"
 
 #include <glm/gtc/constants.hpp>
 
 #include <chrono>
+#include <iterator>
 #include <cstdlib>
 
 using namespace sf;
@@ -33,7 +35,8 @@ struct Grab {
 };
 
 struct Options {
-    bool connectedOnly = false, viewFalloff = false, surfaceDistance = false;
+    bool connectedOnly = false, viewFalloff = false, surfaceDistance = false, frontFacesOnly = false;
+    Symmetry sym = kNoSymmetry;
 };
 
 // A drag of `g.drag` (ten steps) from `g.centre` on the document's mesh, with Move (the app's own grab) or Elastic Grab
@@ -50,15 +53,16 @@ void runGrab(Grab& g, BrushType type, const Options& o) {
     p.connectedOnly = o.connectedOnly;
     p.viewFalloff = o.viewFalloff;
     p.surfaceDistance = o.surfaceDistance;
+    p.frontFacesOnly = o.frontFacesOnly;
     g.d.sculptor.beginStroke(m, "grab");
     const int steps = 10;
     if (type == BrushType::Move) {
-        g.d.sculptor.beginGrab(m, g.d.bvh, p, kNoSymmetry);
+        g.d.sculptor.beginGrab(m, g.d.bvh, p, o.sym);
         for (int i = 0; i < steps; ++i) g.d.sculptor.grab(m, g.d.bvh, g.drag / float(steps));
     } else {
         for (int i = 0; i < steps; ++i) {
             p.strokeDelta = g.drag / float(steps);
-            g.d.sculptor.dab(m, g.d.bvh, type, p, kNoSymmetry);
+            g.d.sculptor.dab(m, g.d.bvh, type, p, o.sym);
             p.center += p.strokeDelta;
         }
     }
@@ -104,6 +108,46 @@ Hairpin hairpin(float length, float gap, float width, float edge) {
     b.build(m);
     h.d.setMesh(std::move(m), "Sculpt", &b);
     return h;
+}
+
+// A profile in the xy plane (each point's kind: 0, 1, or -1 between them) swept `width` along z: one mesh.
+Hairpin sweep(const std::vector<glm::vec2>& prof, const std::vector<int>& kind, float width, float edge) {
+    Hairpin h;
+    Mesh m;
+    const int np = int(prof.size()), nz = int(width / edge);
+    for (int j = 0; j <= nz; ++j)
+        for (int i = 0; i < np; ++i) {
+            m.positions.push_back({prof[size_t(i)].x, prof[size_t(i)].y, float(j) * width / float(nz)});
+            h.sheet.push_back(kind[size_t(i)]);
+        }
+    for (int j = 0; j < nz; ++j)
+        for (int i = 0; i + 1 < np; ++i) {
+            const uint32_t a = uint32_t(j * np + i), b = a + 1, c = uint32_t((j + 1) * np + i), e = c + 1;
+            m.triangles.push_back({a, c, b});
+            m.triangles.push_back({b, c, e});
+        }
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    BVH b;
+    b.build(m);
+    h.d.setMesh(std::move(m), "Sculpt", &b);
+    return h;
+}
+
+// A lip over a recess (a member's mouth test: a sphere with a groove): the outer surface (y = 0, x < 0, kind 0) turns
+// down round a rim of radius `rim` into a wall facing +x (kind 1) `depth` deep. The wall lies behind the lip: within a
+// brush radius of a grab on the lip along the surface too, but round a quarter turn.
+Hairpin lipStep(float rim, float depth, float edge) {
+    std::vector<glm::vec2> prof;
+    std::vector<int> kind;
+    const int nx = int(0.4f / edge), na = std::max(3, int(glm::half_pi<float>() * rim / edge)), ny = int((depth - rim) / edge);
+    for (int i = 0; i <= nx; ++i) prof.push_back({-0.4f + 0.4f * float(i) / float(nx), 0.0f}), kind.push_back(0);
+    for (int i = 1; i < na; ++i) {
+        const float a = glm::half_pi<float>() * (1.0f - float(i) / float(na));
+        prof.push_back({rim * std::cos(a), -rim + rim * std::sin(a)}), kind.push_back(-1);
+    }
+    for (int i = 0; i <= ny; ++i) prof.push_back({rim, -rim - (depth - rim) * float(i) / float(ny)}), kind.push_back(1);
+    return sweep(prof, kind, 0.5f, edge); // (the lip faces +y, the wall +x)
 }
 
 size_t movedIn(const Grab& g, const Mesh& m, const std::vector<int>& sheet, int which) {
@@ -276,12 +320,15 @@ TEST(grab_surface_distance_press_cost) {
 }
 
 // Surface distance on a pull that travels (artist-qa: a sawtooth step across the chin with Elastic Grab, from a gate fixed on the
-// press's region): a long drag down from the lower lip, a brush covering the mouth and the chin. The displacement's own
-// umbrella (edgeOutliers) in the head's rim ring is no worse with the option on than off, and Move too.
+// press's region): a long drag down from the lower lip, a brush covering the mouth and the chin. Where the surface turns
+// further than kSurfaceFold from the grabbed point's facing (the lip's inside, the mouth's corners) it parts from the pull by
+// design (grab_surface_distance_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
+// (edgeOutliers) is no worse with the option on than off, Move and Elastic Grab; in the rings next to the parting (Elastic
+// Grab's gate eases it over a few) it stays under an edge: a roll, not the 4-edge sawtooth.
 TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
     for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
-        float worst[2] = {};
-        int spikes[2] = {};
+        float worst[2] = {}, skirt = 0.0f;
+        int spikes[2] = {}, measured[2] = {};
         for (int on = 0; on < 2; ++on) {
             Grab g = headGrab(0.2f, 1.0f, glm::normalize(glm::vec3(0.25f, -1, 0)));
             // the lower lip: below the nose, a fifth of the head's height down
@@ -294,20 +341,224 @@ TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
             // the displacement's umbrella (a vertex's move less the mean of its ring's), in mean edges, over every vertex that moved or has a neighbour that did
             const Mesh& m = g.d.mesh;
             const float edge = meanEdge(m);
+            uint32_t at = 0;
+            for (uint32_t v = 1; v < m.vertexCount(); ++v)
+                if (glm::distance(g.before[v], g.centre) < glm::distance(g.before[at], g.centre)) at = v;
+            std::vector<int> rings(m.vertexCount(), -1); // (rings off the parting, up to 3)
+            std::vector<uint32_t> open;
+            for (uint32_t v = 0; v < m.vertexCount(); ++v)
+                if (glm::dot(g.normals[v], g.normals[at]) < std::cos(kSurfaceFold)) rings[v] = 0, open.push_back(v);
+            for (size_t h = 0; h < open.size(); ++h)
+                for (uint32_t u : m.neighbors(open[h]))
+                    if (rings[u] < 0 && rings[open[h]] < 3) rings[u] = rings[open[h]] + 1, open.push_back(u);
             for (uint32_t v = 0; v < m.vertexCount(); ++v) {
                 auto ring = m.neighbors(v);
-                if (ring.empty()) continue;
+                if (ring.empty() || rings[v] == 0) continue;
                 glm::vec3 mean(0.0f);
                 bool any = glm::distance(m.positions[v], g.before[v]) > 0.0f;
                 for (uint32_t u : ring) mean += m.positions[u] - g.before[u], any = any || glm::distance(m.positions[u], g.before[u]) > 0.0f;
                 if (!any) continue;
                 const float o = glm::length((m.positions[v] - g.before[v]) - mean / float(ring.size())) / edge;
+                if (rings[v] > 0) {
+                    if (on == 1) skirt = std::max(skirt, o);
+                    continue;
+                }
+                ++measured[on];
                 worst[on] = std::max(worst[on], o);
                 spikes[on] += o > kSpike;
             }
         }
-        std::printf("  %s long pull from the lower lip: ring spikes %d (worst %.2f edges) off, %d (worst %.2f) with Surface distance\n",
-                    nameOf(type), spikes[0], worst[0], spikes[1], worst[1]);
+        std::printf("  %s long pull from the lower lip: ring spikes %d (worst %.2f edges) off, %d (worst %.2f) with Surface distance "
+                    "(%d / %d points); next to the parting %.2f\n",
+                    nameOf(type), spikes[0], worst[0], spikes[1], worst[1], measured[0], measured[1], skirt);
+        CHECK(measured[1] > 100);
         CHECK(worst[1] <= std::max(worst[0] * 1.5f, kSpike)); // (no step the gate adds: under a quarter of an edge, or 1.5 x without it)
+        CHECK(skirt < 1.0f);
+    }
+}
+
+namespace {
+float followOf(const Grab& g, const Mesh& m, const glm::vec3& at) { // (the vertex nearest `at`: its move along the drag, in drags)
+    uint32_t v = 0;
+    for (uint32_t u = 1; u < m.vertexCount(); ++u)
+        if (glm::distance(g.before[u], at) < glm::distance(g.before[v], at)) v = u;
+    return glm::dot(m.positions[v] - g.before[v], g.drag) / glm::dot(g.drag, g.drag);
+}
+float sheetMax(const Grab& g, const Mesh& m, const std::vector<int>& sheet, int which) {
+    float k = 0.0f;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v)
+        if (sheet[v] == which) k = std::max(k, glm::distance(m.positions[v], g.before[v]) / glm::length(g.drag));
+    return k;
+}
+} // namespace
+
+// Surface distance round a lip (a member's retest on a mouth: "grabbing the outer lip still pulls the recessed inner wall
+// behind it"): the wall behind a lip, or the other side of a thin fold, lies within the radius along the surface too, round
+// a turn of 90 or 180 degrees within a few edges. With Surface distance the turn counts as distance: the wall stays (under
+// 5% of the drag), the lip comes along, and the grabbed point follows the drag. Connected only on, as she had it; Front faces
+// only off (it holds a wall that faces across the view on its own: the turn must do it here).
+TEST(grab_surface_distance_keeps_the_wall_behind_a_lip) {
+    for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
+        for (int shape = 0; shape < 2; ++shape) {
+            Hairpin h = shape == 0 ? lipStep(0.02f, 0.3f, 0.005f) : hairpin(0.35f, 0.03f, 0.5f, 0.005f);
+            Grab g;
+            g.d = std::move(h.d);
+            g.centre = shape == 0 ? glm::vec3(-0.04f, 0.0f, 0.25f) : glm::vec3(0.31f, 0.015f, 0.25f);
+            g.radius = 0.2f;
+            g.view = glm::vec3(0.0f, -1.0f, 0.0f);
+            g.drag = glm::vec3(0.0f, 0.3f * g.radius, 0.15f * g.radius);
+            Options o;
+            o.surfaceDistance = o.connectedOnly = true;
+            runGrab(g, type, o);
+            const Mesh& m = g.d.mesh;
+            const float wall = sheetMax(g, m, h.sheet, 1), follow = followOf(g, m, g.centre);
+            const size_t lip = movedIn(g, m, h.sheet, 0);
+            std::printf("  %s, %s: the wall behind moves at most %.3f of the drag; %zu lip points moved, the grabbed one follows %.2f\n",
+                        nameOf(type), shape == 0 ? "lip over a recess" : "thin fold", wall, lip, follow);
+            CHECK(wall < 0.05f);
+            CHECK(lip > 100);
+            CHECK(follow > 0.9f && follow < 1.05f);
+        }
+    }
+}
+
+// Surface distance where two lips touch (the member: "mouth corners grabbed from side angles are unpredictable"): the lower
+// lip lies a third of an edge under the upper, its points under the middles of the upper's squares. The grab is pressed on
+// the upper lip at nine spots an edge apart, from straight above and from three views turned to the side. The press used to
+// start from the vertex nearest the point under the cursor: under a square's middle that is the other lip's, and the grab
+// took the lower lip instead (pressing a hair off took the upper again). It starts from the triangle under the cursor: the
+// upper lip every time, the lower one stays.
+TEST(grab_surface_distance_takes_the_lip_it_is_pressed_on) {
+    const float edge = 0.005f, gap = 0.0015f;
+    Mesh both;
+    std::vector<int> sheet;
+    for (int s = 0; s < 2; ++s) { // (two grids, not joined: the upper, then the lower offset by half an edge)
+        const uint32_t base = uint32_t(both.positions.size());
+        const int n = 60;
+        const float off = s == 0 ? 0.0f : 0.5f * edge, y = s == 0 ? 0.5f * gap : -0.5f * gap;
+        for (int j = 0; j <= n; ++j)
+            for (int i = 0; i <= n; ++i) both.positions.push_back({off + float(i) * edge, y, off + float(j) * edge}), sheet.push_back(s);
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i) {
+                const uint32_t a = base + uint32_t(j * (n + 1) + i), b = a + 1, c = a + uint32_t(n + 1), e = c + 1;
+                both.triangles.push_back({a, c, b});
+                both.triangles.push_back({b, c, e});
+            }
+    }
+    both.rebuildTopology();
+    both.recomputeAllNormals();
+    for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
+        float lowerMax = 0.0f;
+        std::vector<std::vector<uint32_t>> sets;
+        for (float deg : {0.0f, 30.0f, 55.0f, 70.0f}) {
+            const float a = glm::radians(deg);
+            for (int k = 0; k < 9; ++k) {
+                Grab g;
+                Mesh m = both;
+                BVH b;
+                b.build(m);
+                g.d.setMesh(std::move(m), "Sculpt", &b);
+                g.view = glm::vec3(-std::sin(a), -std::cos(a), 0.0f);
+                const glm::vec3 target(0.15f + (float(k % 3) - 1.0f) * edge * 1.03f + 0.5f * edge, 0.5f * gap,
+                                       0.15f + (float(k / 3) - 1.0f) * edge * 0.97f + 0.5f * edge);
+                RayHit hit;
+                CHECK(g.d.bvh.raycast(g.d.mesh, target - g.view, g.view, hit));
+                g.centre = hit.position;
+                g.radius = 0.06f;
+                g.drag = glm::vec3(0.0f, 0.3f * g.radius, 0.0f);
+                Options o;
+                o.surfaceDistance = o.connectedOnly = true;
+                runGrab(g, type, o);
+                std::vector<uint32_t> moved;
+                for (uint32_t v = 0; v < g.d.mesh.vertexCount(); ++v) {
+                    const float f = glm::distance(g.d.mesh.positions[v], g.before[v]) / glm::length(g.drag);
+                    if (sheet[v] == 1) lowerMax = std::max(lowerMax, f);
+                    if (sheet[v] == 0 && f > 0.05f) moved.push_back(v);
+                }
+                if (k == 4) sets.push_back(std::move(moved)); // (the middle spot, from each view)
+            }
+        }
+        std::printf("  %s: 36 presses on the upper lip move the lower one by %.3f of the drag at most\n", nameOf(type), lowerMax);
+        CHECK(lowerMax < 0.01f);
+        for (size_t i = 1; i < sets.size(); ++i) {
+            std::vector<uint32_t> same;
+            std::set_intersection(sets[0].begin(), sets[0].end(), sets[i].begin(), sets[i].end(), std::back_inserter(same));
+            const double share = double(same.size()) / double(std::max<size_t>(1, sets[0].size() + sets[i].size() - same.size()));
+            std::printf("    view %zu moves %.2f of the same points as from above (%zu)\n", i, share, sets[i].size());
+            CHECK(!sets[i].empty() && share > 0.9);
+        }
+    }
+}
+
+// Move's grabbed point follows the drag in full (a member: "the centre point under the brush is not pulled; Elastic Grab
+// does"), with Surface distance on as she had it: a brush as wide as the sphere pressed 60 degrees off the view reached the
+// silhouette and Front faces only's fade came over the point (0.78 of the drag); with X symmetry the mirror's brush reached
+// it too and added its mirrored move (0.8 of a drag across the plane, 1.2 of one along it, 2 on the plane). Elastic Grab
+// alongside. Surface distance off is as it was (prints only).
+TEST(grab_point_follows_in_full_with_a_wide_brush) {
+    struct Case {
+        glm::vec3 at;
+        bool sym;
+    };
+    const Case cases[] = {{glm::normalize(glm::vec3(0.75f, 0.43f, 0.5f)), false},
+                          {glm::normalize(glm::vec3(0.35f, 0.3f, 0.88f)), true},
+                          {glm::normalize(glm::vec3(0.0f, 0.3f, 0.95f)), true}};
+    for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
+        for (int sd = 0; sd < 2; ++sd) {
+            for (const Case& c : cases) {
+                for (int dir = 0; dir < 2; ++dir) {
+                    Grab g;
+                    Mesh sphere = makeIcosphere(6);
+                    BVH b;
+                    b.build(sphere);
+                    g.d.setMesh(std::move(sphere), "Sculpt", &b);
+                    g.centre = c.at;
+                    g.radius = 1.0f;
+                    g.drag = dir == 0 ? glm::vec3(0.15f, 0.0f, 0.0f) : glm::vec3(0.0f, 0.12f, 0.08f);
+                    Options o;
+                    o.surfaceDistance = sd == 1;
+                    o.frontFacesOnly = o.connectedOnly = true;
+                    o.sym = Symmetry{c.sym, false, false};
+                    runGrab(g, type, o);
+                    const float follow = followOf(g, g.d.mesh, g.centre);
+                    std::printf("  %s, Surface distance %s, %s, drag %s, pressed at %.2f %.2f %.2f: the grabbed point follows %.3f\n",
+                                nameOf(type), sd ? "on" : "off", c.sym ? "X symmetry" : "no symmetry", dir == 0 ? "across" : "along",
+                                c.at.x, c.at.y, c.at.z, follow);
+                    if (type != BrushType::Move || sd == 0) continue;
+                    if (c.sym && c.at.x == 0.0f && dir == 0) {
+                        CHECK(std::abs(follow) < 0.05f); // (on the plane a move across it cancels)
+                    } else {
+                        CHECK(follow > 0.95f && follow < 1.05f);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The turn only counts where the surface folds tighter than the brush: on a sphere no smaller than the radius and on a plane
+// the distances along the surface are the same with it as without (to a part in ten thousand).
+TEST(surface_distance_turn_leaves_spheres_and_planes) {
+    for (int shape = 0; shape < 2; ++shape) {
+        Mesh m = shape == 0 ? makeIcosphere(6) : makePlane(200, 2.0f);
+        m.recomputeAllNormals();
+        BVH b;
+        b.build(m);
+        const glm::vec3 seed = shape == 0 ? glm::normalize(glm::vec3(0.3f, 0.4f, 0.87f)) : glm::vec3(0.1003f, 0.0f, -0.0507f);
+        for (float r : {0.3f, 0.6f, 1.0f}) {
+            ConnectedScratch sc;
+            std::vector<uint32_t> plain, turned;
+            std::vector<float> d0, d1;
+            b.queryVertices(m, seed, r, plain);
+            turned = plain;
+            keepWithinSurface(m, seed, r, plain, sc, d0);
+            keepWithinSurface(m, seed, r, turned, sc, d1, r);
+            float worst = 0.0f;
+            CHECK(plain == turned);
+            for (size_t i = 0; i < std::min(d0.size(), d1.size()); ++i) worst = std::max(worst, std::abs(d0[i] - d1[i]));
+            std::printf("  %s, radius %.1f: %zu points, the turn changes a distance by %.2g at most\n", shape == 0 ? "sphere" : "plane", r,
+                        plain.size(), worst);
+            CHECK(worst < 1e-4f * r);
+        }
     }
 }

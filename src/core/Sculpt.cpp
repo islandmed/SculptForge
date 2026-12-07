@@ -4,6 +4,7 @@
 #include "core/QuickRemesh.h"
 #include "core/SelectionSets.h"
 #include "core/SculptKernel.h"
+#include "core/SurfaceQuery.h"
 
 #include "core/AtomicRef.h"
 #include "core/BrushAlpha.h"
@@ -196,30 +197,74 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
 }
 
 void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& sc,
-                       std::vector<float>& dist) {
+                       std::vector<float>& dist, float bend, glm::vec3* seedNormal) {
     dist.clear();
+    if (seedNormal) *seedNormal = glm::vec3(0.0f);
     if (verts.empty()) return;
     const size_t n = mesh.vertexCount();
     if (sc.stamp.size() < n) sc.stamp.resize(n, 0);
     if (sc.dist.size() < n) sc.dist.resize(n, 0.0f);
+    const bool turns = bend > 0.0f && mesh.normals.size() == n;
+    if (turns && sc.turn.size() < n) sc.turn.resize(n, 0.0f);
     if (sc.epoch >= 0xfffffff0u) {
         std::fill(sc.stamp.begin(), sc.stamp.end(), 0u);
         sc.epoch = 0;
     }
     const uint32_t inside = ++sc.epoch, settled = ++sc.epoch;
-    uint32_t start = verts[0];
+    uint32_t nearest = verts[0];
     float best = std::numeric_limits<float>::max();
     for (uint32_t v : verts) {
         sc.stamp[v] = inside;
         sc.dist[v] = std::numeric_limits<float>::max();
         const float d = glm::distance(mesh.positions[v], seed);
-        if (d < best) best = d, start = v;
+        if (d < best) best = d, nearest = v;
     }
+    // The start: the triangle the grab point lies on (the nearest of those round the vertices about as near as the nearest
+    // vertex), its corners each at their own distance from the point. The nearest vertex alone could lie on the other lip
+    // of a slit narrower than an edge, and flipped between neighbours as the point moved over a corner.
+    uint32_t start[3] = {nearest, nearest, nearest};
+    glm::vec3 bary(1.0f, 0.0f, 0.0f);
+    {
+        float reach = 0.0f; // (the longest edge at the nearest vertex: the grab point's triangle has a corner within it)
+        for (uint32_t w : mesh.neighbors(nearest)) reach = std::max(reach, glm::distance(mesh.positions[nearest], mesh.positions[w]));
+        float bestTri = std::numeric_limits<float>::max();
+        for (uint32_t v : verts) {
+            if (glm::distance(mesh.positions[v], seed) > best + reach) continue;
+            for (uint32_t t : mesh.vertexTriangles(v)) {
+                const glm::uvec3& tri = mesh.triangles[t];
+                if (sc.stamp[tri.x] != inside || sc.stamp[tri.y] != inside || sc.stamp[tri.z] != inside) continue;
+                glm::vec3 b;
+                const glm::vec3 q = closestPointOnTriangle(seed, mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z], b);
+                const float d = glm::distance(q, seed);
+                if (d >= bestTri) continue;
+                bestTri = d, bary = b;
+                start[0] = tri.x, start[1] = tri.y, start[2] = tri.z;
+            }
+        }
+    }
+    glm::vec3 normal(0.0f);
+    if (mesh.normals.size() == n)
+        for (int i = 0; i < 3; ++i) normal += mesh.normals[start[i]] * bary[i];
+    normal = glm::length(normal) > 1e-12f ? glm::normalize(normal) : glm::vec3(0.0f);
     using Item = std::pair<float, uint32_t>;
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
     const float cap = limit * kSurfaceEdgeBias; // (the path may run longer than the distance it stands for)
-    sc.dist[start] = best;
-    open.push({best, start});
+    // (a path's cost: its length plus each rise of the turn along it: see Sculpt.h)
+    const bool turning = turns && normal != glm::vec3(0.0f);
+    if (seedNormal && turning) *seedNormal = normal; // (and each kept vertex's turn in sc.turn)
+    const auto turnOf = [&](uint32_t v) {
+        const float a = std::acos(std::clamp(glm::dot(mesh.normals[v], normal), -1.0f, 1.0f));
+        const float s = std::min(1.0f, glm::distance(mesh.positions[v], seed) / (2.0f * bend)); // (a sphere of radius `bend`'s turn)
+        return std::max(0.0f, a - kSurfaceFold - 2.0f * std::asin(s));
+    };
+    for (int i = 0; i < 3; ++i) {
+        const uint32_t v = start[i];
+        const float d0 = glm::distance(mesh.positions[v], seed);
+        if (d0 >= sc.dist[v]) continue;
+        sc.dist[v] = d0;
+        if (turning) sc.turn[v] = turnOf(v);
+        open.push({d0, v});
+    }
     while (!open.empty()) {
         const auto [d, u] = open.top();
         open.pop();
@@ -227,9 +272,14 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
         sc.stamp[u] = settled;
         for (uint32_t w : mesh.neighbors(u)) {
             if (sc.stamp[w] != inside) continue;
-            const float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]);
+            float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]), turn = 0.0f;
+            if (turning) {
+                turn = turnOf(w);
+                nd += kSurfaceTurnCost * bend * std::max(0.0f, turn - sc.turn[u]);
+            }
             if (nd > cap || nd >= sc.dist[w]) continue;
             sc.dist[w] = nd;
+            if (turning) sc.turn[w] = turn;
             open.push({nd, w});
         }
     }
@@ -3156,7 +3206,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
         if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
             brushRegion(mesh, bvh, c, view, p.radius, false, false, verts_, connected_);
-            keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_);
+            keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_, p.radius);
         } else
             brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
         if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
@@ -3167,17 +3217,26 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
             for (size_t i = 0; i < verts_.size(); ++i) grabSurface_[i] = connected_.dist[verts_[i]];
         }
         std::unordered_map<uint32_t, float> front;
+        float frontScale = 1.0f; // (what the field is divided by: the grabbed point keeps its whole weight)
         if (p.frontFacesOnly) {
             front = grabFrontField(mesh, verts_, view, kGrabFrontReach * p.radius);
-            if (grabMirrors_.empty()) { // (the grabbed point's own: the vertex nearest it)
-                float nearest = std::numeric_limits<float>::max();
-                for (uint32_t v : verts_) {
-                    const float d = glm::distance(mesh.positions[v], c);
-                    if (d >= nearest) continue;
-                    nearest = d;
-                    const auto it = front.find(v);
-                    grabFrontKeep_ = it != front.end() ? it->second : 1.0f;
-                }
+            float nearest = std::numeric_limits<float>::max(), keep = 1.0f; // (the grabbed point's own: the vertex nearest it)
+            for (uint32_t v : verts_) {
+                const float d = glm::distance(mesh.positions[v], c);
+                if (d >= nearest) continue;
+                nearest = d;
+                const auto it = front.find(v);
+                keep = it != front.end() ? it->second : 1.0f;
+            }
+            if (grabMirrors_.empty()) grabFrontKeep_ = keep;
+            // Surface distance: a big brush reaches a silhouette far off and its fade came over the grabbed point, which then
+            // followed the drag by three quarters (a member's Move on a lip; Elastic Grab's own field keeps it whole). The field
+            // over the point's share, so the point follows in full, where the point keeps most of its weight (0.7 up; none
+            // from 0.3 down, between in part: at most 1.5 times as steep). A point at the silhouette itself (a grab over an
+            // ear) keeps the fade as it was: steeper, it tore the ear.
+            if (p.surfaceDistance) {
+                const float t = std::clamp((keep - 0.3f) / 0.4f, 0.0f, 1.0f);
+                frontScale = glm::mix(1.0f, keep, t * t * (3.0f - 2.0f * t));
             }
         }
         if (p.autoMask) { // (each vertex's auto-masking weight, taken once at the press as the rest of the grab's)
@@ -3190,7 +3249,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
             float k = p.autoMask ? weights_[i] : 1.0f;
             if (p.frontFacesOnly) {
                 const auto it = front.find(v);
-                if (it != front.end()) k *= it->second;
+                if (it != front.end()) k *= std::min(1.0f, it->second / frontScale);
             }
             if (k <= 0.0f) continue;
             const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
@@ -3202,6 +3261,21 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         grabMirrors_.push_back({grabVerts_.size(), m.m});
         const std::span<const uint32_t> leaves = bvh.queriedLeaves();
         grabLeaves_.insert(grabLeaves_.end(), leaves.begin(), leaves.end());
+    }
+    // Surface distance: a vertex two mirrors reach (a brush wider than its distance to the plane) took both moves in full: the grabbed point
+    // followed a drag across the plane by half and one along it by more than all. Each mirror keeps its weight's share of
+    // the sum of their fourth powers: the nearer one nearly all of it, two even ones half each (on the plane: the move across
+    // it cancels, the move along it is the one mirror's, as off the overlap).
+    if (p.surfaceDistance && grabMirrors_.size() > 1) {
+        std::unordered_map<uint32_t, float> sum;
+        for (size_t i = 0; i < grabVerts_.size(); ++i) {
+            const float w2 = grabWeights_[i] * grabWeights_[i];
+            sum[grabVerts_[i]] += w2 * w2;
+        }
+        for (size_t i = 0; i < grabVerts_.size(); ++i) {
+            const float w = grabWeights_[i], w2 = w * w, total = sum[grabVerts_[i]];
+            if (total > w2 * w2) grabWeights_[i] = w * (w2 * w2 / total);
+        }
     }
     // Every vertex and leaf the mirrors move, once each (each mirror's list is sorted already).
     grabAll_ = grabVerts_;

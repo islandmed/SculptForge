@@ -571,7 +571,7 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
     } else {
         brushVertices(mesh, bvh, mid, reach, verts_);
         // Connected only: what the grabbed surface is joined to (another shell inside the reach stays put)
-        if (s.connectedOnly && !verts_.empty()) {
+        if (s.connectedOnly && !s.surfaceDistance && !verts_.empty()) { // (Surface distance reaches only what is joined, from the grabbed triangle)
             if (kelvinSeedStroke_ != strokeId_) kelvinSeed_.clear(), kelvinSeedStroke_ = strokeId_;
             if (kelvinSeed_.size() <= kelvinCopy_) kelvinSeed_.resize(kelvinCopy_ + 1, ~0u);
             uint32_t& seed = kelvinSeed_[kelvinCopy_];
@@ -596,8 +596,26 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
                 const float limit = 2.0f * cut;
                 std::vector<uint32_t> region;
                 brushVertices(mesh, bvh, s.center, limit, region);
-                std::vector<float> along;
+                std::vector<uint32_t> turned = region;
+                std::vector<float> along, alongTurned;
                 keepWithinSurface(mesh, s.center, limit, region, connected_, along);
+                // The way along the surface counting its turn (keepWithinSurface's bend: round a lip's rim onto the wall
+                // behind it), apart: what it adds to the plain way takes the gate off after the smoothing below, so the
+                // passes neither spread the lip's share onto the wall nor turn the parting into a band of the ratio's.
+                keepWithinSurface(mesh, s.center, limit, turned, connected_, alongTurned, s.radius);
+                std::unordered_map<uint32_t, float> extra;
+                {
+                    std::unordered_map<uint32_t, float> plain;
+                    for (size_t i = 0; i < region.size(); ++i) plain[region[i]] = along[i];
+                    for (size_t i = 0; i < turned.size(); ++i) {
+                        const auto it = plain.find(turned[i]);
+                        if (it != plain.end()) extra[turned[i]] = std::max(0.0f, alongTurned[i] - it->second);
+                    }
+                }
+                // Front faces only, here once from the press (not each step's facing as the surface turns under the drag,
+                // which let points drop in and out of the pull), eased in as Move's.
+                const float viewLen = std::max(glm::length(s.viewDir), 1e-12f);
+                const bool facing = s.frontFacesOnly && mesh.normals.size() == mesh.vertexCount();
                 const auto smooth = [](float t) {
                     t = std::clamp(t, 0.0f, 1.0f);
                     return t * t * (3.0f - 2.0f * t);
@@ -607,7 +625,8 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
                     const float ratio = along[i] / straight;
                     const float same = 1.0f - smooth((ratio - 1.4f) / 0.6f); // (1 up to 1.4, none from 2.0)
                     const float inside = 1.0f - smooth((along[i] - 0.8f * limit) / (0.2f * limit));
-                    gate[region[i]] = same * inside;
+                    const float front = facing ? grabFrontWeight(-glm::dot(mesh.normals[region[i]], s.viewDir) / viewLen) : 1.0f;
+                    gate[region[i]] = same * inside * front;
                 }
                 // (the edge paths' own 15% unevenness would show as a sawtooth where the ratio crosses its band: a few passes of
                 // averaging over the neighbours that are in the gate, the broad shape stays)
@@ -624,6 +643,10 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
                     }
                     for (size_t i = 0; i < region.size(); ++i) gate[region[i]] = next[i];
                 }
+                for (uint32_t v : region) { // (the turn: none of the field from half a radius added on; past the turned way's reach none)
+                    const auto it = extra.find(v);
+                    gate[v] *= it != extra.end() ? 1.0f - smooth(it->second / (0.5f * s.radius)) : 0.0f;
+                }
                 if (gate.empty()) gate[~0u] = 0.0f; // (nothing reached: the cache still says it was taken)
             }
             std::erase_if(verts_, [&](uint32_t v) { return !gate.count(v); });
@@ -636,7 +659,7 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
         std::fprintf(stderr, "kelvin move: %s, %zu vertices queried, reach %.3f (radius %.3f, travel %.3f), cut %.2f%%\n",
                      defer ? "near field now" : "all now", verts_.size(), reach, s.radius, glm::length(travel), fraction * 100.0f);
     if (verts_.empty()) return;
-    if (s.frontFacesOnly) {
+    if (s.frontFacesOnly && !s.surfaceDistance) { // (Surface distance: in the gate, from the press)
         const auto& nrm = mesh.normals;
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], s.viewDir) > 0.0f; });
         if (verts_.empty()) return;
