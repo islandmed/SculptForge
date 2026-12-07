@@ -1197,6 +1197,13 @@ constexpr Entry kSpanish[] = {
      "Navigation page of the guide.",
      "Mueve el mando: si las barras de abajo no se mueven, otro programa (3DxWare, spacenavd) tiene el SpaceMouse. "
      "Consulta la página Navegación de la guía."},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "Abierto, pero no llega movimiento mientras el controlador 3Dconnexion está activo: retiene"
+     " la entrada del mando. Cierra el controlador (en su icono de la barra de menús o de la "
+     "bandeja) mientras esculpes aquí e inícialo de nuevo después, o gira la vista con el lápiz,"
+     " el ratón o el trackpad."},
     {"No joysticks or game controllers seen.", "No se ve ningún joystick ni mando."},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold "
      "it. See the Navigation page of the guide.",

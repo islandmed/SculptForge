@@ -1302,6 +1302,13 @@ constexpr Entry kGerman[] = {
      "Navigation page of the guide.",
      "Drücke die Kappe: Wenn die Balken unten stillstehen, belegt ein anderes Programm (3DxWare, "
      "spacenavd) die SpaceMouse. Siehe die Navigationsseite im Handbuch."},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "Geöffnet, aber es kommt keine Bewegung an, solange der Treiber von 3Dconnexion läuft: Er "
+     "behält die Eingaben der Kappe für sich. Beenden Sie den Treiber (Menüleisten- oder Tray-"
+     "Symbol), während Sie hier modellieren, und starten Sie ihn danach wieder, oder drehen Sie "
+     "die Ansicht mit Stift, Maus oder Trackpad."},
     {"No joysticks or game controllers seen.", "Keine Joysticks oder Gamecontroller erkannt."},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold "
      "it. See the Navigation page of the guide.",

@@ -1022,6 +1022,11 @@ constexpr Entry kTraditionalChinese[] = {
      "請接上裝置。如果已安裝 3DxWare，它可能會獨占此裝置；請參閱指南中的「導覽」頁面。"},
     {"Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) holds the SpaceMouse. See the Navigation page of the guide.",
      "推動控制帽：如果下方的指示條沒有反應，表示 SpaceMouse 正被其他程式（3DxWare、spacenavd）占用。請參閱指南中的「導覽」頁面。"},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "已開啟，但 3Dconnexion "
+     "驅動程式執行時收不到移動訊號：它會獨佔旋鈕輸入。在這裡雕刻時請先結束驅動程式（從選單列或系統匣圖示），之後再重新啟動，或改用觸控筆、滑鼠或觸控板旋轉視角。"},
     {"No joysticks or game controllers seen.", "找不到搖桿或遊戲控制器。"},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold it. See the Navigation page of the guide.",
      "請接上裝置。SculptForge 會將它辨識為搖桿（/dev/input）：你需要有讀取權限，而且它可能正被 spacenavd 占用。請參閱指南中的「導覽」頁面。"},

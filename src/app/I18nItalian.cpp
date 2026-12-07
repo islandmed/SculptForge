@@ -1011,6 +1011,13 @@ constexpr Entry kItalian[] = {
     {"Rotation drags turn the view like a turntable, the model upright (on), or freely about the screen's axes (off). The same as View > Orbit lock: Y (turntable) or Free. Saved with the preferences.", "Trascinare per ruotare sposta la vista come una piattaforma girevole, con il modello verticale (attivo), o liberamente attorno agli assi dello schermo (disattivo). Equivale a Vista > Blocco orbita: Y (piattaforma girevole) o Libera. Salvato con le preferenze."},
     {"Plug it in. If 3DxWare is installed it may keep the device to itself: see the Navigation page of the guide.", "Collegalo. Se 3DxWare è installato potrebbe trattenere il dispositivo: consulta la pagina Navigazione della guida."},
     {"Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) holds the SpaceMouse. See the Navigation page of the guide.", "Spingi la manopola: se le barre sottostanti rimangono ferme, un altro programma (3DxWare, spacenavd) sta occupando lo SpaceMouse. Consulta la pagina Navigazione della guida."},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "Aperto, ma non arriva alcun movimento mentre il driver 3Dconnexion è attivo: trattiene per"
+     " sé l'input della manopola. Chiudi il driver (dall'icona nella barra dei menu o nell'area "
+     "di notifica) mentre scolpisci qui e riavvialo dopo, oppure ruota la vista con penna, mouse"
+     " o trackpad."},
     {"No joysticks or game controllers seen.", "Nessun joystick o controller rilevato."},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold it. See the Navigation page of the guide.", "Collegalo. SculptForge lo legge come un joystick (/dev/input): hai bisogno dell'accesso in lettura, e spacenavd potrebbe occuparlo. Consulta la pagina Navigazione della guida."},
     {"Antialiasing", "Antialiasing"},

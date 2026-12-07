@@ -1182,6 +1182,11 @@ constexpr Entry kKorean[] = {
     {"Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) holds the SpaceMouse. See the "
      "Navigation page of the guide.",
      "캡을 누르세요. 아래 막대가 움직이지 않으면 다른 프로그램(3DxWare, spacenavd)이 SpaceMouse를 점유하고 있는 것입니다. 가이드의 탐색 페이지를 참조하세요."},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "열렸지만 3Dconnexion 드라이버가 실행 중이면 움직임이 전달되지 않습니다: 드라이버가 캡 입력을 독점합니다. 여기서 스컬핑하는 동안 드라이버를 "
+     "종료하고(메뉴 막대 또는 트레이 아이콘) 나중에 다시 실행하거나, 펜, 마우스 또는 트랙패드로 뷰를 회전하세요."},
     {"No joysticks or game controllers seen.", "감지된 조이스틱이나 게임 컨트롤러가 없습니다."},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold "
      "it. See the Navigation page of the guide.",

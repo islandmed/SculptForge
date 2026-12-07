@@ -1011,6 +1011,13 @@ constexpr Entry kPortuguese[] = {
     {"Rotation drags turn the view like a turntable, the model upright (on), or freely about the screen's axes (off). The same as View > Orbit lock: Y (turntable) or Free. Saved with the preferences.", "Arrastar para girar move a vista como uma mesa giratória, com o modelo na vertical (ativado), ou livremente sobre os eixos da tela (desativado). O mesmo que Vista > Bloqueio de órbita: Y (mesa giratória) ou Livre. Salvo com as preferências."},
     {"Plug it in. If 3DxWare is installed it may keep the device to itself: see the Navigation page of the guide.", "Conecte-o. Se o 3DxWare estiver instalado, ele pode reter o dispositivo para si: consulte a página Navegação do guia."},
     {"Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) holds the SpaceMouse. See the Navigation page of the guide.", "Empurre a capa: se as barras abaixo não se moverem, outro programa (3DxWare, spacenavd) está retendo o SpaceMouse. Consulte a página Navegação do guia."},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "Aberto, mas nenhum movimento chega enquanto o driver 3Dconnexion está ativo: ele retém a "
+     "entrada do manípulo para si. Feche o driver (pelo ícone na barra de menus ou na bandeja) "
+     "enquanto esculpe aqui e abra-o novamente depois, ou gire a vista com a caneta, o mouse ou "
+     "o trackpad."},
     {"No joysticks or game controllers seen.", "Nenhum joystick ou controle de jogo detectado."},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold it. See the Navigation page of the guide.", "Conecte-o. O SculptForge o lê como um joystick (/dev/input): você precisa de acesso de leitura a ele, e o spacenavd pode estar retendo o dispositivo. Consulte a página Navegação do guia."},
     {"Antialiasing", "Antialiasing"},

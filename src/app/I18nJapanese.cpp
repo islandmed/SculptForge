@@ -1627,6 +1627,11 @@ constexpr Entry kJapanese[] = {
      "デバイスを接続してください。3DxWareがインストールされている場合、デバイスが占有されている可能性があります。ガイドの「ナビゲーション」ページを参照してください。"},
     {"Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) holds the SpaceMouse. See the Navigation page of the guide.",
      "キャップを押してください: 下のバーが動かない場合、他のプログラム (3DxWare、spacenavd) がSpaceMouseを占有しています。ガイドの「ナビゲーション」ページを参照してください。"},
+    {"Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's input "
+     "to itself. Quit the driver (its menu bar or tray icon) while you sculpt here and start it "
+     "again afterwards, or turn the view with the pen, mouse or trackpad.",
+     "開きましたが、3Dconnexion "
+     "ドライバの実行中は動きが届きません：キャップの入力をドライバが占有しています。ここでスカルプトする間はドライバを終了し（メニューバーやトレイのアイコンから）、後で再起動するか、ペン、マウス、トラックパッドで視点を回転してください。"},
     {"No joysticks or game controllers seen.",
      "ジョイスティックまたはゲームコントローラーが見つかりません。"},
     {"Plug it in. SculptForge reads it as a joystick (/dev/input): you need read access to it, and spacenavd may hold it. See the Navigation page of the guide.",
