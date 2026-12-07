@@ -1,17 +1,19 @@
 {
-  "version": "0.15.9",
+  "version": "0.16.0",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Forge Notes: client markup with no server and no account",
-    "Gizmo handles on every axis in the Front, Side and Top views",
-    "UV seams survive Make Symmetric and Mirror",
-    "Damaged USD files are rejected safely"
+    "Pose rigged USD characters by their joints",
+    "Benches: one click per stage of your work",
+    "Open ArtCraft models and send GLBs back",
+    "Polyline Mask and a tap-to-pick Eyedropper",
+    "Drag Parts to reorder"
   ],
   "support": {
     "founding": {
       "taken": 25,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 3
   }
 }
