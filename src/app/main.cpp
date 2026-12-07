@@ -459,7 +459,13 @@ static int runMain(int argc, char** argv) {
                                options.timelapsePath.empty() && !options.benchmark && options.demo.empty() && crashTest.empty() &&
                                !automatedRun();
     // One copy per data folder (isolated runs have their own folder): a second launch hands over to the first.
-    if (windowedStart && !sf::single_instance::acquire(sf::userDataDir())) return handOverToRunningCopy(options.openPath);
+    // The restart of an in-app update is the exception: the old version holds the lock while it waits for this one to say it
+    // is up, so handing over would end this start at once and the old version would roll the update back. This copy starts
+    // without the lock and takes it when the old one has gone (App::pollInstanceRequest; nothing is saved until then).
+    if (windowedStart && !sf::single_instance::acquire(sf::userDataDir())) {
+        if (!sf::App::isUpdateRestartLaunch()) return handOverToRunningCopy(options.openPath);
+        options.lockLater = true;
+    }
     if (windowedStart) offerPortableImport();
     sf::crashlog::start(logDir); // after isolateSettings: a UI test logs into its own folder
     { // studio mode: the network policy, brush shares and packs (after isolateSettings: tests install into their folder)

@@ -130,6 +130,7 @@ namespace sf {
 
 struct AppOptions {
     std::string openPath;   // model or image to open at start
+    bool lockLater = false; // the restart of an update: the old version still holds the one-copy lock, take it once it has gone (main.cpp)
     bool blender = false;   // started by the Blender add-on: load what it sent (--blender)
     std::string script;     // commands to run after start-up (same language as sculptforge-cli)
     std::string renderPath; // headless: render a PNG and exit
@@ -202,6 +203,7 @@ public:
     const std::string& startError() const { return startError_; } // why init failed, for the message box (#109)
     int run(); // returns the process exit code
     static bool usesProfileThreads(const AppOptions& options); // a window run (not a test, render, recording or demo): the saved hardware profile's threads
+    static bool isUpdateRestartLaunch(); // this launch is the restart Restart to update made: start although the old version holds the lock
     static std::string splashVersionLine(); // "Version 0.12.2 Beta 1" in the interface language
     void closeSplash(); // the start-up splash goes (the main window drew its first frame, or start-up failed)
     // Redraw on demand (#14): the interactive loop sleeps in SDL_WaitEventTimeout until an event, a background
@@ -2598,6 +2600,8 @@ private:
     bool continueAfterSave_ = false; // run discardAction_ once the Save As dialog saved
     bool offerRestore_ = false;
     float instancePollTimer_ = 0.0f;
+    bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
+    double instanceLockSince_ = 0.0;   // (SDL ticks, seconds) when the wait began
     bool showWhatsNew_ = false; // the first start after an update shows What's New (after the membership card)
     // Update check (PanelProject.cpp): website/latest.json at most once a day, on a worker thread; a banner when a
     // newer version is out. Off with Preferences > Updates, SF_NO_UPDATE_CHECK, or -DSCULPTFORGE_UPDATE_CHECK=OFF

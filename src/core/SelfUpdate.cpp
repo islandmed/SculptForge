@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -527,6 +528,16 @@ StartCheck checkPendingAtStart(const std::string& notePath, const std::string& r
     }
     writePending(notePath, p);
     return StartCheck::Counting;
+}
+
+HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, bool oldCopyAlive) {
+    Pending p;
+    if (!oldCopyAlive || !readPending(notePath, p) || p.version != runningVersion) return HeldLock::HandOver;
+    std::error_code ec;
+    const auto written = fs::last_write_time(fsPath(notePath), ec);
+    if (ec) return HeldLock::HandOver;
+    const double age = std::chrono::duration<double>(fs::file_time_type::clock::now() - written).count();
+    return age <= maxAgeSeconds ? HeldLock::StartAndWaitLock : HeldLock::HandOver; // (a clock set back: a negative age counts as fresh)
 }
 
 bool isOldAppImage(const std::string& procDir, const std::string& appImage) {

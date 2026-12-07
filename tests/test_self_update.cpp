@@ -11,9 +11,11 @@
 #include "core/Keychain.h"
 #include "core/MemberBuilds.h"
 #include "core/SelfUpdate.h"
+#include "core/SingleInstance.h"
 #include "core/Sha256.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1717,3 +1719,41 @@ TEST(self_update_old_appimage_check) {
     fs::remove_all(dir);
 }
 #endif
+
+// Restart to update: the old version holds the one-copy lock while it waits for the new one to say it is up. The new
+// version must start (no hand-over: that exits 0 at once and the old one rolls the update back); an ordinary second
+// launch, a note of another version, a stale note and a vanished old copy hand over as before.
+TEST(self_update_restart_starts_while_old_copy_holds_the_lock) {
+    const fs::path dir = fs::path(test::tempPath("sf_self_update_restart_lock"));
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string base = (dir / "").string();
+    const std::string note = base + "update_pending.json";
+    constexpr double kMaxAge = kRestartWaitSeconds + 10.0;
+
+    CHECK(single_instance::acquire(base)); // the old version, running
+    CHECK(single_instance::isHeld(base));  // (what the new version's launch finds)
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::HandOver); // no note: an ordinary second launch
+
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 0}));
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::StartAndWaitLock); // the update's own restart
+    CHECK(launchWithLockHeld(note, "0.16.0", kMaxAge, true) == HeldLock::HandOver);         // the old one started again: another version
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, false) == HeldLock::HandOver);        // the old copy is gone: somebody else holds it
+
+    const auto stale = fs::file_time_type::clock::now() - std::chrono::seconds(int(kMaxAge) + 60);
+    fs::last_write_time(note, stale, ec);
+    CHECK(!ec);
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::HandOver); // a leftover note
+
+    fs::remove(note, ec);
+    CHECK(writePending(note, {"0.16.1", "0.16.0", base + "app", base + "app.old", 2}));
+    CHECK(launchWithLockHeld(note, "0.16.1", kMaxAge, true) == HeldLock::StartAndWaitLock); // (a second try of the same start)
+
+    // The new version starts without the lock and takes it once the old one has gone.
+    single_instance::release();
+    CHECK(!single_instance::isHeld(base));
+    CHECK(single_instance::acquire(base));
+    single_instance::release();
+    fs::remove_all(dir, ec);
+}

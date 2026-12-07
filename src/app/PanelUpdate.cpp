@@ -8,6 +8,7 @@
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "app/UserData.h"
 #include "ai/Http.h"
 #include "ai/Process.h"
 #include "core/Keychain.h"
@@ -29,7 +30,9 @@
 #endif
 #if defined(__linux__)
 #include <csignal> // kill (endOldAppImage)
-#include <unistd.h>
+#endif
+#if !defined(_WIN32)
+#include <unistd.h> // getppid
 #endif
 
 namespace sf {
@@ -126,7 +129,8 @@ int runTool(const std::vector<std::string>& argv) {
 }
 
 constexpr double kConfirmAfterSeconds = 5.0; // a new version that has run this long counts as started
-constexpr double kRestartWaitSeconds = 90.0; // how long the old version waits for the new one to say so
+using update::kRestartWaitSeconds;
+constexpr double kRestartNoteSlackSeconds = 10.0; // a note older than the old version's wait plus this is a leftover
 
 // The release files over HTTPS, every hop checked (core/SelfUpdate.h); a member build's token goes only to the
 // member API URLs, never to the asset host a redirect points at.
@@ -177,6 +181,20 @@ bool App::selfUpdateOffered(const UpdateInfo& u) {
     // A Mac bundle only while the feed says so (UpdateInfo::macSelfUpdate; missing = no): the hold the site lane lifts.
     const bool held = updateInstall().kind == update::InstallKind::MacApp && !u.macSelfUpdate;
     return keyed && !held && update::selfUpdates(updateInstall().kind) && update::safeVersion(u.version);
+}
+
+// The new version's start while the old one still holds the one-copy lock (it closes once this one confirms it is up):
+// handing over would end this start at once with exit 0, which the old version reads as a failed start (core/SelfUpdate.h).
+bool App::isUpdateRestartLaunch() {
+    const std::string dir = userDataDir();
+    if (dir.empty()) return false;
+    // The old version started this one, so it is the parent and still alive (a parent that is gone leaves 1 or a subreaper).
+    bool oldCopyAlive = false;
+#if !defined(_WIN32) // (Windows: a helper starts the new version after the old one has ended, the lock is free by then)
+    oldCopyAlive = getppid() > 1;
+#endif
+    return update::launchWithLockHeld(dir + "update_pending.json", appFullVersion(), kRestartWaitSeconds + kRestartNoteSlackSeconds,
+                                      oldCopyAlive) == update::HeldLock::StartAndWaitLock;
 }
 
 void App::initSelfUpdate() {
