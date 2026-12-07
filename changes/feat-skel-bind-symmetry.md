@@ -9,5 +9,4 @@ testers:
   - Untick Symmetry follows bind pose: the dab mirrors across the world plane again (into the air next to the raised arm).
   - Sculpt the chest or spine of a leaning pose: the other side gets the matching dab. Reset pose: symmetry is the plain mirror again.
 ---
-Branch feat/skel-bind-symmetry. Design and measurements in REPORT.md (worktree skel-bind-symmetry). Core: core/Skeleton.{h,cpp} BindMirror,
-Sculptor::resolveBind, Symmetry::bind; tests/test_skeleton_bind_symmetry.cpp.
+Core: core/Skeleton.{h,cpp} BindMirror, Sculptor::resolveBind, Symmetry::bind; tests/test_skeleton_bind_symmetry.cpp.
