@@ -23,9 +23,9 @@ pkgbase = sculptforge
 	sha256sums = f950de14a0fe8ecd34a83c91571579cf65fe9c5195b8dcd919b347bc74bd20b2
 	sha256sums = 3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c
 	sha256sums = 9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c
-	source_x86_64 = https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-linux-c-api.tar.xz
-	sha256sums_x86_64 = 515694e57d8b376f536280a7343a69b976e83d1ce6fb57bdb87c658b18b356d3
-	source_aarch64 = https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-aarch64-linux-c-api.tar.xz
-	sha256sums_aarch64 = d18377afebb814a356119bb1b4de6b9aac7fec3151bf3d7ba112532c58b1506c
+	source_x86_64 = https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-linux-c-api.tar.xz
+	sha256sums_x86_64 = a568e7d5e9beb8cd46960dd704409c7ca25d66933549601d3a4351daf4c64ede
+	source_aarch64 = https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-aarch64-linux-c-api.tar.xz
+	sha256sums_aarch64 = 5473bceff8baa3e8dea1ee9f2ff293caf46d0e6eaef2ded999bd3479d9c90bef
 
 pkgname = sculptforge

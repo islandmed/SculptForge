@@ -34,7 +34,7 @@ licenses require.
 | [plog](https://github.com/SergiusTheBest/plog) | commit 94899e0 | MIT License | Logging inside libdatachannel (switched off). |
 | [TweetNaCl](https://tweetnacl.cr.yp.to) | field and group arithmetic in src/core/Ed25519.cpp | Public domain | Checking the signature of a release's SHA256SUMS.txt for the updater (verify only). Needs no notice; credited with thanks. |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | 3.6.7 | Apache License 2.0 | DTLS for the WebRTC face feed and AES-GCM for its encrypted connection message. Fetched at build time, linked statically. |
-| [Wasmtime](https://github.com/bytecodealliance/wasmtime) | 51.0.0 | Apache License 2.0 with LLVM Exception | The sandbox that runs plugins (core/Plugin.h). Its C API release archive, fetched at build time (SHA-256 pinned), linked statically. Its Rust dependencies are under MIT, BSD, ISC, Zlib, Unicode and/or Apache-2.0 licenses; their notices are in CRATE_NOTICES.md (third_party/wasmtime/). |
+| [Wasmtime](https://github.com/bytecodealliance/wasmtime) | 51.0.1 | Apache License 2.0 with LLVM Exception | The sandbox that runs plugins (core/Plugin.h). Its C API release archive, fetched at build time (SHA-256 pinned), linked statically. Its Rust dependencies are under MIT, BSD, ISC, Zlib, Unicode and/or Apache-2.0 licenses; their notices are in CRATE_NOTICES.md (third_party/wasmtime/). |
 | [CPython](https://www.python.org) | 3.13.9 ([python-build-standalone](https://github.com/astral-sh/python-build-standalone) 20251014, SHA-256 pinned in tools/ci/python-runtime.sh) | Python Software Foundation License 2.0 (with the licences of the libraries it bundles, texts in "CPython's bundled libraries" below: OpenSSL (Apache-2.0), SQLite (public domain), Berkeley DB (Sleepycat), libffi, expat, mpdecimal, zlib, bzip2, xz, libedit, ncurses, libuuid) | Python scripting in the app (Preferences > Scripts): the interpreter and its standard library, without its tests, Tk, IDLE and tools, shipped beside the app and loaded only when a script runs. Its licence text is python/lib/python3.13/LICENSE.txt (Windows: bin/python/LICENSE.txt) in the installed files. |
 | [pybind11](https://github.com/pybind/pybind11) | 3.0.4 | BSD 3-Clause License | The `sculptforge` Python module, in the app's Python host and the pipeline module. Fetched at build time (headers only). |
 
@@ -1994,7 +1994,7 @@ Bytecode Alliance's prebuilt C API, cmake/Wasmtime.cmake).
 
 Its static library also holds Rust crates and the C code of ring, zstd and Intel's ittnotify, under MIT, BSD, ISC, Zlib,
 Unicode and Apache-2.0 terms (one crate, option-ext, under MPL-2.0, unmodified). Their notices and licence texts are in
-CRATE_NOTICES.md (third_party/wasmtime/, installed beside this file): every crate Wasmtime's Cargo.lock at v51.0.0 reaches from
+CRATE_NOTICES.md (third_party/wasmtime/, installed beside this file): every crate Wasmtime's Cargo.lock at v51.0.1 reaches from
 the C API except tests, benchmarks, command-line tools and build helpers, made by tools/licenses/rust_notices.py.
 
 ```
