@@ -3144,6 +3144,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (pen) { // (the pen's own events, as pen_tap sends them)
                 if (!penIn_) penProximity(true);
                 penMove(to.x, to.y);
+                if (t < 0.15f) return false; // (hover a moment first: a press with no hover before it is no click on a row)
                 penTouch(true, false);
                 penPressure(0.3f);
                 return true;

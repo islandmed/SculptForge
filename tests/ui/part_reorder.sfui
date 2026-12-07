@@ -56,8 +56,6 @@ wait_real 0.6
 pen_slide "Parts/Body" 1.0 0 -86
 wait_real 0.6
 expect_value can_undo == 0
-pen_hover "Parts/Body"   # (hover first: a pen press with no hover before it is not a click on a row)
-wait_real 0.4
 pen_hold "Parts/Body" 0.8 0 -86
 wait_real 0.6
 expect_value can_undo == 1
