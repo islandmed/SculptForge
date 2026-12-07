@@ -562,7 +562,7 @@ void App::drawSupportPrefs() {
                      "Preferences > Support");
         drawMemberKeyField("prefs");
     }
-    if (kSiteMembershipShown && ImGui::Button(tr("Show the memberships"), ImVec2(-1, 0))) showSupportCard(SupportCardReason::Manual);
+    if (ImGui::Button(tr("Show the memberships"), ImVec2(-1, 0))) showSupportCard(SupportCardReason::Manual);
 }
 
 // "Paste your member key": the key from the welcome mail (core/MemberKey.h), checked here with no network. Enter or Use key.
@@ -763,7 +763,6 @@ void App::memberSignInFinished(bool member) {
 }
 
 void App::drawMemberCard() {
-    if (!kSiteMembershipShown) return;
     if (memberCard_ == MemberMoment::None && !memberVerifying_) return;
     const float s = uiScale_;
     const CanvasRect c = canvasRect();
@@ -872,7 +871,7 @@ void App::drawMemberCard() {
 // The appeal card: the app's own mark, one headline, one line, "Become a member" and "Not now". Bottom centre like the
 // small card; never modal, never takes focus.
 void App::drawAppealCard() {
-    if (!appealOpen_ || !kSiteMembershipShown) return;
+    if (!appealOpen_) return;
     const float s = uiScale_;
     const CanvasRect c = canvasRect();
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));

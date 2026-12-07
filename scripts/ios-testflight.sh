@@ -19,7 +19,8 @@
 #   DIST_CERT_PASSWORD          the .p12's password
 #   DIST_PROFILE_B64            the App Store provisioning profile for the bundle id (.mobileprovision), base64
 # None of them is ever printed: no `set -x`, every file is private (umask 077) in a temporary folder, the keychain is
-# temporary with a random password; all of it is removed on exit. Exit 3 when any is missing (the job is dormant until then).
+# temporary with a random password; all of it is removed on exit. The .p12 password is read from a file descriptor everywhere except
+# `security import -P` (which has no such option: it is in that one command's arguments, on an ephemeral runner only). Exit 3 when any is missing (the job is dormant until then).
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."

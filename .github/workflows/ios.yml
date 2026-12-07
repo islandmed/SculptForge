@@ -125,6 +125,8 @@ jobs:
           [ "$HAVE_KEY" = true ] || echo "The testflight environment does not hold all seven secrets yet: upload skipped" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.gate.outputs.ok == 'true'
+        with:
+          persist-credentials: false # (this job holds the signing secrets: no token left in .git/config)
       - name: Archive, sign and upload
         if: steps.gate.outputs.ok == 'true'
         env:
