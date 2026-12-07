@@ -8388,6 +8388,11 @@ constexpr Entry kJapanese[] = {
      "ゴールド"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "ページで最初にモデルを表示する見た目です。クライアントも切り替えられます。頂点ペイントはどの見た目でも表示されます。"},
+    // --- Surface distance (Move / Elastic Grab falloff along the surface) ---
+    {"Surface distance",
+     "表面距離"},
+    {"Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.",
+     "移動とエラスティックグラブは、空間ではなく、つかんだ点から表面に沿って減衰を測ります。カーソルの下の唇は、ブラシの円の中にあるもう一方の唇を引きずらず、鼻の下の頬は動き、下の唇はそのままです。範囲は押した時点で決まるので、長くドラッグしてもつかんだ部分にとどまります。オフ(初期設定)では、減衰は空間で測ります。環境設定、プロジェクト、ブラシファイルとともに保存されます。"},
 };
 
 } // namespace

@@ -7524,6 +7524,11 @@ constexpr Entry kKorean[] = {
      "골드"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "페이지에서 모델을 처음 표시하는 방식입니다. 고객이 전환할 수 있습니다. 버텍스 페인트는 모든 스타일에서 표시됩니다."},
+    // --- Surface distance (Move / Elastic Grab falloff along the surface) ---
+    {"Surface distance",
+     "표면 거리"},
+    {"Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.",
+     "이동과 탄성 잡기는 공간을 가로지르지 않고, 잡은 지점에서 표면을 따라 감쇠를 측정합니다. 커서 아래의 입술은 브러시 원 안에 있는 다른 쪽 입술을 끌고 가지 않고, 코 아래의 뺨은 따라오지만 아래쪽 입술은 그대로 있습니다. 범위는 누르는 순간 정해지므로 길게 드래그해도 잡은 부분에 머뭅니다. 끄면(기본값) 감쇠를 공간에서 측정합니다. 환경설정, 프로젝트, 브러시 파일과 함께 저장됩니다."},
 };
 
 } // namespace

@@ -193,7 +193,9 @@ TEST(kelvinlet_grab_on_a_sphere_symmetry_mask_undo) {
     CHECK(maskedMove == 0.0f);
     CHECK(maxMove > 0.1f);
     // No hard falloff edge: the field fades to nothing before the cutoff.
-    CHECK(rimMove < 0.01f * maxMove);
+    // (3%: the pull ends at the brush circle, so the last third of its reach comes down a little faster than the old
+    // far tail did; on this coarse sphere an edge is a quarter of the radius)
+    CHECK(rimMove < 0.03f * maxMove);
     // Symmetry: compare each vertex of the +X half with its start-mirror.
     {
         Mesh ref = makeIcosphere(5, 1.0f);
@@ -495,11 +497,11 @@ TEST(kelvinlet_tightens_its_cutoff_over_the_vertex_budget) {
         KelvinletStep step;
         step.center = glm::vec3(0.0f, 0.0f, 1.0f);
         step.radius = 0.5f;
-        step.delta = glm::vec3(0.01f, 0.0f, 0.0f);
+        step.angle = 0.02f; // (a Twist: its far field reaches past the radius; a Grab ends at the brush circle)
         uint64_t last = 0;
         for (int i = 0; i < 3; ++i) { // (the first move measures the density, the next ones predict from it)
             const uint64_t before = d.sculptor.timings.vertices;
-            d.sculptor.kelvinletStep(d.mesh, d.bvh, BrushType::KelvinGrab, step, Symmetry{false, false, false});
+            d.sculptor.kelvinletStep(d.mesh, d.bvh, BrushType::KelvinTwist, step, Symmetry{false, false, false});
             last = d.sculptor.timings.vertices - before;
         }
         const bool over = d.sculptor.kelvinletOverBudget();
@@ -538,7 +540,7 @@ TEST(kelvinlet_deferred_far_field_matches_the_immediate_one) {
                 (pass == 0 ? immediateTouched : deferredTouched) += d.sculptor.timings.vertices - before;
                 if (type == BrushType::KelvinGrab) step.center += step.delta;
             }
-            CHECK(pass == 0 || d.sculptor.kelvinletFarPending());
+            CHECK(pass == 0 || type == BrushType::KelvinGrab || d.sculptor.kelvinletFarPending()); // (a Grab has no far field past the circle)
             d.sculptor.flushDetailClone(d.mesh, d.bvh, Symmetry{true, false, false}); // the stroke's end
             CHECK(!d.sculptor.kelvinletFarPending());
             d.undo.push(d.sculptor.endStroke());
@@ -566,7 +568,7 @@ TEST(kelvinlet_deferred_far_field_matches_the_immediate_one) {
         // (Part of it is the reference's own floor: it skips vertices that move under 0.5% of a step.) Smooth, and
         // under 2.5% of the radius: about a pixel for a 50 px brush.
         CHECK(worst < 0.025f * 0.35f);
-        CHECK(deferredTouched < immediateTouched);
+        if (type == BrushType::KelvinTwist) CHECK(deferredTouched < immediateTouched);
     }
 }
 

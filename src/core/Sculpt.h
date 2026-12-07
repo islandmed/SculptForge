@@ -104,6 +104,10 @@ struct DabParams {
     // on screen, so the brush reaches through the model along the view as a cylinder.
     bool connectedOnly = false;
     bool viewFalloff = false;
+    // Surface distance (Move and Elastic Grab): the falloff is measured along the surface from the point grabbed, not
+    // through space, so a lip under the click does not carry the other lip that lies inside the radius (a member's ask;
+    // Contact facing leaves shallow folds such as the lips alone, by its design).
+    bool surfaceDistance = false;
     // Visible surface only: a vertex moves only if nothing in the model lies between it and the viewer along the view (a ray
     // from the vertex towards the camera, keepVisibleSurface), so a stroke across an eye or the mouth does not reach the
     // hidden surface inside the opening. Front faces only cannot: the inside of an eye socket faces the viewer too.
@@ -194,6 +198,13 @@ struct ConnectedScratch {
 // stroke's own cut) still floods from the wall it is on.
 void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
                    std::vector<float>* surface = nullptr, const glm::vec3* facingHint = nullptr);
+// Surface distance: keeps the vertices of `verts` whose distance from `seed` along the surface (edge paths between vertices
+// of `verts`, Dijkstra, the start the vertex nearest `seed`) is within `limit`, and returns each one's `dist` (in the kept
+// order: the larger of the path length over kSurfaceEdgeBias, which an edge-only path overshoots by at most that on an even
+// mesh, and the straight distance). A sphere of radius `limit` holds every such path.
+constexpr float kSurfaceEdgeBias = 1.155f;
+void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
+                       std::vector<float>& dist);
 // Contact facing, right after keepConnected over `all` (its list before the call): stamps the vertices of `all` the
 // flood didn't reach that lie on a piece closed within `all` (none of its vertices has an edge leaving it: an eyeball
 // modelled on its own, inside the flood's sphere) with the returned value, which differs from `reached` (the flood's
@@ -655,6 +666,9 @@ private:
     // Connected only: the vertex each mirror's grab first took hold of (the piece is the one it is joined to, however the pull then moves the point)
     std::vector<uint32_t> kelvinSeed_;
     uint64_t kelvinSeedStroke_ = ~uint64_t(0);
+    // Surface distance: per mirror, each vertex the grab reaches along the surface -> the share of the field it keeps (taken at the press)
+    std::vector<std::unordered_map<uint32_t, float>> kelvinGate_;
+    uint64_t kelvinGateStroke_ = ~uint64_t(0);
     size_t kelvinCopy_ = 0; // (the mirror copy kelvinletSingle is on)
     size_t kelvinLastVerts_ = 0;     // the last move's region: its vertex count and reach (the next one's prediction)
     float kelvinLastCut_ = 0.0f;
@@ -827,6 +841,7 @@ private:
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
     std::vector<float> grabInfluence_;
     std::vector<uint8_t> grabFirst_;
+    std::vector<float> grabSurface_; // beginGrab, Surface distance: each region vertex's distance along the surface from the grab point
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;

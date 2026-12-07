@@ -663,6 +663,7 @@ void App::storeProjectSettings() {
     brush.set("front_faces_only", frontFacesOnly_);
     brush.set("connected_only", uiPrefs_.connectedOnly);
     brush.set("view_falloff", uiPrefs_.viewFalloff);
+    brush.set("surface_distance", uiPrefs_.surfaceDistance);
     brush.set("contact_facing", uiPrefs_.contactFacing);
     brush.set("visible_surface_only", uiPrefs_.visibleOnly);
     brush.set("facing_angle", double(uiPrefs_.facingAngle));
@@ -870,6 +871,7 @@ void App::applyProjectSettings() {
         readBool(b, "front_faces_only", frontFacesOnly_);
         readBool(b, "connected_only", uiPrefs_.connectedOnly);
         readBool(b, "view_falloff", uiPrefs_.viewFalloff);
+        readBool(b, "surface_distance", uiPrefs_.surfaceDistance);
         readBool(b, "contact_facing", uiPrefs_.contactFacing);
         readBool(b, "visible_surface_only", uiPrefs_.visibleOnly);
         readFloat(b, "facing_angle", uiPrefs_.facingAngle);

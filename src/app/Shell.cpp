@@ -543,6 +543,11 @@ void App::registerShellActions() {
          "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
          "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "
          "radii behind the surface under the cursor. Turn on Connected only too to keep it to one piece.");
+    flag("draw.surface_distance", "Surface distance", nullptr, "Brush", "", &uiPrefs_.surfaceDistance,
+         "Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip "
+         "under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose "
+         "follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took "
+         "hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.");
     flag("draw.visible_surface", "Visible surface only", nullptr, "Brush", "", &uiPrefs_.visibleOnly,
          "A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth "
          "behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside "

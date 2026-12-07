@@ -96,6 +96,7 @@ bool App::kelvinNextStep(KelvinletStep& step) {
     step.axis = -partCamera().forward();
     step.frontFacesOnly = frontFacesOnly_;
     step.connectedOnly = uiPrefs_.connectedOnly;
+    step.surfaceDistance = uiPrefs_.surfaceDistance;
     const float share = doc_.sculptor.kelvinletOverBudget() ? 0.5f : 1.0f;
     if (strokeBrush_ == BrushType::KelvinGrab) {
         glm::vec3 delta = kelvinTarget_ - grabLast_;
@@ -164,6 +165,7 @@ void App::kelvinAdvance() {
     step.axis = -partCamera().forward();
     step.frontFacesOnly = frontFacesOnly_;
     step.connectedOnly = uiPrefs_.connectedOnly;
+    step.surfaceDistance = uiPrefs_.surfaceDistance;
     static const bool log = std::getenv("SF_KELVIN_LOG") != nullptr;
     const SculptTimings before = doc_.sculptor.timings;
     // Over budget last time (the vertices a move touched): smaller pieces per frame.

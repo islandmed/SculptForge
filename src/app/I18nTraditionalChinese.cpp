@@ -7168,6 +7168,11 @@ constexpr Entry kTraditionalChinese[] = {
      "黃金"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "頁面首次顯示模型的方式；您的客戶可以切換。頂點繪製在每種外觀下都會顯示。"},
+    // --- Surface distance (Move / Elastic Grab falloff along the surface) ---
+    {"Surface distance",
+     "沿表面距離"},
+    {"Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.",
+     "移動與彈性抓取沿表面從抓取點開始測量衰減,而不是穿過空間:游標下的嘴唇不會帶動落在筆刷圓圈內的另一片嘴唇,鼻子下方的臉頰會跟隨移動,而下方的嘴唇保持不動。影響範圍在按下時就已確定,所以長距離拖曳也只作用於抓取的那一塊區域。關閉(預設):在空間中測量衰減。隨偏好設定、專案與筆刷檔案一起儲存。"},
 };
 
 } // namespace

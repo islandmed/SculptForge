@@ -442,6 +442,10 @@ void App::drawPalette_Brush() {
         ui::Checkbox("Visible surface only##draw.visible_surface", &uiPrefs_.visibleOnly);
         ui::HelpAction(*this, "draw.visible_surface");
     }
+    if (newerMenuRows() || uiPrefs_.surfaceDistance) { // (a row after 0.15.7: Classic keeps its old rows unless asked)
+        ui::Checkbox("Surface distance##draw.surface_distance", &uiPrefs_.surfaceDistance);
+        ui::HelpAction(*this, "draw.surface_distance");
+    }
     if (facingRow && uiPrefs_.contactFacing) ui::SliderInside("##facing_angle", &uiPrefs_.facingAngle, 30.0f, 180.0f, "Facing angle %.0f");
     if (!activeRecipe() && brushAccumulates(brush_)) { // (the brushes that pile up under overlap: not the grabs, Smooth, Layer...)
         ui::Checkbox("Accumulate##draw.accumulate", &accumulate_);

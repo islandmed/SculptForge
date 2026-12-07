@@ -8629,6 +8629,11 @@ constexpr Entry kFrench[] = {
      "Or"},
     {"How the page shows the model at first; your client can switch. Vertex paint shows in every look.",
      "Comment la page affiche le modèle au départ ; votre client peut en changer. La peinture de sommets est visible dans chaque rendu."},
+    // --- Surface distance (Move / Elastic Grab falloff along the surface) ---
+    {"Surface distance",
+     "Distance sur la surface"},
+    {"Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.",
+     "Déplacer et Saisie élastique mesurent la décroissance le long de la surface depuis le point saisi, et non à travers l'espace : une lèvre sous le curseur n'entraîne pas l'autre lèvre qui se trouve dans le cercle du pinceau, et la joue sous le nez suit pendant que la lèvre du dessous reste en place. La portée est fixée à l'appui, donc un long glissement reste sur la zone saisie. Désactivé (par défaut) : la décroissance est mesurée dans l'espace. Enregistré avec les préférences, le projet et les fichiers de pinceau."},
 };
 
 } // namespace
