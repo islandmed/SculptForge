@@ -15,10 +15,22 @@ highlight: Symmetry follows a posed character
 highlight: Gizmo arrows outside the rings, as an option
 highlight: Loaded alpha images stay in the picker
 highlight: Timelapse frames the whole model
+highlight: Symmetry follows a posed character (requested by a member)
 title: Symmetry follows a posed character
 line: On a posed rigged Part, a mirrored stroke lands where the other side is in the bind pose: raise one arm, sculpt the other, and the strokes mirror onto the raised arm.
 action: guide:parts.md#pose-with-a-skeleton
 ```
+
+- **Arrows outside** (Gizmo panel, in All mode): puts the move arrows' heads outside the rings, at the end of each
+  axis. Off by default. *Requested by a member*
+- **Symmetry follows the bind pose**: on a posed rigged Part, a mirrored stroke lands where the other side is in the
+  bind pose, not across the world plane. Raise one arm, sculpt the other and the strokes mirror onto the raised arm. A
+  **Symmetry follows bind pose** checkbox sits under **Pose joints** (on by default; off gives the old world-plane
+  mirror). Requested by Hameron. *Requested by a member*
+- **SpaceMouse**: when a 3Dconnexion driver keeps the cap's input to itself, Preferences now says so plainly, with the
+  one thing to do.
+- **A rigged Part keeps its skeleton through Subdivide and the subdivision levels**: Subdivide, Add Level, Lower Level
+  and Higher Level carry the skin weights to the new points, so you can pose at any level.
 
 ## Version 0.16.0
 
