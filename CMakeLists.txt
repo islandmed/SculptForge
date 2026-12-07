@@ -2463,6 +2463,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(android_trays_portrait_1200 hidpi/android_trays_portrait --size 1200x1920)
     sculptforge_ui_test(android_trays_portrait_1600 hidpi/android_trays_portrait --size 1600x2560)
     sculptforge_ui_test(user_guide_1080 user_guide --size 1920x1080)
+    sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
+    sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)
     # The mode matrix probes every registry action (tests/ui/mode_matrix.sfui): 3-10 min on a loaded CI runner in one
     # process, the longest test of every app T0, so it runs as four shards side by side (SF_MODE_MATRIX_SHARD), first.
     foreach(k RANGE 3)
