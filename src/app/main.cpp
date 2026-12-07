@@ -117,6 +117,7 @@ void usage() {
         "  --portable-selftest [V]  Say where this copy keeps its data (portable: a portable.txt or data/ folder beside\n"
         "                           the program), save V there if given, print what is saved, exit\n"
         "  --hid-probe [vid:pid]    macOS: 10 s of raw SpaceMouse input reports (shared, read only) beside what SDL sees; paste the text\n"
+        "                           (vid:pid, hex like 256f:c635, limits it to one SpaceMouse; none = every one found)\n"
         "  --version                Print the version (a developer's build adds \"dev <commit>\"), exit\n"
         "  --acp-selftest           Windows: check the process code page is UTF-8 (0 = it is), exit\n"
         "  --python-selftest        Start the Python scripting runtime, run a few lines, exit (0 = it works)\n"

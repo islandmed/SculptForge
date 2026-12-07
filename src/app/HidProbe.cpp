@@ -119,6 +119,7 @@ int runHidProbe(const char* match) {
     IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
     r.managerOpen = int(IOHIDManagerOpen(mgr, kIOHIDOptionsTypeNone)); // shared, never kIOHIDOptionsTypeSeizeDevice
 
+    std::vector<IOHIDDeviceRef> opened; // (retained by the manager until it is released below)
     CFSetRef set = IOHIDManagerCopyDevices(mgr);
     if (set) {
         const CFIndex n = CFSetGetCount(set);
@@ -137,6 +138,7 @@ int runHidProbe(const char* match) {
             IOHIDDeviceRegisterInputReportCallback(dev, probe.buffers[slot], CFIndex(kReportBuffer), onReport, &probe);
             IOHIDDeviceScheduleWithRunLoop(dev, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
             r.devices.push_back(d);
+            opened.push_back(dev);
         }
         CFRelease(set);
     }
@@ -193,6 +195,11 @@ int runHidProbe(const char* match) {
     }
     for (SDL_Joystick* j : sticks)
         if (j) SDL_CloseJoystick(j);
+    for (IOHIDDeviceRef dev : opened) { // let go in the order we took them
+        IOHIDDeviceRegisterInputReportCallback(dev, probe.buffers[0], CFIndex(kReportBuffer), nullptr, nullptr); // (no callback: unregistered)
+        IOHIDDeviceUnscheduleFromRunLoop(dev, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+        IOHIDDeviceClose(dev, kIOHIDOptionsTypeNone);
+    }
     IOHIDManagerUnscheduleFromRunLoop(mgr, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
     IOHIDManagerClose(mgr, kIOHIDOptionsTypeNone);
     CFRelease(mgr);

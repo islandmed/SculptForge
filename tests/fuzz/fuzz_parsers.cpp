@@ -18,6 +18,7 @@
 #include "app/Benches.h"
 #include "core/BakeImage.h"
 #include "core/Document.h"
+#include "core/HidProbe.h"
 #include "core/Image.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
@@ -484,6 +485,50 @@ def SkelRoot "Arm"
                      mt::restore(stored, keys, install);
                      if (!stored.token.empty() && stored.token != member_token_fixtures::kGrant) std::abort();
                      (void)mt::status(stored, 1800000000);
+                 }});
+    // `sculptforge --hid-probe` (core/HidProbe.h): raw SpaceMouse input reports as a device hands them. The file is a run of
+    // [id][length][length bytes] records (a length past the end of the file is cut to it); every record reaches
+    // HidProbeLog::add in a buffer of exactly its length (a heap block, so a read past the end is the sanitizer's), and the
+    // report reader also gets every id and every prefix of the whole file. The text built from the log stays inside its cap.
+    r.push_back({"hid_probe", "bin", false,
+                 [](const std::string& p, Bytes& s) {
+                     s.clear();
+                     for (int id : {1, 2, 3, 4, 26}) {
+                         const std::vector<uint8_t> body = id <= 2 ? std::vector<uint8_t>{0x10, 0, 0xf0, 0xff, 0x7f, 0x80}
+                                                                   : std::vector<uint8_t>{0x05, 0, 0};
+                         s += char(id);
+                         s += char(body.size());
+                         s.append(reinterpret_cast<const char*>(body.data()), body.size());
+                     }
+                     writeAll(p, s);
+                     return true;
+                 },
+                 [](const std::string& p) {
+                     const Bytes b = readAll(p);
+                     HidProbeResult res;
+                     res.version = b.substr(0, 40);
+                     res.os = b.substr(0, 8);
+                     HidProbeDevice d;
+                     d.name = b.substr(0, 300);
+                     res.devices.push_back(d);
+                     HidProbeSdl sd;
+                     sd.name = b.substr(0, 300);
+                     sd.error = b;
+                     res.sdl.push_back(sd);
+                     size_t i = 0;
+                     while (i + 2 <= b.size()) {
+                         const uint8_t id = uint8_t(b[i]);
+                         const size_t len = std::min<size_t>(uint8_t(b[i + 1]), b.size() - i - 2);
+                         const std::vector<uint8_t> report(b.begin() + long(i + 2), b.begin() + long(i + 2 + len));
+                         res.log.add(id, report.data(), report.size());
+                         i += 2 + len;
+                     }
+                     for (size_t n = 0; n <= std::min<size_t>(b.size(), 16); ++n) {
+                         const std::vector<uint8_t> prefix(b.begin(), b.begin() + long(n));
+                         for (uint8_t id = 0; id < 5; ++id) (void)parseSpaceMouseReport(id, prefix.data(), prefix.size());
+                     }
+                     (void)parseSpaceMouseReport(1, nullptr, 0);
+                     if (formatHidProbe(res).size() > kHidProbeMaxChars) std::abort();
                  }});
     return r;
 }
