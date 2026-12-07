@@ -1978,7 +1978,9 @@ float App::drawBenchChip(float x, float y, float h) {
         for (const Bench& b : benches_.benches) {
             const BenchDef* d = findBuiltinBench(b.id);
             const std::string label = std::string(d ? d->icon : ICON_LC_STAR) + "  " + benchShownName(b) + "##benchrow." + b.id;
-            if (ImGui::Selectable(label.c_str(), b.id == benches_.active, 0, ImVec2(220.0f * s, rowH - ImGui::GetStyle().ItemSpacing.y))) pick = b.id;
+            if (ImGui::Selectable(label.c_str(), b.id == benches_.active, ImGuiSelectableFlags_NoPadWithHalfSpacing,
+                                  ImVec2(220.0f * s, rowH - ImGui::GetStyle().ItemSpacing.y)))
+                pick = b.id; // (no half-spacing pad: the active row's fill is the row, artist-qa 12-06)
         }
         ImGui::Separator();
         if (ImGui::Selectable(tr(ICON_LC_SETTINGS "  This Bench..."), false, 0, ImVec2(0, rowH * 0.8f))) menu = benches_.active;

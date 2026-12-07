@@ -7,6 +7,7 @@ run bench tabs=true touch=true beginner=true
 remember clipped_labels clip0
 expect "Sculpt##bench.chip"
 expect_not "Paint##bench.paint"            # (no strip on a phone)
+expect "Don't show again##hint.benches"   # (the first-use hint wraps to an upright phone, its button under it: artist-qa 12-06)
 shot phone_sculpt
 touch_tap "Sculpt##bench.chip"
 touch_tap "Paint##benchrow.paint"

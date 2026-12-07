@@ -1927,13 +1927,19 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     const std::string window = std::string("##hint.") + id;
+    // A narrow view (a phone held upright): the text wraps to the view and the button goes under it, never off the edge.
+    const std::string button = std::string(tr("Don't show again")) + "##hint." + id;
+    const float room = std::max(c.w - 32.0f * s, 120.0f * s) - 16.0f * s; // (the window's padding)
+    const float buttonW = ImGui::CalcTextSize(button.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    const bool oneLine = ImGui::CalcTextSize(text).x + 12.0f * s + buttonW <= room;
     if (ImGui::Begin(window.c_str(), nullptr, flags)) {
         ImGui::AlignTextToFramePadding();
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(colour));
+        if (!oneLine) ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
         ImGui::TextUnformatted(text);
+        if (!oneLine) ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
-        ImGui::SameLine(0.0f, 12.0f * s);
-        const std::string button = std::string(tr("Don't show again")) + "##hint." + id;
+        if (oneLine) ImGui::SameLine(0.0f, 12.0f * s);
         if (ImGui::SmallButton(button.c_str())) {
             uiPrefs_.hiddenHints.insert(id);
             status_ = "Hint hidden (Preferences > Hints shows it again)";
