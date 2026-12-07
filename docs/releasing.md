@@ -309,7 +309,11 @@ Steps for a beta: `bump check ci tag release status`.
   APK's hash matches with none unlisted and none missing; otherwise `REFUSED`, nothing uploaded. A tag built before the
   manifest (v0.14.7, v0.14.8, v0.15.0): `gh workflow run android.yml --ref main -f verify_tag=vX.Y.Z` (release_apk starts it
   when none exists) re-runs `android-verify.sh` on that tag's signed artifact and uploads the manifest as
-  `sculptforge-android-verified-<tag>`, accepted from a successful run on main under the same checks. Never the public release; no run, a red run, a run still waiting for the
+  `sculptforge-android-verified-<tag>`, accepted from a successful run on main under the same checks. **Off by default:**
+  Android ships through Google Play only (owner 12-05 22:50; the public `.apk` files were deleted from the releases), so
+  `release_apk` prints one line and uploads nothing unless `SF_APK_PUBLISH=1`, the one switch to turn back on when the
+  `.apk` carries the membership gate. On, a stable release gets the APKs on its own release in the same private repository
+  (made when missing), never the public release, and #members gets the link. No run, a red run, a run still waiting for the
   approval, expired artifacts (14 days) or a failed upload is a warning and the release ships without them (approve the
   deployment, then `--only release` adds them; never `--from release` on an older tag: it re-runs the site and feed steps).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).

@@ -297,6 +297,11 @@ std::vector<int> App::gizmoTargets() const {
 }
 
 void App::updateGizmoPivot() {
+    if (glm::vec3 c; !gizmo_.all && !gizmo_.folder && skeletonGizmoPivot(c)) { // Pose joints: the selected joint (PanelSkeleton.cpp)
+        gizmo_.pivot = c;
+        gizmo_.pivotPlaced = false;
+        return;
+    }
     // Recomputed only when the scene changes: a new undo step, another Part, the options.
     uint64_t key = uint64_t(doc_.activePartInfo().id) * 1000003u ^ doc_.undo.revision() * 7919u ^
                    doc_.mesh.vertexCount() * 31u ^ (gizmo_.all ? 2u : 0u) ^ (gizmo_.useMask ? 4u : 0u) ^
@@ -613,6 +618,17 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     updateGizmoPivot();
     const bool alt = (mod & SDL_KMOD_ALT) != 0;
     const GizmoHandle h = gizmoHandleAt(x, y);
+    // Pose joints: a click on another joint's dot picks it, even where a ring crosses it (PanelSkeleton.cpp).
+    if (!alt && skeletonPosing()) {
+        if (const int j = skeletonJointAt(x, y); j >= 0 && (h == H::None || j != skel_.joint)) {
+            skel_.joint = j;
+            skel_.part = doc_.activePartInfo().id;
+            gizmo_.pivotPlaced = false;
+            updateGizmoPivot();
+            status_ = "Joint " + doc_.mesh.skin->skeleton->joints[size_t(j)].name + ": turn it with the rings";
+            return true;
+        }
+    }
     if (h == H::None) {
         RayHit hit;
         const int st = alt ? pickPartNear(x, y, &hit) : pickPart(x, y, &hit); // (Alt+click picks as the Part click does)
@@ -726,6 +742,10 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     gizmo_.sessions.clear();
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
+    if (!gizmo_.pivotOnly && !gizmo_.all && !gizmo_.folder && skeletonGizmoBegin(isRotate(h))) { // Pose joints: the joint turns
+        if (drag_ != Drag::Gizmo) gizmo_.handle = H::None;
+        return true;
+    }
     if (!gizmo_.pivotOnly && !gizmo_.all && !gizmo_.folder && tubeGizmoBegin()) { // a Tube Part: its points move, not its mesh
         gizmo_.gpu.clear();
         gizmo_.gpuModel = glm::mat4(1.0f);
@@ -896,6 +916,10 @@ void App::gizmoDragTo(float x, float y) {
         return;
     }
     gizmo_.current = t;
+    if (skel_.dragging) { // a joint (PanelSkeleton.cpp)
+        skeletonGizmoApply(t);
+        return;
+    }
     gizmo_.gpuModel = t.matrix();
     if (tubeGizmo_.on) { // a Tube Part's points (PanelTube.cpp)
         tubeGizmoApply(t);
@@ -939,6 +963,10 @@ void App::gizmoRelease() {
     const std::string readout = std::move(gizmo_.readout);
     gizmo_.handle = H::None;
     gizmo_.readout.clear();
+    if (skel_.dragging) { // a joint: one undo step for every Part of the figure (PanelSkeleton.cpp)
+        skeletonGizmoEnd(readout);
+        return;
+    }
     if (tubeGizmo_.on) { // a Tube Part's points: one undo step, the gizmo follows them
         const MeshTransform t = gizmo_.current;
         const glm::mat3 frameBefore = gizmo_.frame;

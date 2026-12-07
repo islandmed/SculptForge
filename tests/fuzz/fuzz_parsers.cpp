@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_fuzz_parsers: a time-boxed mutation fuzz of every file reader a user can hand a file from elsewhere (project, PNG,
-// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP, the store build's billing snapshot, Forge Notes forge-notes.json). Each reader gets a good file written by our own writer as the
+// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz; UsdSkel rigs), stored ZIP, the store build's billing snapshot, Forge Notes forge-notes.json). Each reader gets a good file written by our own writer as the
 // seed, then thousands of damaged copies (bit flips, hostile integers, cut and spliced bytes, absurd numbers in text):
 // every one must be read or refused, never crash, hang or allocate wildly. Built with the tests; the
 // nightly Sanitizers job (.github/workflows/nightly.yml) builds it with ASan + UBSan + _GLIBCXX_ASSERTIONS, where a
@@ -29,6 +29,8 @@
 #include "io/PlyIO.h"
 #include "io/StlIO.h"
 #include "io/UsdIO.h"
+#include "core/Skeleton.h"
+#include "core/Undo.h"
 #include "io/Zip.h"
 
 #include <atomic>
@@ -277,6 +279,114 @@ std::vector<Reader> readers() {
                          std::string e, warnings;
                          loadUsd(p, objects, splats, e, &warnings);
                      }});
+    // UsdSkel (core/Skeleton.h, io/UsdIO.cpp): a small rig (tests/data/usdskel_minimal.usda) and variants with no joints,
+    // a parent after its child, a joint index out of range and NaN weights. Whatever skin comes through stays in bounds
+    // and poses without a non-finite point.
+    static const char* kSkel = R"(#usda 1.0
+def SkelRoot "Arm"
+{
+    def Skeleton "Skeleton"
+    {
+        uniform token[] joints = ["Root", "Root/Elbow", "Root/Elbow/Hand"]
+        uniform matrix4d[] bindTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (2, 0, 0, 1))]
+        uniform matrix4d[] restTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1)), ((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1))]
+    }
+    def Mesh "Ribbon" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6]
+        point3f[] points = [(0, -0.1, 0), (1, -0.1, 0), (2, -0.1, 0), (3, -0.1, 0), (0, 0.1, 0), (1, 0.1, 0), (2, 0.1, 0), (3, 0.1, 0)]
+        int[] primvars:skel:jointIndices = [0, 1, 0, 1, 1, 2, 2, 0, 0, 1, 0, 1, 1, 2, 2, 0] (
+            elementSize = 2
+            interpolation = "vertex"
+        )
+        float[] primvars:skel:jointWeights = [1, 0, 0.5, 0.5, 0.25, 0.75, 1, 0, 1, 0, 0.5, 0.5, 0.25, 0.75, 1, 0] (
+            elementSize = 2
+            interpolation = "vertex"
+        )
+        matrix4d primvars:skel:geomBindTransform = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))
+        rel skel:skeleton = </Arm/Skeleton>
+    }
+}
+)";
+    auto variant = [](const std::string& from, const std::string& to) {
+        std::string t = kSkel;
+        if (const size_t at = t.find(from); at != std::string::npos) t.replace(at, from.size(), to);
+        return t;
+    };
+    static const std::vector<std::pair<const char*, std::string>> skelSeeds = {
+        {"usdskel", kSkel},
+        {"usdskel_nojoints", variant("[\"Root\", \"Root/Elbow\", \"Root/Elbow/Hand\"]", "[]")},
+        {"usdskel_cycle", variant("[\"Root\", \"Root/Elbow\", \"Root/Elbow/Hand\"]", "[\"Root/Elbow/Hand\", \"Root/Elbow\", \"Root\"]")},
+        {"usdskel_range", variant("[0, 1, 0, 1, 1, 2,", "[0, 1, 0, 1, 1, 9,")},
+        {"usdskel_nan", variant("[1, 0, 0.5, 0.5,", "[nan, inf, -1, 0.5,")},
+    };
+    for (const auto& [name, text] : skelSeeds)
+        r.push_back({name, "usda", true,
+                     [text = text](const std::string& p, Bytes& s) {
+                         s = text;
+                         writeAll(p, s);
+                         return true;
+                     },
+                     [](const std::string& p) {
+                         std::vector<MeshObject> objects;
+                         SplatCloud splats;
+                         std::string e, warnings;
+                         if (!loadUsd(p, objects, splats, e, &warnings)) return;
+                         for (MeshObject& o : objects) {
+                             const Mesh& m = o.mesh;
+                             if (!m.skin) continue;
+                             if (!skinFits(m)) std::abort(); // (a skin that doesn't fit its mesh: the sanitizer job keeps it)
+                             const size_t joints = m.skin->skeleton->joints.size();
+                             for (size_t v = 0; v < m.vertexCount(); ++v)
+                                 for (int k = 0; k < 4; ++k)
+                                     if (m.skin->weights->joints[v][k] >= joints || !std::isfinite(m.skin->weights->weights[v][k]))
+                                         std::abort();
+                             Document d;
+                             d.setMesh(std::move(o.mesh));
+                             PoseSession session;
+                             if (!session.begin(d.mesh)) std::abort();
+                             std::vector<glm::quat> pose(joints, glm::angleAxis(0.7f, glm::vec3(0.36f, 0.48f, 0.8f)));
+                             session.apply(d.mesh, pose);
+                             UndoRecord rec = session.finish(d.mesh, d.bvh, "Pose");
+                             (void)rec;
+                         }
+                     }});
+    // A posed rig in a project: the skeleton, weights and rest shape read back in bounds or are left out.
+    r.push_back({"project_skeleton", "sfproj", false,
+                 [](const std::string& p, Bytes& s) {
+                     const std::string usda = p + ".seed.usda";
+                     writeAll(usda, kSkel);
+                     std::vector<MeshObject> objects;
+                     SplatCloud splats;
+                     std::string e;
+                     const bool ok = loadUsd(usda, objects, splats, e) && !objects.empty();
+                     fs::remove(usda);
+                     if (!ok) return false;
+                     Document d;
+                     d.setMesh(std::move(objects[0].mesh));
+                     std::vector<glm::quat> pose(d.mesh.skin->pose.size(), glm::angleAxis(0.5f, glm::vec3(0, 0, 1)));
+                     std::string msg;
+                     setSkeletonPose(d, pose, "Pose", msg);
+                     return seedFrom(p, s, [&](std::string& err) { return saveProject(p, d, err); });
+                 },
+                 [](const std::string& p) {
+                     Document d;
+                     std::string e;
+                     if (!loadProject(p, d, e)) return;
+                     for (int i = 0; i < d.partCount(); ++i) {
+                         const Mesh& m = d.partMesh(i);
+                         if (!m.skin) continue;
+                         if (m.skin->weights && m.skin->weights->joints.size() == m.vertexCount() && !skinFits(m)) std::abort();
+                     }
+                     if (skinFits(d.mesh)) {
+                         std::vector<glm::quat> pose(d.mesh.skin->pose.size(), glm::quat(1, 0, 0, 0));
+                         std::string msg;
+                         setSkeletonPose(d, pose, "Reset", msg);
+                     }
+                 }});
     // The store build's billing snapshot (core/StoreMembership.h): text the Play glue hands the app; read, refused or
     // partly skipped, and whatever comes through stays inside its bounds.
     r.push_back({"store_snapshot", "txt", true,

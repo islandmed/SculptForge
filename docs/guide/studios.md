@@ -161,7 +161,7 @@ SculptForge is free software under the GNU General Public License, version 3 or 
 
 ## Studio membership
 
-SculptForge is free for any number of artists, and nothing in the app is ever paywalled. Studio: personalized quote.
+The desktop app is free for any number of artists, and nothing in it is ever paywalled. Studio: personalized quote.
 Use **Get a quote** on the [Studios page](https://sculptforge.app/studios.html) with your team size, platforms and pipeline needs.
 
 Each artist gets everything in Member, and the studio gets:
@@ -175,7 +175,7 @@ Each artist gets everything in Member, and the studio gets:
 - **Support:** a first response within 12 hours (a response, not a fix), up to 3 custom items a month
   (bigger features are quoted separately), your requests first on the roadmap, and a private Discord channel.
 
-Every release stays free for everyone; bug-fix and security releases go out to everyone the same day. Join at
+Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day. Join at
 [sculptforge.app/studios.html](https://sculptforge.app/studios.html#membership) or ask on the
 [SculptForge Discord](https://discord.gg/gWrYkEmQhH).
 

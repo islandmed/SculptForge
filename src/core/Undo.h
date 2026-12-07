@@ -125,6 +125,11 @@ struct SelectionSetsUndo {
     size_t bytes() const; // what only this step keeps alive
 };
 
+// The skeleton before a pose (core/Skeleton.h): applying swaps it with the mesh's (shared, immutable).
+struct SkinUndo {
+    std::shared_ptr<const SkinRig> rig;
+};
+
 // Adding or removing a whole Part (Extract's Accept; core/Document.h). Applied by the undo / redo commands,
 // which see the whole scene: the record itself leaves the mesh alone.
 struct PartStep;
@@ -186,6 +191,7 @@ struct UndoRecord {
     std::shared_ptr<MicroInkStep> ink;    // an edit or removal of a kept stroke (core/MicroHistory.h)
     UndoChannel<glm::vec2> uvs;           // per corner (index = triangle * 3 + corner)
     std::unique_ptr<SelectionSetsUndo> sets;
+    std::unique_ptr<SkinUndo> skin;       // the skeleton and pose before a pose step (core/Skeleton.h)
     std::unique_ptr<PartFrame> frame;     // Mesh::frame before this step (undo and redo swap it with the mesh's)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
@@ -200,7 +206,7 @@ struct UndoRecord {
     bool empty() const {
         return positions.empty() && mask.empty() && colors.empty() && paintAlpha.empty() && hidden.empty() &&
                facegroups.empty() && !mesh && !paint && !textureTiles && !texture && !subdiv && !topology && !part && !micro && !ink &&
-               uvs.empty() && !sets && !uv && creases.empty() && !frame;
+               uvs.empty() && !sets && !skin && !uv && creases.empty() && !frame;
     }
     // Only a micro level's tiles or a kept stroke's edit: the base mesh (points, faces, mask...) is untouched.
     bool microOnly() const {
