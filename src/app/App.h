@@ -24,6 +24,7 @@
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
 #include "app/Thumbnails.h"
+#include "app/Benches.h"
 #include "app/UiLayout.h"
 #include "app/UserGuide.h"
 #include "ai/ComfyUI.h"
@@ -2794,6 +2795,45 @@ public:
 
 private:
     UiLayout layout_ = standardLayout();
+    // Benches (Benches.h, PanelBenches.cpp): the layout of each stage of a job; layout_ is the active Bench's, kept in
+    // benches_ when another one is picked and written to ui.json with it.
+    BenchState benches_ = defaultBenches();
+    bool benchBeginner_ = false;  // a new install: Sculpt starts with its short Tool list
+    bool benchTouch_ = false;     // the strip at finger size off a phone or tablet (bench touch=true, for tests)
+    std::string benchMenu_;       // the Bench whose tab's right-click menu is open
+    std::string benchRename_;     // the Bench being renamed in that menu
+public:
+    const std::string& activeBench() const { return benches_.active; }
+    void switchBench(std::string id);                       // keeps the active one's layout, then shows `id`'s
+    void resetBench(std::string id);                        // back to the built-in arrangement (a user Bench: to Sculpt's)
+    // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
+    std::string newBench(const std::string& copyOf = "", bool everyTool = false);
+    // Right-click a Tool section's header in a tray: leave it out of this Bench's trays (the menus and F3 keep it).
+    void hideBenchSection(const std::string& id);
+    void showAllBenchSections();
+    bool deleteBench(std::string id);                       // a user Bench only; the active one goes back to Sculpt
+    bool exportBench(const std::string& id, const std::string& path, std::string& err);
+    bool importBench(const std::string& path, std::string& err); // a new user Bench from a .sfbench file, made active
+    std::string benchShownName(const Bench& b) const;       // translated for a built-in
+    bool benchTabsShown() const { return uiPrefs_.benchTabs && !hideUi_; }
+    // The strip's height, logical px: 0 hidden; taller where fingers tap (Android and iPad: 48 dp targets).
+    float benchBarHeight() const;
+    // Phones and short windows (under 760 x 560 logical px, SculptForge layout): no strip; one "[icon] Sculpt v" chip in the
+    // menu bar opens the list (a phone held sideways kept a sliver of canvas under a strip, artist-qa 12-06).
+    bool benchChipMode() const;
+private:
+    Bench* findBench(const std::string& id);
+    Json benchesJsonNow() const;                            // benches_ with the active one's layout as it is now
+    void readBenches(const Json& j, bool own, bool hadLayout);
+    void registerBenchActions();
+    void drawBenchBar(const CanvasRect& r);
+    float drawBenchChip(float x, float y, float h);         // the chip in the menu bar; returns its right edge
+    void benchMenuPopup(const std::string& open);           // a Bench's menu (rename, duplicate, reset, share), in the current window
+    void drawBenchHint();                                   // one line under the tabs until the first switch (hint "benches")
+    bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays
+    bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
+    mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
+    mutable std::vector<std::string> toolSectionsSeen_;     // every Tool section a tray has drawn (or left out) this session
     friend bool drawShelfTile(App&, const Action&, ImVec2);
     friend const struct PaletteDef* palettes(int&);
     // Shell.cpp: title strip, palette bar, shelves, trays, dividers, drop-downs, customize drag and drop.
@@ -3344,6 +3384,9 @@ public:
     void restoreCustomUi();
     void saveUiDialog();
     void loadUiDialog();
+    void exportBenchDialog(const std::string& id); // Save Bench as file... (PanelBenches.cpp)
+    void importBenchDialog();
+    std::string benchExport_;                      // the Bench the save dialog is for
     void queueUiFile(int kind, std::string path); // file dialog callbacks (any thread)
 
 private:

@@ -110,7 +110,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         shift(g.notchBand);
         for (CanvasRect& h : g.shelfHandle)
             if (h.w > 0.0f) shift(h); // (on the canvas edge, which is inset by half the gap on each side)
-        for (CanvasRect* r : {&g.title, &g.paletteBar, &g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console,
+        for (CanvasRect* r : {&g.title, &g.paletteBar, &g.benchBar, &g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console,
                               &g.leftTray, &g.rightTray, &g.canvas})
             inset(*r);
         // The dividers: the gap beside each tray (between the tray and the shelves, or the window edge when closed).
@@ -142,7 +142,9 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     g.title = {0, inset, W, (m.titleH + m.grow) * s};
     const float barH = l.paletteBarVisible && m.paletteBarH > 0.0f ? (m.paletteBarH + m.grow) * s : 0.0f;
     g.paletteBar = {0, inset + g.title.h, W, barH};
-    const float top = inset + g.title.h + barH;
+    const float benchH = m.benchBarH > 0.0f ? (m.benchBarH + m.grow) * s : 0.0f;
+    g.benchBar = {0, inset + g.title.h + barH, W, benchH};
+    const float top = inset + g.title.h + barH + benchH;
 
     float left = 0.0f, right = W; // the span between the dividers
     if (g.shelves) {

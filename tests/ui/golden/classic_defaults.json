@@ -220,6 +220,7 @@
     "mayaZoomHorizontal": true,
     "wheelZoomToPointer": false,
     "orbitAtPointer": true,
+    "benchTabs": false,
     "mouseOrbitSpeed": 1,
     "invertZoom": false,
     "invertTwist": false,

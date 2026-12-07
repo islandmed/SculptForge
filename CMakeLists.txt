@@ -514,10 +514,11 @@ target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sc
 # App code the tests also run (layout, looks, translations, Library, brush previews, camera, clusters): one static
 # library both link, so an edit to one of these files compiles once, not once per program.
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
-  add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp
+  add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp src/app/Benches.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
     src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
+  target_include_directories(sculptforge_appshared PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lucide) # (Benches.cpp: the tabs' icons)
   if(ANDROID)
     target_link_libraries(sculptforge_appshared PUBLIC SDL3::SDL3) # (AndroidHttp.cpp: the activity's JNI)
   endif()
@@ -602,6 +603,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelWindows.cpp
     src/app/PanelMyPanel.cpp
     src/app/Palettes.cpp
+    src/app/PanelBenches.cpp
     src/app/Theme.cpp
     src/app/CommandPalette.cpp
     src/app/CommandBar.cpp
@@ -2276,6 +2278,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(android_ui_scale_shots_1440 android_ui_scale_shots --size 1440x900)
     sculptforge_ui_test(android_ui_scale_shots_2880 android_ui_scale_shots --size 2880x1800)
     set_tests_properties(ui_android_ui_scale_2560 ui_android_ui_scale_portrait_1600 ui_android_ui_scale_phone_1080 ui_android_ui_scale_shots_1440 ui_android_ui_scale_shots_2880 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
+    # Benches (tests/ui/benches.sfui): the tab strip, each Bench's trays and shelves, at the widths reviewers shoot.
+    sculptforge_ui_test(benches_1440 benches --size 1440x900)
+    sculptforge_ui_test(benches_2880 benches --size 2880x1800)
+    sculptforge_ui_test(benches_phone_1080 benches_phone --size 1080x2400)
     # The UI scale slider (70-300 %, Automatic tick) at 1440 and 2880 px (Automatic = 100 / 200 % there).
     sculptforge_ui_test(ui_scale_prefs_1440 ui_scale_prefs --size 1440x900)
     sculptforge_ui_test(ui_scale_prefs_2880 ui_scale_prefs --size 2880x1800)
