@@ -1,0 +1,63 @@
+# The Ctrl / Ctrl+Shift brush flyouts (Ctrl+click the Brush or Stroke tile): every tile is wholly inside the flyout's window,
+# whatever the list's length (held_items is the live list, so a 6th shape is counted too) and the UI scale, (0.16.0: the 5th mask
+# tile, Polyline Mask, was half out). held_flyout_narrow.sfui: the same in a window too narrow for one row.
+run new_sphere subdivisions=3
+ui_scale 100
+hold ctrl
+click "##tile.brush"
+wait 0.2
+expect "Polyline Mask##held.mask.polyline"
+expect_value held_items >= 5
+remember held_items n
+expect_value held_tiles == $n
+expect_value held_tiles_outside == 0
+hover_window 0.5 0.8
+shot flyout-mask-100
+hold none
+key escape
+
+ui_scale 125
+hold ctrl
+click "##tile.brush"
+wait 0.2
+remember held_items n
+expect_value held_tiles == $n
+expect_value held_tiles_outside == 0
+hover_window 0.5 0.8
+shot flyout-mask-125
+hold none
+key escape
+
+ui_scale 150
+hold ctrl
+click "##tile.brush"
+wait 0.2
+remember held_items n
+expect_value held_tiles == $n
+expect_value held_tiles_outside == 0
+hover_window 0.5 0.8
+shot flyout-mask-150
+hold none
+key escape
+
+# The stroke flyout and the Ctrl+Shift selection / Cut one (its longest row is the 5 Cut shapes).
+hold ctrl
+click "##tile.stroke"
+wait 0.2
+remember held_items n
+expect_value held_tiles == $n
+expect_value held_tiles_outside == 0
+hold none
+key escape
+hold ctrl+shift
+click "##tile.brush"
+wait 0.2
+expect_value held_items >= 8
+remember held_items n
+expect_value held_tiles == $n
+expect_value held_tiles_outside == 0
+hover_window 0.5 0.8
+shot flyout-select-150
+hold none
+key escape
+

@@ -93,8 +93,9 @@ std::string brushOriginText(const struct BrushRecipe& recipe);
 // A thumbnail tile: the image (or `glyph` on a dark square while it loads), the label under it,
 // accent outline when selected. `id` must be unique in the window. Returns true on click; check
 // ImGui::IsItemHovered() / IsMouseDoubleClicked() after it for more.
+// `labelLines` > 1 wraps a long label at its spaces onto that many lines (the last one elides) instead of cutting it short.
 bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std::string& label, float thumbSize,
-               bool selected, const char* badge = nullptr, bool dim = false);
+               bool selected, const char* badge = nullptr, bool dim = false, int labelLines = 1);
 // Draws the 1.5x hover "glow" of the tile under the mouse (call once the grid is drawn).
 void AssetTileHoverGlow();
 

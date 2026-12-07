@@ -247,23 +247,41 @@ const App::HeldBrushItem* App::heldBrushCurrent(HeldBrush held) const {
     return nullptr;
 }
 
-bool App::drawHeldBrushGrid(HeldBrush held, bool strokes) {
+int App::heldBrushColumns(HeldBrush held, float tile, float availW) {
+    int row = 0, widest = 0;
+    bool cutRow = false;
+    for (const HeldBrushItem& it : heldBrushItems(held)) {
+        if (isCutShape(it.shape) != cutRow) { // the Cut shapes get a row of their own under the selections
+            cutRow = true;
+            row = 0;
+        }
+        widest = std::max(widest, ++row);
+    }
+    const int fit = std::max(1, int((availW + 6.0f) / (tile + 6.0f))); // n tiles and n - 1 gaps in availW
+    return std::max(1, std::min(widest, fit));
+}
+
+bool App::drawHeldBrushGrid(HeldBrush held, bool strokes, int columns) {
     const float tile = 64.0f * uiScale_;
     const HeldBrushItem* current = heldBrushCurrent(held);
     bool picked = false;
     int column = 0;
     bool cutRow = false;
+    heldTiles_ = heldTilesOutside_ = 0;
+    const ImVec2 winMin = ImGui::GetWindowPos(),
+                 winMax(winMin.x + ImGui::GetWindowSize().x, winMin.y + ImGui::GetWindowSize().y);
     for (const HeldBrushItem& it : heldBrushItems(held)) {
         if (isCutShape(it.shape) != cutRow) { // the Cut shapes get a row of their own under the selections
             cutRow = true;
             column = 0;
         }
+        if (column >= columns) column = 0; // a narrow window wraps the row
         if (column++ > 0) ImGui::SameLine(0.0f, 6.0f);
         const char* label = strokes ? it.stroke : it.brush;
         const std::string id = std::string(label) + "##held." + it.action;
         const Action* a = actions_.find(it.action);
-        if (AssetTile(id.c_str(), ImTextureID(0), it.icon, label, tile, current && current->shape == it.shape) && a &&
-            a->run) {
+        if (AssetTile(id.c_str(), ImTextureID(0), it.icon, label, tile, current && current->shape == it.shape, nullptr, false, 2) &&
+            a && a->run) {
             actions_.touch(a->id);
             a->run();
             status_ = std::string("Brush: ") + it.brush;
@@ -271,6 +289,9 @@ bool App::drawHeldBrushGrid(HeldBrush held, bool strokes) {
                 setModifierBrush(ModifierSlot::Ctrl, -1); // a mask brush picked with Ctrl held: Ctrl masks again
             picked = true;
         }
+        const ImVec2 a0 = ImGui::GetItemRectMin(), a1 = ImGui::GetItemRectMax();
+        ++heldTiles_;
+        if (a0.x < winMin.x || a0.y < winMin.y || a1.x > winMax.x || a1.y > winMax.y) ++heldTilesOutside_;
         const std::string help = strokes ? std::string("Stroke of ") + it.brush + ". " + (a ? a->description : "")
                                          : (a ? a->description : std::string());
         ui::HelpText(label, nullptr, help.c_str(),

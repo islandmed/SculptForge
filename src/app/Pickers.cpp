@@ -287,8 +287,30 @@ char paletteFilter[64] = ""; // the brush palette's filter field
 // ---------------------------------------------------------------------------
 
 bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std::string& label, float thumbSize,
-               bool selected, const char* badge, bool dim) {
-    const float labelH = ImGui::GetFontSize() + 4.0f;
+               bool selected, const char* badge, bool dim, int labelLines) {
+    const float lineH = ImGui::GetFontSize() + 4.0f;
+    // The label's lines: one elided line, or wrapped at spaces (words never split) up to labelLines.
+    std::vector<std::string> lines;
+    if (labelLines > 1) {
+        std::string line;
+        size_t pos = 0;
+        while (pos < label.size()) {
+            size_t sp = label.find(' ', pos);
+            if (sp == std::string::npos) sp = label.size();
+            const std::string word = label.substr(pos, sp - pos);
+            pos = sp + 1;
+            const std::string joined = line.empty() ? word : line + " " + word;
+            if (line.empty() || ImGui::CalcTextSize(joined.c_str()).x <= thumbSize || int(lines.size()) + 1 >= labelLines)
+                line = joined;
+            else {
+                lines.push_back(line);
+                line = word;
+            }
+        }
+        lines.push_back(line);
+    } else
+        lines.push_back(label);
+    const float labelH = lineH * float(lines.size()) - (lines.size() > 1 ? 2.0f : 0.0f);
     const ImVec2 size(thumbSize, thumbSize + labelH);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, size);
@@ -323,13 +345,15 @@ bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std
         ImGui::LogText(" [%s]", badge);
     }
     ui::EndTileLift(lift);
-    const std::string shown = elide(label, thumbSize);
-    const ImVec2 ls = ImGui::CalcTextSize(shown.c_str());
-    dl->AddText(ImVec2(std::round(p.x + (thumbSize - ls.x) * 0.5f), t1.y + 2.0f),
-                selected ? IM_COL32(255, 255, 255, 255)
-                : dim    ? kTextDim()
-                         : kText(),
-                shown.c_str());
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const std::string shown = elide(lines[i], thumbSize);
+        const ImVec2 ls = ImGui::CalcTextSize(shown.c_str());
+        dl->AddText(ImVec2(std::round(p.x + (thumbSize - ls.x) * 0.5f), t1.y + 2.0f + lineH * float(i)),
+                    selected ? IM_COL32(255, 255, 255, 255)
+                    : dim    ? kTextDim()
+                             : kText(),
+                    shown.c_str());
+    }
     ImGui::LogText(" %s", label.c_str()); // drawn directly: tell the log (UI tests read it) too
     if (hovered) {
         Glow& g = glow();
@@ -1408,15 +1432,19 @@ void drawPickers(App& app) {
         const float scale = app.uiScale_;
         const float gridW = 6 * (64.0f * scale + 6.0f) + 20.0f + ImGui::GetStyle().ScrollbarSize;
         if (s.held != 0) { // Ctrl / Ctrl+Shift held: the mask or selection brushes (Brush and Stroke only)
+            // Sized from the live list (a new shape adds a column, a narrow window wraps the row), never a fixed count.
+            const App::HeldBrush held = s.held == 1 ? App::HeldBrush::Mask : App::HeldBrush::Select;
+            const float tile = 64.0f * scale;
+            const int columns = App::heldBrushColumns(held, tile, ImGui::GetMainViewport()->Size.x - 28.0f);
             if (beginPickerWindow(tr(s.picker == Picker::Brush ? "Brushes##picker" : "Strokes##picker"),
-                                  (s.held == 1 ? 4 : 5) * (64.0f * scale + 6.0f) + 20.0f)) { // Ctrl: 4 mask shapes; Ctrl+Shift: 5 Cut shapes a row
+                                  float(columns) * (tile + 6.0f) + 20.0f)) {
                 const bool strokes = s.picker == Picker::Stroke;
                 pickerTitle(strokes ? ICON_LC_SPLINE : ICON_LC_BRUSH,
                             tr(s.held == 1 ? (strokes ? "Mask stroke (Ctrl)" : "Mask brushes (Ctrl)")
                                         : (strokes ? "Selection stroke (Ctrl+Shift)" : "Selection brushes (Ctrl+Shift)")),
                             nullptr);
                 ImGui::Spacing();
-                if (app.drawHeldBrushGrid(s.held == 1 ? App::HeldBrush::Mask : App::HeldBrush::Select, strokes))
+                if (app.drawHeldBrushGrid(held, strokes, columns))
                     closePicker();
             }
             ImGui::End();
