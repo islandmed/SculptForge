@@ -3280,27 +3280,39 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         const std::span<const uint32_t> leaves = bvh.queriedLeaves();
         grabLeaves_.insert(grabLeaves_.end(), leaves.begin(), leaves.end());
     }
-    // Surface distance: a vertex two mirrors reach (a brush wider than its distance to the plane) took both moves in full: the grabbed point
-    // followed a drag across the plane by half and one along it by more than all. Each mirror keeps its weight's share of
-    // the sum of their fourth powers: the nearer one nearly all of it, two even ones half each (on the plane: the move across
-    // it cancels, the move along it is the one mirror's, as off the overlap).
-    if (p.surfaceDistance && grabMirrors_.size() > 1) {
-        std::unordered_map<uint32_t, float> sum;
-        for (size_t i = 0; i < grabVerts_.size(); ++i) {
-            const float w2 = grabWeights_[i] * grabWeights_[i];
-            sum[grabVerts_[i]] += w2 * w2;
-        }
-        for (size_t i = 0; i < grabVerts_.size(); ++i) {
-            const float w = grabWeights_[i], w2 = w * w, total = sum[grabVerts_[i]];
-            if (total > w2 * w2) grabWeights_[i] = w * (w2 * w2 / total);
-        }
-    }
     // Every vertex and leaf the mirrors move, once each (each mirror's list is sorted already).
     grabAll_ = grabVerts_;
     for (size_t i = 1; i < grabMirrors_.size(); ++i)
         std::inplace_merge(grabAll_.begin(), grabAll_.begin() + std::ptrdiff_t(grabMirrors_[i - 1].first),
                            grabAll_.begin() + std::ptrdiff_t(grabMirrors_[i].first));
     grabAll_.erase(std::unique(grabAll_.begin(), grabAll_.end()), grabAll_.end());
+    if (grabMirrors_.size() > 1 && grabAll_.size() < grabVerts_.size()) {
+        // Copies whose brushes overlap: a vertex in two takes both pulls, so the point under the brush (also in the mirror's
+        // reach) followed the drag by 0.79 to 2.0 times. Each copy keeps w^5 / sum(w^4) of its weight: the nearer copy wins, on a
+        // plane (or an axis) the copies share it, and a vertex only one copy reaches keeps all (a mirror out of reach changes
+        // nothing). Symmetric: the mirror's vertices combine the same copies the same way. (Ghost.cpp ghostMove, Renderer.cpp.)
+        // Each copy's run is sorted, so its slots in grabAll_ are one walk along it.
+        std::vector<float> sum(grabAll_.size(), 0.0f);
+        const auto walk = [&](auto&& each) {
+            size_t begin = 0;
+            for (const auto& run : grabMirrors_) {
+                size_t slot = 0;
+                for (size_t i = begin; i < run.first; ++i) {
+                    while (grabAll_[slot] < grabVerts_[i]) ++slot;
+                    each(i, slot);
+                }
+                begin = run.first;
+            }
+        };
+        walk([&](size_t i, size_t slot) {
+            const float w2 = grabWeights_[i] * grabWeights_[i];
+            sum[slot] += w2 * w2;
+        });
+        walk([&](size_t i, size_t slot) {
+            const float w2 = grabWeights_[i] * grabWeights_[i];
+            grabWeights_[i] *= w2 * w2 / sum[slot];
+        });
+    }
     if (grabMirrors_.size() > 1) {
         std::sort(grabLeaves_.begin(), grabLeaves_.end());
         grabLeaves_.erase(std::unique(grabLeaves_.begin(), grabLeaves_.end()), grabLeaves_.end());

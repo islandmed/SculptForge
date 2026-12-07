@@ -1,0 +1,6 @@
+---
+fixed: **Move with symmetry** pulls the surface under the brush by exactly the drag. With a symmetry on and a brush wide enough to reach its mirror (or a radial copy), each copy's pull was added to the other's, so the point under the brush followed the drag by up to double on the symmetry plane (and by 0.8 to 1.3 times off it). Where the copies overlap each now takes its share, the mirrored side still moves as the original does, and Live Move's preview does the same. Strokes without symmetry, or whose mirror is out of reach, are unchanged.
+testers:
+  - Any OS: X symmetry on, Move with a Radius wide enough to cross the middle plane, drag along the plane from a point on it: the point under the brush follows the cursor, not twice as far. Same for Y, Z and Radial, with Surface distance on or off, and with Live Move on (Preferences).
+---
+Sculptor::beginGrab weights each copy by w^5 / sum(w^4) where copies share a vertex (press only: the drag costs the same); the Live Move preview (render/Ghost.cpp ghostMove, the mesh shader's kind 10) uses the same share. Tests: move_point_under_the_brush_follows_the_drag_with_symmetry, move_symmetric_stroke_stays_symmetric, move_with_the_mirror_out_of_reach_is_the_plain_grab, live_move_preview_follows_the_drag_one_to_one_with_symmetry.
