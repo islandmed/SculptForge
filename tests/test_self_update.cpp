@@ -14,6 +14,7 @@
 #include "core/Sha256.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -942,18 +943,37 @@ int spawnTool(const std::vector<std::string>& argv) {
     std::vector<char*> av;
     for (const std::string& a : argv) av.push_back(const_cast<char*>(a.c_str()));
     av.push_back(nullptr);
+    // The tool's own words go to a file, printed when it fails (12-07: a red hdiutil create on the new runner image said nothing on /dev/null).
+    char logName[] = "/tmp/sf_spawn_tool_XXXXXX";
+    const int logFd = ::mkstemp(logName);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    if (logFd >= 0) {
+        posix_spawn_file_actions_adddup2(&actions, logFd, 1);
+        posix_spawn_file_actions_adddup2(&actions, logFd, 2);
+    } else {
+        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    }
     pid_t pid = 0;
     const int rc = posix_spawn(&pid, av[0], &actions, nullptr, av.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
-    if (rc != 0) return -1;
-    int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    int result = -1;
+    if (rc == 0) {
+        int status = 0;
+        if (waitpid(pid, &status, 0) >= 0) result = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
+    if (logFd >= 0) {
+        ::close(logFd);
+        if (result != 0) {
+            std::string said = readAll(logName);
+            if (said.size() > 2000) said.resize(2000);
+            std::fprintf(stderr, "spawnTool: %s exit %d (spawn %d): %s\n", argv.empty() ? "?" : argv[0].c_str(), result, rc, said.c_str());
+        }
+        ::unlink(logName);
+    }
+    return result;
 }
 
 // An ad-hoc signed probe bundle (any Mach-O inside), as a Mac release's app is signed today.
