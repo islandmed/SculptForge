@@ -277,7 +277,7 @@ bool openUrl(const char* url) {
         return false;
     }
     if (!url) return SDL_OpenURL(url);
-    if (!kInAppMembership && membershipPurchaseLink(url)) { // (the iPad: no way to buy from the app, Support.h)
+    if (!kSiteMembershipShown && membershipPurchaseLink(url)) { // (the iPad: no way to buy from the app, Support.h)
         SDL_Log("open url: %s is not opened on this device (memberships are on the website)", url);
         return false;
     }

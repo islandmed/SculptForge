@@ -1,0 +1,53 @@
+# Google Play releases from CI
+
+Play releases are built, signed and uploaded by `.github/workflows/play.yml`. Nobody signs or uploads by hand. The design
+follows `docs/design/android-stores.md` ("Signing: design"), with two changes: Google is reached with Workload Identity
+Federation (no service-account key file exists), and the lane can also promote to Production.
+
+## How a release runs
+
+`gh workflow run play.yml --ref vX.Y.Z` (the workflow is dispatched on the release tag, so it is the tag's own copy):
+
+| step | what happens |
+|---|---|
+| `guard` | the ref is a stable `vX.Y.Z` tag; its commit is in `origin/main`; `CMakeLists.txt` says the same version; the store changelog `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` exists. Production also needs `confirm` = the tag and `rollout_percent` 1 to 100 |
+| `build` (track=internal) | `scripts/android-build.sh --play` from the tag: the unsigned bundle and the native debug symbols zip. **No secret and no Google credential in this job.** Artifact kept 3 days |
+| `publish` | environment `play` (input approves; deployment rule: tags `v*`). Signs with the upload key, checks the signer against `scripts/android-upload-cert.sha256`, gets a short-lived Google access token, uploads |
+
+Tracks: `internal` (default) uploads the bundle and the symbols and releases it on Internal testing. `production` uploads nothing:
+it promotes the version code Internal testing already holds, as a staged rollout (20% unless `rollout_percent` says otherwise; 100
+= everyone) and refuses a code that is not on Internal or is already on Production. `check_only` lists the tracks and changes
+nothing. `status=draft` is for an app Play still treats as a draft app.
+
+The version code is derived from the tag (`major*1,000,000 + minor*1,000 + patch`, the same as the build), and the uploader refuses a
+bundle whose version code differs, before anything is released.
+
+## Where the secrets are
+
+- Environment `play` secrets: `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_PASSWORD`. Only the
+  signing step of `publish` reads them. The keystore is decoded with `umask 077` into `$RUNNER_TEMP`, the passwords reach `jarsigner`
+  through the environment (`-storepass:env`), and an `if: always()` step deletes the file.
+- Google: `google-github-actions/auth` (pinned) exchanges the job's GitHub OIDC token for the service account's access token
+  (`token_format: access_token`, scope `androidpublisher`, no credentials file). The provider and the service account are identifiers,
+  not secrets, and sit in the workflow so the review sees them. `publish` is the only job with `id-token: write`.
+- The service account is invited in Play Console with the testing-tracks and production-release permissions of this app only.
+  The workload identity provider's attribute condition limits it to this repository (by id), the `play` environment and
+  `play.yml` on a `v*` tag.
+- `tools/release/check_workflows.py` enforces all of this (and fails a second job that reads the secrets, a trigger other than
+  `workflow_dispatch`, a write permission, an unpinned action, a `${{ inputs.* }}` inside a script, a missing cleanup).
+
+## Why not `jarsigner -verify -strict`
+
+The upload certificate is self-signed on purpose, and `-strict` turns that warning into exit status 4. The certificate is instead
+compared with the pin (`scripts/android-play-verify.sh`: it must verify as a signed jar, have exactly one signer and match the
+SHA-256 Play Console shows under App signing > Upload key certificate).
+
+## Limits to know
+
+- One GitHub account tags and approves, so the approval click is a procedure, not a second person. The real locks are the tag
+  ruleset (only an admin creates `v*` tags), the environment's tag rule, the provider's attribute condition, the main-ancestor check and
+  the CODEOWNERS review of this workflow.
+- Data safety and the content rating in Play Console must match the billing model before the first Production run; the lane cannot check that.
+- Halting a rollout is a Console click.
+- Reset path: delete the three environment secrets; Play Console > App signing > Request upload key reset (Google holds the app
+  signing key, so installed apps are unaffected); remove the service account's Play permissions.

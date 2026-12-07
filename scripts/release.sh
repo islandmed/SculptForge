@@ -1017,9 +1017,11 @@ step_release() {
 # which waits for the owner's approval of the android-release deployment: scripts/android-verify.sh checks every APK against the pin in
 # scripts/android-cert.sha256 before anything is uploaded, and a mismatch uploads nothing. A machine without apksigner (the laptop) accepts
 # the signing job's own VERIFIED-SHA256SUMS instead, checked byte for byte: apk_verify_by_run) go onto the
-# release from the android.yml run of the tagged commit: a stable release's own public release AND its members' release on
-# $INSIDERS_REPO (Android is free for everyone, members first: owner 11-27 "Ok lets go", ~/Work/.sf/state/owner-oks.md); a beta's own
-# release on $INSIDERS_REPO only. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
+# release from the android.yml run of the tagged commit. OFF BY DEFAULT: no sideload .apk goes anywhere (owner 12-05 22:50: Android ships
+# only through Google Play; the public .apk files were deleted from the releases that day, ~/Work/.sf/state/owner-oks.md). ONE switch turns
+# it back on, for when the .apk carries the membership gate (slice 3): SF_APK_PUBLISH=1, and then only the members' release on
+# $INSIDERS_REPO, for a stable release and a beta alike, never the public release. The build and signing jobs (android.yml, the Play
+# bundle) are not affected. Fails soft: no run, a failed run, an expired artifact or a failed upload is a WARNING, and the
 # release ships without APKs (scripts/release.sh $V --only release adds them later). A red Android run gets one rerun of its failed
 # jobs (infra_retry: Maven Central answers shared CI IPs with 429 now and then, 0.14.1 and 0.14.2). Every case that ships without APKs
 # is LOUD: red, marked in $work/apk-missing, repeated by step_status, and the script exits 1 after its last step (the rest of the
@@ -1145,16 +1147,22 @@ apk_verify_by_run() {
     apk_how="verified by run $src's signing job (VERIFIED-SHA256SUMS: every APK matches, the pin is ours)"
 }
 release_apk() {
+    rm -f "$work/apk-missing"
+    # Off unless SF_APK_PUBLISH=1 (the one switch, see the comment above); SF_SKIP_APK=1 (the merger's 0.15.7 switch) forces it off even then.
+    if [ -n "${SF_SKIP_APK:-}" ] || [ "${SF_APK_PUBLISH:-0}" != 1 ]; then # (a loud-but-green line, not a warning)
+        ok "Android APKs: skipped (Android ships through Google Play only; SF_APK_PUBLISH=1 puts the signed APKs on the members' release again)"
+        return 0
+    fi
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
     local sha id c dir="$work/apk" abi f n=0 apk_how sums r lack targets=() todo=()
     rm -f "$work/apk-missing"
-    if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing) and the public one
+    if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing); never the public one
         if ! gh release view "$T" -R "$INSIDERS_REPO" >/dev/null 2>&1; then
             gh release create "$T" -R "$INSIDERS_REPO" --title "SculptForge $V for Android (members)" \
                 --notes "SculptForge $V for Android, for members: the arm64-v8a APK for phones and tablets, x86_64 for emulators. Please report problems in #members." >/dev/null 2>&1 ||
                 { apk_missing "could not create $T on $INSIDERS_REPO: $V ships without Android APKs there"; }
         fi
-        targets=("$INSIDERS_REPO" "$RELEASE_REPO")
+        targets=("$INSIDERS_REPO")
     else
         targets=("$RELEASE_REPO")
     fi
@@ -1228,7 +1236,7 @@ release_apk() {
     done
     if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up (members first, free for everyone: https://github.com/$RELEASE_REPO/releases/tag/$T; arm64-v8a for phones and tablets)" >/dev/null 2>&1 & } 2>/dev/null || true
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }

@@ -100,6 +100,7 @@ struct KelvinletStep {
     glm::vec3 viewDir{0.0f, 0.0f, -1.0f};
     bool frontFacesOnly = false;
     bool connectedOnly = false; // only the surface joined to the one at the centre moves (not another shell in reach)
+    bool surfaceDistance = false; // Grab / Snake: the falloff follows the distance along the surface from the first grabbed point (fixed at the press)
 };
 
 // kelvinlet_settings: Squash, Sharpness and the Detail Clone options from a script.

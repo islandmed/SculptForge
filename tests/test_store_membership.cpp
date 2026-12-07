@@ -1,0 +1,254 @@
+// SculptForge - open source digital sculpting
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Membership in a store build (core/StoreMembership.h): the billing snapshot parser (bounded, refuses as a whole),
+// the remembered membership (offline grace, clock turned back), and the cut-over (off by default, notice before it).
+#include "TestHarness.h"
+
+#include "core/StoreMembership.h"
+
+#include <string>
+
+using namespace sf::store;
+
+namespace {
+constexpr int64_t kNow = 1800000000; // 2027-01-15
+constexpr int64_t kDay = 86400;
+
+std::string snap(const std::string& lines) { return "sfstore 1\n" + lines; }
+Snapshot parsed(const std::string& text) {
+    Snapshot s;
+    CHECK(parseSnapshot(text, s).empty());
+    return s;
+}
+} // namespace
+
+TEST(store_snapshot_reads_a_member) {
+    const Snapshot s = parsed(snap(std::string("billing=ready\npurchases=ok\nmember=1\nproduct=") + kProductMonthly +
+                                   "\nrenewing=1\nprice.monthly=US$4.99\nprice.yearly=US$47.99\ntrial.yearly=P7D\nflow=done\n"));
+    CHECK(s.billing == Billing::Ready && s.purchases == Query::Ok);
+    CHECK(s.member && s.product == kProductMonthly && s.renewing && !s.pending);
+    CHECK(s.priceMonthly == "US$4.99" && s.priceYearly == "US$47.99");
+    CHECK(s.trialMonthly.empty() && s.trialYearly == "P7D");
+    CHECK(s.flow == Flow::Done && !s.keyMissing);
+}
+
+TEST(store_snapshot_refuses_bad_text_as_a_whole) {
+    Snapshot s;
+    s.priceMonthly = "kept";
+    CHECK(!parseSnapshot("", s).empty());
+    CHECK(!parseSnapshot("sfstore 2\nmember=1\n", s).empty());
+    CHECK(!parseSnapshot("member=1\n", s).empty());
+    std::string big = snap("billing=ready\n");
+    big += std::string(kSnapshotMax, 'x');
+    CHECK(!parseSnapshot(big, s).empty()); // the 4 KB cap
+    std::string atCap = snap("purchases=ok\n");
+    atCap += std::string(kSnapshotMax - atCap.size(), '\n');
+    CHECK(parseSnapshot(atCap, s).empty()); // exactly the cap is fine
+    s.priceMonthly = "kept";
+    CHECK(!parseSnapshot(big, s).empty());
+    CHECK(s.priceMonthly == "kept"); // (a refused snapshot changes nothing)
+}
+
+TEST(store_snapshot_member_needs_our_product_and_an_answer) {
+    // An unknown product id is no membership.
+    CHECK(!parsed(snap("purchases=ok\nmember=1\nproduct=org.example.other\n")).member);
+    CHECK(!parsed(snap("purchases=ok\nmember=1\n")).member); // missing product
+    // No answer from the purchases query: never a member from the snapshot alone.
+    CHECK(!parsed(snap(std::string("purchases=error\nmember=1\nproduct=") + kProductYearly + "\n")).member);
+    CHECK(!parsed(snap(std::string("member=1\nproduct=") + kProductYearly + "\n")).member); // missing purchases
+    // Duplicate keys: the last one counts.
+    const Snapshot d = parsed(snap(std::string("purchases=ok\nproduct=") + kProductYearly + "\nmember=1\nmember=0\n"));
+    CHECK(!d.member);
+    // Only "1" is true; other values, missing "=", unknown keys and non-numeric junk are skipped.
+    CHECK(!parsed(snap(std::string("purchases=ok\nproduct=") + kProductYearly + "\nmember=yes\n")).member);
+    const Snapshot j = parsed(snap("checked=soon\nwhen=-1e999\nnoequals\n=\nbilling=\x01\npurchases=ok\n"));
+    CHECK(j.billing == Billing::Starting && j.purchases == Query::Ok && !j.member);
+}
+
+TEST(store_snapshot_values_are_bounded_and_clean) {
+    const Snapshot s = parsed(snap("price.monthly=" + std::string(500, '9') + "\nerror=a\x01\x7f" "b\n"));
+    CHECK(s.priceMonthly.size() == kValueMax);
+    CHECK(s.error == "ab");
+    // A cut never splits a UTF-8 character: 47 ASCII bytes and a 3-byte euro sign stop at 47.
+    const Snapshot e = parsed(snap("price.yearly=" + std::string(47, '1') + "\xE2\x82\xAC\n"));
+    CHECK(e.priceYearly == std::string(47, '1'));
+    CHECK(parsed(snap("key=missing\n")).keyMissing);
+}
+
+TEST(store_member_is_remembered_offline_for_two_weeks) {
+    Cache c;
+    Snapshot ok = parsed(snap(std::string("purchases=ok\nmember=1\nproduct=") + kProductYearly + "\n"));
+    CHECK(observe(c, ok, kNow));
+    CHECK(c.confirmedAt == kNow && c.product == kProductYearly);
+    const Snapshot offline = parsed(snap("billing=unavailable\npurchases=error\n"));
+    CHECK(!observe(c, offline, kNow + 60)); // (nothing worth saving)
+    CHECK(isMember(c, offline, kNow + 6 * kDay));
+    CHECK(isMember(c, offline, kNow + kOfflineGraceSeconds));
+    CHECK(!isMember(c, offline, kNow + kOfflineGraceSeconds + 1));
+    // The store's own answer always wins over the memory, both ways.
+    CHECK(isMember(Cache{}, ok, kNow));
+    const Snapshot gone = parsed(snap("purchases=ok\nmember=0\n"));
+    CHECK(!isMember(c, gone, kNow + 60));
+    CHECK(observe(c, gone, kNow + 60));
+    CHECK(c.confirmedAt == 0 && c.product.empty());
+    CHECK(!isMember(c, offline, kNow + 120)); // refunded or expired: not remembered either
+}
+
+TEST(store_member_memory_refuses_a_clock_turned_back) {
+    Cache c;
+    const Snapshot ok = parsed(snap(std::string("purchases=ok\nmember=1\nproduct=") + kProductMonthly + "\n"));
+    const Snapshot offline = parsed(snap("purchases=error\n"));
+    observe(c, ok, kNow);
+    observe(c, offline, kNow + 5 * kDay); // the latest time seen moves on
+    CHECK(c.highestSeen == kNow + 5 * kDay);
+    // Turning the clock back to stretch the week: refused once it's over a day behind what was seen.
+    CHECK(isMember(c, offline, kNow + 4 * kDay + 1));
+    CHECK(clockBehind(c, kNow + 3 * kDay));
+    CHECK(!isMember(c, offline, kNow + 3 * kDay));
+    // A store answer while the clock is behind doesn't move the remembered time back either.
+    observe(c, ok, kNow - 30 * kDay);
+    CHECK(c.confirmedAt == kNow);
+}
+
+TEST(store_trial_length_reads_days_and_weeks) {
+    CHECK(trialDays("P7D") == 7 && trialDays("P1W") == 7 && trialDays("P14D") == 14 && trialDays("P2W") == 14);
+    for (const char* bad : {"", "P", "PD", "P1M", "P1Y", "7D", "P-1D", "P99999D", "P1W1D"}) CHECK(trialDays(bad) == 0);
+}
+
+// Every subscription state Play can be in, as the Play glue reports it (PlayBilling.java: queryPurchasesAsync(SUBS) lists only
+// entitled subscriptions; a PURCHASED one with a valid signature is a member, PENDING is reported as pending), × the store
+// answering or not × the clock.
+TEST(store_every_subscription_state_decides_the_gate) {
+    struct Case {
+        const char* state;
+        const char* lines; // what the glue reports for it
+        bool member;
+    };
+    const std::string yearly = std::string("product=") + kProductYearly + "\n";
+    const Case cases[] = {
+        {"none", "purchases=ok\nmember=0\n", false},
+        {"free trial", "purchases=ok\nmember=1\nrenewing=1\n", true},
+        {"active", "purchases=ok\nmember=1\nrenewing=1\n", true},
+        {"grace period (payment retry)", "purchases=ok\nmember=1\nrenewing=1\n", true},
+        {"cancelled, inside the paid period", "purchases=ok\nmember=1\nrenewing=0\n", true},
+        {"account hold (not listed)", "purchases=ok\nmember=0\n", false},
+        {"paused (not listed)", "purchases=ok\nmember=0\n", false},
+        {"expired (not listed)", "purchases=ok\nmember=0\n", false},
+        {"refunded or revoked (not listed)", "purchases=ok\nmember=0\n", false},
+        {"pending purchase", "purchases=ok\nmember=0\npending=1\n", false},
+    };
+    const Snapshot offline = parsed(snap("billing=unavailable\npurchases=error\ngen=2\n"));
+    for (const Case& k : cases) {
+        const Snapshot s = parsed(snap(std::string("billing=ready\ngen=1\n") + k.lines + (k.member ? yearly : "")));
+        Cache c;
+        observe(c, s, kNow);
+        CHECK(isMember(c, s, kNow) == k.member);
+        CHECK((gateNow(s, c, kNow, false) == Gate::Member) == k.member);
+        if (!k.member) CHECK(gateNow(s, c, kNow, false) == Gate::Locked); // (the store answered: no waiting)
+        // Then offline: a member stays one inside the 14 days, not after, and not with the clock turned back.
+        CHECK(isMember(c, offline, kNow + 13 * kDay) == k.member);
+        CHECK(!isMember(c, offline, kNow + kOfflineGraceSeconds + 1));
+        Cache later = c;
+        observe(later, offline, kNow + 3 * kDay);
+        CHECK(!isMember(later, offline, kNow + kDay)); // 2 days back: refused
+        if (k.member) CHECK(isMember(later, offline, kNow + 2 * kDay + 1)); // (inside the day of slack)
+    }
+}
+
+TEST(store_membership_end_is_remembered_for_the_window) {
+    Cache c;
+    observe(c, parsed(snap(std::string("purchases=ok\nmember=1\nproduct=") + kProductMonthly + "\n")), kNow);
+    CHECK(!c.ended);
+    observe(c, parsed(snap("purchases=ok\nmember=0\n")), kNow + kDay); // expired, cancelled to the end, refunded
+    CHECK(c.ended && c.product.empty() && c.confirmedAt == 0);
+    observe(c, parsed(snap(std::string("purchases=ok\nmember=1\nproduct=") + kProductYearly + "\n")), kNow + 2 * kDay);
+    CHECK(!c.ended); // resubscribed
+    Cache fresh;
+    observe(fresh, parsed(snap("purchases=ok\nmember=0\n")), kNow);
+    CHECK(!fresh.ended); // never a member here: the first screen, not "ended"
+}
+
+TEST(store_snapshot_gen_is_a_bounded_count) {
+    CHECK(parsed(snap("gen=7\n")).gen == 7);
+    for (const char* bad : {"gen=\n", "gen=-1\n", "gen=1e3\n", "gen=12345678901\n", "gen=0x10\n", "gen= 3\n"})
+        CHECK(parsed(snap(bad)).gen == 0);
+}
+
+TEST(store_gate_opens_at_once_and_closes_only_at_a_decision_point) {
+    const std::string memberLines = std::string("billing=ready\npurchases=ok\nmember=1\nproduct=") + kProductMonthly + "\n";
+    // Launch, nothing remembered, the store not answered yet: checking (the input waits), then its answer decides.
+    GateLatch g;
+    Cache c;
+    Snapshot s = parsed(snap("billing=starting\n"));
+    CHECK(!gateUpdate(g, s, c, kNow, false) && g.state == Gate::Checking);
+    s = parsed(snap("billing=ready\npurchases=ok\ngen=1\nmember=0\n"));
+    CHECK(gateUpdate(g, s, c, kNow, false) && g.state == Gate::Locked && !g.deciding);
+    // Buying opens it at once, mid-session.
+    s = parsed(snap(memberLines + "gen=2\n"));
+    observe(c, s, kNow);
+    CHECK(gateUpdate(g, s, c, kNow, false) && g.state == Gate::Member);
+    // Mid-session, the store says the membership ended (a refresh every 6 hours): it stays open until a decision point.
+    s = parsed(snap("billing=ready\npurchases=ok\ngen=3\nmember=0\n"));
+    observe(c, s, kNow + 3600);
+    CHECK(!gateUpdate(g, s, c, kNow + 3600, false) && g.state == Gate::Member);
+    // Back to the front: the answer from before doesn't count, the next one does.
+    gateResume(g, s.gen);
+    CHECK(!gateUpdate(g, s, c, kNow + 3700, false) && g.state == Gate::Member);
+    s.gen = 4;
+    CHECK(gateUpdate(g, s, c, kNow + 3700, false) && g.state == Gate::Locked);
+}
+
+TEST(store_gate_offline_and_unavailable_never_lock_a_remembered_member) {
+    Cache c;
+    const Snapshot ok = parsed(snap(std::string("purchases=ok\nmember=1\nproduct=") + kProductYearly + "\ngen=1\n"));
+    observe(c, ok, kNow);
+    // A later launch with Play unavailable (offline, disabled, an old Play Store): the remembered membership opens it.
+    GateLatch g;
+    const Snapshot down = parsed(snap("billing=unavailable\npurchases=error\nerror=Play billing 3\ngen=1\n"));
+    CHECK(gateUpdate(g, down, c, kNow + 5 * kDay, false) && g.state == Gate::Member);
+    // The same after the 14 days: locked, with the reason to show (never silently).
+    GateLatch late;
+    CHECK(gateUpdate(late, down, c, kNow + 15 * kDay, false) && late.state == Gate::Locked);
+    CHECK(!down.error.empty());
+    // No answer at all within the wait: decides from memory.
+    GateLatch quiet;
+    const Snapshot starting = parsed(snap("billing=starting\n"));
+    CHECK(!gateUpdate(quiet, starting, c, kNow + kDay, false) || quiet.state == Gate::Member);
+    CHECK(quiet.state == Gate::Member);
+    GateLatch stranger;
+    CHECK(!gateUpdate(stranger, starting, Cache{}, kNow, false) && stranger.state == Gate::Checking);
+    CHECK(gateUpdate(stranger, starting, Cache{}, kNow, true) && stranger.state == Gate::Locked);
+    // A build without the verification key: nothing verifies, locked (fail closed), with the reason.
+    GateLatch nokey;
+    CHECK(gateUpdate(nokey, parsed(snap("billing=ready\nkey=missing\npurchases=ok\ngen=1\n")), Cache{}, kNow, false));
+    CHECK(nokey.state == Gate::Locked);
+}
+
+TEST(store_gate_member_sign_in_opens_at_once_and_closes_only_at_a_decision_point) {
+    // The Play build with a signed-in member: the store says no, the token says yes.
+    Snapshot s = parsed(snap("billing=ready\npurchases=ok\ngen=1\n"));
+    Cache c;
+    GateLatch g;
+    CHECK(gateUpdate(g, s, c, kNow, false, true) && g.state == Gate::Member);
+    // The token runs out mid-session: nothing closes until the app comes back to the front and the store answers again.
+    CHECK(!gateUpdate(g, s, c, kNow + kDay, false, false) && g.state == Gate::Member);
+    gateResume(g, s.gen);
+    CHECK(!gateUpdate(g, s, c, kNow + kDay, false, false) && g.state == Gate::Member);
+    s.gen = 2;
+    CHECK(gateUpdate(g, s, c, kNow + kDay, false, false) && g.state == Gate::Locked);
+}
+
+TEST(store_gate_sign_in_only_build_waits_for_an_answer) {
+    // The members' APK: no store at all; each sign-in answer (offline too) counts as an answer.
+    GateLatch g;
+    Cache c;
+    CHECK(!gateUpdate(g, signinOnlySnapshot(0), c, kNow, false, false) && g.state == Gate::Checking);
+    CHECK(gateUpdate(g, signinOnlySnapshot(1), c, kNow, false, false) && g.state == Gate::Locked);
+    CHECK(gateUpdate(g, signinOnlySnapshot(2), c, kNow, false, true) && g.state == Gate::Member);
+    GateLatch slow; // no answer in time: decides from what it holds
+    CHECK(gateUpdate(slow, signinOnlySnapshot(0), c, kNow, true, true) && slow.state == Gate::Member);
+    GateLatch none;
+    CHECK(gateUpdate(none, signinOnlySnapshot(0), c, kNow, true, false) && none.state == Gate::Locked);
+    CHECK(!isMember(c, signinOnlySnapshot(5), kNow)); // (the store side never makes a member here)
+}

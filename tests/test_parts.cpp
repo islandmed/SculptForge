@@ -347,6 +347,41 @@ TEST(part_folders) {
     CHECK(reg.execute(doc, "new_sphere").ok && doc.partFolders.empty());
 }
 
+TEST(part_reorder_drag) {
+    // Drag-reorder: a Part lands above or below another and joins its folder; one undo step, redo puts it back.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("A")}}).ok);
+    for (const char* name : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}}).ok);
+        CHECK(reg.execute(doc, "part_rename", {{"to", std::string(name)}}).ok);
+    }
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name;
+        return s;
+    };
+    CHECK(order() == "ABCD" && doc.activePartInfo().name == "D");
+    CHECK(reg.execute(doc, "part_reorder", {{"index", 2.0}, {"target", 0.0}}).ok); // C above A
+    CHECK(order() == "CABD" && doc.activePartInfo().name == "D");
+    CHECK(reg.execute(doc, "part_reorder", {{"index", 0.0}, {"target", 3.0}, {"below", true}}).ok); // C below D
+    CHECK(order() == "ABDC");
+    CHECK(!reg.execute(doc, "part_reorder", {{"index", 3.0}, {"target", 2.0}, {"below", true}}).ok); // already there
+    CHECK(!reg.execute(doc, "part_reorder", {{"index", 0.0}, {"target", 9.0}}).ok);
+    CHECK(reg.execute(doc, "undo").ok && order() == "CABD");
+    CHECK(reg.execute(doc, "redo").ok && order() == "ABDC");
+    CHECK(doc.activePartInfo().name == "D");
+    // Into a folder: dropped beside a member it joins; undo takes it out again.
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("F")}}).ok); // D
+    CHECK(reg.execute(doc, "part_reorder", {{"name", std::string("A")}, {"target", 2.0}, {"below", true}}).ok);
+    CHECK(order() == "BDAC" && doc.parts[2].folder == doc.partFolders[0].id && doc.parts[3].folder == 0);
+    CHECK(reg.execute(doc, "part_reorder", {{"name", std::string("D")}, {"target", 3.0}}).ok); // beside C: out of F
+    CHECK(doc.parts[doc.findPart("D")].folder == 0);
+    CHECK(reg.execute(doc, "undo").ok && doc.parts[doc.findPart("D")].folder == doc.partFolders[0].id);
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABDC" && doc.parts[doc.findPart("A")].folder == 0);
+}
+
 TEST(part_split_by_selection) {
     // Split Hidden / Masked / Unmasked (foirgairwolf on Discord): the triangles leave for a new Part below, one undo
     // step.

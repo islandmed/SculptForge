@@ -7,19 +7,19 @@
 
 
 <p align="center">
-  <strong>New in 0.15.6:</strong> booleans with soft blends that keep up on heavy scenes, one window at a time, plus more fixes asked for by the community (<a href="https://sculptforge.app/guide/parts.md#blend-a-soft-seam">how it works</a>)
+  <strong>New in 0.15.9:</strong> forge Notes for client markup in any browser, Gizmo handles in the side views and safer USD import (<a href="https://sculptforge.app/guide/forge-notes.md#send-it">how it works</a>)
 </p>
 
 <p align="center">
   <a href="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/islandmed/SculptForge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/islandmed/SculptForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/islandmed/SculptForge?color=f28c3c"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(early)-555">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(Google%20Play%2C%20soon)-555">
 </p>
 
-**Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account.
+**Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account on Windows, macOS and Linux.
 
-- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, with an Android early test build, free for everyone.
+- **Fast and native:** starts instantly, works offline, on Linux, macOS and Windows, free for everyone, and Android is coming to Google Play for members.
 - **Free AI, built in:** describe a brush and Brush Lab builds it, or turn a sketch or a description into a sculptable model.
 - **Made for pipelines:** LOD chains, blend shapes, Send to Unreal, Blender, OpenUSD, FBX and glTF.
 
@@ -39,11 +39,7 @@
 **[Download for macOS](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg)** ·
 **[Download for Linux](https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage)** (AppImage, x86_64)
 
-**[Download for Android](https://github.com/islandmed/SculptForge/releases/latest)** (early test build, free)
-
-- Tablets, phones and Chromebooks, Android 9 or later, with touch and pen; not in an app store, so you sideload the `.apk`.
-- Take the `.apk` from the latest release: `arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD. Check it against `SHA256SUMS-android.txt`.
-- Each test build is signed with a new key for now: save your sculpts outside the app, uninstall the old SculptForge, then install the new APK. A stable key is coming.
+**Android is coming to Google Play** for members (7-day free trial, then [Member, $5 a month or $48 a year](https://sculptforge.app/support.html)); there is no `.apk` to download. Windows, macOS and Linux stay free for everyone.
 
 Every link gets the newest version straight from GitHub. **[install/](install/README.md)** lists every package (.deb, .rpm, ARM64, portable .zip, Arch). Or install with one command:
 
@@ -79,7 +75,7 @@ SculptForge has no telemetry, no account and no servers of its own. Once a day i
 
 ## Membership
 
-SculptForge is free, and nothing in the app is ever paywalled. Every release stays free for everyone; bug-fix and security releases go out to all the same day.
+The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free; bug-fix and security releases go out to all the same day. SculptForge for Android is coming to Google Play for members (7-day free trial).
 
 - **[Member](https://sculptforge.app/support.html?utm_campaign=github)** ($5 / month or $48 / year, cancel anytime):
   - Early builds: the next version before everyone else (from SculptForge 2027, each release about two weeks early)

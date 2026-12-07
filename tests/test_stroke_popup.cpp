@@ -30,7 +30,7 @@ glm::vec2 centre(const StrokePopupGeometry& g, int item) { return g.itemMin(item
 } // namespace
 
 TEST(stroke_popup_items) {
-    CHECK(kStrokePopupItems == int(StrokeType::Count) + 5 + 9);
+    CHECK(kStrokePopupItems == int(StrokeType::Count) + 5 + 10);
     CHECK(strokePopupIsStroke(0));
     CHECK(strokePopupIsStroke(int(StrokeType::LazyMouse)));
     CHECK(!strokePopupIsStroke(kStrokePopupStrokes));
@@ -90,8 +90,9 @@ TEST(stroke_popup_layout) {
     const int pen = strokePopupItem(StrokeShape::MaskPen), line = strokePopupItem(StrokeShape::CutLine);
     CHECK(g.itemMin(pen).x == g.itemMin(0).x);
     CHECK(g.itemMin(pen).y >= g.itemMin(add).y + g.itemSize().y + g.header);
-    CHECK(g.itemMin(pen + 5).y > g.itemMin(pen).y);
-    CHECK(g.itemMin(line).y == g.itemMin(pen).y);
+    CHECK(g.itemMin(line).y > g.itemMin(pen).y); // the five mask shapes fill the first row, the Cut shapes start the next
+    CHECK(g.itemMin(line).x == g.itemMin(pen).x);
+    CHECK(g.itemMin(strokePopupItem(StrokeShape::MaskPolyline)).y == g.itemMin(pen).y);
     // Everything fits inside the panel, with the padding left over.
     const glm::vec2 size = g.size();
     for (int i = 0; i < kStrokePopupItems; ++i) {

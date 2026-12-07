@@ -163,6 +163,19 @@ void App::initProject() {
         supportCardPrefs_.hiddenUntil = int64_t(prefs["member_card_hidden_until"].asNumber(0));
         supportCardPrefs_.appealHiddenUntil = int64_t(prefs["appeal_hidden_until"].asNumber(0));
         supportCardPrefs_.appealHero = int(prefs["appeal_hero"].asNumber(-1));
+        // A store build's remembered membership (core/StoreMembership.h; the store's own answer replaces it at each start).
+        storeCache_.confirmedAt = int64_t(prefs["store_member_confirmed_at"].asNumber(0));
+        storeCache_.highestSeen = int64_t(prefs["store_clock_seen"].asNumber(0));
+        if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
+            storeCache_.product = prefs["store_member_product"].asString();
+        storeCache_.ended = prefs["store_member_ended"].asBool(false);
+        // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
+        if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
+            signinToken_.token = prefs["signin_token"].asString();
+        signinToken_.iat = int64_t(prefs["signin_iat"].asNumber(0));
+        signinToken_.highestSeen = int64_t(prefs["signin_clock_seen"].asNumber(0));
+        signinToken_.revoked = prefs["signin_revoked"].asBool(false);
+        signinToken_.ended = prefs["signin_ended"].asBool(false);
         // A pasted member key, verified again now (Support.h restoreMemberKey): an edited one counts as none.
         restoreMemberKey(supportCardPrefs_, prefs["member_key"].isString() ? prefs["member_key"].asString() : std::string(),
                          memberkey::dayFromUnix(memberClock()));
@@ -319,6 +332,15 @@ void App::saveProjectPrefs() {
     prefs.set("member_card_hidden_until", double(supportCardPrefs_.hiddenUntil));
     if (supportCardPrefs_.appealHiddenUntil > 0) prefs.set("appeal_hidden_until", double(supportCardPrefs_.appealHiddenUntil));
     if (supportCardPrefs_.appealHero >= 0) prefs.set("appeal_hero", supportCardPrefs_.appealHero);
+    if (storeCache_.confirmedAt > 0) prefs.set("store_member_confirmed_at", double(storeCache_.confirmedAt));
+    if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
+    if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
+    if (storeCache_.ended) prefs.set("store_member_ended", true);
+    if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
+    if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
+    if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));
+    if (signinToken_.revoked) prefs.set("signin_revoked", true);
+    if (signinToken_.ended) prefs.set("signin_ended", true);
     if (!supportCardPrefs_.memberKey.empty()) prefs.set("member_key", supportCardPrefs_.memberKey);
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {
@@ -370,6 +392,42 @@ void App::rememberPaintColor(const glm::vec3& linear) {
     saveProjectPrefs();
 }
 
+std::string App::aiReplacedPath(int k) const {
+    return prefDir_.empty() ? std::string() : prefDir_ + (k ? "ai-replaced." + std::to_string(k) + ".sfproj" : "ai-replaced.sfproj");
+}
+
+bool App::aiKeepReplacedScene() {
+    if (prefDir_.empty()) return false;
+    std::error_code ec;
+    for (int k = 2; k >= 1; --k) // ai-replaced.sfproj -> .1 -> .2 (the oldest of 3 goes)
+        if (std::filesystem::is_regular_file(fsPath(aiReplacedPath(k - 1)), ec))
+            std::filesystem::rename(fsPath(aiReplacedPath(k - 1)), fsPath(aiReplacedPath(k)), ec);
+    storeProjectSettings();
+    std::string err;
+    if (!saveProject(aiReplacedPath(), doc_, err, /*autosave*/ true)) {
+        SDL_Log("AI-replaced scene not kept: %s", err.c_str());
+        return false;
+    }
+    return true;
+}
+
+void App::recoverAiReplaced() {
+    const std::string path = aiReplacedPath();
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::is_regular_file(fsPath(path), ec)) {
+        status_ = tr("No AI-replaced scene to recover");
+        return;
+    }
+    confirmDiscard([this, path] {
+        runCommand("open_project", {{"path", path}});
+        if (doc_.path == path) { // as Restore does with an autosave
+            doc_.path.clear();    // Save asks where to put it
+            doc_.modified = true; // still unsaved work
+            status_ = tr("AI-replaced scene recovered: save it to keep it");
+        }
+    });
+}
+
 void App::rememberRecent(const std::string& path) {
     if (path.empty() || prefDir_.empty()) return;
     std::error_code ec;
@@ -377,6 +435,8 @@ void App::rememberRecent(const std::string& path) {
     if (ec) full = path;
     if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
     if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
+    for (int k = 0; k < 3; ++k)
+        if (full == utf8(fsPath(aiReplacedPath(k)).lexically_normal())) return;
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
     saveProjectPrefs();
 }
@@ -439,6 +499,7 @@ void App::tickProject(float dt) {
     // while it is set autosave every interval rather than trusting an unchanged revision.
     if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
+        panel_.hiding() ||     // (Make panel's preview holds the Part's faces hidden while a slider is held)
         (revision == autosaveRevision_ && !doc_.modified))
         return;
     autosaveTimer_ = 0.0f;
@@ -614,6 +675,7 @@ void App::storeProjectSettings() {
     brush.set("front_faces_only", frontFacesOnly_);
     brush.set("connected_only", uiPrefs_.connectedOnly);
     brush.set("view_falloff", uiPrefs_.viewFalloff);
+    brush.set("surface_distance", uiPrefs_.surfaceDistance);
     brush.set("contact_facing", uiPrefs_.contactFacing);
     brush.set("visible_surface_only", uiPrefs_.visibleOnly);
     brush.set("facing_angle", double(uiPrefs_.facingAngle));
@@ -821,6 +883,7 @@ void App::applyProjectSettings() {
         readBool(b, "front_faces_only", frontFacesOnly_);
         readBool(b, "connected_only", uiPrefs_.connectedOnly);
         readBool(b, "view_falloff", uiPrefs_.viewFalloff);
+        readBool(b, "surface_distance", uiPrefs_.surfaceDistance);
         readBool(b, "contact_facing", uiPrefs_.contactFacing);
         readBool(b, "visible_surface_only", uiPrefs_.visibleOnly);
         readFloat(b, "facing_angle", uiPrefs_.facingAngle);
@@ -1171,7 +1234,8 @@ void App::drawUpdateBanner() {
 #ifdef __ANDROID__
         ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
 #else
-        ImGui::TextWrapped("%s %s", kFreeReleaseNote, tr("Members get early builds, like SculptForge for Android today.")); // memberships (Support.h)
+        ImGui::TextWrapped("%s %s", kFreeReleaseNote,
+                           kSiteMembershipShown ? tr("Members get early builds, like SculptForge for Android today.") : ""); // (Support.h)
 #endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();
@@ -1185,8 +1249,10 @@ void App::drawUpdateBanner() {
                 close = true;
             }
             ImGui::SameLine();
-            if (kInAppMembership && ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
-            ImGui::SameLine();
+            if (kSiteMembershipShown) {
+                if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
+                ImGui::SameLine();
+            }
             if (ImGui::Button(tr("Later"))) close = true;
             ImGui::SameLine();
             if (ImGui::Button(tr("Skip this version"))) {
@@ -1231,7 +1297,8 @@ void App::drawUpdatesSection() {
     ImGui::EndDisabled();
     if (channelLocked) ui::ManagedBadge();
     ui::HelpText("Update channel", nullptr,
-                 "Members get early builds here when there are any. Right now this channel gets the same releases as Stable.",
+                 kSiteMembershipShown ? "Members get early builds here when there are any. Right now this channel gets the same releases as Stable."
+                                      : "Early builds come here when there are any. Right now this channel gets the same releases as Stable.",
                  "Preferences > Updates");
     if (changed) {
         updateChannel_ = channel ? UpdateChannel::Preview : UpdateChannel::Stable;

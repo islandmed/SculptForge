@@ -31,6 +31,8 @@
 #include <set>
 #include "ai/ImageTo3DService.h"
 #include "core/MemberBuilds.h"
+#include "core/StoreMembership.h"
+#include "core/MemberToken.h"
 #include "core/BrushSets.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
@@ -46,6 +48,8 @@
 #include "core/Document.h"
 #include "core/Deform.h"
 #include "core/Noise.h"
+#include "core/PanelStrips.h"
+#include <future>
 #include "core/Drape.h"
 #include "core/Garment.h"
 #include "core/DiscordPresence.h"
@@ -53,7 +57,9 @@
 #include "core/Backdrop.h"
 #include "core/GeneratedRemesh.h"
 #include "core/MeshCheck.h"
+#include "core/ReviewPack.h"
 #include "core/MeshTransform.h"
+#include "core/Skeleton.h"
 #include "app/Wintab.h"
 #include "core/PenPredictor.h"
 #include "core/AutoUv.h"
@@ -233,7 +239,7 @@ public:
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
-    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, Count };
+    enum class FileAction { OpenObj, SaveObj, ExportGlb, ExportLods, SaveBrush, LoadBrush, OpenImage, ExportUsd, SaveSplats, ExportUnreal, ExportFbx, SaveProject, SaveVisibleParts, AppendPart, ComfyWorkflow, LoadLitSphere, InsertMesh, InsertSet, ViewFigure, WatchUsd, ExportForgeNotes, ImportForgeNotes, ForgeNotesCompare, ForgeNotesLogo, Count };
     struct DialogRequest {
         App* app;
         FileAction action;
@@ -379,6 +385,11 @@ private:
     int frontFacesSeen_ = -1;        // Front faces only as the last cursor saw it (-1: not yet); the tag shows when it turns on
     double frontFacesTagUntil_ = 0.0; // ImGui time: the cursor tag shows until then, fading over its last half second
     bool frontFacesTagShown_ = false; // the last cursor drawn carried the "Front faces only" tag (UI tests: front_faces_tag)
+    // The mask shapes' cross says whether Visible surface only is on: its tag stays while it is on; off, "Through the model" shows for about 2 s
+    // when the cross appears or the setting changes, then fades (UI tests: mask_shape_tag, 0 none, 1 Visible surface only, 2 Through the model).
+    int maskShapeTag_ = 0;
+    int maskShapeSeen_ = -1;          // the setting as the last cross saw it (-1: no cross yet)
+    double maskShapeTagUntil_ = 0.0;  // ImGui time: the "Through the model" tag shows until then, fading over its last half second
     bool ringShown_ = true;           // the last cursor drawn had its ring (UI tests: cursor_ring)
     void updateTitle();
 
@@ -388,6 +399,9 @@ private:
     float uiScale_ = 1.0f; // UI layout scale (fonts are rasterised at this scale)
     bool uiScaleDirty_ = false;          // the UI scale may have changed: applyUiScale before the next frame
     float displayScaleOverride_ = 0.0f;  // UI tests (display_scale): the display's content scale, 0 = the real one
+    struct TouchDisplay { int w = 0, h = 0; } touchDisplay_; // UI tests (touch_display): an Android screen's pixel size (0 = not faked)
+    bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
+    void drawUiSizeRow();           // the welcome's row: smaller / larger / Automatic, live (PanelSupport.cpp)
     float pixelDensityOverride_ = 0.0f;  // UI tests (pixel_density): the window's pixel density, 0 = the real one
     float fontDensity_ = 1.0f;           // framebuffer px per logical px the font atlas was rasterised at
     float targetFontDensity(float scale) const; // what fontDensity_ should be at UI scale `scale` (the window's display)
@@ -504,7 +518,7 @@ private:
         bool accumulate = true; // Accumulate (accumulate_): off, a stroke does not pile up over itself
         bool smoothGroupBorders = false; // Smooth moves face group borders only (smoothGroupBorders_, #81)
         bool pressureSize = false, pressureStrength = true, invert = false, frontFacesOnly = false;
-        bool connectedOnly = false, viewFalloff = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
+        bool connectedOnly = false, viewFalloff = false, surfaceDistance = false, contactFacing = false, visibleOnly = false; // the falloff options (Brush palette)
         float facingAngle = 180.0f;
         AutoMask autoMask; // the brush's auto-masking (a copy: the solver thread's dabs point at it)
         bool mask = false, paint = false, sculpt = true, visible = true;
@@ -700,6 +714,49 @@ private:
     struct SupportCardDelete { void operator()(SupportCard* c) const; }; // (defined where SupportCard is)
     std::unique_ptr<SupportCard, SupportCardDelete> supportCard_;
     SupportCardPrefs supportCardPrefs_;          // project.json
+    // Membership sold through the store (the Play build only: app/StoreBilling.h, core/StoreMembership.h,
+    // PanelStoreMembership.cpp). Off in every other build: nothing here runs.
+    store::Cache storeCache_;                    // project.json
+    store::Snapshot storeSnap_;                  // the store's latest answer
+    double storeNextPoll_ = 0.0;                 // ImGui time of the next look at the store's state
+    int64_t storeNextRefresh_ = 0;               // memberClock() of the next purchases query
+    bool storeStarted_ = false;
+    bool showStoreMembership_ = false;           // the Membership window
+    // The members-only gate (SCULPTFORGE_STORE_GATE): opens at once, closes only at start or back in front, never while
+    // a stroke or a drag is on (storeGateLocked_ follows the latch once nothing is held).
+    store::GateLatch storeGate_;
+    double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
+    bool storeGateLocked_ = false;
+    // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
+    // token is checked again against this install before it counts (signinRestored_). Off in every other build.
+    membertoken::State signinToken_;             // project.json
+    membertoken::Report signinReport_;           // the platform side's latest report
+    uint32_t signinSeenGen_ = 0;                 // the last report generation folded in
+    bool signinRestored_ = false;                // the stored token was checked against this install
+    bool signinStarted_ = false;
+    double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
+    int64_t signinNextCheck_ = 0;                // signinClock() of the next request
+    std::string signinMessage_;                  // the code box's last outcome ("" for none)
+    char signinCode_[72] = {};                   // the code box (cleared once sent; never saved, never shown again)
+    bool signinReplacing_ = false;               // "Replace code" opened the box again
+    bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
+    int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
+    bool signinMember() const;                   // a valid token now
+    void tickMemberSignin();
+    void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)
+    bool membershipGateOn() const;               // members-only (the Play gate, or a sign-in-only build)
+    void tickStoreMembership();
+    void tickStoreBilling(int64_t now, double t); // the store's side of tickStoreMembership
+    void drawStoreMembership();
+    void drawStoreGate();                        // the gate screen: the trial, the plans, Restore, your files
+    void drawStoreMembershipPrefs();             // Preferences > Membership
+    void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void storeForeground();                      // back in front: ask the store again (a decision point)
+    bool storeMember() const;
+    bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
+    bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
+    bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
     bool supportCardTestMode() const;            // tests, renders, demos, benchmarks, CI: never
     bool memberCardTestMode_ = false;            // UI tests: `member_card` lets the moments through
     void launchSupportCard(bool firstRun, int64_t now, bool testMode); // shows it if supportCardDue
@@ -748,6 +805,7 @@ private:
     double milestoneCheckedAt_ = 0.0;           // seconds (ImGui clock): the sculpting hours, checked each minute
     // The top bar's heart (Help > Support SculptForge); a member's badge instead. False: no room or a studio build.
     bool drawSupportHeart(ImVec2 at, float size, ImDrawList* dl);
+    bool supportHeartShown() const;             // a Studio build or a store build without billing: no heart
     // A Studio member's build or studio mode (core/StudioProfile.h): no heart, no small cards.
     bool studioMembership() const { return isStudioBuild() || studioMode().active; }
     bool memberVerifying_ = false;              // the card's sign-in runs (shown in the card)
@@ -875,6 +933,13 @@ private:
     std::unique_ptr<PythonScripting> python_;
     void aiLinkDisconnect(const std::string& why); // the kill switch: closes the connection now
     void aiLinkPicked(const std::string& path);    // a file the user chose: an AI tool may use it without asking
+    void aiLinkRevoke(const std::string& sessionClass); // takes back an "Allow for this session"
+    // Before an AI step allowed for the session replaces the scene: a copy of it in the settings folder (the last 3 kept,
+    // PanelProject.cpp); File > Recover AI-replaced scene opens the newest. False: it couldn't be written (then it asks).
+    bool aiKeepReplacedScene();
+    void recoverAiReplaced();
+    std::string aiReplacedPath(int k = 0) const; // k = 0 newest
+    int aiLinkSessionAllowedCount() const;         // UI tests: the classes allowed for this link
     int aiLinkStateValue() const;  // UI tests: 0 off, 1 listening, 2 waiting for approval, 3 connected, 4 asking
     std::string aiLinkClient() const; // the connected (or asking) tool's name, "" without one
     std::vector<std::string> aiLinkPickedPaths_; // files the user chose this run (each connection starts with them)
@@ -1093,8 +1158,12 @@ private:
     // is clicked point by point (click the first point to close it, double-click or Enter to end it open, Esc drops it).
     void cutMouseUp();
     bool cutPolylineMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
-    bool cutPolylineKey(SDL_Keycode key);                        // Enter / Esc while placing points
+    bool cutPolylineKey(SDL_Keycode key);                        // Enter / Esc / Backspace while placing points
     void finishCutPolyline(bool closed);
+    // Polyline Mask shares the Cut Polyline's points, keys and overlay: Ctrl+click points, the first point or Enter closes
+    // the polygon (Alt held then: unmask), and it masks like a lasso (Selection.cpp: runPolygon).
+    void finishMaskPolyline();
+    static void fillEvenOdd(ImDrawList* dl, const std::vector<ImVec2>& poly, ImU32 color); // Selection.cpp
     void runCut(const char* shape, const std::vector<ImVec2>& path, bool closed, bool flip);
     void drawCutOverlay();
     void drawCutSection();
@@ -1102,12 +1171,15 @@ private:
     int cutMode_ = 0;         // 0 Away, 1 In, 2 Add, 3 Clip, 4 Split (core/Cut.h)
     float cutDepth_ = 0.1f;   // In / Add: fraction of the Part's size
     std::vector<ImVec2> cutPolyline_; // window pixels of the Polyline being placed
+    bool polylineIsMask_ = false;     // those points are a Polyline Mask's, not a Cut's
     // Screen selections (Selection.cpp): the rectangle or lasso dragged for
     // visibility (Ctrl+Shift, classic SelectRect / SelectLasso) or for the mask
     // (Ctrl, MaskRect / MaskLasso). Pen is the mask's brush-stroke mode.
     // The Cut shapes share the Ctrl+Shift drag with SelectRect / SelectLasso (PanelCut.cpp).
-    enum class SelectShape { Pen, Lasso, Rect, CutLine, CutLasso, CutRect, CutPolyline, Circle, CutCircle };
-    static bool isCutShape(SelectShape s) { return s >= SelectShape::CutLine && s != SelectShape::Circle; }
+    enum class SelectShape { Pen, Lasso, Rect, CutLine, CutLasso, CutRect, CutPolyline, Circle, CutCircle, Polyline };
+    static bool isCutShape(SelectShape s) {
+        return s >= SelectShape::CutLine && s != SelectShape::Circle && s != SelectShape::Polyline;
+    }
     static bool isCircleShape(SelectShape s) { return s == SelectShape::Circle || s == SelectShape::CutCircle; }
     static SelectShape selectShapeOf(StrokeShape shape); // the stroke popup's shapes (StrokePopup.cpp)
     bool strokeShapeOn(StrokeShape shape) const;         // its latch is on with this shape
@@ -1118,6 +1190,8 @@ private:
     // Runs the rectangle or lasso command for the dragged shape with its view
     // (points in -1..1); false for a lasso too small to enclose anything.
     bool runSelection(const char* rectCommand, const char* lassoCommand, Args args);
+    bool runPolygon(const char* lassoCommand, const std::vector<ImVec2>& path, Args args); // window pixels, 3+ points
+    Args maskShapeArgs(bool unmask); // what a Lasso / Rectangle / Circle / Polyline Mask passes to its command
     void drawSelectionOverlay();
     SelectShape maskShape_ = SelectShape::Pen;
     SelectShape hideShape_ = SelectShape::Rect;
@@ -1503,7 +1577,9 @@ private:
     void saveHdriPrefs() const;
     std::string hdriNote_; // why the last Add HDRI... was refused, shown under the Environment list until the next pick
     void paintAt(const DabParams& p);
-    void pickColorUnderCursor();
+    bool pickColorUnderCursor(); // true when it took a colour (or a Face group)
+    bool eyedropperArmed_ = false; // the Eyedropper button: the next press on the canvas picks there (touch, pen, mouse), then it disarms
+    void setEyedropper(bool on);
     // First paint stroke on a mesh without vertex paint: undo swaps this paint stack (no colours) back in, so the
     // attribute goes away again.
     std::unique_ptr<PaintStackUndo> paintSnapshot_;
@@ -2047,7 +2123,7 @@ private:
     uint64_t guideVisibleKey_ = 0;
     // Forge Spheres (PanelForge Spheres.cpp, core/Forge Spheres.h): while a Forge Sphere Part is active, clicks on it draw, move,
     // scale or delete spheres instead of sculpting; each drag is one undo step.
-    enum class ForgeSphereMode { Draw, Move, Scale };
+    enum class ForgeSphereMode { Draw, Move, Scale, Pose }; // Pose (Mannequins): a drag turns the joint's branch about its parent
     void registerForgeSphereUiActions();
     void drawForgeSpheresContents();                          // Tool > Forge Spheres
     bool forgesphereMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
@@ -2084,6 +2160,18 @@ private:
     void forgesphereEdit(ForgeSphereEdit edit, int i);
     int forgesphereSelection() const; // Forge SphereSelected_ when it is still a sphere, else -1
     int forgesphereResolution_ = 128;                         // Make Mesh resolution
+    // Mannequins (PanelMannequins.cpp, core/Mannequins.h, requested by nana on Discord): ready-made posable Forge Sphere figures,
+    // inserted from Library > Tool > Mannequins or F3, posed in Pose mode or from a pose list (starter + saved).
+    void registerMannequinUiActions();
+    void drawMannequinPoseContents();  // Tool > Forge Spheres > Pose
+    void showMannequins();             // the Library at Tool > Mannequins
+    bool ensureMannequinFiles();       // the Library's figure files (written on first use); false if they can't be
+    std::vector<std::string> savedPoses() const; // pose files in <library>/Poses, by name
+    int poseChoice_ = 0;               // the pose list's pick
+    char poseName_[64] = "My Pose";    // Save Pose's name
+    bool mannequinFilesTried_ = false;
+    mutable std::vector<std::string> savedPosesCache_; // savedPoses(), listed again once a second at most
+    mutable uint64_t savedPosesAt_ = 0;                // SDL_GetTicks() of that listing (0 = list it now)
     struct ForgeSphereDrag {
         ForgeSphereMode op = ForgeSphereMode::Draw; // what this drag does (a Draw click on a link then moves the new joint)
         int sphere = -1;               // the sphere being drawn, moved or scaled
@@ -2101,6 +2189,7 @@ private:
         bool pendingMove = false;      // a pointer move waits for the frame (flushForgeSphereDrag)
         float atX = 0.0f, atY = 0.0f;  // ... where the pointer is
         bool keepLength = false;       // Move: Shift held at the last update (its link keeps its length)
+        bool twist = false;            // Pose: Shift held at the last update (the drag twists the branch about its link)
     } zsDrag_;
     // Tube (PanelTube.cpp, core/Tube.h): with Draw Tube on, a left-drag anywhere draws a clay tube in the air (on a
     // plane facing the view, or snapped onto surfaces), or in Points style each click adds a point to the curve being
@@ -2152,6 +2241,35 @@ private:
         std::vector<int> points; // the points the drag moves
         bool changed = false;
     } tubeGizmo_;
+    // Skeleton and Pose (core/Skeleton.h, PanelSkeleton.cpp): a Part imported with a skeleton shows its joints; with Pose
+    // joints on, a click picks a joint and the gizmo's rings turn it (its branch follows), X symmetry turning the other
+    // side's joint too. Every Part bound to the same skeleton follows; one undo step per drag (one batch).
+    void drawSkeletonControls(float half);                  // Parts panel > Skeleton (only for a Part with a skeleton)
+    void drawSkeletonOverlay();                             // the joints and bones over the view
+    bool skeletonPosing() const;                            // Pose joints is on, the gizmo too, and the skeleton fits
+    void setSkeletonPosing(bool on);
+    int skeletonJointAt(float x, float y) const;            // the joint under a window point, or -1
+    bool skeletonJointScreen(int joint, ImVec2& out) const; // where a joint is drawn (false: off screen)
+    bool skeletonGizmoPivot(glm::vec3& out) const;          // the selected joint, where the scene shows it
+    bool skeletonGizmoBegin(bool rotate);                   // a press on a gizmo handle while posing (true: taken)
+    void skeletonGizmoApply(const MeshTransform& t);
+    void skeletonGizmoEnd(const std::string& readout);
+    void saveSkeletonPoseDialog();
+    void loadSkeletonPoseDialog();
+    struct SkeletonUi {
+        bool posing = false;      // Pose joints
+        bool show = true;         // the joints are drawn while the active Part has a skeleton
+        int joint = -1;           // the selected joint (of the active Part's skeleton)
+        uint32_t part = 0;        // ... whose Part id
+        bool dragging = false;
+        std::vector<int> parts;   // the Parts a drag poses and their sessions
+        std::vector<PoseSession> sessions;
+        std::vector<glm::quat> start, live; // the pose at the press and as the drag has it
+        int mirror = -1;          // the other side's joint the drag turns too (X symmetry), -1 none
+        glm::quat frame{1, 0, 0, 0}, mirrorFrame{1, 0, 0, 0}; // each one's frame (parent * bind) rotation, Part space
+        glm::quat turn{1, 0, 0, 0};                         // the drag's turn so far (Part space), for the console
+        glm::mat4 place{1.0f};    // the Part's transform at the press
+    } skel_;
     int tubeReturnPart_ = -1;      // the Part that was active before a press on a tube's point selected its Tube Part
     int forgesphereReturnPart_ = -1; // the Part that was active before New Forge Sphere (a brush or Esc goes back to it)
     // Picking a brush or a tool (Draw / Move / Scale / Rotate), or Esc, leaves Draw Tube and Append > Insert; with a
@@ -2192,11 +2310,35 @@ private:
     float tubeStrandsEdit_ = -1.0f; // the Strands slider while held, else -1
     float tubeStarEdit_ = -1.0f;    // the star Points slider while held, else -1
     uint32_t tubeRepeatPart_ = 0;   // Repeat along curve: the Part to repeat (its id; 0 = none picked)
-    float tubeRepeatSpacing_ = 1.0f, tubeRepeatTurn_ = 0.0f; // ... how far apart the copies are, how far each is turned
+    RepeatSpec tubeRepeatSpec_;     // ... how far apart the copies are, how far each is turned, sized, twisted, leaned to the surface
+    uint32_t tubeBridgeCurve_ = 0;  // Bridge curves: the other curve (its Part id; 0 = none picked)
+    bool tubeBridgeSurface_ = false;  // ... follow the surface
+    float tubeBridgeRows_ = 6.0f, tubeBridgeThickness_ = 0.0f; // ... quads across the strip, thickness as a fraction of its width
+    struct BridgeEdit { uint32_t part = 0; float rows = 0.0f, thickness = 0.0f; };
+    BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
+    // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
+    // hairline on screen), where it would cover the stroke; while it is active its dots and line still show.
+    bool curveHideAfterApply_ = true;
+    bool curveFollowEdits_ = true; // Stroke follows curve: a point let go makes the stroke again (below)
+    std::vector<uint32_t> curveStrokeOn_; // curves (ids) whose last stroke is still on the surface (updateCurveHidden)
+    uint64_t curveStrokeKey_ = ~0ull;    // ... worked out for this sum of the histories' revisions
+    void updateCurveHidden();             // once a frame, outside a threaded stroke
+    bool curveHiddenInView(int part) const;
+    // A curve's point let go (a drag, the gizmo): its stroke is made again along the new line a moment later, one undo
+    // step with the point move (curve_reapply join). A press before then makes it at once, so each release is one step.
+    struct CurveReapply {
+        uint32_t curve = 0; // the Curve Part (id; 0 = none waiting)
+        uint64_t step = 0;  // the point move's undo step (seq): undone or changed again since, nothing is made
+        double due = 0.0;   // SDL_GetTicksNS seconds
+    } curveReapply_;
+    static constexpr double kCurveReapplyDelay = 0.12;
+    void curveReapplySoon();   // after a point move's undo step was pushed (the curve Part active)
+    void pollCurveReapply();   // once a frame
+    void flushCurveReapply();  // now (a press, a release)
     bool tubeBakeUniform_ = false; // Bake re-sweeps with even edges (dynamic topology)
     // Tool > Scatter (PanelScatter.cpp, core/Scatter.h): the piece (a Part's id, 0 = the built-in shape) and the settings.
     uint32_t scatterPiece_ = 0;
@@ -2268,6 +2410,8 @@ private:
     void watchUsdFile(const std::string& path);
     void stopUsdWatch();
     void pollUsdWatch();
+    void pollBridgeStrips(); // bridge strips follow their curves (PanelTube.cpp)
+    void drawBridgeControls(float full); // Tube panel: Bridge two curves (PanelTube.cpp)
     void drawUsdWatchConfirm();
     UsdWatch usdWatch_;
     Uint64 usdWatchPollNs_ = 0;
@@ -2531,6 +2675,8 @@ private:
     uint64_t autosaveRevision_ = ~uint64_t(0);
     bool autosaveWritten_ = false;
     std::string windowTitle_;
+    std::string statusWholeFor_; // a status_ whose message is kept whole in the SculptForge status bar (chips give way)
+    bool statusCut_ = false; // the status message was elided to fit beside the menus and chips (UI tests: status_cut)
     int statusChips_ = 0, statusMemChips_ = 0; // chips drawn in the status bar / the memory ones among them (UI tests: status_chips, status_mem_chips)
     float statusModulesX_ = 0.0f; // where the status bar's chips start, as drawn, plus the memory chips' width (UI tests: status_modules_x)
     float infoFontPx_ = 0.0f; // the title strip's info readout font size as drawn (UI tests: info_font_px)
@@ -2747,6 +2893,7 @@ private:
     bool paletteHeader(const char* id, bool inTray, bool right); // false: collapsed
     void drawPaletteBody(const std::string& id);
     void movePaletteToTray(const std::string& id, bool right);
+    void leaveTray(const std::string& id); // a palette taken out of its tray by one click: an Undo note puts it back where it was (Shell.cpp)
     void setTrayOpen(bool right, bool open);
     bool trayShown(bool right) const;
     void removePaletteFromTrays(const std::string& id);
@@ -2923,7 +3070,14 @@ private:
         std::string toggle, collapse, remove, gizmo, rename, renameTo;
         int part = -1;      // a Part put into folder partTo ("" = out of its folder)
         std::string partTo;
+        int reorderTo = -1; // with `part`: it lands beside this Part (above, or below when reorderBelow) instead
+        bool reorderBelow = false;
     };
+    bool partPressSet_ = false;
+    ImVec2 partPressAt_;
+    bool partPressMoved_ = false; // the press in progress moved before resting 0.5 s (finger or pen: a scroll, not a Part drag)
+    std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
+    void partReorderTarget(int row, PartFolderActions& fa);
     void drawPartFolderRow(int folder, float rowH, ImVec2 cellPad, PartFolderActions& fa);
     void partDropTarget(const std::string& folder, PartFolderActions& fa);
     std::string partFolderName(uint32_t id) const;
@@ -2983,6 +3137,47 @@ private:
     bool extractTriBorder_ = false;         // Border: the whole rim triangles
     float solidifyThick_ = 0.03f;           // Solidify: thickness as a fraction of the Part's size (core/Solidify.h)
     bool solidifyBoth_ = false;             // Solidify: Centred
+    // Make panel (PanelExtract.cpp, core/PanelStrips.h): a face group, the mask or its border becomes a thick inset panel.
+    // While a slider is held the view shows the panel live: the region's faces are hidden on the Part for the length of the drag
+    // (a per-face flag, so nothing of the Part is copied or uploaded again) and the panel built on the region alone (panelPatch: the
+    // cost of the panel's own faces, not of the Part) is drawn over it. Letting go, or anything else happening, gives the Part its
+    // flags back; nothing of the Part changes until Make panel (one undo step). The region is made again when the Part, the source
+    // or the group changes; the panel again when a setting does.
+    struct PanelUi {
+        int source = 0;               // 0 face group, 1 mask, 2 mask border (PanelSource)
+        float gap = 0.01f, depth = 0.02f, bevel = 0.0f; // fractions of the Part's largest side
+        int segments = 2;
+        int smooth = 6;               // Edge Smooth
+        bool newPart = false;         // the panel as a closed solid of its own (a new Part)
+        bool want = false;            // a slider is held (set while the group is drawn; read by syncScene)
+        std::unique_ptr<Mesh> panel;  // the panel on the region's patch
+        std::shared_ptr<const Mesh> patch; // the region cut out of the Part (a worker reads it)
+        std::vector<uint32_t> region; // the region's triangles, hidden when the first panel is ready (no hole while it is built)
+        std::unique_ptr<PanelPatchCache> cache; // what a drag keeps between updates (core/PanelStrips.h); the worker holds it while it runs
+        struct Built {                // one panel update, built on a worker so a big region never stalls a frame
+            PanelResult result;
+            std::unique_ptr<PanelPatchCache> cache;
+            PanelOptions options;
+            uint64_t key = 0;
+            double ms = 0.0;
+        };
+        std::future<Built> job;
+        std::vector<uint32_t> hidden; // the triangles hidden on the Part for the preview
+        bool hadHiddenFlags = false;  // the Part had a hidden attribute before
+        bool hiding() const { return !hidden.empty(); }
+        uint64_t key = ~uint64_t(0);  // what `patch` and the hidden region were made for
+        PanelOptions shown;           // what `panel` has
+        bool shownValid = false;
+        double ms = 0.0;              // how long the last panel update took (the bench's number)
+        double setupMs = 0.0;         // the region, its patch and the hiding, once per drag
+        uint64_t updates = 0;         // panel updates so far (UI tests wait on it)
+        std::string note;             // why there is no preview
+    } panel_;
+    static constexpr uint32_t kPanelPatchKey = 0xFFFFFF04u; // its renderer slot (after Noise's)
+    void drawPanelStripsContents(float half);
+    void runPanelStrips();                 // Make panel with the group's settings
+    void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
+    void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
     bool mirrorAxes_[3] = {true, false, false};     // Symmetry > Mirror's X Y Z
     int mirrorPartsPick_ = -1;       // Symmetry > Mirror's choice: 0 This Part, 1 Visible Parts, -1 = not chosen (= This Part)
@@ -3148,6 +3343,10 @@ public:
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
     void drawExportActiveOnly(); // File > Import / Export: "Active Part only" (Palettes.cpp)
+    // The Tool panel's Export button: a list of the export formats. The button's action asks for it (exportFormatsRequested_); the Tool panel
+    // opens it under the button, so it stays inside a drop-down palette; asked from elsewhere (search, a shortcut), the root draws it at the pointer.
+    void drawExportFormats();
+    bool exportFormatsRequested_ = false;
     // The active Part's and the visible Parts' bounds for the size readouts (#148): walked again only when the undo
     // revision, the active Part, its vertex count or the Parts and their visibility changed, never every frame.
     struct SizeBounds {
@@ -3478,6 +3677,7 @@ private:
     GizmoHandle gizmoHandleAt(float x, float y) const;
     gizmo_all::Screen gizmoAllScreen() const; // All mode's handles on screen (app/GizmoAll.h picks among them)
     bool gizmoHandleScreen(GizmoHandle h, ImVec2& out) const; // a point to grab handle h (UI tests)
+    bool gizmoDepthArrow(int axis, glm::vec2& from, glm::vec2& to) const; // an axis at the viewer: its stand-in arrow (Move / Scale)
     bool gizmoEdgeOnRingScreen(int axis, ImVec2& out) const;  // a point on All mode's faded ring about that axis (UI tests)
     std::vector<int> gizmoTargets() const; // Parts a drag transforms (the active one, or All)
     void gizmoAfterUndo(bool redo);        // the gizmo goes back (or forward) with its own steps
@@ -3505,6 +3705,9 @@ private:
         float lastAngle = 0.0f, angle = 0.0f; // rotation: unwrapped, so a drag can go past 180 degrees
         bool tangent = false;                 // a ring seen edge-on turns with the drag along its tangent
         ImVec2 tangentDir{0, 0};
+        bool depth = false;                   // All: an axis at the viewer moves / scales with the drag along its screen diagonal
+        ImVec2 depthDir{0, 0};
+        float depthSign = 1.0f;               // (+1: that direction is toward the viewer along the axis)
         glm::vec3 surfaceNormal{0, 1, 0};     // at the last snap (Surface orientation)
         bool pendingSnap = false;             // Alt+press on the model: a click (no drag) puts the pivot there
         RayHit snapHit;
@@ -3632,6 +3835,15 @@ private:
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
+    // A note at the bottom of the 3D view with an Undo button, for a change that is one click and easy to hit by accident (a palette taken out of
+    // its tray): Undo runs `undo` and closes the note; it closes by itself after a while, or when another note replaces it (Config.cpp).
+    void showUndoNote(const std::string& text, std::function<void()> undo, double seconds = 8.0);
+    void drawUndoNote();
+    struct UndoNote {
+        std::string text;
+        double until = 0.0;
+        std::function<void()> undo;
+    } undoNote_;
     void drawViewportToast();
     // Draw > Camera > Screencast keys (ScreencastKeys.cpp): every input event goes through screencastEvent (before the UI sees
     // it), drawScreencastKeys stacks what is pressed in the canvas corner.
@@ -3743,6 +3955,61 @@ private:
     void refreshMacroActions(); // one action per macro
     void loadPackLitSpheres();
     void drawPacksUi();         // the review screen, New Pack, the macro confirmation and the macro editor
+    // Forge Notes (PanelForgeNotes.cpp, core/ReviewPack.h): File > Export Forge Notes writes the offline page a client
+    // marks up; File > Import Forge Notes shows what comes back (forge-notes.json) as an overlay on the viewport and a
+    // panel with its views, pins and threads. It never touches the mesh. Play notes flies from view to view.
+public:
+    void openForgeNotesExport();
+    void importForgeNotes(const std::string& path);
+    void exportForgeNotesTo(const std::string& folder);
+    bool forgeNotesLoaded() const { return forgeNotes_.loaded; }
+    void playForgeNotes(bool on);
+    void stepForgeNotes(int delta); // the next / previous stop while playing (arrow keys)
+    double forgeNotesTestValue(const std::string& name) const; // NaN: not a Forge Notes value (UiTest.cpp)
+private:
+    void drawForgeNotesExport();
+    void drawForgeNotesWindow();
+    void drawForgeNotesOverlay();
+    void updateForgeNotes(float dt); // camera flights and Play notes, once a frame
+    bool forgeNotesKey(int key);     // arrow keys / Space / Esc while playing; true = used
+    void forgeNotesFly(const glm::vec3& target, float yaw, float pitch, float distance, float fovY);
+    void forgeNotesFlyToPoint(const glm::vec3& p);
+    void forgeNotesShowStop(int stop);
+    struct ForgeNotesUi {
+        // Export
+        bool exportOpen = false;
+        char title[200] = "";
+        char artist[120] = "";
+        char notes[4000] = "";
+        int previewK = 200;  // preview triangles, thousands
+        bool fullModel = false;
+        bool stills = true;
+        int look = 0; // the page's first look: 0 clay, 1 lit, 2 gold
+        std::string comparePath; // before / after: an earlier version, "" = none
+        std::string logoPath;    // the page header's logo, "" = none
+        char compareLabel[80] = "";
+        std::string lastFolder, lastPage;
+        // Imported
+        bool loaded = false, show = true, windowOpen = false, dirty = false;
+        ReviewFeedback fb;
+        std::string path, error;
+        size_t skipped = 0;
+        int selectedPin = -1;
+        // Flights and Play notes
+        struct Fly {
+            bool active = false;
+            float t = 0.0f, seconds = 0.9f;
+            glm::vec3 target0{0.0f}, target1{0.0f};
+            float yaw0 = 0, yaw1 = 0, pitch0 = 0, pitch1 = 0, dist0 = 1, dist1 = 1, fov0 = 0.6f, fov1 = 0.6f;
+        } fly;
+        bool playing = false, paused = false;
+        int stop = -1;         // the stop shown (views first, then pins outside every view)
+        float stopTime = 0.0f; // seconds since it was reached (callouts animate in)
+        std::vector<std::string> focus; // the stop's marks and pins (ids); empty = everything
+        // Occlusion, per camera: a point is drawn faint when the model hides it.
+        glm::mat4 visView{0.0f};
+        std::vector<uint8_t> visible; // per sample, in draw order
+    } forgeNotes_;
     void drawPackReview();
     void drawNewPack();
     void drawMacroConfirm();

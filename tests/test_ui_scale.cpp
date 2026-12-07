@@ -150,3 +150,20 @@ TEST(ui_scale_circled_plus_is_centred) {
                 CHECK(p.barX1 - p.barX0 < 2.0f * p.r); // inside the circle
             }
 }
+
+// Android (touchUiScale, UiScale.h): the density times 1.5 as before, except on a big tablet, whose logical short side stays
+// near 800 so the desktop layout fits (Lenovo 12.1in 2560x1600, @sabrjenpho_xyz 12-03: it was 240 %, 1067x667 logical px).
+TEST(ui_scale_touch_big_tablet_fits) {
+    CHECK(near(touchUiScale(1.6f, 2560.0f, 1600.0f), 2.0f));   // the Lenovo: 1280x800 logical px (was 2.4)
+    CHECK(near(touchUiScale(1.6f, 1600.0f, 2560.0f), 2.0f));   // upright: the same short side, the same scale
+    CHECK(near(touchUiScale(1.5f, 1920.0f, 1200.0f), 1.8f));   // a 10in: held to 1.2 x the density (rows about 26 dp)
+    CHECK(near(touchUiScale(3.0f, 3840.0f, 2400.0f), 3.6f));   // a dense 12in (800 dp short side): 1.2 x the density, not the 3 the size alone gives
+    CHECK(near(touchUiScale(1.0f, 2560.0f, 1600.0f), 1.5f));   // a big screen at density 1 never grows past the 1.5 base
+}
+
+TEST(ui_scale_touch_phones_are_unchanged) {
+    CHECK(near(touchUiScale(2.625f, 1080.0f, 2400.0f), 2.625f * 1.5f)); // a phone: the density times 1.5 (resolveUiScale holds 300 %)
+    CHECK(near(touchUiScale(2.0f, 1920.0f, 1200.0f), 3.0f));             // an 8in tablet (600 dp short side): as before
+    CHECK(near(touchUiScale(2.0f, 0.0f, 0.0f), 3.0f));                   // no size known: as before
+    CHECK(near(touchUiScale(NAN, 0.0f, 0.0f), 1.5f));                    // no density: 1.0 x 1.5
+}

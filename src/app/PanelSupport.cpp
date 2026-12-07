@@ -5,6 +5,7 @@
 // Members in Help > About. Each only opens kSupportUrl in the browser (Support.h); the app is the same for everyone,
 // so nothing here checks, sends or stores anything else.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/BrandMark.h"
 #include "app/NativeDialog.h"
 #include "app/Config.h"
@@ -132,7 +133,7 @@ void App::drawSupportersSection() {
         ImGui::EndChild();
     }
     ImGui::TextWrapped("%s", kFreeReleaseNote);
-    if (kInAppMembership && ImGui::Button(tr("Support SculptForge##about"))) openSupportPage("about");
+    if (kSiteMembershipShown && ImGui::Button(tr("Support SculptForge##about"))) openSupportPage("about");
 }
 
 void App::chooseNewLook(bool tryIt) {
@@ -214,6 +215,40 @@ void App::offerFirstRunLanguage(std::string_view osTag) {
     languageBar_ = true;
     languageBarFor_ = lang;
     languageUnsaved_ = true; // (the first autosave look would take it for what was on disk)
+}
+
+// Fingers: Android, or a UI test that fakes an Android screen (touch_display).
+bool App::touchSizeControls() const {
+#ifdef __ANDROID__
+    return true;
+#else
+    return touchDisplay_.w > 0;
+#endif
+}
+
+// The welcome's size row (a tablet whose automatic size came out too large or too small, a Discord report 12-03): smaller
+// and larger in 10 % steps, applied at once (the welcome stays open and the UI rebuilds around it), Automatic to go back.
+void App::drawUiSizeRow() {
+    const float pref = uiScalePreference();
+    const bool automatic = pref <= 0.0f;
+    const float now = automatic ? uiScale_ : pref;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Interface size:"));
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Smaller##welcome.size_smaller"))) setUiScalePreference(snapUiScale(now - 0.1f));
+    ImGui::SameLine();
+    char pct[24];
+    std::snprintf(pct, sizeof pct, "%d%%##welcome.size_now", int(std::lround(now * 100.0f)));
+    ImGui::BeginDisabled();
+    ImGui::Button(pct);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Larger##welcome.size_larger"))) setUiScalePreference(snapUiScale(now + 0.1f));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(automatic);
+    if (ImGui::Button(tr("Automatic##welcome.size_auto"))) setUiScalePreference(0.0f);
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", tr("The size of text and buttons, the same as Preferences > Interface > UI scale."));
 }
 
 // Each language in its own script, so it can be found from any other; the current one lit.
@@ -326,6 +361,8 @@ void App::drawSupportUi() {
     tickMemberCard(ImGui::GetIO().DeltaTime);
     drawMemberCard();
     drawAppealCard();
+    tickStoreMembership(); // (a Play build's membership: PanelStoreMembership.cpp; nothing elsewhere)
+    drawStoreMembership();
     if (showWelcome_) {
         // Not modal: the app works around it, and it doesn't come back once closed.
         // Never wider or taller than the room: on a phone (Android, Discord 11-12) a fixed 500 dp-ish window ran off the
@@ -392,6 +429,7 @@ void App::drawSupportUi() {
             if (sheet) ImGui::BeginChild("##welcome.body", ImVec2(0.0f, -footerH), ImGuiChildFlags_None, ImGuiWindowFlags_None);
             // The interface language: one click, live (a hook for the mission headline above it, queue item 44).
             drawLanguageRow();
+            if (touchSizeControls()) drawUiSizeRow();
             ImGui::Spacing();
             // New to sculpting: the lesson first, big (docs/guide/first-sculpt.md); beside it, for those who have sculpted
             // before, the quick tour (QuickTour.cpp), where everything is in ten slides.
@@ -496,7 +534,12 @@ void App::drawSupportUi() {
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::TextDisabled("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // (wraps: it was cut off on a tablet and a phone)
+            if (kSiteMembershipShown)
+                ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+            else if (membershipBuild()) // (a store or members build: its own membership, never the website's)
+                ImGui::TextWrapped("%s", tr("Members keep SculptForge growing (Help > Membership)."));
+            ImGui::PopStyleColor();
             if (sheet) {
                 welcomeBodyH_ = ImGui::GetCursorPosY();
                 ImGuiWindow* body = ImGui::GetCurrentWindow();
@@ -517,7 +560,9 @@ void App::drawSupportUi() {
                 welcomeScrollMax_ = welcomeScrollY_ = 0.0f;
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
-            const float rightW = ImGui::CalcTextSize(tr("Support SculptForge")).x + ImGui::CalcTextSize(tr("Close")).x +
+            // (a store build: Membership, the store's; F-Droid: neither)
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : membershipBuild() ? "Membership##welcome" : nullptr;
+            const float rightW = (support ? ImGui::CalcTextSize(tr(support), nullptr, true).x : 0.0f) + ImGui::CalcTextSize(tr("Close")).x +
                                  4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
             if (ImGui::Button(tr("User Guide##welcome"), ImVec2(0.0f, btnH))) {
                 guide_.open();
@@ -529,8 +574,8 @@ void App::drawSupportUi() {
             ImGui::SameLine(0.0f, 14.0f * s);
             drawSocialRow("welcome", ImVec2(ImGui::GetCursorScreenPos().x, guideMid)); // centred on the button
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - rightW));
-            if (kInAppMembership) { // (the iPad: no memberships in the app, Support.h)
-                if (ImGui::Button(tr("Support SculptForge##welcome"), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // the memberships
+            if (support) {
+                if (ImGui::Button(tr(support), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
                 ImGui::SameLine();
             }
             if (ImGui::Button(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;

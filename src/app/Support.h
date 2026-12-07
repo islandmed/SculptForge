@@ -74,7 +74,10 @@ inline constexpr const char* kTermsUrl = "https://sculptforge.app/terms.html";
 #error "SF_EXTERNAL_PAYMENT_LINKS must come from CMake (SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)"
 #endif
 inline constexpr bool kExternalPaymentLinks = SF_EXTERNAL_PAYMENT_LINKS != 0;
-inline constexpr bool kInAppMembership = kExternalPaymentLinks; // (the iPad: false)
+// The website's membership is never shown or named in such a build (the Help menu's Support SculptForge, Preferences >
+// Support, the quick tour's last slide, What's New's line, the About and update-banner buttons, the top bar's heart): a store
+// build sells the membership through the store only (PanelStoreMembership.cpp). tests/store_build checks the call sites.
+inline constexpr bool kSiteMembershipShown = kExternalPaymentLinks;
 // A link that leads to buying a membership: the membership and studio pages, a checkout, the old donate page.
 inline bool membershipPurchaseLink(std::string_view url) {
     for (const char* part : {"sculptforge.app/support", "sculptforge.app/studios", "sculptforge.app/donate", "buy.stripe.com",
@@ -126,7 +129,7 @@ inline bool supportLinkAllowed(std::string_view url) {
 // The promise next to members' early builds. Worded the same in the app, on the membership page and in the guide
 // (tests/test_support.cpp checks the membership page).
 inline constexpr const char* kFreeReleaseNote =
-    "Every release stays free for everyone; bug-fix and security releases go out to everyone the same day.";
+    "Every desktop release stays free for everyone; bug-fix and security releases go out to everyone the same day.";
 
 inline constexpr size_t kSupporterNameMax = 40;   // characters (code points) per name; longer ones are cut
 inline constexpr size_t kSupportersMax = 2000;    // names kept

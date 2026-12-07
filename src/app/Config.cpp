@@ -12,6 +12,7 @@
 #include "app/OrbitSpeed.h"
 
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/Demo.h"
 #include "app/UiServe.h"
 #include "app/CrashLog.h"
@@ -163,8 +164,11 @@ Json toJson(const UiPrefs& p) {
     j.set("connectedOnly", p.connectedOnly);
     j.set("maskPenFrontFaces", p.maskPenFrontFaces);
     j.set("viewFalloff", p.viewFalloff);
+    j.set("surfaceDistance", p.surfaceDistance);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
+    j.set("insertMasked", p.insertMasked);
+    j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
     j.set("dyntopoSmoothRemesh", double(p.dyntopoSmoothRemesh));
     j.set("airStrokes", p.airStrokes);
@@ -316,8 +320,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.connectedOnly = j["connectedOnly"].asBool(p.connectedOnly);
     p.maskPenFrontFaces = j["maskPenFrontFaces"].asBool(p.maskPenFrontFaces);
     p.viewFalloff = j["viewFalloff"].asBool(p.viewFalloff);
+    p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
+    p.insertMasked = j["insertMasked"].asBool(p.insertMasked);
+    p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
     p.dyntopoSmoothRemesh = std::clamp(float(j["dyntopoSmoothRemesh"].asNumber(p.dyntopoSmoothRemesh)), 0.0f, 1.0f);
     p.airStrokes = j["airStrokes"].asBool(p.airStrokes);
@@ -413,7 +420,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -432,6 +439,7 @@ const SDL_DialogFileFilter kUiFilters[] = {{"SculptForge UI layout", "json"}};
 const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, {"All files", "*"}};
 const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
+const SDL_DialogFileFilter kPoseFilters[] = {{"SculptForge pose", "json"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
 std::filesystem::path fsPath(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -719,6 +727,21 @@ void App::initActions() {
     add("part.solidify_both", "Centred", "Tool > Parts", nullptr, [this] { solidifyBoth_ = !solidifyBoth_; }, nullptr, nullptr,
         [this] { return solidifyBoth_; }, nullptr,
         "Solidify centres the thickness on the surface, half in front and half behind, instead of all behind it.");
+    // Make panel (core/PanelStrips.h, PanelExtract.cpp): a face group, the mask or its border as a thick inset panel.
+    add("part.panel_make", "Make panel", "Tool > Parts", nullptr, [this] { runPanelStrips(); }, nullptr, "panel_strips", nullptr,
+        [this] { return doc_.mesh.triangleCount() > 0 && (panel_.source == 0 || doc_.mesh.hasMask()); },
+        "Make a thick inset panel from a face group, the masked area or the strip along the mask's edge: cut along its border "
+        "with a Gap, pushed out or in by Depth, the visible edge bevelled. One undo step; the face groups, paint and UVs stay.");
+    add("part.panel_src_group", "Face group", "Tool > Parts", nullptr, [this] { panel_.source = 0; }, nullptr, nullptr,
+        [this] { return panel_.source == 0; }, nullptr, "Make the panel from the face group picked in Tool > Face groups.");
+    add("part.panel_src_mask", "Mask", "Tool > Parts", nullptr, [this] { panel_.source = 1; }, nullptr, nullptr,
+        [this] { return panel_.source == 1; }, nullptr, "Make the panel from the masked area (Ctrl+drag to mask).");
+    add("part.panel_src_border", "Mask border", "Tool > Parts", nullptr, [this] { panel_.source = 2; }, nullptr, nullptr,
+        [this] { return panel_.source == 2; }, nullptr,
+        "Make the panel from the strip of faces the mask's edge runs through: a panel strip all round the masked area.");
+    add("part.panel_new_part", "As new Part", "Tool > Parts", nullptr, [this] { panel_.newPart = !panel_.newPart; }, nullptr, nullptr,
+        [this] { return panel_.newPart; }, nullptr,
+        "Make the panel as a closed solid of its own, a new Part, and leave the Part as it is.");
     add("part.extract_double", "Both Sides", "Tool > Parts", nullptr,
         [this] {
             extractDouble_ = !extractDouble_;
@@ -876,6 +899,14 @@ void App::initActions() {
         "Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time.");
     add("file.save_as", "Save As...", "File", "Ctrl+Shift+S", [this] { saveProjectAs(true); }, nullptr, nullptr, nullptr, nullptr,
         "Save the project under a new name.");
+    add("file.recover_ai_replaced", "Recover AI-replaced scene", "File", nullptr, [this] { recoverAiReplaced(); }, nullptr,
+        nullptr, nullptr,
+        [this] {
+            std::error_code ec;
+            return !aiReplacedPath().empty() && std::filesystem::is_regular_file(fsPath(aiReplacedPath()), ec);
+        },
+        "Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the "
+        "settings folder).");
     add("file.save_visible_parts", "Save Visible Parts As...", "File", nullptr, [this] { saveVisiblePartsAs(); }, nullptr, nullptr,
         nullptr, nullptr,
         "Save a copy of the project (.sfproj) with only the visible Parts, and their materials and layers. The open project stays as it is.");
@@ -887,6 +918,26 @@ void App::initActions() {
             sf::dialogs::saveFile(onBridgeFileChosen, &bridgeDialogs_[int(BridgeFile::ExportStl)], window_, filters, 2, nullptr);
         },
         nullptr, nullptr, nullptr, nullptr, "Save the visible Parts as one binary STL, for 3D printing.");
+    // Forge Notes (PanelForgeNotes.cpp): a client marks up the model in a page you send; their notes come back as an overlay.
+    add("file.export_forge_notes", "Export Forge Notes...", "File > Export", nullptr, [this] { openForgeNotesExport(); },
+        ICON_LC_MESSAGE_SQUARE_SHARE, nullptr, nullptr, nullptr,
+        "Write one page your client opens in any browser, offline, with nothing to install: they draw on the model, add "
+        "arrows, circles, notes, pins and views, and send you back forge-notes.json.");
+    add("file.import_forge_notes", "Import Forge Notes...", "File > Import", nullptr, [this] {
+            static const SDL_DialogFileFilter filters[] = {{"Forge Notes", "json"}, {"All files", "*"}};
+            sf::dialogs::openFile(
+                [](void* user, const char* const* files, int) {
+                    wakeMainLoop();
+                    if (files && files[0]) static_cast<App*>(user)->queueFile(FileAction::ImportForgeNotes, files[0]);
+                },
+                this, window_, filters, 2, nullptr, false);
+        },
+        ICON_LC_MESSAGE_SQUARE_TEXT, nullptr, nullptr, nullptr,
+        "Show a client's forge-notes.json on the model: their drawings, arrows, circles, notes and pins, their saved "
+        "views and comment threads. It never changes the mesh.");
+    add("forge_notes.play", "Play Forge Notes", "File > Import", nullptr, [this] { playForgeNotes(!forgeNotes_.playing); }, nullptr,
+        nullptr, nullptr, [this] { return forgeNotesLoaded(); },
+        "Fly from note to note like a presentation: each saved view, then the pins. Arrow keys step, Space pauses, Esc stops.");
     add("file.send_unreal", "Send to Unreal", "File > Export", "Ctrl+U", [this] { sendToUnreal(); }, ICON_LC_SEND, nullptr,
         nullptr, [this] { return !pendingUnreal_.valid(); },
         "Export a game-ready FBX and import it into the running Unreal Editor (Python remote execution).");
@@ -1024,11 +1075,14 @@ void App::initActions() {
         "(Preferences > Updates).");
     add("help.about", "About SculptForge", "Help", nullptr, [this] { showAbout_ = true; }, ICON_LC_INFO, nullptr, nullptr, nullptr,
         "Version, licence and the open-source components SculptForge is built with.");
-    if (kInAppMembership) // (the iPad: no memberships in the app, Support.h)
+    if (kSiteMembershipShown) // (a store build: the store's membership instead, below; Support.h)
         add("help.support", "Support SculptForge...", "Help", nullptr, [this] { openSupportPage("help-menu"); }, ICON_LC_HEART, nullptr,
             nullptr, nullptr,
             "SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request "
             "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
+    if (membershipBuild())
+        add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,
+            nullptr, nullptr, "Become a member, restore a membership on this device or manage it in the store.");
     add("help.discord", "Join the Discord...", "Help", nullptr, [this] { openDiscordPage(); }, ICON_LC_MESSAGE_CIRCLE,
         nullptr, nullptr, nullptr,
         "The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in "
@@ -1166,6 +1220,7 @@ void App::initActions() {
     registerFaceGroupBrushActions(); // Tool > Face Groups: the brush (PanelFaceGroupBrush.cpp)
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
+    registerMannequinUiActions();   // Mannequins (PanelMannequins.cpp)
     registerTubeUiActions();        // Tool > Tube (PanelTube.cpp)
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
@@ -1264,7 +1319,9 @@ void App::saveWindowState() const {
         SDL_GetWindowSize(window_, &st.w, &st.h);
         SDL_GetWindowPosition(window_, &st.x, &st.y);
         st.placed = true;
-        st.scale = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_));
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+        st.scale = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_), float(pw), float(ph));
     }
     Json j;
     j.set("w", double(st.w));
@@ -1789,6 +1846,14 @@ void App::chooseMaxFolder() { // the only way the 3ds Max bridge gets a folder: 
                              false);
 }
 
+void App::saveSkeletonPoseDialog() { // Parts > Skeleton > Save pose... (PanelSkeleton.cpp)
+    sf::dialogs::saveFile(onUiFileChosen, &g_requests[kSkeletonPoseSave], window_, kPoseFilters, 1, nullptr);
+}
+
+void App::loadSkeletonPoseDialog() {
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kSkeletonPoseLoad], window_, kPoseFilters, 1, nullptr, false);
+}
+
 void App::loadUiDialog() {
     sf::dialogs::openFile(onUiFileChosen, &g_requests[kLoadUi], window_, kUiFilters, 1, nullptr, false);
 }
@@ -1907,6 +1972,44 @@ void App::drawViewportToast() {
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
+}
+
+void App::showUndoNote(const std::string& text, std::function<void()> undo, double seconds) {
+    undoNote_ = {text, ImGui::GetTime() + seconds, std::move(undo)};
+    redrawIn(seconds + 0.1); // it goes by itself
+}
+
+void App::drawUndoNote() {
+    if (!undoNote_.undo) return;
+    if (ImGui::GetTime() >= undoNote_.until) {
+        undoNote_ = {};
+        return;
+    }
+    const CanvasRect c = wholeCanvasRect();
+    const float s = uiScale_;
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.9f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * s, 6.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::rounding(4.0f * s));
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+    bool undo = false;
+    if (ImGui::Begin("##undo.note", nullptr, flags)) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::textBright);
+        ImGui::TextUnformatted(undoNote_.text.c_str());
+        ImGui::PopStyleColor();
+        ImGui::SameLine(0.0f, 14.0f * s);
+        undo = ImGui::Button((std::string(tr("Undo")) + "##undo.note.button").c_str());
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    if (undo) {
+        std::function<void()> run = std::move(undoNote_.undo);
+        undoNote_ = {};
+        run();
+    }
 }
 
 void App::drawHintsSection() {
@@ -2180,6 +2283,11 @@ void App::drawHelpConsoleUi() {
                 queueLayoutOp(4);
             } else if (kind == kBlenderKeymap) {
                 importBlenderKeymap(path);
+            } else if (kind == kSkeletonPoseSave) {
+                if (fsPath(path).extension().empty()) path += ".json";
+                runCommand("skeleton_pose_save", {{"path", path}});
+            } else if (kind == kSkeletonPoseLoad) {
+                runCommand("skeleton_pose_load", {{"path", path}});
             } else if (kind == kRadialImport) {
                 importRadialMenu(path);
             } else if (kind == kRadialExport) {

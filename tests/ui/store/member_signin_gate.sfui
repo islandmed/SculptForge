@@ -1,0 +1,42 @@
+# The members' APK on a phone held upright (member sign-in alone is the gate: docs/design/member-signin.md). The gate asks for
+# the member code; a refused code says so and changes nothing; the right one opens SculptForge at once. The code box forgets
+# what was typed. Sign-in builds only (CMakeLists.txt: SCULPTFORGE_MEMBER_SIGNIN; the desktop stand-in service answers with
+# fixed tokens signed by a throwaway pair: SF_SIGNIN_FAKE=refuse|grant|offline). tests/store_build/check_signin_log.py runs it
+# and checks that neither the code nor the token reached the log or the shots' folder.
+run new_sphere subdivisions=3
+wait 1.0
+expect_text SculptForge on this device is for members. Sign in with the member code from your welcome mail.
+shot signin-gate-phone
+# Not a code at all: said on screen, nothing sent.
+type "##signin.code" 12345
+click "Sign in##signin.send"
+wait 0.3
+expect_text That isn't a member code
+# A code the service refuses (signed refusal): said on screen, still locked.
+env SF_SIGNIN_FAKE refuse
+type "##signin.code" 7k3m9-qxw2r-ht5vb-8nc4d-zj6fg1
+click "Sign in##signin.send"
+wait 1.2
+expect_text That member code isn't active.
+expect_text SculptForge on this device is for members.
+shot signin-refused-phone
+# The service can't be reached: said so, still locked.
+env SF_SIGNIN_FAKE offline
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.2
+expect_text The membership service couldn't be reached.
+expect_text SculptForge on this device is for members.
+# The membership is on its 3 devices: the list, nobody signed out until the member picks one; then it signs in.
+env SF_SIGNIN_FAKE full
+type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
+click "Sign in##signin.send"
+wait 1.2
+expect_text Your membership is in use on 3 devices.
+expect_text Galaxy Tab S9, last used
+expect_text SculptForge on this device is for members.
+shot signin-devices-phone
+click "Sign out##signin.device"
+wait 1.2
+expect_no_text SculptForge on this device is for members.
+expect_status Signed in. Thank you for being a member!

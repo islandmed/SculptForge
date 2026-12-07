@@ -12,10 +12,14 @@
 #include "core/LayerStack.h"
 #include "core/LayerStackIO.h"
 #include "core/SelectionSets.h"
+#include "core/Skeleton.h"
+
+#include <glm/gtc/type_ptr.hpp>
 #include "core/Texture.h"
 #include "core/ThreadPool.h"
 #include "core/FigurePose.h"
 #include "core/ForgeSpheres.h"
+#include "core/CurveBridge.h"
 #include "core/Tube.h"
 #include "io/Zip.h"
 #include "core/Utf8Path.h"
@@ -943,6 +947,154 @@ void readSelectionSets(Reader& r, const Json& j, Mesh& m, std::string& skipped) 
     if (!list->sets.empty()) m.selectionSets = std::move(list);
 }
 
+// Skeleton and Pose (core/Skeleton.h): `skeleton` = {"version", "name", "joints": [{name, path, parent, bind, rest}],
+// "pose": [[w, x, y, z]...], "influence_joints" (u32 x 4 per vertex), "influence_weights" (f32 x 4), and while posed
+// "rest_base" / "rest_deltas" (the bind shape) with "posed_hash"}. Optional: older readers ignore it.
+constexpr int kSkeletonVersion = 1;
+
+// A joint matrix as matrixJson wrote it: 16 finite numbers within 1e7, invertible; false otherwise.
+bool jointMatrixFromJson(const Json& j, glm::mat4& m) {
+    if (!j.isArray() || j.size() != 16) return false;
+    for (size_t k = 0; k < 16; ++k) {
+        const double v = j[k].asNumber(std::nan(""));
+        if (!std::isfinite(v) || std::abs(v) > 1e7) return false;
+        glm::value_ptr(m)[k] = float(v);
+    }
+    return std::abs(glm::determinant(m)) > 1e-12f;
+}
+
+Json writeSkeleton(Writer& w, const std::string& prefix, const Mesh& m) {
+    const SkinRig& rig = *m.skin;
+    const Skeleton& s = *rig.skeleton;
+    Json j = Json::object();
+    j.set("version", kSkeletonVersion);
+    j.set("name", s.name);
+    if (s.figure) {
+        char id[24];
+        std::snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(s.figure));
+        j.set("figure", std::string(id));
+    }
+    Json joints = Json::array();
+    for (const SkelJoint& k : s.joints) {
+        Json one = Json::object();
+        one.set("name", k.name);
+        one.set("path", k.path);
+        one.set("parent", k.parent);
+        one.set("bind", matrixJson(k.bind));
+        one.set("rest", matrixJson(k.rest));
+        joints.push(std::move(one));
+    }
+    j.set("joints", std::move(joints));
+    Json pose = Json::array();
+    for (const glm::quat& q : rig.pose) {
+        Json c = Json::array();
+        for (float v : {q.w, q.x, q.y, q.z}) c.push(double(v));
+        pose.push(std::move(c));
+    }
+    j.set("pose", std::move(pose));
+    const size_t n = rig.vertexCount();
+    std::vector<uint32_t> idx(n * 4);
+    for (size_t v = 0; v < n; ++v)
+        for (int k = 0; k < 4; ++k) idx[v * 4 + size_t(k)] = rig.weights->joints[v][k];
+    j.set("influence_joints", w.add(prefix + "skin_joints.bin", Scalar::U32, 4, n, littleEndian(idx.data(), idx.size())));
+    j.set("influence_weights", w.floats(prefix + "skin_weights.bin", n ? &rig.weights->weights[0].x : nullptr, n, 4));
+    if (rig.rest && !rig.atBind()) {
+        j.set("rest_base", w.vec3s(prefix + "skin_rest.bin", rig.rest->base));
+        Json deltas = Json::array();
+        for (size_t l = 0; l < rig.rest->deltas.size(); ++l)
+            deltas.push(w.vec3s(prefix + "skin_rest_layer" + std::to_string(l) + ".bin", rig.rest->deltas[l]));
+        j.set("rest_deltas", std::move(deltas));
+        char hash[24];
+        std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(rig.posedHash));
+        j.set("posed_hash", std::string(hash));
+    }
+    return j;
+}
+
+// A skeleton that doesn't hold up (damaged, or for another mesh) is left out and named in Reader::skipped.
+void readSkeleton(Reader& r, const Json& j, Mesh& m) {
+    if (!j.isObject()) return;
+    auto skip = [&](const char* why) {
+        r.skipped += (r.skipped.empty() ? "" : ", ") + std::string("skeleton (") + why + ")";
+    };
+    const Json& joints = j["joints"];
+    const size_t n = joints.isArray() ? joints.size() : 0;
+    if (n == 0 || n > kMaxJoints) return skip("joint count");
+    auto skel = std::make_shared<Skeleton>();
+    skel->name = j["name"].asString().substr(0, kMaxJointNameBytes);
+    skel->figure = std::strtoull(j["figure"].asString().c_str(), nullptr, 16);
+    for (size_t k = 0; k < n; ++k) {
+        const Json& one = joints[k];
+        SkelJoint joint;
+        joint.name = one["name"].asString();
+        joint.path = one["path"].asString();
+        const double parent = one["parent"].asNumber(-2);
+        if (joint.name.size() > kMaxJointNameBytes || joint.path.size() > kMaxJointNameBytes * 4 || !(parent >= -1 && parent < double(k)) ||
+            parent != std::floor(parent) || !jointMatrixFromJson(one["bind"], joint.bind) || !jointMatrixFromJson(one["rest"], joint.rest))
+            return skip("joints");
+        joint.parent = int(parent);
+        skel->joints.push_back(std::move(joint));
+    }
+    skel->finalize();
+    for (const glm::mat4& m : skel->inverseBind)
+        for (int c = 0; c < 4; ++c)
+            if (!std::isfinite(m[c].x + m[c].y + m[c].z + m[c].w)) return skip("joints");
+    auto rig = std::make_shared<SkinRig>();
+    rig->skeleton = skel;
+    rig->pose.assign(n, glm::quat(1, 0, 0, 0));
+    const Json& pose = j["pose"];
+    if (!pose.isArray() || pose.size() != n) return skip("pose");
+    for (size_t k = 0; k < n; ++k) {
+        if (!pose[k].isArray() || pose[k].size() != 4) return skip("pose");
+        float c[4];
+        for (size_t i = 0; i < 4; ++i) c[i] = float(pose[k][i].asNumber(std::nan("")));
+        const glm::quat q{c[0], c[1], c[2], c[3]};
+        if (!std::isfinite(c[0] + c[1] + c[2] + c[3]) || glm::length(q) < 0.5f || glm::length(q) > 2.0f) return skip("pose");
+        rig->pose[k] = q == glm::quat(1, 0, 0, 0) ? q : glm::normalize(q);
+    }
+    const size_t verts = m.vertexCount();
+    auto weights = std::make_shared<SkinWeights>();
+    std::vector<uint32_t> idx(verts * 4);
+    weights->weights.resize(verts);
+    const std::string saved = r.error;
+    const bool read = r.fits(j["influence_joints"], Scalar::U32, 4, verts) && r.fits(j["influence_weights"], Scalar::F32, 4, verts) &&
+                      r.uints(j["influence_joints"], "skin joints", verts, 4, idx.data()) &&
+                      r.floats(j["influence_weights"], "skin weights", verts, 4, verts ? &weights->weights[0].x : nullptr);
+    r.error = saved;
+    if (!read) return skip("weights");
+    weights->joints.resize(verts);
+    for (size_t v = 0; v < verts; ++v) {
+        glm::vec4& w = weights->weights[v];
+        float sum = 0.0f;
+        for (int k = 0; k < 4; ++k) {
+            if (idx[v * 4 + size_t(k)] >= n) return skip("weights");
+            weights->joints[v][k] = uint16_t(idx[v * 4 + size_t(k)]);
+            if (!std::isfinite(w[k]) || w[k] < 0.0f) w[k] = 0.0f;
+            sum += w[k];
+        }
+        if (sum > 0.0f && std::isfinite(sum)) w /= sum;
+        else w = glm::vec4(1, 0, 0, 0);
+    }
+    rig->weights = std::move(weights);
+    if (j.has("rest_base")) {
+        auto rest = std::make_shared<SkinRest>();
+        const Json& deltas = j["rest_deltas"];
+        bool ok = deltas.isArray() && deltas.size() == m.layers.size() && r.fits(j["rest_base"], Scalar::F32, 3, verts) &&
+                  r.vec3s(j["rest_base"], "skin rest", verts, rest->base);
+        for (size_t l = 0; ok && l < m.layers.size(); ++l) {
+            rest->deltas.emplace_back();
+            ok = r.fits(deltas[l], Scalar::F32, 3, verts) && r.vec3s(deltas[l], "skin rest layer", verts, rest->deltas.back());
+        }
+        r.error = saved;
+        const unsigned long long hash = std::strtoull(j["posed_hash"].asString().c_str(), nullptr, 16);
+        if (ok) {
+            rig->rest = std::move(rest);
+            rig->posedHash = uint64_t(hash);
+        } // (else the next pose takes the mesh back to the bind pose itself)
+    }
+    m.skin = std::move(rig);
+}
+
 // A Part read from a project, before it joins the document.
 struct LoadedPart {
     std::string name, bridgeName;
@@ -1132,11 +1284,15 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
             Json sets = writeSelectionSets(w, "parts/" + std::to_string(i) + "/", m, *m.selectionSets);
             if (sets["sets"].size()) st.set("selection_sets", std::move(sets));
         }
+        if (const Mesh& m = doc.partMesh(i); skinFits(m)) // a skeleton and its pose (core/Skeleton.h); optional
+            st.set("skeleton", writeSkeleton(w, "parts/" + std::to_string(i) + "/", m));
         if (const Mesh& m = doc.partMesh(i); !m.forgespheres.empty()) { // a Forge Sphere Part (core/Forge Spheres.h); optional
             st.set("forgespheres", forgespheresToJson(m.forgespheres));
+            if (Json names = forgesphereNamesToJson(m.forgespheres); names.isArray()) st.set("forgesphere_names", std::move(names));
             if (m.forgespherePreview) st.set("forgesphere_preview", true);
         }
         if (const Mesh& m = doc.partMesh(i); !m.tube.empty()) st.set("tube", tubeToJson(m.tube)); // a Tube Part (core/Tube.h); optional
+        if (const Mesh& m = doc.partMesh(i); m.bridge.active()) st.set("curve_bridge", bridgeToJson(m.bridge, doc)); // a bridge strip (core/CurveBridge.h); optional
         if (const Mesh& m = doc.partMesh(i); !m.frame.identity()) st.set("frame", frameJson(m.frame)); // optional: where the Part is (axes, origin, scale)
         if (const Mesh& m = doc.partMesh(i); m.frozen && m.frozen->top) { // Freeze Levels' kept top level (core/Multires.h); optional
             Json fj = Json::object();
@@ -1344,9 +1500,12 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             }
             if (!readMesh(r, sj["mesh"], sj["layers"], s.mesh, error, false, false)) return false;
             s.mesh.forgespheres = forgespheresFromJson(sj["forgespheres"]);
+            forgesphereNamesFromJson(s.mesh.forgespheres, sj["forgesphere_names"]);
             s.mesh.forgespherePreview = !s.mesh.forgespheres.empty() && sj["forgesphere_preview"].asBool(false);
             s.mesh.tube = tubeFromJson(sj["tube"]);
+            s.mesh.bridge = bridgeFromJson(sj["curve_bridge"]);
             readSelectionSets(r, sj["selection_sets"], s.mesh, skippedSets);
+            readSkeleton(r, sj["skeleton"], s.mesh);
             // The BVH builds (on the pool) while the levels and topology load (off it), then the normals.
             s.startBvh();
             r.parallelReads = !s.bvhBuilder.joinable();
@@ -1526,6 +1685,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             if (parts[i].folder >= 0 && parts[i].folder < int(ids.size())) doc.parts[i].folder = ids[size_t(parts[i].folder)];
     }
     doc.selectPart(activePart);
+    bridgeResolveIds(doc); // (bridge strips name their curves by list position in the file)
     if (const double scale = manifest["unitless_scale"].asNumber(0.0); scale > 0.0 && std::isfinite(scale)) {
         doc.unitlessScale = scale;
         const std::string& format = manifest["unitless_format"].asString();

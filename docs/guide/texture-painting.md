@@ -111,6 +111,11 @@ texture after giving it UVs.
 - **Import Texture...** loads a PNG, JPEG, TGA, BMP or PSD as the Part's texture (it replaces the texture's
   layers; undoable). The image is laid on the UVs as it is, so a texture made for these UVs in another app lines
   up.
+- Opening a glTF or GLB reads the model's base colour: a PNG or JPEG base colour image (embedded in the file, a
+  `data:` image, or a file in the same folder as the `.gltf`) becomes the Part's texture on its UVs, and a colour
+  factor tints it (without an image it becomes vertex colour). Images are read only from the model's own folder,
+  never from the network, and one that is damaged or very large (over 8192 pixels on a side) is skipped: the model
+  still opens, uncoloured.
 - Projects (`.sfproj`) save the texture with all its layers, blend modes and settings.
 - Exporting the model writes the texture next to it as a PNG and references it, so other apps pick it up:
   OBJ writes a `.mtl` material with `map_Kd`; glTF/GLB embeds it as the base colour texture; USD binds a preview

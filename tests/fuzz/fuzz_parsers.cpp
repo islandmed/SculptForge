@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // sf_fuzz_parsers: a time-boxed mutation fuzz of every file reader a user can hand a file from elsewhere (project, PNG,
-// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz), stored ZIP). Each reader gets a good file written by our own writer as the
+// EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD (usda, usdz; UsdSkel rigs), stored ZIP, the store build's billing snapshot, Forge Notes forge-notes.json). Each reader gets a good file written by our own writer as the
 // seed, then thousands of damaged copies (bit flips, hostile integers, cut and spliced bytes, absurd numbers in text):
 // every one must be read or refused, never crash, hang or allocate wildly. Built with the tests; the
 // nightly Sanitizers job (.github/workflows/nightly.yml) builds it with ASan + UBSan + _GLIBCXX_ASSERTIONS, where a
@@ -19,13 +19,20 @@
 #include "core/Image.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/ReviewPack.h"
 #include "core/Splats.h"
+#include "core/Texture.h"
+#include "core/StoreMembership.h"
+#include "core/MemberToken.h"
+#include "../member_token_fixtures.h"
 #include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
 #include "io/PlyIO.h"
 #include "io/StlIO.h"
 #include "io/UsdIO.h"
+#include "core/Skeleton.h"
+#include "core/Undo.h"
 #include "io/Zip.h"
 
 #include <atomic>
@@ -79,6 +86,19 @@ bool seedFrom(const std::string& path, Bytes& seed, const std::function<bool(std
 }
 
 Mesh seedMesh() { return makeIcosphere(2); }
+
+// A sphere with UVs and a small colour texture: its GLB embeds the PNG that the glTF base colour reader decodes.
+Mesh texturedSeedMesh() {
+    Mesh m = makeIcosphere(1);
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        for (int c = 0; c < 3; ++c) {
+            const glm::vec3& p = m.positions[m.triangles[t][c]];
+            m.uvs.push_back(glm::vec2(p.x * 0.4f + 0.5f, p.y * 0.4f + 0.5f));
+        }
+    m.texture = makeTexture(8, 8);
+    for (size_t i = 0; i < m.texture->pixels.size(); i += 4) m.texture->pixels[i] = uint8_t(i);
+    return m;
+}
 
 std::vector<Reader> readers() {
     std::vector<Reader> r;
@@ -151,6 +171,15 @@ std::vector<Reader> readers() {
                      std::string e;
                      loadGltf(p, m, e, &splats);
                  }});
+    r.push_back({"glb_textured", "glb", true,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return saveGlb(p, texturedSeedMesh(), "Seed", e); });
+                 },
+                 [](const std::string& p) {
+                     Mesh m;
+                     std::string e;
+                     loadGltf(p, m, e, nullptr);
+                 }});
     r.push_back({"obj", "obj", true,
                  [](const std::string& p, Bytes& s) {
                      return seedFrom(p, s, [&](std::string& e) { return saveObj(p, seedMesh(), e); });
@@ -194,6 +223,42 @@ std::vector<Reader> readers() {
                      std::string e;
                      loadStl(p, m, e);
                  }});
+    r.push_back({"forge_notes", "json", true,
+                 [](const std::string& p, Bytes& s) {
+                     // A seed with every kind of item: pins with a thread, each mark kind, a view.
+                     ReviewFeedback fb;
+                     fb.pack = "seed";
+                     fb.reviewer = "Seed";
+                     ReviewPin pin;
+                     pin.id = "p1";
+                     pin.position = {0.1f, 0.2f, 0.3f};
+                     pin.thread = {{"A", "2026-12-06T10:00:00Z", "Comment"}, {"B", "2026-12-06T11:00:00Z", "Reply"}};
+                     fb.pins.push_back(pin);
+                     for (const auto kind : {ReviewMark::Kind::Stroke, ReviewMark::Kind::Arrow, ReviewMark::Kind::Circle, ReviewMark::Kind::Text}) {
+                         ReviewMark m;
+                         m.id = "m" + std::to_string(fb.marks.size() + 1);
+                         m.kind = kind;
+                         m.points = {{0, 0, 0}, {0.5f, 0.5f, 0}, {1, 0, 0}};
+                         m.radius = 0.2f;
+                         m.text = "Note";
+                         fb.marks.push_back(m);
+                     }
+                     ReviewView v;
+                     v.id = "v1";
+                     v.name = "Front";
+                     v.marks = {"m1", "m2"};
+                     v.pins = {"p1"};
+                     fb.views.push_back(v);
+                     return seedFrom(p, s, [&](std::string& e) { return saveReviewFeedback(p, fb, e); });
+                 },
+                 [](const std::string& p) {
+                     ReviewFeedback fb;
+                     std::string e;
+                     size_t skipped = 0;
+                     if (loadReviewFeedback(p, fb, e, &skipped)) (void)reviewFeedbackJson(fb); // what was read writes back
+                     for (const auto& pin : fb.pins)
+                         for (const auto& c : pin.thread) (void)reviewLabel(c.author, 40);
+                 }});
     r.push_back({"fbx", "fbx", false,
                  [](const std::string& p, Bytes& s) {
                      const Mesh m = seedMesh();
@@ -216,6 +281,158 @@ std::vector<Reader> readers() {
                          std::string e, warnings;
                          loadUsd(p, objects, splats, e, &warnings);
                      }});
+    // UsdSkel (core/Skeleton.h, io/UsdIO.cpp): a small rig (tests/data/usdskel_minimal.usda) and variants with no joints,
+    // a parent after its child, a joint index out of range and NaN weights. Whatever skin comes through stays in bounds
+    // and poses without a non-finite point.
+    static const char* kSkel = R"(#usda 1.0
+def SkelRoot "Arm"
+{
+    def Skeleton "Skeleton"
+    {
+        uniform token[] joints = ["Root", "Root/Elbow", "Root/Elbow/Hand"]
+        uniform matrix4d[] bindTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (2, 0, 0, 1))]
+        uniform matrix4d[] restTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1)), ((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1))]
+    }
+    def Mesh "Ribbon" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6]
+        point3f[] points = [(0, -0.1, 0), (1, -0.1, 0), (2, -0.1, 0), (3, -0.1, 0), (0, 0.1, 0), (1, 0.1, 0), (2, 0.1, 0), (3, 0.1, 0)]
+        int[] primvars:skel:jointIndices = [0, 1, 0, 1, 1, 2, 2, 0, 0, 1, 0, 1, 1, 2, 2, 0] (
+            elementSize = 2
+            interpolation = "vertex"
+        )
+        float[] primvars:skel:jointWeights = [1, 0, 0.5, 0.5, 0.25, 0.75, 1, 0, 1, 0, 0.5, 0.5, 0.25, 0.75, 1, 0] (
+            elementSize = 2
+            interpolation = "vertex"
+        )
+        matrix4d primvars:skel:geomBindTransform = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))
+        rel skel:skeleton = </Arm/Skeleton>
+    }
+}
+)";
+    auto variant = [](const std::string& from, const std::string& to) {
+        std::string t = kSkel;
+        if (const size_t at = t.find(from); at != std::string::npos) t.replace(at, from.size(), to);
+        return t;
+    };
+    static const std::vector<std::pair<const char*, std::string>> skelSeeds = {
+        {"usdskel", kSkel},
+        {"usdskel_nojoints", variant("[\"Root\", \"Root/Elbow\", \"Root/Elbow/Hand\"]", "[]")},
+        {"usdskel_cycle", variant("[\"Root\", \"Root/Elbow\", \"Root/Elbow/Hand\"]", "[\"Root/Elbow/Hand\", \"Root/Elbow\", \"Root\"]")},
+        {"usdskel_range", variant("[0, 1, 0, 1, 1, 2,", "[0, 1, 0, 1, 1, 9,")},
+        {"usdskel_nan", variant("[1, 0, 0.5, 0.5,", "[nan, inf, -1, 0.5,")},
+    };
+    for (const auto& [name, text] : skelSeeds)
+        r.push_back({name, "usda", true,
+                     [text = text](const std::string& p, Bytes& s) {
+                         s = text;
+                         writeAll(p, s);
+                         return true;
+                     },
+                     [](const std::string& p) {
+                         std::vector<MeshObject> objects;
+                         SplatCloud splats;
+                         std::string e, warnings;
+                         if (!loadUsd(p, objects, splats, e, &warnings)) return;
+                         for (MeshObject& o : objects) {
+                             const Mesh& m = o.mesh;
+                             if (!m.skin) continue;
+                             if (!skinFits(m)) std::abort(); // (a skin that doesn't fit its mesh: the sanitizer job keeps it)
+                             const size_t joints = m.skin->skeleton->joints.size();
+                             for (size_t v = 0; v < m.vertexCount(); ++v)
+                                 for (int k = 0; k < 4; ++k)
+                                     if (m.skin->weights->joints[v][k] >= joints || !std::isfinite(m.skin->weights->weights[v][k]))
+                                         std::abort();
+                             Document d;
+                             d.setMesh(std::move(o.mesh));
+                             PoseSession session;
+                             if (!session.begin(d.mesh)) std::abort();
+                             std::vector<glm::quat> pose(joints, glm::angleAxis(0.7f, glm::vec3(0.36f, 0.48f, 0.8f)));
+                             session.apply(d.mesh, pose);
+                             UndoRecord rec = session.finish(d.mesh, d.bvh, "Pose");
+                             (void)rec;
+                         }
+                     }});
+    // A posed rig in a project: the skeleton, weights and rest shape read back in bounds or are left out.
+    r.push_back({"project_skeleton", "sfproj", false,
+                 [](const std::string& p, Bytes& s) {
+                     const std::string usda = p + ".seed.usda";
+                     writeAll(usda, kSkel);
+                     std::vector<MeshObject> objects;
+                     SplatCloud splats;
+                     std::string e;
+                     const bool ok = loadUsd(usda, objects, splats, e) && !objects.empty();
+                     fs::remove(usda);
+                     if (!ok) return false;
+                     Document d;
+                     d.setMesh(std::move(objects[0].mesh));
+                     std::vector<glm::quat> pose(d.mesh.skin->pose.size(), glm::angleAxis(0.5f, glm::vec3(0, 0, 1)));
+                     std::string msg;
+                     setSkeletonPose(d, pose, "Pose", msg);
+                     return seedFrom(p, s, [&](std::string& err) { return saveProject(p, d, err); });
+                 },
+                 [](const std::string& p) {
+                     Document d;
+                     std::string e;
+                     if (!loadProject(p, d, e)) return;
+                     for (int i = 0; i < d.partCount(); ++i) {
+                         const Mesh& m = d.partMesh(i);
+                         if (!m.skin) continue;
+                         if (m.skin->weights && m.skin->weights->joints.size() == m.vertexCount() && !skinFits(m)) std::abort();
+                     }
+                     if (skinFits(d.mesh)) {
+                         std::vector<glm::quat> pose(d.mesh.skin->pose.size(), glm::quat(1, 0, 0, 0));
+                         std::string msg;
+                         setSkeletonPose(d, pose, "Reset", msg);
+                     }
+                 }});
+    // The store build's billing snapshot (core/StoreMembership.h): text the Play glue hands the app; read, refused or
+    // partly skipped, and whatever comes through stays inside its bounds.
+    r.push_back({"store_snapshot", "txt", true,
+                 [](const std::string& p, Bytes& s) {
+                     s = std::string("sfstore 1\nbilling=ready\npurchases=ok\nmember=1\nproduct=") + store::kProductYearly +
+                         "\nrenewing=1\nprice.monthly=US$4.99\nprice.yearly=US$47.99\ntrial.monthly=P7D\nflow=done\nerror=\n";
+                     writeAll(p, s);
+                     return true;
+                 },
+                 [](const std::string& p) {
+                     store::Snapshot s;
+                     if (!store::parseSnapshot(readAll(p), s).empty()) return;
+                     if (s.priceMonthly.size() > store::kValueMax || s.priceYearly.size() > store::kValueMax ||
+                         s.error.size() > store::kValueMax || (s.member && !store::isMemberProduct(s.product)))
+                         std::abort(); // (out of bounds: the sanitizer job keeps the input)
+                     store::Cache c;
+                     store::observe(c, s, 1800000000);
+                     (void)store::isMember(c, s, 1800000000);
+                 }});
+    // The member sign-in service's answer (core/MemberToken.h): the body as the network handed it. Anything but the genuine
+    // token is refused and changes nothing; the genuine one is kept byte for byte.
+    r.push_back({"member_token", "txt", true,
+                 [](const std::string& p, Bytes& s) {
+                     s = member_token_fixtures::kGrant;
+                     writeAll(p, s);
+                     return true;
+                 },
+                 [](const std::string& p) {
+                     namespace mt = membertoken;
+                     mt::Keys keys;
+                     if (!mt::keysFromHex(member_token_fixtures::kCurrentKey, member_token_fixtures::kNextKey, keys)) std::abort();
+                     uint8_t install[32];
+                     mt::installHash(member_token_fixtures::kInstall, install);
+                     const std::string body = readAll(p);
+                     mt::State s;
+                     const mt::Answer a = mt::accept(s, body, keys, install, 1800000000);
+                     if (a == mt::Answer::Granted && s.token != member_token_fixtures::kGrant) std::abort();
+                     if (a == mt::Answer::Offline && (!s.token.empty() || s.revoked || s.highestSeen != 0)) std::abort();
+                     mt::State stored;
+                     stored.token = body.size() <= mt::kAnswerMax ? body : std::string();
+                     mt::restore(stored, keys, install);
+                     if (!stored.token.empty() && stored.token != member_token_fixtures::kGrant) std::abort();
+                     (void)mt::status(stored, 1800000000);
+                 }});
     return r;
 }
 

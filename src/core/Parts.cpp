@@ -726,6 +726,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
         for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
     prim.facegroups.assign(prim.triangles.size(), group + 1);
+    if (argBool(a, "mask", false)) prim.mask.assign(prim.positions.size(), 1.0f); // (the copies below and the merge keep it)
     prim.recomputeAllNormals();
     // Symmetry: a copy for each mirror image and radial turn (about the same centre as the brushes'), in the
     // same face group and the same undo step. A copy that would land on one already there (inserted on a plane
@@ -971,7 +972,8 @@ void registerPartCommands(CommandRegistry& reg) {
         {"nx", T::Number, "surface normal x", false}, {"ny", T::Number, "surface normal y", false}, {"nz", T::Number, "surface normal z", false},
         {"size", T::Number, "size in scene units (default 0.2)", false},
         {"twist", T::Number, "turn about the normal in degrees (default 0)", false},
-        {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false}};
+        {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false},
+        {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false}};
     std::vector<ParamSpec> primitiveParams{{"type", T::String, "sphere, cube, cylinder, cone, torus, capsule, pipe or quadsphere", false}};
     primitiveParams.insert(primitiveParams.end(), placeParams.begin(), placeParams.end());
     reg.add({"insert_primitive",
@@ -1329,6 +1331,18 @@ void registerPartCommands(CommandRegistry& reg) {
                  if (i + dir < 0 || i + dir >= doc.partCount()) return {false, "Already at the " + std::string(dir < 0 ? "top" : "bottom")};
                  doc.movePart(i, dir);
                  return {true, "Moved " + doc.parts[size_t(i + dir)].name + (dir < 0 ? " up" : " down")};
+             }});
+
+    reg.add({"part_reorder", "Put a Part just above or below another one (it joins the other's folder): the Parts list drag.",
+             {{"target", T::Number, "Index of the Part to land beside.", true},
+              {"below", T::Bool, "Below it instead of above. Default false.", false}, indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a), t = int(argNumber(a, "target", -1));
+                 if (i < 0 || t < 0 || t >= doc.partCount()) return notFound(a);
+                 const std::string name = doc.parts[size_t(i)].name, beside = doc.parts[size_t(t)].name;
+                 const bool below = argBool(a, "below", false);
+                 if (doc.movePartTo(i, t, below) < 0) return {false, name + " is already there"};
+                 return {true, "Moved " + name + (below ? " below " : " above ") + beside};
              }});
 
     reg.add({"part_merge_down",

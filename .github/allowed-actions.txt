@@ -1,0 +1,13 @@
+# Mirror of the repository's Settings > Actions allow-list (third-party actions only; actions/* and github/* are
+# GitHub-owned and always allowed). tools/release/check_workflows.py reads it, offline: every third-party `uses:` in
+# .github/workflows and .github/actions must match a line here AND be pinned to a full 40-hex SHA.
+# One pattern per line, same syntax as the setting: owner/repo@* or owner/repo@<sha>. Only the owner changes the
+# setting; after he does, add the line here.
+pypa/cibuildwheel@*
+pypa/gh-action-pypi-publish@*
+signpath/github-action-submit-signing-request@*
+
+# Not allowed in the repo setting yet: the lint prints a warning and passes. The owner allows only this pinned SHA, so
+# when he does, replace this line with `google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093` (no
+# `pending-owner:`, no `@*`): a SHA bump in play.yml then fails the lint until the setting is updated too.
+pending-owner: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093

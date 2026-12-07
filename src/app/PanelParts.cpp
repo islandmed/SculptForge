@@ -294,6 +294,16 @@ void App::drawPartsContents() {
     const int count = doc_.partCount();
     const int active = doc_.activePart;
     const ImGuiStyle& style = ImGui::GetStyle();
+    {   // A finger or the pen starts a Part drag only after resting 0.5 s: one that moved first is scrolling the list.
+        const ImGuiIO& io = ImGui::GetIO();
+        // (Measured from where the pointer is 0.1 s into the press: a pen's first move can land a frame after its press.)
+        if (!io.MouseDown[0]) partPressMoved_ = partPressSet_ = false;
+        else if (!partPressSet_ && io.MouseDownDuration[0] >= 0.1f) partPressSet_ = true, partPressAt_ = io.MousePos;
+        else if (partPressSet_ && io.MouseDownDuration[0] < 0.5f) {
+            const float dx = io.MousePos.x - partPressAt_.x, dy = io.MousePos.y - partPressAt_.y;
+            if (dx * dx + dy * dy > 64.0f * scale * scale) partPressMoved_ = true;
+        }
+    }
 
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
     int selectIndex = -1, toggleIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
@@ -403,15 +413,26 @@ void App::drawPartsContents() {
                 if (rowPressed && !isActive) selectIndex = i;
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
-                if (ImGui::BeginDragDropSource()) { // #96: drag a Part onto a folder (or onto a Part outside folders)
+                // #96: drag a Part onto a folder, or between rows to put it there. A finger or the pen starts the drag
+                // after a half-second hold (a quicker touch is a tap or a scroll).
+                const bool holdOk = !ui::PointerIsFingerOrPen() || (!partPressMoved_ && ImGui::GetIO().MouseDownDuration[0] >= 0.5f);
+                if (holdOk && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
                     ImGui::SetDragDropPayload("SF_PART", &s.id, sizeof s.id);
-                    ImGui::Text(tr("Move %s"), s.name.c_str());
+                    char text[256];
+                    std::snprintf(text, sizeof text, "%s", partDragHint_.empty() ? tr("Drag between rows to move it, onto a folder to put it inside") : partDragHint_.c_str());
+                    partDragHint_.clear();
+                    // Our own tooltip: left of the pointer, so it never covers the row's name (right of it where there is no room).
+                    const ImVec2 mouse = ImGui::GetMousePos();
+                    const float w = ImGui::CalcTextSize(text).x + 2.0f * style.WindowPadding.x;
+                    const bool left = mouse.x - 24.0f * scale - w > 0.0f; // (off the rows: the list is usually at the screen's right edge)
+                    ImGui::SetNextWindowPos(ImVec2(mouse.x + (left ? -24.0f : 24.0f) * scale, mouse.y - 10.0f * scale), ImGuiCond_Always, ImVec2(left ? 1.0f : 0.0f, 0.0f));
+                    if (ImGui::BeginTooltip()) {
+                        ImGui::TextUnformatted(text);
+                        ImGui::EndTooltip();
+                    }
                     ImGui::EndDragDropSource();
                 }
-                {
-                    const int f = doc_.partFolderIndex(s.folder);
-                    partDropTarget(f >= 0 ? doc_.partFolders[size_t(f)].name : std::string(), fa);
-                }
+                partReorderTarget(i, fa);
                 if (isActive) {
                     const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
                     const float x = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Min.x;
@@ -601,7 +622,9 @@ void App::drawPartsContents() {
         runCommand("part_folder_new", {{"index", double(newFolderPart)}});
         startFolderRename();
     }
-    if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
+    if (fa.part >= 0 && fa.reorderTo >= 0)
+        runCommand("part_reorder", {{"index", double(fa.part)}, {"target", double(fa.reorderTo)}, {"below", fa.reorderBelow}});
+    else if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
         runCommand("part_set_folder", {{"index", double(fa.part)}, {"folder", fa.partTo}});
     if (!fa.toggle.empty()) runCommand("part_folder_visibility", {{"folder", fa.toggle}});
     if (!fa.collapse.empty()) runCommand("part_folder_collapse", {{"folder", fa.collapse}});
@@ -682,6 +705,12 @@ void App::drawPartsContents() {
             }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr("Insert on the model"))) { // #34: drag on the surface to place it
+            // The piece arrives masked, to sculpt around it without touching it (a member request).
+            ImGui::MenuItem(tr("Mask the inserted piece##insertmask"), nullptr, &uiPrefs_.insertMasked);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("The inserted piece is masked, so brushes leave it alone while you sculpt around it. "
+                                           "Clear the mask (Tool > Masking) to sculpt it too."));
+            ImGui::Separator();
             for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
                 std::string label = t;
                 label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
@@ -844,6 +873,9 @@ void App::drawPartsContents() {
             ImGui::SetTooltip("%s", tr("Pose the visible Parts together on one light Pose Mesh with the Gizmo and masks, "
                                        "then Apply Pose"));
     }
+
+    // Skeleton and Pose (PanelSkeleton.cpp): a Part imported with a skeleton.
+    if (doc_.mesh.skin) drawSkeletonControls(half);
 
     // More than one face group? Counted only when the active mesh changes.
     const uint64_t key = (uint64_t(doc_.activePartInfo().id) << 40) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^
@@ -1593,11 +1625,49 @@ void App::startFolderRename() {
 // opens it, double-click renames, right-click for the rest; actions come back by the folder's name.
 void App::partDropTarget(const std::string& folder, PartFolderActions& fa) {
     if (!ImGui::BeginDragDropTarget()) return;
-    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART"); p && p->DataSize == sizeof(uint32_t)) {
+    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery);
+        p && p->DataSize == sizeof(uint32_t)) {
         uint32_t id = 0;
         std::memcpy(&id, p->Data, sizeof id);
-        fa.part = doc_.partIndex(id);
-        fa.partTo = folder;
+        const int from = doc_.partIndex(id);
+        if (from >= 0) {
+            char text[256];
+            std::snprintf(text, sizeof text, tr("Move %s into %s"), doc_.parts[size_t(from)].name.c_str(), folder.c_str());
+            partDragHint_ = text;
+            if (p->IsDelivery()) {
+                fa.part = from;
+                fa.partTo = folder;
+            }
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+// A Part's row as a drop target: the upper half puts the dragged Part above this row, the lower half below it (it joins
+// this row's folder, or none); a line shows where. A folder's own header takes the drop into the folder (partDropTarget).
+void App::partReorderTarget(int row, PartFolderActions& fa) {
+    if (!ImGui::BeginDragDropTarget()) return;
+    const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
+    if (p && p->DataSize == sizeof(uint32_t)) {
+        uint32_t id = 0;
+        std::memcpy(&id, p->Data, sizeof id);
+        const int from = doc_.partIndex(id);
+        if (from >= 0 && from != row) {
+            const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
+            const bool below = ImGui::GetMousePos().y > (r0.y + r1.y) * 0.5f;
+            const float y = below ? r1.y : r0.y;
+            ImGuiTable* table = ImGui::GetCurrentTable(); // (the line spans the whole row, not the name column)
+            const float x0 = ImGui::TableGetCellBgRect(table, 0).Min.x, x1 = ImGui::TableGetCellBgRect(table, table->ColumnsCount - 1).Max.x;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(x0, y), ImVec2(x1, y), theme::u32(theme::accent), 2.0f * uiScale_);
+            char text[256];
+            std::snprintf(text, sizeof text, tr(below ? "Move %s below %s" : "Move %s above %s"), doc_.parts[size_t(from)].name.c_str(), doc_.parts[size_t(row)].name.c_str());
+            partDragHint_ = text;
+            if (p->IsDelivery()) {
+                fa.part = from;
+                fa.reorderTo = row;
+                fa.reorderBelow = below;
+            }
+        }
     }
     ImGui::EndDragDropTarget();
 }

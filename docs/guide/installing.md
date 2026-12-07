@@ -22,8 +22,8 @@ first time you open it, and how to build it from source.
 - **Network**: not needed for sculpting. The free AI features (Brush Lab and image or text to 3D) and the
   community brush gallery need an internet connection unless you run models on your own machine.
 
-> **Note:** SculptForge is a 64-bit desktop application. There is no web or iPad version; an early Android build
-> is described in [Android (early)](#android-early).
+> **Note:** SculptForge is a 64-bit desktop application. There is no web or iPad version; Android is coming to Google
+> Play for members, see [Android (early)](#android-early).
 
 ## Download
 
@@ -47,34 +47,30 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 
 ### Android (early)
 
-An early test build for Android 9 or later: tablets, phones and Chromebooks (arm64 and x86_64), with touch and pen.
-It is not in an app store, and members get builds first.
+SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **coming to Google Play
+for members**: a 7-day free trial, then Member at $5 a month or $48 a year. It is an early build, and until its Google Play
+listing is public there is nothing to download. There is no `.apk` file to install, and the earlier test builds are no longer offered. Windows, macOS and Linux stay free for
+everyone.
 
-1. Download the `.apk` for your device from the [latest release](https://github.com/islandmed/SculptForge/releases/latest)
-   (`arm64-v8a` for most phones and tablets, `x86_64` for Chromebooks with Intel or AMD) and check it against
-   `SHA256SUMS-android.txt`.
-2. Open it from your browser or file manager and allow installs from that app when Android asks.
-3. **One-time note:** from the first release signed with the key below, updates install in place. Coming from an
-   earlier build (signed with a different key), uninstall it once more first (save or export your project before: its
-   Projects folder goes with it).
+When the listing is public, install it from Google Play and sign in with your membership (members who joined on the website
+sign in). Google Play updates it, so the app makes no update check of its own. A build you installed earlier from an `.apk`
+keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on Discord or
+on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
-**Check the signature.** Every release APK is signed with the same certificate. Its SHA-256 fingerprint is
+### Android: signing in as a member (coming soon)
 
-`BF:6A:F8:B2:FB:ED:6A:C2:BB:57:9F:1B:F8:7F:C5:84:32:DC:7F:5D:0D:34:2F:78:BF:CD:36:B6:A4:A5:83:CC`
+Members who joined on the website will sign in on Android with the **member code** from their welcome mail, and download
+the Android build for members from the members' page of the website with the same code (there is no public link).
 
-and you can compare it with the one in the APK on a computer that has the Android SDK build-tools:
-
-```sh
-apksigner verify --print-certs SculptForge-android.apk
-```
-
-The line `V3.0 Signer: certificate SHA-256 digest` must match the fingerprint above, without the colons. If it doesn't, don't
-install the file and tell us on [GitHub](https://github.com/islandmed/SculptForge/issues).
-
-The app checks once a day whether a newer version is out and, if so, shows a banner with a link to this download page;
-it does not install the APK for you. See [Updating](#updating-and-uninstalling) for what the check sends.
-
-It is early: expect rough edges, and report bugs on [GitHub](https://github.com/islandmed/SculptForge/issues) or Discord.
+- **First start:** the membership screen asks for the code (26 letters and digits; dashes and spaces don't matter).
+  **Help > Membership** shows it later, with **Replace code** for a new one.
+- **Offline:** a phone or tablet keeps working for up to two weeks without a connection; three days before that it says
+  *Connect once to keep your membership active*.
+- **3 devices per membership.** On a fourth, SculptForge lists the three (model and the day each was last used) so you can
+  sign one out; nothing is signed out unless you pick it.
+- **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
+  scenes; only sculpting waits.
+- Lost the code? Reply to your welcome mail and we'll send a new one (the old one then stops working).
 
 ### Install with one command
 
@@ -317,9 +313,12 @@ Nothing about you or your computer is sent. **Help > Check for updates** asks ri
 **Edit > Preferences > Updates** turns the daily check off (and picks the update channel: **Stable**, or **Preview**
 for early builds).
 
-**On Android** it is the same file and the same switch (**Edit > Preferences > Updates**, also on the welcome window
-the first time), and the only network request the Android app makes: no ids, nothing about you or your device. The banner
-has **Download**, which opens this page; you install the new APK yourself.
+**On Android** (a build installed earlier from an `.apk`) it is the same file and the same switch (**Edit > Preferences >
+Updates**, also on the welcome window the first time), and the only network request that app makes: no ids, nothing about
+you or your device. There is no `.apk` to download any more: the banner's **Download** opens [Android](#android-early), which is
+moving to Google Play. The Google Play app makes no update check; Google Play updates it. The Android build for members (coming soon) has no update check either: each release is announced to members, and
+its only network request is the membership check (the member code, a hash of a random install id, the device model and the
+app version).
 
 **One-click update.** The Linux AppImage, the Windows installer and portable zip, and the macOS app also get an
 **Update** button on the banner (on a Mac from the moment the project switches it on for everyone; until then the banner

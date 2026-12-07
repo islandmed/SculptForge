@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # scripts/release.sh release_apk (ctest release_apk): Android APKs (arm64-v8a + x86_64 from the android.yml run of the tagged
-# commit) go onto a beta's release on the PRIVATE Insiders repository only, and for a stable release onto BOTH its public release
-# and its members' release there (owner 11-27: free for everyone, members first). Each target is counted afterwards (both APKs +
+# commit) are published only when SF_APK_PUBLISH=1 (default off: Android ships through Google Play only, owner 12-05); then they go
+# onto the PRIVATE Insiders repository's release only, for a beta and for a stable release alike (the public release never gets an APK). The target is counted afterwards (both APKs +
 # SHA256SUMS-android.txt, else loud). A missing or failed run (after one rerun), a missing artifact or a failing upload is a
 # loud warning plus a marker (release.sh exits 1 at its end) and never stops the train; already uploaded: left alone.
 # Stand-in gh and git repository in a sandbox.
@@ -110,6 +110,14 @@ beta() { V=9.9.9-beta.3 T=v9.9.9-beta.3 PRE=beta.3 RELEASE_REPO=pri/insiders; }
 has() { grep -qx "$2" "$S/rel/$1" 2>/dev/null; }
 complete() { has "$1" SculptForge-9.9.9-android-arm64-v8a-debug.apk && has "$1" SculptForge-9.9.9-android-x86_64-debug.apk && has "$1" SHA256SUMS-android.txt; }
 
+# 0. the switch is OFF unless SF_APK_PUBLISH=1: no gh call at all, no marker, no post, success (owner 12-05: Android is Google Play only)
+reset; stable; out=$(SF_APK_PUBLISH= release_apk 2>&1) || fail "off: failed: $out"
+[ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] && [ ! -s "$work/apk-missing" ] || fail "off: gh was called or something was uploaded/marked: $(cat "$S/gh.log")"
+grep -q 'skipped' <<<"$out" || fail "off: no line saying so: $out"
+reset; beta; out=$(SF_APK_PUBLISH=0 release_apk 2>&1) || fail "off (beta): $out"
+[ ! -s "$S/gh.log" ] || fail "off (beta): gh was called"
+# (everything below runs with the switch on)
+export SF_APK_PUBLISH=1
 # 1. the beta: both APKs and their sums, to the private repository only
 reset; out=$(release_apk 2>&1) || fail "failed: $out"
 [ -s "$S/uploads" ] || fail "nothing uploaded: $out"
@@ -123,32 +131,36 @@ grep -q 'SculptForge-9.9.9-android-arm64-v8a-debug.apk$' "$work/apk/SHA256SUMS-a
 # 2. a beta that publishes to the public repository: nothing, no gh call at all
 reset; RELEASE_REPO=pub/app; release_apk >/dev/null || fail "failed for the public repository"; beta
 [ ! -s "$S/gh.log" ] || fail "gh called for a beta on the public repository"
-# 2b. a stable release (free for everyone, members first): the APKs and sums land on the public release AND on its own release on
-# the Insiders repository (made when missing), and sfmonitor is asked to post in #members
+# 2b. a stable release (Android is members-only from 0.15.7, owner 12-05): the APKs and sums land on its own release on the Insiders
+# repository (made when missing) and NEVER on the public release, and sfmonitor is asked to post in #members with the insiders link
 reset; stable; out=$(release_apk 2>&1) || fail "failed for a stable release: $out"
 grep -q -- '-R pri/insiders --title SculptForge 9.9.9 for Android (members)' "$S/created" || fail "no members' release made: $(cat "$S/created" 2>/dev/null)"
-complete pub_app && complete pri_insiders || fail "stable: public: $(cat "$S/rel/pub_app" 2>/dev/null) | insiders: $(cat "$S/rel/pri_insiders" 2>/dev/null)"
+complete pri_insiders || fail "stable: insiders: $(cat "$S/rel/pri_insiders" 2>/dev/null)"
+[ ! -e "$S/rel/pub_app" ] && ! grep -q 'pub/app' "$S/uploads" || fail "stable: an APK went to the public release: $(cat "$S/uploads")"
 [ ! -s "$work/apk-missing" ] || fail "stable: marker after a clean upload: $(cat "$work/apk-missing")"
 for _ in $(seq 1 100); do grep -q 'sfmonitor post in #members' "$S/herdr.log" 2>/dev/null && break; sleep 0.1; done # (the post is a background job of the command substitution: wait cannot see it)
-grep -q 'sfmonitor post in #members' "$S/herdr.log" || fail "no #members post asked: $(cat "$S/herdr.log" 2>/dev/null)"
-# 2c. both releases have the APKs already: left alone (no run lookup, no upload, no post); only one has them: the other gets them
-reset; stable; GH_IREL=1; printf '%s\n' "$APKS" | tee "$S/rel/pub_app" > "$S/rel/pri_insiders"
-out=$(release_apk 2>&1) || fail "failed: $out"
-[ ! -e "$S/created" ] && [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "stable: re-made or re-uploaded though both have them"
+grep -q 'sfmonitor post in #members: SculptForge 9.9.9 for Android is up for members: https://github.com/pri/insiders/releases/tag/v9.9.9-beta.3; arm64-v8a for phones and tablets' "$S/herdr.log" || fail "no #members post with the insiders link: $(cat "$S/herdr.log" 2>/dev/null)"
+if grep -q 'free for everyone\|pub/app' "$S/herdr.log"; then fail "the #members post names the public release: $(cat "$S/herdr.log")"; fi
+# 2b'. SF_SKIP_APK=1 (the merger's 0.15.7 switch) forces it off even with SF_APK_PUBLISH=1: nothing is looked up, made or uploaded anywhere, no #members post
+reset; stable; out=$(SF_SKIP_APK=1 release_apk 2>&1) || fail "SF_SKIP_APK failed: $out"
+[ ! -s "$S/gh.log" ] && [ ! -e "$S/uploads" ] && [ ! -e "$S/created" ] || fail "SF_SKIP_APK still called gh: $(cat "$S/gh.log" 2>/dev/null)"
+sleep 0.5; [ ! -s "$S/herdr.log" ] || fail "SF_SKIP_APK asked for a post: $(cat "$S/herdr.log")"
+grep -q 'skipped' <<<"$out" || fail "SF_SKIP_APK: no skip line: $out"
+# 2c. the members' release has the APKs already: left alone (no run lookup, no upload, no post)
 reset; stable; GH_IREL=1; printf '%s\n' "$APKS" > "$S/rel/pri_insiders"
 out=$(release_apk 2>&1) || fail "failed: $out"
-grep -q -- '-R pub/app' "$S/uploads" && ! grep -q -- '-R pri/insiders' "$S/uploads" && complete pub_app || fail "only the public release should have been filled: $(cat "$S/uploads" 2>/dev/null)"
-# 2d. creating the members' release fails: loud, marked; the public release still gets its APKs
+[ ! -e "$S/created" ] && [ ! -e "$S/uploads" ] && ! grep -q 'run list' "$S/gh.log" || fail "stable: re-made or re-uploaded though it has them"
+# 2d. creating the members' release fails: loud, marked, and the public release still gets nothing
 reset; stable; GH_CREATEFAIL=1; out=$(release_apk 2>&1) || fail "a failed create failed the release: $out"
-echo "$out" | grep -q WARNING && [ -s "$work/apk-missing" ] || fail "stable create failure: $out"
-complete pub_app || fail "public release not filled after a members' create failure"
-# 2e. the upload to the public release fails: the members' release is still filled, the count names the public release, loud
-reset; stable; GH_UPFAIL=pub_app; out=$(release_apk 2>&1) || fail "failed when the public upload failed: $out"
-complete pri_insiders && ! complete pub_app || fail "public upload failure: wrong state: $(cat "$S/rel/pub_app" 2>/dev/null)"
-echo "$out" | grep -q 'WARNING.*pub/app' && grep -q 'pub/app' "$work/apk-missing" || fail "no loud warning for the public release: $out"
-# 2f. the count: an upload that worked but left a release short (no SHA256SUMS-android.txt on it) is caught by name
+grep -q WARNING <<<"$out" && [ -s "$work/apk-missing" ] || fail "stable create failure: $out"
+[ ! -e "$S/rel/pub_app" ] || fail "public release filled after a members' create failure"
+# 2e. the upload to the members' release fails: loud, marked, the count names it; still nothing on the public release
+reset; stable; GH_UPFAIL=pri_insiders; out=$(release_apk 2>&1) || fail "failed when the members' upload failed: $out"
+! complete pri_insiders && [ ! -e "$S/rel/pub_app" ] || fail "members' upload failure: wrong state"
+grep -q 'WARNING.*pri/insiders' <<<"$out" && grep -q 'pri/insiders' "$work/apk-missing" || fail "no loud warning for the members' release: $out"
+# 2f. the count: an upload that worked but left the release short (no SHA256SUMS-android.txt on it) is caught by name
 reset; stable; GH_UPSHORT=1; out=$(release_apk 2>&1) || fail "failed with a short release: $out"
-echo "$out" | grep -q 'pub/app is missing SHA256SUMS-android.txt' && echo "$out" | grep -q 'pri/insiders is missing SHA256SUMS-android.txt' || fail "count did not name the short releases: $out"
+grep -q 'pri/insiders is missing SHA256SUMS-android.txt' <<<"$out" || fail "count did not name the short release: $out"
 [ -s "$work/apk-missing" ] || fail "short release: no marker"
 beta
 
@@ -158,16 +170,16 @@ grep -q 'workflow run android.yml -R pub/app --ref v9.9.9-beta.3' "$S/gh.log" ||
 grep -q -- '-R pri/insiders' "$S/uploads" || fail "no APKs after starting the run: $out"
 # 3b. no run appears even after starting one (or the start fails): a warning, no upload, success
 reset; GH_RUN=; out=$(release_apk 2>&1) || fail "failed when no run appeared"
-echo "$out" | grep -q WARNING || fail "no warning without a run: $out"
+grep -q WARNING <<<"$out" || fail "no warning without a run: $out"
 [ ! -e "$S/uploads" ] || fail "uploaded without a run"
 reset; GH_RUN= GH_NODISPATCH=1; out=$(release_apk 2>&1) || fail "failed when the start failed"
-echo "$out" | grep -q WARNING && [ ! -e "$S/uploads" ] || fail "start failure: $out"
+grep -q WARNING <<<"$out" && [ ! -e "$S/uploads" ] || fail "start failure: $out"
 
 # 4. the run failed (no infra_retry here): a loud warning, the marker release.sh turns into an exit code, no upload
 reset; GH_CONC=failure; out=$(release_apk 2>&1) || fail "failed with a red run"
-echo "$out" | grep -q WARNING || fail "no warning for a red run"
+grep -q WARNING <<<"$out" || fail "no warning for a red run"
 [ -s "$work/apk-missing" ] || fail "a red run left no apk-missing marker"
-echo "$out" | grep -q 'until: scripts/release.sh 9.9.9 --only release --yes' && ! echo "$out" | grep -q 'until: [^)]*--from release' || fail "the warning must name --only release (--from re-runs the site/feed steps): $out"
+grep -q 'until: scripts/release.sh 9.9.9 --only release --yes' <<<"$out" && ! grep -q 'until: [^)]*--from release' <<<"$out" || fail "the warning must name --only release (--from re-runs the site/feed steps): $out"
 [ ! -e "$S/uploads" ] || fail "uploaded from a red run"
 # 4b. a red run gets one rerun of its failed jobs (0.14.1, 0.14.2: Maven Central 429): when the rerun is green the APKs land, no marker
 infra_retry() { echo "$1" >> "$S/rerun.log"; [ -z "$RERUN_FIXES" ] || touch "$S/rerun"; }
@@ -176,7 +188,7 @@ reset; GH_CONC=failure; RERUN_FIXES=1; out=$(release_apk 2>&1) || fail "failed w
 [ -s "$S/uploads" ] && [ ! -s "$work/apk-missing" ] || fail "rerun green: no upload or a marker: $out"
 # 4c. still red after the rerun: loud, marked, no upload (the train exits 1 at its end)
 reset; GH_CONC=failure; RERUN_FIXES=; out=$(release_apk 2>&1) || fail "failed with a red run after its rerun"
-echo "$out" | grep -q 'WARNING.*after its rerun' && [ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] || fail "red after rerun: $out"
+grep -q 'WARNING.*after its rerun' <<<"$out" && [ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] || fail "red after rerun: $out"
 # 4d. a cancelled run is never rerun
 reset; GH_CONC=cancelled; RERUN_FIXES=1; out=$(release_apk 2>&1) || fail "failed with a cancelled run"
 [ ! -e "$S/rerun.log" ] && [ -s "$work/apk-missing" ] || fail "cancelled run: $out"
@@ -184,21 +196,21 @@ unset -f infra_retry
 
 # 4e. the signing job waits for the owner's approval: loud, marked, says so; no upload, no hang
 reset; GH_WAITING=1; out=$(release_apk 2>&1) || fail "failed while waiting for the approval: $out"
-echo "$out" | grep -q 'WARNING.*approval' || fail "no approval warning: $out"
+grep -q 'WARNING.*approval' <<<"$out" || fail "no approval warning: $out"
 [ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] || fail "approval wait: marker/upload wrong"
 # 4f. the APKs are not signed with our key: nothing is uploaded, loud, marked
 reset; GH_BADKEY=1; out=$(release_apk 2>&1) || fail "a wrong key failed the whole release: $out"
-echo "$out" | grep -q 'REFUSED.*not signed with the SculptForge Android key' || fail "no refusal for a wrong key: $out"
+grep -q 'REFUSED.*not signed with the SculptForge Android key' <<<"$out" || fail "no refusal for a wrong key: $out"
 [ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] || fail "uploaded APKs signed with another key"
 
 # 5. artifacts expired: warning, no upload
 reset; GH_NODL=1; out=$(release_apk 2>&1) || fail "failed with expired artifacts"
-echo "$out" | grep -q WARNING || fail "no warning for missing artifacts"
+grep -q WARNING <<<"$out" || fail "no warning for missing artifacts"
 [ ! -e "$S/uploads" ] || fail "uploaded without any file"
 
 # 6. the upload fails: warning, still success
 reset; GH_UPFAIL=all; out=$(release_apk 2>&1) || fail "failed when the upload failed"
-echo "$out" | grep -q 'WARNING.*upload' || fail "no warning for a failed upload: $out"
+grep -q 'WARNING.*upload' <<<"$out" || fail "no warning for a failed upload: $out"
 
 # 7. already there: left alone
 reset; printf '%s\n' "$APKS" > "$S/rel/pri_insiders"
@@ -261,16 +273,16 @@ OTHERCERT=$(printf 'cd%.0s' $(seq 1 32))
 APKFILES='SculptForge-9.9.9-android-arm64-v8a-debug.apk'
 # with an apksigner the strong check runs and a bad manifest is not even read
 reset; GH_MAN=badhash; out=$(release_apk 2>&1) || fail "failed with an apksigner: $out"
-echo "$out" | grep -q 'verified locally with apksigner' && complete pri_insiders || fail "apksigner path: $out"
+grep -q 'verified locally with apksigner' <<<"$out" && complete pri_insiders || fail "apksigner path: $out"
 # (the stand-in apk_have_signer says "none" from here on)
 apk_have_signer() { return 1; }
 refused() { # refused "why" [more why]: a loud REFUSED naming the reason, the marker, nothing uploaded, nothing on the release
-    echo "$out" | grep -q "REFUSED.*$1" || fail "$2: no REFUSED/$1: $out"
+    grep -q "REFUSED.*$1" <<<"$out" || fail "$2: no REFUSED/$1: $out"
     [ -s "$work/apk-missing" ] && [ ! -e "$S/uploads" ] && [ ! -s "$S/rel/pri_insiders" ] || fail "$2: marker/upload wrong"
 }
 # 1. OK: the run is android.yml's push run of the tag's commit and tag, the Sign job succeeded, the manifest matches
 reset; GH_MAN=ok; out=$(release_apk 2>&1) || fail "manifest OK failed: $out"
-echo "$out" | grep -q "verified by run 4242's signing job" || fail "manifest OK: no path message: $out"
+grep -q "verified by run 4242's signing job" <<<"$out" || fail "manifest OK: no path message: $out"
 [ ! -s "$work/apk-missing" ] && complete pri_insiders || fail "manifest OK: not uploaded: $out"
 grep -q 'api repos/pub/app/actions/runs/4242' "$S/gh.log" || fail "manifest OK: run facts not read"
 # 2. the checks, one by one
@@ -297,7 +309,7 @@ grep -q -- 'workflow run android.yml -R pub/app --ref main -f verify_tag=v9.9.9-
 reset; GH_MAN=none GH_NODISPATCH=1; out=$(release_apk 2>&1) || fail "$out"; refused 'gh workflow run android.yml -R pub/app --ref main -f verify_tag=v9.9.9-beta.3' "verify run not startable"
 # 3b. a finished, green verify run of that tag: its manifest is accepted under the same checks (the Verify job, main, workflow_dispatch)
 reset; GH_MAN=none GH_VROW="7777 completed success"; out=$(release_apk 2>&1) || fail "verify run OK failed: $out"
-echo "$out" | grep -q "verified by run 7777's signing job" && complete pri_insiders || fail "verify run OK: $out"
+grep -q "verified by run 7777's signing job" <<<"$out" && complete pri_insiders || fail "verify run OK: $out"
 [ ! -e "$S/vdispatch" ] || fail "started another verify run though one is green"
 reset; GH_MAN=none GH_VROW="7777 completed failure"; out=$(release_apk 2>&1) || fail "$out"; refused 'did not succeed' "verify run red"
 reset; GH_MAN=none GH_VROW="7777 in_progress "; out=$(release_apk 2>&1) || fail "$out"; refused 'still going' "verify run running"
@@ -314,7 +326,7 @@ reset; GH_MAN=none GH_VROW="7777 completed success" GH_APKBYTES=changed; out=$(r
 for c in cancelled timed_out; do
     reset; GH_MAN=none GH_VROW="7777 completed $c" GH_VNEW=success; out=$(release_apk 2>&1) || fail "$c verify: $out"
     [ "$(wc -l < "$S/vdispatch")" = 1 ] && grep -q -- '-f verify_tag=v9.9.9-beta.3' "$S/vdispatch" || fail "$c verify: not exactly one new verify_tag: $(cat "$S/vdispatch" 2>/dev/null)"
-    echo "$out" | grep -q "verified by run 8888's signing job" && complete pri_insiders && [ ! -s "$work/apk-missing" ] || fail "$c verify: the new run's manifest was not used: $out"
+    grep -q "verified by run 8888's signing job" <<<"$out" && complete pri_insiders && [ ! -s "$work/apk-missing" ] || fail "$c verify: the new run's manifest was not used: $out"
 done
 reset; GH_MAN=none GH_VROW="7777 completed cancelled" GH_VNEW=cancelled; out=$(release_apk 2>&1) || fail "$out"
 [ "$(wc -l < "$S/vdispatch")" = 1 ] || fail "a second re-dispatch after a cancelled new run"
@@ -345,7 +357,7 @@ case "$1 $2" in "release view") printf 'SHA256SUMS.txt\nSculptForge-9.9.9-x86_64
 SH
 out=$(cd "$ROOT" && release_ready 2>&1) || fail "a beta stopped in release_ready: $out"
 out=$(cd "$ROOT" && PRE= V=9.9.9 release_ready 2>&1) && fail "a stable release with missing install assets passed: $out"
-echo "$out" | grep -q 'DIE: install/install.sh' || fail "stable: not the install-asset check: $out"
+grep -q 'DIE: install/install.sh' <<<"$out" || fail "stable: not the install-asset check: $out"
 
 # 9. the asset floor: a beta's 28 assets are a finished beta, a stable release still needs 30 (0.12.14-beta.1 stopped at 30)
 eval "$(sed -n '/^min_assets()/p' "$ROOT/scripts/release.sh")"

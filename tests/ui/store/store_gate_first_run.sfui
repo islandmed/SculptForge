@@ -1,0 +1,21 @@
+# A members-only store build on a phone held upright (the Pixel 10, 12-05): the first-run tier card waits while the gate
+# is up (it was drawn over the gate, its buttons dead, and ran off the left edge), the gate's buttons take finger taps,
+# and once the trial is on the card shows, fits the screen and goes away with a tap on Got it.
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store): env SF_STORE_FAKE_GATE,
+# plus SF_HW_PROFILE_IN_TESTS=1, SF_NO_CALIBRATION=1 and SF_HW_SIMULATE=high so the tier card is due at once.
+run new_sphere subdivisions=3
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+expect_text SculptForge on this device is for members.
+expect_value tier_card == 1
+expect_no_text Tuned for your machine
+shot gate-phone
+touch_tap "Start the free trial, then US$4.99 a month##store.monthly"
+wait 1.2
+expect_no_text SculptForge on this device is for members.
+expect_text Tuned for your machine
+shot card-phone
+touch_tap "Got it"
+wait 0.5
+expect_value tier_card == 0
+expect_no_text Tuned for your machine

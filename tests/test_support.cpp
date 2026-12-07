@@ -283,7 +283,11 @@ TEST(support_card_links_match_the_website) {
     const std::string yearly(kSupportUrlMemberYearly);
     CHECK(yearly.empty() || yearly.rfind("https://buy.stripe.com/", 0) == 0);
     CHECK(page.find("data-yearly=\"" + bare(kSupportUrlMemberYearly) + "\"") != std::string::npos);
-    CHECK(page.find(kFreeReleaseNote) != std::string::npos); // the same honest wording on both
+    // The same honest promise on both (the site words it in a longer sentence since the Play build is for members): the
+    // desktop releases stay free, and the fixes reach everyone the same day.
+    const std::string note(kFreeReleaseNote);
+    CHECK(note.rfind("Every desktop release stays free", 0) == 0 && page.find("every desktop release stays free") != std::string::npos);
+    CHECK(page.find(note.substr(note.find("; ") + 2)) != std::string::npos);
     CHECK(page.find(std::string("href=\"") + kDiscordUrl + "\"") != std::string::npos); // the same community invite
     // Retired: the Insider tier, one-time payments and the monthly pack, Studio's per-artist price and its $300 flat rate
     // (owner 11-16: Studio is a personalized quote, and Founding Studio is gone too); the old wording that contradicts it is gone.
@@ -321,10 +325,10 @@ TEST(support_ipad_has_no_purchase_path) {
     for (const char* url : {kDiscordUrl, kTermsUrl, "https://sculptforge.app/privacy.html", "https://sculptforge.app/guide/"})
         CHECK(!membershipPurchaseLink(url));
 #ifdef SF_IOS
-    CHECK(!kInAppMembership);
+    CHECK(!kSiteMembershipShown);
     for (const char* url : {kSupportUrlMember, kSupportUrlMemberYearly, kStudioPageUrl}) CHECK(!supportLinkAllowed(url));
 #else
-    CHECK(kInAppMembership);
+    CHECK(kSiteMembershipShown);
 #endif
 }
 

@@ -55,6 +55,7 @@ tagsha=$(git -C "$S/repo" rev-parse v9.9.9-beta.1)
 git() { if [ "$1 $2" = "rev-parse v9.9.9-beta.1^{commit}" ]; then echo "$tagsha"; else command git "$@"; fi; }
 
 # 1. the beta, the whole step: no stop, both APKs and their sums to the private repository only
+export SF_APK_PUBLISH=1 # (the .apk switch is off by default, owner 12-05; tests/release_apk_test.sh covers the off state)
 V=9.9.9-beta.1 T=v9.9.9-beta.1 BASE=9.9.9 PRE=beta.1 RELEASE_REPO=pri/insiders
 out=$(cd "$ROOT" && step_release 2>&1) || fail "the beta stopped in step_release: $out"
 [ -s "$S/uploads" ] || fail "no APKs uploaded: $out"
@@ -67,6 +68,6 @@ if grep -q 'pub/app' "$S/uploads"; then fail "touched the public repository"; fi
 rm -f "$S/uploads"; rm -rf "$work/apk"; cp "$ROOT/tests/data/beta_release_assets.txt" "$GH_ASSETS"
 V=9.9.9 T=v9.9.9 PRE= RELEASE_REPO=pub/app
 out=$(cd "$ROOT" && step_release 2>&1) && fail "a stable release with a beta's asset list passed: $out"
-echo "$out" | grep -q '^DIE:' || fail "stable: no stop: $out"
+grep -q '^DIE:' <<<"$out" || fail "stable: no stop: $out"
 [ ! -e "$S/uploads" ] || fail "uploaded for a stable release"
 echo "release_beta_path: ok"

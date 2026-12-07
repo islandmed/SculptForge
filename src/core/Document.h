@@ -15,6 +15,7 @@
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
+#include "core/RepeatLink.h"
 #include "core/Sculpt.h"
 #include "core/Splats.h"
 #include "core/Stencil.h"
@@ -90,6 +91,7 @@ struct Part {
     // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
     // its linked copies; saved in projects (optional key).
     ArraySpec array;
+    RepeatLink repeat; // while `repeat.curve` is not 0: made by Repeat along curve and laid again as its curve changes (core/Tube.h)
     AiProvenance ai; // set when Generate 3D (or image_to_3d / text_to_3d) made it; empty otherwise (core/AiProvenance.h)
     std::shared_ptr<PartData> data = std::make_shared<PartData>();
     Part() = default;
@@ -123,6 +125,10 @@ struct PartStep {
     // With `isGlass` it instead changed Part `id`'s glass (Document::setPartGlass): `glass` holds the other look.
     bool isGlass = false;
     PartGlass glass;
+    // With `isOrder` it instead reordered the list (Document::movePartTo): `order` holds the other order, (Part id,
+    // folder id) top to bottom, swapped like `transform`.
+    bool isOrder = false;
+    std::vector<std::pair<uint32_t, uint32_t>> order;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
@@ -267,6 +273,9 @@ struct Document {
     bool removePart(int i);
     // Moves Part `i` one place up (-1) or down (+1) in the list.
     void movePart(int i, int direction);
+    // Drag-reorder: Part `i` goes just above (or below) Part `target` and joins its folder (or none), one undo step.
+    // Returns the Part's new index, -1 when nothing changed.
+    int movePartTo(int i, int target, bool below);
     // Index of the Part called `name` (exact match, first one), or -1.
     int findPart(const std::string& name) const;
     // Index of the Part with this id, or -1.

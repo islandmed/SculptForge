@@ -22,7 +22,7 @@ shape next to **Select Rectangle**, **Select Lasso** and **Select Circle**, or u
 | **Cut Lasso** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a free-hand outline. Its inside is cut. A lasso that crosses itself keeps its biggest loop. |
 | **Cut Rectangle** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a rectangle. Its inside is cut. |
 | **Cut Circle** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag from the centre: the press is the centre, the cursor sets the width and the height, so it can be an ellipse. Its inside is cut. Let go of <kbd>Shift</kbd> while dragging to keep it a perfect circle (pressing it again gives the ellipse back); hold <kbd>Alt</kbd> as you press to draw from a corner of the box instead. **Draw from corner** and **Keep round** in **Tool > Cut** set the same for every drag. |
-| **Cut Polyline** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click point after point. Click the first point again to cut the polygon; double-click or press <kbd>Enter</kbd> to cut along the open, bent line (the shaded side; <kbd>Alt</kbd> for the other); <kbd>Esc</kbd> drops it. |
+| **Cut Polyline** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click point after point. Click the first point again to cut the polygon; double-click or press <kbd>Enter</kbd> to cut along the open, bent line (the shaded side; <kbd>Alt</kbd> for the other); <kbd>Backspace</kbd> takes back the last point; <kbd>Esc</kbd> drops it. |
 
 While a Cut shape is picked, <kbd>Ctrl</kbd>+<kbd>Shift</kbd> cuts instead of hiding; pick **Select Rectangle**
 **Select Lasso** or **Select Circle** again to hide parts of the model.

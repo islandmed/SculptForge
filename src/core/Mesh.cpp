@@ -863,7 +863,7 @@ void taubinSmooth(Mesh& m, int iterations) {
     }
 }
 
-Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers) {
+Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers, std::vector<uint32_t>* keptOut) {
     AABB box = m.bounds();
     const float tol = box.valid() ? std::max(glm::length(box.extent()) * 1e-6f, 1e-12f) : 1.0f;
     struct KeyHash {
@@ -925,6 +925,7 @@ Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers) {
     }
     welded.rebuildTopology();
     welded.recomputeAllNormals();
+    if (keptOut) *keptOut = std::move(kept);
     return welded;
 }
 

@@ -54,6 +54,7 @@ constexpr ShapeLook kShapes[] = {
     {"Lasso", ICON_LC_LASSO, "Mask", "A drag draws a lasso and masks inside it (Ctrl unmasks), no key held, until you pick it again."},
     {"Rect", ICON_LC_SQUARE_DASHED, "Mask", "A drag draws a rectangle and masks inside it (Ctrl unmasks), no key held, until you pick it again."},
     {"Circle", ICON_LC_CIRCLE_DASHED, "Mask", "A drag draws a circle from its centre and masks inside it (Ctrl unmasks), no key held, until you pick it again."},
+    {"Polyline", ICON_LC_WAYPOINTS, "Mask", "Clicks place a polygon's points (the first point or Enter closes it and masks inside, Ctrl unmasks), no key held, until you pick it again."},
     {"Line", ICON_LC_SLASH, "Cut", "A drag draws a Cut line (Alt: the other side), no key held, until you pick it again. Tool > Cut sets the mode."},
     {"Lasso", ICON_LC_SCISSORS, "Cut", "A drag draws a Cut lasso, no key held, until you pick it again. Tool > Cut sets the mode."},
     {"Rect", ICON_LC_SQUARE_DASHED, "Cut", "A drag draws a Cut rectangle, no key held, until you pick it again. Tool > Cut sets the mode."},
@@ -142,6 +143,7 @@ App::SelectShape App::selectShapeOf(StrokeShape shape) {
     case StrokeShape::MaskLasso: return SelectShape::Lasso;
     case StrokeShape::MaskRect: return SelectShape::Rect;
     case StrokeShape::MaskCircle: return SelectShape::Circle;
+    case StrokeShape::MaskPolyline: return SelectShape::Polyline;
     case StrokeShape::CutLine: return SelectShape::CutLine;
     case StrokeShape::CutLasso: return SelectShape::CutLasso;
     case StrokeShape::CutRect: return SelectShape::CutRect;
@@ -205,7 +207,9 @@ void App::pickStrokePopupItem(int item, bool close) {
         if (!off)
             status_ = std::string(std::string_view(look.label) == "Rect" ? "Rectangle" : look.label) + " " +
                       (latch == StrokeLatch::Mask ? "mask" : "cut") + " on: " +
-                      (latch == StrokeLatch::Mask ? "drags mask without Ctrl (Ctrl unmasks)" : "drags cut without Ctrl+Shift") +
+                      (latch == StrokeLatch::Mask ? shape == StrokeShape::MaskPolyline ? "clicks place points without Ctrl (Ctrl unmasks)"
+                                                                       : "drags mask without Ctrl (Ctrl unmasks)"
+                                  : "drags cut without Ctrl+Shift") +
                       " until you pick it again or another brush";
         if (!latchToolOk()) status_ = "Leave the Forge Spheres or Stencil tool first: a latched shape is for sculpting strokes";
         if (close) closeStrokePopup();

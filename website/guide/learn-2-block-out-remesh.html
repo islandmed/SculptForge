@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lesson 2: Block out, then remesh - SculptForge User Guide</title>
+  <meta name="description" content="In short:">
+  <meta name="theme-color" content="#111114">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
+  <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
+  <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
+  <link rel="canonical" href="https://sculptforge.app/guide/learn-2-block-out-remesh.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Lesson 2: Block out, then remesh - SculptForge User Guide">
+  <meta property="og:description" content="In short:">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:url" content="https://sculptforge.app/guide/learn-2-block-out-remesh.html">
+  <script>document.documentElement.classList.add("js")</script>
+  <link rel="stylesheet" href="../style.css?v=47">
+  <script src="../motion.js?v=16" defer></script>
+  <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  <script src="search-index.js?v=69" defer></script>
+</head>
+<body class="guide-page" data-section="start" data-prev="learn-1-view-and-brush.html" data-next="coming-from-another-app.html">
+  <div class="scroll-progress" aria-hidden="true"></div>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="../index.html"><img class="brand-wordmark" src="../img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="../img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
+      <nav aria-label="Main">
+        <a href="../index.html#features">Features</a>
+        <a href="../index.html#demos">Demos</a>
+        <a href="../brushes.html">Brushes</a>
+        <a href="../guide/index.html" aria-current="page">Guide</a>
+        <a href="../studios.html">For studios</a>
+        <a href="../why.html">About</a>
+        <a href="../labs/index.html">Labs</a>
+        <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
+        <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></span>
+        <a class="nav-support" href="../support.html">Support</a>
+        <a class="nav-dl" href="../index.html#download">Download</a>
+        <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap guide-layout">
+    <div class="guide-side">
+      <button class="toc-toggle" type="button" aria-expanded="false" aria-controls="guide-toc">
+        <span>Contents</span><span class="toc-current">Lesson 2: Block out, then remesh</span></button>
+      <div id="guide-toc" class="toc-panel">
+        <div class="guide-search" role="search">
+          <input type="search" id="guide-q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off">
+          <div class="search-results" id="guide-results" hidden></div>
+        </div>
+        <nav class="toc" aria-label="User guide"><a class="toc-home" href="index.html">Contents</a><p class="toc-group" data-section="start">Getting started</p><ul><li><a href="welcome.html">Welcome to SculptForge</a></li><li><a href="first-sculpt.html">Your first sculpt in 10 minutes</a></li><li><a href="learn.html">Learn SculptForge: a lesson series</a></li><li><a href="learn-1-view-and-brush.html">Lesson 1: View, brush and symmetry</a></li><li><a href="learn-2-block-out-remesh.html" class="current" aria-current="page">Lesson 2: Block out, then remesh</a><ul class="toc-sections"><li><a href="#1-pull-the-big-forms">1. Pull the big forms</a></li><li><a href="#2-look-at-the-triangles">2. Look at the triangles</a></li><li><a href="#3-voxel-remesh">3. Voxel Remesh</a></li><li><a href="#4-or-let-dynamic-do-it">4. Or let Dynamic do it</a></li><li><a href="#which-one-when">Which one when</a></li><li><a href="#try-it">Try it</a></li><li><a href="#next">Next</a></li><li><a href="#see-also">See also</a></li></ul></li><li><a href="coming-from-another-app.html">Coming from another sculpting app</a></li><li><a href="whats-new.html">What&#x27;s new</a></li><li><a href="quick-tour.html">Quick tour for experienced sculptors</a></li><li><a href="installing.html">Install SculptForge on Windows, macOS and Linux</a></li><li><a href="interface.html">The interface</a></li><li><a href="navigation.html">Navigating the view</a></li><li><a href="reference-images.html">Reference images</a></li></ul><p class="toc-group" data-section="sculpt">Sculpting</p><ul><li><a href="sculpting.html">Sculpting and brushes</a></li><li><a href="brush-lab.html">Brush Lab and sharing brushes</a></li><li><a href="brush-packs.html">Brush packs</a></li><li><a href="masking.html">Masking</a></li><li><a href="face-groups.html">Face Groups and visibility</a></li><li><a href="selection-sets.html">Selection sets and morph targets</a></li><li><a href="parts.html">Parts</a></li><li><a href="linked-duplicates.html">Linked Duplicates</a></li><li><a href="garments.html">Garments: sewing patterns at real size</a></li><li><a href="forge-spheres.html">Forge Spheres</a></li><li><a href="mannequins.html">Mannequins</a></li><li><a href="tube.html">Tube: draw in 3D space</a></li><li><a href="scatter.html">Scatter: copies over a surface</a></li><li><a href="vertex-paint.html">Vertex Paint and materials</a></li><li><a href="texture-painting.html">Texture painting</a></li><li><a href="uv-editor.html">UV Editor</a></li><li><a href="pbr-painting.html">Material painting (PBR)</a></li><li><a href="fill-layers.html">Fill layers, Mesh Maps and Material Recipes</a></li><li><a href="layers.html">Sculpt layers and blend shapes</a></li><li><a href="facial-shapes.html">Facial shapes and live face</a></li><li><a href="subdivision-levels.html">Subdivision levels</a></li><li><a href="edges.html">Edges: selecting and creasing edges</a></li><li><a href="polygon-mode.html">Polygon mode: modelling with points, edges and faces</a></li><li><a href="micro-levels.html">Micro levels: hundreds of millions of polygons</a></li><li><a href="dynamic-topology.html">Dynamic topology</a></li><li><a href="timeline.html">Sculpt Timeline and timelapse</a></li><li><a href="gizmo.html">Moving, rotating and posing (Gizmo)</a></li><li><a href="geometry.html">Subdivide, remesh, decimate and LODs</a></li><li><a href="cut.html">Cut: line, lasso, rectangle, circle and polyline</a></li><li><a href="retopology.html">Quad retopology and detail projection</a></li></ul><p class="toc-group" data-section="ai">AI and capture</p><ul><li><a href="generate-3d.html">Image and text to 3D</a></li><li><a href="splats.html">Gaussian splats</a></li><li><a href="scan-to-splat.html">Scan an object into a splat</a></li><li><a href="scan-to-sculptable.html">From scan to sculptable mesh</a></li><li><a href="phone-capture.html">Phone capture and AR</a></li></ul><p class="toc-group" data-section="files">Files and pipelines</p><ul><li><a href="baking.html">Baking normal and displacement maps</a></li><li><a href="exporting.html">Exporting, Unreal and Bridge</a></li><li><a href="render-bridge.html">Render with your renderer</a></li><li><a href="forge-notes.html">Forge Notes: client markup without a server</a></li><li><a href="export-presets.html">Export presets</a></li><li><a href="blender.html">Working with Blender</a></li><li><a href="maya.html">Working with Maya</a></li><li><a href="max.html">Working with 3ds Max</a></li><li><a href="projects.html">Projects, autosave and snapshots</a></li><li><a href="scripting.html">Scripting and automation</a></li><li><a href="python.html">Python scripting</a></li><li><a href="python-package.html">The Python package</a></li><li><a href="packs-and-macros.html">Packs and macros</a></li><li><a href="studios.html">SculptForge for studios</a></li><li><a href="security.html">Security overview for IT reviews</a></li></ul><p class="toc-group" data-section="ref">Reference</p><ul><li><a href="shortcuts.html">Keyboard and mouse</a></li><li><a href="performance.html">Performance and big meshes</a></li><li><a href="troubleshooting.html">Troubleshooting: tablets, display, crashes and FAQ</a></li><li><a href="glossary.html">Glossary</a></li><li><a href="discord.html">Show SculptForge on Discord</a></li><li><a href="forge-deck.html">Forge Deck (prototype)</a></li><li><a href="support.html">Support and membership</a></li></ul></nav>
+      </div>
+    </div>
+    <main class="guide-main" id="top">
+      <article class="guide-article">
+<h1 id="lesson-2-block-out-then-remesh">Lesson 2: Block out, then remesh</h1>
+<figure class="guide-hero"><img src="images/learn-2/03-remeshed.jpg" alt="A sphere pulled into a creature head and remeshed to even triangles" width="845" height="732" decoding="async"></figure>
+<aside class="callout callout-short"><p><strong>In short:</strong></p><ul><li><strong>Move</strong> pulls big forms out of a sphere; far pulls stretch the net of triangles.</li><li><span class="path"><span>Tool</span><i>&#8250;</i><span>Remesh</span><i>&#8250;</i><span>Voxel Remesh</span></span> rebuilds an even surface; <kbd>Shift</kbd>+<kbd>R</kbd> does it from the keyboard.</li><li><strong>Dynamic</strong> adds triangles where the brush needs them, so you may never need to remesh.</li></ul></aside>
+<p>Every sculpt starts as a simple shape pulled into the big forms. The trap is the surface under it: pull far and the triangles stretch, and detail added later looks smeared. This lesson shows the two ways SculptForge keeps the surface even, and when to use which. Ten minutes; start from the default sphere.</p>
+<h2 id="1-pull-the-big-forms">1. Pull the big forms<a class="anchor" href="#1-pull-the-big-forms" aria-label="Link to this section">#</a></h2>
+<p><strong>Goal:</strong> a snout and two horns.</p>
+<ol>
+<li>
+Press <kbd>Ctrl</kbd>+<kbd>N</kbd> for a new sphere and <kbd>F</kbd> to frame it.
+</li>
+<li>
+Press <kbd>4</kbd> for <strong>Move</strong>. Press <kbd>S</kbd>, type <strong>90</strong>, press <kbd>Enter</kbd>.
+</li>
+<li>
+Start high on the left of the sphere and drag up and out past the edge for a horn. <strong>X</strong> symmetry pulls the second horn.
+</li>
+<li>
+Start low on the middle line and drag down past the edge for the snout.
+</li>
+</ol>
+<figure class="shot"><a href="images/learn-2/01-pulled.jpg" class="zoom"><img src="images/learn-2/01-pulled.jpg" alt="The sphere with a snout and horns pulled out" width="845" height="732" loading="lazy" decoding="async"></a><figcaption>The sphere with a snout and horns pulled out</figcaption></figure>
+<h2 id="2-look-at-the-triangles">2. Look at the triangles<a class="anchor" href="#2-look-at-the-triangles" aria-label="Link to this section">#</a></h2>
+<p><strong>Goal:</strong> see why the surface needs help.</p>
+<p>Press <kbd>Shift</kbd>+<kbd>F</kbd> to turn on <strong>Wire</strong>. The surface was one even net of triangles; where you pulled, the net is stretched. Detail painted onto them would stretch the same way.</p>
+<figure class="shot"><a href="images/learn-2/02-wire.jpg" class="zoom"><img src="images/learn-2/02-wire.jpg" alt="Wireframe showing stretched triangles on the horns" width="845" height="732" loading="lazy" decoding="async"></a><figcaption>Wireframe showing stretched triangles on the horns</figcaption></figure>
+<h2 id="3-voxel-remesh">3. Voxel Remesh<a class="anchor" href="#3-voxel-remesh" aria-label="Link to this section">#</a></h2>
+<p><strong>Goal:</strong> one even net again.</p>
+<ol>
+<li>
+Open <span class="path"><span>Tool</span><i>&#8250;</i><span>Remesh</span></span> in the right tray.
+</li>
+<li>
+Set <strong>Resolution</strong> to <strong>64</strong> and click <strong>Voxel Remesh</strong>. (Or press <kbd>Shift</kbd>+<kbd>R</kbd> over the canvas, which remeshes at the Resolution set there.)
+</li>
+<li>
+Wait a moment: the status bar says how many triangles the Part has now. The wire is even again.
+</li>
+</ol>
+<p>A higher <strong>Resolution</strong> keeps more detail and makes about four times as many triangles for each doubling. The default, 200, suits a bit more detail; 64 is plenty for blocking out and makes the net easy to see. Raise it as the forms settle. Mask and Vertex Paint carry over.</p>
+<figure class="shot"><a href="images/learn-2/03-remeshed.jpg" class="zoom"><img src="images/learn-2/03-remeshed.jpg" alt="The same shape after Voxel Remesh, wire on" width="845" height="732" loading="lazy" decoding="async"></a><figcaption>The same shape after Voxel Remesh, wire on</figcaption></figure>
+<aside class="callout callout-tip"><p><strong>Tip:</strong> remeshing is one undo step, so try 48 and 200 and compare. See <a href="geometry.html#voxel-remesh">Voxel remesh</a>.</p></aside>
+<h2 id="4-or-let-dynamic-do-it">4. Or let Dynamic do it<a class="anchor" href="#4-or-let-dynamic-do-it" aria-label="Link to this section">#</a></h2>
+<p><strong>Goal:</strong> pull more shapes without ever remeshing.</p>
+<ol>
+<li>
+Click <strong>Dynamic</strong> on the top shelf. <strong>Detail</strong> shows next to it; leave it at <strong>50</strong>.
+</li>
+<li>
+Pick <strong>Tendril</strong> on the bottom shelf (or <kbd>B</kbd> and its first letters), set Size to <strong>90</strong>, and drag a short horn up and out from the upper right of the head. Symmetry makes the left one.
+</li>
+<li>
+Keep <strong>Wire</strong> on: triangles appear under the brush as you drag, small near the tip and big where nothing changes.
+</li>
+</ol>
+<figure class="shot"><a href="images/learn-2/04-dynamic.jpg" class="zoom"><img src="images/learn-2/04-dynamic.jpg" alt="Two horns pulled with Dynamic on, the wire showing the new triangles" width="845" height="732" loading="lazy" decoding="async"></a><figcaption>Two horns pulled with Dynamic on, the wire showing the new triangles</figcaption></figure>
+<p>Turn <strong>Wire</strong> off again (<kbd>Shift</kbd>+<kbd>F</kbd>) to see the shape without the net.</p>
+<figure class="shot"><a href="images/learn-2/05-shaded.jpg" class="zoom"><img src="images/learn-2/05-shaded.jpg" alt="The same head with Wire off" width="845" height="732" loading="lazy" decoding="async"></a><figcaption>The same head with Wire off</figcaption></figure>
+<aside class="callout callout-tip"><p><strong>Tip:</strong> with <strong>Dynamic</strong> on, a smaller brush makes finer triangles and zooming in does too. <strong>Move</strong> is the exception: it drags the surface without remeshing. See <a href="dynamic-topology.html">Dynamic topology</a>.</p></aside>
+<h2 id="which-one-when">Which one when<a class="anchor" href="#which-one-when" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>You are</th><th>Use</th></tr></thead><tbody><tr><td>Blocking out with Move and big strokes</td><td><strong>Voxel Remesh</strong> after each big pull</td></tr><tr><td>Pulling horns, fingers or ears out with Tendril, Clay or Inflate</td><td><strong>Dynamic</strong></td></tr><tr><td>Fusing separate pieces into one surface</td><td><strong>Voxel Remesh</strong></td></tr><tr><td>Done blocking out, going for detail</td><td>Neither: add subdivision levels in lesson 4</td></tr></tbody></table></div>
+<h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+<p>Make a simple creature head: two Move pulls, Voxel Remesh at 64, Tendril horns with <strong>Dynamic</strong>, then Voxel Remesh at 128 to even everything. Save it; the next lessons build on it.</p>
+<h2 id="next">Next<a class="anchor" href="#next" aria-label="Link to this section">#</a></h2>
+<p>Lesson 3 (planned): mask what you want to protect and split the Part into Face groups.</p>
+<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>
+<a href="geometry.html">Geometry: subdivide, remesh, decimate</a>
+</li>
+<li>
+<a href="dynamic-topology.html">Dynamic topology</a>
+</li>
+<li>
+<a href="learn-1-view-and-brush.html">Lesson 1: View, brush and symmetry</a>
+</li>
+<li>
+<a href="coming-from-another-app.html">Coming from another sculpting app</a>
+</li>
+</ul>
+      </article>
+      <nav class="pager" aria-label="Previous and next chapter"><a class="prev" rel="prev" href="learn-1-view-and-brush.html"><span>Previous</span>Lesson 1: View, brush and symmetry</a><a class="next" rel="next" href="coming-from-another-app.html"><span>Next</span>Coming from another sculpting app</a></nav>
+      <p class="guide-meta fine">Also in the app: <strong>Help &gt; User Guide</strong> (<kbd>Shift</kbd>+<kbd>F1</kbd>).
+        Found a mistake? <a href="https://github.com/islandmed/SculptForge/edit/main/docs/guide/learn-2-block-out-remesh.md">Edit this page on GitHub</a>.</p>
+    </main>
+    <aside class="on-page" aria-label="On this page"><p>On this page</p><ul><li><a href="#1-pull-the-big-forms">1. Pull the big forms</a></li><li><a href="#2-look-at-the-triangles">2. Look at the triangles</a></li><li><a href="#3-voxel-remesh">3. Voxel Remesh</a></li><li><a href="#4-or-let-dynamic-do-it">4. Or let Dynamic do it</a></li><li><a href="#which-one-when">Which one when</a></li><li><a href="#try-it">Try it</a></li><li><a href="#next">Next</a></li><li><a href="#see-also">See also</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../index.html"><img class="brand-wordmark" src="../img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"><img class="brand-cube" src="../img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
+        <p class="fine">Copyright © 2026 The SculptForge contributors.<br>The SculptForge User Guide is part of
+          SculptForge, licensed under the <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 or later</a>.</p>
+      </div>
+      <div class="links">
+        <a href="../performance/">Performance</a>
+        <a href="../labs/index.html">Labs</a>
+        <a href="index.html">User guide</a>
+        <a href="../supporters.html">Members</a>
+        <a href="https://github.com/islandmed/SculptForge">Source code</a>
+        <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
+        <a href="https://github.com/islandmed/SculptForge/issues">Report a problem</a>
+        <a href="https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md">AI services &amp; privacy</a>
+        <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></div>
+      </div>
+      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners.</p>
+    </div>
+  </footer>
+</body>
+</html>

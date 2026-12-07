@@ -79,6 +79,9 @@ Click **Append** and choose:
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.
+  Tick **Mask the inserted piece** at the top of that menu and the piece (and its mirrored copy) arrives masked, so you
+  can sculpt around it without touching it; clear the mask in **Tool > Masking** to sculpt it too. A saved preference,
+  off at first.
   To insert your own mesh, choose **Active Part's copy...** and pick another Part (it stays as it is), or
   **From file...** and pick an `.obj`, `.ply` or `.glb` file; then drag as with the shapes. The mesh is centred,
   scaled so its largest side matches the drag, and stood on the surface along its own up (+Y) axis. Esc, any
@@ -207,8 +210,8 @@ together.
 | To | Do this |
 |---|---|
 | Make a folder | Click the folder button under the list: a new folder holds the active Part; type its name and press <kbd>Enter</kbd> |
-| Put a Part in a folder | Drag its row onto the folder's header (or onto a Part already in it), or right-click the row > **Folder** > the folder's name |
-| Take a Part out | Drag it onto a Part outside folders, or right-click it > **Folder** > **Out of the folder** |
+| Put a Part in a folder | Drag its row onto the folder's header, between two of its Parts, or right-click the row > **Folder** > the folder's name |
+| Take a Part out | Drag it between Parts outside folders, or right-click it > **Folder** > **Out of the folder** |
 | Fold or open a folder | Click its header |
 | Rename it | Double-click the header (or right-click > **Rename**) |
 | Hide or show all its Parts | Click the eye on the header |
@@ -225,8 +228,11 @@ SculptForge open the file and simply show no folders.
 
 ## Reorder Parts
 
-The up and down arrow buttons under the list move the active Part one place up or down. The order matters for
-**Merge down** and is the order objects are written to files.
+Drag a Part's row between two others: a line shows where it lands, and the tooltip says what the drop will do (above or
+below that row, or into a folder when you drop on its header). Between two Parts of a folder it joins the folder; between
+Parts outside folders it leaves it. One undo step. On a touch screen or with the pen, hold the row for half a second
+first, then drag. The up and down arrow buttons under the list move the active Part one place at a time. The order
+matters for **Merge down** and is the order objects are written to files.
 
 ## Merge Parts
 
@@ -259,8 +265,9 @@ or keep only where they overlap.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
    Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
    so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while
-   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go;
-   sculpting the base of such a scene shows the Parts as they are until you let go. The text beside **Preview** says
+   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go.
+   Sculpting the base of such a scene sculpts the result you see, cuts and all; where the brush reaches a cut edge,
+   the edge catches up when you let go. The text beside **Preview** says
    how long the last result took, or that it can't be shown (point at it for why).
 4. Click **Make Boolean Mesh** (also in the command search, F3) to turn the result into a new Part called `Boolean`,
    below the last source, and make it active. The sources stay as they are, hidden: show one, change it and make the
@@ -319,6 +326,9 @@ normal, so the cut shows at once. If no Part had a Boolean yet, the Part you cli
   The file is a plain `.obj`: copy it to share it.
 - Scripts: `cutter_list`, `cutter_preset preset=bore x= y= z= nx= ny= nz= size= depth=`, and `cutter_save`.
 
+A [tube](tube.md#cut-with-tube-a-cutter-you-can-keep-editing) can be the cutter: click **Cut with tube** in the Tube tool and the
+view carves the Part it lies on with the tube, following every edit of the tube's points and radii.
+
 The **...** button beside **Make Boolean Mesh** holds its options:
 
 | Option | What it does |
@@ -367,6 +377,36 @@ while posing (by selecting it in the list) keeps your edit and is left out of th
 
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique
 first. Scripts: `figure_pose_begin triangles=300000`, `figure_pose_apply`, `figure_pose_cancel`, `figure_pose_info`.
+
+## Pose with a skeleton
+
+A rigged model in a USD file (`.usda`, or a `.usdz` whose layer is text) keeps its skeleton when you open it: its
+joints, how they hang together, the pose it was modelled in (the **bind pose**) and the skin weights that tie each
+point to up to four joints. It opens in its **rest pose**, the pose the file shows the skeleton in (often the
+same as the bind pose). A Part with a skeleton shows a **Skeleton** section under the Parts list and its joints over
+the view (**Show joints**). Requested by Hameron.
+
+1. Tick **Pose joints**. The gizmo switches to Rotate and sits on the selected joint.
+2. Click a joint's dot in the view (or pick it in the joint list under the checkboxes) and drag a ring. The joint
+   turns and everything below it follows by its weights: turn the shoulder and the arm, hand and fingers come
+   along. Each drag is one undo step. With **X symmetry** on, the joint on the other side (by name: `LeftArm` and
+   `RightArm`, `arm_l` and `arm_r`, `L_arm` and `R_arm`, `arm.L` and `arm.R`) turns as its mirror image.
+3. Every Part bound to the same skeleton (a body, its eyes and teeth) poses with it, as one step.
+
+**Reset pose** goes back to the bind pose exactly; **Rest pose** turns the joints back to the file's rest pose.
+**Save pose...** writes the pose to a small `.json` preset, and **Load pose...** applies one to this skeleton or
+another with the same joint names. **Apply as Part** adds a copy of the posed Part as a new Part without a
+skeleton (the posed Part keeps its pose); **Remove skeleton** takes the skeleton off and leaves the mesh as posed.
+The pose is saved in the project.
+
+You can sculpt a posed Part: the next turn of a joint carries your strokes along. A remesh, dynamic topology or a
+step to another subdivision level gives the Part other vertices than the weights were made for; the skeleton waits
+until you are back on that mesh (or remove it). Posing stays interactive on dense meshes: a turn moves only the
+points the joint's branch weights.
+
+Exporting the skeleton and weights (USD, glTF, FBX) comes later; exports write the posed mesh. Scripts:
+`skeleton_info`, `skeleton_pose joint=LeftForeArm rotate=0,0,45 symmetry=true`, `skeleton_reset`, `skeleton_rest`,
+`skeleton_apply`, `skeleton_remove`, `skeleton_pose_save path=pose.json`, `skeleton_pose_load path=pose.json`.
 
 ## Split a Part
 
@@ -441,6 +481,38 @@ Face groups, UVs and vertex paint stay on both sides; the rim gets a new face gr
 it. On a Part that is closed already, Solidify says so and changes nothing. One undo step. From a script:
 `solidify thickness=0.03 both=false`.
 
+## Panel strips
+
+**Make panel**, in **Tool > Parts > Extract** under Panel strips, turns a region of the surface into a thick inset
+panel, the plate of a hard-surface model: the region is cut along its border with a gap, the panel inside it stands
+out of the surface (or sinks into it) with walls round it, and its visible edge is bevelled. Pick where the region
+comes from, set the sliders and press **Make panel**. In the Classic layout the Panel strips rows show with
+**Edit > Preferences > Interface > Show newer menu rows**.
+
+| Setting | What it does |
+|---|---|
+| **Face group** | The region is the face group picked in **Tool > Face groups** (the number shows under the buttons) |
+| **Mask** | The region is the masked area (<kbd>Ctrl</kbd>+drag) |
+| **Mask border** | The region is the strip of faces the mask's edge runs through: a panel strip all round the masked area |
+| **Gap** | The groove between the panel and the surface round it, as a share of the Part's size (0.01 is 1%). 0 stands the panel on the region's own border |
+| **Depth** | How far the panel stands out, as a share of the Part's size. Negative sinks it in; 0 cuts the groove only |
+| **Bevel** | How far the bevel cuts back from the visible edge (the top of the wall out, the foot of it when sunk in). 0 leaves it sharp; a low wall holds the bevel to half its height |
+| **Segments** | Faces across the bevel: 1 is a flat chamfer, more make it round |
+| **Edge Smooth** | Evens out the panel's outline: a mask or face group on a triangle mesh has a staircase edge, and this turns it into a smooth line before the walls stand on it. Needs a Gap; 0 follows the faces exactly |
+| **As new Part** | The panel as a closed solid of its own, a new Part; the Part is left as it is |
+
+While a slider is held, the Part shows the panel live, however dense it is: only the region's own faces are rebuilt (on a
+background thread, so the view never waits for it) and the Part's faces under the panel are hidden for the drag. Nothing
+changes until **Make panel**, which is one undo step. The edge flow follows the region's border: the groove,
+the walls and the bevel are rings of quads along it, and the result stays watertight when the Part is. Face groups,
+UVs, paint and the mask stay on the faces they were on; the walls and the bevel take the panel's face group, so the
+whole panel is selected by one click on it. A gap or a bevel too big for the region or the wall is held back to what
+fits, and the status line says so. Parts with subdivision levels or a Micro level need **Freeze Levels** or **Bake
+Micro** first; a Part with no border to cut along (the whole closed model) is refused.
+
+The walls show crisp with the Part's shading set to Flat (the **Flat** button at the right edge of the view). From a script:
+`panel_strips source=group group=1 gap=0.01 depth=0.02 bevel=0.004 bevel_segments=2 smooth=6`.
+
 ## Glass, water and diamond
 
 Any Part can be see-through. In **Render > Materials > This Part** (the same rows are in **Tool > Viewport Look**), pick
@@ -492,7 +564,7 @@ delete can't be undone.
 | OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts and `g` groups become face groups |
 | glTF / GLB | One node and mesh per visible Part, both ways; a [glass](#glass-water-and-diamond) Part keeps its transmission, index and tint |
 | FBX | One model per visible Part (with LODs, an LOD group each), both ways |
-| USD | One Mesh prim per visible Part, both ways |
+| USD | One Mesh prim per visible Part, both ways; a skinned mesh (UsdSkel) comes in with its [skeleton](#pose-with-a-skeleton) |
 | Bridge | Each visible Part is sent as its own object |
 | PLY, STL, splat conversion | The visible Parts are merged into one mesh |
 
@@ -539,6 +611,7 @@ used.
 | `extract thickness=0.02 smooth=5 double=false` | Preview an Extract shell from the mask; `triangle_corners` / `triangle_border` for a triangle rim; `accept=true` keeps it at once |
 | `extract_accept` / `extract_cancel` | Keep or remove the Extract preview |
 | `solidify thickness=0.03 both=false` | Give a flat Part thickness in place (a back and a rim of quads; `both=true` centres it) |
+| `panel_strips source=group group=1 gap=0.01 depth=0.02` | Make a thick inset panel from a face group (`source=mask` or `mask_border`: the masked area or the strip along its edge); `bevel=`, `bevel_segments=`, `smooth=`, `new_part=true` for a solid of its own |
 
 ```text
 part_append type=sphere name=EyeL size=0.12; part_duplicate; part_rename to=EyeR

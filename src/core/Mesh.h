@@ -25,6 +25,7 @@ struct SubdivTopology;
 struct ImplicitAdjacency;
 struct MicroMesh;
 struct SelectionSetList;
+struct SkinRig;
 
 // The vertices or triangles around a vertex (Mesh::neighbors, Mesh::vertexTriangles), in ascending order: a view
 // of the mesh's adjacency lists or, where the mesh's adjacency is implicit, the list itself. Use it like a span
@@ -87,6 +88,7 @@ struct ForgeSphere {
     glm::vec3 center{0.0f};
     float radius = 1.0f;
     int parent = -1;
+    std::string name; // a joint name ("left_elbow"; core/Mannequins.h poses by it); empty for a plain sphere
 };
 
 // A Tube's curve (core/Tube.h): control points the tube passes through, each with its own radius. Not empty =
@@ -116,6 +118,26 @@ struct TubeShape {
     bool curve = false;  // a Curve Part: only the guide line (a thin wire) is swept until Tube from curve clears this
     bool straight = false; // a polyline: straight spans between the points, sharp corners (else a smooth curve through them)
     bool empty() const { return points.empty(); }
+};
+
+// Curve bridge (core/CurveBridge.h): what a bridge Part is made from. `a` and `b` are the ids of the two curve
+// Parts (Part::id; saved as list positions). `fingerprint` (the setup and the two curves' points) and `meshHash` (the
+// strip as built) tell the refresh when the strip is out of date, or was sculpted by hand (it then stops following).
+constexpr int kBridgeMaxRows = 64;
+constexpr int kBridgeMaxSegments = 1000;
+constexpr size_t kBridgeMaxQuads = 200000; // one strip's quads (rows x segments); fewer segments are used above it
+constexpr float kBridgeMaxThickness = 1.0f;
+struct BridgeSpec {
+    uint32_t a = 0, b = 0;   // 0: not a bridge
+    int rows = 6;            // quads across the strip, from curve a to curve b (1..kBridgeMaxRows)
+    int segments = 0;        // quads along it (0: automatic, 1..kBridgeMaxSegments)
+    float thickness = 0.0f;  // a fraction of the strip's average width (0: an open sheet; above 0 a closed solid)
+    bool reverse = false;    // curve b is walked from its end (set when the curves are drawn in opposite directions)
+    bool flip = false;       // the other face is the front
+    bool surface = false;    // the rows between the curves are put on the nearest surface of the other Parts (curves drawn on a model)
+    uint64_t fingerprint = 0;
+    uint64_t meshHash = 0;
+    bool active() const { return a != 0 && b != 0; }
 };
 
 // A Part's frame: `axes` (columns, orthonormal, right-handed; turned by whole-Part rotations), `origin` (where the Part's own
@@ -275,10 +297,18 @@ public:
     // Tube (core/Tube.h): not empty = a Tube Part, whose triangles are swept from this curve; Bake clears it.
     TubeShape tube;
 
+    // Curve bridge (core/CurveBridge.h): `bridge.active()` = a strip between two curve Parts, built again while they
+    // change. Undo steps and projects carry it; sculpting the strip, or Bake, clears it.
+    BridgeSpec bridge;
+
     // Selection Sets (core/SelectionSets.h): named snapshots of the mask, face groups, vertex paint, hidden faces, UVs
     // and shape, immutable and shared by copies of the mesh (undo steps swap the whole list). They belong to the
     // Part, not to one subdivision level: stepping levels keeps them. Null = none.
     std::shared_ptr<const SelectionSetList> selectionSets;
+
+    // Skeleton and skin weights (core/Skeleton.h): a Part imported with a rig, posed by turning its joints. Immutable and
+    // shared like the sets (a pose makes a new one; undo steps swap it, UndoRecord::skin). Null = none.
+    std::shared_ptr<const SkinRig> skin;
 
     // Where the Part is, in its own terms: a frame that whole-Part transforms (the Gizmo, `transform`, unmasked) and Mirror
     // keep up to date, so what follows the Part (Local symmetry's planes, a triplanar projection) follows it. Undo steps swap
@@ -422,7 +452,8 @@ void taubinSmooth(Mesh& m, int iterations);
 // hold per-vertex deltas indexed like m.positions and become sculpt layers.
 // Optional attributes of `m` are carried over (vertex ones from the first
 // vertex of each welded group, triangle/corner ones per kept triangle).
-Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {});
+// `kept` (optional) gets, per welded vertex, the input vertex it was made from (the first of those merged into it).
+Mesh weldImported(const Mesh& m, const std::vector<SculptLayer>& layers = {}, std::vector<uint32_t>* kept = nullptr);
 
 // Carries the quad pairs of `src` over to `dst`, built from some of its triangles: `newIndex[t]` is the index of
 // src triangle t in dst (Mesh::kNoQuad = dropped). Pairs that lost a half are dropped; call before

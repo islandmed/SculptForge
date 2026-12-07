@@ -55,13 +55,20 @@ struct CurveBrushResult {
 bool curveBrushStroke(Document& doc, const BrushRecipe* recipe, BrushType type, const CurveBrushOptions& options,
                       CurveBrushResult& result, std::string& error);
 
-// Forgets the remembered strokes (a new scene, an open). Also bounded: the last kCurveBrushMemory curves.
-constexpr size_t kCurveBrushMemory = 8;
+// Forgets the remembered strokes (a new scene, an open). Also bounded: the last kCurveBrushMemory strokes (an older one
+// of a curve is kept too: after an undo the surface is as it left it, and it is put back next).
+constexpr size_t kCurveBrushMemory = 16;
 void curveBrushForget();
 // True when the curve Part `curve` has a stroke that can be re-applied on the active Part now.
 bool curveBrushLinked(const Document& doc, int curve);
+// True when the last stroke from `curve` can be made again on the Part it was made on (active or not).
+bool curveBrushCanReapply(const Document& doc, int curve);
+// Makes it again with the same brush and settings: that Part is selected for the stroke, then the active Part is
+// selected again. With `join` the stroke and the curve Part's last undo step (its points moved) are one undo step.
+// False with `message` saying why when there is none, or the surface was changed since.
+bool curveBrushReapply(Document& doc, int curve, bool join, std::string& message);
 
-// curve_stroke.
+// curve_stroke, curve_reapply.
 void registerCurveBrushCommands(CommandRegistry& registry);
 
 } // namespace sf

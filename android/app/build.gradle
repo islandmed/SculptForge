@@ -7,16 +7,34 @@ plugins {
 
 def sfVersion = (project.findProperty('sfVersion') ?: '0.0.0').toString()
 def sfVersionCode = (project.findProperty('sfVersionCode') ?: '1').toString().toInteger()
+// Google Play wants targetSdk 36 from 2026-08-31 (scripts/android-build.sh --play passes it); the sideloaded APK stays on 35.
+def sfTargetSdk = (project.findProperty('sfTargetSdk') ?: '35').toString().toInteger()
+// The Google Play build (scripts/android-build.sh --play passes -PsfPlay): the membership through Play Billing
+// (src/play/java/.../PlayBilling.java, docs/design/android-stores.md). No other build has the library or that code.
+def sfPlay = project.hasProperty('sfPlay')
+// The builds for members (scripts/android-build.sh --members, and a Play build with sign-in): member sign-in
+// (src/member/java/.../MemberSignin.java, docs/design/member-signin.md) and its manifest overlay (HTTPS to one host, no backups).
+def sfMember = project.hasProperty('sfMember')
+def sfMemberHost = (project.findProperty('sfMemberHost') ?: 'member.sculptforge.app').toString()
+if (!(sfMemberHost ==~ /[a-z0-9.-]+/)) throw new GradleException("sfMemberHost: a host name only")
+// The Play licence key (Play Console > Monetize with Play > Monetization setup): public, kept in android/play-license-key.txt
+// (lines starting with # are comments). Empty: no purchase can verify, so nothing counts as a membership (fail closed).
+def sfPlayLicenseKey = rootProject.file('play-license-key.txt').readLines().findAll { !it.trim().startsWith('#') }.join('').trim()
 
 android {
     namespace 'org.sculptforge.app'
-    compileSdk 35
+    compileSdk Math.max(35, sfTargetSdk)
     defaultConfig {
         applicationId 'org.sculptforge.app'
         minSdk 28 // Android 9: bionic's posix_spawn; every tablet of the floor tier (3-4 years old) is newer
-        targetSdk 35
+        targetSdk sfTargetSdk
         versionCode sfVersionCode
         versionName sfVersion
+        if (sfPlay) buildConfigField 'String', 'PLAY_LICENSE_KEY', "\"${sfPlayLicenseKey}\""
+        if (sfMember) buildConfigField 'String', 'MEMBER_HOST', "\"${sfMemberHost}\""
+    }
+    buildFeatures {
+        buildConfig sfPlay || sfMember // (PlayBilling.java: the licence key; MemberSignin.java: the host; the other builds stay as they were)
     }
     sourceSets {
         main {
@@ -25,6 +43,15 @@ android {
             if (project.hasProperty('sfRes')) res.srcDirs += project.property('sfRes')
             if (project.hasProperty('sfAssets')) assets.srcDirs += project.property('sfAssets') // LICENSE, THIRD_PARTY_NOTICES.md
         }
+        // Store builds (scripts/android-build.sh --store): this overlay takes the INTERNET permission out, nothing in them needs it.
+        // A build for members keeps INTERNET for the sign-in alone: its own overlay instead (both build types).
+        if (project.hasProperty('sfStore') && !sfMember) release { manifest.srcFile 'src/store/AndroidManifest.xml' }
+        if (sfMember) {
+            release { manifest.srcFile 'src/member/AndroidManifest.xml' }
+            debug { manifest.srcFile 'src/member/AndroidManifest.xml' }
+            main { java.srcDirs += 'src/member/java'; res.srcDirs += 'src/member/res' }
+        }
+        if (sfPlay) main { java.srcDirs += 'src/play/java' }
     }
     buildTypes {
         release {
@@ -41,5 +68,16 @@ android {
     }
     packagingOptions {
         jniLibs { useLegacyPackaging false } // uncompressed and page-aligned: loaded straight from the APK
+    }
+}
+
+dependencies {
+    // Google Play Billing, the Play build only (pinned exactly; it brings BILLING and ACCESS_NETWORK_STATE into the manifest,
+    // and the store overlay still removes INTERNET: billing talks to the Play Store app, not the network).
+    if (sfPlay) {
+        implementation 'com.android.billingclient:billing:9.1.0'
+        // Its dependencies bring kotlin-stdlib 1.8.22 and the old split jdk7/jdk8 jars (1.6.21), the same classes twice:
+        // the Kotlin BOM aligns them (since 1.8 the split jars are empty shells).
+        implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     }
 }

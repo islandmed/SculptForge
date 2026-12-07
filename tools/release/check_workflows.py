@@ -18,6 +18,10 @@
     tools/release/staged_run.py; a publisher doesn't need job verify or re-check the checksums
     (tools/release/verify_staged.py); packages.yml reads any secret, or a job of it uploads packages without a
     pinned actions/attest-build-provenance step.
+  - allow-list (check_allowlist): every `uses:` in .github/workflows/*.yml and .github/actions/*/action.yml is a local
+    `./` path, a GitHub-owned action (actions/*, github/*) or a line of .github/allowed-actions.txt (the repo's
+    Settings > Actions allow-list, mirrored), and a third-party one is pinned to a full SHA; a `pending-owner:` line
+    there warns (the owner hasn't allowed that action yet) but passes. Offline: never calls the GitHub API.
   - build once by key: packages.yml filters its pushes by `paths:` (tools/release/build_inputs.txt is the one list of
     build inputs; a filter skipped 0.11.14's staging push), or has no job reuse picking the earlier run with
     tools/release/staged_run.py --before-run (only older runs, so two runs never wait for each other).
@@ -41,12 +45,19 @@
     (in `environment: testflight`, a dispatch on refs/heads/main only, no PR trigger, can't write, never traces, `--check` first, an
     `if: always()` step deleting the temporary keychain); no job-level env reads the runner/steps/job context (it makes the
     whole workflow unparseable and no run starts, 12-05).
+  - Google Play releases (play.yml): ANDROID_UPLOAD_KEYSTORE_B64 / _KEYSTORE_PASSWORD / _KEY_PASSWORD are read only by the job
+    publish, which runs in `environment: play`, only on `refs/tags/v*` (an `if:` as well), has `id-token: write` (Workload
+    Identity Federation) and `contents: read` and nothing else, never traces or puts a password on a command line (jarsigner's
+    `-storepass:env` / `-keypass:env` only), deletes the keystore in an `if: always()` step, decodes it with umask 077 and checks
+    the certificate with scripts/android-play-verify.sh; the workflow is workflow_dispatch only; no other job has any write or
+    `id-token` permission; no `${{ inputs.* }}` inside a `run:` script (inputs reach scripts through env: only).
   - a workflow_dispatch input named *_tag (verify_tag) is in the concurrency group of its workflow and keeps
     cancel-in-progress false while it is set: dispatches run on ref main, so without it every verify and every main push
     shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
+import fnmatch
 import re
 import sys
 from pathlib import Path
@@ -59,6 +70,9 @@ SIGNING_ENVS = {"release", MEMBER_ENV}
 ANDROID_SECRET = re.compile(r"secrets\.ANDROID_(KEYSTORE_B64|KEY_PASSWORD)\b")
 ANDROID_ENV = "android-release"
 ANDROID_JOB = "android-release-sign"
+PLAY_SECRET = re.compile(r"\bANDROID_UPLOAD_(KEYSTORE_B64|KEYSTORE_PASSWORD|KEY_PASSWORD)\b")
+PLAY_ENV = "play"
+PLAY_JOB = "publish"
 SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
@@ -353,6 +367,122 @@ def check_ios(files):
     return errs
 
 
+def check_play(files):
+    """The Google Play lane (play.yml): see the module docstring."""
+    errs = []
+    for name, text in files.items():
+        if name != "play.yml" and PLAY_SECRET.search(text):
+            errs.append(f"{name}: reads the Play upload key (only play.yml's {PLAY_JOB} may)")
+        if name != "play.yml" and re.search(r"google-github-actions/auth\b|workload_identity_provider", text):
+            errs.append(f"{name}: authenticates to Google (only play.yml's {PLAY_JOB} may)")
+    text = files.get("play.yml")
+    if text is None:
+        return errs
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    if re.findall(r"^  (\w+)\s*:", on, re.M) != ["workflow_dispatch"]:
+        errs.append("play.yml: must run on workflow_dispatch only (never push, pull_request, schedule: the credentials live here)")
+    # (an input never reaches a script as text: `${{ inputs.x }}` is allowed in `if:`, `run-name:` and an `env:` value, not in run: or with:)
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.search(r"\$\{\{[^}]*\binputs\.", line) and not re.match(r"^\s*(?:-\s+)?(?:if|run-name):|^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{", line):
+            errs.append(f"play.yml:{n}: `${{{{ inputs.* }}}}` outside an `if:`, run-name or env value (a typed input would be code in a script)")
+    if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", text):
+        errs.append("play.yml: turns on shell tracing (it would log passwords)")
+    pj = jobs(text)
+    for job, lines in pj.items():
+        body = "\n".join(lines)
+        if job != PLAY_JOB:
+            if PLAY_SECRET.search(body):
+                errs.append(f"play.yml: job {job} reads the Play upload key (only {PLAY_JOB} may)")
+            if re.search(r"google-github-actions/auth\b|id-token\s*:|PLAY_ACCESS_TOKEN|:\s*write\b", body):
+                errs.append(f"play.yml: job {job} has Google credentials or a write/id-token permission (only {PLAY_JOB} may)")
+            continue
+        if environment(lines) != PLAY_ENV:
+            errs.append(f"play.yml: {job} is not in `environment: {PLAY_ENV}` (input's approval, tags v* only)")
+        if not any(re.match(r"^    if:", l) and "refs/tags/v" in l for l in lines):
+            errs.append(f"play.yml: {job} has no job-level `if:` limiting it to refs/tags/v* (the environment rule is not the only lock)")
+        if not PLAY_SECRET.search(body):
+            errs.append(f"play.yml: {job} does not read the Play upload key")
+        perms = re.findall(r"^      (\S+):\s*(\S+)", body[body.find("permissions:"):].split("\n    env:")[0].split("\n    steps:")[0], re.M) \
+            if "    permissions:" in body else None
+        if perms is None or sorted(perms) != [("contents", "read"), ("id-token", "write")]:
+            errs.append(f"play.yml: {job} permissions must be exactly contents: read and id-token: write")
+        if re.search(r"(-storepass|-keypass)\b(?!:env\b)", body):
+            errs.append(f"play.yml: {job} gives jarsigner a password that is not `:env` (a command line shows in the process list)")
+        if re.search(r"(echo|printf|cat)\b[^\n]*\$\{?ANDROID_UPLOAD_KEY(STORE)?_?PASSWORD", body.replace("printf '%s' \"$ANDROID_UPLOAD_KEYSTORE_B64\"", "")):
+            errs.append(f"play.yml: {job} prints a password")
+        steps = re.split(r"\n(?=\s*- )", body)
+        if not [b for b in steps if re.search(r"^\s*(-\s+)?if:\s*always\(\)", b, re.M) and "rm -f" in b]:
+            errs.append(f"play.yml: {job} has no `if: always()` step deleting the keystore")
+        prov = re.search(r"^      PLAY_PROVIDER:\s*(\S+)\s*$", body, re.M)
+        sa = re.search(r"^      PLAY_SERVICE_ACCOUNT:\s*(\S+)\s*$", body, re.M)
+        if not prov or not re.fullmatch(r"projects/\d+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+", prov.group(1)):
+            errs.append(f"play.yml: {job} has no real PLAY_PROVIDER (projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>)")
+        if not sa or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com", sa.group(1)):
+            errs.append(f"play.yml: {job} has no real PLAY_SERVICE_ACCOUNT (name@project.iam.gserviceaccount.com)")
+        if "android-play-verify.sh" not in body:
+            errs.append(f"play.yml: {job} does not check the certificate against the pin (scripts/android-play-verify.sh)")
+        if "umask 077" not in body:
+            errs.append(f"play.yml: {job} decodes the keystore without umask 077")
+        for b in steps:  # (the secrets sit in the step that signs and nowhere else in the job)
+            if PLAY_SECRET.search(b) and "jarsigner" not in b:
+                errs.append(f"play.yml: {job} offers the upload key to a step that does not sign")
+        if not re.search(r"needs:\s*\[?[^\n]*\bguard\b", body):
+            errs.append(f"play.yml: {job} does not need the job guard (tag in main, version, confirmation)")
+    if PLAY_JOB not in pj:
+        errs.append(f"play.yml: no job {PLAY_JOB}")
+    return errs
+
+
+GITHUB_OWNED = ("actions", "github")
+USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)")
+
+
+def parse_allowed(text):
+    """allowed-actions.txt -> (patterns, pending-owner patterns)."""
+    allowed, pending = [], []
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("pending-owner:"):
+            pending.append(line.split(":", 1)[1].strip())
+        elif line:
+            allowed.append(line)
+    return allowed, pending
+
+
+def check_allowlist(files, allowed_text):
+    """files: {path: text} of workflows (name) and composite actions (.github/actions/...). Returns (errors, warnings)."""
+    allowed, pending = parse_allowed(allowed_text)
+    errs, warns = [], []
+    for name, text in files.items():
+        for n, line in enumerate(text.splitlines(), 1):
+            m = USES.match(line)
+            if not m:
+                continue
+            ref = m.group(1).strip("'\"")
+            if ref.startswith("./"):
+                continue
+            where = f"{name}:{n}: `uses: {ref}`"
+            name_ref, _, version = ref.partition("@")
+            repo = "/".join(name_ref.split("/")[:2])  # actions/cache/save -> actions/cache (a pattern names owner/repo)
+            owner = repo.split("/")[0]
+            sha = re.fullmatch(r"[0-9a-f]{40}", version) is not None
+            if not sha:  # check() says the same for workflows (main drops the duplicate); composite actions have no other check
+                errs.append(f"{where} is not pinned to a full commit SHA")
+            if ref.startswith("docker://") or owner not in GITHUB_OWNED:
+                key = f"{repo}@{version}"
+                if any(fnmatch.fnmatchcase(key, pat) for pat in allowed):
+                    continue
+                if sha and any(fnmatch.fnmatchcase(key, pat) for pat in pending):
+                    warns.append(f"WARNING {where} is not allowed by the repo yet (pending-owner in .github/allowed-actions.txt): "
+                                 "the run fails at startup until the owner adds it in Settings > Actions, then move the line "
+                                 "into the allowed list")
+                    continue
+                errs.append(f"{where}: the repo allow-list refuses it; the owner adds it in Settings > Actions, "
+                            "then add the line to .github/allowed-actions.txt")
+    return errs, warns
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -388,6 +518,7 @@ def check(files):
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
     errs += check_ios(files)
+    errs += check_play(files)
     errs += check_tag_inputs(files)
     pk = files.get("packages.yml")
     if pk is not None:
@@ -719,6 +850,59 @@ PYPI = """  pypi:
 """
 
 
+PLAY = """on:
+  workflow_dispatch:
+    inputs:
+      track:
+        type: choice
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo
+  build:
+    needs: guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  publish:
+    needs: [guard, build]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    environment: play
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PLAY_PROVIDER: projects/123456789012/locations/global/workloadIdentityPools/github/providers/sculptforge
+      PLAY_SERVICE_ACCOUNT: play-publisher@sculptforge-store-publish.iam.gserviceaccount.com
+    steps:
+      - name: Sign
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          umask 077
+          jarsigner -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD x upload
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-upload.jks"
+      - name: Check the certificate
+        if: inputs.track == 'internal'
+        run: scripts/android-play-verify.sh signed/*.aab
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: p
+      - name: Play
+        env:
+          TRACK: ${{ inputs.track }}
+        run: python3 scripts/android-play-upload.py "$TRACK"
+"""
+
+
 ANDROID_CONC = """concurrency:
   group: android-${{ github.ref }}-${{ inputs.verify_tag || 'build' }}
   cancel-in-progress: ${{ !inputs.verify_tag && !startsWith(github.ref, 'refs/tags/v') }} # (never a verify)
@@ -866,6 +1050,35 @@ def self_test():
             "    environment: android-release\n", "    environment: android-release\n    permissions:\n      contents: write\n")}, 1),
         "android no skipped assertion": ({"release.yml": GOOD, "android.yml": ANDROID.replace("= skipped", "= x")}, 1),
         "android unpinned": ({"release.yml": GOOD, "android.yml": ANDROID.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")}, 1),
+        "play good": ({"release.yml": GOOD, "play.yml": PLAY}, 0),
+        "play no environment": ({"release.yml": GOOD, "play.yml": PLAY.replace("    environment: play\n", "")}, 1),
+        "play other environment": ({"release.yml": GOOD, "play.yml": PLAY.replace("environment: play", "environment: release")}, 1),
+        "play no tag if": ({"release.yml": GOOD, "play.yml": PLAY.replace("startsWith(github.ref, 'refs/tags/v')", "true")}, 1),
+        "play on push": ({"release.yml": GOOD, "play.yml": PLAY.replace("on:\n  workflow_dispatch:", "on:\n  push:\n  workflow_dispatch:")}, 1),
+        "play on pull requests": ({"release.yml": GOOD, "play.yml": PLAY.replace("on:\n  workflow_dispatch:", "on:\n  pull_request:\n  workflow_dispatch:")}, 1),
+        "play key in the build job": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "  build:\n    needs: guard\n", "  build:\n    needs: guard\n    env:\n      K: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}\n")}, 1),
+        "play key in another workflow": ({"release.yml": GOOD, "play.yml": PLAY,
+                                          "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}\n"}, 1),
+        "play auth in another workflow": ({"release.yml": GOOD, "play.yml": PLAY, "x.yml": "jobs:\n  a:\n    steps:\n      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0\n"}, 1),
+        "play id-token in the build job": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "  build:\n    needs: guard\n", "  build:\n    needs: guard\n    permissions:\n      id-token: write\n")}, 1),
+        "play job can write": ({"release.yml": GOOD, "play.yml": PLAY.replace("      contents: read\n      id-token", "      contents: write\n      id-token")}, 1),
+        "play without id-token": ({"release.yml": GOOD, "play.yml": PLAY.replace("      id-token: write\n", "")}, 1),
+        "play extra permission": ({"release.yml": GOOD, "play.yml": PLAY.replace("      id-token: write\n", "      id-token: write\n      actions: read\n")}, 1),
+        "play password on the command line": ({"release.yml": GOOD, "play.yml": PLAY.replace("-storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD", "-storepass $ANDROID_UPLOAD_KEYSTORE_PASSWORD")}, 1),
+        "play set -x": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          set -euxo pipefail\n          umask 077\n")}, 1),
+        "play prints a password": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          umask 077\n          echo $ANDROID_UPLOAD_KEY_PASSWORD\n")}, 1),
+        "play keystore kept": ({"release.yml": GOOD, "play.yml": PLAY.replace("        if: always()\n", "")}, 1),
+        "play no certificate check": ({"release.yml": GOOD, "play.yml": PLAY.replace("android-play-verify.sh", "ls")}, 1),
+        "play no umask": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "")}, 1),
+        "play without the guard": ({"release.yml": GOOD, "play.yml": PLAY.replace("needs: [guard, build]", "needs: [build]")}, 1),
+        "play input in a script": ({"release.yml": GOOD, "play.yml": PLAY.replace('python3 scripts/android-play-upload.py "$TRACK"', 'python3 scripts/android-play-upload.py ${{ inputs.track }}')}, 1),
+        "play key in a step that does not sign": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "      - name: Play\n        env:\n", "      - name: Play\n        env:\n          K: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}\n")}, 1),
+        "play placeholder provider": ({"release.yml": GOOD, "play.yml": PLAY.replace("projects/123456789012", "projects/PROJECT_NUMBER")}, 1),
+        "play placeholder account": ({"release.yml": GOOD, "play.yml": PLAY.replace("play-publisher@sculptforge-store-publish", "SERVICE-ACCOUNT@PROJECT")}, 1),
+        "play unpinned": ({"release.yml": GOOD, "play.yml": PLAY.replace("@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0", "@v3")}, 1),
         "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
         "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
             "-${{ inputs.verify_tag || 'build' }}", "")}, 1),
@@ -985,7 +1198,32 @@ def self_test():
         "ci build uncapped": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("    timeout-minutes: 45\n", "")}, 1),
         "ci build cap too long": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("timeout-minutes: 45", "timeout-minutes: 90")}, 1),
     }
-    bad = [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
+    ALLOW = "# live setting\npypa/cibuildwheel@*\nsignpath/github-action-submit-signing-request@*\n"
+    PEND = ALLOW + "pending-owner: google-github-actions/auth@" + "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093\n"
+    A40 = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
+
+    def wf(*uses):
+        return {"x.yml": "jobs:\n  a:\n    steps:\n" + "".join(f"      - uses: {u}\n" for u in uses)}
+
+    allow_cases = {
+        "third party unpinned": (wf("pypa/cibuildwheel@v2"), ALLOW, 1, 0),
+        "third party unlisted": (wf("evil/thing@" + A40), ALLOW, 1, 0),
+        "third party listed and pinned": (wf("pypa/cibuildwheel@" + A40), ALLOW, 0, 0),
+        "local ok": (wf("./.github/workflows/packages.yml"), ALLOW, 0, 0),
+        "github owned pinned": (wf("actions/cache/save@" + A40, "github/codeql-action/init@" + A40), ALLOW, 0, 0),
+        "exact sha allowed": (wf("google-github-actions/auth@" + A40), ALLOW + "google-github-actions/auth@" + A40 + "\n", 0, 0),
+        "exact sha bumped": (wf("google-github-actions/auth@" + "0" * 40), ALLOW + "google-github-actions/auth@" + A40 + "\n", 1, 0),
+        "pending owner warns": (wf("google-github-actions/auth@" + A40), PEND, 0, 1),
+        "pending owner other sha": (wf("google-github-actions/auth@" + "0" * 40), PEND, 1, 0),
+        "pending owner other action": (wf("google-github-actions/setup-gcloud@" + A40), PEND, 1, 0),
+        "unlisted without pending": (wf("google-github-actions/auth@" + A40), ALLOW, 1, 0),
+        "docker unlisted": (wf("docker://alpine:3"), ALLOW, 1, 0),
+        "composite unpinned": ({".github/actions/a/action.yml": "runs:\n  steps:\n    - uses: actions/checkout@v4\n"}, ALLOW, 1, 0),
+        "composite third party": ({".github/actions/a/action.yml": "runs:\n  steps:\n    - uses: evil/thing@" + A40 + "\n"}, ALLOW, 1, 0),
+    }
+    bad = [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
+           if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]
+    bad += [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
     for b in bad:
         print("self-test FAIL", b)
     print("self-test", "failed" if bad else "ok")
@@ -995,9 +1233,21 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         return self_test()
-    root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-    files = {p.name: p.read_text(encoding="utf-8") for p in sorted(root.glob("*.yml"))}
+    gh = Path(__file__).resolve().parents[2] / ".github"
+    files = {p.name: p.read_text(encoding="utf-8") for p in sorted((gh / "workflows").glob("*.yml"))}
     errs = check(files)
+    uses = dict(files)
+    for pat in ("*/action.yml", "*/action.yaml"):
+        for p in sorted((gh / "actions").glob(pat)):
+            uses[p.relative_to(gh.parent).as_posix()] = p.read_text(encoding="utf-8")
+    allowed = gh / "allowed-actions.txt"
+    if not allowed.is_file():
+        errs.append(".github/allowed-actions.txt is missing (the repo's Settings > Actions allow-list, mirrored)")
+    else:
+        e2, warns = check_allowlist(uses, allowed.read_text(encoding="utf-8"))
+        errs += [e for e in e2 if not any(x.startswith(e.split("`")[0]) for x in errs)]  # same file:line already reported
+        for w in warns:
+            print(w)
     for e in errs:
         print(e)
     if not errs:

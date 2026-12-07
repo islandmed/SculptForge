@@ -220,12 +220,12 @@ void App::startAutoUv(int resolution, bool keepTexture, bool command) {
                                         : kSizes[std::clamp(textureSizeChoice_, 0, 3)];
     std::promise<bool> promise;
     job->done = promise.get_future();
-    std::thread([promise = std::move(promise), positions = doc_.mesh.positions, triangles = doc_.mesh.triangles, res,
+    std::thread([promise = std::move(promise), positions = doc_.mesh.positions, triangles = doc_.mesh.triangles, mates = autoUvQuadMates(doc_.mesh), res,
                  progress = job->progress, cancel = job->cancel, result = job->result, error = job->error]() mutable {
         const bool ok = computeAutoUv(positions, triangles, res, *result, *error, [&](float f) {
             progress->store(f);
             return !cancel->load();
-        });
+        }, mates);
         promise.set_value(ok);
     }).detach();
     autoUv_ = std::move(job);

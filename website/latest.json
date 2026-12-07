@@ -1,17 +1,16 @@
 {
-  "version": "0.15.6",
+  "version": "0.15.9",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Soft blends on Booleans",
-    "Booleans that keep up with many cutters",
-    "One window, no second Restore Autosave",
-    "Fill Holes finds the holes in torn shells",
-    "Clean Booleans on touching shapes"
+    "Forge Notes: client markup with no server and no account",
+    "Gizmo handles on every axis in the Front, Side and Top views",
+    "UV seams survive Make Symmetric and Mirror",
+    "Damaged USD files are rejected safely"
   ],
   "support": {
     "founding": {
-      "taken": 22,
+      "taken": 25,
       "limit": 100
     }
   }

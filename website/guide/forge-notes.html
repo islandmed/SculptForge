@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Forge Notes: client markup without a server - SculptForge User Guide</title>
+  <meta name="description" content="In short:">
+  <meta name="theme-color" content="#111114">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
+  <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
+  <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
+  <link rel="canonical" href="https://sculptforge.app/guide/forge-notes.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Forge Notes: client markup without a server - SculptForge User Guide">
+  <meta property="og:description" content="In short:">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:url" content="https://sculptforge.app/guide/forge-notes.html">
+  <script>document.documentElement.classList.add("js")</script>
+  <link rel="stylesheet" href="../style.css?v=47">
+  <script src="../motion.js?v=16" defer></script>
+  <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  <script src="search-index.js?v=69" defer></script>
+</head>
+<body class="guide-page" data-section="files" data-prev="render-bridge.html" data-next="export-presets.html">
+  <div class="scroll-progress" aria-hidden="true"></div>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="../index.html"><img class="brand-wordmark" src="../img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="../img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
+      <nav aria-label="Main">
+        <a href="../index.html#features">Features</a>
+        <a href="../index.html#demos">Demos</a>
+        <a href="../brushes.html">Brushes</a>
+        <a href="../guide/index.html" aria-current="page">Guide</a>
+        <a href="../studios.html">For studios</a>
+        <a href="../why.html">About</a>
+        <a href="../labs/index.html">Labs</a>
+        <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
+        <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></span>
+        <a class="nav-support" href="../support.html">Support</a>
+        <a class="nav-dl" href="../index.html#download">Download</a>
+        <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap guide-layout">
+    <div class="guide-side">
+      <button class="toc-toggle" type="button" aria-expanded="false" aria-controls="guide-toc">
+        <span>Contents</span><span class="toc-current">Forge Notes: client markup without a server</span></button>
+      <div id="guide-toc" class="toc-panel">
+        <div class="guide-search" role="search">
+          <input type="search" id="guide-q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off">
+          <div class="search-results" id="guide-results" hidden></div>
+        </div>
+        <nav class="toc" aria-label="User guide"><a class="toc-home" href="index.html">Contents</a><p class="toc-group" data-section="start">Getting started</p><ul><li><a href="welcome.html">Welcome to SculptForge</a></li><li><a href="first-sculpt.html">Your first sculpt in 10 minutes</a></li><li><a href="learn.html">Learn SculptForge: a lesson series</a></li><li><a href="learn-1-view-and-brush.html">Lesson 1: View, brush and symmetry</a></li><li><a href="learn-2-block-out-remesh.html">Lesson 2: Block out, then remesh</a></li><li><a href="coming-from-another-app.html">Coming from another sculpting app</a></li><li><a href="whats-new.html">What&#x27;s new</a></li><li><a href="quick-tour.html">Quick tour for experienced sculptors</a></li><li><a href="installing.html">Install SculptForge on Windows, macOS and Linux</a></li><li><a href="interface.html">The interface</a></li><li><a href="navigation.html">Navigating the view</a></li><li><a href="reference-images.html">Reference images</a></li></ul><p class="toc-group" data-section="sculpt">Sculpting</p><ul><li><a href="sculpting.html">Sculpting and brushes</a></li><li><a href="brush-lab.html">Brush Lab and sharing brushes</a></li><li><a href="brush-packs.html">Brush packs</a></li><li><a href="masking.html">Masking</a></li><li><a href="face-groups.html">Face Groups and visibility</a></li><li><a href="selection-sets.html">Selection sets and morph targets</a></li><li><a href="parts.html">Parts</a></li><li><a href="linked-duplicates.html">Linked Duplicates</a></li><li><a href="garments.html">Garments: sewing patterns at real size</a></li><li><a href="forge-spheres.html">Forge Spheres</a></li><li><a href="mannequins.html">Mannequins</a></li><li><a href="tube.html">Tube: draw in 3D space</a></li><li><a href="scatter.html">Scatter: copies over a surface</a></li><li><a href="vertex-paint.html">Vertex Paint and materials</a></li><li><a href="texture-painting.html">Texture painting</a></li><li><a href="uv-editor.html">UV Editor</a></li><li><a href="pbr-painting.html">Material painting (PBR)</a></li><li><a href="fill-layers.html">Fill layers, Mesh Maps and Material Recipes</a></li><li><a href="layers.html">Sculpt layers and blend shapes</a></li><li><a href="facial-shapes.html">Facial shapes and live face</a></li><li><a href="subdivision-levels.html">Subdivision levels</a></li><li><a href="edges.html">Edges: selecting and creasing edges</a></li><li><a href="polygon-mode.html">Polygon mode: modelling with points, edges and faces</a></li><li><a href="micro-levels.html">Micro levels: hundreds of millions of polygons</a></li><li><a href="dynamic-topology.html">Dynamic topology</a></li><li><a href="timeline.html">Sculpt Timeline and timelapse</a></li><li><a href="gizmo.html">Moving, rotating and posing (Gizmo)</a></li><li><a href="geometry.html">Subdivide, remesh, decimate and LODs</a></li><li><a href="cut.html">Cut: line, lasso, rectangle, circle and polyline</a></li><li><a href="retopology.html">Quad retopology and detail projection</a></li></ul><p class="toc-group" data-section="ai">AI and capture</p><ul><li><a href="generate-3d.html">Image and text to 3D</a></li><li><a href="splats.html">Gaussian splats</a></li><li><a href="scan-to-splat.html">Scan an object into a splat</a></li><li><a href="scan-to-sculptable.html">From scan to sculptable mesh</a></li><li><a href="phone-capture.html">Phone capture and AR</a></li></ul><p class="toc-group" data-section="files">Files and pipelines</p><ul><li><a href="baking.html">Baking normal and displacement maps</a></li><li><a href="exporting.html">Exporting, Unreal and Bridge</a></li><li><a href="render-bridge.html">Render with your renderer</a></li><li><a href="forge-notes.html" class="current" aria-current="page">Forge Notes: client markup without a server</a><ul class="toc-sections"><li><a href="#send-it">Send it</a></li><li><a href="#what-your-client-does">What your client does</a></li><li><a href="#read-the-notes">Read the notes</a></li><li><a href="#privacy-and-safety">Privacy and safety</a></li></ul></li><li><a href="export-presets.html">Export presets</a></li><li><a href="blender.html">Working with Blender</a></li><li><a href="maya.html">Working with Maya</a></li><li><a href="max.html">Working with 3ds Max</a></li><li><a href="projects.html">Projects, autosave and snapshots</a></li><li><a href="scripting.html">Scripting and automation</a></li><li><a href="python.html">Python scripting</a></li><li><a href="python-package.html">The Python package</a></li><li><a href="packs-and-macros.html">Packs and macros</a></li><li><a href="studios.html">SculptForge for studios</a></li><li><a href="security.html">Security overview for IT reviews</a></li></ul><p class="toc-group" data-section="ref">Reference</p><ul><li><a href="shortcuts.html">Keyboard and mouse</a></li><li><a href="performance.html">Performance and big meshes</a></li><li><a href="troubleshooting.html">Troubleshooting: tablets, display, crashes and FAQ</a></li><li><a href="glossary.html">Glossary</a></li><li><a href="discord.html">Show SculptForge on Discord</a></li><li><a href="forge-deck.html">Forge Deck (prototype)</a></li><li><a href="support.html">Support and membership</a></li></ul></nav>
+      </div>
+    </div>
+    <main class="guide-main" id="top">
+      <article class="guide-article">
+<h1 id="forge-notes-client-markup-without-a-server">Forge Notes: client markup without a server</h1>
+<aside class="callout callout-short"><p><strong>In short:</strong></p><ul><li><span class="path"><span>File</span><i>&#8250;</i><span>Export Forge Notes...</span></span> writes one page, <code>notes.html</code>, that your client opens in any browser: offline, with nothing to install and no account.</li><li>They draw on the model, add arrows, circles, text and pins with comment threads, save views, and send you back a small <code>forge-notes.json</code>.</li><li><span class="path"><span>File</span><i>&#8250;</i><span>Import Forge Notes...</span></span> shows it all on your model as an overlay, with a list of views and pins. <strong>Play notes</strong> flies from note to note. Your mesh is never changed.</li></ul></aside>
+<p>You decide where the page lives: attach it to an email, put the folder on your studio&#x27;s server or a drive you share. Nothing goes through SculptForge&#x27;s servers, so a password, an expiry date or who can see it are whatever your own host gives you.</p>
+<h2 id="send-it">Send it<a class="anchor" href="#send-it" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>
+Choose <span class="path"><span>File</span><i>&#8250;</i><span>Export Forge Notes...</span></span>. (In the Classic layout, turn on <strong>Show newer menu rows</strong> in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span></span> to see it.)
+</li>
+<li>
+Fill in what the page shows:
+<ul>
+<li>
+<strong>Title</strong>, <strong>Artist or studio</strong> and a <strong>Logo</strong> for the page&#x27;s header.
+</li>
+<li>
+<strong>Notes</strong>: what you want your client to look at.
+</li>
+<li>
+<strong>Preview</strong>: how many triangles the page&#x27;s model has. More shows finer detail; fewer opens faster on a phone. The window shows the page&#x27;s size: under about 25 MB it can go by email.
+</li>
+<li>
+<strong>Look</strong>: how the page shows the model at first: <strong>Clay</strong>, <strong>Lit</strong> or <strong>Gold</strong>. Your client can switch, and vertex paint shows in every look.
+</li>
+<li>
+<strong>Turntable stills</strong>: six pictures around the model, as your viewport shows it.
+</li>
+<li>
+<strong>Before / after...</strong>: an earlier version (a model, a project, or the <code>model_preview.glb</code> of an earlier round&#x27;s folder). Your client drags a line across the model to compare the two.
+</li>
+<li>
+<strong>Include the full-resolution model</strong>: off unless you want your client to have your full mesh as <code>model_full.glb</code>.
+</li>
+</ul>
+</li>
+</ol>
+<ol start="3">
+<li>
+Click <strong>Choose folder and export...</strong> and pick an empty folder. <strong>Open the page</strong> shows it as your client will see it.
+</li>
+</ol>
+<p>The folder holds <code>notes.html</code> (everything the client needs is inside it), <code>model_preview.glb</code>, <code>scene.txt</code> and the stills. Send the folder, or just <code>notes.html</code>.</p>
+<h2 id="what-your-client-does">What your client does<a class="anchor" href="#what-your-client-does" aria-label="Link to this section">#</a></h2>
+<p>The page opens on the model swaying slowly around its front. A first touch or click stops it; <strong>Frame</strong> (or <kbd>F</kbd>) brings that front view back.</p>
+<ul>
+<li>
+<strong>View</strong>: drag to turn the model, right drag or <kbd>Shift</kbd> + drag to pan, the wheel or a pinch to zoom.
+</li>
+<li>
+<strong>Pen</strong>: draw on the surface. The line stays on the model as it turns; a pen&#x27;s pressure makes it thinner or thicker.
+</li>
+<li>
+<strong>Arrow</strong>: drag from the tail to the spot it points at.
+</li>
+<li>
+<strong>Circle</strong>: drag out from the centre. The circle is laid onto the surface, so it follows a cheek or a brow.
+</li>
+<li>
+<strong>Text</strong>: click the model, then type a note.
+</li>
+<li>
+<strong>Pin</strong>: click the model to start a comment thread. Anyone who opens the page can reply, and tick <strong>Resolved</strong>.
+</li>
+<li>
+<strong>Measure</strong>: click two points (the units are under <strong>Notes</strong>).
+</li>
+<li>
+<strong>Views</strong>: turn the model to an angle and <strong>Save view</strong>. The view keeps the markup made since the last one.
+</li>
+<li>
+Six colours, the <strong>Clay</strong>, <strong>Lit</strong> or <strong>Gold</strong> look, the wireframe and a turntable are in the top bar. <strong>List</strong> shows the markup, pins, views and your notes; it opens by itself when a pin or a view is added.
+</li>
+</ul>
+<p>The client&#x27;s name goes on everything they add. Their work stays in their browser until they press <strong>Save notes</strong>, which downloads <code>forge-notes.json</code> for them to send back to you. The page never sends anything anywhere.</p>
+<h2 id="read-the-notes">Read the notes<a class="anchor" href="#read-the-notes" aria-label="Link to this section">#</a></h2>
+<p>Choose <span class="path"><span>File</span><i>&#8250;</i><span>Import Forge Notes...</span></span> and pick the <code>forge-notes.json</code>. The markup appears on your model and the <strong>Forge Notes</strong> panel opens:</p>
+<ul>
+<li>
+<strong>Views</strong>: click one to fly there; only its markup shows. <strong>Show all markup</strong> brings everything back.
+</li>
+<li>
+<strong>Pins</strong>: click one to fly to it and read its thread. Tick the box to mark it resolved; <strong>Save</strong> writes that back into the notes file.
+</li>
+<li>
+<strong>Markup</strong>: every line, arrow, circle and note, with who made it.
+</li>
+<li>
+<strong>Show on the model</strong> hides or shows the overlay.
+</li>
+</ul>
+<p><strong>Play notes</strong> turns the notes into a presentation: the camera flies to each saved view and its notes appear one after another, then to each pin outside them. <kbd>Right</kbd> and <kbd>Left</kbd> step, <kbd>Space</kbd> pauses, <kbd>Esc</kbd> stops.</p>
+<p>Everything is placed on the model itself, not on the screen, so notes on an earlier version land in the right place on today&#x27;s model too.</p>
+<h2 id="privacy-and-safety">Privacy and safety<a class="anchor" href="#privacy-and-safety" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>
+The page contains only what you see in the export window: the preview model, the stills, the title, your notes and the names of your Parts. No file paths, no user or computer names.
+</li>
+<li>
+The page runs only its own code, can&#x27;t load anything from the internet and can&#x27;t send anything to it.
+</li>
+<li>
+A notes file is read as plain data: text from it is only ever shown as text, and a file that is too big or has too much in it is refused.
+</li>
+</ul>
+      </article>
+      <nav class="pager" aria-label="Previous and next chapter"><a class="prev" rel="prev" href="render-bridge.html"><span>Previous</span>Render with your renderer</a><a class="next" rel="next" href="export-presets.html"><span>Next</span>Export presets</a></nav>
+      <p class="guide-meta fine">Also in the app: <strong>Help &gt; User Guide</strong> (<kbd>Shift</kbd>+<kbd>F1</kbd>).
+        Found a mistake? <a href="https://github.com/islandmed/SculptForge/edit/main/docs/guide/forge-notes.md">Edit this page on GitHub</a>.</p>
+    </main>
+    <aside class="on-page" aria-label="On this page"><p>On this page</p><ul><li><a href="#send-it">Send it</a></li><li><a href="#what-your-client-does">What your client does</a></li><li><a href="#read-the-notes">Read the notes</a></li><li><a href="#privacy-and-safety">Privacy and safety</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div>
+        <a class="brand" href="../index.html"><img class="brand-wordmark" src="../img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"><img class="brand-cube" src="../img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
+        <p class="fine">Copyright © 2026 The SculptForge contributors.<br>The SculptForge User Guide is part of
+          SculptForge, licensed under the <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 or later</a>.</p>
+      </div>
+      <div class="links">
+        <a href="../performance/">Performance</a>
+        <a href="../labs/index.html">Labs</a>
+        <a href="index.html">User guide</a>
+        <a href="../supporters.html">Members</a>
+        <a href="https://github.com/islandmed/SculptForge">Source code</a>
+        <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
+        <a href="https://github.com/islandmed/SculptForge/issues">Report a problem</a>
+        <a href="https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md">AI services &amp; privacy</a>
+        <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></div>
+      </div>
+      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners.</p>
+    </div>
+  </footer>
+</body>
+</html>

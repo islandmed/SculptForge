@@ -93,7 +93,7 @@ bool readGuideFileRaw(const std::string& name, std::string& out);
 // links to it either, so the table of contents and the chapters all open.
 bool readGuideFile(const std::string& name, std::string& out) {
     if (!readGuideFileRaw(name, out)) return false;
-    if (!kInAppMembership && name.size() > 3 && name.compare(name.size() - 3, 3, ".md") == 0)
+    if (!kSiteMembershipShown && name.size() > 3 && name.compare(name.size() - 3, 3, ".md") == 0)
         out = guide::withoutLinksTo(out, "support.md");
     return true;
 }
@@ -520,6 +520,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
         return "retopology.md";
     if (starts("Brush packs")) return "brush-packs.md";
     if (starts("Tool > Parts") || starts("Tool > Part")) return "parts.md";
+    if (idStarts("mannequin.") || idStarts("pose.") || actionId == "forgesphere.pose") return "mannequins.md";
     if (starts("Tool > Forge Spheres") || starts("Tool > Forge Spheres")) return "forge-spheres.md";
     if (starts("Tool > Layers")) return "layers.md";
     if (starts("Tool > Facial Shapes")) return "facial-shapes.md";
@@ -1465,7 +1466,7 @@ void UserGuide::drawPage(App& app) {
     const int page = place_.chapter;
     const bool whatsNew = currentFile() == "whats-new.md";
     float y = whatsNew ? drawWhatsNew(app, origin, width) : layoutBlocks(app, 0, int(n), origin, width, 0.0f);
-    if (place_.chapter == page && whatsNew) {
+    if (place_.chapter == page && whatsNew && kSiteMembershipShown) {
         // The end of What's New: a quiet line about supporting SculptForge (it only opens the website's page).
         const float y0 = origin.y + y + 8.0f * s;
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1479,7 +1480,7 @@ void UserGuide::drawPage(App& app) {
         if (bodyFont()) ImGui::PopFont();
         ImGui::Spacing();
         ImGui::SetCursorScreenPos(ImVec2(origin.x, ImGui::GetCursorScreenPos().y));
-        if (kInAppMembership && ImGui::Button(tr("Support SculptForge##whats_new"))) app.openSupportPage("whats-new");
+        if (kSiteMembershipShown && ImGui::Button(tr("Support SculptForge##whats_new"))) app.openSupportPage("whats-new");
         y = ImGui::GetCursorScreenPos().y - origin.y;
     }
     ImGui::SetCursorScreenPos(start);

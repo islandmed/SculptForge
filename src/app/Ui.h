@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/Theme.h"
+#include "app/ValueReset.h"
 #include "core/AiProvenance.h"
 
 #include <imgui.h>
@@ -164,6 +165,8 @@ void TouchPin(const std::string& entry, const char* label);
 bool TakeTouchPin(std::string& entry, int& target);
 // The source of the mouse event about to be handled: the pen's (SDL_PEN_MOUSEID) counts as a finger for a long press.
 void NotePointerPen(bool pen);
+// The pointer is a finger or the pen (not a mouse): what starts a drag takes a hold first.
+bool PointerIsFingerOrPen();
 // For UI tests: the menu is open for this entry ("" when it is not), and how many rings (a long press that took) were drawn.
 const std::string& TouchPinMenuEntry();
 int TouchPinArmed();

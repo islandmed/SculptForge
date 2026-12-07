@@ -543,6 +543,11 @@ void App::registerShellActions() {
          "The brush falloff is measured on screen, as a cylinder along the view. Move and Grab reach everything "
          "inside the brush circle, through the model and out the back; the other brushes stop about 1.5 to 3 brush "
          "radii behind the surface under the cursor. Turn on Connected only too to keep it to one piece.");
+    flag("draw.surface_distance", "Surface distance", nullptr, "Brush", "", &uiPrefs_.surfaceDistance,
+         "Move and Elastic Grab measure the falloff along the surface from the point you grab, not through space: a lip "
+         "under the cursor does not carry the other lip that lies inside the brush circle, and the cheek under the nose "
+         "follows while the lip below stays. The reach is fixed when you press, so a long drag keeps to the patch it took "
+         "hold of. Off (the default): the falloff is measured in space. Saved with the preferences, the project and brush files.");
     flag("draw.visible_surface", "Visible surface only", nullptr, "Brush", "", &uiPrefs_.visibleOnly,
          "A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth "
          "behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside "
@@ -586,6 +591,9 @@ void App::registerShellActions() {
     shape("mask.circle", "Circle Mask", "Tool > Masking", &maskShape_, SelectShape::Circle,
           "Ctrl+drag a circle from its centre and masks everything inside it; Ctrl+Alt+drag unmasks. Shift while dragging "
           "keeps it round; drag from a corner with the option in Tool > Masking. The far side is included.");
+    shape("mask.polyline", "Polyline Mask", "Tool > Masking", &maskShape_, SelectShape::Polyline,
+          "Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; "
+          "Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.");
     shape("select.rect", "Select Rectangle", "Tool > Visibility", &hideShape_, SelectShape::Rect,
           "Ctrl+Shift+drag a rectangle to keep what's inside and hide the rest; add Alt to hide the inside.");
     shape("select.lasso", "Select Lasso", "Tool > Visibility", &hideShape_, SelectShape::Lasso,
@@ -850,6 +858,9 @@ void App::registerShellActions() {
                  this, window_, filters, 2, nullptr, false);
          },
          nullptr, nullptr});
+    add({"file.export", "Export", ICON_LC_UPLOAD,
+         "Save the model in a format you pick: OBJ, STL, GLB, USD, FBX and more (the same as File > Import / Export).", "Tool", "", "",
+         [this] { exportFormatsRequested_ = true; }, nullptr, nullptr});
     add({"file.watch_usd", "Watch USD file...", nullptr,
          "Open a USD file as Parts and reload them each time the file is saved again (a scene another program keeps saving, a script's "
          "output). A Part you changed here asks first. Local files only.",
@@ -915,6 +926,11 @@ void App::registerShellActions() {
              rememberPaintColor(doc_.paintColor);
              runCommand("paint_fill", {{"color", colorToHex(doc_.paintColor)}});
          }, nullptr, nullptr});
+
+    add({"color.eyedropper", "Eyedropper", ICON_LC_PIPETTE,
+         "Tap or click the model to take its colour as the paint colour, then go on with the same brush. Works with touch, pen "
+         "and mouse. With a mouse, C over the model does the same without the button.",
+         "Color", "", "", [this] { setEyedropper(!eyedropperArmed_); }, [this] { return eyedropperArmed_; }, nullptr});
 
     // The shell itself.
     add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
@@ -1413,6 +1429,32 @@ void App::autoCollapseTray(bool right, const std::string& keep) {
             collapsedPalettes_.push_back(other);
 }
 
+void App::leaveTray(const std::string& id) {
+    int side = -1; // 0 left tray, 1 right
+    size_t at = 0;
+    for (int k = 0; k < 2; ++k) {
+        const std::vector<std::string>& tray = k ? layout_.rightTray : layout_.leftTray;
+        if (const auto it = std::find(tray.begin(), tray.end(), id); it != tray.end()) side = k, at = size_t(it - tray.begin());
+    }
+    const bool collapsed = std::count(collapsedPalettes_.begin(), collapsedPalettes_.end(), id) > 0;
+    removePaletteFromTrays(id);
+    noteLayoutChanged();
+    const PaletteDef* def = findPalette(id);
+    if (side < 0 || !def) return;
+    char text[192];
+    std::snprintf(text, sizeof text, tr("%s left the tray"), tr(paletteTitle(*def)));
+    showUndoNote(text, [this, id, side, at, collapsed] {
+        removePaletteFromTrays(id);
+        std::vector<std::string>& tray = side ? layout_.rightTray : layout_.leftTray;
+        tray.insert(tray.begin() + std::ptrdiff_t(std::min(at, tray.size())), id);
+        if (collapsed) collapsedPalettes_.push_back(id);
+        setTrayOpen(side == 1, true);
+        flashPalette_ = id;
+        flashStart_ = ImGui::GetTime();
+        noteLayoutChanged();
+    });
+}
+
 void App::movePaletteToTray(const std::string& id, bool right) {
     removePaletteFromTrays(id);
     (right ? layout_.rightTray : layout_.leftTray).push_back(id);
@@ -1536,7 +1578,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     bool quickSave = actions_.find("file.quicksave") != nullptr;
     bool maya = !uiPrefs_.mayaFolder.empty(); // the Maya bridge is on (#42): one click sends back
     bool presets = true, docName = true;
-    bool heart = !studioMembership(); // Help > Support SculptForge (a member's badge); no room needed for it
+    bool heart = supportHeartShown(); // Help > Support SculptForge (a member's badge); no room needed for it
     const float heartW = buttonH;
     float searchW = 150.0f * s;
     const float windowButtonW = buttonH + 6.0f * s; // minimise and close, at the far right
@@ -1660,6 +1702,7 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         const std::string msg = layout_.customize ? std::string(tr("Customize: Ctrl+Alt+drag to move or remove items"))
                                 : !hold.empty()   ? hold
                                                   : std::string(tr(status_));
+        statusCut_ = false;
         if (!msg.empty() && avail - infoW > 60.0f * s) {
             // The status message is what just happened, so it stands out from the readout: the regular font, in
             // the bright text colour (still elided to the space the small-font readout leaves).
@@ -1668,7 +1711,9 @@ void App::drawTitleStrip(const ShellGeometry& g) {
             ImGui::SetCursorPosY(std::floor((h - ImGui::GetTextLineHeight()) * 0.5f));
             const bool error = !layout_.customize && !lastCommandOk_ && ImGui::GetTime() - statusSince_ < 6.0;
             ImGui::PushStyleColor(ImGuiCol_Text, layout_.customize || !hold.empty() ? theme::accent : error ? theme::danger : theme::textBright);
-            ImGui::TextUnformatted(elide(ImGui::GetFont(), msg, avail - infoW - 20.0f * s).c_str());
+            const std::string shownMsg = elide(ImGui::GetFont(), msg, avail - infoW - 20.0f * s);
+            statusCut_ = shownMsg != msg;
+            ImGui::TextUnformatted(shownMsg.c_str());
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered() && msg.size() > 40) ImGui::SetTooltip("%s", msg.c_str());
             if (infoFont) ImGui::PushFont(infoFont);
@@ -2255,7 +2300,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     // The quiet heart (Help > Support SculptForge; a member's badge), left of the rest: the first thing to give way,
     // while the modules still have their room beside the menus.
     const float heartW = buttonH, heartX = right - heartW;
-    const bool heart = !studioMembership() && heartX - menusEnd > 420.0f * s;
+    const bool heart = supportHeartShown() && heartX - menusEnd > 420.0f * s;
     if (heart) {
         right = heartX - 10.0f * s;
         barSpans_.push_back({heartX, heartX + heartW});
@@ -2353,13 +2398,21 @@ void App::drawStatusBar(const ShellGeometry& g) {
         for (size_t k = 0; k < shown.size(); ++k) w += moduleW(mods[size_t(shown[k])]) + (k ? sepW : 0.0f);
         return w;
     };
-    if (holdMod >= 0 && total() > right - menusEnd - 120.0f * s) { // no room for the slot beside every chip
+    // Room kept for the status message: 120 px, or its own width (up to 260 px) for a message that asked for it
+    // (statusWholeFor_: "Previous scene kept (File menu)" read "Previous scene ke..." at 1440 px). Every other message
+    // is cut with its tooltip as before, so the chips never move for them.
+    float msgRoom = 120.0f * s;
+    if (!layout_.customize && !status_.empty() && status_ == statusWholeFor_) {
+        const std::string text = std::string(style == Status::Terminal ? "> " : "") + std::string(tr(status_));
+        msgRoom = std::max(msgRoom, std::min(textW(monoSmall, text) + 16.0f * s, 260.0f * s));
+    }
+    if (holdMod >= 0 && total() > right - menusEnd - msgRoom) { // no room for the slot beside every chip
         shown.erase(std::remove(shown.begin(), shown.end(), holdMod), shown.end());
         holdMod = -1;
     }
     for (int drop : {gpuMod, 2, ramMod, 4, 1}) { // (RAM outlasts the file name, and shrinks to the app's own before it goes)
-        if (drop >= 0 && drop == ramMod && total() > right - menusEnd - 120.0f * s) mods[size_t(ramMod)].value = compactBytes(mem.appBytes);
-        if (total() > right - menusEnd - 120.0f * s) shown.erase(std::remove(shown.begin(), shown.end(), drop), shown.end());
+        if (drop >= 0 && drop == ramMod && total() > right - menusEnd - msgRoom) mods[size_t(ramMod)].value = compactBytes(mem.appBytes);
+        if (total() > right - menusEnd - msgRoom) shown.erase(std::remove(shown.begin(), shown.end(), drop), shown.end());
     }
     // A narrow window (#105: 800 logical px at Windows' 200 %): never over the menus; the triangles go, then the mode.
     for (int drop : {gpuMod, ramMod, 3, lockMod, holdMod, 0})
@@ -2450,10 +2503,12 @@ void App::drawStatusBar(const ShellGeometry& g) {
                                 : !hold.empty()   ? hold
                                                   : std::string(tr(status_));
         const float avail = modulesX - menusEnd - 16.0f * s;
+        statusCut_ = false;
         if (!msg.empty() && avail > 60.0f * s) {
             const bool error = !layout_.customize && !lastCommandOk_ && ImGui::GetTime() - statusSince_ < 6.0;
             const std::string text = (style == Status::Terminal ? "> " : "") + msg;
             const std::string shown = elide(monoSmall, text, avail);
+            statusCut_ = shown != text;
             if (!hold.empty()) ImGui::LogText("%s", hold.c_str()); // (UI tests read the bar)
             textAt(monoSmall, menusEnd, !hold.empty() ? theme::accent : error ? theme::danger : theme::textDim, shown);
             // Cut short: the whole message on hover (as the status bar's), e.g. a remesh's notes at the end.
@@ -2801,8 +2856,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     }
     if (iconClicked) {
         if (inTray) {
-            removePaletteFromTrays(id);
-            noteLayoutChanged();
+            leaveTray(id);
             return false;
         }
         movePaletteToTray(id, (SDL_GetModState() & SDL_KMOD_SHIFT) == 0);
@@ -3380,6 +3434,7 @@ bool App::shelfItemShown(int shelf, const std::string& item) const {
 }
 
 void App::drawShelfItem(int shelf, int index, const std::string& item, bool vertical) {
+    const ui::HostedMenus hosted; // (a slider here is reset from the item's own right-click menu below)
     const float s = uiScale_;
     const float winW = ImGui::GetWindowWidth();
     const float padX = ImGui::GetStyle().WindowPadding.x;
@@ -3700,7 +3755,9 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else {
         ImGui::Dummy(ImVec2(0, 0)); // an id this version doesn't know: keep its place in the list
     }
+    const ImGuiID itemId = ImGui::GetItemID();
     if (item != "sep" && ImGui::BeginPopupContextItem("##shelfitem")) {
+        ui::ResetMenuItem(itemId); // (a slider: Reset to default, ValueReset.h)
         if (ImGui::MenuItem(tr("Remove from shelf"))) {
             auto& list = shelf == kShelfTop    ? layout_.topShelf
                          : shelf == kShelfLeft  ? layout_.leftShelf

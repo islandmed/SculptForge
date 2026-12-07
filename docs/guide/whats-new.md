@@ -5,6 +5,121 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.15.9
+
+```features
+date: 2026-12-06
+tagline: Forge Notes for client markup in any browser, Gizmo handles in the side views and safer USD import.
+highlight: Forge Notes: client markup with no server and no account
+highlight: Gizmo handles on every axis in the Front, Side and Top views
+highlight: UV seams survive Make Symmetric and Mirror
+highlight: Damaged USD files are rejected safely
+title: Forge Notes
+line: File > Export Forge Notes... writes one page your client opens in any browser to draw, pin comments and save views on your model; File > Import Forge Notes... shows their notes on your sculpt.
+action: guide:forge-notes.md#send-it
+```
+
+- **Forge Notes**: **File > Export Forge Notes...** writes one page your client opens in any browser, offline, with
+  nothing to install and no account. They draw on the model, add arrows, circles, text and pins with comment threads,
+  save views and wipe between versions; **File > Import Forge Notes...** shows their notes on your model and **Play
+  notes** flies from one to the next. Your mesh is never changed.
+- **Gizmo**: in the Front, Side and Top views every axis has a handle (All, Move and Scale). The axis pointing at you
+  gets its arrow and scale ball on a diagonal, and a ring seen edge-on has a dot at each end of its line to drag.
+
+## Version 0.15.8
+
+```features
+date: 2026-12-06
+tagline: SculptForge on Google Play for members, hard-surface panels from a face group or a mask, cut with a tube, plus fixes asked for by the community.
+highlight: SculptForge on Google Play for members (7-day free trial)
+highlight: Cut a Part with a tube drawn on its surface
+highlight: glTF and GLB models open with their colour
+highlight: Booleans keep their quads again
+highlight: Hard-surface panels from a face group or a mask
+title: Hard-surface panels
+line: Tool > Parts > Extract > Make panel turns a face group, the masked area or the strip along the mask's edge into a panel Part.
+action: guide:parts.md#panel-strips
+```
+
+- **Cut with tube**: draw a tube along a surface, click Cut with tube, and the Part is shown carved by it. Drag the
+  tube's points, thicken it or change its shape and the groove or channel follows; Make Boolean Mesh keeps the result.
+  *Requested by a member*
+- **Panel strips**: **Make panel** under **Tool > Parts > Extract** turns a face group, the masked area or the strip
+  along the mask's edge into a thick inset panel: cut along its border with a **Gap**, pushed out or in by **Depth**,
+  the visible edge bevelled (**Bevel**, **Segments**), its outline evened out (**Edge Smooth**). The Part shows the
+  panel live while you drag a slider, even on a million-triangle sculpt; **As new Part** makes it a closed solid of
+  its own. One undo step.
+- **glTF and GLB** models now open with their colour: the base colour image and colour factor of the material are
+  read, so a textured model no longer loads grey.
+
+## Version 0.15.7
+
+```features
+date: 2026-12-05
+tagline: Brush along any curve, ready-made Boolean cutters and posable mannequins, plus more asked for by the community.
+highlight: Any brush along an editable curve
+highlight: Ready-made cutters for Booleans
+highlight: Posable mannequins to start a figure from
+highlight: Bridge two curves into a live strip
+highlight: Chains and stitches that follow the curve
+highlight: Right-click any slider: Reset to default
+highlight: Sculpt under your cuts
+highlight: A better fit on big Android tablets
+title: Posable mannequins
+line: Library > Tool > Mannequins (or F3) inserts a ready-made body, hand, head, animal or bird; Pose mode turns a joint, X symmetry mirrors it, and Make Mesh turns it into a sculpt.
+action: guide:mannequins.md#add-a-mannequin
+title: Brush along a curve
+line: Tool > Tube > Brush along curve sculpts with any brush along a curve you draw on the model, and follows the curve as you edit it.
+action: guide:tube.md#brush-along-curve-sculpt-along-a-line
+```
+
+- **Android**: the app's native libraries now run on phones and tablets that use 16 KB memory pages (Android 15 and
+  newer on recent hardware).
+- **Lessons and a page for artists switching over**: **Help > User Guide** now has a lesson series (view, brush and
+  symmetry; block out, then remesh) and **Coming from another sculpting app**, which sets up the Classic sculpting
+  keys and says where each everyday task lives.
+- **AI tools stay connected**: in Live mode, an AI tool whose link drops comes back on its next step without asking
+  you again (within 10 minutes, once), and the **Allow this AI step?** dialog offers **Allow for this session** for
+  sculpt and edit steps, listed in the AI connected badge with **Revoke**. *Requested by a member*
+- **Sculpt the base of a heavy Boolean scene and keep the cuts in view**: on scenes too heavy for the Boolean preview
+  to follow every stroke, sculpting the base now moves the result you see, cuts and all, instead of switching back to
+  the bare Parts, and the new result comes in without a pause when you let go.
+- **Cutter presets**: **Add cutter...** in the **Boolean** row (**Tool > Parts**) holds a rounded slot, a countersunk
+  hole, a chamfered pocket, a cylinder bore and a panel groove. Click or drag on the model and the cutter stands on
+  the surface, set to Subtract, sized with a readout in your unit. **Save active Part as cutter...** keeps your own
+  shapes in the Library.
+- **Bridge curves**: join two curves with a strip of quads (**Tool > Tube > Bridge to another curve**), as an open
+  sheet or a closed solid with a thickness. The strip is a new Part that follows both curves while you move, add or
+  resize their points; **Follow surface** lays it over a model for curves drawn on it.
+- **Brush along curve** (Tool > Tube): sculpt with any brush along a curve drawn on the model, a crease down a seam or
+  an inflate along a vein; move the curve's points and press again, and the stroke follows the new line.
+- **Brush along curve** follows the curve as you edit it: drag a dot of the curve and let go, and its stroke is made
+  again along the new line (one undo step with the move). **Hide curve after apply** keeps the curve from covering its
+  stroke up close.
+- **Repeat along curve** now follows the curve: drag a point and the chain, stitches or rivets move with it. Copies
+  can taper, follow the curve's thickness, twist along it and stand on the surface under it.
+- **Mannequins**: ready-made posable figures in **Library > Tool > Mannequins** (or <kbd>F3</kbd> *mannequin*): three
+  adult bodies, a hand, a head, a four-legged animal and a bird. **Pose** mode turns a joint with everything growing
+  from it, starter poses (A-pose, T-pose, Standing, Sitting, Walking) and your own saved poses apply in one click, and
+  **Make Mesh** turns the posed figure into a Part to sculpt.
+- **Reset to default**: right-click any slider or drag number and choose **Reset to default** to put it back to its
+  standard value (Size, Intensity, Falloff, the preferences and most panel settings). *Requested by a member*
+- **Mask the inserted piece**: **Append > Insert on the model > Mask the inserted piece** masks what you insert (and
+  its mirrored copy), so you can sculpt around it without touching it. *Requested by a member*
+- **Visible surface only for mask shapes**: **Tool > Masking** has **Visible surface only** for Lasso, Rectangle and
+  Circle Mask. Kept between sessions; the cursor's tag says whether it is on. *Requested by a member*
+- **Export button**: the Tool panel has **Export** beside Open, Save and Import, with the export formats in a list.
+  *Requested by a member*
+- **Undo for leaving a tray**: taking a palette out of its tray shows a note with **Undo** that puts it back where it
+  was. *Requested by a member*
+- **Android tablets**: the interface now fits a big tablet's screen (a 12-inch 2560 x 1600 tablet in landscape shows
+  both trays and every panel), and the interface size is one tap away: **Interface size** on the welcome, **Interface
+  size...** in the **Edit** section of the **Edit** menu, or **Edit > Preferences > Interface > UI scale**.
+- **Phone scans need no ffmpeg**: the phone cuts your scan video into photos before sending, so training a splat from
+  a phone-link video works without installing anything on the computer.
+- **Videos for splats say how to get ffmpeg**: when ffmpeg is missing, a window gives the exact install command for
+  your computer with a Copy button, Check again (no restart) and a way to use a folder of photos instead.
+
 ## Version 0.15.6
 
 ```features

@@ -15,6 +15,7 @@
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/StarterMeshes.h"
+#include "core/Mannequins.h"
 #include "render/GL.h"
 
 #include <IconsLucide.h>
@@ -41,6 +42,7 @@ std::string materialGroup(const AssetEntry& e) {
 namespace fs = std::filesystem;
 
 constexpr const char* kStarterFolder = "Starter meshes"; // the Tool tab's folder of core/StarterMeshes.h
+constexpr const char* kMannequinFolder = "Mannequins";   // ... and of core/Mannequins.h
 constexpr float kLabel = 22.0f;  // label under it
 constexpr float kGap = 8.0f;     // between tiles
 constexpr float kHeader = 26.0f; // tab row
@@ -202,6 +204,7 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
         const bool builtinHasFiles = !builtinDir.empty() && (tab == LibraryTab::Tool || tab == LibraryTab::Image);
         if (builtinHasFiles) folderTile("Built-in", builtinDir);
         if (tab == LibraryTab::Tool && !roots.starter.empty()) folderTile(kStarterFolder, roots.starter);
+        if (tab == LibraryTab::Tool && !roots.mannequins.empty()) folderTile(kMannequinFolder, roots.mannequins);
         if (!userDir.empty()) folderTile("User", userDir);
         for (const std::string& r : extraRoots_)
             folderTile(utf8(fsPath(r).filename()), r);
@@ -391,13 +394,23 @@ std::vector<AssetEntry> LibraryBrowser::entries(App& app) {
                 e.path = utf8(fsPath(place_.folder) / (std::string(m.id) + kProjectExtension));
                 out.push_back(std::move(e));
             }
+        } else if (place_.folder == app.library_.mannequins) {
+            // The figures in their order (bodies first), their files written on the first visit (the thumbnails).
+            app.ensureMannequinFiles();
+            for (const MannequinFigure& f : mannequinFigures()) {
+                AssetEntry e;
+                e.kind = AssetKind::Project;
+                e.name = f.name;
+                e.path = mannequinFilePath(place_.folder, f);
+                out.push_back(std::move(e));
+            }
         } else if (const auto* list = app.libraryScanner_.get(
                 place_.folder, libraryTabId(tab), [tab](const std::string& p) { return fileKindForTab(tab, p); },
                 tab == LibraryTab::QuickSave || tab == LibraryTab::Project))
             out.insert(out.end(), list->begin(), list->end());
         // Files in the chosen order (A-Z by default, or the newest first; folders stay first, A-Z). QuickSaves are
         // always newest first: their names are their times.
-        if (tab != LibraryTab::QuickSave && place_.folder != app.library_.starter) {
+        if (tab != LibraryTab::QuickSave && place_.folder != app.library_.starter && place_.folder != app.library_.mannequins) {
             const bool recent = listSortFromId(app.uiPrefs_.librarySort) == ListSort::Recent;
             const auto files = std::stable_partition(out.begin(), out.end(), [](const AssetEntry& e) {
                 return e.kind == AssetKind::Up || e.kind == AssetKind::Folder;
@@ -479,6 +492,7 @@ void LibraryBrowser::activate(App& app, const AssetEntry& e, bool append) {
         const LibraryRoots& r = app.library_;
         const std::string tabUser = r.user.empty() ? std::string() : r.user + "/" + libraryTabFolder(place_.tab);
         const bool atTop = place_.folder == tabUser || place_.folder == r.builtin + "/demo" || place_.folder == r.starter ||
+                           (!r.mannequins.empty() && place_.folder == r.mannequins) ||
                            std::find(extraRoots_.begin(), extraRoots_.end(), place_.folder) != extraRoots_.end();
         navigate(app, {place_.tab, atTop ? std::string() : parent});
         return;
@@ -506,6 +520,13 @@ void LibraryBrowser::activate(App& app, const AssetEntry& e, bool append) {
     }
     case AssetKind::Project:
     case AssetKind::Mesh:
+        if (const MannequinFigure* f = mannequinForPath(app.library_.mannequins, e.path)) {
+            // A mannequin is always added beside the scene, as a Forge Sphere Part to pose (nothing to lose).
+            std::string id = std::string("mannequin.") + f->id; // "mannequin.body_neutral" (PanelMannequins.cpp)
+            std::replace(id.begin(), id.end(), '-', '_');
+            if (const Action* a = app.actions_.find(id); a && a->run) a->run();
+            return;
+        }
         if (const StarterMesh* m = starterMeshForPath(app.library_.starter, e.path); m && !append) {
             const std::string id = m->id;
             app.confirmDiscard([&app, id] { app.runCommand("new_starter_mesh", {{"name", id}}); });
@@ -608,6 +629,7 @@ std::string LibraryBrowser::folderLabel(const App& app, const std::string& folde
     const LibraryRoots& r = app.library_;
     if (!r.builtin.empty() && isUnder(folder, r.builtin)) return "Built-in";
     if (!r.starter.empty() && isUnder(folder, r.starter)) return kStarterFolder;
+    if (!r.mannequins.empty() && isUnder(folder, r.mannequins)) return kMannequinFolder;
     if (!r.user.empty() && isUnder(folder, r.user)) return "User";
     return utf8(fsPath(folder).filename());
 }
@@ -1253,6 +1275,15 @@ void App::initLibraryBrowser() {
         else if (!dir.empty())
             SDL_Log("Starter meshes: %s", err.c_str());
     }
+    // The mannequins' files (core/Mannequins.h): written when the Library first shows their folder. The name carries
+    // the figures' version, so changed figures get fresh files and thumbnails.
+    if (!options_.uiTest.empty()) { // fresh for each test, as its library
+        library_.mannequins = utf8(fsPath(library_.user).parent_path() / "mannequins-1");
+        std::error_code ec;
+        fs::remove_all(fsPath(library_.mannequins), ec);
+    }
+    else if (!prefDir_.empty())
+        library_.mannequins = utf8(fsPath(prefDir_) / "mannequins-1");
     loadLitSphereLibrary(); // custom Lit Spheres (PanelVertex paint.cpp): the library's Lit Spheres folder exists by now
     // Thumbnails are cached on disk for the artist; tests and recordings render fresh ones.
     if (interactive() && options_.uiTest.empty() && !prefDir_.empty()) thumbs_.setCacheDir(prefDir_ + "thumbs");
@@ -1270,8 +1301,10 @@ void App::initLibraryBrowser() {
                    }});
 
     // Projects carry a 256 px picture of the current view, so the Library shows them without loading.
-    setProjectThumbnailProvider([this](const Document&, Image& out) {
+    setProjectThumbnailProvider([this](const Document& doc, Image& out) {
         if (!glContext_ || SDL_GL_GetCurrentContext() != glContext_) return false; // not the UI thread
+        // Another document (the mannequins' files): no picture of this view; the Library renders its own mesh.
+        if (&doc != &doc_) return false;
         constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
         GLint fbo = 0, viewport[4] = {};
         gl::GetIntegerv(kFramebufferBinding, &fbo);

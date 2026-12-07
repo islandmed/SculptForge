@@ -31,9 +31,11 @@ std::string matrixString(const glm::mat4& m) {
     return s;
 }
 
+} // namespace
+
 // Fills a polygon with the even-odd rule, the inside test the selection uses, one pixel row at a
 // time (ImGui's concave fill expects a simple polygon; a hand-drawn lasso often crosses itself).
-void fillEvenOdd(ImDrawList* dl, const std::vector<ImVec2>& poly, ImU32 color) {
+void App::fillEvenOdd(ImDrawList* dl, const std::vector<ImVec2>& poly, ImU32 color) {
     if (poly.size() < 3) return;
     float top = poly[0].y, bottom = poly[0].y;
     for (const ImVec2& p : poly) {
@@ -52,8 +54,6 @@ void fillEvenOdd(ImDrawList* dl, const std::vector<ImVec2>& poly, ImU32 color) {
             dl->AddRectFilled(ImVec2(xs[i], y - 0.5f), ImVec2(xs[i + 1], y + 0.5f), color);
     }
 }
-
-} // namespace
 
 void App::drawCircleShape(ImDrawList* dl, const DragEllipse& e, ImU32 fill, ImU32 line, float width) const {
     if (!e.valid()) return;
@@ -115,12 +115,28 @@ void App::selectionMouseUp() {
     selectSpace_ = false;
 }
 
+bool App::runPolygon(const char* lassoCommand, const std::vector<ImVec2>& path, Args args) {
+    const CanvasRect c = canvasRect();
+    if (c.w <= 0.0f || c.h <= 0.0f || path.size() < 3) return false;
+    // Window pixels -> normalised device coordinates (y up).
+    args["view_proj"] = matrixString(partCamera().projection() * partCamera().view());
+    std::string points;
+    char buf[48];
+    for (const ImVec2& p : path) {
+        const float x = (p.x - c.x) / c.w * 2.0f - 1.0f, y = 1.0f - (p.y - c.y) / c.h * 2.0f;
+        std::snprintf(buf, sizeof buf, "%s%.5f %.5f", points.empty() ? "" : " ", double(x), double(y));
+        points += buf;
+    }
+    args["points"] = points;
+    runCommand(lassoCommand, args);
+    return true;
+}
+
 bool App::runSelection(const char* rectCommand, const char* lassoCommand, Args args) {
     const CanvasRect c = canvasRect();
     if (c.w <= 0.0f || c.h <= 0.0f || selectPath_.empty()) return false;
     // Window pixels -> normalised device coordinates (y up).
     auto ndc = [&](ImVec2 p) { return glm::vec2((p.x - c.x) / c.w * 2.0f - 1.0f, 1.0f - (p.y - c.y) / c.h * 2.0f); };
-    args["view_proj"] = matrixString(partCamera().projection() * partCamera().view());
     if (selectShape_ == SelectShape::Lasso || selectShape_ == SelectShape::Circle) {
         std::vector<ImVec2> path;
         if (selectShape_ == SelectShape::Circle) { // the ellipse goes through the lasso command as a 128-sided polygon
@@ -131,18 +147,9 @@ bool App::runSelection(const char* rectCommand, const char* lassoCommand, Args a
             path = selectPath_;
             path.push_back(ImVec2(mouseX_, mouseY_));
         }
-        if (path.size() < 3) return false;
-        std::string points;
-        char buf[48];
-        for (const ImVec2& p : path) {
-            const glm::vec2 q = ndc(p);
-            std::snprintf(buf, sizeof buf, "%s%.5f %.5f", points.empty() ? "" : " ", double(q.x), double(q.y));
-            points += buf;
-        }
-        args["points"] = points;
-        runCommand(lassoCommand, args);
-        return true;
+        return runPolygon(lassoCommand, path, std::move(args));
     }
+    args["view_proj"] = matrixString(partCamera().projection() * partCamera().view());
     const glm::vec2 a = ndc(selectPath_.front()), b = ndc(ImVec2(mouseX_, mouseY_));
     args["x0"] = double(a.x);
     args["y0"] = double(a.y);

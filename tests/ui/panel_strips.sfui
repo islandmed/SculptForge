@@ -1,0 +1,77 @@
+# Panel strips (core/PanelStrips.h, Tool > Parts > Extract): a face group becomes a thick inset panel. While a slider is held the
+# view shows the panel over the Part (the region's faces hidden for the drag, the panel built on the region alone); letting go drops
+# it and gives the Part its flags back; Make panel is one undo step and the Part stays watertight; a sunk, bevelled panel and As new Part work the same way.
+run new_sphere subdivisions=5
+run mask_by_facing x=0 y=1 z=0 angle=28
+run facegroup_from_mask
+run mask_clear
+expect_value open_edges == 0
+expect "Extract/Make panel"
+expect_value panel_preview == 0
+
+# Held slider: the preview shows, the Part itself is untouched.
+# (the panel is built on a worker: wait on the clock for it to land, a slow runner at 2880 takes longer than the drag)
+drag_item "Extract/##panel_depth" 30 0 0.6 keep
+wait_value panel_preview > 0 20
+expect_value panel_preview > 0
+expect_value hidden > 0
+shot panel-preview
+release
+wait 0.3
+expect_value panel_preview == 0
+expect_value hidden == 0
+
+# Make panel: ONE undo step, watertight, back in one Undo.
+click "Extract/Make panel"
+expect_value open_edges == 0
+shot panel-made
+run undo
+expect_value open_edges == 0
+
+# The Mask source needs a mask; with one it is enabled.
+click "Extract/Mask"
+run mask_by_facing x=0 y=1 z=0 angle=28
+click "Extract/Make panel"
+expect_value open_edges == 0
+run undo
+click "Extract/Mask border"
+click "Extract/Make panel"
+expect_value open_edges == 0
+shot panel-border
+run undo
+
+# As new Part: the Part is left as it is; Undo takes the new one away.
+click "Extract/Face group"
+click "Extract/As new Part"
+expect_value parts == 1
+click "Extract/Make panel"
+expect_value parts == 2
+run undo
+expect_value parts == 1
+
+# The looks (shots): a plate cut from a masked rectangle on a sphere, and a sunk, bevelled panel from a face group, in flat shading
+# (the walls read crisp, as hard-surface work does).
+run new_sphere subdivisions=6
+run mask_rect x0=-0.45 y0=-0.35 x1=0.45 y1=0.5
+run facegroup_from_mask
+run mask_clear
+run part_shading mode=flat
+key f
+camera 25 15
+zoom 0.85
+run panel_strips source=group group=1 gap=0.03 depth=0.035 bevel=0.006 bevel_segments=3 smooth=12
+wait 0.5
+expect_value open_edges == 0
+shot panel-armour-plate
+run undo
+run mask_by_facing x=0 y=1 z=0 angle=32
+run facegroup_from_mask
+run mask_clear
+key f
+camera 20 -50
+zoom 0.9
+run panel_strips source=group group=2 gap=0.05 depth=-0.035 bevel=0.006 bevel_segments=3 smooth=12
+wait 0.5
+expect_value open_edges == 0
+shot panel-scifi-sunk
+expect_value clipped_labels@Extract == 0

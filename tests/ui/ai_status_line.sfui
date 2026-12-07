@@ -1,0 +1,76 @@
+# The status line after an AI tool replaced the scene (PanelAiLink.cpp): "Previous scene kept (File menu)" fits beside the menus
+# and the chips whole (status_cut 0), at 1440 and 2880 px, in English and in the longest translation, and the File menu's own
+# item name stays findable. Run at 1440 + 2880 only (CMakeLists.txt).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Preferences##palette.preferences"
+click "AI##preferences.ai"
+click "Let AI tools control this window##prefs.ai_live"
+expect_value ai_link_state == 1
+click "Preferences##palette.preferences"
+ai_client connect
+ai_client send {"hello":"sculptforge-live","v":1,"client":"Claude Code"}
+wait_value ai_link_state == 2 5
+click "Approve##ailink"
+ai_client expect paired":true
+wait_value ai_link_state == 3 5
+ai_client send {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.4,0.45 0.5,0.4 0.6,0.45","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":4,
+# A new scene over unsaved changes asks; Allow for this session, then the next replace keeps the scene without asking.
+ai_client send {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+wait_value ai_link_state == 4 5
+click "Allow for this session##ailink"
+ai_client expect id":5,
+wait_value ai_link_state == 3 5
+ai_client send {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":6,
+ai_client send {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":7,
+expect_status "Previous scene kept (File menu)"
+wait 0.3                                   # (the bar draws the new text a frame later)
+expect_value status_cut == 0
+expect_value clipped_labels == 0
+shot status-line-english
+# The File menu item the line points to keeps its name.
+action file.recover_ai_replaced
+expect_status "AI-replaced scene recovered"
+
+# The SculptForge layout (the default): the same line in its status bar.
+run ui_look look=forge scheme=neutral layout=sculptforge
+wait 0.2
+ai_client send {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":10,
+ai_client send {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":11,
+expect_status "Previous scene kept (File menu)"
+wait 0.3
+expect_value status_cut == 0
+shot status-line-sculptforge
+run ui_look look=classic layout=classic
+wait 0.2
+
+# The longest translation (German).
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+click "Deutsch##language.de"
+expect "Voreinstellungen##palette.preferences"
+key escape
+# (3 scene replaces are kept per link: the English line in both layouts, then German in the SculptForge layout.)
+run ui_look look=forge scheme=neutral layout=sculptforge
+wait 0.2
+ai_client send {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"stroke_screen","arguments":{"points":"0.45,0.5 0.5,0.45 0.55,0.5","brush":"Clay Block","radius":0.06,"strength":0.8}}}
+ai_client expect id":12,
+ai_client send {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"new_sphere","arguments":{}}}
+ai_client expect id":13,
+expect_status "Szene gesichert (Menü Datei)"
+wait 0.3
+expect_value status_cut == 0
+shot status-line-sculptforge-german
+run ui_look look=classic layout=classic
+wait 0.2
+
+# Back to English for the next test.
+click "Voreinstellungen##palette.preferences"
+click "English##language.en"
+expect "Preferences##palette.preferences"
+key escape

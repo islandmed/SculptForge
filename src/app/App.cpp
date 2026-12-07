@@ -47,6 +47,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/ItemNotes.h"
+#include "app/ValueReset.h"
 #include "core/BuildStamp.h"
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
@@ -71,6 +72,7 @@
 #include "core/Project.h"
 #include "core/Script.h"
 #include "core/TierConfig.h"
+#include "core/Tube.h"
 #include "io/BlenderBridge.h"
 #include "render/GL.h"
 #include "render/MicroFocus.h"
@@ -170,6 +172,7 @@ bool App::usesProfileThreads(const AppOptions& options) {
 }
 
 bool App::init(const AppOptions& options) {
+    ui::CapturePristine(this, sizeof(App)); // (what the members hold before anything is loaded: Reset to default, ValueReset.h)
     options_ = options;
     ai::resumeHttp(); // (--ui-serve: the previous script's app cancelled its requests when it quit)
     ai::setTestOffline(!options.uiTest.empty()); // UI tests use no network: only this machine's stand-ins answer
@@ -342,6 +345,7 @@ bool App::init(const AppOptions& options) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::InstallValueReset(wakeMainLoop); // right-click a slider: Reset to default (ValueReset.h)
     ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
     // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).
@@ -757,16 +761,20 @@ int App::runUiTest(int w, int h, int fps) {
         demo_->update(dt);
         processPendingFiles();
         animateLayers(dt);
-        pollBrushRequest();
-        pollUnreal();
-        pollGenerator();
+        // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
+        // control, generators) changes the scene; jobs the person started still finish (PanelStoreMembership.cpp, cto).
+        const bool outsideIn = !storeGateBlocking();
+        if (outsideIn) pollBrushRequest();
+        if (outsideIn) pollUnreal();
+        if (outsideIn) pollGenerator();
         pollSculptingBase();
-        pollBlender(); // (demo recordings leave the user's Blender bridge alone)
-        pollUsdWatch(); // (PanelUsdWatch.cpp)
-        pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
-        pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
-        pollPhone();
-        pollAiLink(); // live mode (PanelAiLink.cpp)
+        if (outsideIn) pollBlender(); // (demo recordings leave the user's Blender bridge alone)
+        if (outsideIn) pollUsdWatch(); // (PanelUsdWatch.cpp)
+        pollBridgeStrips(); // bridge strips follow their curves (core/CurveBridge.h)
+        if (outsideIn) pollMaya(); // (tests and recordings never read the user's Maya folder: maya.json isn't loaded)
+        if (outsideIn) pollMax();  // (nor the 3ds Max folder: max.json isn't loaded)
+        if (outsideIn) pollPhone();
+        if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
         pollMakeBoolean();
         pollDrape(); // (PanelDrape.cpp)
@@ -776,6 +784,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollSplatTrain();
         pollRenderBridge();
         pollSculptable();
+        pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         tickKeySequence(dt);
         updateCameraAspect();
         updateSpaceMouse(dt);
@@ -1027,8 +1036,9 @@ int App::runRecording() {
         demo_->update(dt);
         processPendingFiles();
         animateLayers(dt);
-        pollBrushRequest();
-        pollUnreal();
+        const bool outsideIn = !storeGateBlocking(); // (a closed members-only gate: nothing from outside; see the main loop)
+        if (outsideIn) pollBrushRequest();
+        if (outsideIn) pollUnreal();
         pollAutoUv();
         pollMakeBoolean();
         pollDrape(); // (PanelDrape.cpp)
@@ -1038,6 +1048,7 @@ int App::runRecording() {
         pollSplatTrain();
         pollRenderBridge();
         pollSculptable();
+        pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         updateCameraAspect();
 
         Demo::beginFrame();
@@ -1142,6 +1153,7 @@ bool App::focusKeepsDrawing(double now) const {
 bool App::wantsFrames(double now) const {
     return now < activeUntil_ || focusKeepsDrawing(now) || drag_ != Drag::None || ui::HoverAnimating() || // a hover ring easing in or out
            cameraMoving() || // the orientation widget's eased turn
+           forgeNotes_.fly.active || (forgeNotes_.playing && !forgeNotes_.paused) || // Forge Notes flights and Play notes
            doc_.sculptor.strokeActive() ||
            proofRunning() || takeRunning() || // (not a keep-alive from the last frame: building a scene takes longer than any timeout)
            !dabQueue_.empty() || // a stroke's dabs still waiting (drainStrokeDabs) are placed a few each frame
@@ -1596,17 +1608,21 @@ int App::run() {
         if (!solverBusy()) { // (the solver thread owns the document's mesh until the stroke's end)
             processPendingFiles();
             animateLayers(dt);
-            pollBrushRequest();
-            pollGenerator();
+            // A members-only store build with its gate closed: nothing from outside (bridges, watch folders, the phone, AI live
+            // control, generators) changes the scene; jobs the person started still finish (PanelStoreMembership.cpp, cto).
+            const bool outsideIn = !storeGateBlocking();
+            if (outsideIn) pollBrushRequest();
+            if (outsideIn) pollGenerator();
             pollSculptingBase();
-            pollUnreal();
-            pollBridge();
-            pollBlender();
-            pollUsdWatch();
-            pollMaya();
-            pollMax();
-            pollPhone();
-            pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
+            if (outsideIn) pollUnreal();
+            if (outsideIn) pollBridge();
+            if (outsideIn) pollBlender();
+            if (outsideIn) pollUsdWatch();
+            pollBridgeStrips();
+            if (outsideIn) pollMaya();
+            if (outsideIn) pollMax();
+            if (outsideIn) pollPhone();
+            if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
             pollMakeBoolean();
             pollDrape();
@@ -1617,6 +1633,7 @@ int App::run() {
             pollSplatTrain();
             pollRenderBridge();
             pollSculptable();
+            pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         }
         tickProject(dt); // the title and autosave, asleep or not
         const double t = seconds();
@@ -1861,7 +1878,8 @@ void App::fitWindowToDisplay(const WindowState& saved) {
     const SDL_DisplayID display = saved.placed ? SDL_GetDisplayForPoint(&corner) : SDL_GetDisplayForWindow(window_);
     SDL_Rect usable;
     if (!display || !SDL_GetDisplayUsableBounds(display, &usable)) return;
-    const float scale = automaticUiScale(SDL_GetDisplayContentScale(display), SDL_GetWindowPixelDensity(window_));
+    const float scale = automaticUiScale(SDL_GetDisplayContentScale(display), SDL_GetWindowPixelDensity(window_), float(usable.w),
+                                         float(usable.h));
     WindowBorders b;
     if (!SDL_GetWindowBordersSize(window_, &b.top, &b.left, &b.bottom, &b.right) || b.top <= 0)
         b = {int(32.0f * scale), 0, 0, 0}; // not shown yet (X11): about a title bar
@@ -1879,7 +1897,14 @@ float App::targetUiScale() const {
     float automatic = 1.0f;
     if (displayScaleOverride_ > 0.0f) automatic = displayScaleOverride_; // UI tests: display_scale
     else if (!options_.recordPath.empty() || !options_.uiTest.empty()) automatic = float(options_.height) / 900.0f;
-    else if (window_) automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_));
+    else if (window_) {
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+        automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_), float(pw), float(ph));
+    }
+    if (touchDisplay_.w > 0) { // UI tests (touch_display): an Android device's density and pixel size, whatever the window is
+        automatic = touchUiScale(displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f, float(touchDisplay_.w), float(touchDisplay_.h));
+    }
     return resolveUiScale(uiScalePreference(), automatic);
 }
 
@@ -2162,6 +2187,9 @@ void App::dispatchEvent(const SDL_Event& event) {
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
     screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
+    // A members-only store build with its gate closed: every input goes to the gate screen (ImGui) and nothing else, no
+    // card, menu, shortcut or canvas (PanelStoreMembership.cpp). One place, so no tool can be reached around it.
+    if (storeGateEvent(e)) return;
     if (supportCardEvent(e)) return;  // the support card at launch takes clicks and keys while open
     if (whatsNewEvent(e)) return;     // so does What's New (WhatsNewPopup.cpp)
     if (radialMouseEvent(e)) return;  // clicks on an open radial menu, and the buttons that open one (RadialMenu.cpp)
@@ -2198,6 +2226,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         autosaveRevision_ = ~uint64_t(0);
         tickProject(0.0f);
         autosavePrefs(true);
+        break;
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
     case SDL_EVENT_JOYSTICK_ADDED:
@@ -2337,6 +2368,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         if (!isModifierKey(e.key.key) && std::none_of(keysDown_.begin(), keysDown_.end(), [&](const auto& k) { return k.first == e.key.key; }))
             keysDown_.emplace_back(e.key.key, e.key.mod);
         if (flyKeyEvent(e.key)) break; // W A S D Q E, Esc and Enter while flying (FlyNav.cpp)
+        if (!e.key.repeat && forgeNotesKey(int(e.key.key))) break; // arrows, Space, Esc while playing Forge Notes
         if (e.key.key == SDLK_SPACE && drag_ == Drag::Select && !io.WantTextInput) { // #214: slide the shape
             selectSpace_ = true; // (before the camera and the QuickMenu: Space mid-drag is only for this)
             break;
@@ -2568,11 +2600,17 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (mayaStyle() && mayaNavigationDown(button)) return;       // Alt+left / middle / right: orbit / pan / zoom
     if (button == SDL_BUTTON_LEFT) {
         if (cornerGizmoMouseDown(x, y)) return; // the axis gizmo's ends snap to a side view (#43); the orientation widget (CornerGizmo.cpp)
+        if (eyedropperArmed_) { // the Eyedropper button: this press picks (a miss keeps it armed), the brush stays as it was
+            eyedropperArmed_ = !pickColorUnderCursor();
+            rightClick_.pending = false;
+            return;
+        }
         if (touchOrbitPress_) { // a finger with Fingers navigate on: it turns the view, only the pen sculpts (Touch.cpp)
             drag_ = Drag::Orbit;
             rightClick_.pending = false;
             return;
         }
+        flushCurveReapply(); // a curve's stroke waiting to follow its moved point: made now, before this press (PanelTube.cpp)
         if (forgesphereMouseDown(x, y, mod)) return; // a Forge Sphere Part takes clicks on it (PanelForge Spheres.cpp)
         if (tubeMouseDown(x, y, mod)) return;        // Draw Tube, a Tube Part's points (PanelTube.cpp)
         if (referenceMouseDown(x, y, nav)) return; // Adjust Reference: move, scale it (ReferenceImages.cpp)
@@ -3100,6 +3138,7 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
+            if (uiPrefs_.insertMasked) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -3163,6 +3202,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     if (const int step = brushSizeStep(actions_.actionForKey(key, mod)); step && insertSetActive()) {
         // an insert set: the brush size keys ([ and ]) step through it (the drag sets the size, not the brush's)
         selectInsertSetItem(insertSet_.index + step);
+        return;
+    }
+    if (key == SDLK_ESCAPE && eyedropperArmed_) { // the Eyedropper off
+        eyedropperArmed_ = false;
+        status_ = "Eyedropper off";
         return;
     }
     if (key == SDLK_ESCAPE && guidesMode_ && drag_ != Drag::Guide) { // the QRemesh Guides brush off
@@ -3270,6 +3314,10 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
 }
 
 void App::beginStroke(float x, float y, const RayHit& hit) {
+    if (storeSculptLocked()) { // a members-only store build with its gate closed (PanelStoreMembership.cpp; normally no input gets here)
+        drag_ = Drag::Orbit;
+        return;
+    }
     if (doc_.mesh.micro && !renderSettings_.showMicro) { // the strokes would land on detail that isn't drawn
         status_ = "Micro detail is hidden: show it (Micro in the right shelf) to sculpt on it";
         drag_ = Drag::Orbit;
@@ -3379,6 +3427,7 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         p.focal = focalShift_;
         p.connectedOnly = uiPrefs_.connectedOnly;
         p.viewFalloff = uiPrefs_.viewFalloff;
+        p.surfaceDistance = uiPrefs_.surfaceDistance;
         p.visibleOnly = uiPrefs_.visibleOnly;
         p.frontFacesOnly = frontFacesOnly_;
         p.autoMask = autoMask_.any() ? &autoMask_ : nullptr;
@@ -3392,7 +3441,7 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
-        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
+        if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.surfaceDistance && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
             &displayedMesh() == &doc_.mesh && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
@@ -3732,6 +3781,7 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     p.frontFacesOnly = st.frontFacesOnly;
     p.connectedOnly = st.connectedOnly;
     p.viewFalloff = st.viewFalloff;
+    p.surfaceDistance = st.surfaceDistance;
     p.contactFacing = st.contactFacing;
     p.visibleOnly = st.visibleOnly;
     p.facingAngle = st.facingAngle;
@@ -3845,6 +3895,7 @@ void App::endStroke() {
 // ---------------------------------------------------------------------------
 
 void App::runCommand(const std::string& name, const Args& args) {
+    dropPanelPreview(); // (Make panel's preview hides the region's faces on the Part: a command sees it as it is)
     if (interactiveCommand_ > 0 && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty())) {
         drainQueue_.emplace_back(name, args);
         status_ = drainStatus();
@@ -3865,6 +3916,15 @@ void App::runCommand(const std::string& name, const Args& args) {
         }
         lastCommandOk_ = true;
         requestMacroRun(m);
+        return;
+    }
+    if (name == "forge_notes_import") { // the app's overlay, not a core command (PanelForgeNotes.cpp); UI tests and the console
+        importForgeNotes(argString(args, "path"));
+        return;
+    }
+    if (name == "forge_notes_play") {
+        playForgeNotes(argBool(args, "on", true));
+        lastCommandOk_ = forgeNotes_.playing == argBool(args, "on", true);
         return;
     }
     if (name == "pack_install") {
@@ -4010,6 +4070,7 @@ void App::queueFile(FileAction action, std::string path) {
     if (action != FileAction::OpenObj && action != FileAction::LoadBrush && action != FileAction::OpenImage &&
         action != FileAction::AppendPart && action != FileAction::ComfyWorkflow && action != FileAction::InsertMesh &&
         action != FileAction::InsertSet && action != FileAction::ViewFigure && action != FileAction::WatchUsd &&
+        action != FileAction::ExportForgeNotes && action != FileAction::ImportForgeNotes && action != FileAction::ForgeNotesCompare && action != FileAction::ForgeNotesLogo &&
         !path.empty() &&
         std::filesystem::path(std::u8string(path.begin(), path.end())).extension().empty())
         path += action == FileAction::SaveObj      ? ".obj"
@@ -4203,6 +4264,10 @@ void App::processPendingFiles() {
             break;
         }
         case FileAction::WatchUsd: watchUsdFile(f.path); break; // File > Watch USD file... (PanelUsdWatch.cpp)
+        case FileAction::ExportForgeNotes: exportForgeNotesTo(f.path); break; // (PanelForgeNotes.cpp)
+        case FileAction::ImportForgeNotes: importForgeNotes(f.path); break;
+        case FileAction::ForgeNotesCompare: forgeNotes_.comparePath = f.path; break;
+        case FileAction::ForgeNotesLogo: forgeNotes_.logoPath = f.path; break;
         case FileAction::Count: break;
         }
     }
@@ -4236,12 +4301,20 @@ void App::syncScene() {
     Mesh& shown = displayedMesh();
     if (&shown != lastDisplayed_) shown.topologyDirty = true;
     lastDisplayed_ = &shown;
+    { // Repeat Parts follow their curve as its points are dragged (core/Tube.h); before the upload, like the previews below
+        std::string note;
+        tubeRepeatRefresh(doc_, &note);
+        if (!note.empty()) status_ = note;
+    }
     updateBooleanPreview(); // (before the upload clears this frame's dirty marks: BooleanPreview.cpp)
     Mesh* booleanResult = booleanPreviewMesh();
     updateTubeCarvePreview();
     Mesh* tubeCarve = tubeCarvePreviewMesh(); // (Tube > Subtract while its stroke is drawn)
     updateNoisePreview();
     Mesh* noisePreview = tubeCarve ? nullptr : noisePreviewMesh(); // (the Noise window's preview: PanelNoise.cpp)
+    updatePanelPreview();
+    Mesh* panelPatch = tubeCarve || noisePreview ? nullptr : panel_.panel.get(); // (Make panel's preview: PanelExtract.cpp)
+    updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     for (int i = 0; i < doc_.partCount(); ++i) {
@@ -4265,6 +4338,7 @@ void App::syncScene() {
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
+        if (curveHiddenInView(i)) scene.back().visible = false; // (Hide curve after apply, up close: PanelTube.cpp)
         // Its array's copies (core/PartArray.h): the same GPU mesh drawn again at each place, like linked copies: not
         // active (no mask, face group colours or wireframe; dimmed with the other Parts). viewSamples counts them for
         // the light proxy while the view moves, as it counts linked Parts.
@@ -4291,6 +4365,14 @@ void App::syncScene() {
         const Part& p = doc_.parts[size_t(doc_.activePart)];
         scene.push_back({kNoisePreviewKey, noisePreview, true, p.visible, nullptr, renderSettings_.wireframe,
                          p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading)});
+        scene.back().pbr = renderSettings_.pbr();
+        scene.back().hideMicro = !renderSettings_.showMicro;
+        scene.back().model = gizmoDrawnTransform(doc_.activePart);
+    }
+    if (panelPatch && panel_.hiding()) {
+        const Part& p = doc_.parts[size_t(doc_.activePart)];
+        const bool flat = p.shading == Shading::Flat || (p.shading == Shading::Default && renderSettings_.flatShading);
+        scene.push_back({kPanelPatchKey, panelPatch, true, p.visible, nullptr, renderSettings_.wireframe, flat});
         scene.back().pbr = renderSettings_.pbr();
         scene.back().hideMicro = !renderSettings_.showMicro;
         scene.back().model = gizmoDrawnTransform(doc_.activePart);
@@ -4333,6 +4415,7 @@ void App::setLayerWeight(int index, float weight) {
 void App::animateLayers(float dt) {
     animateFaceTake(dt); // (PanelFace.cpp)
     animateCameraMove(dt); // the orientation widget's eased turn (CornerGizmo.cpp)
+    updateForgeNotes(dt);  // Forge Notes camera flights and Play notes (PanelForgeNotes.cpp)
     if (playingLayer_ < 0 || playingLayer_ >= int(doc_.mesh.layers.size())) {
         playingLayer_ = -1;
         return;
@@ -4409,6 +4492,7 @@ void App::drawUi() {
     drawProjectPopups();
     drawDynamicOffer();
     drawResetConfirm();
+    drawForgeNotesOverlay(); // a client's markup over the model, in beauty shots too (PanelForgeNotes.cpp)
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();
@@ -4463,6 +4547,7 @@ void App::drawUi() {
         drawModesBrush_ = brushNow;
     }
     drawTubeOverlay();        // Draw Tube's trail and cursor, a Tube Part's points (PanelTube.cpp)
+    drawSkeletonOverlay();    // a skeleton's joints and bones (PanelSkeleton.cpp)
     drawFaceOverlay();   // facial landmarks (PanelFace.cpp)
     drawSplatTrainOverlay(); // splat training progress (PanelSplatTrain.cpp)
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
@@ -4474,6 +4559,8 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawViewportToast();
+    drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
+    drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)
     drawScreencastKeys(); // pressed keys and buttons, off by default (ScreencastKeys.cpp)
     if (drag_ == Drag::Insert) { // the size the insert will get
         insertPx_ = std::hypot(mouse.x - insertX_, mouse.y - insertY_);
@@ -4596,6 +4683,8 @@ void App::drawUi() {
     drawMyPanelFloating(); // My Panel on its key (PanelMyPanel.cpp)
     drawBrushSetSave();  // Save Shelf as Brush Set, Delete Brush Set (PanelBrushSets.cpp)
     drawPacksUi();       // pack review, New Pack, macro confirmation and editor (PanelPacks.cpp)
+    drawForgeNotesExport(); // File > Export Forge Notes and the Forge Notes panel (PanelForgeNotes.cpp)
+    drawForgeNotesWindow();
     drawPluginWindow();  // a plugin's parameters, Apply / Add Part, Stop (PanelPlugins.cpp)
     drawMemoryConfirm(); // "Not enough free memory" before a big mesh (MemoryConfirm.cpp)
     drawUsdWatchConfirm(); // a watched USD file changed under Parts changed here (PanelUsdWatch.cpp)
@@ -6064,8 +6153,28 @@ void App::drawBrushCursor() {
         const float arm = 8.0f * uiScale_;
         dl->AddLine(ImVec2(c.x - arm, c.y), ImVec2(c.x + arm, c.y), IM_COL32(230, 230, 230, 220), 1.5f);
         dl->AddLine(ImVec2(c.x, c.y - arm), ImVec2(c.x, c.y + arm), IM_COL32(230, 230, 230, 220), 1.5f);
+        // Visible surface only (Tool > Masking): on, the tag says so while the cross is out; off, a short "Through the model" when the
+        // cross appears or the setting changes (a shape that skips the covered surface is easy to leave on, or to think is on).
+        const double now = ImGui::GetTime();
+        const bool visible = uiPrefs_.maskShapeVisibleOnly;
+        if (maskShapeSeen_ != int(visible)) maskShapeTagUntil_ = now + 2.0;
+        maskShapeSeen_ = int(visible);
+        const float fade = visible ? 1.0f : std::clamp(float((maskShapeTagUntil_ - now) / 0.5), 0.0f, 1.0f);
+        maskShapeTag_ = fade > 0.0f ? (visible ? 1 : 2) : 0;
+        if (!visible && fade > 0.0f) redrawIn(0.05); // (a frame for the fade, asleep or not)
+        if (maskShapeTag_) {
+            const char* label = tr(visible ? "Visible surface only" : "Through the model");
+            const ImVec2 size = ImGui::CalcTextSize(label);
+            const float pad = 3.0f * uiScale_;
+            const ImVec2 at0(c.x - size.x * 0.5f, c.y + arm + 6.0f * uiScale_);
+            dl->AddRectFilled(ImVec2(at0.x - pad, at0.y - pad), ImVec2(at0.x + size.x + pad, at0.y + size.y + pad),
+                              IM_COL32(20, 20, 24, int(190.0f * fade)), 3.0f * uiScale_);
+            dl->AddText(at0, IM_COL32(255, 210, 130, int(255.0f * fade)), label);
+        }
         return;
     }
+    maskShapeTag_ = 0;
+    maskShapeSeen_ = -1; // (the next cross is a new one: its tag shows again)
     const BrushType shownBrush = drag_ == Drag::Stroke ? strokeBrush_ : activeBrush(); // Shift mid-stroke draws a line
     ImU32 col = masking                                ? IM_COL32(230, 230, 230, 200)
                 : shownBrush == BrushType::Smooth    ? IM_COL32(120, 200, 255, 200)
