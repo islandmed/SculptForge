@@ -53,6 +53,8 @@ public:
     std::vector<std::string> whatsNewContents() const;
     int whatsNewExpanded() const;
     size_t searchHits() const { return hits_.size(); }
+    size_t chapterCount() const { return book_.chapters().size(); } // 0 until the guide has loaded (UI tests)
+    bool loadFailed() const { return loaded_ && !loadError_.empty(); }
 
 private:
     struct Place {

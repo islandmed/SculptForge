@@ -25,7 +25,7 @@
 #if defined(__linux__)
 #include <unistd.h>
 #endif
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/stat.h>
@@ -934,7 +934,7 @@ TEST(self_update_mac_refuses) {
     }
 }
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
 namespace {
 
 // The real tools, as the app runs them: by absolute path, no shell, stdin closed; the exit code.

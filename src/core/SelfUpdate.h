@@ -212,7 +212,7 @@ std::string mountPath(const Install& install, const std::string& version);
 // and nothing is swapped (true, `error` empty). No elevated privileges: a folder this user can't write to is an error.
 bool installMacApp(const Install& install, const Download& d, const std::string& version, const std::string& fromVersion,
                    const std::string& notePath, const MacTools& tools, bool dryRun, std::string& error);
-#if defined(__APPLE__)
+#if (defined(__APPLE__) && !defined(SF_IOS))
 // The Security framework's view of a bundle: SecStaticCodeCheckValidity with kSecCSStrictValidate | kSecCSCheckNestedCode |
 // kSecCSCheckAllArchitectures, then the identifiers out of its signing information. (MacTools::signature.)
 bool macBundleSignature(const std::string& bundle, std::string& identifier, std::string& teamId, std::string& error);

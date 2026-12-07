@@ -131,7 +131,13 @@ GeneratorResult runGenerator(const std::string& commandTemplate, const std::stri
 #else
     cmd = "{ " + cmd + "\n} 2>" + shellQuote(errPath);
 #endif
+#ifdef SF_IOS
+    const int status = -1; // (iPadOS runs no other programs: std::system is unavailable there)
+    r.error = "Local generator commands can't run on the iPad";
+    return r;
+#else
     const int status = std::system(cmd.c_str());
+#endif
     const std::string tail = tailOf(errFile, 20);
     std::filesystem::remove(errFile, ec);
     if (!tail.empty()) std::fprintf(stderr, "Generate 3D: your generator wrote this to stderr (last lines):\n%s", tail.c_str());

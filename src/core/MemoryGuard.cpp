@@ -29,6 +29,9 @@
 #elif defined(__APPLE__)
 #include <mach/mach.h>
 #include <sys/sysctl.h>
+#ifdef SF_IOS
+#include <os/proc.h>
+#endif
 #else
 #include <fstream>
 #include <unistd.h>
@@ -60,6 +63,9 @@ size_t systemAvailable() {
     MEMORYSTATUSEX m{};
     m.dwLength = sizeof m;
     return GlobalMemoryStatusEx(&m) ? size_t(m.ullAvailPhys) : 0;
+#elif defined(SF_IOS)
+    // The iPad: what this app may still take before iPadOS ends it (about half the device's memory), not what is free.
+    return os_proc_available_memory();
 #elif defined(__APPLE__)
     vm_statistics64_data_t vm{};
     mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
@@ -148,8 +154,10 @@ SystemTotals systemTotals() {
     uint64_t mem = 0;
     size_t len = sizeof mem;
     if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) == 0) t.total = size_t(mem);
+#ifndef SF_IOS // (no swap file on iPadOS: the free-space read would need a privacy-manifest reason and answers nothing)
     struct statfs fs{};
     t.swap = macSwapCeiling(statfs("/", &fs) == 0 ? size_t(fs.f_bavail) * size_t(fs.f_bsize) : 0);
+#endif
 #else
     std::ifstream f("/proc/meminfo");
     std::string key, unit;

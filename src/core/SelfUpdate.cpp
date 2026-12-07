@@ -18,7 +18,7 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#elif defined(__APPLE__)
+#elif (defined(__APPLE__) && !defined(SF_IOS))
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 #include <mach-o/dyld.h>
@@ -170,7 +170,7 @@ InstallProbe currentInstallProbe() {
     const DWORD n = GetModuleFileNameW(nullptr, buf, DWORD(std::size(buf)));
     if (n > 0 && n < std::size(buf)) p.exePath = pathString(fs::path(std::wstring(buf, n)));
     if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA"); local && *local) p.localAppData = pathString(fs::path(local));
-#elif defined(__APPLE__)
+#elif (defined(__APPLE__) && !defined(SF_IOS))
     p.os = "macos";
     char buf[4096];
     uint32_t size = sizeof buf;
@@ -605,7 +605,7 @@ bool swapDirectories(const std::string& fresh, const std::string& target, const 
         error = "nothing to swap";
         return false;
     }
-#if defined(__APPLE__)
+#if (defined(__APPLE__) && !defined(SF_IOS))
     // One step: the target path is the old bundle or the new one, never missing or half of either. (A file system
     // without RENAME_SWAP for folders answers an error and the two renames below do it.)
     if (::renamex_np(fresh.c_str(), target.c_str(), RENAME_SWAP) == 0) {
@@ -710,7 +710,7 @@ bool installMacApp(const Install& install, const Download& d, const std::string&
     return true;
 }
 
-#if defined(__APPLE__)
+#if (defined(__APPLE__) && !defined(SF_IOS))
 
 namespace {
 

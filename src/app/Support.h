@@ -58,6 +58,10 @@ inline constexpr const char* kSupportUrlMemberYearly = "https://buy.stripe.com/a
 inline constexpr const char* kStudioPageUrl = "https://sculptforge.app/studios.html#membership";
 // The membership terms (refunds, cancelling): the page website/support.html and studios.html link to.
 inline constexpr const char* kTermsUrl = "https://sculptforge.app/terms.html";
+// The iPad build (SF_IOS) has no purchase path at all (App Store guideline 3.1.1; input 11-17): CMake builds it with
+// SCULPTFORGE_EXTERNAL_PAYMENT_LINKS off (below), so no membership card, appeal or member card, no "Support SculptForge" or
+// "Become a member" button, and no link to the membership page or a checkout (NativeDialog's openUrl refuses them, the
+// embedded guide's links included). Members join on the website; their perks come with their account.
 
 // External payment links (CMake SCULPTFORGE_EXTERNAL_PAYMENT_LINKS, a compile definition; ON for the desktop builds and our
 // own sideloaded APK). OFF is for a build that must not send people to pay outside it (a Play or App Store build, which has
@@ -74,6 +78,13 @@ inline constexpr bool kExternalPaymentLinks = SF_EXTERNAL_PAYMENT_LINKS != 0;
 // Support, the quick tour's last slide, What's New's line, the About and update-banner buttons, the top bar's heart): a store
 // build sells the membership through the store only (PanelStoreMembership.cpp). tests/store_build checks the call sites.
 inline constexpr bool kSiteMembershipShown = kExternalPaymentLinks;
+// A link that leads to buying a membership: the membership and studio pages, a checkout, the old donate page.
+inline bool membershipPurchaseLink(std::string_view url) {
+    for (const char* part : {"sculptforge.app/support", "sculptforge.app/studios", "sculptforge.app/donate", "buy.stripe.com",
+                             "checkout.stripe.com"})
+        if (url.find(part) != std::string_view::npos) return true;
+    return false;
+}
 // No membership ask of any kind (App::pleaBlocked): a member (verified, or signed in for member builds), a Studio build, or a
 // build without external payment links.
 inline bool pleaBlockedFor(bool supporter, bool memberSignedIn, bool studio) {

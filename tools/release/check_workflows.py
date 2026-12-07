@@ -41,6 +41,10 @@
     write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
     checks the certificate with scripts/android-verify.sh; android.yml has no pull_request trigger, and a job on every
     non-tag run asserts the signing job was skipped.
+  - the iPad's TestFlight upload (ios.yml): the upload key, certificate and profile secrets are read only by the job `testflight`
+    (in `environment: testflight`, a dispatch on refs/heads/main only, no PR trigger, can't write, never traces, `--check` first, an
+    `if: always()` step deleting the temporary keychain); no job-level env reads the runner/steps/job context (it makes the
+    whole workflow unparseable and no run starts, 12-05).
   - Google Play releases (play.yml): ANDROID_UPLOAD_KEYSTORE_B64 / _KEYSTORE_PASSWORD / _KEY_PASSWORD are read only by the job
     publish, which runs in `environment: play`, only on `refs/tags/v*` (an `if:` as well), has `id-token: write` (Workload
     Identity Federation) and `contents: read` and nothing else, never traces or puts a password on a command line (jarsigner's
@@ -308,6 +312,61 @@ def check_android(files):
     return errs
 
 
+IOS_SECRET = re.compile(r"secrets\.(ASC_\w+|APPLE_TEAM_ID|DIST_\w+)\b")
+IOS_ENV = "testflight"
+IOS_JOB = "testflight"
+
+
+def check_ios(files):
+    """The iPad's TestFlight upload (ios.yml, scripts/ios-testflight.sh): see the module docstring."""
+    errs = []
+    for name, text in files.items():
+        for job, lines in jobs(text).items():
+            # (12-05: a job-level env reading the runner context made the whole workflow unparseable; no run started, no error shown)
+            if re.search(r"^    env:\s*\n(?:      .*\n?|\s*\n)*", "\n".join(lines) + "\n", re.M):
+                envblock = re.search(r"^    env:\s*\n((?:      .*\n|\s*\n)*)", "\n".join(lines) + "\n", re.M)
+                if envblock and re.search(r"\$\{\{[^}]*\b(runner|steps|job)\.", envblock.group(1)):
+                    errs.append(f"{name}: job {job}'s job-level env reads the runner/steps/job context (not available there: the workflow fails to parse)")
+        if name != "ios.yml" and IOS_SECRET.search(text):
+            errs.append(f"{name}: reads the iPad's upload secrets (only ios.yml's {IOS_JOB} job may)")
+    text = files.get("ios.yml")
+    if text is None:
+        return errs
+    on = re.search(r"^on:\s*\n(?:[ \t]+.*\n|\s*\n|#.*\n)*", text, re.M)
+    on = on.group(0) if on else text.split("\njobs:")[0]
+    if re.search(r"^\s+pull_request(_target)?\s*:", on, re.M):
+        errs.append("ios.yml: runs on pull requests (the upload secrets live in this workflow)")
+    if re.search(r"^\s*permissions:\s*write-all\b|^\s+(contents|id-token|actions|packages):\s*write\b", text, re.M):
+        errs.append("ios.yml: can write")
+    for job, lines in jobs(text).items():
+        body = "\n".join(lines)
+        if job != IOS_JOB:
+            if IOS_SECRET.search(body):
+                errs.append(f"ios.yml: job {job} reads the upload secrets (only {IOS_JOB} may)")
+            continue
+        if environment(lines) != IOS_ENV:
+            errs.append(f"ios.yml: {job} is not in `environment: {IOS_ENV}` (the owner's approval, main only)")
+        ifs = [l for l in lines if re.match(r"^    if:", l)]
+        if not any("workflow_dispatch" in l and "refs/heads/main" in l for l in ifs):
+            errs.append(f"ios.yml: {job} has no job-level `if:` limiting it to a dispatch on refs/heads/main (the environment rule is not the only lock)")
+        if not IOS_SECRET.search(body):
+            errs.append(f"ios.yml: {job} does not read the upload secrets")
+        if re.search(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace", body):
+            errs.append(f"ios.yml: {job} turns on shell tracing (it would log values)")
+        if re.search(r"(echo|printf|cat)\b[^\n]*\$\{?(ASC_KEY_P8|DIST_\w+)", body):
+            errs.append(f"ios.yml: {job} prints a secret")
+        if re.search(r":\s*write\b", body):
+            errs.append(f"ios.yml: {job} can write")
+        cleanup = [b for b in re.split(r"\n(?=\s*- )", body) if re.search(r"^\s*(-\s+)?if:\s*always\(\)", b, re.M) and "delete-keychain" in b]
+        if not cleanup:
+            errs.append(f"ios.yml: {job} has no `if: always()` step deleting the temporary keychain")
+        if "ios-testflight.sh --check" not in body:
+            errs.append(f"ios.yml: {job} does not run scripts/ios-testflight.sh --check before the upload")
+    if IOS_JOB not in jobs(text):
+        errs.append(f"ios.yml: no job {IOS_JOB}")
+    return errs
+
+
 def check_play(files):
     """The Google Play lane (play.yml): see the module docstring."""
     errs = []
@@ -458,6 +517,7 @@ def check(files):
         if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
+    errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
     pk = files.get("packages.yml")
@@ -894,6 +954,33 @@ jobs:
 """
 
 
+IOS = """name: iPad
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  simulator:
+    runs-on: macos-15
+    steps: []
+  testflight:
+    needs: [simulator]
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    environment: testflight
+    steps:
+      - name: Archive, sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+        run: |
+          scripts/ios-testflight.sh --check
+          scripts/ios-testflight.sh --build 1
+      - name: Remove the temporary keychain and profile
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/sf-signing.keychain-db" || true
+"""
+
+
 def self_test():
     cases = {
         "good": ({"release.yml": GOOD}, 0),
@@ -1097,6 +1184,16 @@ def self_test():
         "nightly cache restore and save": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("cache/restore@", "cache@")}, 1),
         "nightly set -x": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("run: build/", "run: set -x; build/")}, 1),
         "nightly not recorded": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS.replace(", Nightly", "")}, 1),
+        "ios good": ({"release.yml": GOOD, "ios.yml": IOS}, 0),
+        "ios job env reads runner": ({"release.yml": GOOD, "ios.yml": IOS.replace("    environment: testflight\n", "    environment: testflight\n    env:\n      K: ${{ runner.temp }}/k\n")}, 1),
+        "ios on pull requests": ({"release.yml": GOOD, "ios.yml": IOS.replace("  push:\n", "  pull_request:\n")}, 1),
+        "ios outside its environment": ({"release.yml": GOOD, "ios.yml": IOS.replace("    environment: testflight\n", "")}, 1),
+        "ios not limited to main": ({"release.yml": GOOD, "ios.yml": IOS.replace(" && github.ref == 'refs/heads/main'", "")}, 1),
+        "ios set -x": ({"release.yml": GOOD, "ios.yml": IOS.replace("scripts/ios-testflight.sh --build 1", "set -x; scripts/ios-testflight.sh --build 1")}, 1),
+        "ios no keychain cleanup": ({"release.yml": GOOD, "ios.yml": IOS.replace("delete-keychain", "true")}, 1),
+        "ios no --check": ({"release.yml": GOOD, "ios.yml": IOS.replace("--check", "--build 0")}, 1),
+        "ios secret in another job": ({"release.yml": GOOD, "ios.yml": IOS.replace("    steps: []\n  testflight", "    env:\n      K: ${{ secrets.ASC_KEY_ID }}\n    steps: []\n  testflight")}, 1),
+        "ios secret in another workflow": ({"release.yml": GOOD, "ios.yml": IOS, "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.DIST_CERT_PASSWORD }}\n"}, 1),
         "ci build capped": ({"release.yml": GOOD, "ci.yml": CI_BUILD}, 0),
         "ci build uncapped": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("    timeout-minutes: 45\n", "")}, 1),
         "ci build cap too long": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("timeout-minutes: 45", "timeout-minutes: 90")}, 1),

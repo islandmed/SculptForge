@@ -33,7 +33,7 @@ inline float touchUiScale(float density, float pixelW, float pixelH) {
 
 inline float automaticUiScale(float displayScale, float pixelDensity, float windowPixelW = 0.0f, float windowPixelH = 0.0f) {
     float s = displayScale / (pixelDensity > 0.0f ? pixelDensity : 1.0f);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SF_IOS)
     s = touchUiScale(s, windowPixelW, windowPixelH);
 #else
     (void)windowPixelW;

@@ -316,11 +316,27 @@ TEST(support_card_links_match_the_website) {
     CHECK(page.find("founding.json") != std::string::npos);
 }
 
+// The iPad build (App Store guideline 3.1.1): no way to buy a membership from the app. Every link the cards, buttons or
+// the guide could open towards one is a purchase link, and the build that sets SF_IOS has the memberships off.
+TEST(support_ipad_has_no_purchase_path) {
+    for (const char* url : {kSupportUrlMember, kSupportUrlMemberYearly, kStudioPageUrl, kSupportUrl, "https://checkout.stripe.com/c/pay"})
+        CHECK(membershipPurchaseLink(url));
+    CHECK(membershipPurchaseLink(supportPageUrl("help-menu")));
+    for (const char* url : {kDiscordUrl, kTermsUrl, "https://sculptforge.app/privacy.html", "https://sculptforge.app/guide/"})
+        CHECK(!membershipPurchaseLink(url));
+#ifdef SF_IOS
+    CHECK(!kSiteMembershipShown);
+    for (const char* url : {kSupportUrlMember, kSupportUrlMemberYearly, kStudioPageUrl}) CHECK(!supportLinkAllowed(url));
+#else
+    CHECK(kSiteMembershipShown);
+#endif
+}
+
 TEST(support_card_opens_only_its_fixed_links) {
     for (const char* url : {kSupportUrlMember, kSupportUrlMemberYearly, kStudioPageUrl, kTermsUrl})
-        CHECK(url[0] == '\0' || supportLinkAllowed(url));
+        CHECK(url[0] == '\0' || supportLinkAllowed(url) == (kExternalPaymentLinks || url == std::string(kTermsUrl))); // (the iPad opens only the terms)
     // The card's button opens the membership page tagged with the source (what the funnel counts), nothing else on the site.
-    CHECK(supportLinkAllowed(supportPageUrl(kSupportSourceTag)));
+    CHECK(supportLinkAllowed(supportPageUrl(kSupportSourceTag)) == kExternalPaymentLinks);
     CHECK(!supportLinkAllowed(supportPageUrl("other")));
     CHECK(!supportLinkAllowed(std::string(kSupportUrl)));
     for (const char* url : {"", "https://sculptforge.app/terms.html.evil.example", "https://sculptforge.app/terms.htm",
@@ -336,7 +352,7 @@ TEST(support_card_opens_only_its_fixed_links) {
         CHECK(u.size() > tag.size() + 1 && u.compare(u.size() - tag.size() - 1, std::string::npos, "?" + tag) == 0); // the only query
         CHECK(u.find('?') == u.size() - tag.size() - 1 && u.find('&') == std::string::npos && u.find('#') == std::string::npos);
         const std::string base = u.substr(0, u.find('?'));
-        CHECK(supportLinkAllowed(u));
+        CHECK(supportLinkAllowed(u) == kExternalPaymentLinks);
         CHECK(!supportLinkAllowed(base));                                 // untagged
         CHECK(!supportLinkAllowed(base + "?client_reference_id=other"));  // another tag
         CHECK(!supportLinkAllowed(base + "?client_reference_id=" + kSupportSourceTag + "&email=a@b.c")); // extra params

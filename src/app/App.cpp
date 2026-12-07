@@ -238,7 +238,11 @@ bool App::init(const AppOptions& options) {
 
     const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
                                   ((headless || splashEnabled_) ? SDL_WINDOW_HIDDEN : 0) |
-                                  (options.fullscreen && !headless ? SDL_WINDOW_FULLSCREEN : 0);
+                                  (options.fullscreen && !headless ? SDL_WINDOW_FULLSCREEN : 0)
+#ifdef SF_IOS
+                                  | SDL_WINDOW_FULLSCREEN // (the iPad: the whole screen, no status bar)
+#endif
+        ;
     const bool sized = recording || options.benchmark; // proof mode: --size (1920x1080 by default)
     rememberWindow_ = !sized && !headless && options.demo.empty() && !options.fullscreen;
     const WindowState saved = rememberWindow_ ? loadWindowState() : WindowState{};
@@ -286,7 +290,9 @@ bool App::init(const AppOptions& options) {
     }
     glContext_ = sharedContext_ ? sharedContext_ : SDL_GL_CreateContext(window_);
     if (!glContext_) {
-#ifdef SF_GLES
+#if defined(SF_IOS)
+        startError_ = std::string("OpenGL ES 3.0 is not available: ") + SDL_GetError();
+#elif defined(SF_GLES)
         startError_ = std::string("OpenGL ES 3.2 is not available: ") + SDL_GetError();
 #else
         startError_ = std::string("OpenGL 3.3 is not available: ") + SDL_GetError();
@@ -296,6 +302,10 @@ bool App::init(const AppOptions& options) {
     }
     SDL_GL_MakeCurrent(window_, glContext_);
     SDL_GL_SetSwapInterval(1);
+#ifdef SF_IOS
+    gl::setWindowFramebuffer(GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
+                                                          SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0)));
+#endif
     timer.step("window, GL context");
     splashCheckpoint();
 
@@ -382,7 +392,7 @@ bool App::init(const AppOptions& options) {
     initUiConfig(headless || !options.demo.empty()); // ui.json (layout, shortcuts, UI scale); never for tests and videos
     uiScale_ = targetUiScale(); // the style follows in applyLook below
     buildUiFonts(uiScale_);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SF_IOS)
     logWindowGeometry();
 #endif
     timer.step("ImGui, settings, fonts");
@@ -592,9 +602,14 @@ void App::closeSplash() {
 
 void App::glWindowAttributes() {
 #ifdef SF_GLES
-    // Android (SCULPTFORGE_GLES): OpenGL ES 3.2; render/GL.cpp compiles the shaders as GLSL ES 3.20.
+    // Android (SCULPTFORGE_GLES): OpenGL ES 3.2; render/GL.cpp compiles the shaders as GLSL ES 3.20. The iPad: ES 3.0, the
+    // most iPadOS has (render/GL.h es30Tier).
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+#ifdef SF_IOS
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+#endif
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 #else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -901,6 +916,7 @@ int App::runUiTest(int w, int h, int fps) {
     for (const auto& f : demo_->failures()) std::fprintf(stderr, "FAIL %s\n", f.c_str());
     if (demo_->failures().empty())
         std::printf("PASS %s (%d frames)\n", options_.uiTest.c_str(), frames);
+    std::fflush(stdout); // (the verdict reaches a log file even if the exit is cut short)
     return demo_->failures().empty() ? 0 : 1;
 }
 
@@ -1386,6 +1402,12 @@ int App::run() {
         phases = 0;
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
+#ifdef SF_IOS
+        if (inBackground_) { // (no GL calls until the app is in front again: the next event wakes the loop)
+            if (SDL_WaitEvent(&e)) onEvent(e);
+            continue;
+        }
+#endif
         if (python_) python_->tickTimers(); // a script's due timers (what they change shows through frameKey)
         flushPenMotion(); // the batch's last pen motion, which waited for its pressure (Tablet.cpp)
         if (take_) takeBeforeFrame(); // a take's input since the last frame, at the wall clock's pace
@@ -1769,6 +1791,11 @@ int App::run() {
         // CPU and GPU overlap: the GPU draws this frame while the CPU builds the next. At most one frame in flight
         // (the input lag doesn't grow): the last frame's GPU work is done before this one is shown.
         waitLastFrame();
+#ifdef SF_IOS
+        // (iPadOS shows the renderbuffer bound at the swap: SDL's view's own, not a view target's the renderer left bound)
+        gl::BindRenderbuffer(GL_RENDERBUFFER, GLuint(SDL_GetNumberProperty(SDL_GetWindowProperties(window_),
+                                                                           SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER, 0)));
+#endif
         SDL_GL_SwapWindow(window_);
         if (mainWindowHidden_) revealMainWindow(); // the first frame is on the window: show it, the splash goes
         lastFrameFence_ = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -2182,9 +2209,14 @@ void App::dispatchEvent(const SDL_Event& event) {
     case SDL_EVENT_QUIT:
         requestQuit();
         break;
-#ifdef __ANDROID__
+#ifdef SF_IOS
+    case SDL_EVENT_WILL_ENTER_BACKGROUND: // iPadOS ends an app that draws with OpenGL in the background: no frames until back
+        inBackground_ = true;
+        break;
+#endif
+#if defined(__ANDROID__) || defined(SF_IOS)
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        // Android may end a background app without a word: the sculpt and the preferences are saved now, not in
+        // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
         // the next autosave interval (the restore offer brings the sculpt back at the next start).
         touchReset();
         autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
@@ -2193,6 +2225,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         autosavePrefs(true);
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
+#ifdef SF_IOS
+        inBackground_ = false;
+#endif
         storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
 #endif
@@ -2230,7 +2265,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         navHoldKey_ = SDLK_UNKNOWN, navHoldMove_ = -1; // (and a Hold to orbit / pan / zoom key)
         setFly(false); // (a flight ends with the window's focus: its keys' releases won't come here)
         break;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SF_IOS)
     case SDL_EVENT_WINDOW_RESIZED: // rotation, split screen, a free-form window: the geometry the touches map onto changed
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         if (e.window.windowID == SDL_GetWindowID(window_)) {

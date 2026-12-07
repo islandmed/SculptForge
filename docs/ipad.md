@@ -1,0 +1,83 @@
+# SculptForge for iPad (early)
+
+The same app as on the desktop and on Android tablets, built for every iPad that runs iPadOS 16 or later (the base iPad
+from its 5th generation, every iPad Air, mini and Pro since). Milestone 1: it installs on one's own iPad (below), opens a starter
+mesh, sculpts with a finger or the Apple Pencil (pressure and tilt), navigates with two fingers, undoes, and saves and
+opens projects.
+
+## Build
+
+On a Mac with Xcode 16 (GitHub's macOS runners have it; `.github/workflows/ios.yml` builds every change to the iPad side):
+
+```sh
+scripts/ios-build.sh sim --tests        # the simulator app and the core test suite (Ninja): build-ios-sim/SculptForge.app
+scripts/ios-build.sh device --build 7   # the device archive (Xcode), unsigned: build-ios-device/SculptForge.xcarchive
+scripts/ios-install.sh                  # build, sign with a free Apple ID, install on a cabled iPad ("Your own iPad", below)
+```
+
+The workflow's simulator job also runs the core tests inside the simulator (`tools/ci/ios-sim-run.sh` is ctest's emulator)
+and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-sim-shots.sh`: the start screen, then
+`packaging/ios/smoke.sfui` opens the bust, sculpts and undoes).
+
+## How the desktop code runs here
+
+- **Drawing:** OpenGL ES 3.0, the most iPadOS offers (no Metal renderer yet). The renderer is written for ES 3.2, so
+  `render/GL.cpp` adds the **ES 3.0 tier** (`gl::es30Tier()`): texture buffers become 2D textures 4096 texels wide (the
+  shaders' `texelFetch` on them is rewritten; each copy follows the rows its buffer changed in), and a draw's base vertex
+  re-points the vertex array's attributes. What has no stand-in in ES 3.0 is left out and the app says so beside its
+  switch: face group colours, the texture preview and baked normal maps (they need a geometry shader and `gl_PrimitiveID`),
+  and the wireframe's fade of sub-pixel edges. `SF_GLES_LEVEL=300` runs the tier on any driver, desktop GL included:
+  `ui_render_matrix_es30` draws every shading mode on every mesh path that way in T0.
+- **Landscape, full screen** for now: the tablet layout comes with portrait.
+- **No memberships in the app:** no membership card, prices or links to join (App Store rules); members join on the
+  website and their perks come with their account.
+- **Pencil and touch:** SDL's pen events (pressure, tilt, roll; hover on the Pencils that have it), the same path as
+  Android's styluses; the touch layout, palm rejection and the 1.5x touch scale are Android's.
+- **Files:** settings, the log and autosaves in the app's Library; **Save** writes to the app's Documents folder, which the
+  Files app shows as *On My iPad > SculptForge*; **Open** shows the system's document picker and keeps a copy of the chosen
+  file in the app's storage. No cloud backup of its own, no permissions asked.
+- **In the background:** the app saves the sculpt and the preferences, and draws nothing until it is in front again
+  (iPadOS ends an app that draws with OpenGL in the background).
+- **Left out:** the plugin runtime (iPadOS allows no JIT), the live face feed, the update check (the install script renews the
+  build), the camera and game controllers (SDL's camera and HID support are off: no permission prompts), and
+  everything that runs another program (splat training, photo scans, video, the local generator command, the command line).
+
+## The base iPad (floor tier)
+
+The floor is the base iPad: A13 to A16, 3 to 6 GB of memory (4 GB for the A14 iPad most people have). iPadOS gives one app
+about half of the memory before it ends it, so about 2 GB there. What that means for the hardware tiers
+(core/HardwareTier.h): every base iPad and iPad Air is **Floor** (Standard wants 16 GB), the 16 GB iPad Pro is Standard.
+
+| | base iPad (4 GB) | iPad Pro M4 16 GB |
+|---|---|---|
+| Plain meshes | to a few million triangles | as the Standard desktop tier |
+| Micro levels (Forge Ink detail) | Floor budgets: 512 MB resident cache, the levels past it streamed out | Standard budgets |
+| Focus Detail, 1B scenes | no: past the app's memory limit | not yet measured |
+
+The ES 3.0 tier keeps a second copy of every texture buffer (the 2D stand-in), so a Micro level's GPU data costs twice what
+it does on the desktop: the memory guard steps the tier down earlier there. These are estimates until the first build
+runs on a base iPad (the budgets to measure: RSS at a 2M-triangle mesh and at a Micro level 3, and the frame time
+while sculpting). Next: the increased-memory-limit entitlement (an App ID capability) would roughly double what fits.
+
+## Your own iPad (no paid account)
+
+A free Apple ID is enough to put the app on one iPad, from a Mac with Xcode 16 or later (the profile lasts 7 days; the same
+command renews it, and the projects on the iPad stay):
+
+```sh
+scripts/ios-install.sh --check   # lists what is missing: Xcode opened once, an Apple ID in Xcode, the iPad paired, Developer Mode
+scripts/ios-install.sh           # builds (Xcode, automatic signing with the Personal Team), installs and starts it
+```
+
+The owner's steps, once: install Xcode and open it (licence, components); Xcode > Settings > Accounts > add a separate free Apple ID (never the one the company's developer enrolment will use: the script refuses any paid team);
+cable the iPad, unlock it, tap Trust; on the iPad Settings > Privacy & Security > Developer Mode > On (it restarts). The
+first launch may ask to trust the developer: Settings > General > VPN & Device Management. The bundle id here is
+`app.sculptforge.ipad.dev`, so it never clashes with a store build later. No signing secrets are involved: Xcode keeps the
+certificate in the Mac's keychain. Run the script in Terminal on the Mac itself (or a double-clicked `.command` that runs it):
+over ssh the login keychain stays locked and signing fails with `errSecInternalComponent`. If `xcode-select` still points at the
+command line tools, the script uses `/Applications/Xcode.app` by itself.
+
+## Testers
+
+Testers get nothing from a store yet: a tester with an iPad and a Mac installs it themselves (above) or the owner does, and
+works through the iPad section of TESTERS.md.

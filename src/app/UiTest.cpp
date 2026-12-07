@@ -1835,6 +1835,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "library_open") return app_.libraryBrowser_.open() ? 1.0 : 0.0;
     if (name == "guide_open") return app_.guide_.isOpen() ? 1.0 : 0.0;
     if (name == "guide_role_edge") return app_.guide_.roleShown() ? 1.0 : 0.0; // the guide window drew its Learn edge + strip
+    if (name == "guide_load_failed") return app_.guide_.loadFailed() ? 1.0 : 0.0; // "Chapter ... not found" in the window
+    if (name == "guide_chapters") return double(app_.guide_.chapterCount());
     if (name == "guide_hits") return double(app_.guide_.searchHits());
     const Document& doc = app_.doc_;
     if (name == "parts") return double(doc.partCount());

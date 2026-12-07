@@ -82,7 +82,30 @@ if(ANDROID)
   set(SCULPTFORGE_WEBRTC OFF CACHE BOOL "" FORCE) # the live face feed is the phone's job, not the tablet's (M1)
   set(SCULPTFORGE_UPDATE_CHECK ${SCULPTFORGE_ANDROID_UPDATE_CHECK} CACHE BOOL "" FORCE)
 endif()
-if(SCULPTFORGE_BUILD_TESTS)
+# iPad (docs/ipad.md, scripts/ios-build.sh): -DCMAKE_SYSTEM_NAME=iOS, the Xcode generator for the device archive, Ninja for the
+# simulator. OpenGL ES 3.0 (render/GL.h es30Tier), no plugins (no JIT on iPadOS), no live face feed, no update check (the install script renews it;
+# no store). SCULPTFORGE_IOS_TESTS: the core test suite for the simulator (xcrun simctl spawn), nothing else.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(SF_IOS TRUE)
+  if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 16.0 CACHE STRING "" FORCE) # (iPadOS 16: the base iPads from the 6th generation, 2018)
+  endif()
+  set(SF_IOS_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET}) # (packaging/ios/Info.plist.in)
+  set(SCULPTFORGE_GLES ON CACHE BOOL "" FORCE)
+  set(SCULPTFORGE_PLUGINS OFF CACHE BOOL "" FORCE)
+  set(SCULPTFORGE_WEBRTC OFF CACHE BOOL "" FORCE)
+  set(SCULPTFORGE_UPDATE_CHECK OFF CACHE BOOL "" FORCE)
+  set(SCULPTFORGE_BUILD_TESTS OFF CACHE BOOL "" FORCE) # (the desktop suite runs programs, Python and the app's UI scripts)
+  option(SCULPTFORGE_IOS_TESTS "iPad: build the core test suite for the simulator" OFF)
+  set(SCULPTFORGE_IOS_BUILD "1" CACHE STRING "iPad: the build number (CFBundleVersion, rises with every install)")
+  set(SCULPTFORGE_IOS_BUNDLE_ID "app.sculptforge.ipad" CACHE STRING "iPad: the bundle id (scripts/ios-install.sh uses its own for a free personal team)")
+  set(SCULPTFORGE_IOS_TEAM "" CACHE STRING "iPad: the developer team id (a TestFlight build, scripts/ios-testflight.sh)")
+  set(SCULPTFORGE_IOS_PROFILE "" CACHE STRING "iPad: the App Store provisioning profile's name (a TestFlight build)")
+  add_compile_definitions(SF_IOS=1 GLES_SILENCE_DEPRECATION=1)
+  # (App Store guideline 3.1.1: no purchase path in the app, app/Support.h)
+  set(SCULPTFORGE_EXTERNAL_PAYMENT_LINKS OFF CACHE BOOL "" FORCE)
+endif()
+if(SCULPTFORGE_BUILD_TESTS OR SCULPTFORGE_IOS_TESTS)
   enable_testing()
 endif()
 # Position-independent code so the core libraries can also go into the Python module.
@@ -522,9 +545,11 @@ target_link_libraries(sculptforge_mcp PUBLIC sculptforge_core sculptforge_ai)
 if(WIN32)
   target_link_libraries(sculptforge_mcp PRIVATE advapi32) # live mode's pipe ACL (src/link/AiLink.cpp)
 endif()
-add_executable(sculptforge-cli src/cli/main.cpp)
-target_compile_definitions(sculptforge-cli PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sculptforge_mcp)
+if(NOT SF_IOS) # (no command line on iPadOS)
+  add_executable(sculptforge-cli src/cli/main.cpp)
+  target_compile_definitions(sculptforge-cli PRIVATE SCULPTFORGE_VERSION="${PROJECT_VERSION}")
+  target_link_libraries(sculptforge-cli PRIVATE sculptforge_core sculptforge_ai sculptforge_mcp)
+endif()
 
 # App code the tests also run (layout, looks, translations, Library, brush previews, camera, clusters): one static
 # library both link, so an edit to one of these files compiles once, not once per program.
@@ -799,7 +824,43 @@ if(SCULPTFORGE_BUILD_APP)
       target_sources(sculptforge-cli PRIVATE packaging/windows/sculptforge.manifest)
     endif()
   endif()
-  if(APPLE)
+  if(SF_IOS)
+    # The iPad app (packaging/ios): bundle id app.sculptforge.ipad, the cube icon from an asset catalog (Xcode compiles it;
+    # the simulator build with Ninja goes without), signed by Xcode for the owner's own iPad (scripts/ios-install.sh).
+    set_target_properties(sculptforge PROPERTIES
+      MACOSX_BUNDLE TRUE
+      OUTPUT_NAME "SculptForge"
+      MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/ios/Info.plist.in
+      MACOSX_BUNDLE_GUI_IDENTIFIER "${SCULPTFORGE_IOS_BUNDLE_ID}"
+      MACOSX_BUNDLE_EXECUTABLE_NAME "SculptForge"
+      MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2026 The SculptForge contributors. GPL-3.0-or-later."
+      MACOSX_BUNDLE_BUNDLE_VERSION "${SCULPTFORGE_IOS_BUILD}"
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+      XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${SCULPTFORGE_IOS_BUNDLE_ID}"
+      XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "2"
+      XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
+      XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"
+      XCODE_ATTRIBUTE_SKIP_INSTALL "NO" # (the one target in the archive: CMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL=YES for the rest)
+      XCODE_ATTRIBUTE_INSTALL_PATH "$(LOCAL_APPS_DIR)")
+    if(SCULPTFORGE_IOS_PROFILE) # (scripts/ios-testflight.sh: the App Store profile and its distribution certificate, for this target only)
+      set_target_properties(sculptforge PROPERTIES
+        XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Manual"
+        XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "Apple Distribution"
+        XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SCULPTFORGE_IOS_TEAM}"
+        XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER "${SCULPTFORGE_IOS_PROFILE}")
+    endif()
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+      target_sources(sculptforge PRIVATE packaging/ios/Assets.xcassets)
+      set_source_files_properties(packaging/ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    endif()
+    target_sources(sculptforge PRIVATE src/app/IosDocumentPicker.mm) # (Open: the system's document picker)
+    # Apple's privacy manifest (App Store upload): no tracking, nothing collected, the two API reasons the code has
+    target_sources(sculptforge PRIVATE packaging/ios/PrivacyInfo.xcprivacy)
+    set_source_files_properties(packaging/ios/PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_source_files_properties(src/app/IosDocumentPicker.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(sculptforge PRIVATE "-framework OpenGLES" "-framework UIKit" "-framework QuartzCore"
+                                              "-framework UniformTypeIdentifiers")
+  elseif(APPLE)
     # SculptForge > Preferences... in the app menu (#111): SDL's item, given its action (src/app/MacAppMenu.h).
     target_sources(sculptforge PRIVATE src/app/MacAppMenu.mm)
     set_source_files_properties(src/app/MacAppMenu.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
@@ -828,6 +889,23 @@ endif()
 # --- Install layout and packages ---
 if(NOT APPLE)
   install(TARGETS sculptforge-cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+# The iPad's core suite (SCULPTFORGE_IOS_TESTS): the same tests, run in the simulator by tools/ci/ios-sim-run.sh (ctest's emulator).
+if(SCULPTFORGE_IOS_TESTS)
+  file(GLOB SCULPTFORGE_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
+  add_executable(sculptforge_tests ${SCULPTFORGE_TEST_SOURCES})
+  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SF_TEST_ACTIONS
+                                                       SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
+  target_link_libraries(sculptforge_tests PRIVATE sculptforge_core sculptforge_ai sculptforge_phone sculptforge_mcp sculptforge_appshared
+                                                  sculptforge_actions)
+  set_target_properties(sculptforge_tests PROPERTIES CROSSCOMPILING_EMULATOR ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/ios-sim-run.sh)
+  foreach(k RANGE 7)
+    set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
+    file(MAKE_DIRECTORY ${shard_tmp})
+    add_test(NAME sculptforge_tests_${k}of8 COMMAND sculptforge_tests --shard ${k}/8)
+    set_tests_properties(sculptforge_tests_${k}of8 PROPERTIES ENVIRONMENT "TMPDIR=${shard_tmp}")
+  endforeach()
 endif()
 if(UNIX AND NOT APPLE)
   install(FILES packaging/linux/org.sculptforge.SculptForge.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
@@ -1872,6 +1950,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # the over-the-GPU-limit ones included. Label t0: it is in the T0 set whenever the app or its renderer changes.
     sculptforge_ui_test(render_matrix ../render_matrix/matrix)
     set_tests_properties(ui_render_matrix PROPERTIES LABELS "ui;t0" TIMEOUT 180)
+    # The same cells on the OpenGL ES 3.0 tier (iPad; gl::es30Tier, src/render/GL.cpp): buffer textures as 2D stand-ins, base
+    # vertex by attribute offsets, on whatever driver CI has. Its own process (the tier is chosen when GL loads, so never warm).
+    add_test(NAME ui_render_matrix_es30 COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/render_matrix/matrix.sfui
+             --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/render_matrix_es30)
+    set_tests_properties(ui_render_matrix_es30 PROPERTIES LABELS "ui;t0" TIMEOUT 180 ENVIRONMENT "SF_GLES_LEVEL=300")
     # Nightly, on the PC's real GPU: the benchmark scenes (a plain mesh and a micro level) drawn in every shading mode, failing when the
     # model is not in the picture (SF_BENCH_RENDER_CHECK, src/app/Bench.cpp). The same cells as the matrix, at size.
     add_test(NAME render_check_gpu COMMAND sculptforge --bench --bench-view --bench-sizes 1 --bench-no-project
