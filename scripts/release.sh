@@ -1146,6 +1146,49 @@ apk_verify_by_run() {
     [ -z "$why" ] || { apk_missing "$pre $why (run $src): nothing uploaded; look at the run before anything else"; return 1; }
     apk_how="verified by run $src's signing job (VERIFIED-SHA256SUMS: every APK matches, the pin is ours)"
 }
+# apk_publish_r2 APK SHA256HEX: SF_APK_PUBLISH=1 (off by default; SF_SKIP_APK still wins, it never gets here): also put the VERIFIED arm64-v8a members' APK
+# in the member sign-in service's R2 bucket (services/member-worker: android/SculptForge-android-arm64-v8a.apk = APK_OBJECT, metadata
+# version = $V; /v1/apk serves it to members through a 5-minute link). R2's S3 API with curl --aws-sigv4, no wrangler and no Cloudflare
+# login: the key is an R2 API token for that ONE bucket (Object Read & Write only) in ~/Work/.sf/secrets/r2-member-apk.env (0600:
+# R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY; $SF_R2_ENV overrides the path). The key lives only in a 0600 curl config file
+# made in a subshell with xtrace off (never argv, never echoed). SHA256HEX is the SHA-256 of the APK the verification accepted (the same bytes:
+# apk_verify_by_run checked them against the signing job's manifest): the PUT carries x-amz-checksum-sha256 (base64; R2 refuses a body
+# that does not match) and x-amz-meta-sha256 (hex). Afterwards HEAD the object: Content-Length, x-amz-meta-version and x-amz-meta-sha256 must
+# match. A missing file, a failed PUT or a failed check is apk_missing (loud, a marker) and never stops the train.
+apk_publish_r2() {
+    local apk=$1 want=$2 b64 envf=${SF_R2_ENV:-$HOME/Work/.sf/secrets/r2-member-apk.env} key=android/SculptForge-android-arm64-v8a.apk
+    local bucket=sculptforge-member-apk cfg hdr size got ver sum why
+    why="the members' APK was not put in R2 (bucket $bucket): that download keeps the previous release's APK"
+    [ -r "$envf" ] || { apk_missing "$why: no $envf (an R2 token for that bucket, Object Read & Write only)"; return 0; }
+    cfg=$(mktemp "$work/r2cfg.XXXXXX") && hdr=$(mktemp "$work/r2hdr.XXXXXX") || { apk_missing "$why: no temp file in $work"; return 0; }
+    # shellcheck disable=SC1090
+    if ! ( set +x; . "$envf" 2>/dev/null || exit 1
+           [[ "${R2_ACCOUNT_ID:-}" =~ ^[0-9a-f]{32}$ && "${R2_ACCESS_KEY_ID:-}" =~ ^[A-Za-z0-9]+$ && "${R2_SECRET_ACCESS_KEY:-}" =~ ^[A-Za-z0-9/+=_-]+$ ]] || exit 1
+           umask 077
+           printf '%s\n' "user = \"$R2_ACCESS_KEY_ID:$R2_SECRET_ACCESS_KEY\"" 'aws-sigv4 = "aws:amz:auto:s3"' \
+               "url = \"https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$bucket/$key\"" 'header = "x-amz-content-sha256: UNSIGNED-PAYLOAD"' > "$cfg" ) 2>/dev/null; then
+        rm -f "$cfg" "$hdr"
+        apk_missing "$why: $envf is unreadable or does not hold R2_ACCOUNT_ID (32 hex), R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY"
+        return 0
+    fi
+    size=$(wc -c < "$apk" | tr -d ' ')
+    b64=$(printf '%s' "$want" | xxd -r -p 2>/dev/null | base64 | tr -d '\n')
+    [[ "$want" =~ ^[0-9a-f]{64}$ && -n "$b64" && "$(sha256 "$apk")" = "$want" ]] || { rm -f "$cfg" "$hdr"; apk_missing "$why: the APK does not have the SHA-256 the verification accepted"; return 0; }
+    if ! ( set +x; curl -sS --fail --retry 2 --max-time 900 -K "$cfg" -H "x-amz-meta-version: $V" -H "x-amz-meta-sha256: $want" -H "x-amz-checksum-sha256: $b64" -T "$apk" -o /dev/null ) 2>/dev/null; then
+        rm -f "$cfg" "$hdr"; apk_missing "$why: the PUT failed"; return 0
+    fi
+    if ! ( set +x; curl -sS --fail --retry 2 --max-time 60 -K "$cfg" -I -o "$hdr" ) 2>/dev/null; then
+        rm -f "$cfg" "$hdr"; apk_missing "$why: the object could not be read back (HEAD)"; return 0
+    fi
+    got=$(tr -d '\r' < "$hdr" | awk -F': *' 'tolower($1) == "content-length" {print $2}' | tail -1)
+    ver=$(tr -d '\r' < "$hdr" | awk -F': *' 'tolower($1) == "x-amz-meta-version" {print $2}' | tail -1)
+    sum=$(tr -d '\r' < "$hdr" | awk -F': *' 'tolower($1) == "x-amz-meta-sha256" {print $2}' | tail -1)
+    rm -f "$cfg" "$hdr"
+    if [ "$got" != "$size" ] || [ "$ver" != "$V" ] || [ "$sum" != "$want" ]; then
+        apk_missing "$why: it reads back as $got bytes, version \"$ver\", sha256 \"$sum\" (expected $size, \"$V\", $want)"; return 0
+    fi
+    ok "the members' APK is in R2 ($bucket/$key, $size bytes, version $V, sha256 ${want:0:12}...)"
+}
 release_apk() {
     rm -f "$work/apk-missing"
     # Off unless SF_APK_PUBLISH=1 (the one switch, see the comment above); SF_SKIP_APK=1 (the merger's 0.15.7 switch) forces it off even then.
@@ -1154,7 +1197,7 @@ release_apk() {
         return 0
     fi
     [ -z "$PRE" ] || [ "$RELEASE_REPO" = "$INSIDERS_REPO" ] || return 0
-    local sha id c dir="$work/apk" abi f n=0 apk_how sums r lack targets=() todo=()
+    local a64= sha id c dir="$work/apk" abi f n=0 apk_how sums r lack targets=() todo=()
     rm -f "$work/apk-missing"
     if [ -z "$PRE" ]; then # stable: the members' release on $INSIDERS_REPO (made here when missing); never the public one
         if ! gh release view "$T" -R "$INSIDERS_REPO" >/dev/null 2>&1; then
@@ -1229,6 +1272,12 @@ release_apk() {
             apk_missing "the APK upload to $r $T failed: that release ships without them"
         fi
     done
+    # The members' download service (stable only: a beta must not replace what members get): the verified arm64 APK, SF_APK_PUBLISH=1.
+    f=$(printf '%s\n' "${files[@]}" | grep -m1 'android-arm64-v8a.*\.apk$' || true)
+    [ -z "$f" ] || a64=$(sha256 "$f") # (the bytes the verification above accepted: the R2 check and the #members post carry it)
+    if [ "${SF_APK_PUBLISH:-}" = 1 ] && [ -z "$PRE" ]; then
+        if [ -n "$f" ]; then apk_publish_r2 "$f" "$a64"; else apk_missing "the members' APK was not put in R2: no arm64-v8a APK among run $id's files"; fi
+    fi
     # The count: every target release lists both APKs and the sums (an upload that "worked" but left a release short is caught here).
     for r in "${targets[@]}"; do
         lack=$(apk_lacks "$r" | paste -sd, - | sed 's/,/, /g')
@@ -1236,7 +1285,7 @@ release_apk() {
     done
     if [ ! -s "$work/apk-missing" ]; then
         # A beta's #members post comes from release.yml; a stable release's Android drop is posted by sfmonitor.
-        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets" >/dev/null 2>&1 & } 2>/dev/null || true
+        [ -n "$PRE" ] || { herdr agent prompt sfmonitor "post in #members: SculptForge $V for Android is up for members: https://github.com/$INSIDERS_REPO/releases/tag/$T; arm64-v8a for phones and tablets; its SHA-256: $a64" >/dev/null 2>&1 & } 2>/dev/null || true
     fi
     return 0
 }

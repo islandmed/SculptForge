@@ -28,8 +28,9 @@ Desktop builds have none of this: they stay free and never contact the service.
   active". A cancelled membership ends at the end of the period paid for; a failed payment gets three more days.
 - **Only a signed refusal ends access early** (the membership ended, the code was replaced, the device was signed out).
   Anything else, an error page, a timeout, a rate limit, a failed TLS connection, a token that doesn't verify, counts as
-  *offline*: the token already held stays until its end. So someone on the network can make the app think it is offline,
-  never lock a paying member out.
+  *offline*: the token already held stays until its end. A refusal ends a pass only if it carries that member's opaque id
+  (the service adds it once the device has proved its key); a refusal for an unknown code carries none and applies only
+  while no pass is held. So someone on the network can make the app think it is offline, never lock a paying member out.
 - **Locked still means your files:** the membership screen opens, saves and exports your own scenes; only sculpting and
   other scene-changing tools wait for a membership. The gate never closes in the middle of a session, only at start or
   when the app comes back to the front.
@@ -67,7 +68,8 @@ separate enrol key, each at most 5 minutes old and usable once; one code per mem
 ## The members' APK
 
 Downloaded from the website's members' page: the member enters their code, the service checks it and sends the browser to
-a short-lived signed download link of the APK on the members' release. There is no public APK URL. The members' APK has no
+a download link of its own, signed and good for 5 minutes, that streams the APK from the service's storage (each release
+replaces it). There is no public APK URL. The members' APK has no
 update check (members hear about each release in the members' channel) and its one permission is INTERNET.
 
 ## Google Play

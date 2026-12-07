@@ -11,7 +11,7 @@ the public key compiled into it. Design and threat model: [docs/design/member-si
 | `POST /v1/devices/remove` | the same fields plus `remove` (a device id from the 409), signed by the new device → signs that device out |
 | `POST /v1/report` | the weekly private report (onboarding tool, enrol key): 4th-device attempts per member, last 7 days |
 | `POST /v1/enrol` | the onboarding tool registers a member's code: `{"payload","sig"}`, Ed25519 under the enrol key, at most 5 minutes old, each nonce once; one code per member, a new one replaces the old |
-| `POST /v1/apk` | the members page's form (`code`) → `303` to GitHub's short-lived signed URL of the Android APK on the latest members' release, or back to the page with `?e=code\|busy\|none\|down` |
+| `POST /v1/apk` | the members page's form (`code`) → `303` to a link of ours signed for 5 minutes (`GET /v1/apk/file`: the APK streamed from the R2 bucket), or back to the page with `?e=code\|busy\|none\|down`. Without the bucket: GitHub's short-lived URL on the latest members' release |
 
 What it keeps (one SQLite Durable Object): per code, SHA-256 of the code, the member's billing customer id, a random
 opaque id that goes into tokens, and for up to 3 devices the install hash, the device's public key, its model and the
@@ -43,9 +43,15 @@ The Cloudflare account that holds `sculptforge.app` is the owner's alone (hardwa
    SIGNING_KEY < signing.key`, keep two encrypted offline backups, delete the file) and `node keygen.mjs enrol
    enrol.key` (on the onboarding machine, readable by the onboarding tool only). Each prints its public half: the signing one goes into `src/core/MemberToken.h`
    (`kKeyCurrentHex`), the enrol one into `wrangler.toml` (`ENROL_PUBLIC_KEY`).
-2. Secrets: `STRIPE_KEY` (a restricted key, read only: customers, subscriptions, charges, disputes) and `GITHUB_TOKEN` (fine-grained,
-   the `sculptforge-insiders` repository only, Contents: read).
-3. `npx wrangler deploy` (creates the Durable Object and the `member.sculptforge.app` custom domain).
+2. Secrets: `STRIPE_KEY` (a restricted key, read only: customers, subscriptions, charges, disputes). The APK bucket:
+   `npx wrangler r2 bucket create sculptforge-member-apk`; each release puts the members' arm64 APK at
+   `android/SculptForge-android-arm64-v8a.apk`: `scripts/release.sh` does it with `SF_APK_PUBLISH=1` (R2 S3 API, a token
+   for that one bucket, Object Read & Write only, in `~/Work/.sf/secrets/r2-member-apk.env`); by hand: `npx wrangler r2 object put
+   sculptforge-member-apk/android/SculptForge-android-arm64-v8a.apk --file APK --remote`.
+3. Deploy with a short-lived API token from the account that owns the zone, scoped to Workers Scripts: Edit and R2: Edit
+   only (no zone rights), deleted right after the deploy; secrets go in over stdin (`npx wrangler secret put NAME < file`),
+   never as arguments. `npx wrangler deploy` creates the Durable Object; the `member.sculptforge.app` custom domain is
+   attached by hand in the dashboard (Worker > Settings > Domains & Routes), which is why `wrangler.toml` has no `routes`.
 
 Key rotation: make the next pair, ship apps with it as `kKeyNextHex`, and once most installs have it set `SIGNING_KID=2`
 with the new `SIGNING_KEY`; the old key's tokens run out within 14 days.
