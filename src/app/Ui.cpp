@@ -714,7 +714,9 @@ void HelpAction(App& app, const char* actionId) {
     if (!a) return;
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
     const std::string why = symmetryOffWhy(*a);
-    if (why.empty()) ShortcutTooltip(trAction(a->id, a->label), app.actions().shortcutText(a->id), g_actionClipped);
+    // The Eyedropper button has no key of its own: its tooltip shows the key that picks over the model (C).
+    const std::string key = a->id == "color.eyedropper" ? app.actions().shortcutText("color.pick") : app.actions().shortcutText(a->id);
+    if (why.empty()) ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
     else ShortcutTooltip(std::string(trAction(a->id, a->label)) + "\n" + why, std::string(), true);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
@@ -722,7 +724,7 @@ void HelpAction(App& app, const char* actionId) {
     g_help.title = trAction(a->id, a->label);
     g_help.actionId = a->id;
     g_help.icon = a->icon;
-    g_help.shortcut = app.actions().shortcutText(a->id);
+    g_help.shortcut = key;
     g_help.path = a->palette;
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();

@@ -1634,6 +1634,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     endforeach()
     # Member small asks 12-05: right-click Reset to default, Insert > Mask the inserted piece, mask shapes' Visible surface only, the Tool Export button, the tray Undo note.
     sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
+    sculptforge_ui_test(eyedropper_button_1440 eyedropper_button --size 1440x900)
+    sculptforge_ui_test(eyedropper_button_2880 eyedropper_button --size 2880x1800)
     sculptforge_ui_test(slider_reset_2880 slider_reset --size 2880x1800)
     sculptforge_ui_test(insert_mask_1440 insert_mask --size 1440x900)
     sculptforge_ui_test(insert_mask_2880 insert_mask --size 2880x1800)

@@ -299,6 +299,10 @@ std::string App::leaveDrawModes() {
         capture_.armed = false;
         left += left.empty() ? "Capture from view" : " and Capture from view";
     }
+    if (eyedropperArmed_) { // Color > Eyedropper waits for a press on the model; another brush or tool picked cancels it
+        eyedropperArmed_ = false;
+        left += left.empty() ? "Eyedropper" : " and Eyedropper";
+    }
     if (flying_) { // Fly navigation (FlyNav.cpp): a brush, a tool or a mode picked lands it
         setFly(false);
         left += left.empty() ? "Fly" : " and Fly";

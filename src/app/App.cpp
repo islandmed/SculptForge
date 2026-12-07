@@ -2565,6 +2565,11 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (mayaStyle() && mayaNavigationDown(button)) return;       // Alt+left / middle / right: orbit / pan / zoom
     if (button == SDL_BUTTON_LEFT) {
         if (cornerGizmoMouseDown(x, y)) return; // the axis gizmo's ends snap to a side view (#43); the orientation widget (CornerGizmo.cpp)
+        if (eyedropperArmed_) { // the Eyedropper button: this press picks (a miss keeps it armed), the brush stays as it was
+            eyedropperArmed_ = !pickColorUnderCursor();
+            rightClick_.pending = false;
+            return;
+        }
         if (touchOrbitPress_) { // a finger with Fingers navigate on: it turns the view, only the pen sculpts (Touch.cpp)
             drag_ = Drag::Orbit;
             rightClick_.pending = false;
@@ -3162,6 +3167,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     if (const int step = brushSizeStep(actions_.actionForKey(key, mod)); step && insertSetActive()) {
         // an insert set: the brush size keys ([ and ]) step through it (the drag sets the size, not the brush's)
         selectInsertSetItem(insertSet_.index + step);
+        return;
+    }
+    if (key == SDLK_ESCAPE && eyedropperArmed_) { // the Eyedropper off
+        eyedropperArmed_ = false;
+        status_ = "Eyedropper off";
         return;
     }
     if (key == SDLK_ESCAPE && guidesMode_ && drag_ != Drag::Guide) { // the QRemesh Guides brush off
