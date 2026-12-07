@@ -46,7 +46,8 @@ HAND_MAP = [
     ("docs/guide/*", "guide_site guide_menu_paths ui_user_guide ui_user_guide_1080 ui_whats_new ui_guide_shortcuts ui_quick_tour"),
     ("docs/guide/whats-new.md", "release_notes ui_whats_new"),
     ("docs/supporters.txt", "ui_support ui_support_card"),
-    ("website/*", "guide_site"),
+    ("website/*", "guide_site public_email"),  # (public_email scans every page; the tests that read one file: site_readers)
+    ("website/brushes.html", "website_brush_packs"), ("website/img/brush-packs/*", "website_brush_packs"),
     ("changes/*", "release_notes release_notes_fragments"),
     ("CHANGELOG.md", "release_notes"),
     ("scripts/release.sh", "release_script_beta"),
@@ -106,6 +107,73 @@ def changed_files(root, base):
     mb = sh("git", "merge-base", base, "HEAD", cwd=root).strip() or base
     out = sh("git", "diff", "--name-only", mb, cwd=root) + sh("git", "ls-files", "-o", "--exclude-standard", cwd=root)
     return sorted({f for f in out.split("\n") if f})
+
+
+SITE_DIR = "website/"  # the pages the site lane pushes straight to main; app tests read some of them (retro 79)
+TEST_SRC_SUFFIXES = (".cpp", ".h", ".sfui", ".sh", ".py")
+SITE_READ_SKIP = {"tools/test/impacted.py", "tools/guide/build_site.py"}  # (this file's own text; the generator: guide_site is hand-mapped)
+PREFIX_READ = re.compile(r"website/[\"']\s*\+")  # "<...>/website/" + name: the path is built at run time
+
+
+def runnable_scripts(root):
+    """The tools/ scripts CMakeLists.txt names (a build's ctest json says the same; --site-readers has no build)."""
+    try:
+        text = open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8").read()
+    except OSError:
+        return []
+    return sorted(set(re.findall(r"\b(tools/[A-Za-z0-9_./-]+\.(?:py|sh))", text)))
+
+
+def site_readers(root, files, runnable=()):
+    """Retro 79 (151b90d8 reworded website/support.html, tests/test_support.cpp pins it, main went red): test sources that
+    read a changed website/ file -> {test source: why}. A source reads a file when it names website/<path>, the path
+    itself or its file name as a whole token (not data/featured/latest.json for website/latest.json). A source that
+    builds the path at run time (a prefix read: "website/" + url.substr(..)) also reads what the headers it includes
+    name as sculptforge.app/<path> (the url lives in src/app/DiscordPresence.h). tools/ scripts count when a test runs them
+    (runnable: the files test commands name)."""
+    site = [f for f in files if f.startswith(SITE_DIR) and len(f) > len(SITE_DIR)]
+    if not site:
+        return {}
+    srcs, headers = {}, defaultdict(list)
+    for top in ("tests", "tools"):
+        for d, dirs, fs in os.walk(os.path.join(root, top)):
+            dirs[:] = [x for x in dirs if x not in ("data", "fixtures", "__pycache__")]
+            for f in fs:
+                rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+                if f.endswith(TEST_SRC_SUFFIXES) and rel not in SITE_READ_SKIP and (top == "tests" or rel in runnable):
+                    try:
+                        srcs[rel] = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
+                    except OSError:
+                        pass
+    for d, dirs, fs in os.walk(os.path.join(root, "src")):
+        for f in fs:
+            if f.endswith(".h"):
+                headers[f].append(os.path.join(d, f))
+    out = {}
+    for rel in site:
+        sub = rel[len(SITE_DIR):]
+        base = os.path.basename(sub)
+        # (the bare file name only for a top-level file: website/guide/index.html is not index.html)
+        pat = re.compile(r"website/" + re.escape(sub) + r"(?![\w-])|(?<![\w/.-])(?:" + re.escape(sub)
+                         + ("" if sub != base else "|" + re.escape(base)) + r")(?![\w-])")
+        url = re.compile(r"sculptforge\.app/" + re.escape(sub) + r"(?![\w-])")
+        for name, text in sorted(srcs.items()):
+            if sub not in text:
+                if not (PREFIX_READ.search(text) and name.endswith((".cpp", ".h"))):
+                    continue
+            hit = pat.search(text)
+            if not hit and PREFIX_READ.search(text) and name.endswith((".cpp", ".h")):
+                refs = [text]
+                for inc in re.findall(r'#include\s+"([^"]+)"', text):
+                    for hp in headers.get(os.path.basename(inc), ()):
+                        try:
+                            refs.append(open(hp, encoding="utf-8", errors="replace").read())
+                        except OSError:
+                            pass
+                hit = any(url.search(r) or re.search(r"(?<![\w/.-])" + re.escape(sub) + r"(?![\w-])", r) for r in refs)
+            if hit:
+                out.setdefault(name, f"reads {rel}")
+    return out
 
 
 def words(path):
@@ -356,6 +424,8 @@ def impacted(root, build, files, verbose=False, graph=None, tests=None, history=
                         by_dir[rel].add(t["name"])
 
     everything, app_files, unmapped = False, [], []
+    readers = site_readers(root, files, by_file)  # website/ files -> the test sources that read them (retro 79)
+    files = list(files) + [r for r in readers if r not in files]
     for f in files:
         before = len(pick)
         for glob, targets in HAND_MAP:
@@ -401,6 +471,12 @@ def impacted(root, build, files, verbose=False, graph=None, tests=None, history=
                     add(n, f"build graph: {f} -> {os.path.relpath(out, build)}")
         elif f.startswith(APP_DIRS):
             app_files.append(f)
+        if f in readers:
+            log(f"  {f}: {readers[f]}")
+            if f.endswith(".cpp") and not any(n in pick for n in shards) and "sculptforge_tests" in " ".join(
+                    c for t in tests for c in t["command"][:1]):
+                for n in shards:
+                    add(n, f"unit shards: {f} {readers[f]} and the build graph reached no shard")
         if f.startswith(UNIT_DIRS) and not any(n in pick for n in shards):
             for n in shards:
                 add(n, f"unit shards: {f} is core/io and the build graph reached no shard")
@@ -446,13 +522,28 @@ def self_test():
         for p in ("tools/guide/build_site.py", "tools/guide/lib.py", "tests/ui/micro_levels.sfui", "tests/ui/bake.sfui"):
             open(os.path.join(root, p), "w").write("env F $SCRIPT_DIR/data/feed.json\n" if "bake" in p else "")
         open(os.path.join(root, "tests/ui/data/feed.json"), "w").write("{}")
+        # Tests that read website/ files (retro 79): a named read, a prefix read whose url is in a header, scripts.
+        os.makedirs(os.path.join(root, "src/app"))
+        os.makedirs(os.path.join(root, "website/press"))
+        for p, text in (("tests/test_support.cpp", 'read("support.html"); f("/../../website/" + name);\n'),
+                        ("tests/test_icon.cpp", '#include "app/Presence.h"\nf(SF_DIR "/../../website/" + url.substr(site.size()));\n'),
+                        ("src/app/Presence.h", 'constexpr auto kIcon = "https://sculptforge.app/press/icon-1024.png";\n'),
+                        ("tests/ui/support.sfui", "# Help > About: website/founding.json compiled in\nshot a\n"),
+                        ("tests/ui/featured.sfui", "env SF_UPDATE_FEED $SCRIPT_DIR/data/featured/latest.json\n"),
+                        ("tests/ui/plain.sfui", "shot b\n"),
+                        ("website/support.html", ""), ("website/latest.json", ""), ("website/brushes.html", ""),
+                        ("website/press/icon-1024.png", ""), ("website/press/other.png", "")):
+            open(os.path.join(root, p), "w").write(text)
         open(os.path.join(b, "build.ninja"), "w").write(
             "build CMakeFiles/core.dir/src/core/Mesh.cpp.o: CXX_COMPILER__core ../src/core/Mesh.cpp\n"
             "build libcore.a: CXX_STATIC_LIBRARY_LINKER__core CMakeFiles/core.dir/src/core/Mesh.cpp.o\n"
             "build CMakeFiles/app.dir/src/app/PanelMicro.cpp.o: CXX_COMPILER__app ../src/app/PanelMicro.cpp\n"
             "build sculptforge: CXX_EXECUTABLE_LINKER__app CMakeFiles/app.dir/src/app/PanelMicro.cpp.o | $\n"
             "    libcore.a\n"
-            "build sculptforge_tests: CXX_EXECUTABLE_LINKER__t libcore.a\n")
+            "build CMakeFiles/t.dir/tests/test_support.cpp.o: CXX_COMPILER__t ../tests/test_support.cpp\n"
+            "build CMakeFiles/t.dir/tests/test_icon.cpp.o: CXX_COMPILER__t ../tests/test_icon.cpp\n"
+            "build sculptforge_tests: CXX_EXECUTABLE_LINKER__t libcore.a CMakeFiles/t.dir/tests/test_support.cpp.o"
+            " CMakeFiles/t.dir/tests/test_icon.cpp.o\n")
         g = Graph(b, root)
         g.users[g.abs("../src/core/Mesh.h")].add(g.abs("CMakeFiles/core.dir/src/core/Mesh.cpp.o"))  # a -t deps line
         T = lambda n, *c, labels=(): {"name": n, "command": list(c), "labels": list(labels), "cwd": ""}
@@ -461,6 +552,8 @@ def self_test():
                  T("sculptforge_tests_1of2", os.path.join(b, "sculptforge_tests"), "--shard", "1/2"),
                  T("ui_micro_levels", app, "--ui-test", ui + "/micro_levels.sfui"),
                  T("ui_bake", app, "--ui-test", ui + "/bake.sfui"),
+                 T("ui_support", app, "--ui-test", ui + "/support.sfui"), T("ui_featured", app, "--ui-test", ui + "/featured.sfui"),
+                 T("ui_plain", app, "--ui-test", ui + "/plain.sfui"), T("public_email", "python3", root + "/tools/check_public_email.py"),
                  T("ui_bench", app, "--bench", labels=["ui", "nightly"]),
                  T("ui_shell_layout", app), T("marks", "python3", root + "/tools/check_marks.py"),
                  T("guide_site", "python3", root + "/tools/guide/build_site.py", "--check"),
@@ -483,6 +576,14 @@ def self_test():
         assert "sculptforge_tests_nightly_voxel" in r0("src/core/Voxel.cpp"), r0("src/core/Voxel.cpp")
         assert "sculptforge_tests_nightly_dyntopo" in r0("src/core/Dyntopo.cpp"), r0("src/core/Dyntopo.cpp")
         assert "nightly" not in r("src/core/Mesh.h"), r("src/core/Mesh.h")
+        # website/ files: the tests whose source reads them (a prefix read through its header), none for a page nothing reads
+        shards2 = "sculptforge_tests_0of2|sculptforge_tests_1of2"
+        assert r("website/support.html") == f"^(guide_site|marks|public_email|{shards2})$", r("website/support.html")
+        assert r("website/founding.json") == "^(guide_site|marks|public_email|ui_support)$", r("website/founding.json")  # (comment in the script)
+        assert r("website/press/icon-1024.png") == f"^(guide_site|marks|public_email|{shards2})$", r("website/press/icon-1024.png")
+        assert r("website/press/other.png") == "^(guide_site|marks|public_email)$", r("website/press/other.png")  # (no test reads it)
+        assert r("website/latest.json") == "^(guide_site|marks|public_email)$", r("website/latest.json")  # (data/featured/latest.json is another file)
+        assert r0("website/support.html") == f"^(guide_site|marks|public_email|{shards2})$", r0("website/support.html")  # (no graph: all shards)
         assert r("changes/x.md") == "^(marks|release_notes_fragments)$"  # (stale_tree: not in this fake build)
         assert r("CMakeLists.txt") == "."
         cm = ("project(x)\nadd_executable(sculptforge a.cpp\n  b.cpp)\nif(T)\n  # the bake\n"
@@ -526,10 +627,16 @@ def main():
                     help="push: the per-push smoke (PUSH_SMOKE, no co-changed tests); ready (default): the T0 before READY")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--site-readers", nargs="+", metavar="FILE",
+                    help="no build needed: which test sources read these website/ files (sitepush.sh runs T0 when any do)")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
     root = sh("git", "rev-parse", "--show-toplevel").strip() or os.getcwd()
+    if a.site_readers:
+        for name, why in sorted(site_readers(root, a.site_readers, runnable=set(runnable_scripts(root))).items()):
+            print(f"{name}: {why}")
+        return 0
     build = os.path.abspath(a.build)
     files = a.files if a.files is not None else changed_files(root, a.base)
     if a.verbose:
