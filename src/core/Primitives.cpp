@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Primitives.h"
 
+#include "core/Skeleton.h"
+
 #include <cmath>
 #include <numbers>
 #include <type_traits>
@@ -365,6 +367,15 @@ Mesh loopSubdivide(const Mesh& src) {
         out.paintToTexture = src.paintToTexture;
     }
     finalize(out);
+    if (skinFits(src)) { // a rig keeps its skeleton: old vertices their weights, an edge vertex the blend of its two ends'
+        const SkinWeights& sw = *src.skin->weights;
+        std::vector<SkinMix> mix(next);
+        for (uint32_t v = 0; v < nv; ++v) mix[v] = skinMixOf(sw, v);
+        for (const auto& [key, e] : edges) mix[e.index] = (mix[uint32_t(key >> 32)] + mix[uint32_t(key & 0xffffffffu)]) * 0.5f;
+        auto weights = std::make_shared<SkinWeights>();
+        mixesToWeights(mix, 0, *weights);
+        out.skin = reskinned(out, *src.skin, std::move(weights));
+    }
     return out;
 }
 
