@@ -452,7 +452,7 @@
 //                            window that doesn't drag-scroll; fails when the item is not visible)
 //   touch_tap_at X Y         the same at window fractions (0..1): a tap outside a window, on the canvas
 //   touch_slide "label" S DX  one finger lands on an item and drags DX px sideways, evenly, over S seconds (a slow drag), and lifts; pen_slide is the same with the pen
-//   touch_hold "label" [S [DX]]  one finger rests still on an item for S seconds (0.8), slides DX px sideways if given, and lifts: a long press (ui::TouchPin: the
+//   touch_hold "label" [S [DX [DY]]]  one finger rests still on an item for S seconds (0.8), slides DX DY px if given, and lifts: a long press (ui::TouchPin: the
 //                            menu to add it to My Panel or a shelf opens as it lifts). pen_hold is the same with the pen
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
 //   touch_tap_welcome_x      a tap on the welcome window's title-bar X
@@ -3136,7 +3136,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const bool pen = verb == "pen_hold" || verb == "pen_slide";
         const SDL_MouseID which = pen ? SDL_PEN_MOUSEID : SDL_TOUCH_MOUSEID;
         const bool slide = verb == "touch_slide" || verb == "pen_slide"; // (no rest: the finger lands and drags DX px over S seconds, slowly)
-        const float seconds = num(2, 0.8f), dx = num(3, 0.0f);
+        const float seconds = num(2, 0.8f), dx = num(3, 0.0f), dy = num(4, 0.0f);
         const float slideSecs = slide ? std::max(seconds, 0.1f) : 0.3f;
         auto at = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, which, at, pen](float t) {
@@ -3154,6 +3154,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (pen) { // (the pen's own events, as pen_tap sends them)
                 if (!penIn_) penProximity(true);
                 penMove(to.x, to.y);
+                if (t < 0.15f) return false; // (hover a moment first: a press with no hover before it is no click on a row)
                 penTouch(true, false);
                 penPressure(0.3f);
                 return true;
@@ -3178,11 +3179,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         };
         run([finger] { finger(SDL_EVENT_FINGER_DOWN); });
         if (!slide) wait(seconds);
-        if (dx != 0.0f) { // ... then drags sideways by DX px over 0.3 s before it lifts (a rest, then a slide)
-            steps_.push_back([this, at, which, pen, dx, slideSecs](float t) {
+        if (dx != 0.0f || dy != 0.0f) { // ... then drags by DX DY px over 0.3 s before it lifts (a rest, then a slide)
+            steps_.push_back([this, at, which, pen, dx, dy, slideSecs](float t) {
                 const float k = std::min(t / slideSecs, 1.0f);
-                if (pen) penMove(at->x + dx * k, at->y);
-                else mouseMotion(at->x + dx * k, at->y, which);
+                if (pen) penMove(at->x + dx * k, at->y + dy * k);
+                else mouseMotion(at->x + dx * k, at->y + dy * k, which);
                 return t >= slideSecs;
             });
         }

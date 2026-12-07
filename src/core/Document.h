@@ -125,6 +125,10 @@ struct PartStep {
     // With `isGlass` it instead changed Part `id`'s glass (Document::setPartGlass): `glass` holds the other look.
     bool isGlass = false;
     PartGlass glass;
+    // With `isOrder` it instead reordered the list (Document::movePartTo): `order` holds the other order, (Part id,
+    // folder id) top to bottom, swapped like `transform`.
+    bool isOrder = false;
+    std::vector<std::pair<uint32_t, uint32_t>> order;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
@@ -269,6 +273,9 @@ struct Document {
     bool removePart(int i);
     // Moves Part `i` one place up (-1) or down (+1) in the list.
     void movePart(int i, int direction);
+    // Drag-reorder: Part `i` goes just above (or below) Part `target` and joins its folder (or none), one undo step.
+    // Returns the Part's new index, -1 when nothing changed.
+    int movePartTo(int i, int target, bool below);
     // Index of the Part called `name` (exact match, first one), or -1.
     int findPart(const std::string& name) const;
     // Index of the Part with this id, or -1.
