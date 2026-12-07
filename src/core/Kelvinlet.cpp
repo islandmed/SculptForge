@@ -733,6 +733,7 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
 
 void Sculptor::kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const KelvinletStep& step, Symmetry sym) {
     if (!active_ || !isKelvinletBrush(type) || type == BrushType::DetailClone) return;
+    resolveBind(mesh, bvh, sym, step.center, step.radius);
     const KelvinletKernel k = makeKelvinletKernel(kindOf(type), step.radius, kelvinlet, type == BrushType::KelvinSnake);
     kelvinOverBudget_ = false;
     dabVerts_.clear();
@@ -856,6 +857,7 @@ void Sculptor::flushDetailClone(Mesh& mesh, BVH& bvh, Symmetry sym) {
     flushKelvinletFar(mesh, bvh, true); // (and the deferred far field of a Kelvinlet stroke)
     if (!active_ || clone_.stroke != strokeId_ || !clone_.pending || clone_.stamped) return;
     DabParams q = clone_.first;
+    resolveBind(mesh, bvh, sym, q.center, q.radius);
     cloneStamp(mesh, bvh, q, sym);
     clone_.pending = false;
     clone_.stamped = true;

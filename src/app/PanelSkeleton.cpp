@@ -252,6 +252,10 @@ void App::drawSkeletonControls(float half) {
     ImGui::SameLine();
     ImGui::Checkbox(tr("Show joints"), &skel_.show);
     ui::PinControl("Show joints");
+    ImGui::Checkbox(tr("Symmetry follows bind pose"), &skel_.bindSymmetry);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane"));
+    ui::PinControl("Symmetry follows bind pose");
     // The selected joint (a list too: a joint inside the mesh, or one too small to click).
     const int joint = std::clamp(skel_.joint, 0, int(s.joints.size()) - 1);
     ImGui::SetNextItemWidth(-1);

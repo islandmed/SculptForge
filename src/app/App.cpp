@@ -3445,7 +3445,7 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         liveMove_ = {};
         if (liveMoveEnabled(doc_.sculptor.grabVertices()) && !p.connectedOnly && !p.viewFalloff && !p.surfaceDistance && !p.frontFacesOnly && !p.visibleOnly && !p.autoMask && !doc_.mesh.micro && !doc_.mesh.hasMask() &&
             !doc_.mesh.hasHidden() && doc_.mesh.layers.empty() && !doc_.sculptor.dyntopo.enabled &&
-            &displayedMesh() == &doc_.mesh && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
+            &displayedMesh() == &doc_.mesh && !symmetry_.bind && Sculptor::copies(symmetry_).size() <= GhostStroke::kMaxMirrors) // (radial: the preview draws 8)
             liveMove_ = {true, p.center, glm::vec3(0.0f), p.radius, std::clamp(p.strength * 2.0f, 0.0f, 1.0f)};
         grabLast_ = hit.position;
         beginAlongNormal(hit, p.radius);
@@ -5850,7 +5850,12 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
     // (#88): one ring per copy crowded the view. A copy that lands on the cursor itself (hovering on the plane or
     // the axis) or faces away adds nothing.
     refreshSymmetryPivot();
-    const std::vector<SymCopy> mirrors = Sculptor::copies(symmetry_);
+    std::vector<SymCopy> mirrors = Sculptor::copies(symmetry_);
+    if (symmetry_.bind && bindMirror_) { // a posed rigged Part: the dots where the bind-pose mirror lands (the dab resolves the same way)
+        std::vector<SymCopy> bound;
+        if (bindMirrorCopies(*bindMirror_, doc_.mesh, doc_.bvh, hit.position, 2.0f * radius, mirrors, symmetry_.local, bound))
+            mirrors = std::move(bound);
+    }
     symmetryCopiesDrawn_ = 1; // this one
     for (size_t k = 1; k < mirrors.size(); ++k) {
         const SymCopy& m = mirrors[k];

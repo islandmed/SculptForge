@@ -480,6 +480,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Skeleton", "骨架"},
     {"Pose joints", "關節姿勢"},
     {"Show joints", "顯示關節"},
+    {"Symmetry follows bind pose", "對稱跟隨綁定姿勢"},
+    {"While the Part is posed, a mirrored stroke lands where the other side is in the bind pose (the other arm, the other side of a leaning chest), not across the world plane", "當部件擺出姿勢時，鏡像筆觸會落在綁定姿勢下另一側的位置（另一隻手臂、傾斜胸部的另一側），而非世界平面的另一側"},
     {"Reset pose", "重設姿勢"},
     {"Rest pose", "靜止姿勢"},
     {"Save pose...", "儲存姿勢..."},

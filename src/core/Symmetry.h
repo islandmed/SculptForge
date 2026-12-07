@@ -13,6 +13,9 @@
 
 namespace sf {
 
+struct BindMirror; // core/Skeleton.h
+struct SymCopy;
+
 struct Symmetry {
     bool x = true, y = false, z = false;
     // Radial symmetry (#63): while `radialEnabled`, `radial` copies of every stroke turned evenly around
@@ -27,6 +30,11 @@ struct Symmetry {
     bool local = false;
     glm::vec3 pivot{0.0f};
     glm::mat3 frame{1.0f};
+    // A posed rigged Part (core/Skeleton.h, BindMirror): the mirror copies follow the bind pose, resolved per dab by
+    // Sculptor::resolveBind from the mirror the Sculptor holds (Sculptor::setBindMirror); false = the plain copies, exactly as
+    // for any other Part. `resolved` points at the copy list of the dab in flight (the Sculptor's own buffer; null outside a dab).
+    bool bind = false;
+    const std::vector<SymCopy>* resolved = nullptr;
     static constexpr int kMaxRadial = 64;
     bool radialOn() const { return radialEnabled && radial > 1; }
     // Only the X / Y / Z mirrors through the origin (what Sculptor::mirrors can express).
@@ -38,13 +46,14 @@ struct Symmetry {
 struct SymCopy {
     glm::mat3 m{1.0f};
     glm::vec3 pivot{0.0f};
-    glm::vec3 point(const glm::vec3& p) const { return pivot + m * (p - pivot); }
+    glm::vec3 offset{0.0f}; // added after the map (a bind-pose mirror follows the skin, Symmetry::bind; zero otherwise)
+    glm::vec3 point(const glm::vec3& p) const { return pivot + m * (p - pivot) + offset; }
     glm::vec3 dir(const glm::vec3& d) const { return m * d; }
-    glm::vec3 inversePoint(const glm::vec3& p) const { return pivot + glm::transpose(m) * (p - pivot); }
+    glm::vec3 inversePoint(const glm::vec3& p) const { return pivot + glm::transpose(m) * (p - pivot - offset); }
     glm::vec3 inverseDir(const glm::vec3& d) const { return glm::transpose(m) * d; }
     // -1 when the copy is mirrored an odd number of times (det m < 0): stamps flip, pseudovectors flip once more.
     float handedness() const { return glm::determinant(m) < 0.0f ? -1.0f : 1.0f; }
-    bool identity() const { return m == glm::mat3(1.0f); }
+    bool identity() const { return m == glm::mat3(1.0f) && offset == glm::vec3(0.0f); }
 };
 
 // Every copy of a stroke the symmetry makes: each mirror image (in Sculptor::mirrors' order) times each radial

@@ -682,7 +682,8 @@ void App::buildGhost() {
         ghostHead_ = glm::vec2(pending.back().x, pending.back().y);
         ghostHeadValid_ = true;
     }
-    if (g.kind == GhostKind::None || pending.empty() || !ghostFrame_.valid) {
+    // (a bind-pose mirror lands each dab by the skin: the preview would draw the world-plane copies, so it waits for the dabs)
+    if (g.kind == GhostKind::None || pending.empty() || !ghostFrame_.valid || symmetry_.bind) {
         renderer_.setGhost(id, GhostStroke());
         return;
     }

@@ -6,6 +6,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <atomic>
 #include <cmath>
@@ -338,6 +339,36 @@ void BVH::forEachLeafInSphere(const glm::vec3& center, float radius,
             stack.push_back(n.first + 1);
         }
     }
+}
+
+uint32_t BVH::nearestVertex(const Mesh& mesh, const glm::vec3& point, float maxDist) const {
+    uint32_t best = UINT32_MAX;
+    if (nodes_.empty() || !(maxDist > 0.0f)) return best;
+    float bestD2 = maxDist * maxDist;
+    std::array<uint32_t, 128> stack;
+    size_t top = 0;
+    stack[top++] = 0;
+    while (top > 0) {
+        const Node& n = nodes_[stack[--top]];
+        if (!sphereBox(n.box, point, bestD2)) continue;
+        if (n.count > 0) {
+            for (uint32_t i = n.first; i < n.first + n.count; ++i) {
+                const glm::uvec3 t = mesh.triangles[triIndices_[i]];
+                for (int k = 0; k < 3; ++k) {
+                    const glm::vec3 d = mesh.positions[t[k]] - point;
+                    const float d2 = glm::dot(d, d);
+                    if (d2 < bestD2 || (d2 == bestD2 && best != UINT32_MAX && t[k] < best)) {
+                        bestD2 = d2;
+                        best = t[k];
+                    }
+                }
+            }
+        } else if (n.first != kNoLeaf && top + 2 <= stack.size()) {
+            stack[top++] = n.first;
+            stack[top++] = n.first + 1;
+        }
+    }
+    return best;
 }
 
 template <class Shape>

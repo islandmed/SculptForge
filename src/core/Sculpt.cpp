@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Sculpt.h"
 #include "core/QuickRemesh.h"
+#include "core/Skeleton.h"
 #include "core/SelectionSets.h"
 #include "core/SculptKernel.h"
 
@@ -494,6 +495,7 @@ std::vector<glm::vec3> Sculptor::mirrors(Symmetry sym) {
 }
 
 std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
+    if (sym.resolved) return *sym.resolved;
     const glm::vec3 pivot = sym.local ? sym.pivot : glm::vec3(0.0f);
     const int n = sym.radialOn() ? std::clamp(sym.radial, 1, Symmetry::kMaxRadial) : 1;
     const int axis = std::clamp(sym.radialAxis, 0, 2);
@@ -529,6 +531,19 @@ std::vector<SymCopy> symmetryCopies(const Symmetry& sym) {
             if (!repeated) out.push_back(copy);
         }
     return out;
+}
+
+void Sculptor::resolveBind(const Mesh& mesh, const BVH& bvh, Symmetry& sym, const glm::vec3& center, float radius) {
+    if (!sym.bind || sym.resolved || !bindMirror_) return;
+    const Symmetry& f = bindPlainFor_;
+    if (bindPlain_.empty() || f.x != sym.x || f.y != sym.y || f.z != sym.z || f.radialOn() != sym.radialOn() || f.radial != sym.radial ||
+        f.radialAxis != sym.radialAxis || f.local != sym.local || f.pivot != sym.pivot || f.frame != sym.frame) {
+        bindPlainFor_ = sym;
+        bindPlainFor_.bind = false;
+        bindPlain_ = symmetryCopies(bindPlainFor_);
+    }
+    bindMirrorCopies(*bindMirror_, mesh, bvh, center, 2.0f * radius, bindPlain_, sym.local, bindCopies_);
+    sym.resolved = &bindCopies_;
 }
 
 glm::vec3 symmetryPivot(const Mesh& mesh) {
@@ -1370,6 +1385,7 @@ int groupBorderNeighbours(const Mesh& mesh, uint32_t v, uint32_t out[3]) {
 
 void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Symmetry sym) {
     if (!active_) return;
+    resolveBind(mesh, bvh, sym, p.center, p.radius);
     if (mesh.micro) inkMesh_ = &mesh; // (Forge Ink: endStroke settles this mesh's kept strokes)
     // Morph: nothing without a target (Tool > Selection Sets > Morph Target); not on micro levels (no grid shapes).
     if (type == BrushType::Morph && (mesh.micro || !morphTarget(mesh))) return;
@@ -2517,6 +2533,7 @@ void Sculptor::updateDabNormals(Mesh& mesh, const BVH& bvh) {
 
 void Sculptor::dabRecipe(Mesh& mesh, BVH& bvh, const BrushRecipe& recipe, const DabParams& p, Symmetry sym) {
     if (!active_) return;
+    resolveBind(mesh, bvh, sym, p.center, p.radius);
     if (microReady(mesh)) {
         // A micro level: the grid takes a Standard dab with the recipe's depth (its sign carves or builds) and its
         // surface pattern (Dragon Scales, Skin Pores..., #120: they sculpted plain blobs there). Planes, pinch and
@@ -3125,6 +3142,7 @@ std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<c
 }
 
 void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
+    resolveBind(mesh, bvh, sym, p.center, p.radius);
     grabVerts_.clear();
     grabWeights_.clear();
     grabMirrors_.clear();

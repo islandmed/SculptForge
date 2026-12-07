@@ -38,7 +38,16 @@ std::string symmetryAxes(const Symmetry& s) { return std::string(s.x ? "x" : "")
 
 } // namespace
 
+void App::refreshBindMirror() {
+    if (doc_.sculptor.strokeActive() || solverBusy()) return; // (a stroke keeps the pose it started on)
+    std::shared_ptr<const BindMirror> next = skel_.bindSymmetry && !skel_.dragging ? makeBindMirror(doc_.mesh, bindMirror_) : nullptr;
+    symmetry_.bind = next != nullptr;
+    doc_.sculptor.setBindMirror(next);
+    bindMirror_ = std::move(next);
+}
+
 void App::refreshSymmetryPivot() {
+    refreshBindMirror();
     if (!symmetry_.local) return;
     if (doc_.sculptor.strokeActive() || solverBusy()) return; // (the centre holds still during a stroke)
     const uint64_t key = doc_.undo.revision() * 0x9E3779B97F4A7C15ull ^ (uint64_t(doc_.activePart) << 40) ^
