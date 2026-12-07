@@ -51,6 +51,7 @@ wait 0.5
 expect_value triangles == 12
 expect_text Clean up
 expect_text check the terms
+expect_no_text broken.glb
 shot opened
 click "Clean up##artcraft"
 wait_idle 60
@@ -58,11 +59,41 @@ expect_status "ArtCraft model cleaned up"
 expect_value triangles > 12
 shot cleaned
 
-# Add as Part keeps the scene and adds the second model.
+# The whole Clean up is one undo step, and Esc closes the window.
+key ctrl+z
+expect_value triangles == 12
+key ctrl+shift+z
+expect_value triangles > 12
+key escape
+wait 0.2
+expect_no_text check the terms
+
+# Add as Part keeps the scene and adds the second model (File > ArtCraft > Open from ArtCraft brings the list back).
+click "File##palette.file"
+hover "ArtCraft"
+wait 0.2
+click "Open from ArtCraft...##file.open_artcraft"
+wait 0.2
 click "crate.obj##artcraft_crate.obj"
 click "Add as Part##artcraft"
 wait 0.5
 expect_value parts == 2
+
+# An open model: Clean up closes its hole before the remesh (a remesh of an open surface tears its border).
+click "File##palette.file"
+hover "ArtCraft"
+wait 0.2
+click "Open from ArtCraft...##file.open_artcraft"
+wait 0.2
+click "lid_off.obj##artcraft_lid_off.obj"
+click "Add as Part##artcraft"
+wait 0.5
+expect_value parts == 3
+click "Clean up##artcraft"
+wait_idle 60
+expect_status "holes closed"
+key escape
+wait 0.2
 
 # Send to ArtCraft: no send folder yet is asked for; then a GLB is written there, and a second send writes another.
 choose_file artcraft_send_folder sf_ui_artcraft/out

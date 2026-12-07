@@ -2468,6 +2468,7 @@ private:
     void artCraftCleanUp();
     bool artcraftPrefsLoaded_ = false;
     bool artcraftWindow_ = false;
+    bool artcraftCompact_ = false; // after an open: the window shows only Clean up, out of the model's way
     ai::artcraft::Listing artcraftListing_;
     std::string artcraftError_;
     int artcraftPick_ = -1;

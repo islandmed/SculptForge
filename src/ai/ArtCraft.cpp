@@ -61,7 +61,8 @@ void scan(const fs::path& dir, const std::string& prefix, Listing& out, size_t& 
         if (!kindOfName(file, kind)) continue;
         const uint64_t bytes = uint64_t(it->file_size(e));
         if (e) continue;
-        if (bytes == 0 || bytes > sizeCap(kind)) {
+        if (bytes == 0) continue; // (an empty file is nothing to open, not a refusal)
+        if (bytes > sizeCap(kind)) {
             ++out.refused;
             continue;
         }
@@ -181,7 +182,7 @@ bool checkModelBytes(Kind kind, const std::string& bytes, std::string& error) {
         return false;
     }
     if (kind == Kind::Glb) {
-        if (!hyper3d::checkGlb(bytes, error)) return false;
+        if (!hyper3d::checkGlb(bytes, error)) return (error = "That file is not a valid GLB model", false);
         Json j; // (checkGlb made sure the first chunk is a JSON object)
         std::string err;
         const size_t len = le32(bytes, 12);

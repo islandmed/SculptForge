@@ -21,3 +21,6 @@ glb = b"glTF" + struct.pack("<II", 2, 12 + 8 + len(j) + 8 + len(pos)) + struct.p
 (out / "broken.glb").write_bytes(glb[:-9])
 obj = ["v %g %g %g" % c for c in corners] + ["f %d %d %d %d" % tuple(i + 1 for i in q) for q in faces]
 (out / "crate.obj").write_text("\n".join(obj) + "\n")
+# The same cube with its top face missing: an open surface (a remesh must close it first, not tear its border).
+obj = ["v %g %g %g" % c for c in corners] + ["f %d %d %d %d" % tuple(i + 1 for i in q) for q in faces[:5]]
+(out / "lid_off.obj").write_text("\n".join(obj) + "\n")

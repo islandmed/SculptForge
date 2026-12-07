@@ -145,6 +145,7 @@ void App::refreshArtCraft() {
 void App::openFromArtCraft() {
     ensureArtCraftPrefs();
     artcraftWindow_ = true;
+    artcraftCompact_ = false;
     refreshArtCraft();
 }
 
@@ -160,8 +161,14 @@ void App::importFromArtCraft(size_t index, bool replace) {
         if (replace) runCommand("open", {{"path", staged.path}});
         else runCommand("part_append", {{"path", staged.path}});
         const bool ok = lastCommandOk_ && doc_.mesh.triangleCount() > 0;
+        if (!ok) { // (the private copy's folder is not something to show)
+            for (size_t at; !staged.privateDir.empty() && (at = status_.find(staged.privateDir)) != std::string::npos;)
+                status_.replace(at, staged.privateDir.size() + (status_.compare(at + staged.privateDir.size(), 1, "/") == 0 ? 1 : 0), "");
+            status_ = "ArtCraft: " + file.name + ": " + status_;
+        }
         ai::artcraft::discard(staged);
         if (!ok) return;
+        artcraftCompact_ = true;
         artcraftImported_ = file.name;
         const MeshReport report = checkMesh(doc_.mesh);
         artcraftProblems_ = report.total() == 0 ? std::string() : report.summary();
@@ -174,25 +181,44 @@ void App::importFromArtCraft(size_t index, bool replace) {
 }
 
 void App::artCraftCleanUp() {
-    std::string done;
-    auto step = [&](const char* what) { done += (done.empty() ? "" : ", ") + std::string(what); };
+    UndoBatchScope batch; // (every step below is one undo step together)
+    std::string done, left;
+    auto did = [&](const std::string& what) { done += (done.empty() ? "" : ", ") + what; };
+    auto lacks = [&](const std::string& what) { left += (left.empty() ? "" : "; ") + what; };
+    auto holes = [&] { return checkMesh(doc_.mesh).count[int(MeshIssue::Holes)]; };
+    auto trianglesText = [&] {
+        const size_t n = doc_.mesh.triangleCount();
+        return n >= 1000000 ? std::to_string(n / 100000 / 10.0).substr(0, 4) + "M" : std::to_string((n + 500) / 1000) + "k";
+    };
+    const std::string before = trianglesText();
     if (artcraftFix_ && !artcraftProblems_.empty()) {
         runCommand("mesh_fix", {{"issue", std::string("all")}});
-        step("fixed");
+        if (lastCommandOk_) did("mesh problems fixed");
+        else lacks(status_);
     }
-    if (artcraftRemesh_) {
+    // A remesh of an open surface tears its borders: close the holes first, and leave an open one as it is.
+    bool open = false;
+    if (artcraftRemesh_ || artcraftQuad_) {
+        if (holes() > 0) {
+            runCommand("mesh_fix", {{"issue", std::string("holes")}});
+            if (lastCommandOk_) did("holes closed");
+        }
+        open = holes() > 0;
+        if (open) lacks("the surface is still open, so it was not remeshed: close its holes first");
+    }
+    if (!open && artcraftRemesh_) {
         runCommand("remesh", {{"resolution", 200.0}});
-        if (!lastCommandOk_) return; // (the status says why)
-        step("remeshed");
+        if (lastCommandOk_) did("remeshed (" + before + " to " + trianglesText() + " triangles)");
+        else lacks(status_);
     }
-    if (artcraftQuad_) {
+    if (!open && artcraftQuad_) {
         runCommand("qremesh", {{"target", 5000.0}});
-        if (!lastCommandOk_) return;
-        step("quad remeshed");
+        if (lastCommandOk_) did("quad remeshed");
+        else lacks(status_);
     }
     if (artcraftCentre_) {
         runCommand("center_on_origin", {{"all", true}});
-        step("centred");
+        if (lastCommandOk_) did("centred");
     }
     if (artcraftScale_) {
         const AABB b = sceneBounds();
@@ -202,15 +228,16 @@ void App::artCraftCleanUp() {
             char factor[32];
             std::snprintf(factor, sizeof factor, "%.9g", 2.0f / longest); // (a new sphere is 2 across)
             runCommand("transform", {{"scale", std::string(factor)}, {"pivot", std::string("origin")}, {"all", true}});
-            step("scaled");
+            if (lastCommandOk_) did("scaled");
         }
     }
     if (artcraftCentre_) {
         runCommand("drop_to_floor", {{"all", true}});
-        step("on the floor");
+        if (lastCommandOk_) did("on the floor");
     }
     frameView(sceneBounds());
-    if (!done.empty()) status_ = "ArtCraft model cleaned up: " + done;
+    status_ = done.empty() ? "ArtCraft clean up: nothing changed" : "ArtCraft model cleaned up: " + done;
+    if (!left.empty()) status_ += ". Not done: " + left;
     const MeshReport report = checkMesh(doc_.mesh);
     artcraftProblems_ = report.total() == 0 ? std::string() : report.summary();
     artcraftFix_ = false;
@@ -285,9 +312,8 @@ void App::drawArtCraftWindow() {
     if (!artcraftWindow_) return;
     const float s = uiScale_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.35f),
-                            ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(560 * s, 0), ImGuiCond_Appearing);
+    // (top left, beside the tray: the model in the middle of the view stays in sight)
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + 130 * s, vp->WorkPos.y + 160 * s), ImGuiCond_Appearing);
     bool open = true;
     if (!ImGui::Begin(tr("Open from ArtCraft"), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                                           ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -295,8 +321,12 @@ void App::drawArtCraftWindow() {
         if (!open) artcraftWindow_ = false;
         return;
     }
-    ImGui::PushTextWrapPos(540 * s);
-    if (uiPrefs_.artcraftFolder.empty()) {
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) open = false;
+    const bool compact = artcraftCompact_ && !artcraftImported_.empty() && doc_.mesh.triangleCount() > 0; // (after an open: only Clean up)
+    ImGui::PushTextWrapPos((compact ? 400 : 540) * s);
+    if (compact) {
+        // the list is back with File > ArtCraft > Open from ArtCraft
+    } else if (uiPrefs_.artcraftFolder.empty()) {
         ImGui::TextWrapped("%s", tr("Choose the folder ArtCraft saves your models in. Nothing is read until you choose it."));
         if (const std::string hint = ai::artcraft::suggestedFolder(); !hint.empty())
             ImGui::TextDisabled(tr("ArtCraft usually saves them in %s"), hint.c_str());
