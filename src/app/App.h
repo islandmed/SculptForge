@@ -88,6 +88,7 @@
 #include "io/ArExport.h"
 #include "io/MayaBridge.h"
 #include "io/UsdWatch.h"
+#include "ai/ArtCraft.h"
 #include "link/MayaLink.h"
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
@@ -2464,6 +2465,29 @@ private:
     long long maxManifestStamp_ = 0;
     bool maxInitialised_ = false;
     Uint64 maxLastPollNs_ = 0;
+    // File > ArtCraft (PanelArtCraft.cpp, ai/ArtCraft.h): models in and out as files in folders the user picks.
+    void drawArtCraftMenu();
+    void drawArtCraftWindow();
+    void openFromArtCraft();
+    void sendToArtCraft();
+    void chooseArtCraftFolder();
+    void chooseArtCraftSendFolder();
+    void setArtCraftFolder(const std::string& folder);
+    void setArtCraftSendFolder(const std::string& folder);
+    void ensureArtCraftPrefs();
+    void refreshArtCraft();
+    void importFromArtCraft(size_t index, bool replace);
+    void artCraftCleanUp();
+    bool artcraftPrefsLoaded_ = false;
+    bool artcraftWindow_ = false;
+    bool artcraftCompact_ = false; // after an open: the window shows only Clean up, out of the model's way
+    ai::artcraft::Listing artcraftListing_;
+    std::string artcraftError_;
+    int artcraftPick_ = -1;
+    std::string artcraftImported_;  // the name of what was opened last: the Clean up step shows while it is set
+    std::string artcraftProblems_;  // mesh_check's summary of it
+    std::string artcraftSent_;      // the last file Send to ArtCraft wrote
+    bool artcraftFix_ = true, artcraftCentre_ = true, artcraftScale_ = true, artcraftRemesh_ = true, artcraftQuad_ = false;
     // The Maya Live link (link/MayaLink.h, PanelMaya.cpp): off at every start, never remembered as on; turned on
     // only through its warning dialog, off from the top bar's "Live link on" chip. While Maya is connected, a
     // stroke streams the vertices it moves (at most every 100 ms) and each change goes over the link instead of

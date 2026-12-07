@@ -27,6 +27,7 @@
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "../member_token_fixtures.h"
+#include "ai/ArtCraft.h"
 #include "io/FbxIO.h"
 #include "io/GltfIO.h"
 #include "io/ObjIO.h"
@@ -181,6 +182,20 @@ std::vector<Reader> readers() {
                      Mesh m;
                      std::string e;
                      loadGltf(p, m, e, nullptr);
+                 }});
+    // File > ArtCraft's checks and private copy (ai/ArtCraft.h): the same damaged GLBs through stage(), then the importer.
+    r.push_back({"artcraft_glb", "glb", true,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) { return saveGlb(p, texturedSeedMesh(), "Seed", e); });
+                 },
+                 [](const std::string& p) {
+                     ai::artcraft::Staged st = ai::artcraft::stage(p);
+                     if (st.ok) {
+                         Mesh m;
+                         std::string e;
+                         loadGltf(st.path, m, e, nullptr);
+                     }
+                     ai::artcraft::discard(st);
                  }});
     r.push_back({"obj", "obj", true,
                  [](const std::string& p, Bytes& s) {

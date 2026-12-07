@@ -422,7 +422,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -990,6 +990,22 @@ void App::initActions() {
         "Choose the folder SculptForge and 3ds Max exchange meshes through (pick the same one in 3ds Max's "
         "SculptForge script). SculptForge reads and writes only there: when you send or get, and when 3ds Max sends "
         "while Get automatically is on.");
+    // ArtCraft (PanelArtCraft.cpp, ai/ArtCraft.h): files only, nothing is read until the user picks a folder.
+    add("file.open_artcraft", "Open from ArtCraft...", "File > ArtCraft", nullptr, [this] { openFromArtCraft(); },
+        ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "List the models ArtCraft saved (.glb, .gltf, .obj) in the folder you chose, newest first, and open one. "
+        "Nothing is opened by itself; a Clean up step follows (even surface, centred, on the floor).");
+    add("file.send_artcraft", "Send to ArtCraft...", "File > ArtCraft", nullptr, [this] { sendToArtCraft(); }, ICON_LC_SEND,
+        nullptr, nullptr, nullptr,
+        "Export the visible Parts as a GLB (UVs, textures and vertex paint kept) into the send folder you chose, then "
+        "show it there: drop it into ArtCraft's 3D import.");
+    add("file.artcraft_folder", "Models folder...", "File > ArtCraft", nullptr, [this] { chooseArtCraftFolder(); },
+        ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Choose the folder ArtCraft saves its models in. SculptForge lists only that folder (and the folders directly "
+        "in it), and only when you open the list; it never reads ArtCraft's settings or accounts.");
+    add("file.artcraft_send_folder", "Send folder...", "File > ArtCraft", nullptr, [this] { chooseArtCraftSendFolder(); },
+        ICON_LC_FOLDER_OPEN, nullptr, nullptr, nullptr,
+        "Choose the folder Send to ArtCraft writes its GLB files to.");
     add("brush.paste", "Paste brush", "Brush", "Ctrl+V", [this] { pasteBrush(); }, ICON_LC_CLIPBOARD_PASTE, nullptr, nullptr,
         nullptr, "Add the brush on the clipboard: a brush code someone shared, or the text of a .sfbrush file.");
     // Per-brush settings (#78, BrushSettingsUi.cpp).
@@ -1480,6 +1496,8 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     defaults.mayaLive = uiPrefs_.mayaLive;
     defaults.maxFolder = uiPrefs_.maxFolder; // (max.json, not ui.json)
     defaults.maxAutoReceive = uiPrefs_.maxAutoReceive;
+    defaults.artcraftFolder = uiPrefs_.artcraftFolder; // (artcraft.json, not ui.json)
+    defaults.artcraftSendFolder = uiPrefs_.artcraftSendFolder;
     uiPrefs_ = defaults;
     actions_.clearOverrides();
     resetRadialMenus();
@@ -1867,6 +1885,19 @@ void App::exportBenchDialog(const std::string& id) {
 
 void App::importBenchDialog() {
     sf::dialogs::openFile(onUiFileChosen, &g_requests[kBenchImport], window_, kBenchFilters, 1, nullptr, false);
+}
+
+void App::chooseArtCraftFolder() { // the only way the models folder is set: the user picks it (PanelArtCraft.cpp)
+    // (the suggestion is only where the dialog starts: nothing is read from it)
+    const std::string start = !uiPrefs_.artcraftFolder.empty() ? uiPrefs_.artcraftFolder : ai::artcraft::suggestedFolder();
+    sf::dialogs::openFolder(onUiFileChosen, &g_requests[kArtCraftFolder], window_, start.empty() ? nullptr : start.c_str(),
+                             false);
+}
+
+void App::chooseArtCraftSendFolder() {
+    const std::string start = uiPrefs_.artcraftSendFolder;
+    sf::dialogs::openFolder(onUiFileChosen, &g_requests[kArtCraftSendFolder], window_, start.empty() ? nullptr : start.c_str(),
+                             false);
 }
 
 void App::saveSkeletonPoseDialog() { // Parts > Skeleton > Save pose... (PanelSkeleton.cpp)
@@ -2332,6 +2363,10 @@ void App::drawHelpConsoleUi() {
                 setMayaFolder(path);
             } else if (kind == kMaxFolder) {
                 setMaxFolder(path);
+            } else if (kind == kArtCraftFolder) {
+                setArtCraftFolder(path);
+            } else if (kind == kArtCraftSendFolder) {
+                setArtCraftSendFolder(path);
             } else if (kind == kHdriFile) {
                 runCommand("add_hdri", {{"path", path}});
             } else if (kind == kRunScript) {

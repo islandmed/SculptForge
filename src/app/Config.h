@@ -257,6 +257,10 @@ struct UiPrefs {
     // File > 3ds Max: the same, kept in <prefs>/max.json (App::setMaxFolder); no Live.
     std::string maxFolder;         // "" = the bridge is off
     bool maxAutoReceive = false;   // Watch (on once a folder is chosen): check its manifest every 250 ms
+    // File > ArtCraft (PanelArtCraft.cpp), kept in <prefs>/artcraft.json (never ui.json): the folder ArtCraft saves its
+    // models in (listed only after the user picks it) and the folder Send to ArtCraft writes to. "" = not chosen.
+    std::string artcraftFolder;
+    std::string artcraftSendFolder;
 };
 
 Json toJson(const UiPrefs& prefs);

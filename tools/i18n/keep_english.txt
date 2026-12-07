@@ -71,3 +71,4 @@ SFMK-...
 # Forge Notes (PanelForgeNotes.cpp): the feature's name
 Forge Notes
 XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX
+ArtCraft

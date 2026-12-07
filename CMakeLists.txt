@@ -451,7 +451,7 @@ set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/ti
 
 # --- Bring-your-own-AI (brush assistant). HTTPS via WinHTTP or libcurl. ---
 add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/AiPolicy.cpp src/ai/Providers.cpp src/ai/Consent.cpp src/ai/Secrets.cpp src/ai/Oidc.cpp src/ai/BrushAssistant.cpp src/ai/Generator3D.cpp
-  src/ai/ImageTo3DService.cpp src/ai/Hyper3D.cpp src/ai/GlbFetch.cpp src/ai/SpaceHealth.cpp src/ai/Tripo.cpp src/ai/GradioClient.cpp src/ai/ComfyUI.cpp src/ai/AiCommands.cpp src/ai/BrushGalleryClient.cpp src/link/Socket.cpp
+  src/ai/ImageTo3DService.cpp src/ai/Hyper3D.cpp src/ai/GlbFetch.cpp src/ai/ArtCraft.cpp src/ai/SpaceHealth.cpp src/ai/Tripo.cpp src/ai/GradioClient.cpp src/ai/ComfyUI.cpp src/ai/AiCommands.cpp src/ai/BrushGalleryClient.cpp src/link/Socket.cpp
   src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp)
 target_include_directories(sculptforge_ai PRIVATE third_party/tinyexr) # (the render bridge reads EXR stills)
 # Lets a build run from its tree find the bundled ComfyUI workflows (integrations/comfyui/workflows).
@@ -694,6 +694,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelUsdWatch.cpp
     src/app/PanelMaya.cpp
     src/app/PanelMax.cpp
+    src/app/PanelArtCraft.cpp
     src/app/PanelPhone.cpp
     src/app/PanelDeck.cpp
     src/app/PanelProject.cpp
@@ -1226,7 +1227,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Every file reader under damaged copies of a good file for N seconds (tests/fuzz/fuzz_parsers.cpp); the nightly
   # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
   add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
-  target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core sculptforge_appshared) # (appshared: the Bench file reader)
+  target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core sculptforge_appshared sculptforge_ai) # (appshared: the Bench file reader)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)
