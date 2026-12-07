@@ -224,3 +224,31 @@ TEST(store_gate_offline_and_unavailable_never_lock_a_remembered_member) {
     CHECK(gateUpdate(nokey, parsed(snap("billing=ready\nkey=missing\npurchases=ok\ngen=1\n")), Cache{}, kNow, false));
     CHECK(nokey.state == Gate::Locked);
 }
+
+TEST(store_gate_member_sign_in_opens_at_once_and_closes_only_at_a_decision_point) {
+    // The Play build with a signed-in member: the store says no, the token says yes.
+    Snapshot s = parsed(snap("billing=ready\npurchases=ok\ngen=1\n"));
+    Cache c;
+    GateLatch g;
+    CHECK(gateUpdate(g, s, c, kNow, false, true) && g.state == Gate::Member);
+    // The token runs out mid-session: nothing closes until the app comes back to the front and the store answers again.
+    CHECK(!gateUpdate(g, s, c, kNow + kDay, false, false) && g.state == Gate::Member);
+    gateResume(g, s.gen);
+    CHECK(!gateUpdate(g, s, c, kNow + kDay, false, false) && g.state == Gate::Member);
+    s.gen = 2;
+    CHECK(gateUpdate(g, s, c, kNow + kDay, false, false) && g.state == Gate::Locked);
+}
+
+TEST(store_gate_sign_in_only_build_waits_for_an_answer) {
+    // The members' APK: no store at all; each sign-in answer (offline too) counts as an answer.
+    GateLatch g;
+    Cache c;
+    CHECK(!gateUpdate(g, signinOnlySnapshot(0), c, kNow, false, false) && g.state == Gate::Checking);
+    CHECK(gateUpdate(g, signinOnlySnapshot(1), c, kNow, false, false) && g.state == Gate::Locked);
+    CHECK(gateUpdate(g, signinOnlySnapshot(2), c, kNow, false, true) && g.state == Gate::Member);
+    GateLatch slow; // no answer in time: decides from what it holds
+    CHECK(gateUpdate(slow, signinOnlySnapshot(0), c, kNow, true, true) && slow.state == Gate::Member);
+    GateLatch none;
+    CHECK(gateUpdate(none, signinOnlySnapshot(0), c, kNow, true, false) && none.state == Gate::Locked);
+    CHECK(!isMember(c, signinOnlySnapshot(5), kNow)); // (the store side never makes a member here)
+}

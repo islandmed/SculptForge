@@ -537,7 +537,7 @@ void App::drawSupportUi() {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // (wraps: it was cut off on a tablet and a phone)
             if (kSiteMembershipShown)
                 ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
-            else if (storebilling::enabled()) // (a store build: its own membership, never the website's)
+            else if (membershipBuild()) // (a store or members build: its own membership, never the website's)
                 ImGui::TextWrapped("%s", tr("Members keep SculptForge growing (Help > Membership)."));
             ImGui::PopStyleColor();
             if (sheet) {
@@ -561,7 +561,7 @@ void App::drawSupportUi() {
             }
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
             // (a store build: Membership, the store's; F-Droid: neither)
-            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : storebilling::enabled() ? "Membership##welcome" : nullptr;
+            const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : membershipBuild() ? "Membership##welcome" : nullptr;
             const float rightW = (support ? ImGui::CalcTextSize(tr(support), nullptr, true).x : 0.0f) + ImGui::CalcTextSize(tr("Close")).x +
                                  4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
             if (ImGui::Button(tr("User Guide##welcome"), ImVec2(0.0f, btnH))) {
