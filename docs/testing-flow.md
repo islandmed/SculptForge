@@ -36,6 +36,9 @@ the test still blocks, and every quarantined failure names its FAIL lines): they
 2. **a test's own files**: the script it runs, any file its command names, and that file's folder.
 3. **UI data**: scripts that name a changed `tests/ui/data` file.
 4. **hand map** (top of impacted.py): docs, site, release scripts, note fragments, packaging.
+   **site readers**: a changed `website/` file also picks every test whose source (`tests/`, or a `tools/` script a test
+   runs) names it by path or file name, and a path built at run time (`"website/" + url`) through the URL in the
+   headers the test includes (retro 79: a reworded `support.html` turned `test_support` red on main).
 5. **app changes** (every UI test runs the app, so the graph alone would pick all of them): UI tests whose name
    shares a word with the changed file (`PanelMicro.cpp` picks `ui_micro_levels`), UI tests changed in the same
    commits as it in the last 600 commits, and a smoke set.
