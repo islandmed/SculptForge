@@ -111,7 +111,7 @@ def changed_files(root, base):
 
 SITE_DIR = "website/"  # the pages the site lane pushes straight to main; app tests read some of them (retro 79)
 TEST_SRC_SUFFIXES = (".cpp", ".h", ".sfui", ".sh", ".py")
-SITE_READ_SKIP = {"tools/test/impacted.py", "tools/guide/build_site.py"}  # (this file's own text; the generator: guide_site is hand-mapped)
+SITE_READ_SKIP = {"tools/guide/build_site.py"}  # (the generator: guide_site is hand-mapped; tools/test/* name pages in their own text)
 PREFIX_READ = re.compile(r"website/[\"']\s*\+")  # "<...>/website/" + name: the path is built at run time
 
 
@@ -140,7 +140,7 @@ def site_readers(root, files, runnable=()):
             dirs[:] = [x for x in dirs if x not in ("data", "fixtures", "__pycache__")]
             for f in fs:
                 rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
-                if f.endswith(TEST_SRC_SUFFIXES) and rel not in SITE_READ_SKIP and (top == "tests" or rel in runnable):
+                if f.endswith(TEST_SRC_SUFFIXES) and rel not in SITE_READ_SKIP and not rel.startswith("tools/test/") and (top == "tests" or rel in runnable):
                     try:
                         srcs[rel] = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
                     except OSError:

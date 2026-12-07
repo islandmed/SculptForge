@@ -209,6 +209,22 @@ def merge(res, impacted_regex, tier="ready"):
     return "^(" + "|".join(sorted(names)) + ")$" if names else ""
 
 
+def with_site_readers(root, files):
+    """A changed website/ file also changes the areas of the tests that read it (impacted.site_readers; retro 79): the
+    unit shards run only the changed areas' cases, and a site push that reworded support.html picked test_support's shards
+    but ran `site` cases alone (proof run 12-07: a retired price on studios.html stayed green)."""
+    if not any(f.startswith("website/") for f in files):
+        return list(files)
+    try:
+        spec = importlib.util.spec_from_file_location("impacted", os.path.join(os.path.dirname(os.path.abspath(__file__)), "impacted.py"))
+        imp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(imp)
+        readers = imp.site_readers(root, files, set(imp.runnable_scripts(root)))
+    except (OSError, ImportError, AttributeError):
+        return list(files)
+    return list(files) + [r for r in sorted(readers) if r not in files]
+
+
 def changed_files(root, base):
     mb = sh("git", "merge-base", base, "HEAD", cwd=root).strip() or base
     out = sh("git", "diff", "--name-only", mb, cwd=root) + sh("git", "ls-files", "-o", "--exclude-standard", cwd=root)
@@ -238,6 +254,7 @@ src/core/*       ui
 tests/ui/*       @test
 tests/test_*.cpp @unit
 docs/*           site
+website/*        site
 [core]
 CMakeLists.txt
 tests/areas.map
@@ -275,6 +292,16 @@ ui_shell
         open(os.path.join(root, "src/core/B.cpp"), "w").write('#include "core/A.h"\n')
         open(os.path.join(root, "tests/t.cpp"), "w").write('#include "A.h"\n#include "NotA.h"\n')
         assert includers(root, "src/core/A.h") == 2
+    # a website/ file joins the areas of the tests that read it (here test_support.cpp: ui), not `site` alone
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, "tests"))
+        os.makedirs(os.path.join(root, "website"))
+        open(os.path.join(root, "tests/test_support.cpp"), "w").write('read("support.html");\n')
+        open(os.path.join(root, "website/support.html"), "w").write("")
+        got = with_site_readers(root, ["website/support.html"])
+        assert got == ["website/support.html", "tests/test_support.cpp"], got
+        assert affected(root, got, amap, tests, fan)["unit_areas"] == "site,ui"
+        assert with_site_readers(root, ["website/other.html"]) == ["website/other.html"]
     print("affected.py self-test passed")
     return 0
 
@@ -309,6 +336,7 @@ def main():
                "regex": regex_for(set(names), amap, tests, False)}
     else:
         files = a.files if a.files is not None else changed_files(root, a.base)
+        files = with_site_readers(root, files)
         regs = None
         if "CMakeLists.txt" in files:
             diff = open(a.cmake_diff, encoding="utf-8").read() if a.cmake_diff else sh(
