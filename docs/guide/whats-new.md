@@ -5,6 +5,21 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.0
+
+```features
+date: 2026-12-07
+tagline: Pose rigged USD characters by their joints, with Benches for each stage of your work and ArtCraft models in and out.
+highlight: Pose rigged USD characters by their joints
+highlight: Benches: one click per stage of your work
+highlight: Open ArtCraft models and send GLBs back
+highlight: Polyline Mask and a tap-to-pick Eyedropper
+highlight: Drag Parts to reorder
+title: Pose with a skeleton
+line: A rigged USD model opens with its skeleton: tick Pose joints under the Parts list, click a joint and turn it with the gizmo's rings, and its branch follows the skin weights.
+action: guide:parts.md#pose-with-a-skeleton
+```
+
 ## Version 0.15.9
 
 ```features
