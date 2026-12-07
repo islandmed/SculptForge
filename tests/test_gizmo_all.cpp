@@ -24,13 +24,13 @@ struct View {
     glm::mat3 rot;
     float unit, scale;
     glm::vec3 toEye() const { return glm::transpose(rot) * glm::vec3(0, 0, 1); }
-    Screen screen(const glm::mat3& frame = glm::mat3(1.0f)) const {
+    Screen screen(const glm::mat3& frame = glm::mat3(1.0f), bool outside = false) const {
         auto project = [this](const glm::vec3& p, glm::vec2& out) {
             const glm::vec3 v = rot * p;
             out = glm::vec2(400.0f + v.x * unit, 300.0f - v.y * unit);
             return true;
         };
-        return layout(project, glm::vec3(0.0f), frame, 1.0f, toEye(), unit, scale);
+        return layout(project, glm::vec3(0.0f), frame, 1.0f, toEye(), unit, scale, outside);
     }
 };
 
@@ -385,4 +385,42 @@ TEST(gizmo_all_every_axis_has_a_handle_in_every_view) {
                 }
             }
     CHECK(views == 24);
+}
+
+TEST(gizmo_all_arrows_outside_the_rings_still_pick_in_every_view) {
+    // The option "Arrows outside": the heads stand beyond the rings (and the faded ring's grab dots beyond the heads), the
+    // balls stay on the shafts; every handle still picks, the arrow wins at its head, and the view ring is not stolen.
+    const glm::mat3 turned = glm::mat3(glm::rotate(glm::mat4(1.0f), 0.7f, glm::normalize(glm::vec3(1, 2, 0.5f))));
+    int views = 0;
+    for (float scale : {1.0f, 2.0f})
+        for (const glm::mat3& frame : {glm::mat3(1.0f), turned})
+            for (const View& v : {view(30.0f, -25.0f, scale), view(0.0f, 0.0f, scale), view(90.0f, 0.0f, scale), view(0.0f, 90.0f, scale)}) {
+                ++views;
+                const Screen in = v.screen(frame, false), s = v.screen(frame, true);
+                CHECK(s.outside && !in.outside);
+                for (int i = 0; i < 3; ++i) {
+                    const Screen::Axis& a = s.axis[i];
+                    CHECK(a.arrow || a.depthArrow);
+                    const glm::vec2 from = a.depthArrow ? a.dFrom : a.from, tip = a.depthArrow ? a.dTip : a.tip;
+                    // The head ends further out than before (foreshortened axes aside) and short of the view ring.
+                    CHECK(glm::length(tip - s.centre) < kViewRing * s.unit - kPickPx * s.scale);
+                    CHECK(glm::length(tip - s.centre) > glm::length((a.depthArrow ? in.axis[i].dTip : in.axis[i].tip) - s.centre));
+                    // The head and the shaft just inside it pick the arrow, ring crossings there included.
+                    CHECK(pick(s, lerp(from, tip, 0.97f)) == Handle(MoveX + i));
+                    CHECK(pick(s, lerp(from, tip, 0.85f)) == Handle(MoveX + i));
+                    const glm::vec2 ball = a.depthArrow ? a.dBallAt : a.ballAt;
+                    if (a.ball || a.depthArrow) CHECK(pick(s, ball) == Handle(ScaleX + i));
+                    bool ring = false;
+                    for (size_t k = 0; k < a.ring.size() && !ring; ++k) ring = pick(s, a.ring[k]) == Handle(RotateX + i);
+                    for (const glm::vec2& c : a.cap) ring = ring || (a.capped && pick(s, c) == Handle(RotateX + i));
+                    CHECK(ring);
+                    if (a.capped) // grab dots past the heads, clear of the view ring's pick band
+                        for (const glm::vec2& c : a.cap) {
+                            CHECK(glm::length(c - s.centre) > 1.1f * s.unit);
+                            CHECK(std::abs(glm::length(c - s.centre) - kViewRing * s.unit) > (kCapPx - 1.0f) * s.scale);
+                        }
+                }
+                CHECK(pick(s, s.centre + glm::vec2(kViewRing * s.unit, 0.0f)) == RotateView);
+            }
+    CHECK(views == 16);
 }

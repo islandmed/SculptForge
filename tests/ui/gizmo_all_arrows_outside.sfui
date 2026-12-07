@@ -1,0 +1,87 @@
+# Transform gizmo, All mode: the option "Arrows outside" (a member's ask; Gizmo panel, off by default). Off, the move arrows' heads
+# stand inside the rings as always; on, they stand beyond the rings at each axis end. Grabbing follows what is drawn: every
+# arrow, scale ball and ring answers in a tilted perspective view and in the orthographic Front view (one axis at the viewer).
+# Shots at 1440 and 2880 (CMakeLists.txt).
+run new_sphere subdivisions=5
+key f
+run gizmo_mode mode=all
+expect_value gizmo_mode == 4
+expect_value gizmo_arrows_outside == 0
+camera 35 -25
+wait 0.3
+
+# Off (the default look): the arrows reach about 0.8 of a ring's radius.
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+expect_value cursor_gizmo_r < 0.85
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+expect_value cursor_gizmo_r < 0.85
+remember cursor_gizmo_r ry_in
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+remember cursor_gizmo_r rz_in
+shot arrows_inside
+
+# On: the heads are at the rings (1.0, a little less foreshortened); each arrow is still the handle there, rings and balls keep theirs.
+action gizmo.arrows_outside
+expect_value gizmo_arrows_outside == 1
+wait 0.3
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+expect_value cursor_gizmo_r > 0.9
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+expect_value cursor_gizmo_r > $ry_in
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+expect_value cursor_gizmo_r > $rz_in
+gizmo_hover scale_x
+expect_value gizmo_hover == 12
+expect_value cursor_gizmo_r < 0.6
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+gizmo_hover rotate_view
+expect_value gizmo_hover == 11
+shot arrows_outside
+snapshot
+gizmo_drag move_x 40 0
+expect_value moved > 1000
+key ctrl+z
+expect_value moved == 0
+gizmo_drag rotate_z 0 40
+expect_value moved > 1000
+key ctrl+z
+
+# Front (orthographic): Z points at the viewer, its arrow stands on a diagonal, X and Y rings are edge-on with grab dots beyond the heads.
+key numpad1
+wait 0.3
+expect_value camera_ortho == 1
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+expect_value cursor_gizmo_r > 0.9
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+expect_value cursor_gizmo_r > 0.9
+gizmo_hover rotate_x
+expect_value gizmo_hover == 8
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_hover rotate_z
+expect_value gizmo_hover == 10
+shot front_outside
+gizmo_drag move_z 40 40
+expect_value moved > 1000
+key ctrl+z
+
+# Back to the default look: the arrows inside again.
+action gizmo.arrows_outside
+expect_value gizmo_arrows_outside == 0
+wait 0.3
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+expect_value cursor_gizmo_r < 0.85

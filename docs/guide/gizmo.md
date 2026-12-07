@@ -52,6 +52,9 @@ can place, turn and size a part without switching modes:
 
 ![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the white even-scale tabs outermost](images/gizmo-all.jpg)
 
+**Arrows outside** (in the Gizmo panel while All is on; off by default) moves the arrow heads out beyond the rings, at
+the end of each axis, with the edge-on rings' dots just past them. What you grab follows what is drawn.
+
 Where handles cross, the one you see on top is the one you get: the centre first, then the balls and the tabs,
 then an arrow or a square over a ring. Snapping, the readout, posing with a mask, <kbd>Alt</kbd>+drag for the
 pivot and one undo step per drag all work as in the single modes. Scripts switch modes with
