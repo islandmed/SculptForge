@@ -53,6 +53,7 @@ expect_value can_undo == 1   # (rest, then drag: Body above Head)
 key ctrl+z
 expect_value can_undo == 0
 wait_real 0.6
+sdl_pen_mouse on   # (SDL 3.2 turns the pen into a mouse over the panels)
 pen_slide "Parts/Body" 1.0 0 -86
 wait_real 0.6
 expect_value can_undo == 0
