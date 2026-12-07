@@ -7590,6 +7590,8 @@ constexpr Entry kKorean[] = {
      "해당 기기에서 로그아웃하는 중..."},
     {"Lost it? Reply to your welcome mail and we'll send a new one. Not a member yet? See sculptforge.app.",
      "분실하셨나요? 환영 이메일에 답장해 주시면 새로 보내드립니다. 아직 회원이 아니신가요? sculptforge.app에서 확인하세요."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Ctrl+클릭으로 점을 지정하고 첫 번째 점을 클릭(또는 Enter 입력)하여 다각형을 닫고 내부를 모두 마스킹합니다; Ctrl+Alt는 마스크를 해제합니다. Backspace는 마지막 점을 되돌리고, Esc는 이를 취소합니다. 반대쪽 면도 포함됩니다."},
 };
 
 } // namespace

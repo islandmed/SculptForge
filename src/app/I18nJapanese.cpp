@@ -8454,6 +8454,8 @@ constexpr Entry kJapanese[] = {
      "そのデバイスからサインアウトしています..."},
     {"Lost it? Reply to your welcome mail and we'll send a new one. Not a member yet? See sculptforge.app.",
      "紛失しましたか？ウェルカムメールに返信していただければ、新しいものをお送りします。まだメンバーではありませんか？sculptforge.app をご覧ください。"},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Ctrl+クリックで点を配置し、最初の点をクリック（またはEnterを押下）してポリゴンを閉じ、内側をすべてマスクします。Ctrl+Altでマスクを解除します。Backspaceで直前の点を取り消し、Escで破棄します。裏側も含まれます。"},
 };
 
 } // namespace

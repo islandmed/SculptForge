@@ -591,6 +591,9 @@ void App::registerShellActions() {
     shape("mask.circle", "Circle Mask", "Tool > Masking", &maskShape_, SelectShape::Circle,
           "Ctrl+drag a circle from its centre and masks everything inside it; Ctrl+Alt+drag unmasks. Shift while dragging "
           "keeps it round; drag from a corner with the option in Tool > Masking. The far side is included.");
+    shape("mask.polyline", "Polyline Mask", "Tool > Masking", &maskShape_, SelectShape::Polyline,
+          "Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; "
+          "Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.");
     shape("select.rect", "Select Rectangle", "Tool > Visibility", &hideShape_, SelectShape::Rect,
           "Ctrl+Shift+drag a rectangle to keep what's inside and hide the rest; add Alt to hide the inside.");
     shape("select.lasso", "Select Lasso", "Tool > Visibility", &hideShape_, SelectShape::Lasso,

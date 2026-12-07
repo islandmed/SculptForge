@@ -7236,6 +7236,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "正在退出该设备的登录..."},
     {"Lost it? Reply to your welcome mail and we'll send a new one. Not a member yet? See sculptforge.app.",
      "丢失了吗？回复您的欢迎邮件，我们会为您发送一个新的。还不是会员？请访问 sculptforge.app。"},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Ctrl+点击添加点，点击第一个点（或按 Enter）以闭合多边形并遮罩其中的所有内容；Ctrl+Alt 取消遮罩。Backspace 撤回上一个点，Esc 将其放弃。背面也包含在内。"},
 };
 
 } // namespace

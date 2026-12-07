@@ -4910,6 +4910,8 @@ constexpr Entry kItalian[] = {
      "Disconnessione di quel dispositivo..."},
     {"Lost it? Reply to your welcome mail and we'll send a new one. Not a member yet? See sculptforge.app.",
      "L'hai perso? Rispondi alla tua email di benvenuto e te ne invieremo uno nuovo. Non sei ancora membro? Visita sculptforge.app."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Fai Ctrl+clic per posizionare i punti e clicca sul primo (o premi Enter) per chiudere il poligono e mascherare tutto ciò che contiene; Ctrl+Alt rimuove la maschera. Backspace annulla l'ultimo punto, Esc lo scarta. Il lato opposto è incluso."},
 };
 
 } // namespace

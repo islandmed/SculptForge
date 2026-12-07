@@ -1155,8 +1155,12 @@ private:
     // is clicked point by point (click the first point to close it, double-click or Enter to end it open, Esc drops it).
     void cutMouseUp();
     bool cutPolylineMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
-    bool cutPolylineKey(SDL_Keycode key);                        // Enter / Esc while placing points
+    bool cutPolylineKey(SDL_Keycode key);                        // Enter / Esc / Backspace while placing points
     void finishCutPolyline(bool closed);
+    // Polyline Mask shares the Cut Polyline's points, keys and overlay: Ctrl+click points, the first point or Enter closes
+    // the polygon (Alt held then: unmask), and it masks like a lasso (Selection.cpp: runPolygon).
+    void finishMaskPolyline();
+    static void fillEvenOdd(ImDrawList* dl, const std::vector<ImVec2>& poly, ImU32 color); // Selection.cpp
     void runCut(const char* shape, const std::vector<ImVec2>& path, bool closed, bool flip);
     void drawCutOverlay();
     void drawCutSection();
@@ -1164,12 +1168,15 @@ private:
     int cutMode_ = 0;         // 0 Away, 1 In, 2 Add, 3 Clip, 4 Split (core/Cut.h)
     float cutDepth_ = 0.1f;   // In / Add: fraction of the Part's size
     std::vector<ImVec2> cutPolyline_; // window pixels of the Polyline being placed
+    bool polylineIsMask_ = false;     // those points are a Polyline Mask's, not a Cut's
     // Screen selections (Selection.cpp): the rectangle or lasso dragged for
     // visibility (Ctrl+Shift, classic SelectRect / SelectLasso) or for the mask
     // (Ctrl, MaskRect / MaskLasso). Pen is the mask's brush-stroke mode.
     // The Cut shapes share the Ctrl+Shift drag with SelectRect / SelectLasso (PanelCut.cpp).
-    enum class SelectShape { Pen, Lasso, Rect, CutLine, CutLasso, CutRect, CutPolyline, Circle, CutCircle };
-    static bool isCutShape(SelectShape s) { return s >= SelectShape::CutLine && s != SelectShape::Circle; }
+    enum class SelectShape { Pen, Lasso, Rect, CutLine, CutLasso, CutRect, CutPolyline, Circle, CutCircle, Polyline };
+    static bool isCutShape(SelectShape s) {
+        return s >= SelectShape::CutLine && s != SelectShape::Circle && s != SelectShape::Polyline;
+    }
     static bool isCircleShape(SelectShape s) { return s == SelectShape::Circle || s == SelectShape::CutCircle; }
     static SelectShape selectShapeOf(StrokeShape shape); // the stroke popup's shapes (StrokePopup.cpp)
     bool strokeShapeOn(StrokeShape shape) const;         // its latch is on with this shape
@@ -1180,6 +1187,8 @@ private:
     // Runs the rectangle or lasso command for the dragged shape with its view
     // (points in -1..1); false for a lasso too small to enclose anything.
     bool runSelection(const char* rectCommand, const char* lassoCommand, Args args);
+    bool runPolygon(const char* lassoCommand, const std::vector<ImVec2>& path, Args args); // window pixels, 3+ points
+    Args maskShapeArgs(bool unmask); // what a Lasso / Rectangle / Circle / Polyline Mask passes to its command
     void drawSelectionOverlay();
     SelectShape maskShape_ = SelectShape::Pen;
     SelectShape hideShape_ = SelectShape::Rect;

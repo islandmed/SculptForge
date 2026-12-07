@@ -8448,6 +8448,8 @@ constexpr Entry kRussian[] = {
      "Выход на этом устройстве..."},
     {"Lost it? Reply to your welcome mail and we'll send a new one. Not a member yet? See sculptforge.app.",
      "Потеряли его? Ответьте на приветственное письмо, и мы отправим новый. Ещё не участник? См. sculptforge.app."},
+    {"Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.",
+     "Поставьте точки с помощью Ctrl+клика и кликните по первой (или нажмите Enter), чтобы замкнуть полигон и замаскировать всё внутри него; Ctrl+Alt снимает маску. Backspace отменяет последнюю точку, Esc сбрасывает его. Обратная сторона включена."},
 };
 
 } // namespace
