@@ -22,8 +22,9 @@ first time you open it, and how to build it from source.
 - **Network**: not needed for sculpting. The free AI features (Brush Lab and image or text to 3D) and the
   community brush gallery need an internet connection unless you run models on your own machine.
 
-> **Note:** SculptForge is a 64-bit desktop application. There is no web or iPad version; Android is coming to Google
-> Play for members, see [Android (early)](#android-early).
+> **Note:** SculptForge is a 64-bit desktop application. There is no web version; Android is coming to Google
+> Play for members, see [Android (early)](#android-early), and members get early iPad builds through TestFlight, see
+> [iPad (early)](#ipad-early).
 
 ## Download
 
@@ -44,6 +45,10 @@ Each link below downloads the newest version, and on this website the saved file
 
 Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Macs running Linux (it runs on 4,
 16 and 64 KiB memory pages). Older versions are on the [releases page](https://github.com/islandmed/SculptForge/releases).
+
+### iPad (early)
+
+Members get early SculptForge builds for the iPad through TestFlight, by invitation only.
 
 ### Android (early)
 
