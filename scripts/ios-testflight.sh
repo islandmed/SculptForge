@@ -18,6 +18,9 @@
 #   DIST_CERT_P12_B64           the Apple Distribution certificate with its private key (.p12), base64
 #   DIST_CERT_PASSWORD          the .p12's password
 #   DIST_PROFILE_B64            the App Store provisioning profile for the bundle id (.mobileprovision), base64
+#   TESTFLIGHT_TESTERS          optional secret: comma list of e-mails for the internal "Core team" group (set in the testflight environment; unset: the team's admins)
+# After the upload scripts/ios-testflight-group.py waits for Apple to process the build, answers export compliance, makes sure
+# the internal group "Core team" exists with the testers, and adds the build (nothing is deleted; a second run changes nothing).
 # None of them is ever printed: no `set -x`, every file is private (umask 077) in a temporary folder, the keychain is
 # temporary with a random password; all of it is removed on exit. The .p12 password is read from a file descriptor everywhere except
 # `security import -P` (which has no such option: it is in that one command's arguments, on an ephemeral runner only). Exit 3 when any is missing (the job is dormant until then).
@@ -91,6 +94,9 @@ for i in 0 1 2 3 4 5 6 7 8 9; do
 done
 [ -n "$found" ] || bad "the profile was made for another certificate than the .p12's"
 xcodebuild -version >/dev/null || bad "no Xcode on this Mac"
+# (Apple takes only builds from the iOS 26 SDK: Xcode 26 is picked beside the runner's default; see scripts/ios-xcode26.sh)
+. scripts/ios-xcode26.sh
+sf_require_xcode26 >&2 || exit 4
 if [ -n "$check" ] && [ -z "$offline" ]; then
   # The key-auth no-op: lists the team's apps with the API key (altool reads ~/.private_keys/AuthKey_<id>.p8; removed on exit).
   # It proves the key id, issuer and key text belong together and that the app record (step 3 of the owner's list) exists.
@@ -132,8 +138,9 @@ cat > "$work/export.plist" <<EOF
 </dict>
 </plist>
 EOF
-xcodebuild -exportArchive -archivePath "$out/SculptForge.xcarchive" -exportOptionsPlist "$work/export.plist" \
-  -exportPath "$out/export" -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" \
-  -authenticationKeyIssuerID "$ASC_ISSUER_ID" -quiet
+scripts/ios-testflight-export.sh "$out/SculptForge.xcarchive" "$work/export.plist" "$out/export" "$key"
 version=$(sed -nE 's/^project\(SculptForge VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
-echo "Uploaded SculptForge $version ($build) to App Store Connect: TestFlight lists it once Apple has processed it."
+echo "Uploaded SculptForge $version ($build) to App Store Connect."
+# The group step: the same key (its file, never its text, is passed), the issuer id from the environment
+sha=${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}
+python3 -I scripts/ios-testflight-group.py --key "$key" --build "$build" --version "$version" --sha "$sha"

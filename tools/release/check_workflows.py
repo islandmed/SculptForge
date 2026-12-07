@@ -360,6 +360,8 @@ def check_ios(files):
         cleanup = [b for b in re.split(r"\n(?=\s*- )", body) if re.search(r"^\s*(-\s+)?if:\s*always\(\)", b, re.M) and "delete-keychain" in b]
         if not cleanup:
             errs.append(f"ios.yml: {job} has no `if: always()` step deleting the temporary keychain")
+        if not re.search(r"^\s+shell:\s*bash\b", body, re.M):
+            errs.append(f"ios.yml: {job} has no `shell: bash` step (GitHub's default shell has no pipefail: `script | tee` hides a failed upload, 12-07)")
         if "ios-testflight.sh --check" not in body:
             errs.append(f"ios.yml: {job} does not run scripts/ios-testflight.sh --check before the upload")
     if IOS_JOB not in jobs(text):
@@ -969,6 +971,7 @@ jobs:
     environment: testflight
     steps:
       - name: Archive, sign and upload
+        shell: bash
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
@@ -1191,6 +1194,7 @@ def self_test():
         "ios not limited to main": ({"release.yml": GOOD, "ios.yml": IOS.replace(" && github.ref == 'refs/heads/main'", "")}, 1),
         "ios set -x": ({"release.yml": GOOD, "ios.yml": IOS.replace("scripts/ios-testflight.sh --build 1", "set -x; scripts/ios-testflight.sh --build 1")}, 1),
         "ios no keychain cleanup": ({"release.yml": GOOD, "ios.yml": IOS.replace("delete-keychain", "true")}, 1),
+        "ios no pipefail shell": ({"release.yml": GOOD, "ios.yml": IOS.replace("        shell: bash\n", "")}, 1),
         "ios no --check": ({"release.yml": GOOD, "ios.yml": IOS.replace("--check", "--build 0")}, 1),
         "ios secret in another job": ({"release.yml": GOOD, "ios.yml": IOS.replace("    steps: []\n  testflight", "    env:\n      K: ${{ secrets.ASC_KEY_ID }}\n    steps: []\n  testflight")}, 1),
         "ios secret in another workflow": ({"release.yml": GOOD, "ios.yml": IOS, "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.DIST_CERT_PASSWORD }}\n"}, 1),

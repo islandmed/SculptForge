@@ -127,8 +127,9 @@ jobs:
         if: steps.gate.outputs.ok == 'true'
         with:
           persist-credentials: false # (this job holds the signing secrets: no token left in .git/config)
-      - name: Archive, sign and upload
+      - name: Archive, sign, upload, then the Core team group
         if: steps.gate.outputs.ok == 'true'
+        shell: bash # (pipefail: 12-07 a failed export ended green because `| tee` hid the script's exit code)
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -137,6 +138,7 @@ jobs:
           DIST_CERT_P12_B64: ${{ secrets.DIST_CERT_P12_B64 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
           DIST_PROFILE_B64: ${{ secrets.DIST_PROFILE_B64 }}
+          TESTFLIGHT_TESTERS: ${{ secrets.TESTFLIGHT_TESTERS }}
         run: |
           scripts/ios-testflight.sh --check
           scripts/ios-testflight.sh --build ${{ github.run_number }} | tee -a "$GITHUB_STEP_SUMMARY"
