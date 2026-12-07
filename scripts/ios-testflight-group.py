@@ -10,8 +10,8 @@
 #
 #   ios-testflight-group.py --key AuthKey.p8 --build N --version X.Y.Z --sha SHA [--testers a@x,b@y] [--max-minutes 40]
 #
-# Environment: ASC_KEY_ID, ASC_ISSUER_ID (the key's ids; never printed), TESTFLIGHT_TESTERS (comma list of e-mails; set in the
-# testflight environment, never in the repo). No address is ever printed: the Actions log of this public repository is public.
+# Environment: ASC_KEY_ID, ASC_ISSUER_ID (the key's ids; never printed), TESTFLIGHT_TESTERS (comma list of e-mails; a secret of the
+# testflight environment, never in the repo or a variable: variables are not masked). No address is ever printed: the Actions log of this public repository is public.
 # Unset: the team's ADMIN users are the testers (when the key may list users), else only the group is made.
 # Exit: 0 done, 2 usage, 5 Apple marked the build INVALID/FAILED, 6 still processing after --max-minutes, 7 the API refused a step.
 # Nothing here prints the key, the token or the issuer id; an API error prints Apple's status and title only.
@@ -34,6 +34,15 @@ LOCALE = "en-US"
 
 _sleep = time.sleep  # (the self-test replaces both: no real waiting)
 _clock = time.monotonic
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A 3xx is an error here: urllib would re-send the Authorization header to the Location it names."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
 
 
 class AscError(Exception):
@@ -90,6 +99,8 @@ class Client:
 
     def call(self, method, path, params=None, body=None):
         url = path if path.startswith("http") else self.base + path
+        if url != self.base and not url.startswith(self.base + "/"):  # (a `links.next` Apple sent: the token goes to the API only)
+            raise Failure(7, f"refusing a URL outside the App Store Connect API ({urllib.parse.urlsplit(url).netloc or 'no host'}): the token is not sent there")
         if params:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
         data = json.dumps(body).encode() if body is not None else None
@@ -97,7 +108,7 @@ class Client:
             req = urllib.request.Request(url, data=data, method=method, headers={
                 "Authorization": self._auth(), "Content-Type": "application/json", "Accept": "application/json"})
             try:
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with _opener.open(req, timeout=60) as r:
                     text = r.read().decode()
                     return json.loads(text) if text.strip() else {}
             except urllib.error.HTTPError as e:

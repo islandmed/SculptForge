@@ -138,7 +138,7 @@ jobs:
           DIST_CERT_P12_B64: ${{ secrets.DIST_CERT_P12_B64 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
           DIST_PROFILE_B64: ${{ secrets.DIST_PROFILE_B64 }}
-          TESTFLIGHT_TESTERS: ${{ vars.TESTFLIGHT_TESTERS || secrets.TESTFLIGHT_TESTERS }}
+          TESTFLIGHT_TESTERS: ${{ secrets.TESTFLIGHT_TESTERS }}
         run: |
           scripts/ios-testflight.sh --check
           scripts/ios-testflight.sh --build ${{ github.run_number }} | tee -a "$GITHUB_STEP_SUMMARY"

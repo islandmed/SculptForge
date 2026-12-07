@@ -105,6 +105,14 @@ class Fake(BaseHTTPRequestHandler):
         if m and method == "PATCH":
             s["build"]["attributes"].update(body["data"]["attributes"])
             return self.send(200, {"data": s["build"]})
+        if method == "GET" and p == f"/v1/apps/{APP}/betaGroups" and s.get("redirect"):
+            self.send_response(302)
+            self.send_header("Location", s["redirect"])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if method == "GET" and p == f"/v1/apps/{APP}/betaGroups" and s.get("foreign_next"):
+            return self.send(200, {"data": [], "links": {"next": s["foreign_next"]}})
         if method == "GET" and p == f"/v1/apps/{APP}/betaGroups":
             return self.send(200, {"data": list(s["groups"].values())})
         if method == "POST" and p == "/v1/betaGroups":
@@ -252,6 +260,28 @@ Fake.no_users = True
 code, text = go()
 Fake.no_users = False
 check(code == 0 and not s["members"] and "only the group is made" in text, f"no users: {code} {text}")
+
+# 5c. The token goes to the API only: a foreign `links.next` is refused, a redirect is not followed
+s = fresh(foreign_next="http://evil.example/v1/steal")
+s["processing_polls"] = 0
+code, text = go()
+check(code == 7 and "refusing a URL outside" in text, f"foreign next: {code} {text}")
+class Spy(BaseHTTPRequestHandler):
+    hits = []
+    def log_message(self, *a):
+        pass
+    def do_GET(self):
+        Spy.hits.append(self.headers.get("Authorization"))
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+spy = HTTPServer(("127.0.0.1", 0), Spy)
+threading.Thread(target=spy.serve_forever, daemon=True).start()
+s = fresh(redirect=f"http://127.0.0.1:{spy.server_port}/v1/steal")
+s["processing_polls"] = 0
+code, text = go()
+check(code == 7 and "HTTP 302" in text and not Spy.hits, f"redirect: {code} {text} hits={Spy.hits}")
 
 # 6. Only the fake API may receive a token
 code = tfg.main(["--key", key, "--build", "1", "--version", "1", "--sha", "abc", "--api-base", "https://example.com"])

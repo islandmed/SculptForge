@@ -18,7 +18,7 @@
 #   DIST_CERT_P12_B64           the Apple Distribution certificate with its private key (.p12), base64
 #   DIST_CERT_PASSWORD          the .p12's password
 #   DIST_PROFILE_B64            the App Store provisioning profile for the bundle id (.mobileprovision), base64
-#   TESTFLIGHT_TESTERS          optional: comma list of e-mails for the internal "Core team" group (set in the testflight environment; unset: the team's admins)
+#   TESTFLIGHT_TESTERS          optional secret: comma list of e-mails for the internal "Core team" group (set in the testflight environment; unset: the team's admins)
 # After the upload scripts/ios-testflight-group.py waits for Apple to process the build, answers export compliance, makes sure
 # the internal group "Core team" exists with the testers, and adds the build (nothing is deleted; a second run changes nothing).
 # None of them is ever printed: no `set -x`, every file is private (umask 077) in a temporary folder, the keychain is

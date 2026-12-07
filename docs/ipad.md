@@ -90,7 +90,7 @@ App Store Connect. `scripts/ios-testflight.sh` builds with the newest Xcode 26 o
 4. writes the build's *What to test* (version and short commit) and adds the build to the group.
 
 It reads before it writes, so running it again changes nothing, and it never deletes a group, tester or build. Testers come from
-the `TESTFLIGHT_TESTERS` variable (or secret) of the `testflight` environment: a comma list of e-mails (kept out of the repository
+the `TESTFLIGHT_TESTERS` secret of the `testflight` environment (e-mails are personal data, and variables are not masked): a comma list of e-mails (kept out of the repository
 and never printed in the public log; the log says "tester 2 of 2"). Unset, the team's admin users are added when the key may list
 users. An internal tester has to be an App Store Connect user already; one that is not is logged ("tester N of M is not an App
 Store Connect user") and skipped. `tests/ios_testflight_group_test.py` (test name `ios_testflight_group`)
