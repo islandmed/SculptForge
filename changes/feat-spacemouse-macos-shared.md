@@ -4,4 +4,4 @@ fixed: SpaceMouse (#110, thanks @fenixpoints): the device report called a SpaceM
 testers:
   - macOS with the 3Dconnexion driver running and a SpaceMouse: Edit > Preferences > Input > SpaceMouse shows the name, the "Opened, but no motion arrives..." line and Copy device report; paste the report. Push the cap: does the view move?
 ---
-Design note and the shared-open question: REPORT.md in the worktree.
+Label and hint text only; the device is read exactly as before.
