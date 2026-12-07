@@ -1004,8 +1004,15 @@ void App::drawPalette_Render() {
     drawReferencesSection(); // View > Reference images (ReferenceImages.cpp)
     drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
-    actionRow(*this, {"view.clean", "ui.bench.tabs"}); // (Benches: PanelBenches.cpp)
+    actionRow(*this, {"view.clean"});
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
+    // Benches (View > Benches, PanelBenches.cpp): in Classic this is where they are; Ctrl+1 to Ctrl+5 switch from anywhere.
+    tray::GroupLabel(*this, "Benches");
+    for (const char* id : {"ui.bench.sculpt", "ui.bench.paint", "ui.bench.pose", "ui.bench.topology", "ui.bench.render"})
+        ui::ActionButton(*this, id, ImVec2(-1, 0), ui::Look::IconLabel);
+    actionRow(*this, {"ui.bench.tabs", "ui.bench.new"});
+    actionRow(*this, {"ui.bench.reset"});
+    actionRow(*this, {"ui.bench.export"});
 }
 
 void App::drawViewsSection() {

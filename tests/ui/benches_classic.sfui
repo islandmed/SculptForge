@@ -1,0 +1,44 @@
+# Benches in the Classic layout (fxrtst, 12-07): no View menu there, and an install from before Benches has the tabs off, so
+# the Benches were hard to find. They are in the Render palette (the View menu of the SculptForge layout) with Bench tabs;
+# a "Bench:" note in the title strip opens the list; with the tabs on, the same tab row draws under the palette bar.
+run ui_look look=classic layout=classic
+expect_value shell_layout == 0
+run bench tabs=false
+run new_head
+expect_value bench_bar_h == 0
+expect_not "Sculpt##bench.sculpt"
+
+# The palette: every Bench, the tabs' own switch.
+click "Render##palette.render"
+expect "Bench: Paint##ui.bench.paint"
+expect "Bench: Topology##ui.bench.topology"
+expect "Bench tabs##ui.bench.tabs"
+wheel_item "Bench tabs##ui.bench.tabs" 0 -400
+shot classic_render_palette
+click "Bench: Paint##ui.bench.paint"
+expect_value paint_mode == 1
+expect_text "Bench: Paint"
+click "Render##palette.render"             # (a pick closes the drop-down)
+click "Bench tabs##ui.bench.tabs"
+expect_value bench_bar_h > 0               # the tab row, under the palette bar
+expect "Paint##bench.paint"
+expect "New Bench##bench.new"
+shot classic_tabs
+click "Sculpt##bench.sculpt"
+expect_value paint_mode == 0
+click "Render##palette.render"
+click "Bench tabs##ui.bench.tabs"
+expect_value bench_bar_h == 0
+expect_not "Sculpt##bench.sculpt"
+shot classic_palette
+
+# The title strip's note: click it for the list of Benches, which can bring the tabs back.
+key ctrl+2
+expect_text "Bench: Paint"
+click "##bench.note"
+click "Render##benchrow.render"
+expect_text "Bench: Render"
+key ctrl+4
+click "##bench.note"
+click "Bench tabs"
+expect_value bench_bar_h > 0
