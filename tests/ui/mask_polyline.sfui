@@ -1,0 +1,128 @@
+# Polyline Mask: Ctrl+click points, the first point or Enter closes the polygon and masks inside it like the equivalent
+# Lasso Mask; Ctrl+Alt unmasks; Backspace takes back the last point; Esc leaves no mask; one undo step per polygon.
+run new_sphere subdivisions=5
+input_style classic
+key x
+expect_value symmetry_x == 0
+expect_value masked == 0
+
+# The shape sits with the other mask shapes at the top of Tool > Masking, with Ctrl-hover help.
+click "Masking"
+click "Polyline Mask##mask.polyline"
+expect_value mask_shape == 9
+hold ctrl
+hover "Polyline Mask##mask.polyline"
+expect_help "polygon"
+hold none
+
+# The reference: a lasso through the same corners (the path closes back to its start) masks this many vertices.
+click "Lasso Mask##mask.lasso"
+hold ctrl
+drag_path 0.3 0.3 0.7 0.3 0.75 0.6 0.5 0.75 0.28 0.6 keep
+release
+hold none
+expect_value masked > 200
+remember masked polygon
+key ctrl+z
+expect_value masked == 0
+
+# Polyline Mask: five clicks, then the first point closes it. The count is the lasso's (a drag path cuts a corner or two
+# between its sampled points, a handful of vertices at most).
+click "Polyline Mask##mask.polyline"
+hold ctrl
+drag_path 0.3 0.3 0.3 0.3
+drag_path 0.7 0.3 0.7 0.3
+drag_path 0.75 0.6 0.75 0.6
+drag_path 0.5 0.75 0.5 0.75
+drag_path 0.28 0.6 0.28 0.6
+hold none
+expect_value cut_polyline_points == 5
+expect_value masked == 0
+shot polyline_mask_drawing
+hold ctrl
+drag_path 0.3 0.3 0.3 0.3
+hold none
+expect_value cut_polyline_points == 0
+expect_value masked > $polygon-40
+expect_value masked < $polygon+40
+expect_value can_undo == 1
+remember masked poly
+shot polyline_mask_masked
+
+# Ctrl+Alt on the closing click unmasks exactly that.
+hold ctrl
+drag_path 0.3 0.3 0.3 0.3
+drag_path 0.7 0.3 0.7 0.3
+drag_path 0.75 0.6 0.75 0.6
+drag_path 0.5 0.75 0.5 0.75
+drag_path 0.28 0.6 0.28 0.6
+hold ctrl+alt
+drag_path 0.3 0.3 0.3 0.3
+hold none
+expect_value masked == 0
+key ctrl+z
+expect_value masked == $poly
+key ctrl+z
+expect_value masked == 0
+
+# Enter closes it too; Backspace takes back the last point (a sixth, wrong one, is dropped first).
+hold ctrl
+drag_path 0.3 0.3 0.3 0.3
+drag_path 0.7 0.3 0.7 0.3
+drag_path 0.75 0.6 0.75 0.6
+drag_path 0.5 0.75 0.5 0.75
+drag_path 0.28 0.6 0.28 0.6
+drag_path 0.9 0.9 0.9 0.9
+hold none
+expect_value cut_polyline_points == 6
+key backspace
+expect_value cut_polyline_points == 5
+key enter
+expect_value cut_polyline_points == 0
+expect_value masked == $poly
+key ctrl+z
+expect_value masked == 0
+
+# Esc drops the points and leaves no mask (and no undo step).
+hold ctrl
+drag_path 0.3 0.3 0.3 0.3
+drag_path 0.7 0.3 0.7 0.3
+drag_path 0.75 0.6 0.75 0.6
+hold none
+expect_value cut_polyline_points == 3
+key escape
+expect_value cut_polyline_points == 0
+expect_value masked == 0
+expect_value can_undo == 0
+
+# Fewer than three points: Enter makes no mask.
+hold ctrl
+drag_path 0.3 0.3 0.3 0.3
+drag_path 0.7 0.3 0.7 0.3
+hold none
+key enter
+expect_value cut_polyline_points == 0
+expect_value masked == 0
+
+# The Ctrl brush picker and the stroke popup list it (a plain click then places points, no key held).
+hold ctrl
+click "##tile.stroke"
+wait 0.1
+expect "Polyline##held.mask.polyline"
+hold none
+key escape
+click "Mask Pen##mask.pen"
+hover_window 0.5 0.5
+key g
+stroke_popup_item mask_polyline click
+expect_value stroke_latch == 2
+expect_value mask_shape == 9
+key g
+drag_path 0.3 0.3 0.3 0.3
+drag_path 0.7 0.3 0.7 0.3
+drag_path 0.75 0.6 0.75 0.6
+expect_value cut_polyline_points == 3
+key escape
+expect_value cut_polyline_points == 0
+expect_value stroke_latch == 0
+expect_value masked == 0

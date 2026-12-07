@@ -153,6 +153,29 @@ void Document::movePart(int i, int direction) {
     modified = true;
 }
 
+int Document::movePartTo(int i, int target, bool below) {
+    if (i < 0 || target < 0 || i >= partCount() || target >= partCount()) return -1;
+    UndoRecord r;
+    r.label = "Move Part";
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isOrder = true;
+    for (const Part& s : parts) r.part->order.emplace_back(s.id, s.folder);
+    const uint32_t activeId = activePartInfo().id, targetId = parts[size_t(target)].id, folder = parts[size_t(target)].folder;
+    Part moving = std::move(parts[size_t(i)]);
+    parts.erase(parts.begin() + i);
+    const int t = partIndex(targetId) + (below ? 1 : 0); // (the target's place once the Part is out)
+    parts.insert(parts.begin() + t, std::move(moving));
+    parts[size_t(t)].folder = folder;
+    activePart = partIndex(activeId);
+    modified = true;
+    std::vector<std::pair<uint32_t, uint32_t>> now;
+    for (const Part& s : parts) now.emplace_back(s.id, s.folder);
+    if (now == r.part->order) return -1; // dropped where it was
+    partUndo(activePart).push(std::move(r));
+    return t;
+}
+
 int Document::partIndex(uint32_t id) const {
     for (int i = 0; i < partCount(); ++i)
         if (parts[size_t(i)].id == id) return i;
@@ -160,6 +183,25 @@ int Document::partIndex(uint32_t id) const {
 }
 
 bool Document::applyPartStep(PartStep& step) {
+    if (step.isOrder) { // swap the list's order and folders with the stored ones
+        std::vector<std::pair<uint32_t, uint32_t>> now;
+        for (const Part& s : parts) now.emplace_back(s.id, s.folder);
+        if (step.order.size() != parts.size()) return false;
+        const uint32_t activeId = activePartInfo().id;
+        std::vector<Part> sorted;
+        for (const auto& [id, folder] : step.order) {
+            const int k = partIndex(id);
+            if (k < 0) return false;
+            sorted.push_back(std::move(parts[size_t(k)]));
+            sorted.back().folder = folder;
+            parts[size_t(k)].id = 0; // (moved from: never found again)
+        }
+        parts = std::move(sorted);
+        step.order = std::move(now);
+        activePart = partIndex(activeId);
+        modified = true;
+        return true;
+    }
     if (step.isTransform || step.isArray) {
         const int i = partIndex(step.id);
         if (i < 0) return false;

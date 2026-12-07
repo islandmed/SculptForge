@@ -24,6 +24,7 @@
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
 #include "app/Thumbnails.h"
+#include "app/Benches.h"
 #include "app/UiLayout.h"
 #include "app/UserGuide.h"
 #include "ai/ComfyUI.h"
@@ -87,6 +88,7 @@
 #include "io/ArExport.h"
 #include "io/MayaBridge.h"
 #include "io/UsdWatch.h"
+#include "ai/ArtCraft.h"
 #include "link/MayaLink.h"
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
@@ -1155,8 +1157,12 @@ private:
     // is clicked point by point (click the first point to close it, double-click or Enter to end it open, Esc drops it).
     void cutMouseUp();
     bool cutPolylineMouseDown(float x, float y, SDL_Keymod mod); // true if it took the click
-    bool cutPolylineKey(SDL_Keycode key);                        // Enter / Esc while placing points
+    bool cutPolylineKey(SDL_Keycode key);                        // Enter / Esc / Backspace while placing points
     void finishCutPolyline(bool closed);
+    // Polyline Mask shares the Cut Polyline's points, keys and overlay: Ctrl+click points, the first point or Enter closes
+    // the polygon (Alt held then: unmask), and it masks like a lasso (Selection.cpp: runPolygon).
+    void finishMaskPolyline();
+    static void fillEvenOdd(ImDrawList* dl, const std::vector<ImVec2>& poly, ImU32 color); // Selection.cpp
     void runCut(const char* shape, const std::vector<ImVec2>& path, bool closed, bool flip);
     void drawCutOverlay();
     void drawCutSection();
@@ -1164,12 +1170,15 @@ private:
     int cutMode_ = 0;         // 0 Away, 1 In, 2 Add, 3 Clip, 4 Split (core/Cut.h)
     float cutDepth_ = 0.1f;   // In / Add: fraction of the Part's size
     std::vector<ImVec2> cutPolyline_; // window pixels of the Polyline being placed
+    bool polylineIsMask_ = false;     // those points are a Polyline Mask's, not a Cut's
     // Screen selections (Selection.cpp): the rectangle or lasso dragged for
     // visibility (Ctrl+Shift, classic SelectRect / SelectLasso) or for the mask
     // (Ctrl, MaskRect / MaskLasso). Pen is the mask's brush-stroke mode.
     // The Cut shapes share the Ctrl+Shift drag with SelectRect / SelectLasso (PanelCut.cpp).
-    enum class SelectShape { Pen, Lasso, Rect, CutLine, CutLasso, CutRect, CutPolyline, Circle, CutCircle };
-    static bool isCutShape(SelectShape s) { return s >= SelectShape::CutLine && s != SelectShape::Circle; }
+    enum class SelectShape { Pen, Lasso, Rect, CutLine, CutLasso, CutRect, CutPolyline, Circle, CutCircle, Polyline };
+    static bool isCutShape(SelectShape s) {
+        return s >= SelectShape::CutLine && s != SelectShape::Circle && s != SelectShape::Polyline;
+    }
     static bool isCircleShape(SelectShape s) { return s == SelectShape::Circle || s == SelectShape::CutCircle; }
     static SelectShape selectShapeOf(StrokeShape shape); // the stroke popup's shapes (StrokePopup.cpp)
     bool strokeShapeOn(StrokeShape shape) const;         // its latch is on with this shape
@@ -1180,6 +1189,8 @@ private:
     // Runs the rectangle or lasso command for the dragged shape with its view
     // (points in -1..1); false for a lasso too small to enclose anything.
     bool runSelection(const char* rectCommand, const char* lassoCommand, Args args);
+    bool runPolygon(const char* lassoCommand, const std::vector<ImVec2>& path, Args args); // window pixels, 3+ points
+    Args maskShapeArgs(bool unmask); // what a Lasso / Rectangle / Circle / Polyline Mask passes to its command
     void drawSelectionOverlay();
     SelectShape maskShape_ = SelectShape::Pen;
     SelectShape hideShape_ = SelectShape::Rect;
@@ -1565,7 +1576,9 @@ private:
     void saveHdriPrefs() const;
     std::string hdriNote_; // why the last Add HDRI... was refused, shown under the Environment list until the next pick
     void paintAt(const DabParams& p);
-    void pickColorUnderCursor();
+    bool pickColorUnderCursor(); // true when it took a colour (or a Face group)
+    bool eyedropperArmed_ = false; // the Eyedropper button: the next press on the canvas picks there (touch, pen, mouse), then it disarms
+    void setEyedropper(bool on);
     // First paint stroke on a mesh without vertex paint: undo swaps this paint stack (no colours) back in, so the
     // attribute goes away again.
     std::unique_ptr<PaintStackUndo> paintSnapshot_;
@@ -2452,6 +2465,29 @@ private:
     long long maxManifestStamp_ = 0;
     bool maxInitialised_ = false;
     Uint64 maxLastPollNs_ = 0;
+    // File > ArtCraft (PanelArtCraft.cpp, ai/ArtCraft.h): models in and out as files in folders the user picks.
+    void drawArtCraftMenu();
+    void drawArtCraftWindow();
+    void openFromArtCraft();
+    void sendToArtCraft();
+    void chooseArtCraftFolder();
+    void chooseArtCraftSendFolder();
+    void setArtCraftFolder(const std::string& folder);
+    void setArtCraftSendFolder(const std::string& folder);
+    void ensureArtCraftPrefs();
+    void refreshArtCraft();
+    void importFromArtCraft(size_t index, bool replace);
+    void artCraftCleanUp();
+    bool artcraftPrefsLoaded_ = false;
+    bool artcraftWindow_ = false;
+    bool artcraftCompact_ = false; // after an open: the window shows only Clean up, out of the model's way
+    ai::artcraft::Listing artcraftListing_;
+    std::string artcraftError_;
+    int artcraftPick_ = -1;
+    std::string artcraftImported_;  // the name of what was opened last: the Clean up step shows while it is set
+    std::string artcraftProblems_;  // mesh_check's summary of it
+    std::string artcraftSent_;      // the last file Send to ArtCraft wrote
+    bool artcraftFix_ = true, artcraftCentre_ = true, artcraftScale_ = true, artcraftRemesh_ = true, artcraftQuad_ = false;
     // The Maya Live link (link/MayaLink.h, PanelMaya.cpp): off at every start, never remembered as on; turned on
     // only through its warning dialog, off from the top bar's "Live link on" chip. While Maya is connected, a
     // stroke streams the vertices it moves (at most every 100 ms) and each change goes over the link instead of
@@ -2845,6 +2881,45 @@ public:
 
 private:
     UiLayout layout_ = standardLayout();
+    // Benches (Benches.h, PanelBenches.cpp): the layout of each stage of a job; layout_ is the active Bench's, kept in
+    // benches_ when another one is picked and written to ui.json with it.
+    BenchState benches_ = defaultBenches();
+    bool benchBeginner_ = false;  // a new install: Sculpt starts with its short Tool list
+    bool benchTouch_ = false;     // the strip at finger size off a phone or tablet (bench touch=true, for tests)
+    std::string benchMenu_;       // the Bench whose tab's right-click menu is open
+    std::string benchRename_;     // the Bench being renamed in that menu
+public:
+    const std::string& activeBench() const { return benches_.active; }
+    void switchBench(std::string id);                       // keeps the active one's layout, then shows `id`'s
+    void resetBench(std::string id);                        // back to the built-in arrangement (a user Bench: to Sculpt's)
+    // A user Bench, a copy of `copyOf` (default the active one); everyTool: its trays show every Tool section.
+    std::string newBench(const std::string& copyOf = "", bool everyTool = false);
+    // Right-click a Tool section's header in a tray: leave it out of this Bench's trays (the menus and F3 keep it).
+    void hideBenchSection(const std::string& id);
+    void showAllBenchSections();
+    bool deleteBench(std::string id);                       // a user Bench only; the active one goes back to Sculpt
+    bool exportBench(const std::string& id, const std::string& path, std::string& err);
+    bool importBench(const std::string& path, std::string& err); // a new user Bench from a .sfbench file, made active
+    std::string benchShownName(const Bench& b) const;       // translated for a built-in
+    bool benchTabsShown() const { return uiPrefs_.benchTabs && !hideUi_; }
+    // The strip's height, logical px: 0 hidden; taller where fingers tap (Android and iPad: 48 dp targets).
+    float benchBarHeight() const;
+    // Phones and short windows (under 760 x 560 logical px, SculptForge layout): no strip; one "[icon] Sculpt v" chip in the
+    // menu bar opens the list (a phone held sideways kept a sliver of canvas under a strip, artist-qa 12-06).
+    bool benchChipMode() const;
+private:
+    Bench* findBench(const std::string& id);
+    Json benchesJsonNow() const;                            // benches_ with the active one's layout as it is now
+    void readBenches(const Json& j, bool own, bool hadLayout);
+    void registerBenchActions();
+    void drawBenchBar(const CanvasRect& r);
+    float drawBenchChip(float x, float y, float h);         // the chip in the menu bar; returns its right edge
+    void benchMenuPopup(const std::string& open);           // a Bench's menu (rename, duplicate, reset, share), in the current window
+    void drawBenchHint();                                   // one line under the tabs until the first switch (hint "benches")
+    bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays
+    bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
+    mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
+    mutable std::vector<std::string> toolSectionsSeen_;     // every Tool section a tray has drawn (or left out) this session
     friend bool drawShelfTile(App&, const Action&, ImVec2);
     friend const struct PaletteDef* palettes(int&);
     // Shell.cpp: title strip, palette bar, shelves, trays, dividers, drop-downs, customize drag and drop.
@@ -3056,7 +3131,14 @@ private:
         std::string toggle, collapse, remove, gizmo, rename, renameTo;
         int part = -1;      // a Part put into folder partTo ("" = out of its folder)
         std::string partTo;
+        int reorderTo = -1; // with `part`: it lands beside this Part (above, or below when reorderBelow) instead
+        bool reorderBelow = false;
     };
+    bool partPressSet_ = false;
+    ImVec2 partPressAt_;
+    bool partPressMoved_ = false; // the press in progress moved before resting 0.5 s (finger or pen: a scroll, not a Part drag)
+    std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
+    void partReorderTarget(int row, PartFolderActions& fa);
     void drawPartFolderRow(int folder, float rowH, ImVec2 cellPad, PartFolderActions& fa);
     void partDropTarget(const std::string& folder, PartFolderActions& fa);
     std::string partFolderName(uint32_t id) const;
@@ -3395,6 +3477,9 @@ public:
     void restoreCustomUi();
     void saveUiDialog();
     void loadUiDialog();
+    void exportBenchDialog(const std::string& id); // Save Bench as file... (PanelBenches.cpp)
+    void importBenchDialog();
+    std::string benchExport_;                      // the Bench the save dialog is for
     void queueUiFile(int kind, std::string path); // file dialog callbacks (any thread)
 
 private:

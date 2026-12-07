@@ -2565,6 +2565,11 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (mayaStyle() && mayaNavigationDown(button)) return;       // Alt+left / middle / right: orbit / pan / zoom
     if (button == SDL_BUTTON_LEFT) {
         if (cornerGizmoMouseDown(x, y)) return; // the axis gizmo's ends snap to a side view (#43); the orientation widget (CornerGizmo.cpp)
+        if (eyedropperArmed_) { // the Eyedropper button: this press picks (a miss keeps it armed), the brush stays as it was
+            eyedropperArmed_ = !pickColorUnderCursor();
+            rightClick_.pending = false;
+            return;
+        }
         if (touchOrbitPress_) { // a finger with Fingers navigate on: it turns the view, only the pen sculpts (Touch.cpp)
             drag_ = Drag::Orbit;
             rightClick_.pending = false;
@@ -3164,6 +3169,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         selectInsertSetItem(insertSet_.index + step);
         return;
     }
+    if (key == SDLK_ESCAPE && eyedropperArmed_) { // the Eyedropper off
+        eyedropperArmed_ = false;
+        status_ = "Eyedropper off";
+        return;
+    }
     if (key == SDLK_ESCAPE && guidesMode_ && drag_ != Drag::Guide) { // the QRemesh Guides brush off
         leaveGuides();
         status_ = "Quad Remesh Guides off";
@@ -3211,8 +3221,10 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         return;
     }
     // Blender's Emulate Numpad: the number row works as the numpad, unless the key itself has an action.
+    // (Ctrl+1..5 switch Benches elsewhere; here Ctrl+number stays Blender's Ctrl+numpad views, as Blender users know it.)
+    auto benchKey = [](const Action* a) { return a && a->id.rfind("ui.bench.", 0) == 0; };
     if (blenderStyle() && uiPrefs_.emulateNumpad && key >= SDLK_0 && key <= SDLK_9 &&
-        !actions_.actionForChord(chordFromEvent(key, mod)))
+        (!actions_.actionForChord(chordFromEvent(key, mod)) || benchKey(actions_.actionForChord(chordFromEvent(key, mod)))))
         key = key == SDLK_0 ? SDLK_KP_0 : SDL_Keycode(SDLK_KP_1 + (key - SDLK_1));
     keyDown_ = key; // a radial menu's key holds it open until this key is let go (RadialMenu.cpp)
     actions_.setSequenceWindow(uiPrefs_.twoKeyWindow);
@@ -4513,6 +4525,7 @@ void App::drawUi() {
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
+    drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)
@@ -4643,6 +4656,7 @@ void App::drawUi() {
     drawPluginWindow();  // a plugin's parameters, Apply / Add Part, Stop (PanelPlugins.cpp)
     drawMemoryConfirm(); // "Not enough free memory" before a big mesh (MemoryConfirm.cpp)
     drawUsdWatchConfirm(); // a watched USD file changed under Parts changed here (PanelUsdWatch.cpp)
+    drawArtCraftWindow(); // File > ArtCraft > Open from ArtCraft (PanelArtCraft.cpp)
     drawVoxelHighResConfirm(); // Voxel Remesh above 512: what it will make, once (PanelRetopo.cpp)
     drawAiLink();        // live mode: Approve / Allow dialogs, the "AI connected" badge (PanelAiLink.cpp)
     drawMayaLinkDialog(); // the Maya Live link's warning (PanelMaya.cpp)

@@ -591,6 +591,9 @@ void App::registerShellActions() {
     shape("mask.circle", "Circle Mask", "Tool > Masking", &maskShape_, SelectShape::Circle,
           "Ctrl+drag a circle from its centre and masks everything inside it; Ctrl+Alt+drag unmasks. Shift while dragging "
           "keeps it round; drag from a corner with the option in Tool > Masking. The far side is included.");
+    shape("mask.polyline", "Polyline Mask", "Tool > Masking", &maskShape_, SelectShape::Polyline,
+          "Ctrl+click points and click the first one (or press Enter) to close the polygon and mask everything inside it; "
+          "Ctrl+Alt unmasks. Backspace takes back the last point, Esc drops it. The far side is included.");
     shape("select.rect", "Select Rectangle", "Tool > Visibility", &hideShape_, SelectShape::Rect,
           "Ctrl+Shift+drag a rectangle to keep what's inside and hide the rest; add Alt to hide the inside.");
     shape("select.lasso", "Select Lasso", "Tool > Visibility", &hideShape_, SelectShape::Lasso,
@@ -923,6 +926,11 @@ void App::registerShellActions() {
              rememberPaintColor(doc_.paintColor);
              runCommand("paint_fill", {{"color", colorToHex(doc_.paintColor)}});
          }, nullptr, nullptr});
+
+    add({"color.eyedropper", "Eyedropper", ICON_LC_PIPETTE,
+         "Tap or click the model to take its colour as the paint colour, then go on with the same brush. Works with touch, pen "
+         "and mouse. With a mouse, C over the model does the same without the button.",
+         "Color", "", "", [this] { setEyedropper(!eyedropperArmed_); }, [this] { return eyedropperArmed_; }, nullptr});
 
     // The shell itself.
     add({"ui.toggle_shelves", "Shelves", ICON_LC_MAXIMIZE,
@@ -1489,7 +1497,7 @@ void App::drawShell() {
     {
         const ImVec2 m = ImGui::GetIO().MousePos;
         g_focus = {};
-        for (const CanvasRect* r : {&shell_.title, &shell_.paletteBar, &shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf,
+        for (const CanvasRect* r : {&shell_.title, &shell_.paletteBar, &shell_.benchBar, &shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf,
                                     &shell_.bottomShelf, &shell_.leftTray, &shell_.rightTray, &shell_.console, &shell_.canvas})
             if (r->w > 0.0f && r->h > 0.0f && r->contains(m.x, m.y)) g_focus = *r;
         focusRect_ = g_focus;
@@ -1516,6 +1524,7 @@ void App::drawShell() {
     if (sculptForgeLayout()) drawStatusBar(shell_);
     else drawTitleStrip(shell_);
     if (layout_.paletteBarVisible && !sculptForgeLayout()) drawPaletteBar(shell_);
+    if (shell_.benchBar.h > 0.0f) drawBenchBar(shell_.benchBar);
     if (shell_.shelves) {
         const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
         for (int k : {kShelfTop, kShelfLeft, kShelfRight, kShelfBottom})
@@ -1798,6 +1807,206 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     ImGui::End();
 }
 
+bool App::benchChipMode() const {
+    if (!benchTabsShown() || !sculptForgeLayout()) return false;
+    int w = 0, h = 0;
+    SDL_GetWindowSize(window_, &w, &h);
+    const float sc = std::max(uiScale_, 0.01f);
+    return float(w) / sc < 760.0f || float(h) / sc < 560.0f;
+}
+
+float App::benchBarHeight() const {
+    if (!benchTabsShown() || cleanView_ || benchChipMode()) return 0.0f;
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+    return 48.0f; // fingers: 48 dp tap targets
+#else
+    return benchTouch_ ? 48.0f : shell::kBenchBarH;
+#endif
+}
+
+// The Bench tabs (Benches.h): one per Bench, icon and name, the active one lit with the accent underline; + for a new
+// one or a shared file. A right-click or a long press (finger, pen) on a tab opens its menu: rename, duplicate,
+// reset, save as file, delete. A window too narrow for every name shows the icons, the active tab keeps its name.
+void App::drawBenchBar(const CanvasRect& r) {
+    const float s = uiScale_;
+    if (!beginShellWindow("##BenchBar", r, theme::shellBg, ImVec2(0.0f, 0.0f))) {
+        ImGui::End();
+        return;
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddLine(ImVec2(r.x, r.y + r.h - 0.5f), ImVec2(r.x + r.w, r.y + r.h - 0.5f), theme::u32(theme::border));
+    const float pad = 12.0f * s, gap = 2.0f * s, iconGap = 6.0f * s;
+    const float tabH = r.h - 1.0f;
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    auto width = [&](const char* text) { return font->CalcTextSizeA(fs, FLT_MAX, 0.0f, text).x; };
+    std::vector<std::string> names;
+    float full = 0.0f, icons = 0.0f;
+    for (const Bench& b : benches_.benches) {
+        names.push_back(benchShownName(b));
+        const BenchDef* def = findBuiltinBench(b.id);
+        const float iw = width(def ? def->icon : ICON_LC_STAR);
+        full += 2.0f * pad + iw + iconGap + width(names.back().c_str()) + gap;
+        icons += 2.0f * pad + iw + gap;
+    }
+    const float plusW = tabH;
+    const bool compact = 8.0f * s + full + plusW > r.w; // icons only, the active tab keeps its name
+    float x = r.x + 8.0f * s;
+    const ImGuiIO& io = ImGui::GetIO();
+    std::string pick, menu;
+    for (size_t i = 0; i < benches_.benches.size(); ++i) {
+        const Bench& b = benches_.benches[i];
+        const BenchDef* def = findBuiltinBench(b.id);
+        const char* icon = def ? def->icon : ICON_LC_STAR;
+        const bool active = b.id == benches_.active;
+        const bool label = !compact || active;
+        const float w = 2.0f * pad + width(icon) + (label ? iconGap + width(names[i].c_str()) : 0.0f);
+        if (x + w > r.x + r.w - plusW) break; // (never over the +; the menus and Ctrl+number still reach it)
+        ImGui::SetCursorScreenPos(ImVec2(x, r.y));
+        const std::string id = names[i] + "##bench." + b.id;
+        const bool pressed = ImGui::InvisibleButton(id.c_str(), ImVec2(w, tabH), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool held = ImGui::IsItemActive() && io.MouseDownDuration[0] > 0.5f && io.MouseDragMaxDistanceSqr[0] < 100.0f * s * s;
+        ImGui::LogText("%s", names[i].c_str());
+        if ((pressed && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) || (held && benchMenu_.empty())) {
+            menu = b.id;
+            ImGui::ClearActiveID();
+        } else if (pressed && !held) {
+            if (active) menu = b.id; // the active tab again: its menu (no right button on a finger or pen)
+            else pick = b.id;
+        }
+        const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+        if (active) dl->AddRectFilled(a, c, theme::u32(theme::panelBg));
+        else if (hovered) dl->AddRectFilled(a, c, theme::u32(theme::headerHover, 0.7f));
+        if (active) dl->AddRectFilled(ImVec2(a.x, c.y - 2.0f * s), c, theme::u32(theme::accent));
+        const ImU32 col = theme::u32(active ? theme::textBright : hovered ? theme::text : theme::textDim);
+        const float ty = std::floor(a.y + (tabH - fs) * 0.5f);
+        dl->AddText(font, fs, ImVec2(a.x + pad, ty), active ? theme::u32(theme::accent) : col, icon);
+        if (label) dl->AddText(font, fs, ImVec2(a.x + pad + width(icon) + iconGap, ty), col, names[i].c_str());
+        const std::string help = std::string(def ? tr(def->help) : tr("Your own Bench: its trays and shelves as you left them.")) + " " +
+                                 tr("Click it again (or right-click) to rename, duplicate, reset or share it. Every tool stays in the menus and F3.");
+        ui::HelpText(names[i].c_str(), nullptr, help.c_str(), "Benches");
+        x += w + gap;
+    }
+    // + : a new Bench (a copy of this one) or a shared file.
+    ImGui::SetCursorScreenPos(ImVec2(x + 4.0f * s, r.y));
+    const bool plus = ImGui::InvisibleButton("New Bench##bench.new", ImVec2(plusW, tabH));
+    {
+        const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered) dl->AddRectFilled(a, c, theme::u32(theme::headerHover, 0.7f));
+        const ImVec2 ts = ImGui::CalcTextSize(ICON_LC_PLUS);
+        dl->AddText(ImVec2(std::floor((a.x + c.x - ts.x) * 0.5f), std::floor((a.y + c.y - ts.y) * 0.5f)),
+                    theme::u32(hovered ? theme::textBright : theme::textDim), ICON_LC_PLUS);
+        ui::HelpText("New Bench", nullptr, "A Bench of your own (a copy of this one), or open a Bench file someone shared.", "Benches");
+    }
+    if (plus) ImGui::OpenPopup("##bench.plus");
+    if (ImGui::BeginPopup("##bench.plus")) {
+        if (ImGui::MenuItem(tr(ICON_LC_COPY "  New Bench from this one"))) newBench();
+        if (ImGui::MenuItem(tr(ICON_LC_LAYOUT_GRID "  New Bench with every tool"))) newBench("", true);
+        if (ImGui::MenuItem(tr(ICON_LC_UPLOAD "  Open Bench file..."))) importBenchDialog();
+        ImGui::EndPopup();
+    }
+    benchMenuPopup(menu);
+    ImGui::End();
+    if (!pick.empty()) switchBench(pick);
+}
+
+void App::benchMenuPopup(const std::string& menu) {
+    const float s = uiScale_;
+    if (!menu.empty()) {
+        benchMenu_ = menu;
+        const Bench* b = findBench(menu);
+        benchRename_ = b ? benchShownName(*b) : std::string();
+        ImGui::OpenPopup("##bench.menu");
+    }
+    if (ImGui::BeginPopup("##bench.menu")) {
+        Bench* b = findBench(benchMenu_);
+        if (!b) {
+            ImGui::CloseCurrentPopup();
+        } else {
+            ImGui::TextDisabled("%s", benchShownName(*b).c_str());
+            if (!b->builtIn()) {
+                char buf[64];
+                std::snprintf(buf, sizeof buf, "%s", benchRename_.c_str());
+                ImGui::SetNextItemWidth(200.0f * s);
+                if (ImGui::InputText("##bench.rename", buf, sizeof buf)) benchRename_ = buf;
+                if (ImGui::IsItemDeactivatedAfterEdit() && !benchRename_.empty()) {
+                    b->name = benchRename_.substr(0, 40);
+                    noteLayoutChanged();
+                }
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", tr("Name"));
+            }
+            const std::string id = benchMenu_;
+            if (ImGui::MenuItem(tr(ICON_LC_COPY "  Duplicate"))) newBench(id);
+            if (ImGui::MenuItem(tr(ICON_LC_ROTATE_CCW "  Reset this Bench"))) resetBench(id);
+            if (ImGui::MenuItem(tr(ICON_LC_DOWNLOAD "  Save Bench as file..."))) exportBenchDialog(id);
+            if (!b->builtIn() && ImGui::MenuItem(tr(ICON_LC_TRASH_2 "  Delete this Bench"))) deleteBench(id);
+            ImGui::Separator();
+            if (ImGui::MenuItem(tr(ICON_LC_EYE_OFF "  Hide the Bench tabs"))) {
+                uiPrefs_.benchTabs = false;
+                status_ = "Bench tabs hidden - View > Bench tabs brings them back";
+                updateCameraAspect();
+            }
+        }
+        ImGui::EndPopup();
+    } else {
+        benchMenu_.clear();
+    }
+}
+
+float App::drawBenchChip(float x, float y, float h) {
+    const float s = uiScale_;
+    const Bench* active = findBench(benches_.active);
+    if (!active) return x;
+    const BenchDef* def = findBuiltinBench(active->id);
+    const char* icon = def ? def->icon : ICON_LC_STAR;
+    const std::string name = benchShownName(*active);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float pad = 10.0f * s;
+    const float w = pad + ImGui::CalcTextSize(icon).x + 6.0f * s + ImGui::CalcTextSize(name.c_str()).x + 6.0f * s +
+                    ImGui::CalcTextSize(ICON_LC_CHEVRON_DOWN).x + pad;
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+    const bool pressed = ImGui::InvisibleButton((name + "##bench.chip").c_str(), ImVec2(w, h));
+    const bool hovered = ImGui::IsItemHovered();
+    const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+    dl->AddRectFilled(a, c, theme::u32(hovered ? theme::headerHover : theme::header, 0.9f), theme::rounding(4.0f * s));
+    dl->AddRectFilled(ImVec2(a.x + 4.0f * s, c.y - 2.0f * s), ImVec2(c.x - 4.0f * s, c.y), theme::u32(theme::accent));
+    const float ty = std::floor(a.y + (h - ImGui::GetFontSize()) * 0.5f);
+    float tx = a.x + pad;
+    dl->AddText(ImVec2(tx, ty), theme::u32(theme::accent), icon);
+    tx += ImGui::CalcTextSize(icon).x + 6.0f * s;
+    dl->AddText(ImVec2(tx, ty), theme::u32(theme::textBright), name.c_str());
+    tx += ImGui::CalcTextSize(name.c_str()).x + 6.0f * s;
+    dl->AddText(ImVec2(tx, ty), theme::u32(theme::textDim), ICON_LC_CHEVRON_DOWN);
+    ImGui::LogText("%s", name.c_str());
+    ui::HelpText("Bench", nullptr, "The Bench you work on: tap to switch to another stage of your work (Sculpt, Paint, Pose, "
+                                   "Topology, Render or your own). Every tool stays in the menus and search.", "Benches");
+    if (pressed) ImGui::OpenPopup("##bench.chiplist");
+    std::string pick, menu;
+    ImGui::SetNextWindowPos(ImVec2(a.x, c.y));
+    if (ImGui::BeginPopup("##bench.chiplist")) {
+        const float rowH = std::max(ImGui::GetFrameHeight(), 44.0f * s); // finger-sized rows
+        for (const Bench& b : benches_.benches) {
+            const BenchDef* d = findBuiltinBench(b.id);
+            const std::string label = std::string(d ? d->icon : ICON_LC_STAR) + "  " + benchShownName(b) + "##benchrow." + b.id;
+            if (ImGui::Selectable(label.c_str(), b.id == benches_.active, ImGuiSelectableFlags_NoPadWithHalfSpacing,
+                                  ImVec2(220.0f * s, rowH - ImGui::GetStyle().ItemSpacing.y)))
+                pick = b.id; // (no half-spacing pad: the active row's fill is the row, artist-qa 12-06)
+        }
+        ImGui::Separator();
+        if (ImGui::Selectable(tr(ICON_LC_SETTINGS "  This Bench..."), false, 0, ImVec2(0, rowH * 0.8f))) menu = benches_.active;
+        if (ImGui::Selectable(tr(ICON_LC_COPY "  New Bench from this one"), false, 0, ImVec2(0, rowH * 0.8f))) newBench();
+        if (ImGui::Selectable(tr(ICON_LC_LAYOUT_GRID "  New Bench with every tool"), false, 0, ImVec2(0, rowH * 0.8f))) newBench("", true);
+        if (ImGui::Selectable(tr(ICON_LC_UPLOAD "  Open Bench file..."), false, 0, ImVec2(0, rowH * 0.8f))) importBenchDialog();
+        ImGui::EndPopup();
+    }
+    benchMenuPopup(menu);
+    if (!pick.empty()) switchBench(pick);
+    return c.x;
+}
+
 void App::drawPaletteBar(const ShellGeometry& g) {
     const float s = uiScale_;
     if (!beginShellWindow("##PaletteBar", g.paletteBar, theme::shellBg, ImVec2(8.0f * s, 0.0f))) {
@@ -1900,10 +2109,12 @@ ShellMetrics App::shellMetrics() const {
     if (sculptForgeLayout()) {
         ShellMetrics m = sculptForgeMetrics(gap);
         m.bare = cleanView_;
+        m.benchBarH = benchBarHeight();
         return m;
     }
     ShellMetrics m;
     m.bare = cleanView_;
+    m.benchBarH = benchBarHeight();
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
     return m;
@@ -2116,6 +2327,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     }
     const bool caps = style == Status::Terminal;
     x = textAt(bold, x, theme::textBright, caps ? "SCULPTFORGE" : "SculptForge");
+    if (benchChipMode()) x = drawBenchChip(x + 10.0f * s, o.y + inset + 3.0f * s, h - 2.0f * inset - 6.0f * s); // (phones: the Bench tabs fold in here)
     // The version, small and dim beside the name (support screenshots); a beta's or a dev build's tag in the accent.
     const ShownVersion version = appShownVersion();
     const float versionW = 6.0f * s + textW(monoSmall, version.number) + (version.tag.empty() ? 0.0f : 4.0f * s + textW(monoSmall, version.tag));
@@ -2173,7 +2385,8 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const bool showPresets = menusX + menusWidth(menuCount) <= menusRight(true, tierChip, boltShown);
     if (!showPresets && menusX + menusWidth(menuCount) > menusRight(false)) searchW = buttonH + 4.0f * s; // just the icon
     int shownMenus = menuCount;
-    while (shownMenus > 1 && menusX + menusWidth(shownMenus) > menusRight(false)) --shownMenus;
+    // (with the Bench chip on a phone every menu may go behind >>)
+    while (shownMenus > (benchChipMode() ? 0 : 1) && menusX + menusWidth(shownMenus) > menusRight(false)) --shownMenus;
     const float searchX = right - searchW;
     right = searchX - 10.0f * s;
     const float presetsX = right - 3.0f * wsW - 2.0f * s;
@@ -3044,7 +3257,29 @@ void App::drawTray(bool right, const CanvasRect& r) {
             }
         }
         if (paletteHeader(id.c_str(), true, right)) {
+            drawingTray_ = true; // (the Bench's Tool sections)
+            benchHidden_ = 0;
             drawPaletteBody(id);
+            drawingTray_ = false;
+            if (benchHidden_ > 0) { // the sections this Bench leaves out: one quiet row, never a silent gap
+                const std::string more = std::string(tr("More sections")) + "##bench.more";
+                ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                const bool all = ImGui::Button(more.c_str(), ImVec2(-1.0f, 0.0f));
+                { // the count, right-aligned in the row: "+18"
+                    const std::string n = "+" + std::to_string(benchHidden_);
+                    const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+                    const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
+                    ImGui::GetWindowDrawList()->AddText(ImVec2(c.x - ts.x - 8.0f * s, std::floor((a.y + c.y - ts.y) * 0.5f)),
+                                                        theme::u32(theme::textDim), n.c_str());
+                }
+                if (all) showAllBenchSections();
+                ImGui::PopStyleColor(2);
+                ui::HelpText("More sections", nullptr,
+                             "This Bench shows the Tool sections for its stage. Click to show every section here; the Mesh menu and "
+                             "F3 always have them all.",
+                             "Benches");
+            }
             ImGui::Dummy(ImVec2(0, 4.0f * s));
         }
         if (def->scope) Demo::popScope();

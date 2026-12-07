@@ -55,8 +55,8 @@ On macOS, <kbd>Cmd</kbd> works wherever this guide says <kbd>Ctrl</kbd>.
 
 To mask a large or sharply outlined area in one go, pick a mask selection shape. Holding
 <kbd>Ctrl</kbd> turns the brush on the left shelf into the mask brush: with <kbd>Ctrl</kbd> held, click the brush
-tile (or press <kbd>B</kbd>) to pick **Mask Pen**, **Lasso Mask**, **Rectangle Mask** or **Circle Mask**, or click the stroke tile to pick
-the stroke (**Dots**, **Lasso**, **Rect** or **Circle**). The same shapes sit at the top of **Tool > Masking**:
+tile (or press <kbd>B</kbd>) to pick **Mask Pen**, **Lasso Mask**, **Rectangle Mask**, **Circle Mask** or **Polyline Mask**, or click the stroke tile to pick
+the stroke (**Dots**, **Lasso**, **Rect**, **Circle** or **Polyline**). The same shapes sit at the top of **Tool > Masking**:
 
 | Shape | <kbd>Ctrl</kbd> + drag |
 |---|---|
@@ -64,6 +64,11 @@ the stroke (**Dots**, **Lasso**, **Rect** or **Circle**). The same shapes sit at
 | **Lasso Mask** | Draws a free-hand outline that closes back to where you started. Everything inside is masked. |
 | **Rectangle Mask** | Draws a rectangle. Everything inside is masked. |
 | **Circle Mask** | Draws a circle or ellipse from its centre: the press is the centre, the cursor sets the width and the height. Everything inside is masked. |
+| **Polyline Mask** | <kbd>Ctrl</kbd>+click point after point (click, not drag). Click the first point again, press <kbd>Enter</kbd> or double-click to close the polygon: everything inside is masked. <kbd>Backspace</kbd> takes back the last point, <kbd>Esc</kbd> drops it. |
+
+**Polyline Mask** places the polygon's corners with clicks instead of a drag (the same clicks as **Cut Polyline**), then masks
+like a lasso: same symmetry, **Mask Strength**, **Front faces only** and **Visible surface only**. <kbd>Alt</kbd> held when
+the polygon closes unmasks.
 
 With **Lasso Mask**, **Rectangle Mask** or **Circle Mask**:
 
@@ -87,7 +92,7 @@ unmasks, and each selection is one undo step. A lasso that crosses itself leaves
 here: it unmasks. The shape goes through the same selection as a lasso, so symmetry, **Mask Strength** and
 **Front faces only** work the same.
 
-Turn on **Front faces only** (under the shape buttons, shown for Lasso Mask, Rectangle Mask and Circle Mask) to mask only what
+Turn on **Front faces only** (under the shape buttons, shown for every shape but the Mask Pen) to mask only what
 faces you: the far side of the model and folds turned away from you are left as they are. It follows the mirror
 image too when symmetry is on.
 

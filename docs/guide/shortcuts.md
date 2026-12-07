@@ -264,6 +264,11 @@ generated from SculptForge's action registry, the same source as the Controls wi
 
 | Action | Keys | What it does |
 |---|---|---|
+| Bench: Paint | <kbd>Ctrl</kbd>+<kbd>2</kbd> | Colour the model: Paint mode, the colour, paint layers and textures. |
+| Bench: Pose | <kbd>Ctrl</kbd>+<kbd>3</kbd> | Pose and reshape: the gizmo, masks, Reshape and Morph. |
+| Bench: Render | <kbd>Ctrl</kbd>+<kbd>5</kbd> | Show it off: materials, lighting, the background, turntable and export. |
+| Bench: Sculpt | <kbd>Ctrl</kbd>+<kbd>1</kbd> | Shape the model: brushes, Parts, layers, remesh and masking. |
+| Bench: Topology | <kbd>Ctrl</kbd>+<kbd>4</kbd> | Rebuild the surface: remesh, Quad Remesh, polygons and face groups. |
 | Free | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Rotation drags turn the view about the screen's axes and can roll it over the top (the default). Saved with the preferences. |
 | Lock camera | <kbd>Shift</kbd>+<kbd>L</kbd> | Lock the camera for left-drags: a drag that starts on the background sculpts once it reaches the model instead of turning the view (Preferences > Input > Start strokes off the model, #62). The status bar shows CAMERA LOCKED while it is on. Right-drag or Alt+drag still move the view. Shift+L turns it on and off. |
 | Split view | <kbd>Shift</kbd>+<kbd>V</kbd> | A second live view of the scene beside this one (View > Split view: beside or below, and each view's direction). The view under the pointer is the one you sculpt and turn in; the other follows every stroke. Again: one view. |

@@ -275,6 +275,37 @@ When you open a Gaussian splat capture, **Render > Gaussian Splats** moves into 
 > open as drop-downs only. The left-shelf tiles get smaller and the bottom shelf scrolls sideways with the
 > mouse wheel.
 
+## Benches
+
+A **Bench** is a layout for one stage of your work: its own trays, shelves and Tool sections. The **Bench tabs** under the
+menu bar switch between them with one click (or **Ctrl+1** to **Ctrl+5**). Your model, brush, mask, selection, camera and
+Undo history never change when you switch; only the panels around the 3D view do.
+
+| Bench | What its trays and shelves hold |
+|---|---|
+| **Sculpt** | The standard layout. A new install shows a short Tool list (Parts, Layers, Geometry, Remesh, Masking, Visibility, Reshape) |
+| **Paint** | Color and the paint sections (Paint Layers, Texture Image, Bake); turns Paint mode on |
+| **Pose** | Masking, Stored Masks, Reshape, Morph, Selection Sets and Transform, with Move brushes on the shelf |
+| **Topology** | Remesh, Geometry, Polygon, Face Groups, Cut and Tube |
+| **Render** | Material, Render, Viewport Look, Bake and Export; no brush shelf |
+
+Nothing is ever removed: every Tool section stays in the **Mesh** menu and in search (**F3**). A shortened Tool palette ends
+with a **More sections** row that shows every section on this Bench.
+
+- **Change a Bench**: work as usual. Whatever you change while on a Bench (a palette dragged into a tray, a shelf button,
+  an open section) belongs to that Bench and is saved with it.
+- **Leave a section out**: right-click a Tool section's header in a tray and pick **Hide on this Bench**. **Show all
+  sections** in the same menu brings every one back.
+- **Your own Bench**: the **+** at the end of the tabs makes a copy of the Bench you are on (**New Bench from this one**) or
+  one whose trays show every tool (**New Bench with every tool**).
+- **Rename, duplicate, reset or share**: click the active tab again (or right-click any tab). **Reset this Bench** puts it
+  back as it came, and **Undo last reset** brings back the one you had. **Save Bench as file...** writes a `.sfbench` file
+  that someone else opens with **+ > Open Bench file...**.
+- **Hide the tabs**: pick **Hide the Bench tabs** in a tab's menu; **View > Bench tabs** shows them again. Ctrl+number
+  still switches.
+
+On a phone, or a window shorter or narrower than the tabs need, a single Bench button in the menu bar opens the same list.
+
 ## My Panel
 
 **My Panel** is a panel you build yourself, out of the buttons and sections you use most. It is in the **Edit** menu

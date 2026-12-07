@@ -452,7 +452,7 @@
 //                            window that doesn't drag-scroll; fails when the item is not visible)
 //   touch_tap_at X Y         the same at window fractions (0..1): a tap outside a window, on the canvas
 //   touch_slide "label" S DX  one finger lands on an item and drags DX px sideways, evenly, over S seconds (a slow drag), and lifts; pen_slide is the same with the pen
-//   touch_hold "label" [S [DX]]  one finger rests still on an item for S seconds (0.8), slides DX px sideways if given, and lifts: a long press (ui::TouchPin: the
+//   touch_hold "label" [S [DX [DY]]]  one finger rests still on an item for S seconds (0.8), slides DX DY px if given, and lifts: a long press (ui::TouchPin: the
 //                            menu to add it to My Panel or a shelf opens as it lifts). pen_hold is the same with the pen
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
 //   touch_tap_welcome_x      a tap on the welcome window's title-bar X
@@ -1555,7 +1555,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "ai_session_allowed") return double(app_.aiLinkSessionAllowedCount());
     if (name == "ai_client_lines") return g_aiClient ? double(g_aiClient->count()) : 0.0;
     if (name == "undo_ai") return app_.doc_.undo.canUndo() && app_.doc_.undo.undoLabel().rfind("AI: ", 0) == 0 ? 1.0 : 0.0;
-    if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle
+    if (name == "mask_shape") return double(int(app_.maskShape_)); // 0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle, 9 MaskPolyline
     if (name == "hide_shape") return double(int(app_.hideShape_)); // 1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle
     if (name == "cut_polyline_points") return double(app_.cutPolyline_.size()); // the points of a Cut Polyline being placed
     if (name == "held_tile") { // the shape the left tray's Brush / Stroke tiles show while Ctrl or Ctrl+Shift is held (-1: not showing one)
@@ -1601,6 +1601,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "last_dab_x") return app_.lastDabScreen_.x;
     if (name == "last_dab_y") return app_.lastDabScreen_.y;
+    if (name == "eyedropper_armed") return app_.eyedropperArmed_ ? 1.0 : 0.0; // the Color shelf's Eyedropper button
     if (name == "recent_colors") return double(app_.recentColors_.size()); // the left shelf's recent colours
     if (name == "paint_r") return std::round(255.0f * linearToSrgb(app_.doc_.paintColor).x);
     if (name == "gizmo_mode") return double(int(app_.gizmo_.mode));
@@ -3136,7 +3137,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const bool pen = verb == "pen_hold" || verb == "pen_slide";
         const SDL_MouseID which = pen ? SDL_PEN_MOUSEID : SDL_TOUCH_MOUSEID;
         const bool slide = verb == "touch_slide" || verb == "pen_slide"; // (no rest: the finger lands and drags DX px over S seconds, slowly)
-        const float seconds = num(2, 0.8f), dx = num(3, 0.0f);
+        const float seconds = num(2, 0.8f), dx = num(3, 0.0f), dy = num(4, 0.0f);
         const float slideSecs = slide ? std::max(seconds, 0.1f) : 0.3f;
         auto at = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, which, at, pen](float t) {
@@ -3154,6 +3155,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (pen) { // (the pen's own events, as pen_tap sends them)
                 if (!penIn_) penProximity(true);
                 penMove(to.x, to.y);
+                if (t < 0.15f) return false; // (hover a moment first: a press with no hover before it is no click on a row)
                 penTouch(true, false);
                 penPressure(0.3f);
                 return true;
@@ -3178,11 +3180,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         };
         run([finger] { finger(SDL_EVENT_FINGER_DOWN); });
         if (!slide) wait(seconds);
-        if (dx != 0.0f) { // ... then drags sideways by DX px over 0.3 s before it lifts (a rest, then a slide)
-            steps_.push_back([this, at, which, pen, dx, slideSecs](float t) {
+        if (dx != 0.0f || dy != 0.0f) { // ... then drags by DX DY px over 0.3 s before it lifts (a rest, then a slide)
+            steps_.push_back([this, at, which, pen, dx, dy, slideSecs](float t) {
                 const float k = std::min(t / slideSecs, 1.0f);
-                if (pen) penMove(at->x + dx * k, at->y);
-                else mouseMotion(at->x + dx * k, at->y, which);
+                if (pen) penMove(at->x + dx * k, at->y + dy * k);
+                else mouseMotion(at->x + dx * k, at->y + dy * k, which);
                 return t >= slideSecs;
             });
         }
@@ -3960,7 +3962,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         static const char* kItems[] = {"dots",      "drag_stamp", "slide_stamp", "spray",    "lazy",
                                        "add",       "sub",        "smooth",      "mask",     "select",
-                                       "mask_pen",  "mask_lasso", "mask_rect",   "mask_circle", "cut_line",
+                                       "mask_pen",  "mask_lasso", "mask_rect",   "mask_circle", "mask_polyline", "cut_line",
                                        "cut_lasso", "cut_rect",   "cut_circle",  "cut_polyline"};
         static_assert(std::size(kItems) == size_t(kStrokePopupItems));
         int item = w[1] == "outside" ? -2 : -1;
@@ -4443,6 +4445,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 const std::string d = expandLibrary(to);
                 const auto u8 = std::filesystem::absolute(std::filesystem::path(std::u8string(d.begin(), d.end()))).lexically_normal().u8string();
                 app_.setMayaFolder(std::string(u8.begin(), u8.end()));
+            });
+            break;
+        }
+        if (w.size() > 2 && (w[1] == "artcraft_folder" || w[1] == "artcraft_send_folder")) {
+            // choose_file artcraft_folder|artcraft_send_folder <folder>: what File > ArtCraft's folder dialogs would answer
+            run([this, send = w[1] == "artcraft_send_folder", to = w[2]] {
+                const std::string d = expandLibrary(to);
+                const auto u8 = std::filesystem::absolute(std::filesystem::path(std::u8string(d.begin(), d.end()))).lexically_normal().u8string();
+                if (send) app_.setArtCraftSendFolder(std::string(u8.begin(), u8.end()));
+                else app_.setArtCraftFolder(std::string(u8.begin(), u8.end()));
             });
             break;
         }

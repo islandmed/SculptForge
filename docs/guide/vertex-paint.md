@@ -64,7 +64,7 @@ never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with th
 
 ## Choose a colour
 
-- The **left shelf** has a colour picker (a square plus a hue strip), two swatches and a **Fill** button. Clicking
+- The **left shelf** has a colour picker (a square plus a hue strip), two swatches, a **Fill** button and an **Eyedropper** button. Clicking
   the second swatch swaps it with the main colour.
 - Under the two swatches, the **recent colours** are the last eight you painted with or filled with, newest first.
   Click one to paint with it again. They are kept when you restart.
@@ -72,6 +72,10 @@ never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with th
   orange, yellow, green, blue, purple, skin and brown) and the fill buttons.
 - Press <kbd>C</kbd> with the cursor over the model to pick the colour under it (the mesh needs vertex paint for this,
   or a texture while painting into the texture).
+- The **Eyedropper** button, right under **Fill** (on the left shelf and in the **Paint** menu), does the same
+  with a tap: press it, then tap or click the model. It takes the colour there as the paint colour and lets go, and
+  your brush stays as it was. It works with a finger or pen (no hover and no <kbd>C</kbd> key needed) and with the mouse.
+  <kbd>Esc</kbd> cancels it; a tap beside the model keeps it ready.
 
 ## Fill, cavity paint and clear
 

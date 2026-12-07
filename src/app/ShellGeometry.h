@@ -43,6 +43,7 @@ WindowFit fitWindow(WindowRect window, bool stored, bool placed, float storedSca
 struct ShellGeometry {
     CanvasRect notchBand;               // h 0 unless the top of the window is unsafe (camera notch)
     CanvasRect title, paletteBar;
+    CanvasRect benchBar;                // the Bench tabs under the bars (Benches.h); h 0 when hidden
     CanvasRect topShelf, leftShelf, rightShelf, bottomShelf;
     CanvasRect console;                 // h 0 when closed
     CanvasRect leftDivider, rightDivider; // w 0 when the shelves are hidden
@@ -58,6 +59,7 @@ struct ShellGeometry {
 
 // Logical sizes at scale 1 (docs/ui-design.md §2.1).
 namespace shell {
+constexpr float kBenchBarH = 26;
 constexpr float kTitleH = 24, kPaletteBarH = 22, kTopShelfH = 64, kLeftShelfW = 88, kLeftShelfNarrowW = 72;
 constexpr float kLeftShelfMaxW = 168; // the widest a dragged left shelf gets
 constexpr float kRightShelfW = 52, kDividerW = 8, kTrayMinW = 240, kTrayMaxW = 480;
@@ -89,6 +91,7 @@ float trayWidth(float stored, float logicalWindowWidth);
 struct ShellMetrics {
     float titleH = shell::kTitleH, paletteBarH = shell::kPaletteBarH, topShelfH = shell::kTopShelfH;
     float dividerW = shell::kDividerW;
+    float benchBarH = 0.0f; // the Bench tabs' strip (shell::kBenchBarH when shown, 0 hidden)
     float gap = 0.0f; // tiles: every region is inset so `gap` px of wallpaper shows between them and at the edges
                       // (bars and shelves grow by the gap first, so what's inside keeps its size); the dividers
                       // become the gaps beside the trays

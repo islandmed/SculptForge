@@ -489,6 +489,7 @@ constexpr size_t kMaxBuffers = 4096;
 constexpr uint64_t kMaxBufferBytes = uint64_t(1) << 32;      // all buffers together
 constexpr size_t kMaxImageFileBytes = size_t(1) << 28;       // one embedded or external image file
 constexpr int kMaxImageSide = 8192;
+constexpr float kMaxCoordinate = 1.0e12f;                    // a position or morph delta beyond this (or NaN) is refused
 constexpr uint64_t kMaxImagePixels = uint64_t(1) << 26;      // all decoded base colour images together
 
 // A JSON value as a whole number in [0, max]: false when it is missing, not a number, negative, fractional,
@@ -589,7 +590,14 @@ struct GltfReader {
         size_t stride;
         if (!view(*acc, count, 12, base, stride)) return false;
         out.assign(count, glm::vec3(0.0f));
-        for (size_t i = 0; i < count; ++i) std::memcpy(&out[i], base + i * stride, 12);
+        for (size_t i = 0; i < count; ++i) {
+            std::memcpy(&out[i], base + i * stride, 12);
+            // (NaN, infinity or absurd sizes would reach every brush and remesh: a generated or hostile file is refused)
+            if (!(std::abs(out[i].x) <= kMaxCoordinate && std::abs(out[i].y) <= kMaxCoordinate && std::abs(out[i].z) <= kMaxCoordinate)) {
+                error = "The model has a position that is not a usable number";
+                return false;
+            }
+        }
         return true;
     }
 

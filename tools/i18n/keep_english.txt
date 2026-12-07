@@ -9,6 +9,7 @@ Mask Pen
 Lasso Mask
 Rectangle Mask
 Circle Mask
+Polyline Mask
 Select Rectangle
 Select Lasso
 Select Circle
@@ -70,3 +71,4 @@ SFMK-...
 # Forge Notes (PanelForgeNotes.cpp): the feature's name
 Forge Notes
 XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX
+ArtCraft

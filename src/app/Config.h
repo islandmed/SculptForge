@@ -105,6 +105,9 @@ struct UiPrefs {
     // target to its depth); over the background, about the target as before. Every input style. On for new installs;
     // a ui.json saved before it existed reads as off, so existing users keep the orbit they know.
     bool orbitAtPointer = true;
+    // View > Bench tabs: the strip of Benches under the menu bar (Benches.h). On for new installs; an install from
+    // before Benches keeps its window as it was until it turns them on (View > Bench tabs, F3, the What's New card).
+    bool benchTabs = true;
     // Mouse and trackpad rotation drags (every input style): the speed, times 0.1 to 2 (1 = as before; the pen has its
     // own View speed in Preferences > Tablet).
     float mouseOrbitSpeed = 1.0f;
@@ -254,6 +257,10 @@ struct UiPrefs {
     // File > 3ds Max: the same, kept in <prefs>/max.json (App::setMaxFolder); no Live.
     std::string maxFolder;         // "" = the bridge is off
     bool maxAutoReceive = false;   // Watch (on once a folder is chosen): check its manifest every 250 ms
+    // File > ArtCraft (PanelArtCraft.cpp), kept in <prefs>/artcraft.json (never ui.json): the folder ArtCraft saves its
+    // models in (listed only after the user picks it) and the folder Send to ArtCraft writes to. "" = not chosen.
+    std::string artcraftFolder;
+    std::string artcraftSendFolder;
 };
 
 Json toJson(const UiPrefs& prefs);

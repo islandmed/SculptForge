@@ -1859,9 +1859,16 @@ void App::drawColorWidget(float width, float fit) {
             if (use) doc_.paintColor = recentColors_[i];
         }
     }
-    ui::ActionButton(*this, "color.fill", ImVec2(width, 0), ui::Look::IconLabel);
-    ImGui::PopStyleVar();
+    // The Eyedropper goes right under Fill; on a shelf too short for it (fit < 1: the tiles and picker already shrank) the two
+    // share one row so nothing is pushed out of view.
+    const bool oneRow = fit < 0.999f;
+    const float halfW = std::floor((width - gap) * 0.5f);
+    ui::ActionButton(*this, "color.fill", ImVec2(oneRow ? halfW : width, 0), ui::Look::IconLabel);
     ui::HelpAction(*this, "color.fill");
+    if (oneRow) ImGui::SameLine();
+    ui::ActionButton(*this, "color.eyedropper", ImVec2(oneRow ? width - gap - halfW : width, 0), ui::Look::IconLabel);
+    ImGui::PopStyleVar();
+    ui::HelpAction(*this, "color.eyedropper");
     ImGui::EndGroup();
 }
 

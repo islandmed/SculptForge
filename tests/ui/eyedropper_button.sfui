@@ -1,0 +1,51 @@
+# The Eyedropper button under Fill (#258): arm it, then one press on the model takes the colour there as the paint colour,
+# the brush stays as it was, and the button lets go. Works with a finger (no hover, no C key) with Fingers navigate on,
+# and with the mouse; Esc cancels; a press that misses the model keeps it armed.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+key f
+zoom 0.56
+camera 0 0
+expect "Eyedropper##color.eyedropper"
+expect_value eyedropper_armed == 0
+
+# A red stripe through the middle of the sphere, then blue as the paint colour.
+run set_color color=c81e1e
+key p
+stroke 0.40 0.50 0.60 0.50
+run set_color color=1e3cc8
+expect_value paint_r == 30
+expect_value paint_mode == 1
+
+# A finger: tap the button, tap the red stripe. The colour is red, the Paint brush is still the brush, the button is off.
+finger_nav on
+touch_tap "Eyedropper##color.eyedropper"
+expect_value eyedropper_armed == 1
+mouse_move 0.50 0.50 # (the pointer leaves the shelf a frame before the tap: ImGui's hover is a frame behind)
+wait 0.2
+touch_tap_at 0.41 0.52
+expect_value paint_r == 200
+expect_value eyedropper_armed == 0
+expect_value paint_mode == 1
+expect_value stroking == 0
+
+# The mouse: arm again, a press beside the model misses (still armed), Esc cancels without changing the colour.
+run set_color color=1e3cc8
+click "Eyedropper##color.eyedropper"
+expect_value eyedropper_armed == 1
+mouse_move 0.50 0.50
+wait 0.2
+touch_tap_at 0.25 0.25
+expect_value eyedropper_armed == 1
+expect_value paint_r == 30
+key escape
+expect_value eyedropper_armed == 0
+expect_value paint_r == 30
+
+# And a click on the model with the mouse picks too.
+click "Eyedropper##color.eyedropper"
+mouse_move 0.50 0.50
+click_here
+expect_value paint_r == 200
+expect_value eyedropper_armed == 0
+shot eyedropper
