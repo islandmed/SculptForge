@@ -341,7 +341,7 @@ test("APK from R2: a 5-minute signed link of ours, then the file; tampered, late
     assert.equal(file.headers.get("Cache-Control"), "no-store");
     const [, e, s] = link.match(/e=(\d+)&s=(.+)$/);
     assert.equal((await get(`/v1/apk/file?e=${Number(e) + 1}&s=${s}`)).status, 403); // (the end time is signed)
-    assert.equal((await get(`/v1/apk/file?e=${e}&s=${s.slice(0, -1)}A`)).status, 403);
+    assert.equal((await get(`/v1/apk/file?e=${e}&s=${s.slice(0, -1)}${s.endsWith("A") ? "B" : "A"}`)).status, 403); // (a changed last character: not "A" again, 1 in 16 links ended in it)
     assert.equal((await get(`/v1/apk/file?e=${e}`)).status, 403);
     assert.equal((await get(`/v1/apk/file?e=${Number(e) + 400}&s=${s}`)).status, 403); // (more than 5 minutes out: never ours)
     env.clock += 301 * 1000;

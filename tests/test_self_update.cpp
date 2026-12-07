@@ -14,6 +14,7 @@
 #include "core/Sha256.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -942,18 +943,54 @@ int spawnTool(const std::vector<std::string>& argv) {
     std::vector<char*> av;
     for (const std::string& a : argv) av.push_back(const_cast<char*>(a.c_str()));
     av.push_back(nullptr);
+    // The tool's own words go to a file, printed when it fails (12-07: a red hdiutil create on the new runner image said nothing on /dev/null).
+    char logName[] = "/tmp/sf_spawn_tool_XXXXXX";
+    const int logFd = ::mkstemp(logName);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    if (logFd >= 0) {
+        posix_spawn_file_actions_adddup2(&actions, logFd, 1);
+        posix_spawn_file_actions_adddup2(&actions, logFd, 2);
+    } else {
+        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    }
     pid_t pid = 0;
     const int rc = posix_spawn(&pid, av[0], &actions, nullptr, av.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
-    if (rc != 0) return -1;
-    int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    int result = -1;
+    if (rc == 0) {
+        int status = 0;
+        if (waitpid(pid, &status, 0) >= 0) result = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
+    if (logFd >= 0) {
+        ::close(logFd);
+        if (result != 0) {
+            std::string said = readAll(logName);
+            if (said.size() > 2000) said.resize(2000);
+            std::fprintf(stderr, "spawnTool: %s exit %d (spawn %d): %s\n", argv.empty() ? "?" : argv[0].c_str(), result, rc, said.c_str());
+        }
+        ::unlink(logName);
+    }
+    return result;
+}
+
+// A disk image of `src`, as the release's is made. hdiutil can fail on a busy runner (the Packages job retries cpack's
+// the same way), so the setup tries three times; each failed try prints hdiutil's own words (spawnTool).
+int makeImage(const fs::path& src, const fs::path& dmg) {
+    int rc = -1;
+    for (int attempt = 1; attempt <= 3 && rc != 0; ++attempt) {
+        std::error_code ec;
+        fs::remove(dmg, ec);
+        rc = spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
+                        "UDZO", dmg.string()});
+        if (rc != 0) {
+            std::fprintf(stderr, "makeImage: hdiutil create try %d of 3 failed (exit %d)\n", attempt, rc);
+            ::sleep(10);
+        }
+    }
+    return rc;
 }
 
 // An ad-hoc signed probe bundle (any Mach-O inside), as a Mac release's app is signed today.
@@ -1060,8 +1097,7 @@ TEST(self_update_mac_real_install) {
     const fs::path src = s.dir / "image-src";
     makeProbeBundle(src / "SculptForge.app", "new version");
     const fs::path dmg = s.dir / "SculptForge-99.0.0-darwin-universal.dmg";
-    CHECK(spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
-                     "UDZO", dmg.string()}) == 0);
+    CHECK(makeImage(src, dmg) == 0);
     // Staged as the download would be, with its hash.
     Download d;
     d.staged = stagingPath(s.install, "99.0.0");
@@ -1114,8 +1150,7 @@ TEST(self_update_mac_real_install_tampered) {
     std::ofstream(srcExe, std::ios::binary | std::ios::app) << "tampered";
     CHECK(readAll(srcExe) == sealedExe + "tampered");
     const fs::path bad = s.dir / "bad.dmg";
-    CHECK(spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
-                     "UDZO", bad.string()}) == 0);
+    CHECK(makeImage(src, bad) == 0);
     fs::copy_file(bad, d.staged, fs::copy_options::overwrite_existing, ec);
     d.sha256 = sha256Hex(readAll(d.staged));
     CHECK(!installMacApp(s.install, d, "99.0.0", "1.0.0", s.note, tools, false, error) && !error.empty());
@@ -1156,8 +1191,7 @@ TEST(self_update_mac_real_flow) {
     const fs::path src = s.dir / "image-src";
     makeProbeBundle(src / "SculptForge.app", "new version");
     const fs::path dmg = s.dir / "SculptForge-99.0.0-darwin-universal.dmg";
-    CHECK(spawnTool({"/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", src.string(), "-volname", "SculptForge", "-format",
-                     "UDZO", dmg.string()}) == 0);
+    CHECK(makeImage(src, dmg) == 0);
     const std::string image = readAll(dmg);
     CHECK(!image.empty());
     const auto marker = [&](const std::string& bundle) { return readAll(fs::path(bundle) / "Contents" / "Resources" / "marker.txt"); };
