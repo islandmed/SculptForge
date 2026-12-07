@@ -21,6 +21,7 @@ namespace sf {
 namespace gizmo_all {
 
 constexpr float kShaftLo = 0.16f, kShaftHi = 0.66f; // the arrows (their heads go on, on screen; the rings are at 1)
+constexpr float kShaftHiOut = 1.0f; // (Preferences option "Move arrows outside the rings": the heads start at the rings)
 constexpr float kHeadPx = 15.0f;
 constexpr float kPlaneLo = 0.26f, kPlaneHi = 0.4f;  // the plane squares, between the arrows
 constexpr float kBall = 0.42f;                      // the scale balls, on the shafts before the heads
@@ -43,6 +44,7 @@ constexpr float kRimMin = 0.9f; // the rim: ring points this far (in rings' radi
 // arrow and scale ball stand on a fixed screen diagonal instead (dragging along it moves or scales along the view). A ring
 // seen edge-on (two in each of those views) gets a grab dot at each end of its line. Neither ever vanishes.
 constexpr float kCapAt = 0.93f, kCapPx = 6.5f; // the ring's grab dots: radii from the centre, pick radius
+constexpr float kCapAtOut = 1.2f;              // (arrows outside the rings: past the heads, inside the view ring)
 
 // The handles, numbered as App::GizmoHandle.
 enum Handle {
@@ -55,6 +57,7 @@ struct Screen {
     glm::vec2 centre{0.0f};
     float unit = 105.0f; // one arrow length on screen, face-on (the rings' radius)
     float scale = 1.0f;  // the UI scale
+    bool outside = false; // the move arrows' heads stand outside the rings (layout's last argument)
     struct Axis {
         bool arrow = false;      // false: too short on screen, or faded
         bool arrowFaded = false; // pointing (nearly) at the viewer: drawn faint, never picked (its ball goes with it)
@@ -110,13 +113,16 @@ inline glm::vec2 tabPoint(const Screen& s, int k) {
 
 // The gizmo at pivot c with axes f (columns), L world units to an arrow's length, as `project` (world point ->
 // pixels, false behind the camera) shows it; toEye points at the viewer. An axis pointing at the viewer hides its
-// arrow and its ball (they would sit on the centre).
+// arrow and its ball (they would sit on the centre). outside: the arrows run on to the rings and their heads stand beyond
+// them (default off: the look is as it was).
 template <class Project>
 Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, const glm::vec3& toEye, float unit,
-              float scale) {
+              float scale, bool outside = false) {
     Screen out;
     out.unit = unit;
     out.scale = scale;
+    out.outside = outside;
+    const float shaftHi = outside ? kShaftHiOut : kShaftHi;
     if (!project(c, out.centre)) return out;
     for (int i = 0; i < 3; ++i) {
         Screen::Axis& a = out.axis[i];
@@ -124,7 +130,7 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
         a.planeDepth = glm::dot(f[(i + 1) % 3] + f[(i + 2) % 3], toEye);
         glm::vec2 hi, end;
         const bool faded = std::abs(a.depth) > std::cos(kArrowFadeDeg * 0.01745329f);
-        if (project(c + f[i] * (kShaftLo * L), a.from) && project(c + f[i] * (kShaftHi * L), hi)) {
+        if (project(c + f[i] * (kShaftLo * L), a.from) && project(c + f[i] * (shaftHi * L), hi)) {
             const float len = glm::length(hi - a.from);
             a.arrow = !faded && len >= 10.0f * scale;
             a.arrowFaded = faded;
@@ -156,7 +162,7 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
                     dir = (p - out.centre) / far;
                 }
             a.capped = far > 4.0f * scale;
-            for (int k = 0; k < 2; ++k) a.cap[k] = out.centre + dir * (kCapAt * unit * (k ? -1.0f : 1.0f));
+            for (int k = 0; k < 2; ++k) a.cap[k] = out.centre + dir * ((outside ? kCapAtOut : kCapAt) * unit * (k ? -1.0f : 1.0f));
         }
     }
     for (int i = 0; i < 3; ++i) { // an axis at the viewer: its arrow on the screen diagonal farthest from the other two
@@ -183,7 +189,7 @@ Screen layout(Project project, const glm::vec3& c, const glm::mat3& f, float L, 
         }
         a.depthArrow = true;
         a.dFrom = out.centre + best * (kShaftLo * unit);
-        a.dTip = out.centre + best * (kShaftHi * unit + kHeadPx * scale);
+        a.dTip = out.centre + best * (shaftHi * unit + kHeadPx * scale);
         a.dBallAt = out.centre + best * (kBall * unit);
     }
     return out;

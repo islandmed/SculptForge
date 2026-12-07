@@ -234,6 +234,10 @@ void App::registerGizmoActions() {
     add("gizmo.all", "All Parts", ICON_LC_LAYERS, kPath, "", [this] { gizmo_.all = !gizmo_.all; },
         [this] { return gizmo_.all; },
         "Transform every visible Part together. Each Part gets its own undo step.");
+    add("gizmo.arrows_outside", "Arrows outside", ICON_LC_MOVE_DIAGONAL, kPath, "",
+        [this] { uiPrefs_.gizmoArrowsOutside = !uiPrefs_.gizmoArrowsOutside; }, [this] { return uiPrefs_.gizmoArrowsOutside; },
+        "All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by "
+        "default). Grabbing follows what is drawn.");
     add("gizmo.folder", "Folder", ICON_LC_FOLDER, kPath, "", [this] { gizmo_.folder = !gizmo_.folder; },
         [this] { return gizmo_.folder; },
         "Transform the visible Parts in the active Part's folder together (Parts list folders). Each Part gets its "
@@ -483,7 +487,7 @@ gizmo_all::Screen App::gizmoAllScreen() const {
         return true;
     };
     return ga::layout(project, gizmo_.pivot, gizmoFrame(), gizmoWorldSize(), -camera_.forward(), kRadiusPx * uiScale_,
-                      uiScale_);
+                      uiScale_, uiPrefs_.gizmoArrowsOutside);
 }
 
 // Move and Scale: an arrow too short on screen because its axis points at the viewer (orthographic Front / Side / Top) stands
@@ -602,6 +606,9 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
         }
     }
     static constexpr float kAlong[2][4] = {{0.75f, 0.9f, 0.6f, 0.45f}, {0.45f, 0.35f, 0.55f, 0.28f}}; // (All: short arrows)
+    if (all && uiPrefs_.gizmoArrowsOutside && h >= H::MoveX && h <= H::MoveZ) // (outside: the head stands beyond the ring)
+        for (float s : {1.08f, 1.04f})
+            if (gizmoProject(c + f[axis] * (s * L), out) && gizmoHandleAt(out.x, out.y) == h) return true;
     for (float s : kAlong[all ? 1 : 0]) {
         if (gizmoProject(c + f[axis] * (s * L), out) && gizmoHandleAt(out.x, out.y) == h) return true;
     }
@@ -1433,6 +1440,7 @@ void App::drawGizmoContents(bool compact) {
     ui::Segmented(*this, {"gizmo.center_origin", "gizmo.drop_floor"}); // Origin tools
     ui::Segmented(*this, {"gizmo.orient_world", "gizmo.orient_surface"});
     ui::Segmented(*this, {"gizmo.use_mask", "gizmo.folder", "gizmo.all"});
+    if (gizmo_.mode == GizmoMode::All) ui::Segmented(*this, {"gizmo.arrows_outside"}); // (All mode's own look option)
     float pct = gizmo_.falloff * 100.0f;
     ImGui::SetNextItemWidth(-1.0f);
     if (ui::SliderInside("##gizmo_falloff", &pct, 0.0f, 50.0f, "Falloff %.0f%%")) gizmo_.falloff = pct / 100.0f;

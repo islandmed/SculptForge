@@ -1851,6 +1851,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(gizmo_edge_on_hint_2880 gizmo_edge_on_hint --size 2880x1800)
     sculptforge_ui_test(gizmo_all_ortho_axes_1440 gizmo_all_ortho_axes --size 1440x900) # All, several Parts, Front/Side/Top: every axis has a handle
     sculptforge_ui_test(gizmo_all_ortho_axes_2880 gizmo_all_ortho_axes --size 2880x1800)
+    sculptforge_ui_test(gizmo_all_arrows_outside_1440 gizmo_all_arrows_outside --size 1440x900) # All: the option Arrows outside, grabbing follows the drawing
+    sculptforge_ui_test(gizmo_all_arrows_outside_2880 gizmo_all_arrows_outside --size 2880x1800)
     sculptforge_ui_test(gizmo_all_ortho_boolean_1440 gizmo_all_ortho_boolean --size 1440x900) # the same in a scene with Boolean previews
     sculptforge_ui_test(gizmo_all_ortho_boolean_2880 gizmo_all_ortho_boolean --size 2880x1800)
     sculptforge_ui_test(gizmo_ortho_move_scale_1440 gizmo_ortho_move_scale --size 1440x900) # Move / Scale: the axis at the viewer keeps its arrow

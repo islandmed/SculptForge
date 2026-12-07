@@ -1606,6 +1606,10 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "paint_r") return std::round(255.0f * linearToSrgb(app_.doc_.paintColor).x);
     if (name == "gizmo_mode") return double(int(app_.gizmo_.mode));
     if (name == "gizmo_hover") return double(int(app_.gizmo_.hover));
+    if (name == "cursor_gizmo_r") { // the pointer's distance from the gizmo's centre, in the rings' radii (where a hovered handle lies)
+        const gizmo_all::Screen sc = app_.gizmoAllScreen();
+        return double(glm::length(glm::vec2(app_.mouseX_, app_.mouseY_) - sc.centre) / sc.unit);
+    }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
@@ -2153,6 +2157,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "orientation_widget") return app_.uiPrefs_.showAxes && app_.orientationWidgetOn() ? 1.0 : 0.0;
     if (name == "corner_gizmo") return !app_.uiPrefs_.showAxes ? 0.0 : app_.orientationWidgetOn() ? 2.0 : 1.0;
     if (name == "corner_position") return double(app_.uiPrefs_.cornerPosition);
+    if (name == "gizmo_arrows_outside") return app_.uiPrefs_.gizmoArrowsOutside ? 1.0 : 0.0;
     if (name == "axis_gizmo_x") return double(app_.axisGizmoCentre().x);
     if (name == "nav_hover_end") return double(app_.orientationWidgetHover(mouse_.x, mouse_.y)); // the dot under the pointer, -1 none
     if (name == "camera_moving") return app_.cameraMoving() ? 1.0 : 0.0;
