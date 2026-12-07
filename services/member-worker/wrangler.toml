@@ -5,9 +5,8 @@ main = "src/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = false
 
-routes = [
-  { pattern = "member.sculptforge.app", custom_domain = true },
-]
+# No `routes` block: the custom domain member.sculptforge.app is attached by hand in the Cloudflare dashboard (Worker >
+# Settings > Domains & Routes), so a deploy token needs no zone rights.
 
 [vars]
 # The members page that posts the download form; nothing else may (the app sends no Origin).
