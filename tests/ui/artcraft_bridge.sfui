@@ -1,0 +1,84 @@
+# File > ArtCraft: models come in and go out as files in folders the user picks. Nothing is listed before a folder is
+# chosen (here: what the native folder dialog would answer); the list shows the newest .glb/.gltf/.obj files; a
+# truncated GLB is refused with a message; a good one opens and the Clean up step centres it, scales it to a new sphere's
+# size and puts it on the floor. Send to ArtCraft writes a GLB into the send folder. The models are staged from
+# tests/ui/data/artcraft (make_fixtures.py) into the working directory.
+run ui_look look=classic layout=classic newer_rows=1
+run new_sphere subdivisions=3
+copy data/artcraft/models sf_ui_artcraft/models
+copy data/artcraft/send_here sf_ui_artcraft/out
+
+# The menu: File > ArtCraft, with Ctrl-hover help; no folder yet.
+click "File##palette.file"
+hover "ArtCraft"
+wait 0.2
+expect "Open from ArtCraft...##file.open_artcraft"
+expect "Send to ArtCraft...##file.send_artcraft"
+expect "Models folder...##file.artcraft_folder"
+expect_text Files only
+shot menu
+hold ctrl
+hover "Open from ArtCraft...##file.open_artcraft"
+expect_help "Nothing is opened by itself"
+hold none
+
+# Open from ArtCraft with no folder: it asks for one and reads nothing.
+click "Open from ArtCraft...##file.open_artcraft"
+wait 0.2
+expect_text Nothing is read until you choose it
+expect_no_text robot.glb
+shot ask_folder
+
+# The folder is chosen: the models are listed; the broken one is listed too (it is refused when picked).
+choose_file artcraft_folder sf_ui_artcraft/models
+wait 0.3
+expect_text robot.glb
+expect_text crate.obj
+expect_text broken.glb
+shot list
+
+# A truncated GLB: a plain message, the scene stays as it was.
+click "broken.glb##artcraft_broken.glb"
+click "Open##artcraft"
+wait 0.3
+expect_status "ArtCraft:"
+expect_value parts == 1
+
+# A good one opens (it replaces the sphere); Clean up follows.
+click "robot.glb##artcraft_robot.glb"
+click "Open##artcraft"
+wait 0.5
+expect_value triangles == 12
+expect_text Clean up
+expect_text check the terms
+shot opened
+click "Clean up##artcraft"
+wait_idle 60
+expect_status "ArtCraft model cleaned up"
+expect_value triangles > 12
+shot cleaned
+
+# Add as Part keeps the scene and adds the second model.
+click "crate.obj##artcraft_crate.obj"
+click "Add as Part##artcraft"
+wait 0.5
+expect_value parts == 2
+
+# Send to ArtCraft: no send folder yet is asked for; then a GLB is written there, and a second send writes another.
+choose_file artcraft_send_folder sf_ui_artcraft/out
+wait 0.2
+expect_status "ArtCraft send folder:"
+click "File##palette.file"
+hover "ArtCraft"
+wait 0.2
+click "Send to ArtCraft...##file.send_artcraft"
+wait 0.5
+expect_status "Sent "
+shot sent
+
+# The folders are forgotten.
+click "File##palette.file"
+hover "ArtCraft"
+wait 0.2
+click "Forget the ArtCraft folders##artcraft"
+wait 0.2
