@@ -338,3 +338,49 @@ TEST(camera_silhouette_fit_is_tighter_than_the_box) {
     CHECK(!none.apply(b));
     CHECK(b.distance == before.distance && b.target == before.target);
 }
+
+// Member Fenix: the timelapse "mostly a close-up of a flat grey surface, then shards and a blue backdrop". The turntable
+// camera is fitted to the box alone: whatever the box (far from the origin, huge, tiny, tall, flat), every corner is
+// inside the frame at every yaw of the turn (the first and the last step share the one distance and centre), the box is
+// not a speck, and nothing is clipped by the planes. Nothing of a live view goes in: two different lenses' worth of
+// state in the caller change nothing.
+TEST(camera_turntable_holds_the_box_at_every_yaw) {
+    struct Case { glm::vec3 lo, hi; float aspect, pitch; };
+    const Case cases[] = {
+        {{-1, -1, -1}, {1, 1, 1}, 16.0f / 9.0f, 0.3f},
+        {{499, 299, -201}, {501, 301, -199}, 16.0f / 9.0f, 0.3f},        // far from the origin
+        {{-5000, -5000, -5000}, {5000, 5000, 5000}, 16.0f / 9.0f, 0.0f}, // huge
+        {{0.001f, 0.001f, 0.001f}, {0.002f, 0.002f, 0.002f}, 16.0f / 9.0f, 0.2f}, // tiny
+        {{-0.2f, -3, -0.2f}, {0.2f, 3, 0.2f}, 16.0f / 9.0f, 0.4f},      // tall and thin
+        {{-4, -0.1f, -2}, {4, 0.1f, 2}, 16.0f / 9.0f, 0.1f},            // flat and wide
+        {{-4, -0.1f, -2}, {4, 0.1f, 2}, 9.0f / 16.0f, 1.4f},            // portrait video, a steep live pitch
+        {{-100, 0, -100}, {100, 300, 100}, 1.0f, -0.5f},
+    };
+    for (const Case& c : cases) {
+        AABB box;
+        box.expand(c.lo);
+        box.expand(c.hi);
+        const Camera base = Camera::turntable(box, c.aspect, 0.7f, c.pitch);
+        CHECK(!base.ortho && base.roll == 0.0f && base.shift == glm::vec2(0.0f));
+        CHECK(near(base.target, box.center(), 1e-3f * glm::length(box.extent()) + 1e-6f));
+        float fill = 0.0f;
+        for (int turn = 0; turn < 32; ++turn) {
+            Camera cam = base;
+            cam.yaw = base.yaw + 6.2831853f * float(turn) / 32.0f;
+            const glm::mat4 vp = cam.projection() * cam.view();
+            float side = 0.0f;
+            for (int k = 0; k < 8; ++k) {
+                const glm::vec4 p = vp * glm::vec4(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y,
+                                                   k & 4 ? box.max.z : box.min.z, 1.0f);
+                CHECK(p.w > 0.0f && std::abs(p.z) < p.w); // inside the near and far planes
+                side = std::max({side, std::abs(p.x / p.w), std::abs(p.y / p.w)});
+            }
+            CHECK(side <= 1.0f); // the whole box in the frame
+            fill = std::max(fill, side);
+        }
+        CHECK(fill > 0.5f); // and filling it: not a speck
+    }
+    // An empty box leaves a usable default, never NaN.
+    const Camera none = Camera::turntable(AABB(), 1.5f, 0.0f, 0.0f);
+    CHECK(std::isfinite(none.distance) && none.distance > 0.0f);
+}

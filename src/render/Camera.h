@@ -61,6 +61,11 @@ public:
     void frameSphere(const glm::vec3& centre, float radius, const glm::vec4& area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f),
                      float margin = 1.1f);
 
+    // A turntable view of a box (the timelapse): a fresh upright perspective camera, nothing of the live view in it, at one
+    // distance that keeps the whole box in the frame (6% to spare) as the camera turns once round it, `yaw` the start,
+    // `pitch` (kept within 60 degrees) the angle above the box. The orbit centre is the box's centre.
+    static Camera turntable(const AABB& box, float aspect, float yaw, float pitch);
+
     // The tightest view (this angle, this lens) with a set of points inside `area`, `margin` of the area's half
     // width / height to spare on each side (a second F in a row): the eye slides and backs off until the points'
     // projected outline touches the area on its limiting axis. Add every point, then apply().
