@@ -4604,6 +4604,7 @@ private:
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
     void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
+    Camera timelapseCamera(Timeline* t, float aspect); // the turntable's camera, fitted to the history's bounds, not the live view
     bool timelapseStep(double budgetSeconds); // renders frames for up to the budget; false when finished
     bool timelapseBusy() const; // a timelapse is rendering (a few frames each app frame)
     int runTimelapseCli();                    // sculptforge FILE --timelapse out.mp4
