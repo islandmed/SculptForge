@@ -136,6 +136,11 @@ Json toJson(const UiPrefs& p) {
     j.set("alphaSort", p.alphaSort);
     j.set("materialSort", p.materialSort);
     j.set("librarySort", p.librarySort);
+    if (!p.importedAlphas.empty()) {
+        Json files = Json::array();
+        for (const std::string& f : p.importedAlphas) files.push(f);
+        j.set("importedAlphas", files);
+    }
     if (!p.brushSet.empty()) j.set("brushSet", p.brushSet);
     j.set("spaceCamera", p.spaceCamera);
     if (p.nav.any()) j.set("navDrag", toJson(p.nav)); // Preferences > Navigation's custom drag gestures (NavBindings.h)
@@ -294,6 +299,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     for (auto [key, v] : {std::pair{"brushSort", &p.brushSort}, std::pair{"alphaSort", &p.alphaSort},
                           std::pair{"materialSort", &p.materialSort}, std::pair{"librarySort", &p.librarySort}})
         if (j[key].isString()) *v = listSortId(listSortFromId(j[key].asString()));
+    p.importedAlphas.clear();
+    for (const Json& f : j["importedAlphas"].items())
+        if (f.isString() && !f.asString().empty() && p.importedAlphas.size() < 200) p.importedAlphas.push_back(f.asString());
     if (j["brushSet"].isString() && j["brushSet"].asString().size() <= 64) p.brushSet = j["brushSet"].asString();
     p.spaceCamera = j["spaceCamera"].asBool(p.spaceCamera);
     fromJson(j["navDrag"], p.nav);

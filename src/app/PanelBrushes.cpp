@@ -38,6 +38,16 @@ void App::pollAlphaFile() {
     if (!alphaPath.empty()) runCommand("brush_set_alpha", {{"path", alphaPath}, {"invert", alphaInvert_}});
 }
 
+// An image loaded as the alpha stays in the Alpha picker (and in ui.json) after another alpha is picked, until its
+// right-click > Remove from list. Newest last; the library's own Alphas folder lists its files by itself.
+void App::rememberImportedAlpha(const std::string& path) {
+    if (path.empty()) return;
+    auto& list = uiPrefs_.importedAlphas;
+    if (std::find(list.begin(), list.end(), path) != list.end()) return;
+    if (list.size() >= 200) list.erase(list.begin());
+    list.push_back(path);
+}
+
 // Alpha palette: the stamp that shapes the brush (alpha).
 void App::drawAlphaSection() {
     const BrushAlpha& alpha = doc_.brushAlpha;
