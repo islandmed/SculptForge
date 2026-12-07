@@ -1498,6 +1498,13 @@ if(SCULPTFORGE_BUILD_TESTS)
         add_test(NAME release_insiders_target COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_insiders_target_test.py)
     endif()
     add_test(NAME release_workflows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py)
+    # The iPad's TestFlight group step (scripts/ios-testflight-group.py) against a fake App Store Connect: token, group, testers, compliance, rerun.
+    add_test(NAME ios_testflight_group COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/ios_testflight_group_test.py)
+    set_tests_properties(ios_testflight_group PROPERTIES TIMEOUT 120)
+    if(NOT WIN32) # (stand-in xcodebuild/xcrun scripts: the Xcode 26 pick and a failed export going red)
+      add_test(NAME ios_testflight_scripts COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/ios_testflight_scripts_test.sh)
+      set_tests_properties(ios_testflight_scripts PROPERTIES TIMEOUT 60)
+    endif()
     add_test(NAME release_workflows_self_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_workflows.py --self-test)
     # Google Play releases from CI (.github/workflows/play.yml, docs/design/android-play-ci.md): the uploader against a fake Play API, and the
     # upload-certificate check against throwaway keys (skipped without a JDK).

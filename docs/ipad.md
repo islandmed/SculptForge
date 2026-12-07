@@ -77,6 +77,25 @@ certificate in the Mac's keychain. Run the script in Terminal on the Mac itself 
 over ssh the login keychain stays locked and signing fails with `errSecInternalComponent`. If `xcode-select` still points at the
 command line tools, the script uses `/Applications/Xcode.app` by itself.
 
+## Releasing the iPad app (TestFlight)
+
+`.github/workflows/ios.yml` builds the iPad app on every change. A maintainer starts the upload: **Actions > iPad > Run workflow**
+on `main`, tick *Upload this build to TestFlight*, and the owner approves the `testflight` environment. Nothing else is needed in
+App Store Connect. `scripts/ios-testflight.sh` builds with the newest Xcode 26 on the runner (Apple takes only builds from the iOS 26 SDK; it stops early if the SDK is older), fails the job when the export or upload fails (`scripts/ios-testflight-export.sh`), and then runs `scripts/ios-testflight-group.py` with the same API key, which
+
+1. waits (at most 40 minutes, printing only changes) until Apple has processed the build, and fails with Apple's state if it is INVALID;
+2. answers export compliance if Apple still asks (the app says `ITSAppUsesNonExemptEncryption = false` in its Info.plist: the iPad
+   build has no encryption of its own, only the system's HTTPS; the phone link's Mbed TLS / AES-GCM is not built there);
+3. makes sure the internal group **Core team** exists (every new build goes to it by itself) and adds the testers;
+4. writes the build's *What to test* (version and short commit) and adds the build to the group.
+
+It reads before it writes, so running it again changes nothing, and it never deletes a group, tester or build. Testers come from
+the `TESTFLIGHT_TESTERS` variable (or secret) of the `testflight` environment: a comma list of e-mails (kept out of the repository
+and never printed in the public log; the log says "tester 2 of 2"). Unset, the team's admin users are added when the key may list
+users. An internal tester has to be an App Store Connect user already; one that is not is logged ("tester N of M is not an App
+Store Connect user") and skipped. `tests/ios_testflight_group_test.py` (test name `ios_testflight_group`)
+runs the script against a fake App Store Connect. Members join later through External Testing, by e-mail invitation only.
+
 ## Testers
 
 Testers get nothing from a store yet: a tester with an iPad and a Mac installs it themselves (above) or the owner does, and
