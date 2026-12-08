@@ -1,0 +1,80 @@
+# Opt-in bench (ctest texture_16k_frames_16k, labels bench + nightly): the same stroke on a 16K texture. The mipmaps of a
+# texture of 8K or more are left while the stroke paints and rebuilt on the first frame after the lift: the last print is
+# that frame. Needs a machine that carries 16K (about 6 GB of video memory, 8 GB free); elsewhere the create is refused.
+run new_sphere subdivisions=5
+run uv_auto resolution=16384
+run texture_create size=16k
+run set_color color=c81e1e
+key p
+interactive_strokes on
+wait_real 1.0
+print longest_frame_ms
+print longest_frame_ms
+pen_press 0.30 0.5 0.6
+pen_sample 0.307 0.5 0.6
+wait_real 0.03
+pen_sample 0.314 0.512 0.6
+wait_real 0.03
+pen_sample 0.321 0.524 0.6
+wait_real 0.03
+pen_sample 0.328 0.535 0.6
+wait_real 0.03
+pen_sample 0.334 0.545 0.6
+wait_real 0.03
+pen_sample 0.341 0.555 0.6
+wait_real 0.03
+pen_sample 0.348 0.563 0.6
+wait_real 0.03
+pen_sample 0.355 0.57 0.6
+wait_real 0.03
+pen_sample 0.362 0.576 0.6
+wait_real 0.03
+pen_sample 0.369 0.58 0.6
+wait_real 0.03
+print longest_frame_ms
+pen_sample 0.376 0.583 0.6
+wait_real 0.03
+pen_sample 0.383 0.585 0.6
+wait_real 0.03
+pen_sample 0.39 0.585 0.6
+wait_real 0.03
+pen_sample 0.396 0.583 0.6
+wait_real 0.03
+pen_sample 0.403 0.58 0.6
+wait_real 0.03
+pen_sample 0.41 0.575 0.6
+wait_real 0.03
+pen_sample 0.417 0.569 0.6
+wait_real 0.03
+pen_sample 0.424 0.562 0.6
+wait_real 0.03
+pen_sample 0.431 0.553 0.6
+wait_real 0.03
+pen_sample 0.438 0.544 0.6
+wait_real 0.03
+print longest_frame_ms
+pen_sample 0.445 0.534 0.6
+wait_real 0.03
+pen_sample 0.452 0.523 0.6
+wait_real 0.03
+pen_sample 0.459 0.512 0.6
+wait_real 0.03
+pen_sample 0.466 0.5 0.6
+wait_real 0.03
+pen_sample 0.472 0.488 0.6
+wait_real 0.03
+pen_sample 0.479 0.476 0.6
+wait_real 0.03
+pen_sample 0.486 0.465 0.6
+wait_real 0.03
+pen_sample 0.493 0.454 0.6
+wait_real 0.03
+pen_sample 0.5 0.443 0.6
+wait_real 0.03
+pen_sample 0.507 0.433 0.6
+wait_real 0.03
+print longest_frame_ms
+pen_lift
+wait_real 1.5
+print longest_frame_ms
+expect_value texture_size == 16384

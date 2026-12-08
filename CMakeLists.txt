@@ -1717,6 +1717,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|16k)\\.sfui$") # (opt-in benches, next)
+    foreach(size 2k 16k) # frame times of a stroke on a 2K / 16K texture: labels bench + nightly, so T0 and CI never run them
+      add_test(NAME texture_16k_frames_${size} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/bench_texture_16k_${size}.sfui
+                                                       --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
+      set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
+    endforeach()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
