@@ -465,7 +465,7 @@ TEST(nightly_boolean_bench) {
             const double ms = std::chrono::duration<double, std::milli>(returned - flagged).count();
             std::printf("  cancel at %.0f%%  %s after %8.1f ms\n", double(at) * 100.0, ok ? "(finished first)" : "stopped", ms);
             CHECK(ok || info.cancelled);
-            if (!ok) CHECK(ms < 1500.0);
+            if (!ok) CHECK(ms < timeLimit(1500.0));
         }
         // The preview's path: copies of the shapes, combined (Subtract), without the touching-input clean-up.
         BooleanSceneOptions previewOptions;

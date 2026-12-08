@@ -230,7 +230,7 @@ TEST(orient_winding_many_inverted_pieces_in_a_hull_stays_bounded) {
     orientWinding(m, &left, &info);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     CHECK(info.nestSkipped);
-    CHECK(seconds < 20.0);
+    CHECK(seconds < timeLimit(20.0));
     // Consistent pieces never pay for the containment test at all.
     Mesh ok = hullWithPieces(6, 10000, false);
     const auto start2 = std::chrono::steady_clock::now();

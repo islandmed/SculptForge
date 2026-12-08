@@ -419,7 +419,7 @@ TEST(radial_sixteen_copies_on_a_dense_mesh_stays_interactive) {
     };
     const double ms = measure(radial(16, 1), 0.08f);
     std::printf("  radial 16 on %zu triangles, radius 0.08: %.2f ms per dab (all copies)\n", d.mesh.triangleCount(), ms);
-    CHECK(ms < 250.0); // (a loaded CI machine; typically a few ms)
+    CHECK(ms < timeLimit(250.0)); // (a loaded CI machine; typically a few ms)
     if (full) {
         for (float radius : {0.08f, 0.2f}) {
             const double x = measure(Symmetry{true, false, false}, radius);

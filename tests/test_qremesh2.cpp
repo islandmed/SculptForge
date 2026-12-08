@@ -189,7 +189,7 @@ TEST(qremesh2_thin_horn_stays_clean) {
     CHECK(t.manifold() && t.boundaryEdges == 0);
     CHECK(r.st.quality.measured && r.st.quality.hausdorff < 2.0f);
     CHECK(r.st.quality.poles < 600);
-    CHECK(ms < 30000.0); // "takes an eternity" guard only: CI machines differ
+    CHECK(ms < timeLimit(30000.0)); // "takes an eternity" guard only: CI machines differ
 }
 
 // Long thin horns pulled out of a ~20k-triangle sphere with Move (a member, 0.14.5: "stalls at 70%", minutes on a

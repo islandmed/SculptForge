@@ -84,7 +84,7 @@ TEST(curve_brush_invariant_carve_cuts_only_with_a_clean_edge_on_the_dense_sphere
     std::printf("  edge ring: %d vertices, worst %.3f, spikes %d\n", e.ring, e.worst, e.spikes);
     CHECK(e.ring > 100 && e.spikes == 0);
     CHECK(geom::nonFinite(doc.mesh) == 0 && geom::flippedFaces(before, doc.mesh) == 0);
-    CHECK(ms < 20000.0);
+    CHECK(ms < timeLimit(20000.0));
 }
 
 // A curve with a mirror copy strokes both sides: the sphere stays mirror-symmetric in X.
@@ -278,7 +278,7 @@ TEST(curve_brush_invariant_reapply_follows_a_moved_point_in_one_undo_step) {
     CHECK(reg.execute(doc, "tube_set_point", {{"index", 3.0}, {"position", mid2}}).ok);
     CHECK(reg.execute(doc, "curve_reapply", {{"curve", double(curve)}, {"join", true}}).ok);
     CHECK(farthest(doc.partMesh(0).positions, freshStroke(reg, mid2, brush)) < 1e-5f);
-    CHECK(ms < 20000.0);
+    CHECK(ms < timeLimit(20000.0));
 }
 
 // Nothing to follow: no stroke from the curve, a stroke over its work since (that work stays, the surface is not

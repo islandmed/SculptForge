@@ -212,7 +212,7 @@ TEST(video_encoder_ffmpeg_that_stops_reading_is_stopped_not_waited_for) {
     CHECK(stopped);
     CHECK(!enc.finish(error));
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    CHECK(seconds < 20.0);
+    CHECK(seconds < timeLimit(20.0));
     checkReportedOnce(r, error);
     CHECK(has(error, "stopped taking frames"));
 }
