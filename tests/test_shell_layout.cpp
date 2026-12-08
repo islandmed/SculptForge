@@ -588,6 +588,12 @@ TEST(shell_upright_trays_are_bottom_sheets) {
     CHECK(g.narrow && g.sheet);
     CHECK(near(g.leftTray.x, 0.0f) && near(g.leftTray.w, W) && near(g.leftTray.y + g.leftTray.h, H)); // along the bottom, full width
     CHECK(g.leftTray.h >= 150.0f * s);
+    // A phone shape upright (390x844 points at the touch scale 1.5; 1080x2400 px at 300 %): a sheet too, over 55 % for the view.
+    g = computeShell(l, 390.0f, 844.0f, 1.5f);
+    CHECK(g.sheet && g.leftTray.h >= 110.0f * 1.5f && g.canvas.h >= 0.55f * 844.0f - 0.01f);
+    g = computeShell(l, 1080.0f, 2400.0f, 3.0f);
+    CHECK(g.sheet && g.canvas.h >= 0.55f * 2400.0f - 0.01f);
+    g = computeShell(l, W, H, s);
     CHECK(near(g.leftDivider.y + g.leftDivider.h, g.leftTray.y) && near(g.leftDivider.w, W)); // its handle strip is just above it
     CHECK(near(g.rightTray.w, 0.0f) && g.rightDivider.w > 0.0f && near(g.rightDivider.x + g.rightDivider.w, W)); // the other's tab: its edge
     CHECK(g.rightDivider.y + g.rightDivider.h <= g.leftDivider.y + 0.01f); // (above the sheet's handle)
@@ -619,7 +625,7 @@ TEST(shell_upright_trays_are_bottom_sheets) {
     CHECK(!g.sheet);
     g = computeShell(l, 1400.0f, 2000.0f, 1.0f);
     CHECK(!g.narrow && !g.sheet);
-    // Too short a window for 150 px of sheet and the share: columns (a 300 x 400 px sliver).
+    // Too short a window for 110 px of sheet and the share: columns (a 300 x 400 px sliver).
     g = computeShell(l, 300.0f, 360.0f, 1.0f);
     CHECK(!g.sheet);
     // Tiled look (gaps) and the Classic metrics: the share holds after the gaps inset the canvas.

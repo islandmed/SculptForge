@@ -812,7 +812,8 @@ at another scale, or change the system setting, and the interface follows.
 **On Android** (a tablet or a phone) Automatic is the screen's own scale made half again as large, so buttons are easy to
 hit with a finger. On a big tablet (a 10 to 13 inch screen) it also looks at the size of the screen, so the interface is
 about 800 pixels tall in logical units whatever the screen's density: a 12-inch 2560 x 1600 tablet in landscape shows
-both trays and every panel, and held upright it shows one tray at a time. If it is still not the size you like, the
+both trays and every panel, and held upright it shows one tray at a time, as a sheet along the bottom (on a phone too) that
+leaves the model more than half of the height; tap the handle strip above the sheet to close it. If it is still not the size you like, the
 welcome's **Interface size** row (**Smaller**, **Larger**, **Automatic**; **Help > Welcome** shows it again) and **Interface size...** in the **Edit** section of the **Edit** menu are one tap from the slider.
 
 A chosen size is remembered **per monitor**: set 80% on a 4K monitor and leave the laptop's own screen on Automatic,

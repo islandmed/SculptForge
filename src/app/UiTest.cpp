@@ -455,7 +455,7 @@
 //   touch_hold "label" [S [DX [DY]]]  one finger rests still on an item for S seconds (0.8), slides DX DY px if given, and lifts: a long press (ui::TouchPin: the
 //                            menu to add it to My Panel or a shelf opens as it lifts). pen_hold is the same with the pen
 //   touch_drag_at X0 Y0 X1 Y1  one finger lands at window fractions and swipes to the others over 0.4 s (scrolls a window)
-//   touch_tap_welcome_x      a tap on the welcome window's title-bar X
+//   touch_tap_welcome_x [DX DY]  a tap on the welcome window's title-bar X (DX DY px off its middle: a finger's 44 px area reaches 20 px each way)
 //   finger_nav on|off|auto   Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen; resets that)
 //   android_back             Android's Back button (SDLK_AC_BACK) down and up
 //   window_size W H          the window turns (an iPad held the other way up): resized, then the app is told as on a rotation (a
@@ -463,6 +463,10 @@
 //                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
 //   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
+//   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
+//   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
+//   expect_value dismiss_controls / dismiss_reachable / dismiss_min_px / dismiss_outside_px (the dismiss controls drawn now, how many lie whole in the window, the smallest side
+//                            of their hit areas: >= 44 on touch_display, and how far one reaches past the window)
 //   expect_value touch_fingers (fingers down now), welcome_close_hidden_px / welcome_x_hidden_px (how far the welcome's
 //                            Close button / X sit outside the visible part of the window or the safe area, 0: whole),
 //                            welcome_scrolled_px (how far its body is scrolled), welcome_scroll_px (content below the fold: Close is only reachable by scrolling when > 0)
@@ -1896,6 +1900,15 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "language_bar_open") return app_.languageBar_ ? 1.0 : 0.0; // the first start's "SculptForge is in..." note
     if (name == "welcome_open") return app_.showWelcome_ ? 1.0 : 0.0;
+    // Dismiss controls (X, Close, Got it, Not now, Later...) drawn now: how many, and the smallest side of any hit area (ui::DismissHit
+    // and friends file each one). On a touch layout (touch_display) every one is at least 44 px (ui::kMinTouchTarget).
+    if (name == "dismiss_controls") return double(ui::DismissFrameStats().count);
+    if (name == "dismiss_reachable") return double(ui::DismissFrameStats().inside);
+    if (name == "dismiss_outside_px") return std::ceil(double(ui::DismissFrameStats().outside) - 0.5); // (hit rects past the window's edge: a control the finger can't reach)
+    if (name == "dismiss_min_px") {
+        const ui::DismissStats d = ui::DismissFrameStats();
+        return d.count > 0 ? std::floor(double(d.minSide) + 0.5) : -1.0;
+    }
     if (name == "welcome_close_hidden_px" || name == "welcome_x_hidden_px" || name == "welcome_scroll_px" || name == "welcome_scrolled_px") {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
         if (!w || !w->WasActive) return -1.0;
@@ -1910,6 +1923,16 @@ double Demo::query(const std::string& name, bool& known) const {
         const float y1 = std::min(safe.y + safe.h, close ? w->InnerRect.Max.y : w->Pos.y + w->Size.y);
         const double out = std::max({double(x0 - r.x), double(y0 - r.y), double(r.z - x1), double(r.w - y1), 0.0});
         return std::ceil(out - 0.5);
+    }
+    if (name == "brush_ring_drawn") return app_.brushRingDrawn_ ? 1.0 : 0.0; // the sculpt view's brush ring (none after a finger lifts)
+    if (name == "tooltip_shown") { // a hover tooltip is on screen (none may stay after a finger lifts: a finger has no hover)
+        const ImGuiWindow* w = ImGui::FindWindowByName("##Tooltip_00");
+        return w && w->WasActive && w->Active ? 1.0 : 0.0;
+    }
+    if (name == "welcome_text_px") { // the welcome's text size on screen (a phone's window used to shrink it to a third)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
+        if (!w || !w->WasActive) return -1.0;
+        return std::floor(double(ImGui::GetFontSize() * w->FontWindowScale) + 0.5);
     }
     if (name == "welcome_outside_px" || name == "welcome_overflow_px") {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
@@ -3288,8 +3311,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::string label = verb == "touch_tap" ? w[1] : std::string();
         const bool atFraction = verb == "touch_tap_at", onX = verb == "touch_tap_welcome_x";
         const float fx = atFraction ? num(1, 0.5f) : 0.0f, fy = atFraction ? num(2, 0.5f) : 0.0f;
+        const float dx = onX ? num(1, 0.0f) : 0.0f, dy = onX ? num(2, 0.0f) : 0.0f; // (touch_tap_welcome_x DX DY: off its centre, px)
         auto at = std::make_shared<ImVec2>();
-        steps_.push_back([this, line, label, atFraction, onX, fx, fy, at](float t) {
+        steps_.push_back([this, line, label, atFraction, onX, fx, fy, dx, dy, at](float t) {
             ImVec2 to;
             if (atFraction) {
                 to = ImVec2(fx * ImGui::GetIO().DisplaySize.x, fy * ImGui::GetIO().DisplaySize.y);
@@ -3299,7 +3323,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                     if (t > 1.0f) fail(line, "touch_tap_welcome_x: no welcome window");
                     return t > 1.0f;
                 }
-                to = ImVec2((r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f);
+                to = ImVec2((r.x + r.z) * 0.5f + dx, (r.y + r.w) * 0.5f + dy);
             } else {
                 bool visible = false;
                 if (!findItem(label, to, &visible)) {

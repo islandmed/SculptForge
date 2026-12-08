@@ -217,6 +217,15 @@ void App::offerFirstRunLanguage(std::string_view osTag) {
     languageUnsaved_ = true; // (the first autosave look would take it for what was on disk)
 }
 
+// Fingers on a tablet or phone: Android, iPad, or a UI test that fakes a touch screen (touch_display).
+bool App::touchLayout() const {
+#if defined(__ANDROID__) || defined(SF_IOS)
+    return true;
+#else
+    return touchDisplay_.w > 0;
+#endif
+}
+
 // Fingers: Android, or a UI test that fakes an Android screen (touch_display).
 bool App::touchSizeControls() const {
 #ifdef __ANDROID__
@@ -224,6 +233,13 @@ bool App::touchSizeControls() const {
 #else
     return touchDisplay_.w > 0;
 #endif
+}
+
+// The next widget on this line, or on the next one when `label`'s button doesn't fit the rest of the line (a phone's narrow window).
+static void sameLineWrap(const char* label) {
+    ImGui::SameLine();
+    const float w = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::GetContentRegionAvail().x < w) ImGui::NewLine();
 }
 
 // The welcome's size row (a tablet whose automatic size came out too large or too small, a Discord report 12-03): smaller
@@ -234,7 +250,7 @@ void App::drawUiSizeRow() {
     const float now = automatic ? uiScale_ : pref;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Interface size:"));
-    ImGui::SameLine();
+    sameLineWrap(tr("Smaller##welcome.size_smaller"));
     if (ImGui::Button(tr("Smaller##welcome.size_smaller"))) setUiScalePreference(snapUiScale(now - 0.1f));
     ImGui::SameLine();
     char pct[24];
@@ -242,9 +258,9 @@ void App::drawUiSizeRow() {
     ImGui::BeginDisabled();
     ImGui::Button(pct);
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    sameLineWrap(tr("Larger##welcome.size_larger"));
     if (ImGui::Button(tr("Larger##welcome.size_larger"))) setUiScalePreference(snapUiScale(now + 0.1f));
-    ImGui::SameLine();
+    sameLineWrap(tr("Automatic##welcome.size_auto"));
     ImGui::BeginDisabled(automatic);
     if (ImGui::Button(tr("Automatic##welcome.size_auto"))) setUiScalePreference(0.0f);
     ImGui::EndDisabled();
@@ -303,7 +319,7 @@ void App::drawLanguageBar(const CanvasRect& c) {
             open = false;
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr("Got it##languagebar"))) open = false;
+        if (ui::DismissButton(tr("Got it##languagebar"))) open = false;
         // (English on purpose, whatever the language: someone who can't read the line above can read this one)
         const std::string english = std::string("SculptForge is in ") + languageName(languageBarFor_) +
                                     ". Preferences > Interface > Language changes it.";
@@ -397,10 +413,11 @@ void App::drawSupportUi() {
         const bool narrow = room.w - margin < 500.0f * uiScale_;
         // (Paddings and spacing don't shrink with the text, so the rows need a tenth more room than the ratio.)
         float fit = narrow ? std::clamp((room.w - margin) / (500.0f * uiScale_) * 0.9f, 0.35f, 1.0f) : 1.0f;
-        if (sheet) fit = std::min(fit, std::clamp((room.h - margin) / (420.0f * uiScale_), 0.6f, 1.0f)); // (landscape: shorter text)
+        if (sheet) fit = 1.0f; // (a phone: the text at the touch UI scale, the rows wrap and the body scrolls; it was shrunk to 35 % before)
         const float s = uiScale_ * fit; // (this window's own scale, below the outer one)
         const ImGuiStyle& st = ImGui::GetStyle();
-        const float btnH = (sheet ? 44.0f : 0.0f) * s; // (a finger's size for the row at the bottom)
+        // (a finger's size for the row at the bottom, the same for every button in it: a taller Close sat below the others)
+        const float btnH = sheet ? std::max(ui::kMinTouchTarget, 30.0f * s) : ui::TouchHit(0.0f);
         const float footerH = (btnH > 0.0f ? btnH : ImGui::GetFrameHeight() * fit) + st.ItemSpacing.y * 5.0f + 1.0f;
         const float width = narrow ? room.w - margin : std::min(room.w - margin, 500.0f * uiScale_ * (fit < 1.0f ? fit / 0.9f : 1.0f));
         if (sheet) ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -424,9 +441,15 @@ void App::drawSupportUi() {
             const float pad = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
             welcomeXRect_ = ImVec4(wp.x + ws.x - pad - fs, wp.y + pad, wp.x + ws.x - pad, wp.y + pad + fs); // (ImGui's close button)
         }
+        ui::TitleCloseHit(&showWelcome_); // (fingers: ImGui's X is a font size square taking only its middle half: 44 px round it)
         if (fit < 1.0f) ImGui::SetWindowFontScale(fit);
         if (welcomeOpen) {
             if (sheet) ImGui::BeginChild("##welcome.body", ImVec2(0.0f, -footerH), ImGuiChildFlags_None, ImGuiWindowFlags_None);
+            if (sheet) { // (a phone: every button a finger tall, and room between rows)
+                const float padY = std::max(ImGui::GetStyle().FramePadding.y, (ui::kMinTouchTarget - ImGui::GetFontSize()) * 0.5f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, padY));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 6.0f * s));
+            }
             // The interface language: one click, live (a hook for the mission headline above it, queue item 44).
             drawLanguageRow();
             if (touchSizeControls()) drawUiSizeRow();
@@ -436,14 +459,14 @@ void App::drawSupportUi() {
             const float tourW = ImGui::CalcTextSize(tr("Quick tour")).x + ImGui::GetFontSize() * 2.2f + 2.0f * ImGui::GetStyle().FramePadding.x;
             ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
             if (ImGui::Button(tr(ICON_LC_GRADUATION_CAP "  Start the 10-minute lesson##welcome.lesson"),
-                              ImVec2(ImGui::GetContentRegionAvail().x - tourW - ImGui::GetStyle().ItemSpacing.x, 40.0f * s))) {
+                              ImVec2(sheet ? -1.0f : ImGui::GetContentRegionAvail().x - tourW - ImGui::GetStyle().ItemSpacing.x, 40.0f * s))) {
                 guide_.open("first-sculpt.md");
                 showWelcome_ = false;
             }
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Your first sculpt: a cute owl head from this sphere, step by step, in about ten minutes."));
-            ImGui::SameLine();
+            if (!sheet) ImGui::SameLine();
             if (ImGui::Button(tr(ICON_LC_COMPASS "  Quick tour##welcome.tour"), ImVec2(-1, 40.0f * s))) showQuickTour(0);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, "
@@ -471,7 +494,7 @@ void App::drawSupportUi() {
                 {"New to sculpting##welcome.from", 1, 1, "SculptForge's own keys and layout (the default)."},
             };
             for (const Origin& o : kOrigins) {
-                ImGui::SameLine();
+                sameLineWrap(tr(o.label));
                 const bool on = uiPrefs_.inputStyle == o.style && uiPrefs_.shellLayout == o.layout;
                 if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
                 if (ImGui::Button(o.label)) {
@@ -494,7 +517,7 @@ void App::drawSupportUi() {
             }
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("A neutral human head with clean quads and eye and mouth loops, ready for a portrait."));
-            ImGui::SameLine();
+            sameLineWrap(tr("More starter meshes##welcome"));
             if (ImGui::Button(tr("More starter meshes##welcome"))) {
                 showStarterMeshes();
                 showWelcome_ = false;
@@ -507,7 +530,7 @@ void App::drawSupportUi() {
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(tr("AI features:"));
             for (const bool choice : {true, false}) {
-                ImGui::SameLine();
+                sameLineWrap(tr(choice ? "On##welcome.ai" : "Off##welcome.ai"));
                 const bool on = ai::aiEnabled() == choice;
                 if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
                 ImGui::BeginDisabled(ai::aiPolicyLocked());
@@ -518,10 +541,16 @@ void App::drawSupportUi() {
                     ImGui::SetTooltip("%s", choice ? "AI Brush (describe a brush) and Generate 3D (image or text to a model)."
                                                    : "Hides them; SculptForge makes no AI network calls.");
             }
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", tr("Your art is never uploaded or used for training."));
-            ImGui::SameLine();
-            if (ImGui::SmallButton(tr("Details##welcome.ai"))) // the full wording: ai::kPrivacyLine, also in Help > About
+            if (sheet) { // (a phone: the sentence wraps on its own line, Details under it)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", tr("Your art is never uploaded or used for training."));
+                ImGui::PopStyleColor();
+            } else {
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", tr("Your art is never uploaded or used for training."));
+                ImGui::SameLine();
+            }
+            if ((sheet ? ImGui::Button(tr("Details##welcome.ai")) : ImGui::SmallButton(tr("Details##welcome.ai")))) // the full wording: ai::kPrivacyLine, also in Help > About
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(ai::kPrivacyLine));
 #if SF_UPDATE_CHECK && defined(__ANDROID__)
@@ -540,7 +569,15 @@ void App::drawSupportUi() {
             else if (membershipBuild()) // (a store or members build: its own membership, never the website's)
                 ImGui::TextWrapped("%s", tr("Members keep SculptForge growing (Help > Membership)."));
             ImGui::PopStyleColor();
-            if (sheet) {
+            if (sheet) { // (a phone: the guide and the community links end the body; the footer is Support and Close)
+                ImGui::Spacing();
+                if (ImGui::Button(tr("User Guide##welcome"), ImVec2(-1.0f, 0.0f))) {
+                    guide_.open();
+                    showWelcome_ = false;
+                }
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                drawSocialRow("welcome", ImVec2(at.x, at.y + ImGui::GetFrameHeight() * 0.5f));
+                ImGui::PopStyleVar(2);
                 welcomeBodyH_ = ImGui::GetCursorPosY();
                 ImGuiWindow* body = ImGui::GetCurrentWindow();
                 welcomeScrollMax_ = body->ScrollMax.y;
@@ -562,23 +599,33 @@ void App::drawSupportUi() {
             // The guide, the community (Discord, GitHub, X, Bluesky, Instagram, Facebook) and, on the right, the memberships.
             // (a store build: Membership, the store's; F-Droid: neither)
             const char* support = kSiteMembershipShown ? "Support SculptForge##welcome" : membershipBuild() ? "Membership##welcome" : nullptr;
-            const float rightW = (support ? ImGui::CalcTextSize(tr(support), nullptr, true).x : 0.0f) + ImGui::CalcTextSize(tr("Close")).x +
-                                 4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
-            if (ImGui::Button(tr("User Guide##welcome"), ImVec2(0.0f, btnH))) {
-                guide_.open();
-                showWelcome_ = false;
+            if (sheet) { // a phone: Support SculptForge fills the row, Close beside it
+                const float closeW = std::max(ui::kMinTouchTarget, ImGui::CalcTextSize(tr("Close")).x + 4.0f * ImGui::GetStyle().FramePadding.x);
+                if (support) {
+                    const float supW = std::max(ImGui::GetContentRegionAvail().x - closeW - ImGui::GetStyle().ItemSpacing.x, 80.0f * s);
+                    if (ImGui::Button(tr(support), ImVec2(supW, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
+                    ImGui::SameLine();
+                }
+                if (ui::DismissButton(tr("Close##welcome"), ImVec2(support ? closeW : -1.0f, btnH))) showWelcome_ = false;
+            } else {
+                const float rightW = (support ? ImGui::CalcTextSize(tr(support), nullptr, true).x : 0.0f) + ImGui::CalcTextSize(tr("Close")).x +
+                                     4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
+                if (ImGui::Button(tr("User Guide##welcome"), ImVec2(0.0f, btnH))) {
+                    guide_.open();
+                    showWelcome_ = false;
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", tr("Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time."));
+                const float guideMid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+                ImGui::SameLine(0.0f, 14.0f * s);
+                drawSocialRow("welcome", ImVec2(ImGui::GetCursorScreenPos().x, guideMid)); // centred on the button
+                ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - rightW));
+                if (support) {
+                    if (ImGui::Button(tr(support), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
+                    ImGui::SameLine();
+                }
+                if (ui::DismissButton(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tr("Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time."));
-            const float guideMid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
-            ImGui::SameLine(0.0f, 14.0f * s);
-            drawSocialRow("welcome", ImVec2(ImGui::GetCursorScreenPos().x, guideMid)); // centred on the button
-            ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - rightW));
-            if (support) {
-                if (ImGui::Button(tr(support), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
-                ImGui::SameLine();
-            }
-            if (ImGui::Button(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;
             welcomeCloseRect_ = ImVec4(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y);
         }
         ImGui::End();
@@ -597,6 +644,7 @@ void App::drawSupportUi() {
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::New);
+            ui::TitleCloseHit(&open);
             ImGui::TextWrapped("%s", tr("Neutral grey panels with one orange accent, and the SculptForge layout: menus by task, a "
                                "status bar and a one-row tool shelf. Your layout stays as it is unless you try it."));
             ImGui::Spacing();
@@ -621,6 +669,7 @@ void App::drawSupportUi() {
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::Info);
+            ui::TitleCloseHit(&open);
             ImGui::TextWrapped("%s", tr("On a dense scan with micro levels, big brushes now keep up with the pen and the view turns "
                                "smoothly right after a stroke."));
             ImGui::Spacing();
@@ -635,7 +684,7 @@ void App::drawSupportUi() {
                 open = false;
             }
             ImGui::SameLine();
-            if (ImGui::Button(tr("Got it##bigmesh"))) open = false;
+            if (ui::DismissButton(tr("Got it##bigmesh"))) open = false;
         }
         ImGui::End();
         if (!open) bigMeshTipOpen_ = false;

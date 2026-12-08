@@ -19,7 +19,10 @@ Keys: whats_new (a bullet for docs/guide/whats-new.md, which the app shows), hig
 feature block and the update feed), added / changed / fixed / removed / security (a CHANGELOG.md entry in that
 section), testers (bullets for the #testers checklist), member_request (true: this fragment's What's New bullets end
 "*Requested by a member*" and its highlights "(requested by a member)"; generic, never a name), member_credit (the
-member's @handle; accepted, not printed: public text names no member). Every key may repeat; a value continues on
+member's @handle; accepted, not printed: public text names no member), queue (the feature-queue row this change ships:
+a Discord post id or a GitHub number like #137, nothing else: the value is public in CHANGELOG.md, so never a name or a title; printed as an HTML comment
+"<!-- queue: ID -->" on the fragment's first added/changed/fixed CHANGELOG entry, where the release's ship-sync step
+reads it to move the idea to Shipped; invisible on the rendered page). Every key may repeat; a value continues on
 lines indented by two spaces.
 
   tools/release/assemble_notes.py X.Y.Z             what would change (nothing written)
@@ -41,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]  # Keep a Changelog's order
 NOTE_KEYS = {"whats_new", "highlight", "testers"} | {s.lower() for s in SECTIONS}  # keys that carry release text
-KEYS = NOTE_KEYS | {"member_request", "member_credit"}
+KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue"}
 BULLET_TAG = "*Requested by a member*"
 HIGHLIGHT_TAG = "(requested by a member)"
 
@@ -93,6 +96,10 @@ def parse(path):
     out = {k: [unquote(v) for v in vs] for k, vs in out.items()}
     if not any(out.get(k) for k in NOTE_KEYS):
         raise NoteError(f"{path}: empty (give at least a whats_new or a CHANGELOG line)")
+    for v in out.get("queue", []):
+        if not re.fullmatch(r"\d{15,25}|#\d{1,7}", v.strip()):
+            raise NoteError(f"{path}: queue: '{v}' must be a Discord post id (the number at the end of the idea's link) or a GitHub number "
+                            "like #137; it is public in CHANGELOG.md, so never a name or a title")
     if any(v.lower() not in ("true", "false") for v in out.get("member_request", [])):
         raise NoteError(f"{path}: member_request must be true or false, got '{' '.join(out['member_request'])}'")
     return out
@@ -137,8 +144,15 @@ def changelog(text, frags):
     nxt = re.search(r"^## \[", text[m.end():], re.M)
     end = m.end() + nxt.start() if nxt else len(text)
     body = text[m.end():end]
+    queued = set()  # fragments whose queue: token is already on an entry
     for section in SECTIONS:
-        entries = [e for _, f in frags for e in f.get(section.lower(), [])]
+        entries = []
+        for p, f in frags:
+            for n, e in enumerate(f.get(section.lower(), [])):
+                if n == 0 and section in ("Added", "Changed", "Fixed") and f.get("queue") and p not in queued:
+                    e += "".join(f" <!-- queue: {q.strip()} -->" for q in f["queue"])
+                    queued.add(p)
+                entries.append(e)
         if not entries:
             continue
         add = "".join(wrap(e, "- ", "  ") for e in entries)
@@ -276,6 +290,19 @@ def self_test():
             "added: **Soft clay** brush.\nmember_request: true\nmember_credit: @someone\n---\n")
         assert (t / "changes/feat-req.md").read_text().count("true") == 1
         assert dict(fragments(t))[t / "changes/feat-req.md"]["member_request"] == ["true"]
+        # queue: lands as an HTML comment on the fragment's first entry (ship-sync reads it); a bad value is refused.
+        qn = t / "changes/feat-queue.md"
+        qn.write_text("---\nadded: **Arrays** (Tool > Parts).\n  Radial and linear copies.\nfixed: Array undo.\nqueue: 1570229908217536623\nqueue: #137\n---\n")
+        out = changelog("## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n", [(qn, parse(qn))])
+        assert out.count("<!-- queue: 1570229908217536623 --> <!-- queue: #137 -->") == 1 and "Array undo." in out and "Array undo. <!--" not in out, out
+        for bad in ("a (b)", "Mesh array", "Fenix", "12345", "#"):  # a name, a title, a short number: refused (public text)
+            qn.write_text(f"---\nadded: x.\nqueue: {bad}\n---\n")
+            try:
+                parse(qn)
+                raise AssertionError(f"queue: {bad} accepted")
+            except NoteError:
+                pass
+        qn.unlink()
         # A YAML double-quoted value is its text (0.14.1's CHANGELOG kept the quotes); a quote inside plain text stays.
         q = t / "changes/fix-quoted.md"
         q.write_text('---\nfixed: "**AI tools**: answered \\"Unknown tool\\";\n  now fixed."\n'

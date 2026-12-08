@@ -37,4 +37,11 @@ bool takeRequest(const std::string& dir, std::string& path);
 // A request is still waiting (a second launch is waiting for the first to answer).
 bool requestPending(const std::string& dir);
 
+// A copy that started without the lock (the restart of an update, while the old version closes): one poll. A request
+// that another launch left meanwhile is taken into `queued` (the newest path wins) and `raise` is set (come to the
+// front); then the lock is tried. true: the lock is held now (acquire() clears requests, so `queued` is the only
+// place the file is: open it once, then). false: still waiting.
+// `tryLock` is acquire() (a test stands in for the other process, which this process's own lock cannot be).
+bool pollWithoutLock(const std::string& dir, std::string& queued, bool& raise, bool (*tryLock)(const std::string&) = acquire);
+
 } // namespace sf::single_instance

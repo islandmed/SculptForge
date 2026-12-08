@@ -232,6 +232,65 @@ void App::drawSupportCard() {
     if (!ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);
     redrawIn(0.0); // animated while open (60 fps with vsync); nothing is drawn for it once closed
 
+    if (phoneCards()) { // a phone's window: the sheet (PhoneSheet.h), the same choices through the same handlers
+        const std::string supportPage = supportPageUrl(kSupportSourceTag);
+        const bool yearly = kSupportUrlMemberYearly[0] != '\0';
+        bool discord = false, terms = false, studio = false;
+        PhoneSheet sheet;
+        sheet.popup = kPopup;
+        sheet.eyebrow = "SCULPTFORGE MEMBERSHIP";
+        sheet.title = "Free and open source. Members keep it moving.";
+        sheet.body = [&] {
+            const float rowH = ui::TouchHit(0.0f);
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+            ImGui::TextWrapped("%s", "No ads, no accounts, no telemetry, and nothing is ever paywalled: members pay for time and influence. "
+                                     "Every release stays free for everyone.");
+            ImGui::PopStyleColor();
+            ImGui::Spacing();
+            ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
+            ImGui::TextColored(theme::accentHover, "%s", yearly ? "Member  $48 / year" : "Member  $5 / month");
+            ImGui::PopFont();
+            if (yearly) ImGui::TextDisabled("%s", "$4 a month, billed yearly");
+            for (const char* perk : {tr("Member Requests: one a month, built first, credited to you"),
+                                     tr("The monthly feature vote: pick what we build next"), tr("The members' channel on Discord"),
+                                     tr("Your name in the credits, in the app and on the website")}) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", perk);
+            }
+            ImGui::Spacing();
+            ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
+            ImGui::TextUnformatted(std::string("Studio  Quote").c_str()); // (the card's words are English as painted)
+            ImGui::PopFont();
+            ImGui::TextWrapped("%s", "One quote for the whole studio: any number of artists, each with everything in Member");
+            studio = ImGui::Button(std::string("Get a quote##card.studio").c_str(), ImVec2(0.0f, rowH));
+            ImGui::Spacing();
+            discord = ImGui::Button((std::string(tr("Join the Discord")) + "##card.discord").c_str(), ImVec2(0.0f, rowH));
+            terms = ImGui::Button((std::string(tr("Terms & refunds")) + "##card.terms").c_str(), ImVec2(0.0f, rowH));
+        };
+        sheet.buttons = {{"Become a member##card.member", true}, {"Not now##card.later", false}, {"I'm already a member##card.supporter_already", false}};
+        const int r = drawPhoneSheet(sheet);
+        if (!card.closing) {
+            if (r == 0 || studio) {
+                openSupportLink(r == 0 ? supportPage.c_str() : kSiteMembershipShown ? kStudioPageUrl : ""); // (the card is never shown in a store build)
+                memberCardChoice(MemberCardChoice::Become);
+                closeSupportCard();
+            } else if (r == 1) {
+                memberCardChoice(MemberCardChoice::NotNow);
+                closeSupportCard();
+            } else if (r == 2) {
+                closeSupportCard();
+                verifyMember();
+            } else if (r == kPhoneSheetClose) {
+                closeSupportCard();
+            } else if (discord) {
+                openDiscordPage();
+            } else if (terms) {
+                openSupportLink(kTermsUrl);
+            }
+        }
+        return;
+    }
+
     // The current look's colours (Theme.h), so the card fits Classic and every other look.
     // (Its orange is the New role's, Theme.h: the SculptForge orange in every look, the look's accent with Pop-up colours off.)
     const ImVec4 bg = theme::shellBg, tierBg = theme::panelBg, raised = theme::header,
@@ -330,18 +389,15 @@ void App::drawSupportCard() {
 
     // Close (top right), always visible.
     {
-        const float d = 34.0f * k;
+        const float d = ui::TouchHit(34.0f * k); // (a finger: the circle is the tap area)
         const ImVec2 c0(b.x - 18.0f * k - d, a.y + 18.0f * k);
-        ImGui::SetCursorScreenPos(c0);
-        ImGui::InvisibleButton("Close##card.close", ImVec2(d, d));
+        const ImVec2 c = ui::OnScreen(ImVec2(c0.x + d * 0.5f, c0.y + d * 0.5f), d); // (a card wider than a phone: its X stays on screen)
+        ui::DismissHit("Close##card.close", c, ImVec2(d, d)); // (a finger's 44 px, round the same circle)
         const bool hot = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked()) closeSupportCard();
-        const ImVec2 c(c0.x + d * 0.5f, c0.y + d * 0.5f);
         dl->AddCircleFilled(c, d * 0.5f, tc(hot ? raised : bg, 0.85f * A));
         dl->AddCircle(c, d * 0.5f, tc(line, (hot ? 0.40f : 0.20f) * A), 0, hair);
-        const float x = 6.0f * k;
-        dl->AddLine(ImVec2(c.x - x, c.y - x), ImVec2(c.x + x, c.y + x), tc(ink, (hot ? 1.0f : 0.8f) * A), 1.6f * k);
-        dl->AddLine(ImVec2(c.x - x, c.y + x), ImVec2(c.x + x, c.y - x), tc(ink, (hot ? 1.0f : 0.8f) * A), 1.6f * k);
+        ui::DrawCloseGlyph(dl, c, ui::CloseGlyphHalf(6.0f * k, uiScale_), tc(ink, (hot ? 1.0f : 0.8f) * A), 1.6f * k);
     }
 
     // The two memberships, with the perks worded as on website/support.html.
@@ -470,11 +526,14 @@ void App::drawSupportCard() {
         if (underline || hot) dl->AddLine(ImVec2(at.x, at.y + ts.y), ImVec2(at.x + ts.x, at.y + ts.y), tc(hot ? ink : c, 0.55f * fa), hair);
         return ImGui::IsItemClicked();
     };
-    auto pill = [&](const char* label, const char* id, ImVec2 c0, float extra) { // a secondary button; returns hovered, clicked
+    auto pill = [&](const char* label, const char* id, ImVec2 c0, float extra, bool dismiss = false) { // a secondary button; returns hovered, clicked
         const ImVec2 ls = paint.measure(boldUi, 15.0f, label);
         const ImVec2 c1(c0.x + ls.x + 44.0f * k + extra, fy + 19.0f * k);
-        ImGui::SetCursorScreenPos(c0);
-        ImGui::InvisibleButton(id, ImVec2(c1.x - c0.x, c1.y - c0.y));
+        if (dismiss) ui::DismissHit(id, ImVec2((c0.x + c1.x) * 0.5f, (c0.y + c1.y) * 0.5f), ImVec2(c1.x - c0.x, c1.y - c0.y));
+        else {
+            ImGui::SetCursorScreenPos(c0);
+            ImGui::InvisibleButton(id, ImVec2(c1.x - c0.x, c1.y - c0.y));
+        }
         const bool hot = ImGui::IsItemHovered();
         dl->AddRectFilled(c0, c1, tc(hot ? theme::buttonHover : theme::button, 0.9f * fa), 19.0f * k);
         dl->AddRect(c0, c1, tc(line, (hot ? 0.40f : 0.18f) * fa), 19.0f * k, 0, hair);
@@ -506,7 +565,7 @@ void App::drawSupportCard() {
         const char* label = "Not now";
         const ImVec2 ls = paint.measure(boldUi, 15.0f, label);
         const ImVec2 c0(b.x - pad - ls.x - 44.0f * k, fy - 19.0f * k);
-        const auto [hot, hit] = pill(label, "Not now##card.later", c0, 0.0f);
+        const auto [hot, hit] = pill(label, "Not now##card.later", c0, 0.0f, true);
         later = hit;
         if (hot) ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
         const char* already = "I'm already a member";
@@ -765,7 +824,7 @@ void App::memberSignInFinished(bool member) {
 void App::drawMemberCard() {
     if (memberCard_ == MemberMoment::None && !memberVerifying_) return;
     const float s = uiScale_;
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = phoneCards() ? safeRect() : canvasRect(); // (a phone: the whole window, not the strip between the shelves)
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
     ImGui::SetNextWindowSize(ImVec2(std::min(560.0f * s, c.w - 32.0f * s), 0.0f), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 14.0f * s));
@@ -831,14 +890,24 @@ void App::drawMemberCard() {
             ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
             ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
-            const bool become = ImGui::Button(tr("Become a member##member_card.become"));
+            const bool phone = phoneCards(); // (a phone: one button under another, as wide as the card)
+            const ImVec2 wide = phone ? ImVec2(-1.0f, ui::TouchHit(0.0f)) : ImVec2(0.0f, 0.0f);
+            const bool become = ImGui::Button(tr("Become a member##member_card.become"), wide);
             ImGui::PopStyleColor(3);
-            ImGui::SameLine();
-            const bool notNow = ImGui::Button(tr("Not now##member_card.not_now"));
+            if (!phone) ImGui::SameLine();
+            if (phone) { // (an outline: the secondary buttons read as buttons on the card's surface)
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Border, theme::u32(theme::text, 0.30f));
+            }
+            const bool notNow = ui::DismissButton(tr("Not now##member_card.not_now"), wide);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
-            ImGui::SameLine();
-            const bool already = ImGui::Button(tr("I'm already a member##member_card.already"));
+            if (!phone) ImGui::SameLine();
+            const bool already = ImGui::Button(tr("I'm already a member##member_card.already"), wide);
+            if (phone) {
+                ImGui::PopStyleColor();
+                ImGui::PopStyleVar();
+            }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Sign in with GitHub (the member builds' sign-in): no more cards."));
             { // the fine print: the membership terms (refunds, cancelling), a quiet link after the buttons (or under them)
                 const char* terms = tr("Terms & refunds##member_card.terms");
@@ -873,7 +942,7 @@ void App::drawMemberCard() {
 void App::drawAppealCard() {
     if (!appealOpen_) return;
     const float s = uiScale_;
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = phoneCards() ? safeRect() : canvasRect(); // (a phone: the whole window, not the strip between the shelves)
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
     ImGui::SetNextWindowSize(ImVec2(std::min(560.0f * s, c.w - 32.0f * s), 0.0f), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 14.0f * s));
@@ -887,8 +956,11 @@ void App::drawAppealCard() {
     ui::PopRole();
     ImGui::PopStyleVar(2);
     if (began) {
-        brand::bustItem(64.0f * s);
-        ImGui::SameLine(0.0f, 14.0f * s);
+        const bool phone = phoneCards(); // (a phone: no bust beside the words, the buttons one under another, as wide as the card)
+        if (!phone) {
+            brand::bustItem(64.0f * s);
+            ImGui::SameLine(0.0f, 14.0f * s);
+        }
         ImGui::BeginGroup();
         if (ImFont* bold = boldFont()) ImGui::PushFont(bold);
         ImGui::TextWrapped("%s", tr("SculptForge runs on its members"));
@@ -900,10 +972,19 @@ void App::drawAppealCard() {
         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
-        const bool become = ImGui::Button(tr("Become a member##appeal.become"));
+        const ImVec2 wide = phone ? ImVec2(-1.0f, ui::TouchHit(0.0f)) : ImVec2(0.0f, 0.0f);
+        const bool become = ImGui::Button(tr("Become a member##appeal.become"), wide);
         ImGui::PopStyleColor(3);
-        ImGui::SameLine();
-        const bool notNow = ImGui::Button(tr("Not now##appeal.not_now"));
+        if (!phone) ImGui::SameLine();
+        if (phone) { // (an outline: it reads as a button on the card's surface)
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            ImGui::PushStyleColor(ImGuiCol_Border, theme::u32(theme::text, 0.30f));
+        }
+        const bool notNow = ui::DismissButton(tr("Not now##appeal.not_now"), wide);
+        if (phone) {
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+        }
         ImGui::EndGroup();
         if (become) openSupportPage("in-app-appeal");
         if (become || notNow) appealOpen_ = false; // (its version was recorded as it showed: once per version)

@@ -188,13 +188,14 @@ bool App::selfUpdateOffered(const UpdateInfo& u) {
 bool App::isUpdateRestartLaunch() {
     const std::string dir = userDataDir();
     if (dir.empty()) return false;
-    // The old version started this one, so it is the parent and still alive (a parent that is gone leaves 1 or a subreaper).
-    bool oldCopyAlive = false;
+    // The old version started this one, so it is the parent (the note carries its pid; a note from 0.15.7 or older has none).
+    int parent = 0, grandparent = 0;
 #if !defined(_WIN32) // (Windows: a helper starts the new version after the old one has ended, the lock is free by then)
-    oldCopyAlive = getppid() > 1;
+    parent = int(getppid());
+    grandparent = update::parentProcessId(parent); // (AppImage extract-and-run: the runtime sits between the old copy and this one)
 #endif
     return update::launchWithLockHeld(dir + "update_pending.json", appFullVersion(), kRestartWaitSeconds + kRestartNoteSlackSeconds,
-                                      oldCopyAlive) == update::HeldLock::StartAndWaitLock;
+                                      parent, grandparent) == update::HeldLock::StartAndWaitLock;
 }
 
 void App::initSelfUpdate() {
@@ -486,12 +487,12 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
             ImGui::TextDisabled("%s", tr("It installs when you quit."));
             if (ImGui::Button(tr("Restart now##update.restart"))) restartIntoUpdate();
             ImGui::SameLine();
-            if (ImGui::Button(tr("Hide##update.hide"))) close = true;
+            if (ui::DismissButton(tr("Hide##update.hide"))) close = true;
             return true;
         }
         if (accentButton(tr("Restart now##update.restart"))) restartIntoUpdate();
         ImGui::SameLine();
-        if (ImGui::Button(tr("Later##update.later"))) installAtQuit_ = true;
+        if (ui::DismissButton(tr("Later##update.later"))) installAtQuit_ = true;
         ui::HelpText("Later", nullptr, "Install it when you quit SculptForge; the next start is the new version.",
                      "Update banner");
         return true;

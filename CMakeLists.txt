@@ -773,6 +773,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelAiLink.cpp
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
+    src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
     src/app/PanelLaunchAppeal.cpp
@@ -1547,6 +1548,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Google Play releases from CI (.github/workflows/play.yml, docs/design/android-play-ci.md): the uploader against a fake Play API, and the
     # upload-certificate check against throwaway keys (skipped without a JDK).
     add_test(NAME android_play_upload COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_upload_test.py)
+    add_test(NAME android_fastlane_changelog COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_fastlane_changelog_test.py)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_test(NAME android_play_verify COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/android_play_verify_test.sh)
       set_tests_properties(android_play_verify PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
@@ -1753,6 +1755,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
@@ -2049,6 +2052,20 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(hardware_tier_panel_2880 hardware_tier_panel --size 2880x1800)
     sculptforge_ui_test(hardware_tier_2880 hardware_tier --size 2880x1620)
     sculptforge_ui_test(first_run_modal_order_2880 first_run_modal_order --size 2880x1620)
+    # Every dismiss control of the first-run and after-update screens is finger sized (>= 44 px): iPad both ways up, a phone upright.
+    sculptforge_ui_test(touch_dismiss_ipad_landscape touch_dismiss --size 1366x1024)
+    sculptforge_ui_test(touch_dismiss_ipad_portrait touch_dismiss --size 1024x1366)
+    sculptforge_ui_test(touch_dismiss_phone touch_dismiss --size 390x844)
+    sculptforge_ui_test(touch_dismiss_appeal_landscape touch_dismiss_appeal --size 1366x1024)
+    sculptforge_ui_test(touch_dismiss_appeal_portrait touch_dismiss_appeal --size 1024x1366)
+    # The first-run cards are a sheet on a phone: every control inside the window, at least 44 px, Not now / Close / Maybe later work.
+    sculptforge_ui_test(touch_phone_cards_390 touch_phone_cards --size 390x844)
+    sculptforge_ui_test(touch_phone_cards_360 touch_phone_cards --size 360x780)
+    sculptforge_ui_test(touch_phone_cards_landscape touch_phone_cards --size 844x390)
+    # The welcome window on a phone: full-width, text at the touch scale, wrapping rows, Close in view.
+    sculptforge_ui_test(touch_phone_welcome_390 touch_phone_welcome --size 390x844)
+    sculptforge_ui_test(touch_phone_welcome_360 touch_phone_welcome --size 360x780)
+    sculptforge_ui_test(touch_phone_welcome_landscape touch_phone_welcome --size 844x390)
     if(TEST ui_hardware_tier)
       set_tests_properties(ui_hardware_tier ui_hardware_tier_2880 ui_hardware_tier_panel_1440 ui_hardware_tier_panel_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
@@ -2069,7 +2086,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_member_signin_gate PROPERTIES LABELS ui TIMEOUT 300)
     endif()
     if(TEST ui_tier_card_click)
-      set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+      set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 ui_touch_dismiss_ipad_landscape ui_touch_dismiss_ipad_portrait ui_touch_dismiss_phone ui_touch_phone_cards_390 ui_touch_phone_cards_360 ui_touch_phone_cards_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
     # One Alpha palette in the Classic and the SculptForge layout: the same controls reachable (tests/ui/alpha_layouts.sfui,
     # MasterFULL on Discord: Stencil's Adjust and Tile), at 1440 px of UI and at 200 % (2880 px).
@@ -2521,6 +2538,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ipad_sizes_landscape_1180 hidpi/ipad_sizes_landscape --size 1180x820)
     sculptforge_ui_test(ipad_sizes_landscape_1376 hidpi/ipad_sizes_landscape --size 1376x1032)
     set_tests_properties(ui_ipad_portrait_820 ui_ipad_sizes_portrait_810 ui_ipad_sizes_portrait_820 ui_ipad_sizes_portrait_1032 ui_ipad_sizes_portrait_1640 ui_ipad_sizes_landscape_1080 ui_ipad_sizes_landscape_1180 ui_ipad_sizes_landscape_1376 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
+    # A phone held upright (an Android phone 1080x2400 at 300 %, an iPhone-shaped 390x844 at 150 %): a tray is a bottom sheet too.
+    sculptforge_ui_test(phone_sheet_portrait_1080 hidpi/phone_sheet_portrait --size 1080x2400)
+    sculptforge_ui_test(phone_sheet_portrait_390 hidpi/phone_sheet_portrait_small --size 390x844)
+    set_tests_properties(ui_phone_sheet_portrait_1080 ui_phone_sheet_portrait_390 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
     sculptforge_ui_test(user_guide_1080 user_guide --size 1920x1080)
     sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
     sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)

@@ -9,6 +9,7 @@
 #include "app/App.h"
 #include "app/NativeDialog.h"
 #include "app/Support.h"
+#include "app/BackgroundRestore.h"
 #include "app/BigMeshTip.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
@@ -293,7 +294,32 @@ void App::initProject() {
         std::error_code ec2;
         const auto exited = std::filesystem::last_write_time(marker, ec2);
         offerRestore_ = !ec && (ec2 || saved > exited);
+#ifdef SF_IOS
+        // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+        std::error_code ec3;
+        const auto bgMarker = fsPath(prefDir_ + "background_saved");
+        const auto bgSaved = std::filesystem::last_write_time(bgMarker, ec3);
+        if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
+#endif
     }
+}
+
+// The autosave (or the one before a skipped prompt) opened as unsaved work.
+void App::restoreAutosave() {
+    std::error_code existsEc;
+    const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
+                                     ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+    runCommand("open_project", {{"path", autosave}});
+    if (doc_.path == autosave) {
+        doc_.path.clear();     // Save asks where to put it
+        doc_.modified = true;  // still unsaved work
+        autosaveWritten_ = true;
+    }
+}
+
+void App::markBackgroundSaved() {
+    if (prefDir_.empty() || instanceLockWaiting_) return;
+    std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
 void App::finishProject() {
@@ -466,10 +492,20 @@ void App::pollInstanceRequest(float dt) {
     instancePollTimer_ += dt;
     if (instancePollTimer_ < 0.2f) return;
     instancePollTimer_ = 0.0f;
+    if (selfUpdateStage_ == SelfUpdateStage::Restarting) return; // (the new version is starting: a request left now is its to take)
     if (instanceLockWaiting_) { // an update's restart: the old version closes, then this copy is the one (never blocks, a few checks a second)
-        if (single_instance::acquire(prefDir_)) {
+        bool raise = false;
+        const bool got = single_instance::pollWithoutLock(prefDir_, instanceQueuedOpen_, raise); // (a file opened meanwhile is kept for the lock)
+        if (raise && window_) SDL_RaiseWindow(window_);
+        if (got) {
             instanceLockWaiting_ = false;
             SDL_Log("single instance: the previous version has closed; this copy holds the lock now");
+            if (!instanceQueuedOpen_.empty()) { // once, as the dropped file it is
+                const std::string path = std::move(instanceQueuedOpen_);
+                instanceQueuedOpen_.clear();
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(fsPath(path), ec) && !capture::isVideoFile(path)) openPathConfirmed(path);
+            }
         } else if (double(SDL_GetTicksNS()) * 1e-9 - instanceLockSince_ > 30.0 && instanceLockSince_ > 0.0) {
             SDL_Log("single instance: the previous version still holds the lock after 30 s; waiting (prefs and autosave are not written meanwhile)");
             instanceLockSince_ = -1.0; // (said once)
@@ -1067,6 +1103,10 @@ void App::drawProjectPopups() {
         ImGui::EndPopup();
     }
 
+    if (restoreQuietly_) { // (the iPad: saved on the way to the background, BackgroundRestore.h)
+        restoreQuietly_ = false;
+        restoreAutosave();
+    }
     if (offerRestore_) {
         ImGui::OpenPopup(kRestorePopup);
         offerRestore_ = false;
@@ -1091,20 +1131,12 @@ void App::drawProjectPopups() {
         }
         ImGui::Spacing();
         const float w = 110.0f * uiScale_;
-        std::error_code existsEc;
-        const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
-                                         ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
-        if (ImGui::Button(tr("Restore"), ImVec2(w, 0))) {
+        if (ImGui::Button(tr("Restore"), ImVec2(w, ui::TouchHit(0.0f)))) { // (as tall as Discard: a finger)
             ImGui::CloseCurrentPopup();
-            runCommand("open_project", {{"path", autosave}});
-            if (doc_.path == autosave) {
-                doc_.path.clear();     // Save asks where to put it
-                doc_.modified = true;  // still unsaved work
-                autosaveWritten_ = true;
-            }
+            restoreAutosave();
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr("Discard"), ImVec2(w, 0))) {
+        if (ui::DismissButton(tr("Discard"), ImVec2(w, 0))) {
             ImGui::CloseCurrentPopup();
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
@@ -1263,7 +1295,7 @@ void App::drawUpdateBanner() {
                 if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
                 ImGui::SameLine();
             }
-            if (ImGui::Button(tr("Later"))) close = true;
+            if (ui::DismissButton(tr("Later"))) close = true;
             ImGui::SameLine();
             if (ImGui::Button(tr("Skip this version"))) {
                 updateSkipped_ = u.version;

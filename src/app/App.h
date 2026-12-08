@@ -20,6 +20,7 @@
 #include "app/I18n.h"
 #include "app/LibraryBrowser.h"
 #include "app/Pickers.h"
+#include "app/PhoneSheet.h"
 #include "app/ShellGeometry.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
@@ -404,6 +405,9 @@ private:
     bool uiScaleDirty_ = false;          // the UI scale may have changed: applyUiScale before the next frame
     float displayScaleOverride_ = 0.0f;  // UI tests (display_scale): the display's content scale, 0 = the real one
     struct TouchDisplay { int w = 0, h = 0; } touchDisplay_; // UI tests (touch_display): an Android screen's pixel size (0 = not faked)
+    bool phoneCards() const;        // a touch layout in a phone-sized window: the first-run cards are a sheet (PhoneSheet.h)
+    int drawPhoneSheet(const PhoneSheet& sheet); // PanelPhoneSheet.cpp: kPhoneSheetNone, kPhoneSheetClose or the footer button pressed
+    bool touchLayout() const;       // fingers are the pointer: Android, iPad, or a UI test faking a touch screen (touch_display): dismiss controls get 44 px hit areas (ui::DismissHit)
     bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
     void drawUiSizeRow();           // the welcome's row: smaller / larger / Automatic, live (PanelSupport.cpp)
     float pixelDensityOverride_ = 0.0f;  // UI tests (pixel_density): the window's pixel density, 0 = the real one
@@ -2600,8 +2604,12 @@ private:
     bool openUnsavedPopup_ = false;
     bool continueAfterSave_ = false; // run discardAction_ once the Save As dialog saved
     bool offerRestore_ = false;
+    bool restoreQuietly_ = false; // the iPad: the autosave was written on the way to the background, restore it without asking
+    void restoreAutosave();
+    void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
+    std::string instanceQueuedOpen_;   // a file opened by another launch while the lock was missing: opened once it is taken (PanelProject.cpp)
     double instanceLockSince_ = 0.0;   // (SDL ticks, seconds) when the wait began
     bool showWhatsNew_ = false; // the first start after an update shows What's New (after the membership card)
     // Update check (PanelProject.cpp): website/latest.json at most once a day, on a worker thread; a banner when a
@@ -4398,6 +4406,9 @@ private:
     SDL_Event heldPenMotion_{};
     bool penMotionHeld_ = false, heldPenNoise_ = false;
     bool strayMouseMotion(const SDL_Event& e) const;  // a driver's mouse events beside the pen's (Tablet.cpp)
+    int touchIdleFrames_ = 0;                         // frames since a finger last pressed (keepImGuiOnPen clears its hover after 3)
+    bool touchParked() const { return touchIdleFrames_ >= 3; } // the finger has lifted and the pointer left: no hover, so no brush ring either
+    bool brushRingDrawn_ = false;                     // this frame drew the brush ring (UI test query brush_ring_drawn)
     void keepImGuiOnPen();                            // after ImGui_ImplSDL3_NewFrame (Tablet.cpp)
     bool penSoftCursor() const; // mouse mode with the pen: the arrow is drawn at the brush (Tablet.cpp)
     void mapPenPosition(SDL_Event& e);                // mouse mode: the pen moves the cursor relatively (Tablet.cpp)

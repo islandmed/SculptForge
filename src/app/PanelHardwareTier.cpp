@@ -324,13 +324,18 @@ void App::drawTierCard() {
     const CanvasRect& cv = shell_.canvas;
     // Never wider than the room: on a phone held upright the 3D view is narrower than 400 dp, and the card ran off the
     // left edge (Pixel 10, 12-05).
-    const float room = (cv.w > 0.0f ? cv.w : vp->WorkSize.x) - 32.0f * s;
-    const float w = std::max(160.0f * s, std::min(400.0f * s, room));
-    const ImVec2 corner = cv.w > 0.0f && cv.h > 0.0f ? ImVec2(cv.x + cv.w - 16.0f * s, cv.y + cv.h - 16.0f * s)
-                                                     : ImVec2(vp->WorkPos.x + vp->WorkSize.x - 24.0f * s, vp->WorkPos.y + vp->WorkSize.y - 48.0f * s);
+    // A phone's window (phoneCards): the whole width, the list of what is turned on left to Preferences > Performance, so the card
+    // keeps its X and Got it inside the screen (360 x 780: the card was taller than the window).
+    const bool phone = phoneCards();
+    const CanvasRect safe = safeRect();
+    const float room = phone ? safe.w - 16.0f * s : (cv.w > 0.0f ? cv.w : vp->WorkSize.x) - 32.0f * s;
+    const float w = phone ? room : std::max(160.0f * s, std::min(400.0f * s, room));
+    const ImVec2 corner = phone ? ImVec2(safe.x + safe.w - 8.0f * s, safe.y + safe.h - 8.0f * s)
+                          : cv.w > 0.0f && cv.h > 0.0f ? ImVec2(cv.x + cv.w - 16.0f * s, cv.y + cv.h - 16.0f * s)
+                                                       : ImVec2(vp->WorkPos.x + vp->WorkSize.x - 24.0f * s, vp->WorkPos.y + vp->WorkSize.y - 48.0f * s);
     ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1.0f, 1.0f));
     ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 16.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, phone ? ImVec2(12.0f * s, 12.0f * s) : ImVec2(18.0f * s, 16.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, theme::accent);
@@ -356,15 +361,24 @@ void App::drawTierCard() {
         if (fontBold_) ImGui::PushFont(fontBold_);
         ImGui::AlignTextToFramePadding();
         // The close, top right: puts it away like Got it. (The title wraps short of it: a phone held upright.)
-        const float cb = ImGui::GetFrameHeight();
+        const float cb = ui::TouchHit(ImGui::GetFrameHeight()); // (a finger: 44 px)
         ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x - cb - 6.0f * s);
         ImGui::TextWrapped("%s", tr("Tuned for your machine"));
         ImGui::PopTextWrapPos();
         if (fontBold_) ImGui::PopFont();
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - cb);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        const bool closed = ui::GlyphButton("##tiercard.close", ICON_LC_X, ImVec2(cb, cb));
+        bool closed;
+        if (ui::TouchLayout()) { // (fingers: the drawn X, 24 px across at 150 %)
+            closed = ImGui::Button("##tiercard.close", ImVec2(cb, cb));
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ui::DrawCloseGlyph(ImGui::GetWindowDrawList(), ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), ui::CloseGlyphHalf(0.0f, s),
+                               ImGui::GetColorU32(ImGuiCol_Text), std::max(1.5f, 1.2f * s));
+        } else {
+            closed = ui::GlyphButton("##tiercard.close", ICON_LC_X, ImVec2(cb, cb));
+        }
         ImGui::PopStyleColor();
+        ui::NoteDismiss("##tiercard.close");
         hw.tierCardClose = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y};
         ui::HelpText("Close", "Esc", "Put this card away. It doesn't come back on this computer; the tier is in Preferences > Performance.");
         ImGui::TextWrapped("%s", ("Your machine: " + p.detected.machine + ".").c_str());
@@ -373,15 +387,18 @@ void App::drawTierCard() {
         if (fontBold_) ImGui::PopFont();
         ImGui::LogText("Your machine: %s. Tier: %s", p.detected.machine.c_str(), hwTierDisplayName(hw.tier.hwTier));
         ImGui::Spacing();
-        ImGui::TextDisabled("%s", tr("Turned on:"));
-        for (const std::string& line : tierTurnsOn(hw.tier.hwTier, hw.tier.budgets)) bullet(line);
-        ImGui::Spacing();
+        if (!phone) {
+            ImGui::TextDisabled("%s", tr("Turned on:"));
+            for (const std::string& line : tierTurnsOn(hw.tier.hwTier, hw.tier.budgets)) bullet(line);
+            ImGui::Spacing();
+        }
         ImGui::TextDisabled("%s", tr("Change it any time in"));
         const float linkW = ImGui::CalcTextSize(tr("Preferences > Performance")).x;
-        if (ImGui::GetItemRectMax().x + 4.0f * s + linkW <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+        if (!phone && ImGui::GetItemRectMax().x + 4.0f * s + linkW <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
             ImGui::SameLine(0.0f, 4.0f * s); // (else on its own line: a narrow screen)
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
-        if (ImGui::Selectable(tr("Preferences > Performance"), false, 0, ImGui::CalcTextSize(tr("Preferences > Performance"))))
+        if (ImGui::Selectable(tr("Preferences > Performance"), false, 0,
+                              phone ? ImVec2(0.0f, ui::TouchHit(0.0f)) : ImGui::CalcTextSize(tr("Preferences > Performance"))))
             openPerformancePrefs();
         ImGui::PopStyleColor();
         ImGui::Spacing();
@@ -390,7 +407,7 @@ void App::drawTierCard() {
         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
-        const bool gotIt = ImGui::Button(tr("Got it"), ImVec2(bw, 0.0f));
+        const bool gotIt = ui::DismissButton(tr("Got it"), ImVec2(bw, 0.0f));
         ImGui::PopStyleColor(3);
         hw.tierCardGotIt = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y};
         if (gotIt || closed) {

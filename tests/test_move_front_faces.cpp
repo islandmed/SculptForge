@@ -119,9 +119,8 @@ TEST(move_front_faces_only_tears_no_ear_on_a_head) {
     const StarterMesh* head = findStarterMesh("human-head");
     CHECK(head != nullptr);
     if (!head) return;
-    // Surface distance too: Front faces only then measures from the grabbed point's facing and the grabbed point keeps its whole
-    // weight (the member's lip retest); the ears still tear nowhere (what faces away from the view may move with it: the grab's
-    // own facing is the reference).
+    // Surface distance too: the grabbed point keeps its whole weight (the member's lip retest); the ears still tear nowhere and
+    // what faces away stays.
     for (int run = 0; run < 3; ++run) {
         const bool viewFalloff = run == 1, surface = run == 2;
         Document d;
@@ -149,7 +148,7 @@ TEST(move_front_faces_only_tears_no_ear_on_a_head) {
         const size_t folded = turnedOver(start, d.mesh);
         std::printf("  Move, Front faces only over a head's ears%s: %zu triangles turned over, %zu back-facing moved\n",
                     viewFalloff ? ", View falloff" : surface ? ", Surface distance" : "", folded, backMoved);
-        if (!surface) CHECK(backMoved == 0);
+        CHECK(backMoved == 0);
         CHECK(folded == 0);
     }
 }

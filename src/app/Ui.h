@@ -49,6 +49,42 @@ bool Checkbox(const char* label, bool* v);
 // A one-icon button ("x", "-") with the glyph centred by its ink, not its advance and the icon font's baseline offset,
 // which left Lucide's X low and to one side (#98). `id` is an ImGui id ("##lbclose").
 bool GlyphButton(const char* id, const char* glyph, ImVec2 size);
+// Dismiss controls (the X and Close / Got it / Not now / Later of every card, banner, hint and window a first start or an
+// update shows) on fingers: each hit area is at least kMinTouchTarget (Apple's 44 pt = logical px) both ways, even where the
+// glyph stays small (owner 12-07, iPad: "one of the close buttons on the last screen is super tiny"). Mouse layouts are as before.
+// Every dismiss control files its hit rect here, so a UI test can assert them all (DismissStats, the dismiss_* values).
+inline constexpr float kMinTouchTarget = 44.0f;
+void SetTouchLayout(bool touch); // App sets it each frame: Android, iPad, or a UI test's touch_display
+bool TouchLayout();
+// The X glyph of a dismiss control: on fingers at least 8 x the UI scale from the centre to an arm's end (24 px across at 150 %),
+// so it reads as a close button as well as taking a tap; `half` as given on a mouse layout (owner 12-07: "super tiny").
+float CloseGlyphHalf(float half, float uiScale);
+// Two diagonal strokes of `half` round `centre` (the cards' X).
+void DrawCloseGlyph(ImDrawList* drawList, ImVec2 centre, float half, ImU32 col, float weight);
+// A control centre kept inside the window on finger layouts: a card scaled to fit a phone (App::... min scale) can be wider than the
+// screen, and its X at the card's corner would then be off screen. Mouse layouts: as given.
+ImVec2 OnScreen(ImVec2 centre, float visual);
+// A hit area of `visual` px on a mouse layout, at least kMinTouchTarget on a finger layout.
+float TouchHit(float visual);
+// A button that puts something away: ImGui::Button (or SmallButton) on a mouse layout; on fingers at least 44 x 44.
+bool DismissButton(const char* label, ImVec2 size = {}, bool small = false);
+// An invisible button of `visual` px (at least 44 on fingers) centred on `centre`, over a control the caller draws itself (a
+// card's round X, a footer pill). Check ImGui::IsItemHovered / IsItemClicked right after, as with InvisibleButton.
+bool DismissHit(const char* id, ImVec2 centre, ImVec2 visual);
+// A window's own title-bar X (ImGui draws it font-size small and takes only its middle half as hit area): call right after
+// Begin(name, &open): on fingers a 44 px area round it closes the window too.
+void TitleCloseHit(bool* open);
+// Files the last item's rect as a dismiss control (the helpers above do; a control drawn another way calls it).
+void NoteDismiss(const char* id);
+struct DismissStats {
+    int count = 0;       // dismiss controls drawn in the last frame
+    int inside = 0;      // of them, whole inside the window (a way out the finger can reach)
+    float minSide = 0;   // the smallest side of any hit rect (0 when none)
+    float outside = 0;   // how far any hit rect reaches past the window (0: all inside)
+    ImVec4 lastRect{};   // the most recent rect
+};
+DismissStats DismissFrameStats();
+
 // Draws a one-icon `glyph` centred by its ink in the rect a..b (a longer text is centred by its size).
 void CentredGlyph(ImDrawList* drawList, ImFont* font, ImVec2 a, ImVec2 b, ImU32 col, const char* glyph);
 // "Managed by your studio" (with a lock) on the line after a setting a studio's policy file locks

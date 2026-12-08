@@ -1,0 +1,75 @@
+# cold
+# Every dismiss control on the first-run and after-update screens is finger sized (owner 12-07, iPad TestFlight 0.16.1: "one of the
+# close buttons on the last screen after the app opens is super tiny"). touch_display fakes the iPad (UI scale 150 %); every X, Close,
+# Got it, Not now and Later those screens draw files its hit rect (ui::DismissHit / DismissButton / TitleCloseHit), and the smallest
+# side is at least 44 px (Apple's 44 pt) and one at least lies inside the window (a card wider than a phone keeps its X on screen;
+# the tier card's and the appeal card's all do: dismiss_outside_px == 0; the membership card and What's New are wider than a phone).
+# CMake runs this at an iPad's two shapes and a phone upright (1366x1024, 1024x1366, 390x844).
+# CMake sets SF_HW_PROFILE_IN_TESTS=1, SF_NO_CALIBRATION=1 and SF_HW_SIMULATE=high: the tier card shows at once.
+run ui_look look=classic layout=classic
+touch_display 2048 1536 100
+run new_sphere subdivisions=3
+wait 0.5
+
+# 1. "Tuned for your machine": its X and Got it.
+expect_value tier_card == 1
+expect_value dismiss_controls >= 2
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot tier-card
+touch_tap "Got it"
+wait 0.3
+expect_value tier_card == 0
+
+# 2. The membership card: its round X, "Not now".
+support_card first_run
+wait 0.8
+expect_value support_card_open == 1
+expect_value dismiss_controls >= 2
+expect_value dismiss_min_px >= 44
+expect_value dismiss_reachable >= 1
+shot membership-card
+key escape
+wait 0.6
+expect_value support_card_open == 0
+
+# 3. What's New (after an update): the round X and the footer's Close.
+action help.whats_new
+wait 0.8
+expect_value whats_new_open == 1
+expect_value dismiss_controls >= 2
+expect_value dismiss_min_px >= 44
+expect_value dismiss_reachable >= 1
+shot whats-new
+key escape
+wait 0.5
+expect_value whats_new_open == 0
+
+# 4. The welcome window: ImGui's own title-bar X (a font size square, its middle half the hit area) and Close.
+key f3
+type "##Command palette" "welcome"
+key enter
+wait_idle 10
+expect_value welcome_open == 1
+expect_value dismiss_controls >= 2
+expect_value dismiss_min_px >= 44
+expect_value dismiss_reachable >= 1
+shot welcome
+touch_tap_welcome_x -16 12   # (off the icon: inside the 44 px area, outside ImGui's own hit area)
+expect_value welcome_open == 0
+
+# 5. The first-use hint under the Bench tabs, in both layouts: "Don't show again".
+run ui_look look=classic layout=classic
+run bench tabs=true touch=true beginner=true
+wait_idle 5
+expect "Don't show again##hint.benches"
+expect_value dismiss_min_px >= 44
+expect_value dismiss_reachable >= 1
+shot bench-hint-classic
+run ui_look look=forge layout=sculptforge
+run bench tabs=true touch=true beginner=true
+wait_idle 5
+expect "Don't show again##hint.benches"
+expect_value dismiss_min_px >= 44
+expect_value dismiss_reachable >= 1
+shot bench-hint-streamlined

@@ -151,4 +151,14 @@ bool takeRequest(const std::string& dir, std::string& path) {
     return true;
 }
 
+bool pollWithoutLock(const std::string& dir, std::string& queued, bool& raise, bool (*tryLock)(const std::string&)) {
+    raise = false;
+    std::string path;
+    if (requestPending(dir) && takeRequest(dir, path)) {
+        raise = true;
+        if (!path.empty()) queued = path;
+    }
+    return tryLock(dir);
+}
+
 } // namespace sf::single_instance
