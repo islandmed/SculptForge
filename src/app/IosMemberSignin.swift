@@ -169,6 +169,24 @@ private let session: URLSession = {
     return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
 }()
 
+// What one request got back, written by URLSession's queue and read once by the io queue.
+private final class Answer {
+    private let guardLock = NSLock()
+    private var data: Data?
+    private var response: HTTPURLResponse?
+    func set(_ d: Data?, _ r: HTTPURLResponse?) {
+        guardLock.lock()
+        data = d
+        response = r
+        guardLock.unlock()
+    }
+    func get() -> (Data?, HTTPURLResponse?) {
+        guardLock.lock()
+        defer { guardLock.unlock() }
+        return (data, response)
+    }
+}
+
 private func finish(_ how: String, _ answer: String) {
     locked {
         net = how
@@ -226,13 +244,15 @@ private func post(_ path: String, _ code: String, _ route: String, _ remove: Str
     request.httpMethod = "POST"
     request.httpBody = payload
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    var result: (Data?, HTTPURLResponse?) = (nil, nil)
+    let box = Answer() // (a fresh one per request: a late callback of a cancelled request lands in its own, never in the next one's)
     let done = DispatchSemaphore(value: 0)
-    session.dataTask(with: request) { data, response, _ in
-        result = (data, response as? HTTPURLResponse)
+    let task = session.dataTask(with: request) { data, response, _ in
+        box.set(data, response as? HTTPURLResponse)
         done.signal()
-    }.resume()
-    _ = done.wait(timeout: .now() + timeout + 5)
+    }
+    task.resume()
+    if done.wait(timeout: .now() + timeout + 5) == .timedOut { task.cancel() }
+    let result = box.get()
     guard let response = result.1 else { return -1 }
     let status = response.statusCode
     if let date = readDate(response) { clockOffset = date - Int64(Date().timeIntervalSince1970) }
