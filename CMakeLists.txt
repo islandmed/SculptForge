@@ -304,6 +304,7 @@ add_library(sculptforge_core STATIC
   third_party/xatlas/xatlas.cpp
   src/core/Bake.cpp
   src/core/BakeImage.cpp
+  src/core/BigImage.cpp
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
