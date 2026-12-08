@@ -1,0 +1,67 @@
+# Append > Insert on the model > Show a preview (a member request): with a piece chosen, a ghost of it follows the pointer over the
+# model and the drag sizes it; it is only drawn, so nothing is inserted until the release and Esc drops it. On by default, kept.
+run new_sphere subdivisions=4
+key f
+expect_value insert_preview == 1
+expect_value insert_preview_tris == 0
+expect_value can_undo == 0
+
+click "Parts/Append"
+hover "Insert on the model"
+shot insert_preview_menu
+click "Cylinder##insert"
+
+# Hovering the model: the ghost is up, the Part is as it was.
+mouse_move 0.5 0.5
+wait 0.3
+expect_value insert_preview_tris > 100
+expect_value insert_mode == 1
+expect_value can_undo == 0
+shot insert_preview_hover
+
+# Pressed and dragged: still only a drawing. Esc drops the drag, inserts nothing and leaves Insert on.
+drag_path 0.5 0.5 0.7 0.4 keep
+wait 0.3
+expect_value insert_preview_tris > 100
+expect_value can_undo == 0
+shot insert_preview_drag
+key escape
+release
+wait 0.2
+expect_value can_undo == 0
+expect_value insert_mode == 1
+
+# Off the middle with Symmetry X (on at first): the mirrored copy is drawn too, both standing on their surface.
+click "Parts/Append"
+hover "Insert on the model"
+click "Cone##insert"
+drag_path 0.7 0.5 0.86 0.34 keep
+wait 0.3
+expect_value insert_preview_tris > 200
+shot insert_preview_mirror
+key escape
+release
+wait 0.2
+expect_value can_undo == 0
+
+# A drag released inserts the piece, as before.
+stroke 0.5 0.5 0.7 0.4
+expect_value can_undo == 1
+key ctrl+z
+expect_value can_undo == 0
+
+# Off: no ghost, the drag still inserts; kept between sessions.
+click "Parts/Append"
+hover "Insert on the model"
+click "Show a preview##insertpreview"
+expect_value insert_preview == 0
+click "Parts/Append"
+hover "Insert on the model"
+click "Cylinder##insert"
+mouse_move 0.5 0.5
+wait 0.3
+expect_value insert_preview_tris == 0
+stroke 0.5 0.5 0.7 0.4
+expect_value can_undo == 1
+restart
+expect_value insert_preview == 0

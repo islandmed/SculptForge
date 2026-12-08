@@ -709,6 +709,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelForgeSpheres.cpp
     src/app/PanelMannequins.cpp
     src/app/PanelTube.cpp
+    src/app/InsertPreview.cpp
     src/app/PanelSkeleton.cpp
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp
@@ -1729,6 +1730,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_preview\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
@@ -1752,6 +1754,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(slider_reset_2880 slider_reset --size 2880x1800)
     sculptforge_ui_test(insert_mask_1440 insert_mask --size 1440x900)
     sculptforge_ui_test(insert_mask_2880 insert_mask --size 2880x1800)
+    sculptforge_ui_test(insert_preview_1440 insert_preview --size 1440x900)
+    sculptforge_ui_test(insert_preview_2880 insert_preview --size 2880x1800)
     sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
     sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
     sculptforge_ui_test(held_flyout_tiles_1440 held_flyout_tiles --size 1440x900)

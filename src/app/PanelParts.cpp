@@ -710,6 +710,9 @@ void App::drawPartsContents() {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr("The inserted piece is masked, so brushes leave it alone while you sculpt around it. "
                                            "Clear the mask (Tool > Masking) to sculpt it too."));
+            ImGui::MenuItem(tr("Show a preview##insertpreview"), nullptr, &uiPrefs_.insertPreview);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("A ghost of the piece follows the pointer over the model. It is only a drawing until you let go; Esc drops it."));
             ImGui::Separator();
             for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
                 std::string label = t;

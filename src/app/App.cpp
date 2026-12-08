@@ -3147,11 +3147,10 @@ void App::onMouseUp() {
     if (drag_ == Drag::Select) selectionMouseUp();
     if (drag_ == Drag::QuickRemesh) quickRemesh(RemeshTrigger::Quick);
     if (drag_ == Drag::RefreshTopology) refreshTopologyRelease();
-    if (drag_ == Drag::Insert) {
+    if (drag_ == Drag::Insert && !insertType_.empty()) {
         // The drag's length on screen, as a size at the surface point's depth (at least a small default).
         const float px = std::max(insertPx_, 12.0f * uiScale_);
-        const float dist = glm::length(partCamera().position() - insertAt_);
-        const float worldPerPx = 2.0f * dist * std::tan(partCamera().fovY * 0.5f) / std::max(canvasRect().h, 1.0f);
+        const float worldPerPx = insertWorldPerPx();
         if (insertType_ == "cutter") { // a cutter preset or a saved cutter (cutter_preset): the drag spans it
             glm::vec3 at = insertAt_, normal = insertNormal_;
             Args cutter{{"keep_active", true}, {"unit", std::string(lengthUnit().id)}};
@@ -3284,6 +3283,11 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     }
     if (key == SDLK_ESCAPE && polyMode_ && drag_ == Drag::None) { // Polygon mode off (PanelPolygon.cpp)
         setPolyMode(false);
+        return;
+    }
+    if (key == SDLK_ESCAPE && drag_ == Drag::Insert) { // a drag placing a piece: Esc drops it, nothing was inserted (Insert stays on)
+        drag_ = Drag::None;
+        status_ = "Insert cancelled";
         return;
     }
     if (key == SDLK_ESCAPE && (!insertType_.empty() || tubeDraw_ || edgesMode_ || facePlacing_)) { // Append > Insert
@@ -4640,6 +4644,7 @@ void App::drawUi() {
                                                       theme::u32(theme::accent), 48, 2.0f * uiScale_);
         }
     }
+    drawInsertPreview(); // a ghost of the piece at the drop point (InsertPreview.cpp); returns at once with Insert off
     // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
     const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||
                          uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_;

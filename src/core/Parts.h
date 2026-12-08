@@ -7,6 +7,7 @@
 // mesh operations and the part_* commands.
 #pragma once
 
+#include "core/Commands.h"
 #include "core/Document.h"
 #include "io/MeshObject.h"
 
@@ -99,6 +100,16 @@ constexpr int kInsertSetMaxItems = 512;
 bool listInsertSet(const std::string& path, std::vector<InsertSetItem>& items, std::string& error);
 // One item's mesh, and its name.
 bool loadInsertSetItem(const std::string& path, int index, Mesh& out, std::string& name, std::string& error);
+// The pieces behind insert_primitive / insert_mesh, shared with the live preview (app/InsertPreview.cpp), which draws them without
+// touching the Part. makeInsertPrimitive: `type` at `size` (false + error for an unknown type). loadInsertSource: the mesh
+// insert_mesh takes from part= / file= / set= (+ index=). normalizedInsertPiece: it centred and scaled to largest side `size`.
+// placeInsertPieces: `piece` (around the origin, +Y up) put on the surface point x/y/z / nx,ny,nz / twist / size, with a copy
+// for each symmetry image (symmetry, radial...): pieces[0] is the piece, the rest its copies; `radial` says a copy is turned.
+bool makeInsertPrimitive(const std::string& type, float size, Mesh& out, std::string& error);
+bool loadInsertSource(const Document& doc, const Args& a, Mesh& source, std::string& label, std::string& error);
+bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out);
+bool placeInsertPieces(const Document& doc, Mesh piece, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
+                       bool normals = true); // normals false: the preview works out its own per face and skips the vertex normals
 // The built-in insert sets, inside the app (no file to pick): "builtin:<id>" works wherever a set path does.
 // Creature bones (#154): original pieces from tools/creature-bones (assets/insert-sets).
 struct BuiltinInsertSet {
