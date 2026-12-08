@@ -304,6 +304,7 @@ add_library(sculptforge_core STATIC
   third_party/xatlas/xatlas.cpp
   src/core/Bake.cpp
   src/core/BakeImage.cpp
+  src/core/BigImage.cpp
   src/core/Tangents.cpp
   third_party/mikktspace/mikktspace.c
   src/core/Vdm.cpp
@@ -1285,6 +1286,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
   add_test(NAME figure_pose_bench COMMAND sculptforge_tests --nightly nightly_figure_pose_bench)
   set_tests_properties(figure_pose_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_TEXTURE_16K_BENCH=1: 2K to 16K texture painting, PNG save / load and a layer composite (tests/test_texture_16k.cpp).
+  add_test(NAME texture_16k_bench COMMAND sculptforge_tests --nightly nightly_texture_16k_bench)
+  set_tests_properties(texture_16k_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
   set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
@@ -1714,9 +1718,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
+    foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels bench + nightly, so T0 and CI never run them
+      add_test(NAME texture_16k_frames_${size} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/bench_texture_16k_${size}.sfui
+                                                       --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
+      set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
+    endforeach()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
@@ -1833,6 +1844,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(qremesh_keeps_uv_2880 qremesh_keeps_uv --size 2880x1800)
     sculptforge_ui_test(qremesh_fuse_overlap_1440 qremesh_fuse_overlap --size 1440x900) # Fuse Overlapping Pieces: a kitbash as one quad shell
     sculptforge_ui_test(qremesh_fuse_overlap_2880 qremesh_fuse_overlap --size 2880x1800)
+    sculptforge_ui_test(texture_16k_gate_1440 texture_16k_gate --size 1440x900) # the greyed 16K size choice
+    sculptforge_ui_test(texture_16k_gate_2880 texture_16k_gate --size 2880x1800)
     sculptforge_ui_test(local_symmetry_turned_1440 local_symmetry_turned --size 1440x900) # Local symmetry on a turned head: counts and the Reset button
     sculptforge_ui_test(local_symmetry_turned_2880 local_symmetry_turned --size 2880x1800)
     sculptforge_ui_test(mirror_all_parts_1440 mirror_all_parts --size 1440x900) # Symmetry > Mirror with Visible Parts: the Eyes follow the head

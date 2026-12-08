@@ -20,6 +20,7 @@
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "app/TextureSizeCombo.h"
 
 #include "core/Texture.h"
 #include "core/Uv.h"
@@ -42,8 +43,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "UV Editor";
-constexpr int kSizes[] = {1024, 2048, 4096, 8192};
-constexpr const char* kSizeLabels[] = {"1K", "2K", "4K", "8K"};
+constexpr const int* kSizes = ui::kTextureSizes; // 1K, 2K, 4K, 8K, 16K
+constexpr int kLastSize = ui::kTextureSizeCount - 1;
 constexpr UvUnwrapMethod kMethods[] = {UvUnwrapMethod::Isometric, UvUnwrapMethod::Conformal, UvUnwrapMethod::FaceGroups,
                                        UvUnwrapMethod::Planar,    UvUnwrapMethod::Unfold,    UvUnwrapMethod::Auto};
 constexpr const char* kColorLabels[] = {"Islands", "Stretch", "Density", "Plain"};
@@ -198,7 +199,7 @@ struct UvEditorUi {
     Mesh& mesh() { return app.doc_.mesh; }
     int resolution() {
         const Mesh& m = mesh();
-        return m.texture ? std::max(m.texture->width, m.texture->height) : kSizes[std::clamp(s.sizeChoice, 0, 3)];
+        return m.texture ? std::max(m.texture->width, m.texture->height) : kSizes[std::clamp(s.sizeChoice, 0, kLastSize)];
     }
 
     // --- Caches ---------------------------------------------------------------------------------------------
@@ -1461,11 +1462,11 @@ void App::drawUvEditor() {
         if (m.texture) {
             ImGui::BeginDisabled();
             int texChoice = 1;
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i <= kLastSize; ++i)
                 if (kSizes[i] == u.resolution()) texChoice = i;
-            ImGui::Combo("##uvres", &texChoice, kSizeLabels, 4);
+            ui::TextureSizeCombo("##uvres", &texChoice, nullptr);
             ImGui::EndDisabled();
-        } else if (ImGui::Combo("##uvres", &s.sizeChoice, kSizeLabels, 4)) {
+        } else if (ui::TextureSizeCombo("##uvres", &s.sizeChoice, [](int size) { return textureSizeProblem(size, 0); })) {
             s.dirty = true;
         }
         ui::HelpText("Texture size", nullptr, "The texture size densities and margins are measured at (the Part's texture's when it has one).", kPath);

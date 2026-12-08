@@ -11,6 +11,7 @@
 #include "app/NativeDialog.h"
 #include "app/Demo.h"
 #include "app/Ui.h"
+#include "app/TextureSizeCombo.h"
 
 #include "core/VertexPaint.h"
 #include "core/TextureTransfer.h"
@@ -18,8 +19,12 @@
 #include <IconsLucide.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <atomic>
 #include <filesystem>
+#include <future>
+#include <memory>
 #include <thread>
 #include <utility>
 #include <unordered_map>
@@ -29,8 +34,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "Tool > Texture Image";
-constexpr int kSizes[] = {1024, 2048, 4096, 8192};
-constexpr const char* kSizeLabels[] = {"1K", "2K", "4K", "8K"};
+constexpr const int* kSizes = ui::kTextureSizes; // 1K, 2K, 4K, 8K, 16K (opt-in)
+constexpr int kLastSize = ui::kTextureSizeCount - 1;
 
 // File dialogs answer on another thread: they leave the chosen path here for pollAutoUv.
 enum TextureFile { kExportTexture, kImportTexture };
@@ -41,6 +46,18 @@ struct TextureDialog {
 TextureDialog g_dialogs[2];
 std::mutex g_fileMutex;
 std::vector<std::pair<TextureFile, std::string>> g_files;
+
+// A big texture's PNG export runs on a worker over a shared snapshot of the texture (an edit meanwhile copies it first:
+// mutableTexture), with progress and Cancel; small ones go through the texture_export command as ever.
+constexpr int kBackgroundExportSide = 8192;
+struct ExportJob {
+    std::future<bool> done;
+    std::shared_ptr<std::atomic<float>> progress = std::make_shared<std::atomic<float>>(0.0f);
+    std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::string> error = std::make_shared<std::string>();
+    std::string path;
+};
+std::unique_ptr<ExportJob> g_exportJob;
 
 const SDL_DialogFileFilter kPngFilter[] = {{"PNG image", "png"}};
 const SDL_DialogFileFilter kImageFilters[] = {{"Images", "png;jpg;jpeg;tga;bmp;psd"}, {"All files", "*"}};
@@ -132,7 +149,7 @@ void App::registerTextureUiActions() {
         "Replaces existing UVs (undoable). Runs in the background; big meshes can take a minute or more.",
         "uv_auto");
     add("texture.new", "New Texture", kPath,
-        [this] { runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, 3)])}}); },
+        [this] { runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}}); },
         nullptr, [this] { return doc_.mesh.hasUvs(); },
         "Give the Part a texture of the chosen size to paint into (white). Needs UVs: Auto UV makes them. "
         "Replaces an existing texture (undoable).",
@@ -189,7 +206,7 @@ void App::startNewTexture() {
         textureAfterAutoUv_ = autoUv_ != nullptr; // pollAutoUv makes the texture when the UVs are in
         return;
     }
-    runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, 3)])}});
+    runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}});
 }
 
 CommandResult App::startAutoUvCommand(const Args& a) {
@@ -217,7 +234,7 @@ void App::startAutoUv(int resolution, bool keepTexture, bool command) {
     job->triangles = doc_.mesh.triangleCount();
     const int res = resolution > 0       ? resolution
                     : doc_.mesh.texture ? std::max(doc_.mesh.texture->width, doc_.mesh.texture->height)
-                                        : kSizes[std::clamp(textureSizeChoice_, 0, 3)];
+                                        : kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)];
     std::promise<bool> promise;
     job->done = promise.get_future();
     std::thread([promise = std::move(promise), positions = doc_.mesh.positions, triangles = doc_.mesh.triangles, mates = autoUvQuadMates(doc_.mesh), res,
@@ -238,8 +255,39 @@ void App::pollAutoUv() {
         std::lock_guard lock(g_fileMutex);
         files.swap(g_files);
     }
-    for (const auto& [kind, path] : files)
+    for (const auto& [kind, path] : files) {
+        if (kind == kExportTexture && hasTexture(doc_.mesh) && !g_exportJob &&
+            std::max(doc_.mesh.texture->width, doc_.mesh.texture->height) >= kBackgroundExportSide) {
+            auto job = std::make_unique<ExportJob>();
+            job->path = path;
+            std::promise<bool> promise;
+            job->done = promise.get_future();
+            std::thread([promise = std::move(promise), snapshot = doc_.mesh.texture, path, progress = job->progress,
+                         cancel = job->cancel, error = job->error]() mutable {
+                const bool ok = saveTexturePng(*snapshot, path, *error, [&](float f) {
+                    progress->store(f);
+                    return !cancel->load();
+                });
+                snapshot.reset();
+                promise.set_value(ok);
+                wakeMainLoop();
+            }).detach();
+            g_exportJob = std::move(job);
+            status_ = "Exporting the texture...";
+            continue;
+        }
         runCommand(kind == kExportTexture ? "texture_export" : "texture_import", {{"path", path}});
+    }
+    if (g_exportJob) {
+        if (g_exportJob->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            status_ = "Exporting the texture: " + std::to_string(int(g_exportJob->progress->load() * 100.0f)) + "%";
+        } else {
+            const std::unique_ptr<ExportJob> job = std::move(g_exportJob);
+            const bool ok = job->done.get();
+            status_ = ok ? "Saved the texture to " + job->path
+                         : *job->error == "Cancelled" ? std::string("Texture export cancelled") : "Texture export failed: " + *job->error;
+        }
+    }
 
     if (!autoUv_) return;
     // Cancel: xatlas only looks at it between its stages (the charts stage is most of the time), so the job is
@@ -292,7 +340,7 @@ void App::pollAutoUv() {
         return;
     }
     if (makeTexture && !hasTexture(doc_.mesh)) {
-        runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, 3)])}});
+        runCommand("texture_create", {{"size", std::to_string(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)])}});
         if (hasTexture(doc_.mesh)) status_ = islands + ", new " + std::to_string(doc_.mesh.texture->width / 1024) +
                                              "K texture: paint goes into it";
         return;
@@ -327,13 +375,26 @@ void App::drawTextureMapContents() {
     ui::ActionButton(*this, "ui.uv_editor", ImVec2(-1, 0), ui::Look::IconLabel);
 
     ImGui::SetNextItemWidth(half);
-    ImGui::Combo("##texsize", &textureSizeChoice_, kSizeLabels, 4);
+    const int sizeLayers = doc_.mesh.texture ? int(doc_.mesh.texture->layers.size()) : 0;
+    ui::TextureSizeCombo(
+        "##texsize", &textureSizeChoice_, [sizeLayers](int size) { return textureSizeProblem(size, sizeLayers); },
+        ui::kTextureSizeCount, [sizeLayers](int size) { return textureSizeNote(size, sizeLayers); });
     ui::HelpText("Texture size", nullptr,
                  "Size of a new texture: 1K, 2K (the default), 4K or 8K texels square. Bigger holds finer paint and uses "
                  "more memory (8K: 256 MB per layer).",
                  kPath);
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.new", ImVec2(-1, 0));
+    {
+        ImGui::PushTextWrapPos(0.0f);
+        // What the chosen big size is for and costs, on screen while it is chosen.
+        if (const std::string note = textureSizeNote(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)], sizeLayers); !note.empty())
+            ImGui::TextDisabled("%s", note.c_str());
+        // Once a 16K stroke has been slow: what helps, for as long as the Part carries that texture.
+        if (slowTextureHint_ && hasTexture(m) && std::max(m.texture->width, m.texture->height) >= kLargeTextureSize)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s", textureSlowHint().c_str());
+        ImGui::PopTextWrapPos();
+    }
 
     if (hasTexture(m) && renderer_.textureRejected(doc_.meshKey(doc_.activePart))) {
         ImGui::PushTextWrapPos(0.0f);
@@ -362,7 +423,13 @@ void App::drawTextureMapContents() {
     if (hasTexture(m) && m.hasColors()) ui::ActionButton(*this, "texture.ignore_vertex_color", ImVec2(-1, 0));
     ui::ActionButton(*this, "texture.import", ImVec2(half, 0));
     ImGui::SameLine();
-    ui::ActionButton(*this, "texture.export", ImVec2(-1, 0));
+    if (g_exportJob) {
+        ImGui::ProgressBar(g_exportJob->progress->load(), ImVec2(half * 0.5f, 0));
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Cancel##texexport"), ImVec2(-1, 0))) g_exportJob->cancel->store(true);
+    } else {
+        ui::ActionButton(*this, "texture.export", ImVec2(-1, 0));
+    }
     ui::ActionButton(*this, "texture.delete", ImVec2(half, 0));
     if (hasTexture(m)) {
         ImGui::SameLine();

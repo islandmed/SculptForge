@@ -17,6 +17,7 @@
 // one input is reported as a hang (exit 3). The member key reader joins the list when it lands.
 #include "app/Benches.h"
 #include "core/BakeImage.h"
+#include "core/BigImage.h"
 #include "core/Document.h"
 #include "core/HidProbe.h"
 #include "core/Image.h"
@@ -152,6 +153,34 @@ std::vector<Reader> readers() {
                      Image::dimensions(reinterpret_cast<const unsigned char*>(b.data()), b.size(), w, h);
                      std::vector<uint16_t> px;
                      decodePng16(reinterpret_cast<const uint8_t*>(b.data()), b.size(), w, h, c, px, e);
+                 }});
+    // The streaming PNG reader of big images (core/BigImage.h): the seed is a 16-bit RGB file of our own writer, the
+    // reader decodes every row it can and the tiled store takes a channel; limits keep each input quick.
+    r.push_back({"bigpng", "png", false,
+                 [](const std::string& p, Bytes& s) {
+                     return seedFrom(p, s, [&](std::string& e) {
+                         BigPngWriter w;
+                         if (!w.open(p, 33, 21, 3, 16, e)) return false;
+                         std::vector<uint16_t> row(33 * 3);
+                         for (int y = 0; y < 21; ++y) {
+                             for (size_t i = 0; i < row.size(); ++i) row[i] = uint16_t(i * 977 + size_t(y) * 31);
+                             if (!w.writeRow(row.data(), e)) return false;
+                         }
+                         return w.finish(e);
+                     });
+                 },
+                 [](const std::string& p) {
+                     const Bytes b = readAll(p);
+                     std::string e;
+                     BigImageLimits lim;
+                     lim.maxSide = 4096;
+                     lim.maxPixels = uint64_t(1) << 22;
+                     if (auto r = openBigImageMemory(reinterpret_cast<const uint8_t*>(b.data()), b.size(), e, lim)) {
+                         TiledChannel t;
+                         t.load(*r, 0, uint64_t(1) << 26, e);
+                     }
+                     if (auto r = openBigImageMemory(reinterpret_cast<const uint8_t*>(b.data()), b.size(), e, lim))
+                         forEachRow(*r, BigFormat::F32, 4, [](int, const void*) { return true; }, e);
                  }});
     r.push_back({"exr", "exr", false,
                  [](const std::string& p, Bytes& s) {

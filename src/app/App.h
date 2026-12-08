@@ -496,6 +496,7 @@ private:
     std::vector<glm::vec2>* strokeProbe_ = nullptr; // --measure-stroke: where each dab went (screen)
     std::vector<float>* strokeRadiusProbe_ = nullptr; // ... and its brush radius (px)
     std::vector<uint8_t>* strokeHitProbe_ = nullptr; // ... and whether it reached the surface (Help > Benchmark: 0 = off the model)
+    bool slowTextureHint_ = false;    // a 16K stroke cost over 100 ms a dab: Tool > Texture Image says what helps (once per session)
     double dabSeconds_ = 0.0;         // what a dab of this stroke costs (running average), for the backlog limit
     bool interactiveStrokes_ = false; // App::run(): budgeted dabs and curved long gaps; other loops dab at once
     void drainStrokeDabs(double budgetSeconds); // places queued dabs; budget <= 0: all of them
@@ -1706,7 +1707,7 @@ private:
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
-    int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K
+    int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,
     // the brush material (per-channel values and swatches) in the Color palette, and per-channel chips on the

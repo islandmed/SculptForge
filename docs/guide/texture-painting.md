@@ -34,7 +34,7 @@ Paint away. The steps below do the same thing by hand, with more choices.
    into UV islands and packs them into the texture square. It works in the background with a progress bar; on
    a few hundred thousand triangles it takes seconds, on millions it can take a minute or more. Models imported
    with UVs already have them: skip this step.
-3. Choose a size (**1K**, **2K**, **4K** or **8K**; 2K is the default) and click **New Texture**. The model now
+3. Choose a size (**1K**, **2K**, **4K**, **8K** or, on a computer that can carry it, **16K**; 2K is the default) and click **New Texture**. The model now
    carries a white texture, and painting goes into it: **Texture** lights up next to **Vertex** on the top
    shelf.
 4. Press <kbd>P</kbd> and paint. Size, Colour intensity, pen pressure, the stroke type, the alpha, symmetry and the
@@ -85,7 +85,55 @@ the texture in the viewport without deleting it.
 > **Tip:** Painting stays fast with big textures on big meshes: only the triangles under the brush are visited,
 > the texels are painted on every core, and only the changed 64x64 tiles of the texture are sent to the graphics
 > card. A big brush on a 4K texture takes a few milliseconds per dab. Memory is the limit: a 4K texture takes
-> 64 MB per layer, an 8K texture 256 MB.
+> 64 MB per layer, an 8K texture 256 MB, a 16K texture 1 GB.
+
+## 16K textures
+
+**16K** (16384 x 16384 texels, 268 million of them) is an opt-in size for close-ups, big hero props and film work.
+2K stays the default and nothing changes for 8K and below. 16K is listed in the size choice (and in the Bake size)
+on every computer, with a line under the choice saying what it is for ("16K is for detail: small and medium brushes
+stay smooth, big brushes slow down"), and **greyed out with the reason** where it would not fit; hover it:
+
+| What 16K needs | Why |
+|---|---|
+| A graphics card that allows 16384 texels a side | Every card made in the last decade does |
+| About **6 GB** of video memory (the profile's budget, Preferences > Performance) | The texture is 1.3 GB on the card with its mipmaps, and goes up through one more copy |
+| Free memory of about **(layers + 2) GB + 4 GB** (5 GB for a texture with no layers yet) | The texture holds 1 GB for the Base, 1 GB for the composite once it has layers and 1 GB per layer, plus two more copies while an edit keeps its undo tiles and the file goes through, and 2 GB of room for the rest |
+
+So a 16K texture with two layers wants about 8 GB free (a 16 GB computer does, a Floor-tier 4 GB card does not). The
+guide's [Performance](performance.md) page has the tiers. Create one with **New Texture**, `texture_create size=16k`
+or Import Texture of a 16K image; the result of a refusal is the message with what is missing, and nothing changes.
+
+How it behaves:
+
+- **A dab costs the texels under the brush.** It visits only those texels and sends only the 64x64 tiles it changed to
+  the card, and undo stores the same tiles, so a brush of the same size on screen covers 64 times as many texels as at
+  2K and costs about that much more: measured on a 12-thread PC with a 3060, a small brush takes about 4 ms a dab and a
+  medium one about 40 ms at 16K (under 1 and about 1.5 ms at 2K), and a huge one half a second. Paint with a smaller brush, or in 8K
+  (11 ms for the medium brush), where you don't need the detail. The first stroke after creating the texture builds the
+  UV bins and coverage for the whole texture (about two seconds).
+  Measured in the app on the same PC (a 3060): zoomed in, a 20 to 60 px brush takes 20 to 70 ms a frame after the first
+  few dabs; zoomed out, where a 40 px brush covers about eight times the surface, a stroke runs at about 3 frames a
+  second (12 to 26 ms at 2K). The first time a stroke on a 16K texture takes over 100 ms a dab, the status bar and
+  Tool > Texture Image say what helps: zoom in, use a smaller brush, or start a new texture at 8K. A brush on the
+  graphics card is the way to make big brushes on big textures smooth; it is not built yet.
+- **Mipmaps wait for the stroke to end.** Rebuilding a 16K texture's mipmaps takes several milliseconds on every
+  frame, so while you paint on a texture of 8K or more the view shows it without mipmaps (the newest paint is always
+  there, and a model seen from far away shimmers a little more); the mipmaps are rebuilt on the first frame after
+  the stroke ends and the view settles.
+- **Layers cost a gigabyte each.** Adding a layer is refused, with the reason, when the memory is not there. Layer edits
+  that touch the whole texture (Merge down, Flatten, a Fill layer's refresh) take a second or more at 16K.
+- **Files stream.** Export Texture writes the PNG row by row with a progress bar and a Cancel button (a cancelled
+  export leaves no file); Import Texture decodes the PNG row by row into the texture (JPEG, TGA and the like are
+  limited by their decoders; use PNG for 16K); a project file stores each layer's PNG the same way and opens without a
+  second copy of the image in memory.
+- **Bakes at 16K** (`bake size=16k`) write their maps row by row too (8-bit and 16-bit PNG, the float EXR for
+  displacement), and Cancel works while the files are written. A bake holds about 3 bytes per texel for a normal map
+  (about 800 MB), 4 for displacement, 6 for position, so a 16K bake of several maps needs several GB free; the Bake panel
+  greys 16K when the maps you ticked would not fit.
+- **32K** would be 4 GB for one colour copy and 5 GB on the card: it is not offered as one image. A model that needs
+  that much detail can be split into Parts that each carry their own texture, and [Baking](baking.md) writes UDIM
+  tile sets for engines that read them.
 
 ## Paint layers on a texture
 
@@ -153,7 +201,7 @@ texture after giving it UVs.
 | Command | What it does |
 |---|---|
 | `uv_auto` | Unwrap the active Part (xatlas); `resolution=4096` packs the islands for that texture size. A painted texture moves onto the new UVs (`keep_texture=false` leaves it as it was) |
-| `texture_create size=2048` | Give the Part a texture (1024, 2048, 4096, 8192 or `1k`...`8k`) and paint into it; `from_vertexpaint=true` starts from the vertex paint |
+| `texture_create size=2048` | Give the Part a texture (1024, 2048, 4096, 8192, 16384 or `1k`...`16k`) and paint into it; 16K is refused with the reason where the card or memory cannot carry it; `from_vertexpaint=true` starts from the vertex paint |
 | `paint_target target=texture` | Where painting goes: `vertex` or `texture` |
 | `texture_from_vertexpaint` | Bake the vertex paint into the active texture layer |
 | `texture_ignore_vertex_color ignore=true` | Leave the vertex colours out wherever the Part has a texture (they multiply it otherwise); `false` is the default |

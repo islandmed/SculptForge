@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,21 @@ bool loadPng16(const std::string& path, int& width, int& height, int& channels, 
 
 bool saveExr(const std::string& path, int width, int height, int channels, const std::vector<float>& pixels,
              std::string& error);
+// The same, a row at a time (a 16K map never sits in memory twice): `row` is width * channels floats, top row first.
+class ExrRowWriter {
+public:
+    ExrRowWriter();
+    ~ExrRowWriter();
+    ExrRowWriter(const ExrRowWriter&) = delete;
+    ExrRowWriter& operator=(const ExrRowWriter&) = delete;
+    bool open(const std::string& path, int width, int height, int channels, std::string& error);
+    bool writeRow(const float* row, std::string& error);
+    bool finish(std::string& error);
+    void abort(); // closes and removes the partial file
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 // Reads uncompressed float or half EXR scanline files (what saveExr writes, and other tools' "no compression").
 // maxPixels > 0: a larger image is refused from its header, before any pixel memory is allocated.
 bool loadExr(const std::string& path, int& width, int& height, int& channels, std::vector<float>& pixels,

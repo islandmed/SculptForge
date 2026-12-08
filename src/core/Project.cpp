@@ -591,14 +591,9 @@ bool readPaintLayers(Reader& r, const Json& pj, Mesh& m, std::string& error) {
 // Texture painting (core/Texture.h) is the Part key "texture" (format 3): the size, where paint goes,
 // and every layer as a PNG blob (top row = v 1, as image files are). Without layers "base" is the texture.
 Json pngBlob(Writer& w, const std::string& file, int width, int height, const std::vector<uint8_t>& rgba) {
-    Image img;
-    img.width = width;
-    img.height = height;
-    img.rgba.resize(rgba.size());
-    const size_t row = size_t(width) * 4;
-    for (int y = 0; y < height; ++y) std::memcpy(&img.rgba[size_t(height - 1 - y) * row], &rgba[size_t(y) * row], row);
     std::vector<uint8_t> png;
-    img.encodePng(png);
+    std::string why;
+    if (!encodeTexturePng(width, height, rgba, png, why)) png.clear(); // (an inconsistent texture writes an empty blob; the reader reports it)
     Json d = w.bytes(file, png);
     d.set("encoding", "png");
     return d;
@@ -609,17 +604,13 @@ bool readPngBlob(Reader& r, const Json& desc, const char* what, int width, int h
     const size_t n = countOf(desc["count"]);
     std::vector<uint8_t> png;
     const bool ok = n != size_t(-1) && n < (size_t(1) << 31) && r.bytes(desc, what, n, png);
-    Image img;
     std::string why;
-    if (!ok || !Image::decode(png.data(), n, img, why) || img.width != width || img.height != height) {
+    if (!ok || !decodeTexturePng(png.data(), n, width, height, rgba, why)) {
         error = r.error.empty() ? std::string("Project ") + what + " is not a " + std::to_string(width) + "x" +
                                       std::to_string(height) + " image" + (why.empty() ? "" : " (" + why + ")")
                                 : r.error;
         return false;
     }
-    rgba.resize(img.rgba.size());
-    const size_t row = size_t(width) * 4;
-    for (int y = 0; y < height; ++y) std::memcpy(&rgba[size_t(y) * row], &img.rgba[size_t(height - 1 - y) * row], row);
     return true;
 }
 
