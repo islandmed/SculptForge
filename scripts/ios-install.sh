@@ -21,7 +21,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-check= device= team=${SF_APPLE_TEAM:-} launch=1 store=OFF
+check= device= team=${SF_APPLE_TEAM:-} launch=1 store=OFF code=ON
 while [ $# -gt 0 ]; do
   case $1 in
     --check) check=1 ;;
@@ -29,6 +29,7 @@ while [ $# -gt 0 ]; do
     --team) team=$2; shift ;;
     --no-launch) launch= ;;
     --store) store=ON ;;
+    --no-member-code) code=OFF ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -125,7 +126,7 @@ build=$(date +%y%m%d%H%M)
 cmake -S . -B "$out" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_IOS_BUILD="$build" \
   -DSCULPTFORGE_IOS_BUNDLE_ID="$bundle" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_XCODE_GENERATE_SCHEME=ON \
-  -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store -DSCULPTFORGE_MEMBER_SIGNIN=$store >/dev/null
+  -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store -DSCULPTFORGE_MEMBER_SIGNIN=$([ $store = ON ] && echo $code || echo OFF) >/dev/null
 xcodebuild -project "$out/SculptForge.xcodeproj" -scheme sculptforge -configuration Release -sdk iphoneos \
   -destination "id=$udid" -allowProvisioningUpdates -quiet build \
   DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER="$bundle"

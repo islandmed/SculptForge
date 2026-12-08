@@ -104,8 +104,7 @@ private func loadProducts() async {
             prices = newPrices
             trials = newTrials
             if byID.isEmpty {
-                billing = "unavailable" // (the plans aren't set up in the store yet, or can't be reached)
-                errorText = "plans not available"
+                billing = "unavailable" // (the plans aren't set up in the store yet, or can't be reached: the screen says so)
             } else {
                 billing = "ready"
                 errorText = ""
@@ -114,7 +113,6 @@ private func loadProducts() async {
     } catch {
         locked {
             billing = "unavailable"
-            errorText = "can't reach the App Store"
         }
     }
 }

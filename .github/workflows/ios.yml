@@ -35,6 +35,10 @@ on:
         description: 'The TestFlight build is the members-only build (StoreKit membership and the gate)'
         type: boolean
         default: false
+      member_code:
+        description: 'The members-only build also takes the member code (untick: in-app purchase only, the App Review fallback)'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -189,6 +193,7 @@ jobs:
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
           DIST_PROFILE_B64: ${{ secrets.DIST_PROFILE_B64 }}
           TESTFLIGHT_TESTERS: ${{ secrets.TESTFLIGHT_TESTERS }}
+          SF_IOS_MEMBER_CODE: ${{ inputs.member_code && '1' || '0' }}
           SF_IOS_STORE: ${{ inputs.store && '1' || '0' }} # (scripts/ios-build.sh: the members-only build, docs/ipad.md "Membership")
         run: |
           scripts/ios-testflight.sh --check

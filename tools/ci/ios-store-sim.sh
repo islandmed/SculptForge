@@ -28,12 +28,25 @@ udid=$(xcrun simctl create sf-store "$type" "$runtime")
 xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl install "$udid" "$app" || { echo "install failed"; exit 1; }
+fail=0
+# 1. as it is: StoreKit finds no plans in a simulator, so the screen fails closed (paywall.png)
 xcrun simctl launch --terminate-running-process --stdout="$out/store.log" --stderr="$out/store.log" "$udid" $bundle
 sleep 100 # (software rendering: a few seconds a frame)
 xcrun simctl io "$udid" screenshot "$out/paywall.png" >/dev/null
-fail=0
 xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$bundle" ||
   { echo "the members-only app is not running 100 s after it started (log: store.log)"; fail=1; }
+# 2. the plans' real button text (SF_STORE_DEMO_PLANS: the prices and the trial of packaging/ios/SculptForge.storekit as text; no
+# purchase starts from it), upright (1640x2360) then turned once (2360x1640, SF_IOS_TURN as in ios-sim-shots.sh)
+SIMCTL_CHILD_SF_STORE_DEMO_PLANS=1 xcrun simctl launch --terminate-running-process --stdout="$out/store-plans.log" \
+  --stderr="$out/store-plans.log" "$udid" $bundle
+sleep 100
+xcrun simctl io "$udid" screenshot "$out/paywall-plans-portrait.png" >/dev/null
+SIMCTL_CHILD_SF_STORE_DEMO_PLANS=1 SIMCTL_CHILD_SF_IOS_TURN=landscape xcrun simctl launch --terminate-running-process \
+  --stdout="$out/store-plans-turned.log" --stderr="$out/store-plans-turned.log" "$udid" $bundle
+sleep 100
+xcrun simctl io "$udid" screenshot "$out/paywall-plans-landscape.png" >/dev/null
+xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$bundle" ||
+  { echo "the members-only app is not running after it was turned (log: store-plans-turned.log)"; fail=1; }
 find ~/Library/Logs/DiagnosticReports -name 'SculptForge*' -newer "$app" -exec cp {} "$out/" \; 2>/dev/null
 ls "$out"/*.ips >/dev/null 2>&1 && { echo "the app crashed (report beside the log)"; fail=1; }
 exit $fail

@@ -160,6 +160,11 @@ std::string state() {
     if (n <= 0) return "";
     std::string out;
     if (!store::appleSnapshot(std::string_view(raw, size_t(n)), int64_t(std::time(nullptr)), out).empty()) return "";
+    // Screenshots and the simulator check (tools/ci/ios-store-sim.sh): the plans' price and trial text of
+    // packaging/ios/SculptForge.storekit, so the buttons can be seen where StoreKit has no products. Only text: no purchase
+    // can start from it (sf_iap_buy finds no product) and it never makes a member.
+    if (std::getenv("SF_STORE_DEMO_PLANS"))
+        out += "billing=ready\nprice.monthly=$5.00\nprice.yearly=$48.00\ntrial.monthly=P7D\ntrial.yearly=P7D\n";
     return out;
 }
 

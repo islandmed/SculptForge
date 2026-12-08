@@ -159,7 +159,7 @@ void App::drawStorePlans(bool gate) {
 #endif
         ImGui::PopStyleColor();
         if (!s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
-        if (ImGui::Button(tr("Try again##store.retry"), ImVec2(w, 0))) storeForeground();
+        if (ImGui::Button(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
     } else if (s.pending) {
         ImGui::TextWrapped(tr("Your payment is waiting to be completed in %s. SculptForge opens as soon as it goes through."),
                            storeName());
@@ -179,13 +179,13 @@ void App::drawStorePlans(bool gate) {
             else
                 std::snprintf(label, sizeof label, yearly ? tr("Yearly: %s a year##store.yearly") : tr("Monthly: %s a month##store.monthly"),
                               price.c_str());
-            if (ImGui::Button(label, ImVec2(w, 0)) && !storebilling::buy(yearly))
+            if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buy(yearly))
                 status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
         }
         ImGui::EndDisabled();
         if (s.flow == store::Flow::Error && !s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
     }
-    if (ImGui::Button(tr("Restore purchases##store.restore"), ImVec2(w, 0))) {
+    if (ImGui::Button(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
         status_ = std::string(storeName()) + ": " + tr("asking for your purchases again");
@@ -215,11 +215,11 @@ void App::drawStoreTerms() {
 #endif
     ImGui::PopTextWrapPos();
 #ifdef SF_IOS
-    if (ImGui::Button(tr("Manage subscription##store.manage_terms"), ImVec2(w, 0))) storebilling::manage();
+    if (ImGui::Button(tr("Manage subscription##store.manage_terms"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storebilling::manage();
     const float half = (w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    if (ImGui::Button(tr("Privacy Policy##store.privacy"), ImVec2(half, 0))) dialogs::openUrl(kPrivacyUrl);
+    if (ImGui::Button(tr("Privacy Policy##store.privacy"), ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight())))) dialogs::openUrl(kPrivacyUrl);
     ImGui::SameLine();
-    if (ImGui::Button(tr("Terms of Use##store.terms"), ImVec2(half, 0))) dialogs::openUrl(kAppleTermsUrl);
+    if (ImGui::Button(tr("Terms of Use##store.terms"), ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight())))) dialogs::openUrl(kAppleTermsUrl);
     if (!storeSnap_.environment.empty() && storeSnap_.environment != "Production")
         ImGui::TextDisabled("%s", storeSnap_.environment.c_str()); // (testers: TestFlight and Xcode are the sandbox: "Sandbox")
 #endif
@@ -242,7 +242,7 @@ void App::drawStoreMembershipPrefs() {
         if (s.purchases != store::Query::Ok)
             ImGui::TextWrapped(tr("%s isn't answering right now; your membership is remembered on this device for two weeks."),
                                storeName());
-        if (ImGui::Button(tr("Manage subscription##store.manage"), ImVec2(w, 0))) storebilling::manage();
+        if (ImGui::Button(tr("Manage subscription##store.manage"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storebilling::manage();
         ui::HelpText("Manage subscription", nullptr, "Opens your subscriptions in the store: cancel, change the plan or the payment card.",
                      "Help > Membership");
         return;
@@ -332,7 +332,7 @@ void App::drawStoreGate() {
     const float half = (w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     const auto fileButton = [&](const char* label, const char* action, bool enabled) {
         ImGui::BeginDisabled(!enabled);
-        if (ImGui::Button(label, ImVec2(half, 0)))
+        if (ImGui::Button(label, ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight()))))
             if (const Action* a = actions_.find(action); a && a->run) a->run();
         ImGui::EndDisabled();
     };
