@@ -63,6 +63,8 @@ sign in). Google Play updates it, so the app makes no update check of its own. A
 keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on Discord or
 on [GitHub](https://github.com/islandmed/SculptForge/issues).
 
+Store builds ask you to sign in as a member the first time you open them; your membership works on every device you use.
+
 ### Android: signing in as a member (coming soon)
 
 Members who joined on the website will sign in on Android with the **member code** from their welcome mail, and download
