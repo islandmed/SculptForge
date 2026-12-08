@@ -105,9 +105,12 @@ or Import Texture of a 16K image; the result of a refusal is the message with wh
 
 How it behaves:
 
-- **Painting costs what it costs at 2K**: a dab visits only the texels under the brush and sends only the 64x64 tiles it
-  changed to the card, and undo stores the same tiles. The first stroke after creating the texture builds the UV bins
-  and coverage for the whole texture (about a second).
+- **A dab costs the texels under the brush.** It visits only those texels and sends only the 64x64 tiles it changed to
+  the card, and undo stores the same tiles, so a brush of the same size on screen covers 64 times as many texels as at
+  2K and costs about that much more: measured on a 12-thread PC with a 3060, a small brush takes about 4 ms a dab and a
+  medium one about 40 ms at 16K (under 1 and about 1.5 ms at 2K), and a huge one half a second. Paint with a smaller brush, or in 8K
+  (11 ms for the medium brush), where you don't need the detail. The first stroke after creating the texture builds the
+  UV bins and coverage for the whole texture (about two seconds).
 - **Mipmaps wait for the stroke to end.** Rebuilding a 16K texture's mipmaps takes several milliseconds on every
   frame, so while you paint on a texture of 8K or more the view shows it without mipmaps (the newest paint is always
   there, and a model seen from far away shimmers a little more); the mipmaps are rebuilt on the first frame after

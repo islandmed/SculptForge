@@ -6,6 +6,7 @@ run uv_auto resolution=16384
 run texture_create size=16k
 run set_color color=c81e1e
 key p
+brush_size 40
 interactive_strokes on
 wait_real 1.0
 print longest_frame_ms
