@@ -1388,6 +1388,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "hover_rings") return double(ui::HoverRingsShown()); // hover and focus rings drawn last frame
     if (name == "hover_lifts") return double(ui::HoverLiftsShown()); // tiles lifted last frame
     if (name == "reduce_motion") return app_.uiPrefs_.reduceMotion ? 1.0 : 0.0;
+    if (name == "bench_bar_h") return double(app_.shell_.benchBar.h); // the Bench tab row's height drawn last frame (0 hidden)
     if (name == "shell_layout") return double(app_.uiPrefs_.shellLayout); // 0 classic, 1 SculptForge
     if (name == "air_strokes") return app_.uiPrefs_.airStrokes ? 1.0 : 0.0;
     if (name == "emulate_3_button") return app_.uiPrefs_.emulate3Button ? 1.0 : 0.0; // Blender style (#77)

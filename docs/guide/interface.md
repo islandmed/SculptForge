@@ -304,6 +304,12 @@ with a **More sections** row that shows every section on this Bench.
 - **Hide the tabs**: pick **Hide the Bench tabs** in a tab's menu; **View > Bench tabs** shows them again. Ctrl+number
   still switches.
 
+> **Classic layout:** (palette bar under the title strip, no View menu) the **Render** palette holds the same controls under
+> **Benches**: one button per Bench, **Bench tabs**, **New Bench**, **Reset this Bench** and **Save Bench as file...**.
+> While the tabs are hidden, a switch shows **Bench: Sculpt** (or the Bench you picked) in the title strip; click it for the
+> list of Benches and **Bench tabs**. **F3**, then "Bench", finds every one of them, and **Ctrl+1** to **Ctrl+5**
+> switch from anywhere. With the tabs on they sit under the palette bar, as in the SculptForge layout.
+
 On a phone, or a window shorter or narrower than the tabs need, a single Bench button in the menu bar opens the same list.
 
 ## My Panel

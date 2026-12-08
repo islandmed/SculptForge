@@ -2413,6 +2413,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(android_ui_scale_shots_2880 android_ui_scale_shots --size 2880x1800)
     set_tests_properties(ui_android_ui_scale_2560 ui_android_ui_scale_portrait_1600 ui_android_ui_scale_phone_1080 ui_android_ui_scale_shots_1440 ui_android_ui_scale_shots_2880 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
     # Benches (tests/ui/benches.sfui): the tab strip, each Bench's trays and shelves, at the widths reviewers shoot.
+    sculptforge_ui_test(benches_classic_1440 benches_classic --size 1440x900)
+    sculptforge_ui_test(benches_classic_2880 benches_classic --size 2880x1800)
     sculptforge_ui_test(benches_1440 benches --size 1440x900)
     sculptforge_ui_test(benches_2880 benches --size 2880x1800)
     sculptforge_ui_test(benches_phone_1080 benches_phone --size 1080x2400)

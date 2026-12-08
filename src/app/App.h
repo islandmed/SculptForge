@@ -2924,6 +2924,7 @@ private:
     void registerBenchActions();
     void drawBenchBar(const CanvasRect& r);
     float drawBenchChip(float x, float y, float h);         // the chip in the menu bar; returns its right edge
+    void benchListPopup(ImVec2 at);                         // the chip's list of Benches, in the current window
     void benchMenuPopup(const std::string& open);           // a Bench's menu (rename, duplicate, reset, share), in the current window
     void drawBenchHint();                                   // one line under the tabs until the first switch (hint "benches")
     bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays

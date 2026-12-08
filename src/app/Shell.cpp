@@ -1716,7 +1716,18 @@ void App::drawTitleStrip(const ShellGeometry& g) {
             statusCut_ = shownMsg != msg;
             ImGui::TextUnformatted(shownMsg.c_str());
             ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered() && msg.size() > 40) ImGui::SetTooltip("%s", msg.c_str());
+            const ImVec2 noteA = ImGui::GetItemRectMin(), noteC = ImGui::GetItemRectMax();
+            const bool benchNote = !uiPrefs_.benchTabs && msg.rfind(tr("Bench:"), 0) == 0; // "Bench: Sculpt" (no tabs to show it)
+            if (benchNote) { // a click on it lists the Benches (and brings the tabs back)
+                ImGui::SetCursorScreenPos(noteA);
+                if (ImGui::InvisibleButton("##bench.note", ImVec2(noteC.x - noteA.x, noteC.y - noteA.y))) ImGui::OpenPopup("##bench.chiplist");
+                if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ui::HelpText("Bench", nullptr, "The Bench you work on: tap to switch to another stage of your work (Sculpt, Paint, Pose, "
+                                               "Topology, Render or your own). Every tool stays in the menus and search.", "Benches");
+                benchListPopup(ImVec2(noteA.x, noteC.y));
+            } else if (ImGui::IsItemHovered() && msg.size() > 40) {
+                ImGui::SetTooltip("%s", msg.c_str());
+            }
             if (infoFont) ImGui::PushFont(infoFont);
         }
     } else if (avail > 40.0f * s) {
@@ -1984,8 +1995,16 @@ float App::drawBenchChip(float x, float y, float h) {
     ui::HelpText("Bench", nullptr, "The Bench you work on: tap to switch to another stage of your work (Sculpt, Paint, Pose, "
                                    "Topology, Render or your own). Every tool stays in the menus and search.", "Benches");
     if (pressed) ImGui::OpenPopup("##bench.chiplist");
+    benchListPopup(ImVec2(a.x, c.y));
+    return c.x;
+}
+
+// The list the chip opens (also from the Classic title strip's "Bench:" note): every Bench, then this Bench's menu, new ones
+// and the tabs' own switch. Drawn in the window that opened "##bench.chiplist".
+void App::benchListPopup(ImVec2 at) {
+    const float s = uiScale_;
     std::string pick, menu;
-    ImGui::SetNextWindowPos(ImVec2(a.x, c.y));
+    ImGui::SetNextWindowPos(at);
     if (ImGui::BeginPopup("##bench.chiplist")) {
         const float rowH = std::max(ImGui::GetFrameHeight(), 44.0f * s); // finger-sized rows
         for (const Bench& b : benches_.benches) {
@@ -2000,11 +2019,17 @@ float App::drawBenchChip(float x, float y, float h) {
         if (ImGui::Selectable(tr(ICON_LC_COPY "  New Bench from this one"), false, 0, ImVec2(0, rowH * 0.8f))) newBench();
         if (ImGui::Selectable(tr(ICON_LC_LAYOUT_GRID "  New Bench with every tool"), false, 0, ImVec2(0, rowH * 0.8f))) newBench("", true);
         if (ImGui::Selectable(tr(ICON_LC_UPLOAD "  Open Bench file..."), false, 0, ImVec2(0, rowH * 0.8f))) importBenchDialog();
+        if (!uiPrefs_.benchTabs) {
+            ImGui::Separator();
+            if (ImGui::Selectable(tr("Bench tabs"), false, 0, ImVec2(0, rowH * 0.8f))) {
+                uiPrefs_.benchTabs = true;
+                updateCameraAspect();
+            }
+        }
         ImGui::EndPopup();
     }
     benchMenuPopup(menu);
     if (!pick.empty()) switchBench(pick);
-    return c.x;
 }
 
 void App::drawPaletteBar(const ShellGeometry& g) {
