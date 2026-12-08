@@ -1393,6 +1393,11 @@ bool Renderer::init(std::string& error) {
         SDL_Log("GL vendor %s, GLSL %s, max samples %d, texture buffer %d texels, fragment uniforms %d", str(0x1F00),
                 str(0x8B8C), samples, texels, vecs);
     }
+    { // what this card allows a texture side to be: 16K textures are offered only where it is 16384 or more (core/Texture.h)
+        GLint maxTexture = 0;
+        gl::GetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture);
+        setTextureHardware(int(maxTexture));
+    }
     for (int f : {0, kPaint}) // the common ones up front, so a broken driver fails here rather than mid-session
         if (!meshProgram(f)) {
             error = programError_;
